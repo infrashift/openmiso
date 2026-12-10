@@ -23,4 +23,5 @@
 * [ADR-0017: The OpenBao API client replaces the Vault API client](adr-0017-the-openbao-api-client-replaces-the-vault-api-client--01a26117e0c7.md) - The Vault CA provider uses the OpenBao client and the OpenBao test server.
 * [ADR-0018: Safe request normalization defaults for L7 intentions](adr-0018-safe-request-normalization-defaults-for-l7-intentions--01a261c51132.md) - Mesh proxies normalize the path of each inbound HTTP request by default.
 * [ADR-0019: Inbound proxies do not forward the XFCC elements of the client](adr-0019-inbound-proxies-do-not-forward-the-xfcc-elements-of-the-client--01a2620c0437.md) - The local service gets only the XFCC element of the real connection.
+* [ADR-0020: Envoy escape hatches need mesh write](adr-0020-envoy-escape-hatches-need-mesh-write--01a262193822.md) - A proxy config with raw Envoy JSON needs a token with mesh:write.
 

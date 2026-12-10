@@ -50,6 +50,9 @@ func (a *Agent) vetServiceRegisterWithAuthorizer(authz acl.Authorizer, service *
 	if err := authz.ToAllowAuthorizer().ServiceWriteAllowed(service.Service, &authzContext); err != nil {
 		return err
 	}
+	if err := service.VetEnvoyEscapeHatch(authz, &authzContext); err != nil {
+		return err
+	}
 
 	// Vet any service that might be getting overwritten.
 	if existing := a.State.Service(service.CompoundServiceID()); existing != nil {

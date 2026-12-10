@@ -246,7 +246,8 @@ func servicePreApply(service *structs.NodeService, authz resolver.Result, authzC
 		}
 	}
 
-	return nil
+	// Raw Envoy configuration needs mesh:write.
+	return service.VetEnvoyEscapeHatch(authz, &authzContext)
 }
 
 // checkPreApply does the verification of a check before it is applied to Raft.

@@ -166,5 +166,9 @@ change it.
 - A stream query returns a stored ACL error at once, and a stored error at
   its timeout. Before, a token that lost its permission got the cached value
   with no error.
+- A proxy config with an Envoy escape hatch (`envoy_*_json`,
+  `envoy_bootstrap_json_tpl`) needs `mesh:write`. This applies to service
+  registrations, catalog and transaction writes, and the upstream config of
+  `service-defaults`. The key match ignores the letter case, `_` and `-`.
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD
