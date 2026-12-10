@@ -1,0 +1,63 @@
+---
+x-okfw-id: "01a260d9-049a-724e-9917-d1ad9917ae81"
+title: "LOC and findings baseline"
+type: "Metric"
+tags:
+  - "metrics"
+  - "loc"
+x-okfw-created: "2026-12-10T10:46:04-06:00"
+x-okfw-timestamp: "2026-12-10T10:46:04-06:00"
+description: "Line counts and lint findings at the start and after each phase."
+---
+
+# LOC and findings baseline
+
+## How to measure
+
+- Lines of code: run `zmake loc` (`scripts/loc-report.sh`). It counts the lines of the files that git tracks. `scripts/common.sh` gives the pattern of generated Go files.
+- semscope: `semscope scan -r nasa-p10 -r .semscope --fail-level none --format sarif .`, then count the results of each rule.
+- govulncheck: `zmake vuln`. The reports are in `bin/reports/`.
+- whac: `whac scan --format sarif .`, then count the results of each level.
+
+Measure at the end of each phase. Add one row to each table.
+
+## Lines of code
+
+| Phase | Commit | Handwritten Go | Go tests | Generated Go | Other text | Binary files | Tracked files |
+|---|---|---|---|---|---|---|---|
+| Start (Consul 1.16.3) | `1123b47` | 256,468 | 342,714 | 52,296 | 513,671 | 188 | 10,243 |
+
+"Other text" includes the web UI source (`ui/`) and the website (`website/`).
+
+## semscope findings (nasa-p10 and the `.semscope` overlay)
+
+Run on commit `1123b47`, with Go 1.27.5.
+
+| Rule | Severity | Start |
+|---|---|---|
+| 01 no goto or recursion | error | 111 |
+| 02 bounded loops | error | 183 |
+| 03 no dynamic allocation | warning | 3,095 |
+| 04 short functions | error | 541 |
+| 05 assertion density | error | 2 assertions in 12,975 functions |
+| 06 smallest scope | error | 1,029 |
+| 07 checked returns | error | 140 |
+| 09 pointer indirection | error | 595 |
+| 10 zero warnings | error | 26 |
+
+## govulncheck (reachable vulnerabilities)
+
+| Phase | Main module | `api` | `sdk` | `envoyextensions` | `troubleshoot` | `proto-public` |
+|---|---|---|---|---|---|---|
+| Start, Go 1.27.5 | 33 (8 modules) | 0 | 0 | 0 | 6 | 7 |
+
+The 8 modules of the main module are `coredns/coredns` (14), `golang.org/x/net` (9), `google.golang.org/grpc` (4), `go.opentelemetry.io/otel/sdk` (2), `go-retryablehttp`, `golang.org/x/crypto`, `golang.org/x/text` and `google.golang.org/protobuf` (1 each).
+
+## whac (secret findings in the work tree)
+
+| Phase | Findings | Error level | Warning level |
+|---|---|---|---|
+| Start | 1,355 | 39 | 1,316 |
+
+Most findings are test keys, test tokens and example values in the docs and the website.
+

@@ -452,19 +452,17 @@ func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 	}()
 
 	// incomingHeartbeatCtx will complete if incoming heartbeats time out.
-	incomingHeartbeatCtx, incomingHeartbeatCtxCancel :=
-		context.WithTimeout(context.Background(), s.incomingHeartbeatTimeout)
-	// NOTE: It's important that we wrap the call to cancel in a wrapper func because during the loop we're
-	// re-assigning the value of incomingHeartbeatCtxCancel and we want the defer to run on the last assigned
-	// value, not the current value.
-	defer func() {
-		incomingHeartbeatCtxCancel()
-	}()
+	// incomingHeartbeatTimer fires when no heartbeat arrives in the timeout.
+	// Each heartbeat resets it. A timer has no cancel function, so no
+	// context can leak.
+	incomingHeartbeatTimer := time.NewTimer(s.incomingHeartbeatTimeout)
+	defer incomingHeartbeatTimer.Stop()
 
 	// The nonce is used to correlate response/(ack|nack) pairs.
 	var nonce uint64
 
 	// The main loop that processes sends and receives.
+	// semscope: allow(NASA-P10-02) the stream event loop runs until the stream ends or the heartbeat timer fires
 	for {
 		select {
 		// When the doneCh is closed that means that the peering was deleted locally.
@@ -477,9 +475,6 @@ func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 				},
 			}
 			if err := streamSend(term); err != nil {
-				// Nolint directive needed due to bug in govet that doesn't see that the cancel
-				// func of the incomingHeartbeatTimer _does_ get called.
-				//nolint:govet
 				return fmt.Errorf("failed to send to stream: %v", err)
 			}
 
@@ -504,7 +499,7 @@ func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 			return err
 
 		// We haven't received a heartbeat within the expected interval. Kill the stream.
-		case <-incomingHeartbeatCtx.Done():
+		case <-incomingHeartbeatTimer.C:
 			return fmt.Errorf("heartbeat timeout")
 
 		case msg := <-recvCh:
@@ -642,17 +637,9 @@ func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 			if msg.GetHeartbeat() != nil {
 				status.TrackRecvHeartbeat()
 
-				// Reset the heartbeat timeout by creating a new context.
-				// We first must cancel the old context so there's no leaks. This is safe to do because we're only
-				// reading that context within this for{} loop, and so we won't accidentally trigger the heartbeat
-				// timeout.
-				incomingHeartbeatCtxCancel()
-				// NOTE: IDEs and govet think that the reassigned cancel below never gets
-				// called, but it does by the defer when the heartbeat ctx is first created.
-				// They just can't trace the execution properly for some reason (possibly golang/go#29587).
-				//nolint:govet
-				incomingHeartbeatCtx, incomingHeartbeatCtxCancel =
-					context.WithTimeout(context.Background(), s.incomingHeartbeatTimeout)
+				// Reset the heartbeat timeout. Since Go 1.23, Reset discards a
+				// value that the timer sent before and that no one received.
+				incomingHeartbeatTimer.Reset(s.incomingHeartbeatTimeout)
 			}
 
 		case update := <-subCh:

@@ -1,0 +1,45 @@
+---
+x-okfw-id: "01a260d9-0444-70bd-b583-ea68f1dcd1be"
+title: "ADR-0008: Agent flags only for start and diagnosis"
+type: "ADR"
+tags:
+  - "adr"
+x-okfw-created: "2026-12-10T10:46:04-06:00"
+x-okfw-timestamp: "2026-12-10T10:46:04-06:00"
+description: "Agent flags control only the start of the process. All other settings come from CUE files."
+---
+
+# ADR-0008: Agent flags only for start and diagnosis
+
+**Status:** Accepted
+**Date:** 2026-12-10
+
+
+## Context
+
+- The `agent` command of Consul 1.16.3 has about 67 flags (`agent/config/flags.go`). The flags overlap with the configuration file keys.
+- `agent/config/builder.go` merges about 12 sources in a fixed order: defaults, the dev source, flags, files, `-hcl` fragments, auto-config, HCP and overrides. See [Agent configuration load path](/architecture/agent-configuration-load-path--01a260d90476.md).
+- It is hard for an operator to find if a value comes from `/etc/miso.d/config.cue` or from a flag in a systemd unit file.
+
+## Decision
+
+- The `miso agent` command keeps only these flags:
+  - `--config <path>`: a CUE file or a directory. You can give it more than one time.
+  - `--validate-only`: print the unified configuration and stop.
+  - `--log-level`: the log level.
+  - `--dev`: unify the built-in dev configuration.
+  - `--version`: print the version and stop.
+  - `--tag key=val`: set a CUE `@tag`. A tag that no file declares is an error.
+- The log level is a setting of the flag only. The CUE schema has no `log_level` field. So the flag and a file never set the same value. For live diagnosis, use `miso monitor --log-level`.
+- All other settings come only from the CUE files. Examples are the bind addresses, the ports, the Raft and join peers, TLS, ACLs and the gossip key.
+- The agent unifies the schema, each file, the dev configuration and the tags. A conflict is an error. No source overrides another source.
+- Secrets come only from files: the schema has `*_file` fields. The agent reads no environment variable for its settings.
+- Auto-config gives one more CUE source. A conflict with a local file is an error.
+- A reload (SIGHUP) unifies the same files with the same tags. A reload and a new start give the same result.
+- The other commands (for example `miso kv get`) keep the usual order: flag, then `MISO_*` environment variable, then default.
+
+## Consequences
+
+- Phase 5b removes the flag bindings, `merge.go`, the source order of `builder.go` and the `consul validate` command.
+- Phase 5b comes after phase 5. So no code applies flags on top of CUE.
+- Scripts and systemd units that use the removed flags must move the values into a CUE file or into a tag.

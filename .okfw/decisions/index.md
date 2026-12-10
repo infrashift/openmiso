@@ -1,0 +1,22 @@
+# decisions
+
+<!-- okfw:generated — maintained by okfw; edits here are overwritten -->
+
+## Concepts
+
+* [ADR-0001: Hard fork and clean-room policy](adr-0001-hard-fork-and-clean-room-policy--01a260d9041f.md) - OpenMiso forks Consul 1.16.3 under MPL-2.0 and never copies BUSL or Enterprise code.
+* [ADR-0002: No compatibility with Consul 1.16.3 data](adr-0002-no-compatibility-with-consul-1-16-3-data--01a260d90424.md) - OpenMiso does not read Consul 1.16.3 Raft data or snapshots and does not join a mixed cluster.
+* [ADR-0003: Linux only](adr-0003-linux-only--01a260d90429.md) - OpenMiso builds and runs only on Linux.
+* [ADR-0004: Rename to OpenMiso](adr-0004-rename-to-openmiso--01a260d9042f.md) - The project name is OpenMiso, the command is miso, and all names that users see change.
+* [ADR-0005: Build system and quality gates](adr-0005-build-system-and-quality-gates--01a260d90434.md) - zmake is the default with Make parity, and semscope, lexiscope, golangci-lint, whac and govulncheck gate each change.
+* [ADR-0006: Assertions only for program invariants](adr-0006-assertions-only-for-program-invariants--01a260d90439.md) - lib/assert checks conditions that the program controls; input errors return an error.
+* [ADR-0007: CUE replaces HCL](adr-0007-cue-replaces-hcl--01a260d9043e.md) - CUE replaces HCL for the agent configuration, ACL policy rules, config entries and service definitions.
+* [ADR-0008: Agent flags only for start and diagnosis](adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md) - Agent flags control only the start of the process. All other settings come from CUE files.
+* [ADR-0009: Remove the web UI](adr-0009-remove-the-web-ui--01a260d90449.md) - OpenMiso has no web UI; the HTTP API, the CLI and the DNS interface stay.
+* [ADR-0010: Remove the website and the old documents, and write STE documents](adr-0010-remove-the-website-and-the-old-documents-and-write-ste-documents--01a260d9044e.md) - The HashiCorp website and docs go; new documents follow ASD-STE100.
+* [ADR-0011: Fix CVEs, then bugs](adr-0011-fix-cves-then-bugs--01a260d90454.md) - Phase 2b fixes the CVEs that apply to Consul 1.16.3, and phase 2c fixes the bugs.
+* [ADR-0012: First release is v0.1.0](adr-0012-first-release-is-v0-1-0--01a260d90459.md) - Version numbers start again at v0.1.0, with SemVer and a CalVer build tag.
+* [ADR-0013: Enterprise features in the CE seams](adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) - Remove the consulent build tag, keep EnterpriseMeta, and write Enterprise features from public documents.
+* [ADR-0014: Remove the HCP link and the update check](adr-0014-remove-the-hcp-link-and-the-update-check--01a260d90465.md) - OpenMiso does not connect to HashiCorp Cloud Platform and does not check for updates.
+* [ADR-0015: Remove the experimental v2 resource API](adr-0015-remove-the-experimental-v2-resource-api--01a260d9046a.md) - Phase 2 removes the v2 catalog and the v2 resource API.
+

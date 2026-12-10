@@ -21,8 +21,7 @@ import (
 func (o *RuntimeConfig) DeepCopy() *RuntimeConfig {
 	var cp RuntimeConfig = *o
 	if o.Cloud.TLSConfig != nil {
-		cp.Cloud.TLSConfig = new(tls.Config)
-		*cp.Cloud.TLSConfig = *o.Cloud.TLSConfig
+		cp.Cloud.TLSConfig = o.Cloud.TLSConfig.Clone()
 		if o.Cloud.TLSConfig.Certificates != nil {
 			cp.Cloud.TLSConfig.Certificates = make([]tls.Certificate, len(o.Cloud.TLSConfig.Certificates))
 			copy(cp.Cloud.TLSConfig.Certificates, o.Cloud.TLSConfig.Certificates)

@@ -1,0 +1,40 @@
+---
+x-okfw-id: "01a260d9-0470-7960-bde6-6cb86cd3e4ed"
+title: "HCL inventory"
+type: "Architecture"
+tags:
+  - "hcl"
+  - "cue"
+x-okfw-created: "2026-12-10T10:46:04-06:00"
+x-okfw-timestamp: "2026-12-10T10:46:04-06:00"
+description: "Where Consul 1.16.3 parses HCL, and what phase 5 changes."
+---
+
+# HCL inventory
+
+Measured on commit `1123b47`.
+
+## Modules
+
+- `github.com/hashicorp/hcl` v1.0.0 is the only direct HCL import (`go.mod`).
+- `github.com/hashicorp/hcl/v2` is an indirect import. It comes from `hashicorp/hcdiag`, which `command/debug/debug.go` imports.
+- Nothing writes HCL.
+
+## Parse sites
+
+| Use | File | Note |
+|---|---|---|
+| Agent configuration | `agent/config/config.go` (`FileSource.Parse`) | `hcl.Decode` into a map, then `mapstructure` |
+| ACL policy rules | `acl/policy_ce.go` (`parse`) | Decodes into the structs of `acl/policy.go` with `hcl:` tags. The rules are stored as HCL text in Raft |
+| Config entries | `command/helpers/decode_shim.go` | CLI only. The HTTP API accepts JSON |
+
+## Other HCL text
+
+- `agent/config/default.go` holds the defaults and the dev configuration as HCL text.
+- `agent/consul/acl.go` makes an HCL rule with `fmt.Sprintf`.
+- `agent/testagent.go` and 407 test call sites give HCL text to a test agent.
+- `agent/config/runtime_test.go` (7,651 lines) has an HCL form and a JSON form for about 190 cases.
+- 82 `hcl:` struct tags in 18 files outside `acl/` have no use.
+- `lib/decode/decode.go` has hooks for HCL blocks and for key aliases.
+
+Related: [ADR-0007](/decisions/adr-0007-cue-replaces-hcl--01a260d9043e.md).

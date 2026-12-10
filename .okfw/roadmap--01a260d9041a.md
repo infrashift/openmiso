@@ -1,0 +1,49 @@
+---
+x-okfw-id: "01a260d9-041a-7b91-a474-856968574b32"
+title: "Roadmap"
+type: "Roadmap"
+tags:
+  - "roadmap"
+x-okfw-created: "2026-12-10T10:46:04-06:00"
+x-okfw-timestamp: "2026-12-10T10:46:04-06:00"
+description: "The phases of the OpenMiso fork and the clean-room features after phase 6."
+---
+
+# Roadmap
+
+## Work loop
+
+Do the work of each phase in a loop: change, lint, verify. Repeat the loop until `zmake verify` passes. Start the next phase only when the current phase passes. Update this wiki in the same change: the registers, the decisions and the [LOC and findings baseline](/metrics/loc-and-findings-baseline--01a260d9049a.md).
+
+## Phases
+
+| Phase | Work | State |
+|---|---|---|
+| 0 | Branch `openmiso`, wiki, toolchain, quality gates, the new changelog and the removal of the old `docs/` (the gates need them) | Done |
+| 1 | Low-risk removals: the website, non-Linux code, the update check, the HCP link | Open |
+| 2 | Feature removals: the web UI, the v2 resource API, compatibility code, the CE and Enterprise split | Open |
+| 2b | CVE fixes. See [CVE register](/security/cve-register--01a260d90481.md) | Open |
+| 2c | Bug fixes. See [Bug register](/bugs/bug-register--01a260d90487.md) | Open |
+| 3 | Rename to OpenMiso. Set the version to v0.1.0. See [ADR-0004](/decisions/adr-0004-rename-to-openmiso--01a260d9042f.md) and [ADR-0012](/decisions/adr-0012-first-release-is-v0-1-0--01a260d90459.md) | Open |
+| 4 | Go 1.27 and dependency upgrades, current Envoy releases | Open |
+| 5 | CUE replaces HCL. See [ADR-0007](/decisions/adr-0007-cue-replaces-hcl--01a260d9043e.md) | Open |
+| 5b | The agent reads its settings only from CUE files. See [ADR-0008](/decisions/adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md) | Open |
+| 6 | NASA Power of 10 and strict lint, one package at a time. See [Rule map](/guides/nasa-power-of-10-rule-map-for-go--01a260d90494.md) | Open |
+| 7 | Clean-room features. See the next section | Open |
+
+## Phase 7: clean-room features (public documents only)
+
+[ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules. Each feature gets its own ADR before the work starts.
+
+1. Namespaces, with the default policies and roles of each namespace.
+2. Admin partitions.
+3. Audit logging of each HTTP request as JSON.
+4. Server operations: redundancy zones, read replicas (servers that do not vote) and automated upgrades.
+5. The snapshot agent: snapshots on a schedule, a maximum number of snapshots, and local or S3-compatible storage.
+6. The OIDC auth method for single sign-on.
+7. CUE admission policies. These replace Sentinel.
+8. Selected features of Consul 1.17 and later. Record each feature in this roadmap before the work starts.
+
+## Links to other projects
+
+OpenRonin (the Nomad fork) uses the Consul API, the `X-Consul-Token` header and the `CONSUL_*` environment variables. After phase 3, OpenRonin cannot use OpenMiso without a change. The OpenRonin roadmap must add this change.

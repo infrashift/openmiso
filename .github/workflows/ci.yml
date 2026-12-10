@@ -1,0 +1,56 @@
+name: CI
+
+# A thin adapter. The workflow lives in the ZMakefile: this file only checks
+# out the code, runs Make targets through scripts/run.sh, and publishes the
+# reports that the targets write.
+#
+#   scripts/run.sh tools-install   install the toolchain from tools.lock into .tools/
+#   scripts/run.sh ci              every quality gate and the vulnerability report
+#
+# Outputs: bin/reports/ (SARIF and text reports).
+on:
+  push:
+    branches: [openmiso]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The ratchet gates compare with the fork commit, and the secrets
+          # gate scans the history after it.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Cache the toolchain
+        uses: actions/cache@v6
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ hashFiles('tools.lock') }}
+          restore-keys: tools-${{ runner.os }}-
+
+      - name: Install the toolchain
+        run: scripts/run.sh tools-install
+
+      - name: Run the CI workflow
+        run: scripts/run.sh ci
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports
+          path: bin/reports/
+          if-no-files-found: ignore

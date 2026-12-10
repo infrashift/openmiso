@@ -1,0 +1,47 @@
+# Pinned tool versions for OpenMiso.
+#
+# scripts/install-tools.sh installs these releases for Linux amd64 into .tools/
+# and checks each download against its *_SHA256 value. scripts/check-tools.sh
+# (zmake tools) compares the installed tools with these values. CI runs the
+# same targets as a developer, so both use the same binaries.
+
+GO_VERSION=go1.27.5
+GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+
+GOLANGCI_LINT_VERSION=2.16.0
+GOLANGCI_LINT_SHA256=9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+
+SHELLCHECK_VERSION=v0.11.0
+SHELLCHECK_SHA256=b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
+
+ZMAKE_VERSION=v0.2.0
+ZMAKE_COMMIT=d81e719712d9a293390892e925c9b4b926d340e8
+ZMAKE_SHA256=26cb25084774a22aa27b40ea09d4dbbd621cb6c76740efda1a469ae8921764af
+
+OKFW_VERSION=v2026.12.1
+OKFW_SHA256=a7cc8232ff35175fddeaaa68b981e93abdbf03becbe8a4c1b11dff97f2039c15
+
+SEMSCOPE_VERSION=v0.2.1
+SEMSCOPE_COMMIT=e2f7218b8ee67ee62e45d283c8d7677c72943337
+SEMSCOPE_SHA256=7fc2c878685ba3bce188b7d4a20197d2dc30c31977812002c1fb849efecd4c18
+
+LEXISCOPE_VERSION=v0.4.0
+LEXISCOPE_COMMIT=d0310406d21b
+LEXISCOPE_SHA256=e4ceb114162e76dc9b7ef81e62a54a28a7f69ac902336e5f9b0e5947af2f2b5f
+
+WHAC_VERSION=v0.2.0
+WHAC_COMMIT=f3272018019e0ae98c7a9b5f69ee431e6fbb7348
+WHAC_SHA256=f4353dcd97b097038c92adb29557dd006e7f424a3413ebfca1f3a87f86f91ad1
+
+# govulncheck installs with "go install". The Go checksum database checks the module.
+GOVULNCHECK_VERSION=v1.10.0
+
+# gotestsum runs the unit tests and runs a failed test again (Apache-2.0).
+# It installs with "go install", the same as govulncheck.
+GOTESTSUM_VERSION=v1.13.0
+
+# Test server. The Vault CA provider tests run the "vault" binary on PATH.
+# Vault 1.12 is a version that Consul 1.16.3 CI tested. The release comes
+# before the BUSL license change. OpenBao replaces Vault in a later phase.
+VAULT_VERSION=1.12.2
+VAULT_SHA256=116c143de377a77a7ea455a367d5e9fe5290458e8a941a6e2dd85d92aaedba67

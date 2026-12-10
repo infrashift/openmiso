@@ -1,0 +1,37 @@
+---
+x-okfw-id: "01a260d9-042f-701a-bb1e-2640e8965337"
+title: "ADR-0004: Rename to OpenMiso"
+type: "ADR"
+tags:
+  - "adr"
+x-okfw-created: "2026-12-10T10:46:04-06:00"
+x-okfw-timestamp: "2026-12-10T10:46:04-06:00"
+description: "The project name is OpenMiso, the command is miso, and all names that users see change."
+---
+
+# ADR-0004: Rename to OpenMiso
+
+**Status:** Accepted
+**Date:** 2026-12-10
+
+
+## Context
+
+"Consul" is a trademark of HashiCorp. MPL-2.0 does not give rights to a trademark.
+
+## Decision
+
+- The project name is OpenMiso. The command is `miso`.
+- The Go module path is `github.com/infrashift/openmiso`. The `api` and `sdk` modules are `github.com/infrashift/openmiso/api` and `github.com/infrashift/openmiso/sdk`.
+- Change the `CONSUL_*` environment variables to `MISO_*`.
+- Change the `X-Consul-*` HTTP headers to `X-Miso-*`.
+- Change the metric prefix to `miso.`.
+- Change the DNS domain from `.consul` to `.miso`.
+- Change the default paths to `/etc/miso.d` and `/opt/miso`.
+- Keep the ports 8500, 8501, 8502, 8503, 8300, 8301, 8302 and 8600.
+- Do not change the HashiCorp copyright lines.
+
+## Consequences
+
+- A client that speaks to Consul does not speak to OpenMiso without a change. Examples are Envoy bootstrap scripts, consul-template, the Vault and OpenBao Consul secrets engines, and OpenRonin.
+- Phase 3 does the rename. The build variable `BINARY` changes from `consul` to `miso`.

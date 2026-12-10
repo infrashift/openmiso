@@ -3488,12 +3488,12 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 								Token: aclToken,
 							},
 						}),
-						rootsWatchID:                                   genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:                                    genVerifyLeafWatch("web", "dc1"),
-						peeringTrustBundlesWatchID:                     genVerifyTrustBundleListWatch("web"),
-						peerTrustBundleIDPrefix + "peer-a":             genVerifyTrustBundleReadWatch("peer-a"),
+						rootsWatchID:                       genVerifyDCSpecificWatch("dc1"),
+						leafWatchID:                        genVerifyLeafWatch("web", "dc1"),
+						peeringTrustBundlesWatchID:         genVerifyTrustBundleListWatch("web"),
+						peerTrustBundleIDPrefix + "peer-a": genVerifyTrustBundleReadWatch("peer-a"),
 						upstreamPeerWatchIDPrefix + extApiUID.String(): genVerifyServiceSpecificPeeredRequest("api-a", "", "dc1", "peer-a", true),
-						"mesh-gateway:dc1":                             genVerifyGatewayWatch("dc1"),
+						"mesh-gateway:dc1": genVerifyGatewayWatch("dc1"),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.False(t, snap.Valid(), "should not be valid")

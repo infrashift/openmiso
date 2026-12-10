@@ -717,7 +717,10 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 
 		// Should fail
 		_, err = client.Agent().Self()
-		if err == nil || !strings.Contains(err.Error(), "bad certificate") {
+		// TLS 1.3 servers send the "certificate required" alert. Older
+		// versions send "bad certificate".
+		if err == nil || !(strings.Contains(err.Error(), "bad certificate") ||
+			strings.Contains(err.Error(), "certificate required")) {
 			t.Fatal(err)
 		}
 	})

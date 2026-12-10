@@ -68,3 +68,6 @@ override.tf.json
 terraform.rc
 /go.work
 /go.work.sum
+
+# OpenMiso: the pinned toolchain (scripts/install-tools.sh)
+/.tools/

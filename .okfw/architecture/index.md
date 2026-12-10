@@ -1,0 +1,10 @@
+# architecture
+
+<!-- okfw:generated — maintained by okfw; edits here are overwritten -->
+
+## Concepts
+
+* [Agent configuration load path](agent-configuration-load-path--01a260d90476.md) - How Consul 1.16.3 loads and merges the agent configuration, and what phase 5b removes.
+* [Enterprise seams](enterprise-seams--01a260d9047b.md) - The places in Consul 1.16.3 where the Enterprise code goes, and their size.
+* [HCL inventory](hcl-inventory--01a260d90470.md) - Where Consul 1.16.3 parses HCL, and what phase 5 changes.
+

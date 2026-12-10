@@ -1,0 +1,5 @@
+# Paths that are fully clean. The lint gates scan each path in full, so a
+# finding on an old line also fails. Add a path when it becomes clean.
+tools/ratchet
+tools/internal/assert
+lib/assert
