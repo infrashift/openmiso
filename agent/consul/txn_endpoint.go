@@ -94,6 +94,16 @@ func (t *Txn) preCheck(authorizer resolver.Result, ops structs.TxnOps) structs.T
 					OpIndex: i,
 					What:    err.Error(),
 				})
+				break
+			}
+			if op.Node.Verb == api.NodeSet || op.Node.Verb == api.NodeCAS {
+				err := vetNodeIDWithACL(authorizer, store, node.ID, node.Node, node.GetEnterpriseMeta())
+				if err != nil {
+					errors = append(errors, &structs.TxnError{
+						OpIndex: i,
+						What:    err.Error(),
+					})
+				}
 			}
 		case op.Service != nil:
 			// Skip the pre-apply checks if this is a GET.
@@ -131,8 +141,25 @@ func (t *Txn) preCheck(authorizer resolver.Result, ops structs.TxnOps) structs.T
 
 			checkPreApply(&op.Check.Check)
 
-			// Check that the token has permissions for the given operation.
+			// Check that the token has permissions for the given operation,
+			// for the stored service of the check and for the stored check.
 			if err := vetCheckTxnOp(op.Check, authorizer); err != nil {
+				errors = append(errors, &structs.TxnError{
+					OpIndex: i,
+					What:    err.Error(),
+				})
+				break
+			}
+			if op.Check.Verb == api.CheckSet || op.Check.Verb == api.CheckCAS {
+				if err := vetCheckServiceWithACL(authorizer, store, &op.Check.Check); err != nil {
+					errors = append(errors, &structs.TxnError{
+						OpIndex: i,
+						What:    err.Error(),
+					})
+					break
+				}
+			}
+			if err := vetStoredCheckWithACL(authorizer, store, &op.Check.Check); err != nil {
 				errors = append(errors, &structs.TxnError{
 					OpIndex: i,
 					What:    err.Error(),

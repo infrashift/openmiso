@@ -115,5 +115,15 @@ change it.
   each server when the intention was empty (CVE-2026-135265).
 - The transaction endpoint rejects writes to nodes, services and checks
   that a cluster peer owns, also for a management token (CVE-2026-135251).
+- `Catalog.Deregister` rejects a request with a peer name. Only cluster
+  peering removes peer-imported data (CVE-2026-87107).
+- A registration with the node ID of a node that has a different name needs
+  `node:write` on both names. Before, a token with write access to one node
+  could remove a different node (CVE-2026-87090). A node rename now needs a
+  token that can write both the old and the new name.
+- A registration or a transaction that changes a stored check needs write
+  access to the current owner of the check. A transaction check write uses
+  the name of the stored service, not the name in the request
+  (CVE-2026-115804).
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

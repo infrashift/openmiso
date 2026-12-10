@@ -146,7 +146,7 @@ func TestTxn_Apply_VetOperations(t *testing.T) {
 			},
 		}})
 		require.Len(t, out.Errors, 1)
-		require.Contains(t, out.Errors[0].What, errTxnPeerWrite.Error())
+		require.Contains(t, out.Errors[0].What, txnPeerWriteMsg)
 		_, node, err := store.GetNode("imported-node", nil, "peer1")
 		require.NoError(t, err)
 		require.NotNil(t, node)
@@ -166,7 +166,7 @@ func TestTxn_Apply_VetOperations(t *testing.T) {
 		})
 		require.Len(t, out.Errors, 2)
 		for _, txnErr := range out.Errors {
-			require.Contains(t, txnErr.What, errTxnPeerWrite.Error())
+			require.Contains(t, txnErr.What, txnPeerWriteMsg)
 		}
 	})
 

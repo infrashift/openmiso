@@ -174,6 +174,14 @@ func (c *Catalog) Register(args *structs.RegisterRequest, reply *struct{}) error
 	if err := vetRegisterWithACL(authz, args, ns); err != nil {
 		return err
 	}
+	if vetErr := vetNodeIDWithACL(authz, state, args.ID, args.Node, entMeta); vetErr != nil {
+		return vetErr
+	}
+	for _, check := range args.Checks {
+		if vetErr := vetStoredCheckWithACL(authz, state, check); vetErr != nil {
+			return vetErr
+		}
+	}
 
 	_, err = c.srv.raftApply(structs.RegisterRequestType, args)
 	return err
@@ -384,6 +392,9 @@ func (c *Catalog) Deregister(args *structs.DeregisterRequest, reply *struct{}) e
 	// Verify the args
 	if args.Node == "" {
 		return fmt.Errorf("Must provide node")
+	}
+	if args.PeerName != structs.DefaultPeerKeyword && !c.srv.config.PeeringTestAllowPeerRegistrations {
+		return errors.New(catalogPeerWriteMsg)
 	}
 
 	// Fetch the ACL token, if any.

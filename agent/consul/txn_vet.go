@@ -15,10 +15,10 @@ import (
 	"github.com/hashicorp/consul/lib/assert"
 )
 
-// errTxnPeerWrite is the error for a client write to data that a cluster peer
-// owns. Only the peering stream of the server writes that data
+// txnPeerWriteMsg is the error message for a client write to data that a
+// cluster peer owns. Only the peering stream of the server writes that data
 // (CVE-2026-135251).
-var errTxnPeerWrite = errors.New("cannot write peer-imported data: only cluster peering writes it")
+const txnPeerWriteMsg = "cannot write peer-imported data: only cluster peering writes it"
 
 // txnOpFieldCount returns the number of operation fields that op sets.
 func txnOpFieldCount(op *structs.TxnOp) int {
@@ -92,7 +92,7 @@ func vetSessionTxnOp(store *state.Store, op *structs.TxnSessionOp, authz resolve
 // vetTxnPeerName rejects a client write to data that a cluster peer owns.
 func vetTxnPeerName(peerName string) error {
 	if peerName != structs.DefaultPeerKeyword {
-		return errTxnPeerWrite
+		return errors.New(txnPeerWriteMsg)
 	}
 	return nil
 }
