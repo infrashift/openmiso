@@ -163,5 +163,8 @@ change it.
   With peered L7 intentions, the service gets no XFCC header.
 - The API gateway filter chains of inline certificates use the TLS versions
   and cipher suites of their listener. Before, they used the defaults.
+- A stream query returns a stored ACL error at once, and a stored error at
+  its timeout. Before, a token that lost its permission got the cached value
+  with no error.
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

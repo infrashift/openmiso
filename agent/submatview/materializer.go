@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 
+	"github.com/hashicorp/consul/acl"
 	"github.com/hashicorp/consul/lib/retry"
 	"github.com/hashicorp/consul/proto/private/pbsubscribe"
 )
@@ -93,7 +94,16 @@ func (m *materializer) query(ctx context.Context, minIndex uint64) (Result, erro
 	}
 
 	updateCh := m.updateCh
+	storedErr := m.err
 	m.lock.Unlock()
+
+	// The view keeps an error until the next update. A new query waits for the
+	// update after a temporary error. An ACL error stays until the token
+	// changes, so the query must get it. It must not get the cached value
+	// without the error.
+	if isACLError(storedErr) {
+		return result, storedErr
+	}
 
 	// If our index is > req.Index return right away. If index is zero then we
 	// haven't loaded a snapshot at all yet which means we should wait for one on
@@ -103,6 +113,7 @@ func (m *materializer) query(ctx context.Context, minIndex uint64) (Result, erro
 		return result, nil
 	}
 
+	// semscope: allow(NASA-P10-02) the query waits until an update or the end of the context
 	for {
 		select {
 		case <-updateCh:
@@ -131,7 +142,13 @@ func (m *materializer) query(ctx context.Context, minIndex uint64) (Result, erro
 			// use the value when the error is context.DeadlineExceeded
 			m.lock.Lock()
 			result.Value = m.view.Result(m.index)
+			storedErr = m.err
 			m.lock.Unlock()
+			if storedErr != nil {
+				// The caller changes a timeout to a nil error. A stored
+				// error must not become a nil error.
+				return result, storedErr
+			}
 			return result, ctx.Err()
 		}
 	}
@@ -145,6 +162,12 @@ func (m *materializer) currentIndex() uint64 {
 	m.lock.Unlock()
 
 	return resp
+}
+
+// isACLError tells if err is an ACL error: a denied permission or a token
+// that does not exist.
+func isACLError(err error) bool {
+	return acl.IsErrPermissionDenied(err) || acl.IsErrNotFound(err)
 }
 
 // notifyUpdateLocked closes the current update channel and recreates a new
