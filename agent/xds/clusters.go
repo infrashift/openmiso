@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -352,7 +351,7 @@ func parseJWTRemoteURL(uri string) (string, string, int, error) {
 
 	var port int
 	if u.Port() != "" {
-		port, err = strconv.Atoi(u.Port())
+		port, err = parsePort(u.Port())
 		if err != nil {
 			return "", "", port, err
 		}

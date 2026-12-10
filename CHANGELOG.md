@@ -92,6 +92,10 @@ change it.
 
 ### Fixed
 
+- The xDS server rejects a port number that is not in the range 1 to 65535.
+  This applies to the `grpc_tls_port` service meta value, a remote JWKS URI
+  and an exposed check address. Before, the value wrapped in the 32-bit Envoy
+  port field.
 - A route that matches a path prefix and rewrites it to a value that ends
   with `/` no longer sends a double `/`. For the prefix `/v1` and the rewrite
   `/`, the path `/v1/a` becomes `/a`, and `/v1` becomes `/`.

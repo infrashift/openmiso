@@ -6,7 +6,6 @@ package xds
 import (
 	"errors"
 	"fmt"
-	"strconv"
 
 	envoy_cluster_v3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -311,7 +310,7 @@ func (s *ResourceGenerator) endpointsFromSnapshotMeshGateway(cfgSnap *proxycfg.C
 					"server", srv.Node.Node)
 				continue
 			}
-			port, err := strconv.Atoi(portStr)
+			port, err := parsePort(portStr)
 			if err != nil {
 				s.Logger.Error("peering is enabled but local server has invalid gRPC TLS port",
 					"server", srv.Node.Node, "port", portStr, "error", err)

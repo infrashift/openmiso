@@ -732,7 +732,7 @@ func parseCheckPath(check structs.CheckType) (structs.ExposePath, error) {
 		if err != nil {
 			return path, fmt.Errorf("failed to parse port from '%s': %v", check.HTTP, err)
 		}
-		path.LocalPathPort, err = strconv.Atoi(portStr)
+		path.LocalPathPort, err = parsePort(portStr)
 		if err != nil {
 			return path, fmt.Errorf("failed to parse port from '%s': %v", check.HTTP, err)
 		}
@@ -747,7 +747,7 @@ func parseCheckPath(check structs.CheckType) (structs.ExposePath, error) {
 		if err != nil {
 			return path, fmt.Errorf("failed to parse port from '%s': %v", check.ProxyHTTP, err)
 		}
-		path.ListenerPort, err = strconv.Atoi(portStr)
+		path.ListenerPort, err = parsePort(portStr)
 		if err != nil {
 			return path, fmt.Errorf("failed to parse port from '%s': %v", check.ProxyHTTP, err)
 		}
@@ -763,7 +763,7 @@ func parseCheckPath(check structs.CheckType) (structs.ExposePath, error) {
 		if err != nil {
 			return path, fmt.Errorf("failed to split host/port from '%s': %v", check.GRPC, err)
 		}
-		path.LocalPathPort, err = strconv.Atoi(portStr)
+		path.LocalPathPort, err = parsePort(portStr)
 		if err != nil {
 			return path, fmt.Errorf("failed to parse port from '%s': %v", check.GRPC, err)
 		}
@@ -774,7 +774,7 @@ func parseCheckPath(check structs.CheckType) (structs.ExposePath, error) {
 		if err != nil {
 			return path, fmt.Errorf("failed to split host/port from '%s': %v", check.ProxyGRPC, err)
 		}
-		path.ListenerPort, err = strconv.Atoi(portStr)
+		path.ListenerPort, err = parsePort(portStr)
 		if err != nil {
 			return path, fmt.Errorf("failed to parse port from '%s': %v", check.ProxyGRPC, err)
 		}
