@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/armon/go-metrics"
@@ -57,31 +56,48 @@ func (s *Server) DeltaAggregatedResources(stream ADSDeltaStream) error {
 
 	// a channel for receiving incoming requests
 	reqCh := make(chan *envoy_discovery_v3.DeltaDiscoveryRequest)
-	reqStop := int32(0)
-	go func() {
-		for {
-			req, err := stream.Recv()
-			if atomic.LoadInt32(&reqStop) != 0 {
-				return
-			}
-			if err != nil {
-				s.Logger.Error("Error receiving new DeltaDiscoveryRequest; closing request channel", "error", err)
-				close(reqCh)
-				return
-			}
-			reqCh <- req
-		}
-	}()
+	// done tells the receive goroutine that processDelta does not read reqCh
+	// any more.
+	done := make(chan struct{})
+	go s.recvDeltaRequests(stream, reqCh, done)
 
 	err := s.processDelta(stream, reqCh)
+	close(done)
 	if err != nil {
 		s.Logger.Error("Error handling ADS delta stream", "xdsVersion", "v3", "error", err)
 	}
 
-	// prevents writing to a closed channel if send failed on blocked recv
-	atomic.StoreInt32(&reqStop, 1)
-
 	return err
+}
+
+// recvDeltaRequests sends each request of the stream to reqCh. It closes
+// reqCh when Recv fails, which tells processDelta that the client stopped.
+// It returns when done closes, also when it waits to send a request. Before,
+// the goroutine stayed blocked on the send after processDelta returned.
+func (s *Server) recvDeltaRequests(
+	stream ADSDeltaStream,
+	reqCh chan<- *envoy_discovery_v3.DeltaDiscoveryRequest,
+	done <-chan struct{},
+) {
+	// semscope: allow(NASA-P10-02) the loop runs for the life of the stream, and Recv fails when the stream ends
+	for {
+		req, err := stream.Recv()
+		if err != nil {
+			select {
+			case <-done:
+				// processDelta stopped first. The error is the end of the stream.
+			default:
+				s.Logger.Error("Error receiving new DeltaDiscoveryRequest; closing request channel", "error", err)
+				close(reqCh)
+			}
+			return
+		}
+		select {
+		case reqCh <- req:
+		case <-done:
+			return
+		}
+	}
 }
 
 const (

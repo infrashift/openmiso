@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- The receive goroutine of a delta xDS stream stops when the stream handler
+  stops. Before, it could stay blocked forever, and each such stream leaked a
+  goroutine.
 - An alias check of a service on a node that does not exist no longer
   panics.
 - `acl policy delete -name` and `acl policy update -name` give an error for a
