@@ -140,6 +140,11 @@ func txnSession(tx WriteTxn, idx uint64, op *structs.TxnSessionOp) error {
 //
 // Deprecated: see TxnOp.Intention description
 func txnLegacyIntention(tx WriteTxn, idx uint64, op *structs.TxnIntentionOp) error {
+	// A Raft entry with a nil intention must not stop the server
+	// (CVE-2026-135265).
+	if op.Intention == nil {
+		return fmt.Errorf("intention operation %q has no intention", op.Op)
+	}
 	switch op.Op {
 	case structs.IntentionOpCreate, structs.IntentionOpUpdate:
 		return legacyIntentionSetTxn(tx, idx, op.Intention)

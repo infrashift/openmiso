@@ -22,7 +22,7 @@ terms=(
   submission voting namespace Namespace partition Partition configuration
   reflection intention Intention catalog Catalog gossip mesh proxy sidecar
   datacenter Datacenter federation peering autopilot snapshot management
-  distribution
+  distribution transaction
 )
 
 args=(--fail-on warning)

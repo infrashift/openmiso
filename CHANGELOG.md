@@ -108,5 +108,12 @@ change it.
   CVE-2026-19113, CVE-2026-105626).
 - `PUT /v1/kv/` checks the size of the value also when the request has no
   `Content-Length` (CVE-2025-11374).
+- The transaction endpoint checks the ACL token for each session operation.
+  The check uses the node of the stored session (CVE-2026-19016).
+- The transaction endpoint accepts exactly one operation type in each
+  operation. It rejects the internal intention operation, which stopped
+  each server when the intention was empty (CVE-2026-135265).
+- The transaction endpoint rejects writes to nodes, services and checks
+  that a cluster peer owns, also for a management token (CVE-2026-135251).
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

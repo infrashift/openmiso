@@ -39,8 +39,18 @@ type Txn struct {
 func (t *Txn) preCheck(authorizer resolver.Result, ops structs.TxnOps) structs.TxnErrors {
 	var errors structs.TxnErrors
 
-	// Perform the pre-apply checks for any KV operations.
+	store := t.srv.fsm.State()
+
+	// Perform the pre-apply checks for each operation.
 	for i, op := range ops {
+		if err := vetTxnOpShape(op); err != nil {
+			errors = append(errors, &structs.TxnError{
+				OpIndex: i,
+				What:    err.Error(),
+			})
+			continue
+		}
+
 		switch {
 		case op.KV != nil:
 			ok, err := kvsPreApply(t.logger, t.srv, authorizer, op.KV.Verb, &op.KV.DirEnt)
@@ -63,6 +73,13 @@ func (t *Txn) preCheck(authorizer resolver.Result, ops structs.TxnOps) structs.T
 			}
 
 			node := op.Node.Node
+			if err := vetTxnPeerName(node.PeerName); err != nil {
+				errors = append(errors, &structs.TxnError{
+					OpIndex: i,
+					What:    err.Error(),
+				})
+				break
+			}
 			if err := nodePreApply(node.Node, string(node.ID)); err != nil {
 				errors = append(errors, &structs.TxnError{
 					OpIndex: i,
@@ -85,6 +102,13 @@ func (t *Txn) preCheck(authorizer resolver.Result, ops structs.TxnOps) structs.T
 			}
 
 			service := &op.Service.Service
+			if err := vetTxnPeerName(service.PeerName); err != nil {
+				errors = append(errors, &structs.TxnError{
+					OpIndex: i,
+					What:    err.Error(),
+				})
+				break
+			}
 			if err := servicePreApply(service, authorizer, op.Service.FillAuthzContext); err != nil {
 				errors = append(errors, &structs.TxnError{
 					OpIndex: i,
@@ -97,10 +121,25 @@ func (t *Txn) preCheck(authorizer resolver.Result, ops structs.TxnOps) structs.T
 				break
 			}
 
+			if err := vetTxnPeerName(op.Check.Check.PeerName); err != nil {
+				errors = append(errors, &structs.TxnError{
+					OpIndex: i,
+					What:    err.Error(),
+				})
+				break
+			}
+
 			checkPreApply(&op.Check.Check)
 
 			// Check that the token has permissions for the given operation.
 			if err := vetCheckTxnOp(op.Check, authorizer); err != nil {
+				errors = append(errors, &structs.TxnError{
+					OpIndex: i,
+					What:    err.Error(),
+				})
+			}
+		case op.Session != nil:
+			if err := vetSessionTxnOp(store, op.Session, authorizer); err != nil {
 				errors = append(errors, &structs.TxnError{
 					OpIndex: i,
 					What:    err.Error(),
