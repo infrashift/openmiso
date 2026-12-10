@@ -2747,6 +2747,14 @@ func TestParseConfigEntry(t *testing.T) {
 						]
 					}
 				}
+				http {
+					incoming {
+						request_normalization {
+							insecure_keep_repeated_slashes = true
+							path_with_escaped_slashes_action = "REJECT_REQUEST"
+						}
+					}
+				}
 			`,
 			camel: `
 				Kind = "mesh"
@@ -2773,6 +2781,14 @@ func TestParseConfigEntry(t *testing.T) {
 							"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
 							"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
 						]
+					}
+				}
+				HTTP {
+					Incoming {
+						RequestNormalization {
+							InsecureKeepRepeatedSlashes = true
+							PathWithEscapedSlashesAction = "REJECT_REQUEST"
+						}
 					}
 				}
 			`,
@@ -2802,6 +2818,14 @@ func TestParseConfigEntry(t *testing.T) {
 							"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
 							"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
 						]
+					}
+				},
+				"http": {
+					"incoming": {
+						"request_normalization": {
+							"insecure_keep_repeated_slashes": true,
+							"path_with_escaped_slashes_action": "REJECT_REQUEST"
+						}
 					}
 				}
 			}
@@ -2833,6 +2857,14 @@ func TestParseConfigEntry(t *testing.T) {
 							"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
 						]
 					}
+				},
+				"HTTP": {
+					"Incoming": {
+						"RequestNormalization": {
+							"InsecureKeepRepeatedSlashes": true,
+							"PathWithEscapedSlashesAction": "REJECT_REQUEST"
+						}
+					}
 				}
 			}
 			`,
@@ -2859,6 +2891,14 @@ func TestParseConfigEntry(t *testing.T) {
 						CipherSuites: []string{
 							"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
 							"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+						},
+					},
+				},
+				HTTP: &api.MeshHTTPConfig{
+					Incoming: &api.MeshDirectionalHTTPConfig{
+						RequestNormalization: &api.RequestNormalizationMeshConfig{
+							InsecureKeepRepeatedSlashes:  true,
+							PathWithEscapedSlashesAction: "REJECT_REQUEST",
 						},
 					},
 				},

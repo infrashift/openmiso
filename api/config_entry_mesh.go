@@ -61,6 +61,26 @@ type MeshDirectionalTLSConfig struct {
 
 type MeshHTTPConfig struct {
 	SanitizeXForwardedClientCert bool `alias:"sanitize_x_forwarded_client_cert"`
+
+	// The settings of the inbound HTTP traffic of each mesh proxy.
+	Incoming *MeshDirectionalHTTPConfig `json:",omitempty"`
+}
+
+// MeshDirectionalHTTPConfig holds the HTTP settings of one traffic direction.
+type MeshDirectionalHTTPConfig struct {
+	RequestNormalization *RequestNormalizationMeshConfig `json:",omitempty" alias:"request_normalization"`
+}
+
+// RequestNormalizationMeshConfig sets how a mesh proxy changes the path and
+// the headers of an inbound request before it applies the L7 intentions. The
+// zero value is the safe value. The proxy normalizes the path and merges
+// repeated slashes. It redirects a path with an escaped slash to the path
+// without the escape.
+type RequestNormalizationMeshConfig struct {
+	InsecureDisablePathNormalization bool   `json:",omitempty" alias:"insecure_disable_path_normalization"`
+	InsecureKeepRepeatedSlashes      bool   `json:",omitempty" alias:"insecure_keep_repeated_slashes"`
+	PathWithEscapedSlashesAction     string `json:",omitempty" alias:"path_with_escaped_slashes_action"`
+	HeadersWithUnderscoresAction     string `json:",omitempty" alias:"headers_with_underscores_action"`
 }
 
 type PeeringMeshConfig struct {

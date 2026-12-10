@@ -148,5 +148,10 @@ change it.
   0 means no limit). A client must complete the TLS and HTTP/2 handshakes in
   `limits.grpc_handshake_timeout` (default 5s). Before, the handshake limit
   was 120s (CVE-2026-15972).
+- Mesh proxies normalize the path of each inbound HTTP request before the
+  L7 intentions check it. They remove `.` and `..` segments, merge repeated
+  slashes, and send a redirect for a path with an escaped slash. The new mesh
+  config entry block `http.incoming.request_normalization` can change each
+  setting (CVE-2024-10005).
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

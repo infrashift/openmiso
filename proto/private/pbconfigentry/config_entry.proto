@@ -103,6 +103,28 @@ message MeshDirectionalTLSConfig {
 // name=Structs
 message MeshHTTPConfig {
   bool SanitizeXForwardedClientCert = 1;
+  MeshDirectionalHTTPConfig Incoming = 2;
+}
+
+// mog annotation:
+//
+// target=github.com/hashicorp/consul/agent/structs.MeshDirectionalHTTPConfig
+// output=config_entry.gen.go
+// name=Structs
+message MeshDirectionalHTTPConfig {
+  RequestNormalizationMeshConfig RequestNormalization = 1;
+}
+
+// mog annotation:
+//
+// target=github.com/hashicorp/consul/agent/structs.RequestNormalizationMeshConfig
+// output=config_entry.gen.go
+// name=Structs
+message RequestNormalizationMeshConfig {
+  bool InsecureDisablePathNormalization = 1;
+  bool InsecureKeepRepeatedSlashes = 2;
+  string PathWithEscapedSlashesAction = 3;
+  string HeadersWithUnderscoresAction = 4;
 }
 
 // mog annotation:

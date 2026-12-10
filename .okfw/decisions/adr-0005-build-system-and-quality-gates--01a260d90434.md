@@ -60,4 +60,5 @@ OpenMiso uses the infrashift toolchain: zmake, semscope, lexiscope, whac, okfw a
 - mog 0.4.0 stops with a panic in `golang.org/x/tools` 0.6.0 when Go is 1.27. mog 0.4.3 (MPL-2.0, a build tool, not Consul code) with `golang.org/x/tools` 0.34.0 also cannot load the packages. `scripts/install-tools.sh` builds mog 0.4.3 in a temporary module that requires `golang.org/x/tools` 0.54.0. With this build, mog makes the same `*.gen.go` files as before.
 - The script builds the plugin `protoc-gen-consul-rate-limit` from this repository into a temporary directory at each run.
 - The first run changed only comment lines in 6 `*.pb.go` files. It also removed 11 rate limit entries from `agent/grpc-middleware/rate_limit_mappings.gen.go`. Phase 2 removed the v2 resource API that used them.
+- `zmake deep-copy` runs the four `deep-copy.sh` scripts in `agent/`. `deep-copy` has the same `golang.org/x/tools` problem as mog, so `scripts/install-tools.sh` builds it the same way. Run the task after a change to a type with a `DeepCopy` method.
 - Phase 4 upgrades the generators with the protobuf and gRPC modules.

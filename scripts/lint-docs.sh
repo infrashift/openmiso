@@ -22,7 +22,7 @@ terms=(
   submission voting namespace Namespace partition Partition configuration
   reflection intention Intention catalog Catalog gossip mesh proxy sidecar
   datacenter Datacenter federation peering autopilot snapshot management
-  distribution transaction
+  distribution transaction normalization terminating
 )
 
 args=(--fail-on warning)
@@ -52,7 +52,8 @@ changed=()
 while IFS= read -r p; do
   [[ -n "$p" && -e "$p" ]] && changed+=("$p")
 done < <( { git diff --name-only --diff-filter=AMR "$fork_base" -- '*.md' '*.go'; git ls-files --others --exclude-standard -- '*.md' '*.go'; } \
-  | grep -vE '^(\.okfw|docs|\.claude)/|^CLAUDE\.md$|^CHANGELOG-HASHICORP-CONSUL-1\.16\.3\.md$' | sort -u)
+  | grep -vE '^(\.okfw|docs|\.claude)/|^CLAUDE\.md$|^CHANGELOG-HASHICORP-CONSUL-1\.16\.3\.md$' \
+  | grep -vE "$gen_re" | sort -u)
 
 if [[ ${#changed[@]} -gt 0 ]]; then
   echo "==> lexiscope: ratchet scan of ${#changed[@]} changed file(s)"

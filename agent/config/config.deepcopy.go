@@ -221,6 +221,10 @@ func (o *RuntimeConfig) DeepCopy() *RuntimeConfig {
 			cp.ConnectCAConfig[k2] = v2
 		}
 	}
+	if o.ConnectCAAuthFileDirs != nil {
+		cp.ConnectCAAuthFileDirs = make([]string, len(o.ConnectCAAuthFileDirs))
+		copy(cp.ConnectCAAuthFileDirs, o.ConnectCAAuthFileDirs)
+	}
 	if o.DNSAddrs != nil {
 		cp.DNSAddrs = make([]net.Addr, len(o.DNSAddrs))
 		copy(cp.DNSAddrs, o.DNSAddrs)

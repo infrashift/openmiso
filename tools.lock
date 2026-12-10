@@ -40,17 +40,20 @@ GOVULNCHECK_VERSION=v1.10.0
 # It installs with "go install", the same as govulncheck.
 GOTESTSUM_VERSION=v1.13.0
 
-# Protobuf generators for "zmake proto". Each installs with "go install".
-# The versions are the versions that made the generated files of Consul
-# 1.16.3. mog v0.4.0 cannot load packages with Go 1.27, so OpenMiso uses
-# mog v0.4.3 (MPL-2.0) built with a newer golang.org/x/tools.
+# Code generators: the protobuf generators of "zmake proto" and deep-copy.
+# Each installs with "go install". The versions are the versions that made the
+# generated files of Consul 1.16.3. mog and deep-copy require a
+# golang.org/x/tools version that cannot load packages with Go 1.27.
+# install-tools.sh builds them with GENERATOR_X_TOOLS_VERSION. OpenMiso uses
+# mog v0.4.3 (MPL-2.0), because mog v0.4.0 also panics.
 BUF_VERSION=v1.14.0
 PROTOC_GEN_GO_VERSION=v1.30.0
 PROTOC_GEN_GO_GRPC_VERSION=v1.2.0
 PROTOC_GO_INJECT_TAG_VERSION=v1.3.0
 PROTOC_GEN_GO_BINARY_VERSION=v0.1.0
 MOG_VERSION=v0.4.3
-MOG_X_TOOLS_VERSION=v0.54.0
+DEEP_COPY_VERSION=bc3f5aa5735d8a54961580a3a24422c308c831c2
+GENERATOR_X_TOOLS_VERSION=v0.54.0
 
 # Test server. The Vault CA provider tests run the "vault" binary on PATH.
 # Vault 1.12 is a version that Consul 1.16.3 CI tested. The release comes

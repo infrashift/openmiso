@@ -1847,6 +1847,14 @@ func TestDecodeConfigEntry(t *testing.T) {
 				}
 				http {
 					sanitize_x_forwarded_client_cert = true
+					incoming {
+						request_normalization {
+							insecure_disable_path_normalization = true
+							insecure_keep_repeated_slashes = true
+							path_with_escaped_slashes_action = "REJECT_REQUEST"
+							headers_with_underscores_action = "DROP_HEADER"
+						}
+					}
 				}
 				peering {
 					peer_through_mesh_gateways = true
@@ -1882,6 +1890,14 @@ func TestDecodeConfigEntry(t *testing.T) {
 				}
 				HTTP {
 					SanitizeXForwardedClientCert = true
+					Incoming {
+						RequestNormalization {
+							InsecureDisablePathNormalization = true
+							InsecureKeepRepeatedSlashes = true
+							PathWithEscapedSlashesAction = "REJECT_REQUEST"
+							HeadersWithUnderscoresAction = "DROP_HEADER"
+						}
+					}
 				}
 				Peering {
 					PeerThroughMeshGateways = true
@@ -1916,6 +1932,14 @@ func TestDecodeConfigEntry(t *testing.T) {
 				},
 				HTTP: &MeshHTTPConfig{
 					SanitizeXForwardedClientCert: true,
+					Incoming: &MeshDirectionalHTTPConfig{
+						RequestNormalization: &RequestNormalizationMeshConfig{
+							InsecureDisablePathNormalization: true,
+							InsecureKeepRepeatedSlashes:      true,
+							PathWithEscapedSlashesAction:     PathWithEscapedSlashesRejectRequest,
+							HeadersWithUnderscoresAction:     HeadersWithUnderscoresDropHeader,
+						},
+					},
 				},
 				Peering: &PeeringMeshConfig{
 					PeerThroughMeshGateways: true,

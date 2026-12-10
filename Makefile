@@ -41,7 +41,7 @@ HELP_FILE := Makefile
 
 .PHONY: help tools tools-install parity shellcheck fmt vet lint-go lint-code
 .PHONY: lint-docs secrets vuln wiki changelog calver layering tidy tidy-check
-.PHONY: generate proto dev test test-quick test-modules missing loc clean
+.PHONY: generate proto deep-copy dev test test-quick test-modules missing loc clean
 .PHONY: version verify ci
 
 ## help: list the targets
@@ -123,6 +123,10 @@ generate:
 ## proto: generate the protobuf bindings with buf
 proto:
 	build-support/scripts/protobuf.sh
+
+## deep-copy: generate the DeepCopy methods with deep-copy
+deep-copy:
+	for pkg in agent/structs agent/proxycfg agent/consul/state agent/config; do PATH="$(TOOLS)/bin:$(TOOLS)/go/bin:$$PATH" GOTOOLCHAIN=local bash $$pkg/deep-copy.sh || exit 1; done
 
 ## dev: build bin/$(BINARY) for this machine
 dev:

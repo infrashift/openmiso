@@ -91,28 +91,29 @@ install_go() {
   echo "Installed go $v"
 }
 
-# install_mog builds mog in a temporary module that also requires the
-# golang.org/x/tools version from the lock. The x/tools version that mog
+# x_tools_tool builds NAME from the Go module MOD at the version in the lock
+# key KEY, in a temporary module that also requires the golang.org/x/tools
+# version GENERATOR_X_TOOLS_VERSION. The x/tools version that the tool
 # requires cannot load packages with Go 1.27.
-install_mog() {
-  local v xt mod
-  v="$(lock MOG_VERSION)"
-  xt="$(lock MOG_X_TOOLS_VERSION)"
-  if [[ -r "$stamps/mog" && "$(cat "$stamps/mog")" == "$v+$xt" && -x "$bin_dir/mog" ]]; then
-    echo "Found mog"
+x_tools_tool() {
+  local name="$1" v xt mod="$3" build
+  v="$(lock "$2")"
+  xt="$(lock GENERATOR_X_TOOLS_VERSION)"
+  if [[ -r "$stamps/$name" && "$(cat "$stamps/$name")" == "$v+$xt" && -x "$bin_dir/$name" ]]; then
+    echo "Found $name"
     return 0
   fi
-  mod="$work/mog-build"
-  mkdir -p "$mod"
+  build="$work/$name-build"
+  mkdir -p "$build"
   (
-    cd "$mod"
+    cd "$build"
     export GOTOOLCHAIN=local GOFLAGS=-mod=mod
-    "$tools_dir/go/bin/go" mod init openmiso.local/mog-build >/dev/null 2>&1
-    "$tools_dir/go/bin/go" get "github.com/hashicorp/mog@$v" "golang.org/x/tools@$xt" >/dev/null
-    "$tools_dir/go/bin/go" build -o "$bin_dir/mog" github.com/hashicorp/mog
+    "$tools_dir/go/bin/go" mod init "openmiso.local/$name-build" >/dev/null 2>&1
+    "$tools_dir/go/bin/go" get "$mod@$v" "golang.org/x/tools@$xt" >/dev/null 2>&1
+    "$tools_dir/go/bin/go" build -o "$bin_dir/$name" "$mod"
   )
-  echo "$v+$xt" > "$stamps/mog"
-  echo "Installed mog"
+  echo "$v+$xt" > "$stamps/$name"
+  echo "Installed $name"
 }
 
 # go_tool installs NAME from the Go module PKG at the version in the lock
@@ -169,7 +170,8 @@ install_one() {
     protoc-gen-go-grpc) go_tool protoc-gen-go-grpc PROTOC_GEN_GO_GRPC_VERSION google.golang.org/grpc/cmd/protoc-gen-go-grpc ;;
     protoc-go-inject-tag) go_tool protoc-go-inject-tag PROTOC_GO_INJECT_TAG_VERSION github.com/favadi/protoc-go-inject-tag ;;
     protoc-gen-go-binary) go_tool protoc-gen-go-binary PROTOC_GEN_GO_BINARY_VERSION github.com/hashicorp/protoc-gen-go-binary ;;
-    mog) install_mog ;;
+    mog) x_tools_tool mog MOG_VERSION github.com/hashicorp/mog ;;
+    deep-copy) x_tools_tool deep-copy DEEP_COPY_VERSION github.com/globusdigital/deep-copy ;;
     gotestsum) go_tool gotestsum GOTESTSUM_VERSION gotest.tools/gotestsum ;;
     *)
       echo "FAIL  unknown tool $1" >&2
@@ -178,7 +180,7 @@ install_one() {
 }
 
 all=(zmake go golangci-lint shellcheck okfw semscope lexiscope whac govulncheck gotestsum vault
-  buf protoc-gen-go protoc-gen-go-grpc protoc-go-inject-tag protoc-gen-go-binary mog)
+  buf protoc-gen-go protoc-gen-go-grpc protoc-go-inject-tag protoc-gen-go-binary mog deep-copy)
 if [[ $# -eq 0 ]]; then
   set -- "${all[@]}"
 fi

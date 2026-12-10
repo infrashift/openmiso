@@ -78,9 +78,12 @@ for gen in buf:BUF_VERSION protoc-gen-go:PROTOC_GEN_GO_VERSION \
   have_gen="$(cat "$tools/.stamps/$name" 2>/dev/null || true)"
   if [[ "$have_gen" == "$want_gen" && -x "$tools/bin/$name" ]]; then pass "$name $have_gen"; else bad "$name '${have_gen:-absent}' != '$want_gen'"; fi
 done
-want_mog="$(lock MOG_VERSION)+$(lock MOG_X_TOOLS_VERSION)"
-have_mog="$(cat "$tools/.stamps/mog" 2>/dev/null || true)"
-if [[ "$have_mog" == "$want_mog" && -x "$tools/bin/mog" ]]; then pass "mog $have_mog"; else bad "mog '${have_mog:-absent}' != '$want_mog'"; fi
+for gen in mog:MOG_VERSION deep-copy:DEEP_COPY_VERSION; do
+  name="${gen%%:*}"
+  want_gen="$(lock "${gen#*:}")+$(lock GENERATOR_X_TOOLS_VERSION)"
+  have_gen="$(cat "$tools/.stamps/$name" 2>/dev/null || true)"
+  if [[ "$have_gen" == "$want_gen" && -x "$tools/bin/$name" ]]; then pass "$name $have_gen"; else bad "$name '${have_gen:-absent}' != '$want_gen'"; fi
+done
 
 want_vault="$(lock VAULT_VERSION)"
 have_vault="$("$tools/bin/vault" version 2>/dev/null | sed -n '1s/^[A-Za-z]* v\([0-9.]*\).*/\1/p' || true)"

@@ -110,7 +110,10 @@
                   {
                     "upgradeType": "websocket"
                   }
-                ]
+                ],
+                "normalizePath": true,
+                "mergeSlashes": true,
+                "pathWithEscapedSlashesAction": "UNESCAPE_AND_REDIRECT"
               }
             }
           ],
@@ -389,7 +392,10 @@
                   {
                     "upgradeType": "websocket"
                   }
-                ]
+                ],
+                "normalizePath": true,
+                "mergeSlashes": true,
+                "pathWithEscapedSlashesAction": "UNESCAPE_AND_REDIRECT"
               }
             }
           ],

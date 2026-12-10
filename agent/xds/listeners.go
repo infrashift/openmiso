@@ -1078,6 +1078,7 @@ func extractRdsResourceNames(listener *envoy_listener_v3.Listener) ([]string, er
 func injectHTTPFilterOnFilterChains(
 	listener *envoy_listener_v3.Listener,
 	authzFilter *envoy_http_v3.HttpFilter,
+	rn *structs.RequestNormalizationMeshConfig,
 ) error {
 	for chainIdx, chain := range listener.FilterChains {
 		var (
@@ -1121,6 +1122,10 @@ func injectHTTPFilterOnFilterChains(
 		hcm.HttpFilters = append([]*envoy_http_v3.HttpFilter{
 			authzFilter,
 		}, hcm.HttpFilters...)
+
+		// The authz filter must see the normalized path. The mesh config entry
+		// sets the normalization, not the user listener (CVE-2024-10005).
+		applyRequestNormalization(&hcm, rn)
 
 		// And persist the modified filter.
 		newFilter, err := makeFilter(hcmFilter.Name, &hcm)
@@ -1298,7 +1303,7 @@ func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot
 			}
 
 			// Try our best to inject the HTTP RBAC filter.
-			if err := injectHTTPFilterOnFilterChains(l, httpAuthzFilter); err != nil {
+			if err := injectHTTPFilterOnFilterChains(l, httpAuthzFilter, incomingRequestNormalization(cfgSnap)); err != nil {
 				s.Logger.Warn(
 					"could not inject the HTTP RBAC filter to enforce intentions on user-provided "+
 						"'envoy_public_listener_json' config; falling back on the RBAC network filter instead",
@@ -1388,6 +1393,7 @@ func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot
 			filterOpts.httpAuthzFilters = append(filterOpts.httpAuthzFilters, jwtFilter)
 		}
 		filterOpts.httpAuthzFilters = append(filterOpts.httpAuthzFilters, rbacFilter)
+		filterOpts.requestNormalization = incomingRequestNormalization(cfgSnap)
 
 		meshConfig := cfgSnap.MeshConfig()
 		includeXFCC := meshConfig == nil || meshConfig.HTTP == nil || !meshConfig.HTTP.SanitizeXForwardedClientCert
@@ -1858,6 +1864,7 @@ func (s *ResourceGenerator) makeFilterChainTerminatingGateway(cfgSnap *proxycfg.
 		}
 
 		opts.httpAuthzFilters = []*envoy_http_v3.HttpFilter{rbacFilter}
+		opts.requestNormalization = incomingRequestNormalization(cfgSnap)
 
 		opts.cluster = ""
 		opts.useRDS = true
@@ -2364,6 +2371,9 @@ type listenerFilterOpts struct {
 	forwardClientPolicy  envoy_http_v3.HttpConnectionManager_ForwardClientCertDetails
 	httpAuthzFilters     []*envoy_http_v3.HttpFilter
 	idleTimeoutMs        *int
+	// makeInboundListener and the terminating gateway set requestNormalization
+	// on each inbound listener that applies intentions (CVE-2024-10005).
+	requestNormalization *structs.RequestNormalizationMeshConfig
 	requestTimeoutMs     *int
 	routeName            string
 	routePath            string
@@ -2577,6 +2587,9 @@ func makeHTTPFilter(opts listenerFilterOpts) (*envoy_listener_v3.Filter, error) 
 	// access and that every filter chain uses our TLS certs.
 	if len(opts.httpAuthzFilters) > 0 {
 		cfg.HttpFilters = append(opts.httpAuthzFilters, cfg.HttpFilters...)
+	}
+	if opts.requestNormalization != nil {
+		applyRequestNormalization(cfg, opts.requestNormalization)
 	}
 
 	if opts.protocol == "grpc" {

@@ -55,6 +55,9 @@ type MeshDirectionalTLSConfig struct {
 
 type MeshHTTPConfig struct {
 	SanitizeXForwardedClientCert bool `alias:"sanitize_x_forwarded_client_cert"`
+
+	// The settings of the inbound HTTP traffic of each mesh proxy.
+	Incoming *MeshDirectionalHTTPConfig `json:",omitempty"`
 }
 
 // PeeringMeshConfig contains cluster-wide options pertaining to peering.
@@ -115,6 +118,10 @@ func (e *MeshConfigEntry) Validate() error {
 				return fmt.Errorf("error in outgoing TLS configuration: %v", err)
 			}
 		}
+	}
+
+	if err := validateMeshHTTPConfig(e.HTTP); err != nil {
+		return err
 	}
 
 	return e.validateEnterpriseMeta()
