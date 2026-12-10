@@ -18,7 +18,7 @@
                     "googleRe2": {
 
                     },
-                    "regex": "^spiffe://test.consul/ns/default/dc/[^/]+/svc/web$"
+                    "regex": "^spiffe://test\\.consul/ns/default/dc/[^/]+/svc/web$"
                   }
                 }
               }
@@ -33,7 +33,7 @@
                           "googleRe2": {
 
                           },
-                          "regex": "^spiffe://test.consul/gateway/mesh/dc/[^/]+$"
+                          "regex": "^spiffe://test\\.consul/gateway/mesh/dc/[^/]+$"
                         }
                       }
                     }
@@ -49,7 +49,7 @@
                                 "googleRe2": {
 
                                 },
-                                "regex": "^[^,]+;URI=spiffe://peer1.domain/ap/part1/ns/default/dc/[^/]+/svc/[^/]+(?:,.*)?$"
+                                "regex": "^[^,]+;URI=spiffe://peer1\\.domain/ap/part1/ns/default/dc/[^/]+/svc/[^/]+(?:,.*)?$"
                               }
                             }
                           }
@@ -63,7 +63,7 @@
                                   "googleRe2": {
 
                                   },
-                                  "regex": "^[^,]+;URI=spiffe://peer1.domain/ap/part1/ns/default/dc/[^/]+/svc/web(?:,.*)?$"
+                                  "regex": "^[^,]+;URI=spiffe://peer1\\.domain/ap/part1/ns/default/dc/[^/]+/svc/web(?:,.*)?$"
                                 }
                               }
                             }

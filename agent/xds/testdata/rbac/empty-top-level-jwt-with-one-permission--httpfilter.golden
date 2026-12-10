@@ -60,7 +60,7 @@
                 "principalName": {
                   "safeRegex": {
                     "googleRe2": {},
-                    "regex": "^spiffe://test.consul/ns/default/dc/[^/]+/svc/web$"
+                    "regex": "^spiffe://test\\.consul/ns/default/dc/[^/]+/svc/web$"
                   }
                 }
               }

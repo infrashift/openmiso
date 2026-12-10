@@ -5,6 +5,7 @@ package xds
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -1130,19 +1131,27 @@ func makeSpiffePattern(src rbacService) string {
 		panic("not possible to have a wildcarded source peer")
 	}
 
-	// Match on any namespace or service if it is a wildcard, or on a specific value otherwise.
-	if ns == structs.WildcardSpecifier {
-		ns = anyPath
-	}
-	if svc == structs.WildcardSpecifier {
-		svc = anyPath
-	}
-
 	// If service is imported from a peer, the SpiffeID must
 	// refer to its remote partition and trust domain.
 	if src.Peer != "" {
 		ap = src.ExportedPartition
 		host = src.TrustDomain
+	}
+
+	// Escape each literal value, so that a character such as "." in a name
+	// matches only itself (CVE-2026-88021). Match on any namespace or service
+	// if it is a wildcard.
+	host = regexp.QuoteMeta(host)
+	ap = regexp.QuoteMeta(ap)
+	if ns == structs.WildcardSpecifier {
+		ns = anyPath
+	} else {
+		ns = regexp.QuoteMeta(ns)
+	}
+	if svc == structs.WildcardSpecifier {
+		svc = anyPath
+	} else {
+		svc = regexp.QuoteMeta(svc)
 	}
 
 	id := connect.SpiffeIDService{
@@ -1162,8 +1171,8 @@ func makeSpiffePattern(src rbacService) string {
 
 func makeSpiffeMeshGatewayPattern(gwTrustDomain, gwPartition string) string {
 	id := connect.SpiffeIDMeshGateway{
-		Host:      gwTrustDomain,
-		Partition: gwPartition,
+		Host:      regexp.QuoteMeta(gwTrustDomain),
+		Partition: regexp.QuoteMeta(gwPartition),
 		// Datacenter is not verified by RBAC, so we match on any value.
 		Datacenter: anyPath,
 	}

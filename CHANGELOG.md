@@ -135,5 +135,8 @@ change it.
   service that the agent has in its local state (CVE-2026-19014).
 - Both endpoints obey `http_config.use_cache = false` (CVE-2026-19014,
   CVE-2026-19015).
+- The Envoy RBAC rules from intentions escape the trust domain, partition,
+  namespace and service name. A name with a character such as `.` now
+  matches only itself (CVE-2026-88021).
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD
