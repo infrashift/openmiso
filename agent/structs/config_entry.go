@@ -325,8 +325,8 @@ func (e *ServiceConfigEntry) CanWrite(authz acl.Authorizer) error {
 	if err := authz.ToAllowAuthorizer().ServiceWriteAllowed(e.Name, &authzContext); err != nil {
 		return err
 	}
-	if e.UpstreamConfig.HasEnvoyEscapeHatch() {
-		// Raw Envoy configuration needs mesh:write.
+	if len(e.EnvoyExtensions) > 0 || e.UpstreamConfig.HasEnvoyEscapeHatch() {
+		// An Envoy extension or an escape hatch needs mesh:write.
 		return authz.ToAllowAuthorizer().MeshWriteAllowed(&authzContext)
 	}
 	return nil

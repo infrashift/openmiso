@@ -35,28 +35,33 @@ func TestIsEnvoyEscapeHatchKey(t *testing.T) {
 	}
 }
 
-func TestNodeService_HasEnvoyEscapeHatch(t *testing.T) {
+func TestNodeService_HasEnvoyOverride(t *testing.T) {
 	t.Parallel()
 
 	var nilService *NodeService
-	require.False(t, nilService.HasEnvoyEscapeHatch())
+	require.False(t, nilService.HasEnvoyOverride())
 
 	svc := &NodeService{Kind: ServiceKindConnectProxy, Service: "web-proxy"}
 	svc.Proxy.Config = map[string]interface{}{"protocol": "http"}
 	svc.Proxy.Upstreams = Upstreams{{DestinationName: "db", Config: map[string]interface{}{"connect_timeout_ms": 5}}}
-	require.False(t, svc.HasEnvoyEscapeHatch())
+	require.False(t, svc.HasEnvoyOverride())
 
 	svc.Proxy.Upstreams[0].Config["EnvoyClusterJSON"] = "{}"
-	require.True(t, svc.HasEnvoyEscapeHatch())
+	require.True(t, svc.HasEnvoyOverride())
 
 	delete(svc.Proxy.Upstreams[0].Config, "EnvoyClusterJSON")
 	svc.Proxy.Config["envoy_public_listener_json"] = "{}"
-	require.True(t, svc.HasEnvoyEscapeHatch())
+	require.True(t, svc.HasEnvoyOverride())
+
+	delete(svc.Proxy.Config, "envoy_public_listener_json")
+	require.False(t, svc.HasEnvoyOverride())
+	svc.Proxy.EnvoyExtensions = []EnvoyExtension{{Name: "builtin/lua"}}
+	require.True(t, svc.HasEnvoyOverride())
 }
 
-// TestNodeService_VetEnvoyEscapeHatch checks that raw Envoy configuration
+// TestNodeService_VetEnvoyOverride checks that an Envoy escape hatch or extension
 // needs mesh:write, and that service:write is not enough.
-func TestNodeService_VetEnvoyEscapeHatch(t *testing.T) {
+func TestNodeService_VetEnvoyOverride(t *testing.T) {
 	t.Parallel()
 
 	serviceWrite := newTestAuthz(t, `service "web-proxy" { policy = "write" }`)
@@ -65,12 +70,12 @@ func TestNodeService_VetEnvoyEscapeHatch(t *testing.T) {
 
 	svc := &NodeService{Kind: ServiceKindConnectProxy, Service: "web-proxy"}
 	svc.Proxy.Config = map[string]interface{}{"protocol": "http"}
-	require.NoError(t, svc.VetEnvoyEscapeHatch(serviceWrite, &authzContext))
+	require.NoError(t, svc.VetEnvoyOverride(serviceWrite, &authzContext))
 
 	svc.Proxy.Config["envoy_local_cluſter_json"] = "{}"
-	err := svc.VetEnvoyEscapeHatch(serviceWrite, &authzContext)
+	err := svc.VetEnvoyOverride(serviceWrite, &authzContext)
 	require.True(t, acl.IsErrPermissionDenied(err), "got %v", err)
-	require.NoError(t, svc.VetEnvoyEscapeHatch(meshWrite, &authzContext))
+	require.NoError(t, svc.VetEnvoyOverride(meshWrite, &authzContext))
 }
 
 func TestServiceConfigEntry_CanWrite_EnvoyEscapeHatch(t *testing.T) {
@@ -95,4 +100,10 @@ func TestServiceConfigEntry_CanWrite_EnvoyEscapeHatch(t *testing.T) {
 	entry.UpstreamConfig.Overrides = nil
 	entry.UpstreamConfig.Defaults.EnvoyClusterJSON = "{}"
 	require.True(t, acl.IsErrPermissionDenied(entry.CanWrite(serviceWrite)))
+
+	entry.UpstreamConfig.Defaults.EnvoyClusterJSON = ""
+	require.NoError(t, entry.CanWrite(serviceWrite))
+	entry.EnvoyExtensions = EnvoyExtensions{{Name: "builtin/property-override"}}
+	require.True(t, acl.IsErrPermissionDenied(entry.CanWrite(serviceWrite)))
+	require.NoError(t, entry.CanWrite(meshWrite))
 }

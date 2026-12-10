@@ -50,7 +50,7 @@ func (a *Agent) vetServiceRegisterWithAuthorizer(authz acl.Authorizer, service *
 	if err := authz.ToAllowAuthorizer().ServiceWriteAllowed(service.Service, &authzContext); err != nil {
 		return err
 	}
-	if err := service.VetEnvoyEscapeHatch(authz, &authzContext); err != nil {
+	if err := service.VetEnvoyOverride(authz, &authzContext); err != nil {
 		return err
 	}
 

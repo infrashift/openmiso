@@ -57,13 +57,14 @@ func configHasEnvoyEscapeHatch(cfg map[string]interface{}) bool {
 	return false
 }
 
-// HasEnvoyEscapeHatch tells if the proxy config of the service, or of one of
-// its upstreams, sets raw Envoy configuration.
-func (s *NodeService) HasEnvoyEscapeHatch() bool {
+// HasEnvoyOverride tells if the service changes the Envoy configuration of its
+// proxy. An escape hatch in the proxy config or in an upstream config does
+// this. An Envoy extension also does this.
+func (s *NodeService) HasEnvoyOverride() bool {
 	if s == nil {
 		return false
 	}
-	if configHasEnvoyEscapeHatch(s.Proxy.Config) {
+	if len(s.Proxy.EnvoyExtensions) > 0 || configHasEnvoyEscapeHatch(s.Proxy.Config) {
 		return true
 	}
 	for i := range s.Proxy.Upstreams {
@@ -95,14 +96,14 @@ func (cfg *UpstreamConfig) hasEnvoyEscapeHatch() bool {
 	return cfg != nil && (cfg.EnvoyListenerJSON != "" || cfg.EnvoyClusterJSON != "")
 }
 
-// VetEnvoyEscapeHatch returns an error if the service sets raw Envoy
-// configuration and the token does not have mesh:write. Raw Envoy
-// configuration can change each listener and each cluster of a proxy, which
-// includes the intention filters.
-func (s *NodeService) VetEnvoyEscapeHatch(authz acl.Authorizer, authzContext *acl.AuthorizerContext) error {
+// VetEnvoyOverride returns an error if the service changes the Envoy
+// configuration of its proxy and the token does not have mesh:write. An
+// escape hatch or an extension can change each listener and each cluster of a
+// proxy, which includes the intention filters.
+func (s *NodeService) VetEnvoyOverride(authz acl.Authorizer, authzContext *acl.AuthorizerContext) error {
 	assert.That(authz != nil, "the authorizer must not be nil")
 	assert.That(authzContext != nil, "the authorizer context must not be nil")
-	if !s.HasEnvoyEscapeHatch() {
+	if !s.HasEnvoyOverride() {
 		return nil
 	}
 	return authz.ToAllowAuthorizer().MeshWriteAllowed(authzContext)
