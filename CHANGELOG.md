@@ -38,6 +38,12 @@ change it.
 
 ## [Unreleased]
 
+### Added
+
+- The proxy config setting `xds_fetch_timeout_ms` sets how long Envoy waits
+  for the first endpoints of an EDS cluster. The Envoy default is 15 seconds.
+  Use a larger value for a proxy with many upstreams.
+
 ### Changed
 
 - The `sdk/testutil` test server writes the `tls` block and the

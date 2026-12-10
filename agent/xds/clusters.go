@@ -43,6 +43,21 @@ func (s *ResourceGenerator) clustersFromSnapshot(cfgSnap *proxycfg.ConfigSnapsho
 		return nil, errors.New("nil config given")
 	}
 
+	res, err := s.clustersFromSnapshotOfKind(cfgSnap)
+	if err != nil {
+		return nil, err
+	}
+	timeout, err := parseXDSFetchTimeout(cfgSnap.Proxy.Config)
+	if err != nil {
+		// Do not fail on a config error. Envoy then uses its default.
+		s.Logger.Warn("ignoring xds_fetch_timeout_ms", "error", err)
+		return res, nil
+	}
+	applyXDSFetchTimeout(res, timeout)
+	return res, nil
+}
+
+func (s *ResourceGenerator) clustersFromSnapshotOfKind(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	switch cfgSnap.Kind {
 	case structs.ServiceKindConnectProxy:
 		return s.clustersFromSnapshotConnectProxy(cfgSnap)
