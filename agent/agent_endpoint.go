@@ -1620,6 +1620,18 @@ func (s *HTTPHandlers) AgentConnectCALeafCert(resp http.ResponseWriter, req *htt
 		return nil, nil
 	}
 
+	// The cache key of a certificate does not hold the token. Without this
+	// check, the cache can give a certificate and its private key to a token
+	// with no access to the service (CVE-2026-105765).
+	var authzContext acl.AuthorizerContext
+	authz, err := s.agent.delegate.ResolveTokenAndDefaultMeta(args.Token, &args.EnterpriseMeta, &authzContext)
+	if err != nil {
+		return nil, err
+	}
+	if aclErr := authz.ToAllowAuthorizer().ServiceWriteAllowed(serviceName, &authzContext); aclErr != nil {
+		return nil, aclErr
+	}
+
 	reply, m, err := s.agent.leafCertManager.Get(req.Context(), &args)
 	if err != nil {
 		return nil, err

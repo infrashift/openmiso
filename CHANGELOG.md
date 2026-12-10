@@ -125,5 +125,8 @@ change it.
   access to the current owner of the check. A transaction check write uses
   the name of the stored service, not the name in the request
   (CVE-2026-115804).
+- `GET /v1/agent/connect/ca/leaf/` checks that the token has
+  `service:write` before the agent cache returns a certificate and its
+  private key (CVE-2026-105765).
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD
