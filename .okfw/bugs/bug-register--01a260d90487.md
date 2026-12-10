@@ -51,5 +51,15 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Local: `TestHTTPHandlers_AgentMetrics_CACertExpiry_Prometheus` fails when it runs with `TestAgent_OneTwelveRPCMetrics`, and passes alone. The two tests share the global metrics sink (Phase 2b) | `agent` metrics test | 6 | to triage | open |
 | Local: `TestHTTP_Peering_Integration`, `TestHealthServiceChecks_NodeMetaFilter` and `TestDNS_ServiceLookup_ARecordLimits/udp-edns-max` passed only on a rerun in the agent group at commit `15b5d5b`. Each one passed 5 times in 5 alone (Phase 2b) | `agent` tests | 6 | to triage | open |
 | Local: `redirecttraffic.TestGenerateConfigFromFlags` and `instances.TestUsageInstances_formatNodesCounts` passed only on a rerun in the command group at commit `15b5d5b`. Each one passed 5 times in 5 alone (Phase 2b) | `command` tests | 6 | to triage | open |
+| Changelog 1.16.4 to 2.1.0: 15 fixes of the web UI | `ui` | - | removed | closed: Phase 2 removed the web UI ([ADR-0009](/decisions/adr-0009-remove-the-web-ui--01a260d90449.md)) |
+| Changelog 1.18.2 and 1.19.0: two fixes of the HCP link and the SCADA provider | `agent/hcp` | - | removed | closed: Phase 1 removed the HCP link ([ADR-0014](/decisions/adr-0014-remove-the-hcp-link-and-the-update-check--01a260d90465.md)) |
+| Changelog 1.17.3 to 1.18.3: six fixes of the v2 resource API, its controllers, its logs and the v2 DNS server | `internal` | - | removed | closed: Phase 2 removed the v2 resource API ([ADR-0015](/decisions/adr-0015-remove-the-experimental-v2-resource-api--01a260d9046a.md)) |
+| Changelog 1.20.3: a log error in the OpenBSD build | build | - | removed | closed: OpenMiso builds only for Linux ([ADR-0003](/decisions/adr-0003-linux-only--01a260d90429.md)) |
+| Changelog 1.16.4 to 2.1.0: 21 fixes of Enterprise features. These are audit logs, the snapshot agent, licenses, sameness groups, multiport services, OBO, namespaces and admin partitions | Enterprise | - | N/A | open: phase 7 reads these lines again when it adds each feature |
+| Changelog 1.19.1 and 2.0.3: four fixes of regressions in code that came after 1.16.3 (the DNS server of 1.19 and the API gateway route synthesis of 2.0) | `agent/dns`, `api-gateway` | - | N/A | closed |
+| Changelog 1.18.0 to 1.19.1: three fixes for mixed versions, downgrades and Enterprise snapshots | `agent/consul` | - | N/A | closed: OpenMiso has no mixed clusters ([ADR-0002](/decisions/adr-0002-no-compatibility-with-consul-1-16-3-data--01a260d90424.md)) |
+| Changelog 1.19.0 to 2.1.0: four lines for docs, a build tag of a newer metrics module, the `operator utilization` command and the `default_intention_policy` setting. 1.16.3 does not have them | other | - | N/A | closed |
+| Changelog 2.0.3: the agent wrote the ACL token to the debug log of the Content-Type check. 1.16.3 does not have this log, and the Phase 2b fix writes no log | `agent` | 2 | N/A | closed |
+| Changelog 2.1.0: `PUT /v1/kv/` did not limit a chunked body to `kv_max_value_size` | `agent` | 2 | fixed | closed: `809f415` (Phase 2b) limits each KV body |
 
 Related: [ADR-0011](/decisions/adr-0011-fix-cves-then-bugs--01a260d90454.md).

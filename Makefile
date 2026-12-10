@@ -95,6 +95,7 @@ vuln:
 ## wiki: check the OKF wiki schema and links
 wiki:
 	$(OKFW) validate --all
+	scripts/check-wiki-links.sh
 
 ## changelog: check that CHANGELOG.md obeys Keep a Changelog 1.1.0 and the version rules
 changelog:
