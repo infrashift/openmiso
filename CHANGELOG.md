@@ -98,6 +98,10 @@ change it.
 
 ### Fixed
 
+- An API gateway or an ingress gateway uses the mesh gateway mode of a peered
+  target from the proxy-defaults and service-defaults. In local mode, it sends
+  the traffic to its own local mesh gateways. Before, it used the default mode
+  and could get no endpoints.
 - A terminating gateway trusts the CA roots of a peer for a linked service
   that it exports to that peer. Before, it trusted only the local CA roots,
   and clients in the peered cluster could not connect.

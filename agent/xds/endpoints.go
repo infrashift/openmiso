@@ -579,6 +579,21 @@ func makePipeEndpoint(path string) *envoy_endpoint_v3.LbEndpoint {
 	}
 }
 
+// peerTargetGatewayMode returns the mesh gateway mode for a peered target
+// of a discovery chain. A connect proxy uses the mode of its upstream. A
+// gateway has no upstream config, so it uses the mode of the target. The
+// chain compiler sets that mode from the proxy-defaults and service-defaults.
+func peerTargetGatewayMode(
+	kind structs.ServiceKind,
+	upstreamMode structs.MeshGatewayMode,
+	target *structs.DiscoveryTarget,
+) structs.MeshGatewayMode {
+	if kind == structs.ServiceKindConnectProxy || target == nil {
+		return upstreamMode
+	}
+	return target.MeshGateway.Mode
+}
+
 func (s *ResourceGenerator) makeUpstreamLoadAssignmentForPeerService(
 	cfgSnap *proxycfg.ConfigSnapshot,
 	clusterName string,
@@ -599,7 +614,9 @@ func (s *ResourceGenerator) makeUpstreamLoadAssignmentForPeerService(
 	// If an upstream is configured with local mesh gw mode, we make a load assignment
 	// from the gateway endpoints instead of those of the upstreams.
 	if upstreamGatewayMode == structs.MeshGatewayModeLocal {
-		localGw, ok := cfgSnap.ConnectProxy.WatchedLocalGWEndpoints.Get(cfgSnap.Locality.String())
+		// Use the upstreams of this proxy kind. An API gateway or an ingress
+		// gateway has its own local mesh gateway watch.
+		localGw, ok := upstreamsSnapshot.WatchedLocalGWEndpoints.Get(cfgSnap.Locality.String())
 		if !ok {
 			// local GW is not ready; return early
 			return la, nil
@@ -733,7 +750,8 @@ func (s *ResourceGenerator) endpointsFromDiscoveryChain(
 			s.Logger.Trace("generating endpoints for", "cluster", clusterName, "targetID", ti.TargetID, "gatewayKey", gatewayKey)
 			targetUID := proxycfg.NewUpstreamIDFromTargetID(ti.TargetID)
 			if targetUID.Peer != "" {
-				loadAssignment, err := s.makeUpstreamLoadAssignmentForPeerService(cfgSnap, clusterName, targetUID, mgwMode)
+				mode := peerTargetGatewayMode(cfgSnap.Kind, mgwMode, chain.Targets[ti.TargetID])
+				loadAssignment, err := s.makeUpstreamLoadAssignmentForPeerService(cfgSnap, clusterName, targetUID, mode)
 				if err != nil {
 					return nil, err
 				}
