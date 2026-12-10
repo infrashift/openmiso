@@ -111,6 +111,25 @@ func TestInboundListener_XFCC(t *testing.T) {
 		require.Equal(t, []string{xfccHeader}, route.RequestHeadersToRemove)
 	})
 
+	t.Run("gRPC with peered L7 intentions keeps the gateway element", func(t *testing.T) {
+		snap := proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
+			ns.Proxy.Config["protocol"] = "grpc"
+		}, nil)
+		testcommon.SetupTLSRootsAndLeaf(t, snap)
+		snap.ConnectProxy.Intentions = structs.SimplifiedIntentions{xfccTestIntention(t, "peer-a")}
+		snap.ConnectProxy.InboundPeerTrustBundles = proxycfg.TestPeerTrustBundles(t).Bundles
+
+		msg, err := g.makeInboundListener(snap, xdscommon.PublicListenerName)
+		require.NoError(t, err)
+		l, ok := msg.(*envoy_listener_v3.Listener)
+		require.True(t, ok)
+
+		hcm := httpConnectionManagerOf(t, l)
+		require.Equal(t, envoy_http_v3.HttpConnectionManager_APPEND_FORWARD, hcm.ForwardClientCertDetails)
+		route := hcm.GetRouteConfig().VirtualHosts[0].Routes[0]
+		require.Equal(t, []string{xfccHeader}, route.RequestHeadersToRemove)
+	})
+
 	t.Run("sanitize setting removes the header", func(t *testing.T) {
 		snap := inboundHTTPSnapshot(t)
 		snap.ConnectProxy.MeshConfig = &structs.MeshConfigEntry{

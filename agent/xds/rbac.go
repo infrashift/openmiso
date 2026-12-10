@@ -993,8 +993,9 @@ func xfccPrincipal(src rbacService) *envoy_rbac_v3.Principal {
 	// Remove the leading ^ and trailing $.
 	idPattern = idPattern[1 : len(idPattern)-1]
 
-	// Anchor to the first XFCC component
-	pattern := `^[^,]+;URI=` + idPattern + `(?:,.*)?$`
+	// Anchor to the first XFCC component. Envoy can add more fields, such as
+	// DNS, after the URI field of the component.
+	pattern := `^[^,]+;URI=` + idPattern + `(?:;[^,]*)?(?:,.*)?$`
 
 	// By=spiffe://8c7db6d3-e4ee-aa8c-488c-dbedd3772b78.consul/gateway/mesh/dc/dc2;
 	// Hash=2a2db78ac351a05854a0abd350631bf98cc0eb827d21f4ed5935ccd287779eb6;

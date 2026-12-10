@@ -92,6 +92,11 @@ change it.
 
 ### Fixed
 
+- Peered L7 intentions match an XFCC element that has more fields after its
+  URI field, such as DNS. Before, a peered request through a gateway got 403.
+- The inbound listener of a gRPC service applies the XFCC rules of HTTP.
+  Before, it removed the header, and peered L7 intentions denied each gRPC
+  request.
 - The peering stream used a new heartbeat context for each heartbeat. A timer
   now resets the heartbeat timeout.
 

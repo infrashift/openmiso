@@ -29,7 +29,8 @@ description: "The local service gets only the XFCC element of the real connectio
 - An inbound HTTP listener with peered L7 intentions keeps `APPEND_FORWARD`, because the RBAC rules must read the element from the mesh gateway. The route then removes the header before it sends the request to the local service.
 - The same rule applies to each HTTP service of a terminating gateway. Its RDS routes remove the header.
 - `sanitize_x_forwarded_client_cert = true` in the mesh config entry still gives `SANITIZE`.
-- The gRPC listener and a custom public listener do not change.
+- The gRPC listener uses the same rules. Before, it used `SANITIZE`, so peered L7 intentions for a gRPC service denied each request.
+- A custom public listener does not change.
 
 ## Consequences
 

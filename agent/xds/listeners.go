@@ -1397,8 +1397,9 @@ func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot
 
 		meshConfig := cfgSnap.MeshConfig()
 		includeXFCC := meshConfig == nil || meshConfig.HTTP == nil || !meshConfig.HTTP.SanitizeXForwardedClientCert
-		notGRPC := cfg.Protocol != "grpc"
-		if includeXFCC && notGRPC {
+		// gRPC uses HTTP/2 headers, so the same XFCC rules apply. The RBAC
+		// rules of peered L7 intentions need the header for gRPC too.
+		if includeXFCC {
 			setInboundXFCC(&filterOpts, expectPeeredXFCC(
 				cfgSnap.ConnectProxy.Intentions, useHTTPFilter, cfgSnap.ConnectProxy.InboundPeerTrustBundles))
 
