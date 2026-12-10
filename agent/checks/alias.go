@@ -161,6 +161,10 @@ RETRY_CALL:
 		}
 		return false, err
 	}
+	// The reply has no NodeServices when the node does not exist.
+	if out.NodeServices == nil {
+		return false, nil
+	}
 	for _, srv := range out.NodeServices.Services {
 		if serviceID.Matches(srv.CompoundServiceID()) {
 			return true, nil

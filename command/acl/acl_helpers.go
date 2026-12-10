@@ -101,6 +101,10 @@ func GetPolicyIDByName(client *api.Client, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// The API returns no policy and no error for a name that does not exist.
+	if policy == nil {
+		return "", fmt.Errorf("no policy with the name %q", name)
+	}
 
 	return policy.ID, nil
 }

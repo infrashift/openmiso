@@ -98,6 +98,10 @@ change it.
 
 ### Fixed
 
+- An alias check of a service on a node that does not exist no longer
+  panics.
+- `acl policy delete -name` and `acl policy update -name` give an error for a
+  policy that does not exist. Before, the command panicked.
 - An API gateway or an ingress gateway uses the mesh gateway mode of a peered
   target from the proxy-defaults and service-defaults. In local mode, it sends
   the traffic to its own local mesh gateways. Before, it used the default mode
