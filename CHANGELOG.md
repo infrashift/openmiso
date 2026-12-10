@@ -161,5 +161,7 @@ change it.
   longer sends the `x-forwarded-client-cert` elements of the client to the
   service. The service gets one element, for the connection of the client.
   With peered L7 intentions, the service gets no XFCC header.
+- The API gateway filter chains of inline certificates use the TLS versions
+  and cipher suites of their listener. Before, they used the defaults.
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

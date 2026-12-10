@@ -44,6 +44,13 @@ func (s *ResourceGenerator) makeAPIGatewayListeners(address string, cfgSnap *pro
 			return nil, err
 		}
 
+		// The filter chains of the inline certificates use the TLS versions
+		// and cipher suites of the listener.
+		listenerTLSCfg, err := resolveAPIListenerTLSConfig(listenerCfg.TLS)
+		if err != nil {
+			return nil, err
+		}
+
 		if listenerCfg.Protocol == structs.ListenerProtocolTCP {
 			// Find the upstream matching this listener
 
@@ -103,7 +110,7 @@ func (s *ResourceGenerator) makeAPIGatewayListeners(address string, cfgSnap *pro
 
 			if isAPIGatewayWithTLS {
 				// construct SNI filter chains
-				l.FilterChains, err = makeInlineOverrideFilterChains(cfgSnap, cfgSnap.APIGateway.TLSConfig, listenerKey.Protocol, listenerFilterOpts{
+				l.FilterChains, err = makeInlineOverrideFilterChains(cfgSnap, *listenerTLSCfg, listenerKey.Protocol, listenerFilterOpts{
 					useRDS:     useRDS,
 					protocol:   listenerKey.Protocol,
 					routeName:  listenerKey.RouteName(),
@@ -154,7 +161,7 @@ func (s *ResourceGenerator) makeAPIGatewayListeners(address string, cfgSnap *pro
 			sniFilterChains := []*envoy_listener_v3.FilterChain{}
 
 			if isAPIGatewayWithTLS {
-				sniFilterChains, err = makeInlineOverrideFilterChains(cfgSnap, cfgSnap.IngressGateway.TLSConfig, listenerKey.Protocol, filterOpts, certs)
+				sniFilterChains, err = makeInlineOverrideFilterChains(cfgSnap, *listenerTLSCfg, listenerKey.Protocol, filterOpts, certs)
 				if err != nil {
 					return nil, err
 				}

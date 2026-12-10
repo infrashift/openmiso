@@ -707,8 +707,6 @@ func (l listenerRouteUpstreams) toUpstreams() map[IngressListenerKey]structs.Ups
 type configSnapshotAPIGateway struct {
 	ConfigSnapshotUpstreams
 
-	TLSConfig structs.GatewayTLSConfig
-
 	// GatewayConfigLoaded is used to determine if we have received the initial
 	// api-gateway config entry yet.
 	GatewayConfigLoaded bool

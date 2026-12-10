@@ -312,14 +312,6 @@ func (o *configSnapshotAPIGateway) DeepCopy() *configSnapshotAPIGateway {
 		retV := o.ConfigSnapshotUpstreams.DeepCopy()
 		cp.ConfigSnapshotUpstreams = *retV
 	}
-	if o.TLSConfig.SDS != nil {
-		cp.TLSConfig.SDS = new(structs.GatewayTLSSDSConfig)
-		*cp.TLSConfig.SDS = *o.TLSConfig.SDS
-	}
-	if o.TLSConfig.CipherSuites != nil {
-		cp.TLSConfig.CipherSuites = make([]types.TLSCipherSuite, len(o.TLSConfig.CipherSuites))
-		copy(cp.TLSConfig.CipherSuites, o.TLSConfig.CipherSuites)
-	}
 	if o.GatewayConfig != nil {
 		cp.GatewayConfig = new(structs.APIGatewayConfigEntry)
 		*cp.GatewayConfig = *o.GatewayConfig
