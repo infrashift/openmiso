@@ -875,9 +875,8 @@ func (c *Configurator) OutgoingTLSConfigForCheck(skipVerify bool, serverName str
 		}
 	}
 
-	if serverName == "" {
-		serverName = c.serverNameOrNodeName()
-	}
+	// An empty server name is correct. Then net/http, tls.Dial and gRPC use
+	// the host of the check, and not the node name of the agent.
 	config := c.internalRPCTLSConfig(false)
 	config.InsecureSkipVerify = skipVerify
 	config.ServerName = serverName

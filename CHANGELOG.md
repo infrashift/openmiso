@@ -92,6 +92,10 @@ change it.
 
 ### Fixed
 
+- With `enable_agent_tls_for_checks`, a check without `tls_server_name`
+  verifies the certificate against the host of the check. Before, it used
+  the `server_name` or the node name of the agent. Set `tls_server_name` on
+  the check to keep the old name.
 - A PTR query with no record gets NXDOMAIN from an agent without recursors.
   Before, it got SERVFAIL.
 - `debug` captures pprof from an agent with ACLs when `enable_debug` is
