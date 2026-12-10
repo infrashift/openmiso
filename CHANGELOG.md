@@ -157,5 +157,9 @@ change it.
   joins the values of a repeated header with `,`. A deny rule with
   `contains` and `ignore_case` also matches `Admin` and `admin,x`
   (CVE-2024-10006).
+- The inbound HTTP listener of a mesh proxy and of a terminating gateway no
+  longer sends the `x-forwarded-client-cert` elements of the client to the
+  service. The service gets one element, for the connection of the client.
+  With peered L7 intentions, the service gets no XFCC header.
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

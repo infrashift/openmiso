@@ -33,7 +33,8 @@ description: "Mesh proxies normalize the path of each inbound HTTP request by de
 - The settings apply to each inbound HTTP connection manager that applies intentions. These are:
   - the public listener of a sidecar
   - a custom public listener (`envoy_public_listener_json`)
-  - the service filter chains of a terminating gateway For a custom public listener, the mesh config entry values replace the values of the user listener.
+  - the service filter chains of a terminating gateway
+- For a custom public listener, the mesh config entry values replace the values of the user listener.
 - Outbound listeners do not change.
 
 ## Consequences

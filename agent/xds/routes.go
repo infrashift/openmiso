@@ -163,6 +163,9 @@ func (s *ResourceGenerator) routesForTerminatingGateway(cfgSnap *proxycfg.Config
 		if err != nil {
 			return nil, err
 		}
+		if terminatingGatewayRemovesXFCC(cfgSnap, svc) {
+			removeXFCCFromRoutes(routes)
+		}
 		if routes != nil {
 			resources = append(resources, routes...)
 		}
@@ -190,6 +193,9 @@ func (s *ResourceGenerator) routesForTerminatingGateway(cfgSnap *proxycfg.Config
 			routes, err := s.makeRoutes(cfgSnap, svc, clusterName, false)
 			if err != nil {
 				return nil, err
+			}
+			if terminatingGatewayRemovesXFCC(cfgSnap, svc) {
+				removeXFCCFromRoutes(routes)
 			}
 			if routes != nil {
 				resources = append(resources, routes...)

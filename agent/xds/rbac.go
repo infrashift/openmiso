@@ -597,14 +597,7 @@ func makeRBACRules(
 		trustBundlesByPeer[ptb.PeerName] = ptb
 	}
 
-	if isHTTP && len(peerTrustBundles) > 0 {
-		for _, ixn := range intentions {
-			if ixn.SourcePeer != "" {
-				localInfo.expectXFCC = true
-				break
-			}
-		}
-	}
+	localInfo.expectXFCC = expectPeeredXFCC(intentions, isHTTP, peerTrustBundles)
 
 	// First build up just the basic principal matches.
 	rbacIxns, err := intentionListToIntermediateRBACForm(intentions, localInfo, isHTTP, trustBundlesByPeer, providerMap)

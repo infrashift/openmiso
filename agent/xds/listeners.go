@@ -1399,8 +1399,8 @@ func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot
 		includeXFCC := meshConfig == nil || meshConfig.HTTP == nil || !meshConfig.HTTP.SanitizeXForwardedClientCert
 		notGRPC := cfg.Protocol != "grpc"
 		if includeXFCC && notGRPC {
-			filterOpts.forwardClientDetails = true
-			filterOpts.forwardClientPolicy = envoy_http_v3.HttpConnectionManager_APPEND_FORWARD
+			setInboundXFCC(&filterOpts, expectPeeredXFCC(
+				cfgSnap.ConnectProxy.Intentions, useHTTPFilter, cfgSnap.ConnectProxy.InboundPeerTrustBundles))
 
 			addMeta, err := parseXFCCToDynamicMetaHTTPFilter()
 			if err != nil {
@@ -1870,9 +1870,9 @@ func (s *ResourceGenerator) makeFilterChainTerminatingGateway(cfgSnap *proxycfg.
 		opts.useRDS = true
 
 		if meshConfig := cfgSnap.MeshConfig(); meshConfig == nil || meshConfig.HTTP == nil || !meshConfig.HTTP.SanitizeXForwardedClientCert {
-			opts.forwardClientDetails = true
-			// This assumes that we have a client cert (mTLS) (implied by the context of this function)
-			opts.forwardClientPolicy = envoy_http_v3.HttpConnectionManager_APPEND_FORWARD
+			// The client of a terminating gateway uses mTLS.
+			setInboundXFCC(&opts, expectPeeredXFCC(
+				tgtwyOpts.intentions, useHTTPFilter, tgtwyOpts.peerTrustBundles))
 		}
 	}
 
@@ -2371,6 +2371,9 @@ type listenerFilterOpts struct {
 	forwardClientPolicy  envoy_http_v3.HttpConnectionManager_ForwardClientCertDetails
 	httpAuthzFilters     []*envoy_http_v3.HttpFilter
 	idleTimeoutMs        *int
+	// removeXFCCForApp removes the XFCC header in the inline route, after the
+	// RBAC filter reads it. See setInboundXFCC.
+	removeXFCCForApp bool
 	// makeInboundListener and the terminating gateway set requestNormalization
 	// on each inbound listener that applies intentions (CVE-2024-10005).
 	requestNormalization *structs.RequestNormalizationMeshConfig
@@ -2542,6 +2545,10 @@ func makeHTTPFilter(opts listenerFilterOpts) (*envoy_listener_v3.Filter, error) 
 		if opts.idleTimeoutMs != nil {
 			r := route.GetRoute()
 			r.IdleTimeout = durationpb.New(time.Duration(*opts.idleTimeoutMs) * time.Millisecond)
+		}
+
+		if opts.removeXFCCForApp {
+			route.RequestHeadersToRemove = []string{xfccHeader}
 		}
 
 		// If a path is provided, do not match on a catch-all prefix

@@ -221,7 +221,7 @@
                 "tracing": {
                   "randomSampling": {}
                 },
-                "forwardClientCertDetails": "APPEND_FORWARD",
+                "forwardClientCertDetails": "SANITIZE_SET",
                 "setCurrentClientCertDetails": {
                   "subject": true,
                   "cert": true,
