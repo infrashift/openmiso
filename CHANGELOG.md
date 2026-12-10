@@ -92,6 +92,11 @@ change it.
 
 ### Fixed
 
+- A route that matches a path prefix and rewrites it to a value that ends
+  with `/` no longer sends a double `/`. For the prefix `/v1` and the rewrite
+  `/`, the path `/v1/a` becomes `/a`, and `/v1` becomes `/`.
+- An API gateway `URLRewrite` with an empty `Path` removes the matched
+  prefix. Before, it had no effect.
 - A remote JWKS cluster without `jwks_cluster` uses `STRICT_DNS`. Before, it
   used `STATIC` with a host name, and Envoy rejected the clusters.
 - A remote JWKS cluster prefers IPv4 with `STRICT_DNS` and uses both address

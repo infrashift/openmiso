@@ -674,7 +674,7 @@ func (s *ResourceGenerator) makeUpstreamRouteForDiscoveryChain(
 
 			if destination != nil {
 				if destination.PrefixRewrite != "" {
-					routeAction.Route.PrefixRewrite = destination.PrefixRewrite
+					applyPrefixRewrite(routeAction.Route, routeMatch, destination.PrefixRewrite)
 				}
 
 				if destination.RequestTimeout > 0 {

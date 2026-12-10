@@ -75,7 +75,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.21.15: In remote mode, a mesh gateway with a DNS host name goes into EDS, and Envoy rejects it | `agent/xds/endpoints.go` | 3 | to fix | open |
 | Changelog 1.21.15: The API gateway route synthesis can ignore the service subsets of a resolver. Confirm the bug first | `agent/consul/discoverychain/gateway.go` | 3 | to fix | open |
 | Changelog 1.21.14: The HTTP transaction endpoint does not check the KV key of an operation | `agent/txn_endpoint.go` | 3 | fixed | closed: Phase 2c, `TestTxnEndpoint_KV_MissingKey` |
-| Changelog 1.18.17: `replacePrefixMatch = "/"` gives `//path`, and `replacePrefixMatch = ""` does not remove the prefix | `agent/xds/routes.go` | 3 | to fix | open |
+| Changelog 1.18.17: `replacePrefixMatch = "/"` gives `//path`, and `replacePrefixMatch = ""` does not remove the prefix | `agent/xds/routes.go` | 3 | fixed | closed: Phase 2c, `TestApplyPrefixRewrite`, `TestHTTPRouteFiltersToDestinationPrefixRewrite` |
 | Changelog 1.21.4: The `debug` command skips pprof when `enable_debug` is false, also for a token with `operator:read` | `command/debug` | 3 | fixed | closed: Phase 2c, `TestAgentServesPprof` |
 | Changelog 1.21.3: A service registration accepts a malformed IP address in `Address` and `TaggedAddresses` | `agent`, `command/services` | 3 | fixed | closed: Phase 2c, `TestNodeService_Validate_Addresses` |
 | Changelog 1.21.2: A catalog registration with no service name and no service ID gives no clear error | `agent/consul/catalog_endpoint.go` | 3 | fixed | closed: Phase 2c, `TestServicePreApply_NoNameNoID` |

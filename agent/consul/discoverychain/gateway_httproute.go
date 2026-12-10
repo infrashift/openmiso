@@ -182,6 +182,10 @@ func httpRouteFiltersToDestinationPrefixRewrite(rewrite *structs.URLRewrite) str
 	if rewrite == nil {
 		return ""
 	}
+	if rewrite.Path == "" {
+		// An empty path removes the prefix. A path starts with "/".
+		return "/"
+	}
 	return rewrite.Path
 }
 
