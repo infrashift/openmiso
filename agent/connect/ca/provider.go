@@ -50,6 +50,11 @@ type ProviderConfig struct {
 	// provider-specific to be interpreted as the provider wishes.
 	RawConfig map[string]interface{}
 
+	// AuthFileDirs lists the directories that a Vault auth method can read
+	// files from. The list comes from connect.ca_auth_file_dirs in the agent
+	// configuration file, not from the CA configuration.
+	AuthFileDirs []string
+
 	// State contains the State the same provider last persisted. It is provided
 	// after a restart or reconfiguration, or on a leader election on a new server
 	// to maintain operation. It MUST NOT be used for secret storage since it is

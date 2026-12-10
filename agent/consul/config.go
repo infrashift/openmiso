@@ -409,6 +409,10 @@ type Config struct {
 	// datacenters should exclusively traverse mesh gateways.
 	ConnectMeshGatewayWANFederationEnabled bool
 
+	// ConnectCAAuthFileDirs lists the directories that a Vault CA auth method
+	// can read files from (CVE-2026-2808).
+	ConnectCAAuthFileDirs []string
+
 	// DisableFederationStateAntiEntropy solely exists for use in unit tests to
 	// disable a background routine.
 	DisableFederationStateAntiEntropy bool

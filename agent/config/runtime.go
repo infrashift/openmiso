@@ -520,6 +520,12 @@ type RuntimeConfig struct {
 	// datacenters should exclusively traverse mesh gateways.
 	ConnectMeshGatewayWANFederationEnabled bool
 
+	// ConnectCAAuthFileDirs lists the directories that a Vault CA auth method
+	// can read files from.
+	//
+	// hcl: connect { ca_auth_file_dirs = [string] }
+	ConnectCAAuthFileDirs []string
+
 	// ConnectTestCALeafRootChangeSpread is used to control how long the CA leaf
 	// cache with spread CSRs over when a root change occurs. For now we don't
 	// expose this in public config intentionally but could later with a rename.

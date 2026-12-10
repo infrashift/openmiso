@@ -1482,6 +1482,7 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	if runtimeCfg.ConnectEnabled {
 		cfg.ConnectEnabled = true
 		cfg.ConnectMeshGatewayWANFederationEnabled = runtimeCfg.ConnectMeshGatewayWANFederationEnabled
+		cfg.ConnectCAAuthFileDirs = runtimeCfg.ConnectCAAuthFileDirs
 
 		ca, err := runtimeCfg.ConnectCAConfiguration()
 		if err != nil {

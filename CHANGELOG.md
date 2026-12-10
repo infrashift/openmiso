@@ -138,5 +138,10 @@ change it.
 - The Envoy RBAC rules from intentions escape the trust domain, partition,
   namespace and service name. A name with a character such as `.` now
   matches only itself (CVE-2026-88021).
+- The Vault CA provider reads an auth method file (`token_path`, `path`,
+  `role_id_file_path`, `secret_id_file_path`) only from a directory in the
+  new agent setting `connect.ca_auth_file_dirs`. The default is the
+  Kubernetes service account directory. Set the setting if the JWT or
+  AppRole files are in a different directory (CVE-2026-2808).
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

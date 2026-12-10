@@ -962,6 +962,7 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 		ConnectCAProvider:                      connectCAProvider,
 		ConnectCAConfig:                        connectCAConfig,
 		ConnectMeshGatewayWANFederationEnabled: connectMeshGatewayWANFederationEnabled,
+		ConnectCAAuthFileDirs:                  connectCAAuthFileDirs(c.Connect.CAAuthFileDirs),
 		ConnectSidecarMinPort:                  sidecarMinPort,
 		ConnectSidecarMaxPort:                  sidecarMaxPort,
 		ConnectTestCALeafRootChangeSpread:      b.durationVal("connect.test_ca_leaf_root_change_spread", c.Connect.TestCALeafRootChangeSpread),
@@ -1168,6 +1169,9 @@ func (b *builder) validate(rt RuntimeConfig) error {
 	}
 
 	if err := validateBasicName("datacenter", rt.Datacenter, false); err != nil {
+		return err
+	}
+	if err := validateConnectCAAuthFileDirs(rt.ConnectCAAuthFileDirs); err != nil {
 		return err
 	}
 	if rt.DataDir == "" && !rt.DevMode {

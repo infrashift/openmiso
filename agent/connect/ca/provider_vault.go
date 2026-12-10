@@ -68,6 +68,9 @@ type VaultProvider struct {
 	spiffeID  *connect.SpiffeIDSigning
 	logger    hclog.Logger
 
+	// authFileDirs lists the directories that the auth method can read.
+	authFileDirs []string
+
 	// isConsulMountedIntermediate is used to determine if we should tune the
 	// mount if the VaultProvider is ever reconfigured. This is at most a
 	// "best guess" to determine whether this instance of Consul created the
@@ -126,9 +129,9 @@ func (v *VaultProvider) Configure(cfg ProviderConfig) error {
 	}
 
 	if config.AuthMethod != nil {
-		loginResp, err := vaultLogin(client, config.AuthMethod)
-		if err != nil {
-			return err
+		loginResp, loginErr := vaultLogin(context.Background(), client, config.AuthMethod, cfg.AuthFileDirs)
+		if loginErr != nil {
+			return loginErr
 		}
 		config.Token = loginResp.Auth.ClientToken
 	}
@@ -138,6 +141,7 @@ func (v *VaultProvider) Configure(cfg ProviderConfig) error {
 	v.client = client
 	v.isPrimary = cfg.IsPrimary
 	v.clusterID = cfg.ClusterID
+	v.authFileDirs = cfg.AuthFileDirs
 	v.spiffeID = connect.SpiffeIDSigningForCluster(v.clusterID)
 
 	// Look up the token to see if we can auto-renew its lease.
@@ -240,6 +244,7 @@ func (v *VaultProvider) renewToken(ctx context.Context, watcher *vaultapi.Lifeti
 		Jitter:      retry.NewJitter(20),
 	}
 
+	// semscope: allow(NASA-P10-02) the token renewal event loop runs until the caller cancels the context
 	for {
 		select {
 		case <-ctx.Done():
@@ -264,7 +269,7 @@ func (v *VaultProvider) renewToken(ctx context.Context, watcher *vaultapi.Lifeti
 			// re-authenticate using the auth method and set up a new watcher.
 			if v.config.AuthMethod != nil {
 				// Login to Vault using the auth method.
-				loginResp, err := vaultLogin(v.client, v.config.AuthMethod)
+				loginResp, err := vaultLogin(ctx, v.client, v.config.AuthMethod, v.authFileDirs)
 				if err != nil {
 					v.logger.Error("Error login in to Vault with %q auth method", v.config.AuthMethod.Type)
 
@@ -993,13 +998,16 @@ func ParseVaultCAConfig(raw map[string]interface{}) (*structs.VaultCAProviderCon
 	return &config, nil
 }
 
-func vaultLogin(client *vaultapi.Client, authMethod *structs.VaultAuthMethod) (*vaultapi.Secret, error) {
+func vaultLogin(ctx context.Context, client *vaultapi.Client, authMethod *structs.VaultAuthMethod, authFileDirs []string) (*vaultapi.Secret, error) {
+	if err := checkVaultAuthFiles(authMethod, authFileDirs); err != nil {
+		return nil, err
+	}
 	vaultAuth, err := configureVaultAuthMethod(authMethod)
 	if err != nil {
 		return nil, err
 	}
 
-	resp, err := vaultAuth.Login(context.Background(), client)
+	resp, err := vaultAuth.Login(ctx, client)
 	if err != nil {
 		return nil, err
 	}

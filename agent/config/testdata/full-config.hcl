@@ -204,6 +204,7 @@ connect {
         csr_max_concurrent = 2.0
     }
     enable_mesh_gateway_wan_federation = false
+    ca_auth_file_dirs = ["/etc/vault-auth"]
     enabled = true
 }
 gossip_lan {

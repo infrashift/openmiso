@@ -471,11 +471,12 @@ func (c *CAManager) newProvider(conf *structs.CAConfiguration) (ca.Provider, err
 // be called while the state lock is held by setting the state to non-ready.
 func (c *CAManager) primaryInitialize(provider ca.Provider, conf *structs.CAConfiguration) error {
 	pCfg := ca.ProviderConfig{
-		ClusterID:  conf.ClusterID,
-		Datacenter: c.serverConf.Datacenter,
-		IsPrimary:  true,
-		RawConfig:  conf.Config,
-		State:      conf.State,
+		ClusterID:    conf.ClusterID,
+		Datacenter:   c.serverConf.Datacenter,
+		IsPrimary:    true,
+		RawConfig:    conf.Config,
+		State:        conf.State,
+		AuthFileDirs: c.serverConf.ConnectCAAuthFileDirs,
 	}
 	if err := provider.Configure(pCfg); err != nil {
 		return fmt.Errorf("error configuring provider: %v", err)
@@ -811,9 +812,10 @@ func (c *CAManager) UpdateConfiguration(args *structs.CARequest) (reterr error) 
 		ClusterID:  args.Config.ClusterID,
 		Datacenter: c.serverConf.Datacenter,
 		// This endpoint can be called in a secondary DC too so set this correctly.
-		IsPrimary: c.serverConf.Datacenter == c.serverConf.PrimaryDatacenter,
-		RawConfig: args.Config.Config,
-		State:     args.Config.State,
+		IsPrimary:    c.serverConf.Datacenter == c.serverConf.PrimaryDatacenter,
+		RawConfig:    args.Config.Config,
+		State:        args.Config.State,
+		AuthFileDirs: c.serverConf.ConnectCAAuthFileDirs,
 	}
 
 	if args.Config.Provider == config.Provider {
@@ -1340,11 +1342,12 @@ func (c *CAManager) secondaryInitializeProvider(provider ca.Provider, roots stru
 	}
 
 	pCfg := ca.ProviderConfig{
-		ClusterID:  clusterID,
-		Datacenter: c.serverConf.Datacenter,
-		IsPrimary:  false,
-		RawConfig:  conf.Config,
-		State:      conf.State,
+		ClusterID:    clusterID,
+		Datacenter:   c.serverConf.Datacenter,
+		IsPrimary:    false,
+		RawConfig:    conf.Config,
+		State:        conf.State,
+		AuthFileDirs: c.serverConf.ConnectCAAuthFileDirs,
 	}
 	if err := provider.Configure(pCfg); err != nil {
 		return fmt.Errorf("error configuring provider: %v", err)
