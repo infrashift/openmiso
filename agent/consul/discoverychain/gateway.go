@@ -251,6 +251,19 @@ func targetForResolverNode(nodeName string, chains []*structs.CompiledDiscoveryC
 		return nodeName
 	}
 
+	// Use the chain of the service of the resolver node. The resolver node of
+	// the synthesized chain has no subset, so the entry node of the service
+	// chain must replace it. Otherwise the route ignores the default subset,
+	// the redirect and the splitter of the service.
+	for _, c := range chains {
+		if nodeName != resolverPrefix+chainTargetID(c) {
+			continue
+		}
+		if entry := chainEntryNode(c); entry != "" {
+			return entry
+		}
+	}
+
 	splitterName := splitterPrefix + strings.TrimPrefix(nodeName, resolverPrefix)
 
 	for _, c := range chains {
@@ -269,6 +282,35 @@ func targetForResolverNode(nodeName string, chains []*structs.CompiledDiscoveryC
 	}
 
 	return nodeName
+}
+
+// chainTargetID returns the ID of the target with no subset of the chain
+// service. The synthesized router sends traffic to this target.
+func chainTargetID(c *structs.CompiledDiscoveryChain) string {
+	return structs.NewDiscoveryTarget(structs.DiscoveryTargetOpts{
+		Service:    c.ServiceName,
+		Namespace:  c.Namespace,
+		Partition:  c.Partition,
+		Datacenter: c.Datacenter,
+	}).ID
+}
+
+// chainEntryNode returns the node where a gateway route can send traffic for
+// the chain. A route cannot go to a router node, so for a router it returns
+// the catch-all route of the router. The compiler adds that route last. It
+// returns "" when the chain has no usable node.
+func chainEntryNode(c *structs.CompiledDiscoveryChain) string {
+	node, ok := c.Nodes[c.StartNode]
+	if !ok || node == nil {
+		return ""
+	}
+	if !node.IsRouter() {
+		return c.StartNode
+	}
+	if n := len(node.Routes); n > 0 {
+		return node.Routes[n-1].NextNode
+	}
+	return ""
 }
 
 func hostsKey(hosts ...string) string {

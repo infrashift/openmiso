@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- An API gateway route to a service with a service router uses the default
+  subset of the service resolver. Before, the route sent traffic to all
+  instances of the service.
 - Envoy extensions apply to the public listener of a proxy in permissive
   mTLS mode. Before, the extension failed on the filter chain for traffic
   without mTLS, and Envoy got the listener without the extension. The
