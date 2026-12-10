@@ -10,7 +10,6 @@ import (
 
 	"github.com/hashicorp/consul/acl"
 	"github.com/hashicorp/consul/agent/cache"
-	cachetype "github.com/hashicorp/consul/agent/cache-types"
 	"github.com/hashicorp/consul/agent/connect"
 	"github.com/hashicorp/consul/agent/structs"
 )
@@ -101,14 +100,9 @@ func (a *Agent) ConnectAuthorize(token string,
 		QueryOptions: structs.QueryOptions{Token: token},
 	}
 
-	raw, meta, err := a.cache.Get(context.TODO(), cachetype.IntentionMatchName, args)
+	reply, meta, err := a.fetchIntentionMatch(context.TODO(), req, args)
 	if err != nil {
 		return returnErr(err)
-	}
-
-	reply, ok := raw.(*structs.IndexedIntentionMatches)
-	if !ok {
-		return returnErr(fmt.Errorf("internal error: response type not correct"))
 	}
 	if len(reply.Matches) != 1 {
 		return returnErr(fmt.Errorf("Internal error loading matches"))
@@ -130,14 +124,14 @@ func (a *Agent) ConnectAuthorize(token string,
 			// This is an L4 intention.
 			reason = fmt.Sprintf("Matched L4 intention: %s", ixnMatch.String())
 			auth := ixnMatch.Action == structs.IntentionActionAllow
-			return auth, reason, &meta, nil
+			return auth, reason, meta, nil
 		}
 
 		// This is an L7 intention, so DENY.
 		reason = fmt.Sprintf("Matched L7 intention: %s", ixnMatch.String())
-		return false, reason, &meta, nil
+		return false, reason, meta, nil
 	}
 
 	reason = "Default behavior configured by ACLs"
-	return authz.IntentionDefaultAllow(nil) == acl.Allow, reason, &meta, nil
+	return authz.IntentionDefaultAllow(nil) == acl.Allow, reason, meta, nil
 }

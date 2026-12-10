@@ -25,7 +25,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/hashicorp/consul/acl"
-	cachetype "github.com/hashicorp/consul/agent/cache-types"
 	"github.com/hashicorp/consul/agent/consul"
 	"github.com/hashicorp/consul/agent/debug"
 	"github.com/hashicorp/consul/agent/leafcert"
@@ -1562,19 +1561,11 @@ func (s *HTTPHandlers) AgentConnectCARoots(resp http.ResponseWriter, req *http.R
 		return nil, nil
 	}
 
-	raw, m, err := s.agent.cache.Get(req.Context(), cachetype.ConnectCARootName, &args)
+	reply, m, err := s.agent.fetchCARoots(req.Context(), &args)
 	if err != nil {
 		return nil, err
 	}
 	defer setCacheMeta(resp, &m)
-
-	// Add cache hit
-
-	reply, ok := raw.(*structs.IndexedCARoots)
-	if !ok {
-		// This should never happen, but we want to protect against panics
-		return nil, fmt.Errorf("internal error: response type not correct")
-	}
 	defer setMeta(resp, &reply.QueryMeta)
 
 	return *reply, nil

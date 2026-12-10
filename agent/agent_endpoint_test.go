@@ -7553,6 +7553,11 @@ func TestAgentConnectAuthorize_allow(t *testing.T) {
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 	target := "db"
 
+	// The agent keeps intentions in its cache only for a service that the
+	// agent has in its local state.
+	dbService := &structs.NodeService{ID: target, Service: target, Port: 8000}
+	require.NoError(t, a.addServiceFromSource(dbService, nil, false, "", ConfigSourceLocal))
+
 	// Create some intentions
 	var ixnId string
 	{

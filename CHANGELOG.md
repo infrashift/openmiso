@@ -128,5 +128,12 @@ change it.
 - `GET /v1/agent/connect/ca/leaf/` checks that the token has
   `service:write` before the agent cache returns a certificate and its
   private key (CVE-2026-105765).
+- `GET /v1/agent/connect/ca/roots` keeps one cache entry for the local
+  datacenter, for each token. A request for a different datacenter goes to
+  the server (CVE-2026-19015).
+- `POST /v1/agent/connect/authorize` uses the agent cache only for a target
+  service that the agent has in its local state (CVE-2026-19014).
+- Both endpoints obey `http_config.use_cache = false` (CVE-2026-19014,
+  CVE-2026-19015).
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD
