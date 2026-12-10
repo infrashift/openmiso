@@ -4,9 +4,14 @@
 package consul
 
 import (
+	"fmt"
+	"net"
+	"strconv"
 	"time"
 
+	"github.com/hashicorp/consul/agent/metadata"
 	"github.com/hashicorp/consul/agent/router"
+	"github.com/hashicorp/consul/lib/assert"
 	"github.com/hashicorp/serf/serf"
 )
 
@@ -64,4 +69,18 @@ func (s *Server) Flood(addrFn router.FloodAddrFn, dstSerf *serf.Serf) {
 		}
 
 	}
+}
+
+// wanFloodAddr returns the WAN join address of a server for the flood join.
+// An IPv6 address gets brackets.
+func wanFloodAddr(s *metadata.Server) (string, error) {
+	assert.That(s != nil, "the server must not be nil")
+	if s.WanJoinPort == 0 {
+		return "", fmt.Errorf("no wan join port for server: %s", s.Addr.String())
+	}
+	host, _, err := net.SplitHostPort(s.Addr.String())
+	if err != nil {
+		return "", err
+	}
+	return net.JoinHostPort(host, strconv.Itoa(s.WanJoinPort)), nil
 }

@@ -67,7 +67,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.18.7: The API gateway filter chains with inline certificates do not use the TLS versions and cipher suites of their listener | `agent/xds/listeners_apigateway.go` | 2 | fixed | closed: Phase 2c, `TestAPIGatewayInlineCertificates_ListenerTLS` |
 | Changelog 1.19.0: A streaming blocking query returns the last value at its timeout and drops a stored ACL error | `agent/submatview` | 2 | fixed | closed: Phase 2c, `TestMaterializer_QueryReturnsStoredError` |
 | Changelog 2.1.0: The XFCC regular expression of the RBAC rules fails when more fields follow `URI=`. Peered requests from an API gateway get 403 | `agent/xds/rbac.go` | 3 | fixed | closed: Phase 2c, `TestXFCCPrincipal_FieldsAfterURI` |
-| Changelog 1.21.17: The WAN flood-join skips a server that is in the WAN pool with the status left or failed. A server that joins again stays failed | `agent/router/serf_flooder.go` | 3 | to fix | open |
+| Changelog 1.21.17: The WAN flood-join skips a server that is in the WAN pool with the status left or failed. A server that joins again stays failed | `agent/router/serf_flooder.go` | 3 | fixed | closed: Phase 2c, `TestFloodIndex` |
 | Changelog 1.21.17: The inbound listener of a gRPC service does not forward the XFCC header | `agent/xds/listeners.go` | 3 | fixed | closed: Phase 2c, `TestInboundListener_XFCC` |
 | Changelog 2.0.3: One bad route of an API gateway listener stops the xDS configuration of all routes of the listener | `agent/consul/discoverychain/gateway.go` | 3 | to fix | open |
 | Changelog 1.21.14: Peered API gateway upstreams get no mesh gateway configuration and the wrong endpoints | `agent/proxycfg/api_gateway.go` | 3 | to fix | open |
@@ -78,7 +78,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.21.4: The `debug` command skips pprof when `enable_debug` is false, also for a token with `operator:read` | `command/debug` | 3 | to fix | open |
 | Changelog 1.21.3: A service registration accepts a malformed IP address in `Address` and `TaggedAddresses` | `agent`, `command/services` | 3 | to fix | open |
 | Changelog 1.21.2: A catalog registration with no service name and no service ID gives no clear error | `agent/consul/catalog_endpoint.go` | 3 | to fix | open |
-| Changelog 1.21.2: The WAN flood-join writes an IPv6 address without brackets | `agent/consul/server.go` | 3 | to fix | open |
+| Changelog 1.21.2: The WAN flood-join writes an IPv6 address without brackets | `agent/consul/server.go` | 3 | fixed | closed: Phase 2c, `TestWanFloodAddr` |
 | Changelog 1.15.16: When one upstream target stops, its peer endpoint watches stop for the other targets too | `agent/proxycfg/upstreams.go` | 3 | to fix | open |
 | Changelog 1.18.5: The JWKS cluster of a JWT provider uses the Envoy DNS default, which prefers IPv6 | `agent/xds/clusters.go` | 3 | to fix | open |
 | Changelog 1.18.3: Port numbers from text go to `uint32` with no range check | `agent/xds` | 3 | to fix | open |

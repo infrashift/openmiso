@@ -92,6 +92,10 @@ change it.
 
 ### Fixed
 
+- The WAN flood join joins a server again when its WAN pool status is
+  `leaving`, `left` or `failed`. Before, a server that joined again stayed
+  failed.
+- The WAN flood join puts an IPv6 server address in brackets.
 - Peered L7 intentions match an XFCC element that has more fields after its
   URI field, such as DNS. Before, a peered request through a gateway got 403.
 - The inbound listener of a gRPC service applies the XFCC rules of HTTP.

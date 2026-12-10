@@ -698,17 +698,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 		go router.HandleSerfEvents(s.logger, s.router, types.AreaWAN, s.serfWAN.ShutdownCh(), s.eventChWAN, s.wanMembershipNotifyCh)
 
 		// Fire up the LAN <-> WAN join flooder.
-		addrFn := func(s *metadata.Server) (string, error) {
-			if s.WanJoinPort == 0 {
-				return "", fmt.Errorf("no wan join  port for server: %s", s.Addr.String())
-			}
-			addr, _, err := net.SplitHostPort(s.Addr.String())
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("%s:%d", addr, s.WanJoinPort), nil
-		}
-		go s.Flood(addrFn, s.serfWAN)
+		go s.Flood(wanFloodAddr, s.serfWAN)
 	}
 
 	// Start enterprise specific functionality
