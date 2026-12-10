@@ -424,6 +424,15 @@ type IntentionHTTPHeaderPermission struct {
 	Suffix  string `json:",omitempty"`
 	Regex   string `json:",omitempty"`
 	Invert  bool   `json:",omitempty"`
+
+	// Contains matches a header value that has this text. Envoy joins the
+	// values of a repeated header with ",", so Exact does not match each
+	// value of a repeated header (CVE-2024-10006).
+	Contains string `json:",omitempty"`
+
+	// IgnoreCase makes Exact, Prefix, Suffix and Contains compare the value
+	// without the letter case.
+	IgnoreCase bool `json:",omitempty" alias:"ignore_case"`
 }
 
 func cloneStringStringMap(m map[string]string) map[string]string {
@@ -866,8 +875,14 @@ func (e *ServiceIntentionsConfigEntry) validate(legacyWrite bool) error {
 				if hdr.Suffix != "" {
 					hdrParts++
 				}
+				if hdr.Contains != "" {
+					hdrParts++
+				}
 				if hdrParts != 1 {
-					return fmt.Errorf(errorPrefix+".Header[%d] should only contain one of Present, Exact, Prefix, Suffix, or Regex", i, j, k)
+					return fmt.Errorf(errorPrefix+".Header[%d] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex", i, j, k)
+				}
+				if hdr.IgnoreCase && (hdr.Present || hdr.Regex != "") {
+					return fmt.Errorf(errorPrefix+".Header[%d] can use IgnoreCase only with Exact, Prefix, Suffix, or Contains", i, j, k)
 				}
 				permParts++
 			}

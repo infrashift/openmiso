@@ -70,6 +70,15 @@ type IntentionHTTPHeaderPermission struct {
 	Suffix  string `json:",omitempty"`
 	Regex   string `json:",omitempty"`
 	Invert  bool   `json:",omitempty"`
+
+	// Contains matches a header value that has this text. Envoy joins the
+	// values of a repeated header with ",", so Exact does not match each
+	// value of a repeated header (CVE-2024-10006).
+	Contains string `json:",omitempty"`
+
+	// IgnoreCase makes Exact, Prefix, Suffix and Contains compare the value
+	// without the letter case.
+	IgnoreCase bool `json:",omitempty" alias:"ignore_case"`
 }
 
 type IntentionJWTRequirement struct {

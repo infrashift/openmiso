@@ -600,7 +600,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (2)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -629,7 +629,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (3)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -658,7 +658,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (4)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -687,7 +687,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (5)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -716,7 +716,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (6)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -745,7 +745,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (7)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -774,7 +774,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (8)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -803,7 +803,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (9)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -832,7 +832,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (10)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -861,7 +861,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission header has too many parts (11)": {
 			entry: &ServiceIntentionsConfigEntry{
@@ -890,7 +890,7 @@ func TestServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, or Regex`,
+			validateErr: `Sources[0].Permissions[0].HTTP.Header[0] should only contain one of Present, Exact, Prefix, Suffix, Contains, or Regex`,
 		},
 		"permission invalid method": {
 			entry: &ServiceIntentionsConfigEntry{

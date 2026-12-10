@@ -895,6 +895,8 @@ func IntentionHTTPHeaderPermissionToStructs(s *IntentionHTTPHeaderPermission, t 
 	t.Suffix = s.Suffix
 	t.Regex = s.Regex
 	t.Invert = s.Invert
+	t.Contains = s.Contains
+	t.IgnoreCase = s.IgnoreCase
 }
 func IntentionHTTPHeaderPermissionFromStructs(t *structs.IntentionHTTPHeaderPermission, s *IntentionHTTPHeaderPermission) {
 	if s == nil {
@@ -907,6 +909,8 @@ func IntentionHTTPHeaderPermissionFromStructs(t *structs.IntentionHTTPHeaderPerm
 	s.Suffix = t.Suffix
 	s.Regex = t.Regex
 	s.Invert = t.Invert
+	s.Contains = t.Contains
+	s.IgnoreCase = t.IgnoreCase
 }
 func IntentionHTTPPermissionToStructs(s *IntentionHTTPPermission, t *structs.IntentionHTTPPermission) {
 	if s == nil {

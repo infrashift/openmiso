@@ -1245,6 +1245,13 @@ func convertPermission(perm *structs.IntentionPermission) *envoy_rbac_v3.Permiss
 		}
 
 		switch {
+		case hdr.Contains != "" || hdr.IgnoreCase:
+			hdrCopy := hdr
+			sm := makeHeaderStringMatcher(&hdrCopy)
+			if sm == nil {
+				continue // The config entry check does not let this occur.
+			}
+			eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_StringMatch{StringMatch: sm}
 		case hdr.Exact != "":
 			eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_ExactMatch{
 				ExactMatch: hdr.Exact,

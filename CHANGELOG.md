@@ -153,5 +153,9 @@ change it.
   slashes, and send a redirect for a path with an escaped slash. The new mesh
   config entry block `http.incoming.request_normalization` can change each
   setting (CVE-2024-10005).
+- L7 intention header permissions get `contains` and `ignore_case`. Envoy
+  joins the values of a repeated header with `,`. A deny rule with
+  `contains` and `ignore_case` also matches `Admin` and `admin,x`
+  (CVE-2024-10006).
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD
