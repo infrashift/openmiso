@@ -32,6 +32,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 |---|---|---|---|---|
 | Local: `TestController_API/error_retries` fails under load, passes on a rerun (Phase 0) | `internal/controller` test | 6 | deletion | open: phase 2 removes the v2 resource API ([ADR-0015](/decisions/adr-0015-remove-the-experimental-v2-resource-api--01a260d9046a.md)) |
 | Local: the `EnvoyExtensions` of `service-defaults` (Lua, property override) can change a proxy with only `service:write` (Phase 2c) | `agent/structs`, ACL | 2 | fixed | closed: Phase 2c, `TestServiceConfigEntry_CanWrite_EnvoyEscapeHatch` ([ADR-0020](/decisions/adr-0020-envoy-escape-hatches-and-extensions-need-mesh-write--01a262193822.md)) |
+| Local: a remote JWKS cluster without `jwks_cluster` got the type `STATIC` with a host name, and Envoy rejected it (Phase 2c) | `agent/xds/clusters.go` | 3 | fixed | closed: Phase 2c, `TestMakeJWTProviderCluster_DNS` |
 | Local: `TestAgentKeyring_ACL` fails under load, passes on a rerun (Phase 0) | `agent` test | 6 | to triage | open |
 | Local: `TestAgent_HealthServicesACLEnforcement` fails under load, passes on a rerun (Phase 0) | `agent` test | 6 | to triage | open |
 | Local: `TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus` fails when it runs after `TestHTTPHandlers_AgentMetrics_WAL_Prometheus` (Phase 0). The two tests and the leadership test use the same metric prefixes `agent_4` to `agent_6` in the global Prometheus registry. Consul 1.16.3 has the same fault | `agent` metrics tests | 6 | fix | fixed in Phase 1: each test uses its own prefixes |
@@ -80,7 +81,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.21.2: A catalog registration with no service name and no service ID gives no clear error | `agent/consul/catalog_endpoint.go` | 3 | fixed | closed: Phase 2c, `TestServicePreApply_NoNameNoID` |
 | Changelog 1.21.2: The WAN flood-join writes an IPv6 address without brackets | `agent/consul/server.go` | 3 | fixed | closed: Phase 2c, `TestWanFloodAddr` |
 | Changelog 1.15.16: When one upstream target stops, its peer endpoint watches stop for the other targets too | `agent/proxycfg/upstreams.go` | 3 | to fix | open |
-| Changelog 1.18.5: The JWKS cluster of a JWT provider uses the Envoy DNS default, which prefers IPv6 | `agent/xds/clusters.go` | 3 | to fix | open |
+| Changelog 1.18.5: The JWKS cluster of a JWT provider uses the Envoy DNS default, which prefers IPv6 | `agent/xds/clusters.go` | 3 | fixed | closed: Phase 2c, `TestMakeJWTProviderCluster_DNS` |
 | Changelog 1.18.3: Port numbers from text go to `uint32` with no range check | `agent/xds` | 3 | to fix | open |
 | Changelog 1.15.12, 1.17.0: The terminating gateway trusts only the local CA roots. Clients in a peered cluster cannot reach a linked TCP service or an external node service | `agent/xds/listeners.go` | 3 | to fix | open |
 | Changelog 1.17.4: A PTR query with no record gives SERVFAIL, not NXDOMAIN, when the agent has no recursors | `agent/dns.go` | 3 | fixed | closed: Phase 2c, `TestDNS_ReverseLookup_NotFound` |

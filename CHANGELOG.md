@@ -92,6 +92,11 @@ change it.
 
 ### Fixed
 
+- A remote JWKS cluster without `jwks_cluster` uses `STRICT_DNS`. Before, it
+  used `STATIC` with a host name, and Envoy rejected the clusters.
+- A remote JWKS cluster prefers IPv4 with `STRICT_DNS` and uses both address
+  families with `LOGICAL_DNS`. Before, it used the Envoy default, which
+  prefers IPv6.
 - With `enable_agent_tls_for_checks`, a check without `tls_server_name`
   verifies the certificate against the host of the check. Before, it used
   the `server_name` or the node name of the agent. Set `tls_server_name` on

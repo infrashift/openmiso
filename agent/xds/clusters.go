@@ -211,9 +211,11 @@ func makeJWTProviderCluster(p *structs.JWTProviderConfigEntry) (*envoy_cluster_v
 		return nil, err
 	}
 
+	discoveryType := makeJWKSDiscoveryClusterType(p.JSONWebKeySet.Remote)
 	cluster := &envoy_cluster_v3.Cluster{
 		Name:                 makeJWKSClusterName(p.Name),
-		ClusterDiscoveryType: makeJWKSDiscoveryClusterType(p.JSONWebKeySet.Remote),
+		ClusterDiscoveryType: discoveryType,
+		DnsLookupFamily:      jwksDNSLookupFamily(discoveryType.Type),
 		LoadAssignment: &envoy_endpoint_v3.ClusterLoadAssignment{
 			ClusterName: makeJWKSClusterName(p.Name),
 			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{
@@ -252,8 +254,25 @@ func makeJWTProviderCluster(p *structs.JWTProviderConfigEntry) (*envoy_cluster_v
 	return cluster, nil
 }
 
+// jwksDNSLookupFamily returns the DNS lookup family of a JWKS cluster. The
+// Envoy default AUTO prefers IPv6. LOGICAL_DNS uses ALL, so Envoy tries both
+// families. STRICT_DNS prefers IPv4, because ALL adds each address as a host.
+func jwksDNSLookupFamily(t envoy_cluster_v3.Cluster_DiscoveryType) envoy_cluster_v3.Cluster_DnsLookupFamily {
+	switch t {
+	case envoy_cluster_v3.Cluster_LOGICAL_DNS:
+		return envoy_cluster_v3.Cluster_ALL
+	case envoy_cluster_v3.Cluster_STRICT_DNS:
+		return envoy_cluster_v3.Cluster_V4_PREFERRED
+	default:
+		// A STATIC, EDS or ORIGINAL_DST cluster does no DNS lookup.
+		return envoy_cluster_v3.Cluster_AUTO
+	}
+}
+
 func makeJWKSDiscoveryClusterType(r *structs.RemoteJWKS) *envoy_cluster_v3.Cluster_Type {
-	ct := &envoy_cluster_v3.Cluster_Type{}
+	// The default is STRICT_DNS. The zero value is STATIC, and Envoy rejects a
+	// STATIC cluster with a host name.
+	ct := &envoy_cluster_v3.Cluster_Type{Type: envoy_cluster_v3.Cluster_STRICT_DNS}
 	if r == nil || r.JWKSCluster == nil {
 		return ct
 	}

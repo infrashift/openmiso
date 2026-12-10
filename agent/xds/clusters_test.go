@@ -1115,12 +1115,16 @@ func TestMakeJWKSDiscoveryClusterType(t *testing.T) {
 		expectedClusterType *envoy_cluster_v3.Cluster_Type
 	}{
 		"nil remote jwks": {
-			remoteJWKS:          nil,
-			expectedClusterType: &envoy_cluster_v3.Cluster_Type{},
+			remoteJWKS: nil,
+			expectedClusterType: &envoy_cluster_v3.Cluster_Type{
+				Type: envoy_cluster_v3.Cluster_STRICT_DNS,
+			},
 		},
 		"nil jwks cluster": {
-			remoteJWKS:          &structs.RemoteJWKS{},
-			expectedClusterType: &envoy_cluster_v3.Cluster_Type{},
+			remoteJWKS: &structs.RemoteJWKS{},
+			expectedClusterType: &envoy_cluster_v3.Cluster_Type{
+				Type: envoy_cluster_v3.Cluster_STRICT_DNS,
+			},
 		},
 		"jwks cluster defaults to Strict DNS": {
 			remoteJWKS: &structs.RemoteJWKS{
