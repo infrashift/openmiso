@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- An HTTP route that does not compile no longer stops the other routes of
+  its API gateway listener. The gateway leaves out the bad route and logs a
+  warning. A bad listener also no longer stops the other listeners.
 - The delta xDS server sends an endpoint resource again after its cluster
   changes, also when Envoy has not yet ACKed the last endpoint update. Before,
   the proxy could keep a cluster with no endpoints.

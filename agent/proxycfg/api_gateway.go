@@ -440,9 +440,12 @@ func (h *handlerAPIGateway) recompileDiscoveryChains(snap *ConfigSnapshot) error
 		}
 
 		// Create a synthesized discovery chain for each service.
-		services, upstreams, compiled, err := snap.APIGateway.synthesizeChains(h.source.Datacenter, listener, boundListener)
+		listenerCopy := listener
+		services, upstreams, compiled, err := snap.APIGateway.synthesizeChains(h.logger, h.source.Datacenter, &listenerCopy, boundListener)
 		if err != nil {
-			return err
+			// A bad listener must not stop the other listeners of the gateway.
+			h.logger.Warn("ignoring API gateway listener", "listener", name, "error", err)
+			continue
 		}
 
 		if len(upstreams) == 0 {

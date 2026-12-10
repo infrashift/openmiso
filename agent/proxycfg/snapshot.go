@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/hashicorp/go-hclog"
+
 	"github.com/hashicorp/consul/acl"
 	"github.com/hashicorp/consul/agent/connect"
 	"github.com/hashicorp/consul/agent/consul/discoverychain"
@@ -746,59 +748,23 @@ type configSnapshotAPIGateway struct {
 	BoundListeners map[string]structs.BoundAPIGatewayListener
 }
 
-func (c *configSnapshotAPIGateway) synthesizeChains(datacenter string, listener structs.APIGatewayListener, boundListener structs.BoundAPIGatewayListener) ([]structs.IngressService, structs.Upstreams, []*structs.CompiledDiscoveryChain, error) {
+func (c *configSnapshotAPIGateway) synthesizeChains(logger hclog.Logger, datacenter string, listener *structs.APIGatewayListener, boundListener structs.BoundAPIGatewayListener) ([]structs.IngressService, structs.Upstreams, []*structs.CompiledDiscoveryChain, error) {
 	chains := []*structs.CompiledDiscoveryChain{}
-
-	// We leverage the test trust domain knowing
-	// that the domain will get overridden if
-	// there is a target to something other than an
-	// external/peered service. If the below
-	// code doesn't get a trust domain due to all the
-	// targets being external, the chain will
-	// have the domain munged anyway during synthesis.
-	trustDomain := connect.TestTrustDomain
-
-DOMAIN_LOOP:
-	for _, chain := range c.DiscoveryChain {
-		for _, target := range chain.Targets {
-			if !target.External {
-				domain := connect.TrustDomainForTarget(*target)
-				if domain != "" {
-					trustDomain = domain
-					break DOMAIN_LOOP
-				}
-			}
-		}
-	}
+	trustDomain := c.synthesisTrustDomain()
 
 	synthesizer := discoverychain.NewGatewayChainSynthesizer(datacenter, trustDomain, listener.Name, c.GatewayConfig)
 	synthesizer.SetHostname(listener.GetHostname())
 	for _, routeRef := range boundListener.Routes {
 		switch routeRef.Kind {
 		case structs.HTTPRoute:
-			route, ok := c.HTTPRoutes.Get(routeRef)
-			if !ok || listener.Protocol != structs.ListenerProtocolHTTP {
-				continue
-			}
-			synthesizer.AddHTTPRoute(*route)
-			for _, service := range route.GetServices() {
-				id := NewUpstreamIDFromServiceName(structs.NewServiceName(service.Name, &service.EnterpriseMeta))
-				if chain := c.DiscoveryChain[id]; chain != nil {
-					chains = append(chains, chain)
-				}
-			}
+			chains = append(chains, c.addHTTPRoute(logger, synthesizer, datacenter, trustDomain, listener, routeRef)...)
 		case structs.TCPRoute:
 			route, ok := c.TCPRoutes.Get(routeRef)
 			if !ok || listener.Protocol != structs.ListenerProtocolTCP {
 				continue
 			}
 			synthesizer.AddTCPRoute(*route)
-			for _, service := range route.GetServices() {
-				id := NewUpstreamIDFromServiceName(structs.NewServiceName(service.Name, &service.EnterpriseMeta))
-				if chain := c.DiscoveryChain[id]; chain != nil {
-					chains = append(chains, chain)
-				}
-			}
+			chains = append(chains, chainsOfServices(c, route.GetServices())...)
 		default:
 			return nil, nil, nil, fmt.Errorf("unknown route kind %q", routeRef.Kind)
 		}
@@ -829,6 +795,79 @@ DOMAIN_LOOP:
 	}
 
 	return services, upstreams, compiled, err
+}
+
+// synthesisTrustDomain returns the trust domain for the synthesized chains.
+// It is the trust domain of the first target that is not external. When all
+// targets are external, it is the test trust domain. The synthesis then
+// changes the domain of the chain.
+func (c *configSnapshotAPIGateway) synthesisTrustDomain() string {
+	for _, chain := range c.DiscoveryChain {
+		for _, target := range chain.Targets {
+			if target.External {
+				continue
+			}
+			if domain := connect.TrustDomainForTarget(*target); domain != "" {
+				return domain
+			}
+		}
+	}
+	return connect.TestTrustDomain
+}
+
+// routeService is a service of an HTTP or a TCP route.
+type routeService interface {
+	ServiceName() structs.ServiceName
+}
+
+// chainsOfServices returns the known discovery chains of the route services.
+func chainsOfServices[S routeService](c *configSnapshotAPIGateway, services []S) []*structs.CompiledDiscoveryChain {
+	var chains []*structs.CompiledDiscoveryChain
+	for _, service := range services {
+		if chain := c.DiscoveryChain[NewUpstreamIDFromServiceName(service.ServiceName())]; chain != nil {
+			chains = append(chains, chain)
+		}
+	}
+	return chains
+}
+
+// addHTTPRoute adds an HTTP route of the listener to the synthesizer, and
+// returns the discovery chains of the route. It leaves out a route that does
+// not compile, because a bad route must not stop the other routes.
+func (c *configSnapshotAPIGateway) addHTTPRoute(
+	logger hclog.Logger,
+	synthesizer *discoverychain.GatewayChainSynthesizer,
+	datacenter, trustDomain string,
+	listener *structs.APIGatewayListener,
+	routeRef structs.ResourceReference,
+) []*structs.CompiledDiscoveryChain {
+	route, ok := c.HTTPRoutes.Get(routeRef)
+	if !ok || listener.Protocol != structs.ListenerProtocolHTTP {
+		return nil
+	}
+	routeChains := chainsOfServices(c, route.GetServices())
+	if err := c.checkHTTPRoute(datacenter, trustDomain, listener, route, routeChains); err != nil {
+		logger.Warn("ignoring HTTP route that does not compile",
+			"route", routeRef.Name, "listener", listener.Name, "error", err)
+		return nil
+	}
+	synthesizer.AddHTTPRoute(*route)
+	return routeChains
+}
+
+// checkHTTPRoute compiles the chain of one HTTP route alone. A route without
+// a known chain passes, because the synthesizer has nothing to compile.
+func (c *configSnapshotAPIGateway) checkHTTPRoute(
+	datacenter, trustDomain string,
+	listener *structs.APIGatewayListener,
+	route *structs.HTTPRouteConfigEntry,
+	chains []*structs.CompiledDiscoveryChain,
+) error {
+	if len(chains) == 0 {
+		return nil
+	}
+	return discoverychain.CheckHTTPRoute(datacenter, trustDomain, listener.Name,
+		listener.GetHostname(), c.GatewayConfig, route, chains...)
 }
 
 // valid tests for two valid api gateway snapshot states:

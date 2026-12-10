@@ -70,7 +70,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 2.1.0: The XFCC regular expression of the RBAC rules fails when more fields follow `URI=`. Peered requests from an API gateway get 403 | `agent/xds/rbac.go` | 3 | fixed | closed: Phase 2c, `TestXFCCPrincipal_FieldsAfterURI` |
 | Changelog 1.21.17: The WAN flood-join skips a server that is in the WAN pool with the status left or failed. A server that joins again stays failed | `agent/router/serf_flooder.go` | 3 | fixed | closed: Phase 2c, `TestFloodIndex` |
 | Changelog 1.21.17: The inbound listener of a gRPC service does not forward the XFCC header | `agent/xds/listeners.go` | 3 | fixed | closed: Phase 2c, `TestInboundListener_XFCC` |
-| Changelog 2.0.3: One bad route of an API gateway listener stops the xDS configuration of all routes of the listener | `agent/consul/discoverychain/gateway.go` | 3 | to fix | open |
+| Changelog 2.0.3: One bad route of an API gateway listener stops the xDS configuration of all routes of the listener | `agent/consul/discoverychain/gateway.go` | 3 | fixed | closed: Phase 2c, `TestSynthesizeChains_BadRoute` |
 | Changelog 1.21.14: Peered API gateway upstreams get no mesh gateway configuration and the wrong endpoints | `agent/proxycfg/api_gateway.go` | 3 | to fix | open |
 | Changelog 1.21.15: In remote mode, a mesh gateway with a DNS host name goes into EDS, and Envoy rejects it | `agent/xds/endpoints.go` | 3 | fixed | closed: Phase 2c, `TestRemoteGatewayHostnames` |
 | Changelog 1.21.15: The API gateway route synthesis can ignore the service subsets of a resolver. Confirm the bug first | `agent/consul/discoverychain/gateway.go` | 3 | to fix | open |

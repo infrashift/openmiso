@@ -304,3 +304,20 @@ func (l *GatewayChainSynthesizer) synthesizeEntries() ([]structs.IngressService,
 
 	return services, entries
 }
+
+// CheckHTTPRoute compiles the discovery chain of one HTTP route alone. The
+// synthesizer compiles all routes of a host name together, so one bad route
+// stops the routes that share its host name. A caller uses this function to
+// find a bad route and to leave it out.
+func CheckHTTPRoute(
+	datacenter, trustDomain, suffix, hostname string,
+	gateway *structs.APIGatewayConfigEntry,
+	route *structs.HTTPRouteConfigEntry,
+	chains ...*structs.CompiledDiscoveryChain,
+) error {
+	s := NewGatewayChainSynthesizer(datacenter, trustDomain, suffix, gateway)
+	s.SetHostname(hostname)
+	s.AddHTTPRoute(*route)
+	_, _, err := s.Synthesize(chains...)
+	return err
+}
