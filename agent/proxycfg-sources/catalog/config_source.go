@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
@@ -118,6 +119,10 @@ func (m *ConfigSource) Shutdown() {
 //
 // If the first attempt to fetch and register the service fails, startSync
 // will return an error (and no goroutine will be started).
+// syncRetryDelay is the time between two fetches of a proxy service after a
+// fetch error.
+const syncRetryDelay = 5 * time.Second
+
 func (m *ConfigSource) startSync(closeCh <-chan chan struct{}, proxyID proxycfg.ProxyID) error {
 	logger := m.Logger.With(
 		"proxy_service_id", proxyID.ServiceID.String(),
@@ -168,13 +173,27 @@ func (m *ConfigSource) startSync(closeCh <-chan chan struct{}, proxyID proxycfg.
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
+		// A failed fetch sets retryCh. Then ws is nil, and the loop fetches
+		// again when the timer fires. A nil channel blocks.
+		var retryCh <-chan time.Time
+		// semscope: allow(NASA-P10-02) the loop runs until all watchers go away or the source shuts down
 		for {
+			var watchCh <-chan error
+			if ws != nil {
+				watchCh = ws.WatchCh(ctx)
+			}
 			select {
-			case <-ws.WatchCh(ctx):
+			case err := <-watchCh:
+				// The error comes only when ctx ends, which happens only on return.
+				if err != nil {
+					logger.Trace("watch set stopped", "error", err)
+				}
 				// Something changed, unblock and re-run the query.
 				//
 				// It is expected that all other branches of this select will return and
 				// cancel the context given to WatchCh (to clean up its goroutine).
+			case <-retryCh:
+				// Fetch again after an error.
 			case doneCh := <-closeCh:
 				// All watchers of this service (xDS streams) have gone away, so it's time
 				// to free its resources.
@@ -193,8 +212,13 @@ func (m *ConfigSource) startSync(closeCh <-chan chan struct{}, proxyID proxycfg.
 
 			var err error
 			ws, err = fetchAndRegister()
+			retryCh = nil
 			if err != nil {
-				return
+				// Do not return. cleanup sends on closeCh while it holds m.mu,
+				// so this goroutine must receive it. Before, a return here
+				// blocked cleanup and each later Watch.
+				ws = nil
+				retryCh = time.After(syncRetryDelay)
 			}
 		}
 	}

@@ -98,6 +98,10 @@ change it.
 
 ### Fixed
 
+- A fetch error of a proxy service in the catalog config source no longer
+  blocks the xDS streams of the server. Before, the end of the stream of that
+  proxy blocked each later stream. The source now fetches the service again
+  after 5 seconds.
 - The receive goroutine of a delta xDS stream stops when the stream handler
   stops. Before, it could stay blocked forever, and each such stream leaked a
   goroutine.
