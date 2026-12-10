@@ -441,7 +441,7 @@ func DialRPCViaMeshGateway(
 		return nil, nil, err
 	}
 
-	if nextProto != ALPN_RPCGRPC {
+	if nextProto != ALPNRPCGRPC {
 		// agent/grpc-internal/client.go:dial() handles this in another way for gRPC
 		if tcp, ok := rawConn.(*net.TCPConn); ok {
 			_ = tcp.SetKeepAlive(true)

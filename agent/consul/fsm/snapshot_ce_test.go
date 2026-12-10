@@ -22,16 +22,11 @@ import (
 func TestRestoreFromEnterprise(t *testing.T) {
 	logger := testutil.Logger(t)
 
-	handle := &testRaftHandle{}
-	storageBackend := newStorageBackend(t, handle)
-	handle.apply = func(buf []byte) (any, error) { return storageBackend.Apply(buf, 123), nil }
-
 	fsm := NewFromDeps(Deps{
 		Logger: logger,
 		NewStateStore: func() *state.Store {
 			return state.NewStateStore(nil)
 		},
-		StorageBackend: storageBackend,
 	})
 
 	// To verify if a proper message is displayed when Consul CE tries to

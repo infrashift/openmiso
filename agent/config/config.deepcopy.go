@@ -408,9 +408,5 @@ func (o *RuntimeConfig) DeepCopy() *RuntimeConfig {
 			}
 		}
 	}
-	if o.Experiments != nil {
-		cp.Experiments = make([]string, len(o.Experiments))
-		copy(cp.Experiments, o.Experiments)
-	}
 	return &cp
 }

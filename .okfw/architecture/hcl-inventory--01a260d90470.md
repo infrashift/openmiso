@@ -17,7 +17,7 @@ Measured on commit `1123b47`.
 ## Modules
 
 - `github.com/hashicorp/hcl` v1.0.0 is the only direct HCL import (`go.mod`).
-- `github.com/hashicorp/hcl/v2` is an indirect import. It comes from `hashicorp/hcdiag`, which `command/debug/debug.go` imports.
+- `github.com/hashicorp/hcl/v2` was an indirect import. It came from `hashicorp/hcdiag`, which `command/debug/debug.go` imported. Phase 2 removed the `-since` flag of `consul debug` and the `hcdiag` module, so `hcl/v2` is gone.
 - Nothing writes HCL.
 
 ## Parse sites

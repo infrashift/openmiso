@@ -292,7 +292,7 @@ func newDialer(cfg ClientConnPoolConfig, gwResolverDep *gatewayResolverDep) func
 				server.ShortName,
 				cfg.SrcAddr,
 				tlsutil.ALPNWrapper(cfg.ALPNWrapper),
-				pool.ALPN_RPCGRPC,
+				pool.ALPNRPCGRPC,
 				cfg.DialingFromServer,
 				gwResolverDep.GatewayResolver,
 			)

@@ -8,23 +8,23 @@ type RPCType byte
 func (t RPCType) ALPNString() string {
 	switch t {
 	case RPCConsul:
-		return ALPN_RPCConsul
+		return ALPNRPCConsul
 	case RPCRaft:
-		return ALPN_RPCRaft
+		return ALPNRPCRaft
 	case RPCMultiplex:
 		return "" // unsupported
 	case RPCTLS:
 		return "" // unsupported
 	case RPCMultiplexV2:
-		return ALPN_RPCMultiplexV2
+		return ALPNRPCMultiplexV2
 	case RPCSnapshot:
-		return ALPN_RPCSnapshot
+		return ALPNRPCSnapshot
 	case RPCGossip:
-		return ALPN_RPCGossip
+		return ALPNRPCGossip
 	case RPCTLSInsecure:
 		return "" // unsupported
 	case RPCGRPC:
-		return ALPN_RPCGRPC
+		return ALPNRPCGRPC
 	default:
 		return "" // unsupported
 	}
@@ -44,9 +44,9 @@ const (
 	// configuration. At the time of writing there is only AutoEncrypt.Sign
 	// that is supported and it might be the only one there
 	// ever is.
-	RPCTLSInsecure    RPCType = 7
-	RPCGRPC           RPCType = 8
-	RPCRaftForwarding RPCType = 9
+	RPCTLSInsecure RPCType = 7
+	RPCGRPC        RPCType = 8
+	// The value 9 is not used. The v2 resource API used it to send Raft writes to the leader.
 
 	// RPCMaxTypeValue is the maximum rpc type byte value currently used for the
 	// various protocols riding over our "rpc" port.
@@ -66,28 +66,32 @@ const (
 	RPCMaxTypeValue = 9
 )
 
+// The ALPN protocol names identify the RPC protocols on a native TLS
+// connection. Each name agrees with the RPC type in its line comment.
 const (
 	// regular old rpc (note there is no equivalent of RPCMultiplex, RPCTLS, or RPCTLSInsecure)
-	ALPN_RPCConsul         = "consul/rpc-single"      // RPCConsul
-	ALPN_RPCRaft           = "consul/raft"            // RPCRaft
-	ALPN_RPCMultiplexV2    = "consul/rpc-multi"       // RPCMultiplexV2
-	ALPN_RPCSnapshot       = "consul/rpc-snapshot"    // RPCSnapshot
-	ALPN_RPCGossip         = "consul/rpc-gossip"      // RPCGossip
-	ALPN_RPCGRPC           = "consul/rpc-grpc"        // RPCGRPC
-	ALPN_RPCRaftForwarding = "consul/raft-forwarding" // RPCRaftForwarding
+	ALPNRPCConsul      = "consul/rpc-single"   // RPCConsul
+	ALPNRPCRaft        = "consul/raft"         // RPCRaft
+	ALPNRPCMultiplexV2 = "consul/rpc-multi"    // RPCMultiplexV2
+	ALPNRPCSnapshot    = "consul/rpc-snapshot" // RPCSnapshot
+	ALPNRPCGossip      = "consul/rpc-gossip"   // RPCGossip
+	ALPNRPCGRPC        = "consul/rpc-grpc"     // RPCGRPC
 	// wan federation additions
-	ALPN_WANGossipPacket = "consul/wan-gossip/packet"
-	ALPN_WANGossipStream = "consul/wan-gossip/stream"
+	ALPNWANGossipPacket = "consul/wan-gossip/packet"
+	ALPNWANGossipStream = "consul/wan-gossip/stream"
 )
 
-var RPCNextProtos = []string{
-	ALPN_RPCConsul,
-	ALPN_RPCRaft,
-	ALPN_RPCMultiplexV2,
-	ALPN_RPCSnapshot,
-	ALPN_RPCGossip,
-	ALPN_RPCGRPC,
-	ALPN_RPCRaftForwarding,
-	ALPN_WANGossipPacket,
-	ALPN_WANGossipStream,
+// RPCNextProtos returns the ALPN protocol names that a server accepts on the
+// RPC port. Each call returns a new slice, so a caller can change it.
+func RPCNextProtos() []string {
+	return []string{
+		ALPNRPCConsul,
+		ALPNRPCRaft,
+		ALPNRPCMultiplexV2,
+		ALPNRPCSnapshot,
+		ALPNRPCGossip,
+		ALPNRPCGRPC,
+		ALPNWANGossipPacket,
+		ALPNWANGossipStream,
+	}
 }

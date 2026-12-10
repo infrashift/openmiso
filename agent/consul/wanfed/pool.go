@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// connPool pools idle negotiated ALPN_WANGossipPacket flavored connections to
+// connPool pools idle negotiated ALPNWANGossipPacket flavored connections to
 // remote servers. Idle connections only remain pooled for up to maxTime after
 // they were last acquired.
 type connPool struct {

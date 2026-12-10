@@ -45,6 +45,11 @@ change it.
 
 ### Removed
 
+- The `-since` flag of `consul debug`. It ran the HashiCorp `hcdiag` tool.
+  The `hcdiag` module and the `hcl/v2` module are gone.
+- The experimental v2 resource API (ADR-0015). The `pbresource` gRPC service,
+  the v2 catalog and mesh types, the resource controllers and the Raft
+  resource storage are gone. The `experiments` setting is gone.
 - The web UI (ADR-0009). The agent does not serve `/ui/` or `/robots.txt`.
   The `/v1/internal/ui/` endpoints and the UI metrics proxy are gone. The
   settings `ui_config`, `ui`, `ui_dir` and `ui_content_path` are gone. The

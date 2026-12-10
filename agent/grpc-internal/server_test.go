@@ -186,7 +186,7 @@ func (f *fakeRPCListener) handleConn(conn net.Conn) {
 }
 
 func (f *fakeRPCListener) handleNativeTLSConn(conn net.Conn) {
-	tlscfg := f.tlsConf.IncomingALPNRPCConfig(pool.RPCNextProtos)
+	tlscfg := f.tlsConf.IncomingALPNRPCConfig(pool.RPCNextProtos())
 	tlsConn := tls.Server(conn, tlscfg)
 
 	// Force the handshake to conclude.
@@ -204,7 +204,7 @@ func (f *fakeRPCListener) handleNativeTLSConn(conn net.Conn) {
 	)
 
 	switch nextProto {
-	case pool.ALPN_RPCGRPC:
+	case pool.ALPNRPCGRPC:
 		atomic.AddInt32(&f.alpnConnEstablished, 1)
 		f.handler.Handle(tlsConn)
 

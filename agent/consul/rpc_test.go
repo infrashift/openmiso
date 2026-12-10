@@ -1490,7 +1490,7 @@ func TestRPC_AuthorizeRaftRPC(t *testing.T) {
 		rawConn, err := dialer.Dial("tcp", srv.Listener.Addr().String())
 		require.NoError(t, err)
 
-		tlsConn, err := wrapper("dc1", "srv1", pool.ALPN_RPCRaft, rawConn)
+		tlsConn, err := wrapper("dc1", "srv1", pool.ALPNRPCRaft, rawConn)
 		require.NoError(t, err)
 		return tlsConn
 	}

@@ -101,7 +101,7 @@ func (t *Transport) WriteToAddress(b []byte, addr memberlist.Address) (time.Time
 
 	if dc != t.datacenter {
 		dialFunc := func() (net.Conn, error) {
-			return t.dial(dc, node, pool.ALPN_WANGossipPacket)
+			return t.dial(dc, node, pool.ALPNWANGossipPacket)
 		}
 		conn, err := t.pool.AcquireOrDial(addr.Name, dialFunc)
 		if err != nil {
@@ -134,7 +134,7 @@ func (t *Transport) DialAddressTimeout(addr memberlist.Address, timeout time.Dur
 	}
 
 	if dc != t.datacenter {
-		return t.dial(dc, node, pool.ALPN_WANGossipStream)
+		return t.dial(dc, node, pool.ALPNWANGossipStream)
 	}
 
 	return t.IngestionAwareTransport.DialAddressTimeout(addr, timeout)

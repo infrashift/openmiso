@@ -26,3 +26,6 @@ Consul 1.16.3 has an experimental v2 resource API in `internal/catalog`, `intern
 ## Consequences
 
 - The v1 catalog and the config entries stay the only data model.
+- Phase 2 removed `internal/{catalog,mesh,resource,storage,controller}`, `internal/testing`, `agent/grpc-external/services/resource`, `proto-public/{pbresource,pbcatalog,pbmesh}` and `proto/private/pbstorage`.
+- The Raft message type 42 and the RPC type byte 9 are not used. The v2 resource API used them. Do not use them again for a different purpose.
+- The `experiments` setting is gone, because it has no more values.

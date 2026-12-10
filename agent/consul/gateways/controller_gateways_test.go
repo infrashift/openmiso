@@ -3952,8 +3952,7 @@ func TestAPIGatewayController(t *testing.T) {
 				NewStateStore: func() *state.Store {
 					return state.NewStateStoreWithEventPublisher(nil, publisher)
 				},
-				Publisher:      publisher,
-				StorageBackend: fsm.NullStorageBackend,
+				Publisher: publisher,
 			})
 
 			var index uint64
@@ -4072,8 +4071,7 @@ func TestNewAPIGatewayController(t *testing.T) {
 		NewStateStore: func() *state.Store {
 			return state.NewStateStoreWithEventPublisher(nil, publisher)
 		},
-		Publisher:      publisher,
-		StorageBackend: fsm.NullStorageBackend,
+		Publisher: publisher,
 	})
 
 	updater := &Updater{
