@@ -53,3 +53,11 @@ OpenMiso uses the infrashift toolchain: zmake, semscope, lexiscope, whac, okfw a
 - Go 1.21 and later send the TLS 1.3 alert `certificate_required`. `TestAPI_ClientTLSOptions` expected only `bad certificate`.
 - Some tests fail under load and pass on a rerun. The [Bug register](/bugs/bug-register--01a260d90487.md) lists them.
 
+
+## Protobuf generation (phase 2b)
+
+- `zmake proto` runs `build-support/scripts/protobuf.sh`. The script uses the generators from `tools.lock`: buf 1.14.0, protoc-gen-go 1.30.0, protoc-gen-go-grpc 1.2.0, protoc-go-inject-tag 1.3.0 and protoc-gen-go-binary 0.1.0. These are the versions that made the generated files of Consul 1.16.3.
+- mog 0.4.0 stops with a panic in `golang.org/x/tools` 0.6.0 when Go is 1.27. mog 0.4.3 (MPL-2.0, a build tool, not Consul code) with `golang.org/x/tools` 0.34.0 also cannot load the packages. `scripts/install-tools.sh` builds mog 0.4.3 in a temporary module that requires `golang.org/x/tools` 0.54.0. With this build, mog makes the same `*.gen.go` files as before.
+- The script builds the plugin `protoc-gen-consul-rate-limit` from this repository into a temporary directory at each run.
+- The first run changed only comment lines in 6 `*.pb.go` files. It also removed 11 rate limit entries from `agent/grpc-middleware/rate_limit_mappings.gen.go`. Phase 2 removed the v2 resource API that used them.
+- Phase 4 upgrades the generators with the protobuf and gRPC modules.

@@ -68,6 +68,20 @@ want_gts="$(lock GOTESTSUM_VERSION)"
 have_gts="$("$gts_cmd" --version 2>/dev/null | awk '{ print $3 }' || true)"
 if [[ "$have_gts" == "$want_gts" ]]; then pass "gotestsum $have_gts"; else bad "gotestsum '${have_gts:-absent}' != '$want_gts'"; fi
 
+# The protobuf generators. Three of them print no version, so the check reads
+# the stamp that install-tools.sh writes for each one.
+for gen in buf:BUF_VERSION protoc-gen-go:PROTOC_GEN_GO_VERSION \
+  protoc-gen-go-grpc:PROTOC_GEN_GO_GRPC_VERSION protoc-go-inject-tag:PROTOC_GO_INJECT_TAG_VERSION \
+  protoc-gen-go-binary:PROTOC_GEN_GO_BINARY_VERSION; do
+  name="${gen%%:*}"
+  want_gen="$(lock "${gen#*:}")"
+  have_gen="$(cat "$tools/.stamps/$name" 2>/dev/null || true)"
+  if [[ "$have_gen" == "$want_gen" && -x "$tools/bin/$name" ]]; then pass "$name $have_gen"; else bad "$name '${have_gen:-absent}' != '$want_gen'"; fi
+done
+want_mog="$(lock MOG_VERSION)+$(lock MOG_X_TOOLS_VERSION)"
+have_mog="$(cat "$tools/.stamps/mog" 2>/dev/null || true)"
+if [[ "$have_mog" == "$want_mog" && -x "$tools/bin/mog" ]]; then pass "mog $have_mog"; else bad "mog '${have_mog:-absent}' != '$want_mog'"; fi
+
 want_vault="$(lock VAULT_VERSION)"
 have_vault="$("$tools/bin/vault" version 2>/dev/null | sed -n '1s/^[A-Za-z]* v\([0-9.]*\).*/\1/p' || true)"
 if [[ "$have_vault" == "$want_vault" ]]; then pass "vault $have_vault"; else bad "vault '${have_vault:-absent}' != '$want_vault'"; fi

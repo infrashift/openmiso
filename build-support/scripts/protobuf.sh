@@ -4,7 +4,7 @@
 
 
 readonly SCRIPT_NAME="$(basename ${BASH_SOURCE[0]})"
-readonly SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SOURCE_DIR="$(dirname "$(dirname "${SCRIPT_DIR}")")"
 readonly FN_DIR="$(dirname "${SCRIPT_DIR}")/functions"
 
@@ -13,6 +13,13 @@ source "${SCRIPT_DIR}/functions.sh"
 unset CDPATH
 
 set -euo pipefail
+
+# OpenMiso: use the pinned generators from tools.lock ("zmake tools-install")
+# and the pinned Go. The script changes into each module directory, so each
+# path is absolute.
+export PATH="${SOURCE_DIR}/.tools/bin:${SOURCE_DIR}/.tools/go/bin:${PATH}"
+export GOTOOLCHAIN=local
+export GOTAGS="${GOTAGS:-}"
 
 usage() {
 cat <<-EOF
@@ -47,6 +54,13 @@ function main {
 
     # clear old ratelimit.tmp files
     find . -name .ratelimit.tmp -delete
+
+    # Build the protoc plugin of this repository into a temporary directory.
+    local plugin_dir
+    plugin_dir="$(mktemp -d)"
+    trap 'rm -rf "${plugin_dir}"' RETURN
+    (cd "${SOURCE_DIR}/internal/tools/protoc-gen-consul-rate-limit" && GOBIN="${plugin_dir}" go install .)
+    export PATH="${plugin_dir}:${PATH}"
 
     local mods=$(find . -name 'buf.gen.yaml' -exec dirname {} \; | sort)
     for mod in $mods

@@ -91,6 +91,30 @@ install_go() {
   echo "Installed go $v"
 }
 
+# install_mog builds mog in a temporary module that also requires the
+# golang.org/x/tools version from the lock. The x/tools version that mog
+# requires cannot load packages with Go 1.27.
+install_mog() {
+  local v xt mod
+  v="$(lock MOG_VERSION)"
+  xt="$(lock MOG_X_TOOLS_VERSION)"
+  if [[ -r "$stamps/mog" && "$(cat "$stamps/mog")" == "$v+$xt" && -x "$bin_dir/mog" ]]; then
+    echo "Found mog"
+    return 0
+  fi
+  mod="$work/mog-build"
+  mkdir -p "$mod"
+  (
+    cd "$mod"
+    export GOTOOLCHAIN=local GOFLAGS=-mod=mod
+    "$tools_dir/go/bin/go" mod init openmiso.local/mog-build >/dev/null 2>&1
+    "$tools_dir/go/bin/go" get "github.com/hashicorp/mog@$v" "golang.org/x/tools@$xt" >/dev/null
+    "$tools_dir/go/bin/go" build -o "$bin_dir/mog" github.com/hashicorp/mog
+  )
+  echo "$v+$xt" > "$stamps/mog"
+  echo "Installed mog"
+}
+
 # go_tool installs NAME from the Go module PKG at the version in the lock
 # key KEY. The Go checksum database checks the module.
 go_tool() {
@@ -140,6 +164,12 @@ install_one() {
       v="$(lock VAULT_VERSION)"
       release vault VAULT_SHA256 "$hc_url/vault/$v/vault_${v}_linux_amd64.zip" vault.zip vault ;;
     govulncheck) go_tool govulncheck GOVULNCHECK_VERSION golang.org/x/vuln/cmd/govulncheck ;;
+    buf) go_tool buf BUF_VERSION github.com/bufbuild/buf/cmd/buf ;;
+    protoc-gen-go) go_tool protoc-gen-go PROTOC_GEN_GO_VERSION google.golang.org/protobuf/cmd/protoc-gen-go ;;
+    protoc-gen-go-grpc) go_tool protoc-gen-go-grpc PROTOC_GEN_GO_GRPC_VERSION google.golang.org/grpc/cmd/protoc-gen-go-grpc ;;
+    protoc-go-inject-tag) go_tool protoc-go-inject-tag PROTOC_GO_INJECT_TAG_VERSION github.com/favadi/protoc-go-inject-tag ;;
+    protoc-gen-go-binary) go_tool protoc-gen-go-binary PROTOC_GEN_GO_BINARY_VERSION github.com/hashicorp/protoc-gen-go-binary ;;
+    mog) install_mog ;;
     gotestsum) go_tool gotestsum GOTESTSUM_VERSION gotest.tools/gotestsum ;;
     *)
       echo "FAIL  unknown tool $1" >&2
@@ -147,7 +177,8 @@ install_one() {
   esac
 }
 
-all=(zmake go golangci-lint shellcheck okfw semscope lexiscope whac govulncheck gotestsum vault)
+all=(zmake go golangci-lint shellcheck okfw semscope lexiscope whac govulncheck gotestsum vault
+  buf protoc-gen-go protoc-gen-go-grpc protoc-go-inject-tag protoc-gen-go-binary mog)
 if [[ $# -eq 0 ]]; then
   set -- "${all[@]}"
 fi
