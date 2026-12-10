@@ -476,8 +476,13 @@ func (d *DNSServer) handlePtr(resp dns.ResponseWriter, req *dns.Msg) {
 
 	// nothing found locally, recurse
 	if len(m.Answer) == 0 {
-		d.handleRecurse(resp, req)
-		return
+		if len(cfg.Recursors) > 0 {
+			d.handleRecurse(resp, req)
+			return
+		}
+		// Without a recursor, the name does not exist. A SERVFAIL tells the
+		// client to try again, which is not correct.
+		m.SetRcode(req, dns.RcodeNameError)
 	}
 
 	// ptr record responses are globally valid

@@ -83,7 +83,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.18.5: The JWKS cluster of a JWT provider uses the Envoy DNS default, which prefers IPv6 | `agent/xds/clusters.go` | 3 | to fix | open |
 | Changelog 1.18.3: Port numbers from text go to `uint32` with no range check | `agent/xds` | 3 | to fix | open |
 | Changelog 1.15.12, 1.17.0: The terminating gateway trusts only the local CA roots. Clients in a peered cluster cannot reach a linked TCP service or an external node service | `agent/xds/listeners.go` | 3 | to fix | open |
-| Changelog 1.17.4: A PTR query with no record gives SERVFAIL, not NXDOMAIN, when the agent has no recursors | `agent/dns.go` | 3 | to fix | open |
+| Changelog 1.17.4: A PTR query with no record gives SERVFAIL, not NXDOMAIN, when the agent has no recursors | `agent/dns.go` | 3 | fixed | closed: Phase 2c, `TestDNS_ReverseLookup_NotFound` |
 | Changelog 1.16.6: The SAN match of a terminating gateway with SNI compares the SNI as an exact value. Confirm the bug first | `agent/xds/clusters.go` | 3 | to fix | open |
 | Changelog 1.16.6: Envoy extensions fail on a public listener in permissive mTLS mode | `envoyextensions` | 3 | to fix | open |
 | Changelog 1.15.8: Proxies with many upstreams lose endpoints, because EDS uses the Envoy initial fetch timeout. No setting changes it | `agent/xds/clusters.go` | 3 | to fix | open |

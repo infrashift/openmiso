@@ -92,6 +92,8 @@ change it.
 
 ### Fixed
 
+- A PTR query with no record gets NXDOMAIN from an agent without recursors.
+  Before, it got SERVFAIL.
 - `debug` captures pprof from an agent with ACLs when `enable_debug` is
   false. The agent then checks the token for `operator:read`, as before.
 - A service registration rejects an `Address` or a tagged address that looks
