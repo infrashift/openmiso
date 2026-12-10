@@ -92,6 +92,9 @@ change it.
 
 ### Fixed
 
+- A proxy in remote mesh gateway mode uses DNS discovery for a remote mesh
+  gateway that has a host name as its WAN address. Before, the host name went
+  into EDS, and Envoy rejected the endpoints.
 - The xDS server rejects a port number that is not in the range 1 to 65535.
   This applies to the `grpc_tls_port` service meta value, a remote JWKS URI
   and an exposed check address. Before, the value wrapped in the 32-bit Envoy

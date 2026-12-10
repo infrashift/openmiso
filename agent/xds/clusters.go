@@ -1570,6 +1570,19 @@ func (s *ResourceGenerator) makeUpstreamClustersForDiscoveryChain(
 				return nil, fmt.Errorf("cannot have more than one target")
 			}
 
+			if !forMeshGateway {
+				hostnames := remoteGatewayHostnameEndpoints(
+					chain.Targets[groupedTarget.Targets[0].TargetID],
+					cfgSnap.Locality,
+					upstreamsSnapshot.WatchedGatewayEndpoints[uid],
+				)
+				if len(hostnames) > 0 {
+					// The remote gateways have host names, which EDS cannot send.
+					c.EdsClusterConfig = nil
+					configureClusterWithHostnames(s.Logger, c, "", hostnames, true /*isRemote*/, false /*onlyPassing*/)
+				}
+			}
+
 			if targetInfo := groupedTarget.Targets[0]; targetInfo.TLSContext != nil {
 				transportSocket, err := makeUpstreamTLSTransportSocket(targetInfo.TLSContext)
 				if err != nil {

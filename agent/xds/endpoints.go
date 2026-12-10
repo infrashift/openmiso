@@ -743,6 +743,13 @@ func (s *ResourceGenerator) endpointsFromDiscoveryChain(
 				continue
 			}
 
+			if !forMeshGateway && escapeHatchCluster == nil &&
+				len(remoteGatewayHostnameEndpoints(chain.Targets[ti.TargetID], gatewayKey, gatewayEndpoints)) > 0 {
+				// The cluster uses DNS discovery for the host names of the
+				// remote gateways. See remoteGatewayHostnameEndpoints.
+				continue
+			}
+
 			endpointGroup, valid := makeLoadAssignmentEndpointGroup(
 				chain.Targets,
 				upstreamEndpoints,

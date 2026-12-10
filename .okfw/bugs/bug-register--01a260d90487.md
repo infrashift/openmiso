@@ -72,7 +72,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.21.17: The inbound listener of a gRPC service does not forward the XFCC header | `agent/xds/listeners.go` | 3 | fixed | closed: Phase 2c, `TestInboundListener_XFCC` |
 | Changelog 2.0.3: One bad route of an API gateway listener stops the xDS configuration of all routes of the listener | `agent/consul/discoverychain/gateway.go` | 3 | to fix | open |
 | Changelog 1.21.14: Peered API gateway upstreams get no mesh gateway configuration and the wrong endpoints | `agent/proxycfg/api_gateway.go` | 3 | to fix | open |
-| Changelog 1.21.15: In remote mode, a mesh gateway with a DNS host name goes into EDS, and Envoy rejects it | `agent/xds/endpoints.go` | 3 | to fix | open |
+| Changelog 1.21.15: In remote mode, a mesh gateway with a DNS host name goes into EDS, and Envoy rejects it | `agent/xds/endpoints.go` | 3 | fixed | closed: Phase 2c, `TestRemoteGatewayHostnames` |
 | Changelog 1.21.15: The API gateway route synthesis can ignore the service subsets of a resolver. Confirm the bug first | `agent/consul/discoverychain/gateway.go` | 3 | to fix | open |
 | Changelog 1.21.14: The HTTP transaction endpoint does not check the KV key of an operation | `agent/txn_endpoint.go` | 3 | fixed | closed: Phase 2c, `TestTxnEndpoint_KV_MissingKey` |
 | Changelog 1.18.17: `replacePrefixMatch = "/"` gives `//path`, and `replacePrefixMatch = ""` does not remove the prefix | `agent/xds/routes.go` | 3 | fixed | closed: Phase 2c, `TestApplyPrefixRewrite`, `TestHTTPRouteFiltersToDestinationPrefixRewrite` |
