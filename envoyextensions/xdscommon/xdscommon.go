@@ -33,6 +33,11 @@ const (
 	// services named "local_app" in the future.
 	LocalAppClusterName = "local_app"
 
+	// PermissiveMTLSFilterChainName is the name of the filter chain of the
+	// public listener that accepts traffic without mTLS in permissive mTLS
+	// mode. This chain sends the traffic to the application as it is.
+	PermissiveMTLSFilterChainName = "permissive-mtls"
+
 	// Resource types in xDS v3. These are copied from
 	// envoyproxy/go-control-plane/pkg/resource/v3/resource.go since we don't need any of
 	// the rest of that package.

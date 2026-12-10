@@ -150,7 +150,8 @@
                 "cluster": "local_app"
               }
             }
-          ]
+          ],
+          "name": "permissive-mtls"
         }
       ],
       "listenerFilters": [

@@ -1493,6 +1493,7 @@ func makePermissiveFilterChain(cfgSnap *proxycfg.ConfigSnapshot, opts listenerFi
 	}
 
 	chain := &envoy_listener_v3.FilterChain{
+		Name: xdscommon.PermissiveMTLSFilterChainName,
 		FilterChainMatch: &envoy_listener_v3.FilterChainMatch{
 			DestinationPort: &wrapperspb.UInt32Value{Value: uint32(servicePort)},
 		},

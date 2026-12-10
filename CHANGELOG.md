@@ -98,6 +98,10 @@ change it.
 
 ### Fixed
 
+- Envoy extensions apply to the public listener of a proxy in permissive
+  mTLS mode. Before, the extension failed on the filter chain for traffic
+  without mTLS, and Envoy got the listener without the extension. The
+  extensions now skip that chain, which has the name `permissive-mtls`.
 - An HTTP route that does not compile no longer stops the other routes of
   its API gateway listener. The gateway leaves out the bad route and logs a
   warning. A bad listener also no longer stops the other listeners.

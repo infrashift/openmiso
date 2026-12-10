@@ -297,6 +297,13 @@ func (b *BasicEnvoyExtender) patchListenerFilterChains(config *RuntimeConfig, l 
 	var resultErr error
 
 	for idx, filterChain := range l.FilterChains {
+		if filterChain.GetName() == xdscommon.PermissiveMTLSFilterChainName && IsInboundPublicListener(l) {
+			// This chain sends traffic without mTLS to the application as it
+			// is. It has only a TCP proxy filter, and the extensions apply to
+			// mesh traffic. A patch of this chain can fail, for example when
+			// the extension needs an HTTP connection manager.
+			continue
+		}
 		if patchedFilterChain, err := b.patchFilterChain(config, filterChain, l); err == nil {
 			l.FilterChains[idx] = patchedFilterChain
 		} else {
