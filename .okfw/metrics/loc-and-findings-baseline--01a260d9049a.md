@@ -27,6 +27,7 @@ Measure at the end of each phase. Add one row to each table.
 |---|---|---|---|---|---|---|---|
 | Start (Consul 1.16.3) | `1123b47` | 256,468 | 342,714 | 52,296 | 513,671 | 188 | 10,243 |
 | End of Phase 0 | `f4bbb15` | 257,231 | 343,097 | 52,295 | 491,396 | 180 | 9,224 |
+| End of Phase 1 | `6ed3243` | 253,553 | 339,539 | 50,863 | 319,417 | 29 | 8,353 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 
