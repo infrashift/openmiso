@@ -492,12 +492,8 @@ func (s *handlerConnectProxy) handleUpdate(ctx context.Context, u UpdateEvent, s
 			if _, ok := seenUpstreams[uid]; !ok {
 				for targetID, cancelFn := range targets {
 					cancelFn()
-
-					targetUID := NewUpstreamIDFromTargetID(targetID)
-					if targetUID.Peer != "" {
-						snap.ConnectProxy.PeerUpstreamEndpoints.CancelWatch(targetUID)
-						snap.ConnectProxy.UpstreamPeerTrustBundles.CancelWatch(targetUID.Peer)
-					}
+					delete(targets, targetID)
+					snap.ConnectProxy.stopPeerTargetWatch(targetID)
 				}
 				delete(snap.ConnectProxy.WatchedUpstreams, uid)
 			}

@@ -92,6 +92,9 @@ change it.
 
 ### Fixed
 
+- When one upstream stops, the proxy keeps the peer endpoint and trust bundle
+  watches that another upstream still uses. Before, the proxy lost the
+  endpoints or the trust bundle of the other upstream.
 - A proxy in remote mesh gateway mode uses DNS discovery for a remote mesh
   gateway that has a host name as its WAN address. Before, the host name went
   into EDS, and Envoy rejected the endpoints.

@@ -80,7 +80,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.21.3: A service registration accepts a malformed IP address in `Address` and `TaggedAddresses` | `agent`, `command/services` | 3 | fixed | closed: Phase 2c, `TestNodeService_Validate_Addresses` |
 | Changelog 1.21.2: A catalog registration with no service name and no service ID gives no clear error | `agent/consul/catalog_endpoint.go` | 3 | fixed | closed: Phase 2c, `TestServicePreApply_NoNameNoID` |
 | Changelog 1.21.2: The WAN flood-join writes an IPv6 address without brackets | `agent/consul/server.go` | 3 | fixed | closed: Phase 2c, `TestWanFloodAddr` |
-| Changelog 1.15.16: When one upstream target stops, its peer endpoint watches stop for the other targets too | `agent/proxycfg/upstreams.go` | 3 | to fix | open |
+| Changelog 1.15.16: When one upstream target stops, its peer endpoint watches stop for the other targets too | `agent/proxycfg/upstreams.go` | 3 | fixed | closed: Phase 2c, `TestStopPeerTargetWatch` |
 | Changelog 1.18.5: The JWKS cluster of a JWT provider uses the Envoy DNS default, which prefers IPv6 | `agent/xds/clusters.go` | 3 | fixed | closed: Phase 2c, `TestMakeJWTProviderCluster_DNS` |
 | Changelog 1.18.3: Port numbers from text go to `uint32` with no range check | `agent/xds` | 3 | fixed | closed: Phase 2c, `TestParsePort_Callers` |
 | Changelog 1.15.12, 1.17.0: The terminating gateway trusts only the local CA roots. Clients in a peered cluster cannot reach a linked TCP service or an external node service | `agent/xds/listeners.go` | 3 | to fix | open |
