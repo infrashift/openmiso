@@ -126,6 +126,10 @@ func (s *HTTPHandlers) convertOps(resp http.ResponseWriter, req *http.Request) (
 		}
 	}
 
+	if err := vetTxnKVKeys(ops); err != nil {
+		return nil, 0, err
+	}
+
 	// Convert the KV API format into the RPC format. Note that fixupKVOps
 	// above will have already converted the base64 encoded strings into
 	// byte arrays so we can assign right over.
@@ -400,4 +404,23 @@ func (s *HTTPHandlers) Txn(resp http.ResponseWriter, req *http.Request) (interfa
 
 	// Otherwise, return the results of the successful transaction.
 	return ret, nil
+}
+
+// vetTxnKVKeys returns an error for a KV operation without a key. Only the
+// get-tree and delete-tree verbs accept an empty key, as the KV endpoint does
+// with the recurse parameter.
+func vetTxnKVKeys(ops api.TxnOps) error {
+	for i, op := range ops {
+		if op.KV == nil || op.KV.Key != "" {
+			continue
+		}
+		if op.KV.Verb == api.KVGetTree || op.KV.Verb == api.KVDeleteTree {
+			continue
+		}
+		return HTTPError{
+			StatusCode: http.StatusBadRequest,
+			Reason:     fmt.Sprintf("Missing key name for KV operation %d (%s)", i, op.KV.Verb),
+		}
+	}
+	return nil
 }

@@ -92,6 +92,8 @@ change it.
 
 ### Fixed
 
+- `/v1/txn` rejects a KV operation without a key with 400. Only `get-tree`
+  and `delete-tree` accept an empty key, as `/v1/kv` does with `recurse`.
 - The WAN flood join joins a server again when its WAN pool status is
   `leaving`, `left` or `failed`. Before, a server that joined again stayed
   failed.
