@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- A terminating gateway trusts the CA roots of a peer for a linked service
+  that it exports to that peer. Before, it trusted only the local CA roots,
+  and clients in the peered cluster could not connect.
 - An API gateway route to a service with a service router uses the default
   subset of the service resolver. Before, the route sent traffic to all
   instances of the service.

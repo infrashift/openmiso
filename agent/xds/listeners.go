@@ -1191,35 +1191,49 @@ func createDownstreamTransportSocketForConnectTLS(cfgSnap *proxycfg.ConfigSnapsh
 	}
 
 	// Inject peering trust bundles if this service is exported to peered clusters.
-	if len(peerBundles) > 0 {
-		spiffeConfig, err := makeSpiffeValidatorConfig(
-			cfgSnap.Roots.TrustDomain,
-			cfgSnap.RootPEMs(),
-			peerBundles,
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		typ, ok := tlsContext.ValidationContextType.(*envoy_tls_v3.CommonTlsContext_ValidationContext)
-		if !ok {
-			return nil, fmt.Errorf("unexpected type for TLS context validation: %T", tlsContext.ValidationContextType)
-		}
-
-		// makeCommonTLSFromLead injects the local trust domain's CA root certs as the TrustedCA.
-		// We nil it out here since the local roots are included in the SPIFFE validator config.
-		typ.ValidationContext.TrustedCa = nil
-		typ.ValidationContext.CustomValidatorConfig = &envoy_core_v3.TypedExtensionConfig{
-			// The typed config name is hard-coded because it is not available as a wellknown var in the control plane lib.
-			Name:        "envoy.tls.cert_validator.spiffe",
-			TypedConfig: spiffeConfig,
-		}
+	if err := injectPeerTrustBundles(tlsContext, cfgSnap.Roots.TrustDomain, cfgSnap.RootPEMs(), peerBundles); err != nil {
+		return nil, err
 	}
 
 	return makeDownstreamTLSTransportSocket(&envoy_tls_v3.DownstreamTlsContext{
 		CommonTlsContext:         tlsContext,
 		RequireClientCertificate: &wrapperspb.BoolValue{Value: true},
 	})
+}
+
+// injectPeerTrustBundles makes a downstream TLS context trust the CA roots of
+// the peers in peerBundles, and the local roots. It does nothing when
+// peerBundles is empty.
+func injectPeerTrustBundles(
+	tlsContext *envoy_tls_v3.CommonTlsContext,
+	trustDomain, rootPEMs string,
+	peerBundles []*pbpeering.PeeringTrustBundle,
+) error {
+	if len(peerBundles) == 0 {
+		return nil
+	}
+	if tlsContext == nil {
+		return fmt.Errorf("no TLS context for the peer trust bundles")
+	}
+	spiffeConfig, err := makeSpiffeValidatorConfig(trustDomain, rootPEMs, peerBundles)
+	if err != nil {
+		return err
+	}
+
+	typ, ok := tlsContext.ValidationContextType.(*envoy_tls_v3.CommonTlsContext_ValidationContext)
+	if !ok {
+		return fmt.Errorf("unexpected type for TLS context validation: %T", tlsContext.ValidationContextType)
+	}
+
+	// makeCommonTLSContext sets the local CA roots as the TrustedCA. The SPIFFE
+	// validator config also has the local roots, so remove TrustedCA.
+	typ.ValidationContext.TrustedCa = nil
+	typ.ValidationContext.CustomValidatorConfig = &envoy_core_v3.TypedExtensionConfig{
+		// The typed config name is hard-coded because it is not available as a wellknown var in the control plane lib.
+		Name:        "envoy.tls.cert_validator.spiffe",
+		TypedConfig: spiffeConfig,
+	}
+	return nil
 }
 
 // SPIFFECertValidatorConfig is used to validate certificates from trust domains other than our own.
@@ -1787,6 +1801,12 @@ func (s *ResourceGenerator) makeFilterChainTerminatingGateway(cfgSnap *proxycfg.
 			makeTLSParametersFromProxyTLSConfig(cfgSnap.MeshConfigTLSIncoming()),
 		),
 		RequireClientCertificate: &wrapperspb.BoolValue{Value: true},
+	}
+	// Clients in a peered cluster use certificates of the CA of the peer.
+	err := injectPeerTrustBundles(tlsContext.CommonTlsContext, cfgSnap.Roots.TrustDomain,
+		cfgSnap.RootPEMs(), tgtwyOpts.peerTrustBundles)
+	if err != nil {
+		return nil, err
 	}
 	transportSocket, err := makeDownstreamTLSTransportSocket(tlsContext)
 	if err != nil {

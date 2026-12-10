@@ -987,7 +987,6 @@ func TestListenersFromSnapshot(t *testing.T) {
 		{
 			name: "terminating-gateway-with-peer-trust-bundle",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				roots, _ := proxycfg.TestCerts(t)
 				return proxycfg.TestConfigSnapshotTerminatingGateway(t, true, nil, []proxycfg.UpdateEvent{
 					{
 						CorrelationID: "peer-trust-bundle:web",
@@ -997,9 +996,9 @@ func TestListenersFromSnapshot(t *testing.T) {
 									TrustDomain: "foo.bar.gov",
 									PeerName:    "dc2",
 									Partition:   "default",
-									RootPEMs: []string{
-										roots.Roots[0].RootCert,
-									},
+									// The TLS context has this certificate, so it
+									// must be the same on each run.
+									RootPEMs:          proxycfg.TestPeerTrustBundles(t).Bundles[0].RootPEMs,
 									ExportedPartition: "default",
 									CreateIndex:       0,
 									ModifyIndex:       0,
