@@ -80,11 +80,9 @@ func (f FileSource) Parse() (Config, Metadata, error) {
 		return Config{}, m, err
 	}
 
-	c, warns := applyDeprecatedConfig(&target)
 	m.Unused = md.Unused
 	m.Keys = md.Keys
-	m.Warnings = warns
-	return c, m, nil
+	return target.Config, m, nil
 }
 
 // Metadata created by Source.Parse
@@ -112,8 +110,7 @@ func (l LiteralSource) Parse() (Config, Metadata, error) {
 }
 
 type decodeTarget struct {
-	DeprecatedConfig `mapstructure:",squash"`
-	Config           `mapstructure:",squash"`
+	Config `mapstructure:",squash"`
 }
 
 // Cache configuration for the agent/cache.
@@ -771,15 +768,6 @@ type Tokens struct {
 
 	// Enterprise Only
 	ManagedServiceProvider []ServiceProviderToken `mapstructure:"managed_service_provider"`
-
-	DeprecatedTokens `mapstructure:",squash"`
-}
-
-type DeprecatedTokens struct {
-	// DEPRECATED (ACL) - renamed to "initial_management"
-	Master *string `mapstructure:"master"`
-	// DEPRECATED (ACL) - renamed to "agent_recovery"
-	AgentMaster *string `mapstructure:"agent_master"`
 }
 
 // ServiceProviderToken groups an accessor and secret for a service provider token. Enterprise Only
@@ -873,19 +861,6 @@ type TLS struct {
 	InternalRPC TLSProtocolConfig `mapstructure:"internal_rpc" json:"internal_rpc,omitempty"`
 	HTTPS       TLSProtocolConfig `mapstructure:"https" json:"https,omitempty"`
 	GRPC        TLSProtocolConfig `mapstructure:"grpc" json:"grpc,omitempty"`
-
-	// GRPCModifiedByDeprecatedConfig is a flag used to indicate that GRPC was
-	// modified by the deprecated field mapping (as apposed to a user-provided
-	// a grpc stanza). This prevents us from emitting a warning about an
-	// ineffectual grpc stanza when we modify GRPC to honor the legacy behaviour
-	// that setting `verify_incoming = true` at the top-level *does not* enable
-	// client certificate verification on the gRPC port.
-	//
-	// See: applyDeprecatedTLSConfig.
-	//
-	// Note: we use a *struct{} here because a simple bool isn't supported by our
-	// config merging logic.
-	GRPCModifiedByDeprecatedConfig *struct{} `mapstructure:"-" json:"-"`
 }
 
 type Peering struct {

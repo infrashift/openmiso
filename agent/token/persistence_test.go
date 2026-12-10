@@ -95,20 +95,6 @@ func TestStore_Load(t *testing.T) {
 		require.NotNil(t, store.persistence)
 	})
 
-	t.Run("persisted tokens include pre-1.11 agent_master naming", func(t *testing.T) {
-		cfg := Config{
-			EnablePersistence:     true,
-			DataDir:               dataDir,
-			ACLAgentRecoveryToken: "golf",
-		}
-
-		tokens := `{"agent_master": "juliett"}`
-		require.NoError(t, os.WriteFile(tokenFile, []byte(tokens), 0600))
-		require.NoError(t, store.Load(cfg, logger))
-
-		require.Equal(t, "juliett", store.AgentRecoveryToken())
-	})
-
 	t.Run("with persisted tokens, persisted tokens override config", func(t *testing.T) {
 		tokens := `{
 			"agent" : "mike",

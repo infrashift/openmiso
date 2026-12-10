@@ -1523,14 +1523,12 @@ func TestHealthServiceNodes_WanTranslation(t *testing.T) {
 	a1 := NewTestAgent(t, `
 		datacenter = "dc1"
 		translate_wan_addrs = true
-		acl_datacenter = ""
 	`)
 	defer a1.Shutdown()
 
 	a2 := NewTestAgent(t, `
 		datacenter = "dc2"
 		translate_wan_addrs = true
-		acl_datacenter = ""
 	`)
 	defer a2.Shutdown()
 

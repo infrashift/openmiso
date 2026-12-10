@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1575,36 +1574,13 @@ func TestAPI_AgentUpdateToken(t *testing.T) {
 	c, s := makeACLClient(t)
 	defer s.Stop()
 
-	t.Run("deprecated", func(t *testing.T) {
-		agent := c.Agent()
-		if _, err := agent.UpdateACLToken("root", nil); err != nil {
-			require.Contains(t, err.Error(), "Legacy ACL Tokens were deprecated in Consul 1.4")
-		}
-
-		if _, err := agent.UpdateACLAgentToken("root", nil); err != nil {
-			require.Contains(t, err.Error(), "Legacy ACL Tokens were deprecated in Consul 1.4")
-		}
-
-		if _, err := agent.UpdateACLAgentMasterToken("root", nil); err != nil {
-			require.Contains(t, err.Error(), "Legacy ACL Tokens were deprecated in Consul 1.4")
-		}
-
-		if _, err := agent.UpdateACLReplicationToken("root", nil); err != nil {
-			require.Contains(t, err.Error(), "Legacy ACL Tokens were deprecated in Consul 1.4")
-		}
-	})
-
-	t.Run("new with no fallback", func(t *testing.T) {
+	t.Run("update each token", func(t *testing.T) {
 		agent := c.Agent()
 		if _, err := agent.UpdateDefaultACLToken("root", nil); err != nil {
 			t.Fatalf("err: %v", err)
 		}
 
 		if _, err := agent.UpdateAgentACLToken("root", nil); err != nil {
-			t.Fatalf("err: %v", err)
-		}
-
-		if _, err := agent.UpdateAgentMasterACLToken("root", nil); err != nil {
 			t.Fatalf("err: %v", err)
 		}
 
@@ -1620,60 +1596,6 @@ func TestAPI_AgentUpdateToken(t *testing.T) {
 			t.Fatalf("err: %v", err)
 		}
 
-	})
-
-	t.Run("new with fallback", func(t *testing.T) {
-		// Respond with 404 for the new paths to trigger fallback.
-		failer := func(w http.ResponseWriter, req *http.Request) {
-			w.WriteHeader(404)
-		}
-		notfound := httptest.NewServer(http.HandlerFunc(failer))
-		defer notfound.Close()
-
-		raw := c // real consul client
-
-		// Set up a reverse proxy that will send some requests to the
-		// 404 server and pass everything else through to the real Consul
-		// server.
-		director := func(req *http.Request) {
-			req.URL.Scheme = "http"
-
-			switch req.URL.Path {
-			case "/v1/agent/token/default",
-				"/v1/agent/token/agent",
-				"/v1/agent/token/agent_master",
-				"/v1/agent/token/replication":
-				req.URL.Host = notfound.URL[7:] // Strip off "http://".
-			default:
-				req.URL.Host = raw.config.Address
-			}
-		}
-		proxy := httptest.NewServer(&httputil.ReverseProxy{Director: director})
-		defer proxy.Close()
-
-		// Make another client that points at the proxy instead of the real
-		// Consul server.
-		config := raw.config
-		config.Address = proxy.URL[7:] // Strip off "http://".
-		c, err := NewClient(&config)
-		require.NoError(t, err)
-
-		agent := c.Agent()
-
-		_, err = agent.UpdateDefaultACLToken("root", nil)
-		require.NoError(t, err)
-
-		_, err = agent.UpdateAgentACLToken("root", nil)
-		require.NoError(t, err)
-
-		_, err = agent.UpdateAgentMasterACLToken("root", nil)
-		require.NoError(t, err)
-
-		_, err = agent.UpdateAgentRecoveryACLToken("root", nil)
-		require.NoError(t, err)
-
-		_, err = agent.UpdateReplicationACLToken("root", nil)
-		require.NoError(t, err)
 	})
 
 	t.Run("new with 403s", func(t *testing.T) {
@@ -1700,7 +1622,7 @@ func TestAPI_AgentUpdateToken(t *testing.T) {
 		_, err = agent.UpdateAgentACLToken("root", nil)
 		require.Error(t, err)
 
-		_, err = agent.UpdateAgentMasterACLToken("root", nil)
+		_, err = agent.UpdateAgentRecoveryACLToken("root", nil)
 		require.Error(t, err)
 
 		_, err = agent.UpdateReplicationACLToken("root", nil)

@@ -45,5 +45,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Local: the blocking query tests (`TestAgent_Service`, `TestCatalogServiceNodes_MergeCentralConfigBlocking`, `TestHealthServiceNodes_MergeCentralConfigBlocking`, `TestHealthServiceNodes_NodeMetaFilter`) fail under load, pass on a rerun (Phase 1) | `agent` tests | 6 | to triage | open |
 | Local: `TestAgent_JoinWAN_viaMeshGateway` stopped for 25 minutes under load average 15, and the `agent` package went past the 30-minute limit. It passes alone in 20 seconds (Phase 1) | `agent` test | 5 | to triage | open |
 | Local: `TestAuthMethodUpdateCommand_config`, `TestAuthMethodUpdateCommand_k8s_noMerge` and `TestTokenDeleteCommand` fail under load, pass alone (Phase 1) | `command/acl` tests | 6 | to triage | open |
+| Local: `TestOperatorBackend_TransferLeader` fails about 1 time in 6 at commit `e4eb1d2` and after it. The new leader is not elected before the retry stops (Phase 2) | `agent/consul` test | 6 | to triage | open |
+| Local: `TestAgentKeyring_ACL` and `TestAgent_HealthServicesACLEnforcement` fail about 1 time in 6 at commit `e4eb1d2` and after it, also with a low load (Phase 2) | `agent` tests | 6 | to triage | open |
 
 Related: [ADR-0011](/decisions/adr-0011-fix-cves-then-bugs--01a260d90454.md).

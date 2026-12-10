@@ -75,10 +75,6 @@ func TestAddFlags_WithParse(t *testing.T) {
 			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Ports: Ports{Server: pInt(1)}}}},
 		},
 		{
-			args:     []string{`-join`, `a`, `-join`, `b`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{DeprecatedConfig: DeprecatedConfig{StartJoinAddrsLAN: []string{"a", "b"}}}},
-		},
-		{
 			args:     []string{`-node-meta`, `a:b`, `-node-meta`, `c:d`},
 			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{NodeMeta: map[string]string{"a": "b", "c": "d"}}}},
 		},

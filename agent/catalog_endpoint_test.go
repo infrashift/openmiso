@@ -285,7 +285,6 @@ func TestCatalogNodes_WanTranslation(t *testing.T) {
 	a1 := NewTestAgent(t, `
 		datacenter = "dc1"
 		translate_wan_addrs = true
-		acl_datacenter = ""
 	`)
 	defer a1.Shutdown()
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1")
@@ -293,7 +292,6 @@ func TestCatalogNodes_WanTranslation(t *testing.T) {
 	a2 := NewTestAgent(t, `
 		datacenter = "dc2"
 		translate_wan_addrs = true
-		acl_datacenter = ""
 	`)
 	defer a2.Shutdown()
 	testrpc.WaitForTestAgent(t, a2.RPC, "dc2")
@@ -967,14 +965,12 @@ func TestCatalogServiceNodes_WanTranslation(t *testing.T) {
 	a1 := NewTestAgent(t, `
 		datacenter = "dc1"
 		translate_wan_addrs = true
-		acl_datacenter = ""
 	`)
 	defer a1.Shutdown()
 
 	a2 := NewTestAgent(t, `
 		datacenter = "dc2"
 		translate_wan_addrs = true
-		acl_datacenter = ""
 	`)
 	defer a2.Shutdown()
 
@@ -1773,7 +1769,6 @@ func TestCatalogNodeServices_WanTranslation(t *testing.T) {
 	a1 := NewTestAgent(t, `
 		datacenter = "dc1"
 		translate_wan_addrs = true
-		acl_datacenter = ""
 	`)
 	defer a1.Shutdown()
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1")
@@ -1781,7 +1776,6 @@ func TestCatalogNodeServices_WanTranslation(t *testing.T) {
 	a2 := NewTestAgent(t, `
 		datacenter = "dc2"
 		translate_wan_addrs = true
-		acl_datacenter = ""
 	`)
 	defer a2.Shutdown()
 	testrpc.WaitForTestAgent(t, a2.RPC, "dc2")

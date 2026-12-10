@@ -1,16 +1,6 @@
 # Copyright (c) HashiCorp, Inc.
 # SPDX-License-Identifier: MPL-2.0
 
-acl_agent_master_token = "furuQD0b"
-acl_agent_token = "cOshLOQ2"
-acl_datacenter = "m3urck3z"
-acl_default_policy = "ArK3WIfE"
-acl_down_policy = "vZXMfMP0"
-acl_enable_key_list_policy = true
-acl_master_token = "C1Q1oIwh"
-acl_replication_token = "LMmgy5dO"
-acl_token = "O1El0wan"
-acl_ttl = "18060s"
 acl = {
     enabled = true
     down_policy = "03eb2aee"
@@ -23,9 +13,7 @@ acl = {
     enable_token_replication = true
     msp_disable_bootstrap = true
     tokens = {
-        master = "8a19ac27",
         initial_management = "3820e09a",
-        agent_master = "64fd0e08",
         agent_recovery = "1dba6aba",
         replication = "5795983a",
         agent = "bed2377c",
@@ -96,9 +84,6 @@ cache = {
     entry_fetch_rate = 0.334
 },
 use_streaming_backend = true
-ca_file = "erA7T0PM"
-ca_path = "mQEN1Mfp"
-cert_file = "7s4QAzDk"
 check = {
     id = "fZaCAXww"
     name = "OOM2eo0f"
@@ -265,7 +250,6 @@ dns_config {
     cache_max_age = "5m"
     prefer_namespace = true
 }
-enable_acl_replication = true
 enable_agent_tls_for_checks = true
 enable_central_service_config = false
 enable_debug = true
@@ -285,7 +269,6 @@ http_config {
     use_cache = false
     max_header_bytes = 10
 }
-key_file = "IEkkwgIA"
 leave_on_terminate = true
 license_path = "/path/to/license.lic"
 limits {
@@ -661,8 +644,6 @@ services = [
 ]
 session_ttl_min = "26627s"
 skip_leave_on_interrupt = true
-start_join = [ "LR3hGDoG", "MwVpZ4Up" ]
-start_join_wan = [ "EbFSc3nA", "kwXTh623" ]
 syslog_facility = "hHv79Uia"
 tagged_addresses = {
     "7MYgHrYH" = "dALJAhLD"
@@ -736,20 +717,12 @@ tls {
         use_auto_cert   = true
     }
 }
-tls_cipher_suites = "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
-tls_min_version = "tls11"
-tls_prefer_server_cipher_suites = true
 translate_wan_addrs = true
 unix_sockets = {
     group = "8pFodrV8"
     mode = "E8sAwOv4"
     user = "E0nB1DwA"
 }
-verify_incoming = true
-verify_incoming_https = true
-verify_incoming_rpc = true
-verify_outgoing = true
-verify_server_hostname = true
 watches = [{
     type = "key"
     datacenter = "GyE6jpeW"

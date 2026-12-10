@@ -173,8 +173,7 @@ func newBuilder(opts LoadOpts) (*builder, error) {
 		b.Head = append(b.Head, DevSource())
 	}
 
-	cfg, warns := applyDeprecatedFlags(&opts.FlagValues)
-	b.Warnings = append(b.Warnings, warns...)
+	cfg := opts.FlagValues.Config
 
 	// Since the merge logic is to overwrite all fields with later
 	// values except slices which are merged by appending later values

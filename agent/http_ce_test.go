@@ -135,7 +135,12 @@ func TestHTTPAPI_OptionMethod_CE(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := NewTestAgent(t, `acl_datacenter = "dc1"`)
+	a := NewTestAgent(t, `
+		primary_datacenter = "dc1"
+		acl {
+			enabled = true
+		}
+	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -177,7 +182,10 @@ func TestHTTPAPI_AllowedNets_CE(t *testing.T) {
 	}
 
 	a := NewTestAgent(t, `
-		acl_datacenter = "dc1"
+		primary_datacenter = "dc1"
+		acl {
+			enabled = true
+		}
 		http_config {
 			allow_write_http_from = ["127.0.0.1/8"]
 		}

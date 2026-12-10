@@ -93,9 +93,13 @@ func makeClientWithCA(t *testing.T) (*Client, *testutil.TestServer) {
 			}
 		},
 		func(c *testutil.TestServerConfig) {
-			c.CAFile = "../test/client_certs/rootca.crt"
-			c.CertFile = "../test/client_certs/server.crt"
-			c.KeyFile = "../test/client_certs/server.key"
+			c.TLS = &testutil.TestTLSConfig{
+				Defaults: testutil.TestTLSProtocolConfig{
+					CAFile:   "../test/client_certs/rootca.crt",
+					CertFile: "../test/client_certs/server.crt",
+					KeyFile:  "../test/client_certs/server.key",
+				},
+			}
 		})
 }
 
@@ -685,19 +689,26 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 	t.Parallel()
 	// Start a server that verifies incoming HTTPS connections
 	_, srvVerify := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
-		conf.CAFile = "../test/client_certs/rootca.crt"
-		conf.CertFile = "../test/client_certs/server.crt"
-		conf.KeyFile = "../test/client_certs/server.key"
-		conf.VerifyIncomingHTTPS = true
+		conf.TLS = &testutil.TestTLSConfig{
+			Defaults: testutil.TestTLSProtocolConfig{
+				CAFile:   "../test/client_certs/rootca.crt",
+				CertFile: "../test/client_certs/server.crt",
+				KeyFile:  "../test/client_certs/server.key",
+			},
+			HTTPS: testutil.TestTLSProtocolConfig{VerifyIncoming: true},
+		}
 	})
 	defer srvVerify.Stop()
 
 	// Start a server without VerifyIncomingHTTPS
 	_, srvNoVerify := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
-		conf.CAFile = "../test/client_certs/rootca.crt"
-		conf.CertFile = "../test/client_certs/server.crt"
-		conf.KeyFile = "../test/client_certs/server.key"
-		conf.VerifyIncomingHTTPS = false
+		conf.TLS = &testutil.TestTLSConfig{
+			Defaults: testutil.TestTLSProtocolConfig{
+				CAFile:   "../test/client_certs/rootca.crt",
+				CertFile: "../test/client_certs/server.crt",
+				KeyFile:  "../test/client_certs/server.key",
+			},
+		}
 	})
 	defer srvNoVerify.Stop()
 

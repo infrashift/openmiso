@@ -6204,16 +6204,8 @@ func TestAgent_TokenTriggersFullSync(t *testing.T) {
 		tokenGetFn func(*token.Store) string
 	}{
 		{
-			path:       "acl_agent_token",
-			tokenGetFn: (*token.Store).AgentToken,
-		},
-		{
 			path:       "agent",
 			tokenGetFn: (*token.Store).AgentToken,
-		},
-		{
-			path:       "acl_token",
-			tokenGetFn: (*token.Store).UserToken,
 		},
 		{
 			path:       "default",
@@ -6345,19 +6337,10 @@ func TestAgent_Token(t *testing.T) {
 		{
 			name:        "bad JSON",
 			method:      "PUT",
-			url:         "acl_token",
+			url:         "default",
 			body:        badJSON(),
 			code:        http.StatusBadRequest,
 			expectedErr: `Request decode failed: json: cannot unmarshal bool into Go value of type api.AgentToken`,
-		},
-		{
-			name:      "set user legacy",
-			method:    "PUT",
-			url:       "acl_token",
-			body:      body("U"),
-			code:      http.StatusOK,
-			raw:       tokens{user: "U", userSource: tokenStore.TokenSourceAPI},
-			effective: tokens{user: "U", agent: "U"},
 		},
 		{
 			name:      "set default",
@@ -6367,16 +6350,6 @@ func TestAgent_Token(t *testing.T) {
 			code:      http.StatusOK,
 			raw:       tokens{user: "U", userSource: tokenStore.TokenSourceAPI},
 			effective: tokens{user: "U", agent: "U"},
-		},
-		{
-			name:      "set agent legacy",
-			method:    "PUT",
-			url:       "acl_agent_token",
-			body:      body("A"),
-			code:      http.StatusOK,
-			init:      tokens{user: "U", agent: "U"},
-			raw:       tokens{user: "U", agent: "A", agentSource: tokenStore.TokenSourceAPI},
-			effective: tokens{user: "U", agent: "A"},
 		},
 		{
 			name:      "set agent",
@@ -6389,24 +6362,6 @@ func TestAgent_Token(t *testing.T) {
 			effective: tokens{user: "U", agent: "A"},
 		},
 		{
-			name:      "set master legacy",
-			method:    "PUT",
-			url:       "acl_agent_master_token",
-			body:      body("M"),
-			code:      http.StatusOK,
-			raw:       tokens{agentRecovery: "M", agentRecoverySource: tokenStore.TokenSourceAPI},
-			effective: tokens{agentRecovery: "M"},
-		},
-		{
-			name:      "set master",
-			method:    "PUT",
-			url:       "agent_master",
-			body:      body("M"),
-			code:      http.StatusOK,
-			raw:       tokens{agentRecovery: "M", agentRecoverySource: tokenStore.TokenSourceAPI},
-			effective: tokens{agentRecovery: "M"},
-		},
-		{
 			name:      "set recovery",
 			method:    "PUT",
 			url:       "agent_recovery",
@@ -6414,15 +6369,6 @@ func TestAgent_Token(t *testing.T) {
 			code:      http.StatusOK,
 			raw:       tokens{agentRecovery: "R", agentRecoverySource: tokenStore.TokenSourceAPI},
 			effective: tokens{agentRecovery: "R", agentRecoverySource: tokenStore.TokenSourceAPI},
-		},
-		{
-			name:      "set repl legacy",
-			method:    "PUT",
-			url:       "acl_replication_token",
-			body:      body("R"),
-			code:      http.StatusOK,
-			raw:       tokens{repl: "R", replSource: tokenStore.TokenSourceAPI},
-			effective: tokens{repl: "R"},
 		},
 		{
 			name:      "set repl",
@@ -6443,15 +6389,6 @@ func TestAgent_Token(t *testing.T) {
 			effective: tokens{registration: "G"},
 		},
 		{
-			name:   "clear user legacy",
-			method: "PUT",
-			url:    "acl_token",
-			body:   body(""),
-			code:   http.StatusOK,
-			init:   tokens{user: "U"},
-			raw:    tokens{userSource: tokenStore.TokenSourceAPI},
-		},
-		{
 			name:   "clear default",
 			method: "PUT",
 			url:    "default",
@@ -6459,15 +6396,6 @@ func TestAgent_Token(t *testing.T) {
 			code:   http.StatusOK,
 			init:   tokens{user: "U"},
 			raw:    tokens{userSource: tokenStore.TokenSourceAPI},
-		},
-		{
-			name:   "clear agent legacy",
-			method: "PUT",
-			url:    "acl_agent_token",
-			body:   body(""),
-			code:   http.StatusOK,
-			init:   tokens{agent: "A"},
-			raw:    tokens{agentSource: tokenStore.TokenSourceAPI},
 		},
 		{
 			name:   "clear agent",
@@ -6479,24 +6407,6 @@ func TestAgent_Token(t *testing.T) {
 			raw:    tokens{agentSource: tokenStore.TokenSourceAPI},
 		},
 		{
-			name:   "clear master legacy",
-			method: "PUT",
-			url:    "acl_agent_master_token",
-			body:   body(""),
-			code:   http.StatusOK,
-			init:   tokens{agentRecovery: "M"},
-			raw:    tokens{agentRecoverySource: tokenStore.TokenSourceAPI},
-		},
-		{
-			name:   "clear master",
-			method: "PUT",
-			url:    "agent_master",
-			body:   body(""),
-			code:   http.StatusOK,
-			init:   tokens{agentRecovery: "M"},
-			raw:    tokens{agentRecoverySource: tokenStore.TokenSourceAPI},
-		},
-		{
 			name:   "clear recovery",
 			method: "PUT",
 			url:    "agent_recovery",
@@ -6504,15 +6414,6 @@ func TestAgent_Token(t *testing.T) {
 			code:   http.StatusOK,
 			init:   tokens{agentRecovery: "R"},
 			raw:    tokens{agentRecoverySource: tokenStore.TokenSourceAPI},
-		},
-		{
-			name:   "clear repl legacy",
-			method: "PUT",
-			url:    "acl_replication_token",
-			body:   body(""),
-			code:   http.StatusOK,
-			init:   tokens{repl: "R"},
-			raw:    tokens{replSource: tokenStore.TokenSourceAPI},
 		},
 		{
 			name:   "clear repl",
@@ -6579,7 +6480,8 @@ func TestAgent_Token(t *testing.T) {
 	// doesn't fit into our table above.
 	t.Run("permission denied", func(t *testing.T) {
 		resetTokens(tokens{})
-		req, _ := http.NewRequest("PUT", "/v1/agent/token/acl_token", body("X"))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/agent/token/default", body("X"))
+		require.NoError(t, err)
 		resp := httptest.NewRecorder()
 		a.srv.h.ServeHTTP(resp, req)
 

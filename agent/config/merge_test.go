@@ -57,5 +57,6 @@ func TestMerge(t *testing.T) {
 
 func pInt(v int) *int                   { return &v }
 func pString(v string) *string          { return &v }
+func pBool(v bool) *bool                { return &v }
 func pDuration(v time.Duration) *string { s := v.String(); return &s }
 func pFloat64(v float64) *float64       { return &v }

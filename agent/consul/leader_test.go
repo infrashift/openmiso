@@ -2295,94 +2295,15 @@ func TestLeader_EnableVirtualIPs(t *testing.T) {
 	virtualIPVersionCheckInterval = 50 * time.Millisecond
 	t.Cleanup(func() { virtualIPVersionCheckInterval = orig })
 
-	conf := func(c *Config) {
-		c.Bootstrap = false
-		c.BootstrapExpect = 3
+	dir1, s1 := testServerWithConfig(t, func(c *Config) {
 		c.Datacenter = "dc1"
-		c.Build = "1.11.2"
-	}
-	dir1, s1 := testServerWithConfig(t, conf)
+	})
 	defer os.RemoveAll(dir1)
 	defer s1.Shutdown()
-	codec := rpcClient(t, s1)
-	defer codec.Close()
-
-	dir2, s2 := testServerWithConfig(t, conf)
-	defer os.RemoveAll(dir2)
-	defer s2.Shutdown()
-
-	dir3, s3 := testServerWithConfig(t, func(c *Config) {
-		conf(c)
-		c.Build = "1.10.0"
-	})
-	defer os.RemoveAll(dir3)
-	defer s3.Shutdown()
-
-	// Try to join and wait for all servers to get promoted
-	joinLAN(t, s2, s1)
-	joinLAN(t, s3, s1)
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
 
-	// Should have nothing stored.
+	// The leader enables virtual IPs without a version check.
 	state := s1.fsm.State()
-	_, entry, err := state.SystemMetadataGet(nil, structs.SystemMetadataVirtualIPsEnabled)
-	require.NoError(t, err)
-	require.Nil(t, entry)
-	state = s1.fsm.State()
-	_, entry, err = state.SystemMetadataGet(nil, structs.SystemMetadataTermGatewayVirtualIPsEnabled)
-	require.NoError(t, err)
-	require.Nil(t, entry)
-
-	// Register a connect-native service and make sure we don't have a virtual IP yet.
-	err = state.EnsureRegistration(10, &structs.RegisterRequest{
-		Node:    "foo",
-		Address: "127.0.0.1",
-		Service: &structs.NodeService{
-			Service: "api",
-			Connect: structs.ServiceConnect{
-				Native: true,
-			},
-		},
-	})
-	require.NoError(t, err)
-
-	psn := structs.PeeredServiceName{ServiceName: structs.NewServiceName("api", nil)}
-	vip, err := state.VirtualIPForService(psn)
-	require.NoError(t, err)
-	require.Equal(t, "", vip)
-
-	// Register a terminating gateway.
-	err = state.EnsureRegistration(11, &structs.RegisterRequest{
-		Node:    "bar",
-		Address: "127.0.0.2",
-		Service: &structs.NodeService{
-			Service: "tgate1",
-			ID:      "tgate1",
-			Kind:    structs.ServiceKindTerminatingGateway,
-		},
-	})
-	require.NoError(t, err)
-
-	err = state.EnsureConfigEntry(12, &structs.TerminatingGatewayConfigEntry{
-		Kind: structs.TerminatingGateway,
-		Name: "tgate1",
-		Services: []structs.LinkedService{
-			{
-				Name: "bar",
-			},
-		},
-	})
-	require.NoError(t, err)
-
-	// Make sure the service referenced in the terminating gateway config doesn't have
-	// a virtual IP yet.
-	psn = structs.PeeredServiceName{ServiceName: structs.NewServiceName("bar", nil)}
-	vip, err = state.VirtualIPForService(psn)
-	require.NoError(t, err)
-	require.Equal(t, "", vip)
-
-	// Leave s3 and wait for the version to get updated.
-	require.NoError(t, s3.Leave())
 	retry.Run(t, func(r *retry.R) {
 		_, entry, err := state.SystemMetadataGet(nil, structs.SystemMetadataVirtualIPsEnabled)
 		require.NoError(r, err)
@@ -2393,6 +2314,18 @@ func TestLeader_EnableVirtualIPs(t *testing.T) {
 		require.NotNil(r, entry)
 		require.Equal(r, "true", entry.Value)
 	})
+
+	// Register a terminating gateway.
+	err := state.EnsureRegistration(11, &structs.RegisterRequest{
+		Node:    "bar",
+		Address: "127.0.0.2",
+		Service: &structs.NodeService{
+			Service: "tgate1",
+			ID:      "tgate1",
+			Kind:    structs.ServiceKindTerminatingGateway,
+		},
+	})
+	require.NoError(t, err)
 
 	// Update the connect-native service - now there should be a virtual IP assigned.
 	err = state.EnsureRegistration(20, &structs.RegisterRequest{
@@ -2406,8 +2339,8 @@ func TestLeader_EnableVirtualIPs(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	psn = structs.PeeredServiceName{ServiceName: structs.NewServiceName("api", nil)}
-	vip, err = state.VirtualIPForService(psn)
+	psn := structs.PeeredServiceName{ServiceName: structs.NewServiceName("api", nil)}
+	vip, err := state.VirtualIPForService(psn)
 	require.NoError(t, err)
 	require.Equal(t, "240.0.0.1", vip)
 

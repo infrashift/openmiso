@@ -150,10 +150,8 @@ type testServersProvider []metadata.Server
 
 func (p testServersProvider) CheckServers(datacenter string, fn func(*metadata.Server) bool) {
 	for _, srv := range p {
-		// filter these out - now I don't have to modify the tests. Originally the dc filtering
-		// happened in the ServersInDCMeetMinimumVersion, now we get a list of servers to check
-		// through the routing infrastructure or server lookup which will map a datacenter to a
-		// list of metadata.Server structs that are all in that datacenter.
+		// The real providers give only the servers of one datacenter.
+		// This fake provider skips the servers of other datacenters.
 		if srv.Datacenter != datacenter {
 			continue
 		}
@@ -164,9 +162,9 @@ func (p testServersProvider) CheckServers(datacenter string, fn func(*metadata.S
 	}
 }
 
-func TestServersInDCMeetMinimumVersion(t *testing.T) {
+func TestServersInDCFound(t *testing.T) {
 	t.Parallel()
-	makeServer := func(versionStr string, datacenter string) metadata.Server {
+	makeServer := func(datacenter string, status serf.MemberStatus) metadata.Server {
 		return metadata.Server{
 			Name:        "foo",
 			ShortName:   "foo",
@@ -174,77 +172,47 @@ func TestServersInDCMeetMinimumVersion(t *testing.T) {
 			Port:        10000,
 			Expect:      3,
 			RaftVersion: 3,
-			Status:      serf.StatusAlive,
+			Status:      status,
 			WanJoinPort: 1234,
 			Version:     1,
-			Build:       *version.Must(version.NewVersion(versionStr)),
+			Build:       *version.Must(version.NewVersion("0.1.0")),
 			Datacenter:  datacenter,
 		}
 	}
 
 	cases := []struct {
-		servers       testServersProvider
-		ver           *version.Version
-		expected      bool
-		expectedFound bool
+		name     string
+		servers  testServersProvider
+		expected bool
 	}{
-		// One server, meets reqs
 		{
+			name: "alive server in the datacenter",
 			servers: testServersProvider{
-				makeServer("0.7.5", "primary"),
-				makeServer("0.7.3", "secondary"),
+				makeServer("primary", serf.StatusAlive),
+				makeServer("secondary", serf.StatusAlive),
 			},
-			ver:           version.Must(version.NewVersion("0.7.5")),
-			expected:      true,
-			expectedFound: true,
-		},
-		// One server, doesn't meet reqs
-		{
-			servers: testServersProvider{
-				makeServer("0.7.5", "primary"),
-				makeServer("0.8.1", "secondary"),
-			},
-			ver:           version.Must(version.NewVersion("0.8.0")),
-			expected:      false,
-			expectedFound: true,
-		},
-		// Multiple servers, meets req version
-		{
-			servers: testServersProvider{
-				makeServer("0.7.5", "primary"),
-				makeServer("0.8.0", "primary"),
-				makeServer("0.7.0", "secondary"),
-			},
-			ver:           version.Must(version.NewVersion("0.7.5")),
-			expected:      true,
-			expectedFound: true,
-		},
-		// Multiple servers, doesn't meet req version
-		{
-			servers: testServersProvider{
-				makeServer("0.7.5", "primary"),
-				makeServer("0.8.0", "primary"),
-				makeServer("0.9.1", "secondary"),
-			},
-			ver:           version.Must(version.NewVersion("0.8.0")),
-			expected:      false,
-			expectedFound: true,
+			expected: true,
 		},
 		{
-			servers: testServersProvider{
-				makeServer("0.7.5", "secondary"),
-				makeServer("0.8.0", "secondary"),
-				makeServer("0.9.1", "secondary"),
-			},
-			ver:           version.Must(version.NewVersion("0.7.0")),
-			expected:      true,
-			expectedFound: false,
+			name:     "failed server in the datacenter",
+			servers:  testServersProvider{makeServer("primary", serf.StatusFailed)},
+			expected: true,
+		},
+		{
+			name:     "only a server that left",
+			servers:  testServersProvider{makeServer("primary", serf.StatusLeft)},
+			expected: false,
+		},
+		{
+			name:     "no server in the datacenter",
+			servers:  testServersProvider{makeServer("secondary", serf.StatusAlive)},
+			expected: false,
 		},
 	}
 
 	for _, tc := range cases {
-		result, found := ServersInDCMeetMinimumVersion(tc.servers, "primary", tc.ver)
-		require.Equal(t, tc.expected, result)
-		require.Equal(t, tc.expectedFound, found)
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.expected, ServersInDCFound(tc.servers, "primary"))
+		})
 	}
 }

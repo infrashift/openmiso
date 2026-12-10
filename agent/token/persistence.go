@@ -150,10 +150,6 @@ func loadTokens(s *Store, cfg Config, tokens persistedTokens, logger Logger) {
 func readPersistedFromFile(filename string) (persistedTokens, error) {
 	var tokens struct {
 		persistedTokens
-
-		// Support reading tokens persisted by versions <1.11, where agent_master was
-		// renamed to agent_recovery.
-		LegacyAgentMaster string `json:"agent_master"`
 	}
 
 	buf, err := os.ReadFile(filename)
@@ -167,10 +163,6 @@ func readPersistedFromFile(filename string) (persistedTokens, error) {
 
 	if err := json.Unmarshal(buf, &tokens); err != nil {
 		return tokens.persistedTokens, fmt.Errorf("failed to decode tokens file %q: %w", filename, err)
-	}
-
-	if tokens.AgentRecovery == "" {
-		tokens.AgentRecovery = tokens.LegacyAgentMaster
 	}
 
 	return tokens.persistedTokens, nil

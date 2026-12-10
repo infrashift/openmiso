@@ -38,13 +38,28 @@ change it.
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
-- The peering stream used a new heartbeat context for each heartbeat. A timer
-  now resets the heartbeat timeout.
+- The `sdk/testutil` test server writes the `tls` block and the
+  `initial_management` and `agent_recovery` token names.
 
 ### Removed
 
+- The deprecated agent settings (ADR-0002). These include the top-level ACL
+  settings such as `acl_datacenter`, `acl_master_token` and `acl_token`. They
+  also include the top-level TLS settings such as `ca_file`, `verify_incoming`
+  and `verify_server_hostname`, and `start_join`, `start_join_wan`,
+  `raft_boltdb`, `acl.tokens.master` and `acl.tokens.agent_master`. Use the
+  `acl`, `tls`, `retry_join` and `raft_logstore` blocks.
+- The `-join` and `-join-wan` flags. Use `-retry-join` and `-retry-join-wan`.
+- The old token names of the `/v1/agent/token/` endpoint: `acl_token`,
+  `acl_agent_token`, `acl_agent_master_token`, `agent_master` and
+  `acl_replication_token`. The agent does not read `agent_master` from a
+  persisted token file.
+- The deprecated token functions of the `api` package, for example
+  `UpdateACLToken` and `UpdateAgentMasterACLToken`.
+- The minimum version checks between servers. All servers of a cluster run
+  the same OpenMiso release.
 - The `-since` flag of `consul debug`. It ran the HashiCorp `hcdiag` tool.
   The `hcdiag` module and the `hcl/v2` module are gone.
 - The experimental v2 resource API (ADR-0015). The `pbresource` gRPC service,
@@ -74,5 +89,10 @@ change it.
   decisions. New documents go in `docs/` and follow ASD-STE100.
 - The archived changelog of Consul is now
   `CHANGELOG-HASHICORP-CONSUL-1.16.3.md`.
+
+### Fixed
+
+- The peering stream used a new heartbeat context for each heartbeat. A timer
+  now resets the heartbeat timeout.
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

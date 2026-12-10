@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/serf/serf"
 
 	"github.com/hashicorp/consul/agent/metadata"
@@ -129,18 +128,16 @@ func ServersInDCMeetRequirements(provider checkServersProvider, datacenter strin
 	return state.ok, state.found
 }
 
-// ServersInDCMeetMinimumVersion returns whether the given alive servers from a particular
-// datacenter are at least on the given Consul version. This also returns whether any
-// alive or failed servers are known in that datacenter (ignoring left and leaving ones)
-func ServersInDCMeetMinimumVersion(provider checkServersProvider, datacenter string, minVersion *version.Version) (ok bool, found bool) {
-	return ServersInDCMeetRequirements(provider, datacenter, func(srv *metadata.Server) (bool, bool) {
+// ServersInDCFound returns true when the datacenter has at least one alive or
+// failed server. The function does not count servers that left or that leave.
+func ServersInDCFound(provider checkServersProvider, datacenter string) bool {
+	_, found := ServersInDCMeetRequirements(provider, datacenter, func(srv *metadata.Server) (bool, bool) {
 		if srv.Status != serf.StatusAlive && srv.Status != serf.StatusFailed {
-			// filter out the left servers as those should not be factored into our requirements
 			return true, true
 		}
-
-		return !srv.Build.LessThan(minVersion), false
+		return true, false
 	})
+	return found
 }
 
 // CheckServers implements the checkServersProvider interface for the Server

@@ -1622,9 +1622,13 @@ func TestHTTPServer_HandshakeTimeout(t *testing.T) {
 	a := StartTestAgent(t, TestAgent{
 		UseHTTPS: true,
 		HCL: `
-			key_file = "../test/client_certs/server.key"
-			cert_file = "../test/client_certs/server.crt"
-			ca_file = "../test/client_certs/rootca.crt"
+			tls {
+				defaults {
+					key_file = "../test/client_certs/server.key"
+					cert_file = "../test/client_certs/server.crt"
+					ca_file = "../test/client_certs/rootca.crt"
+				}
+			}
 
 			limits {
 				https_handshake_timeout = "10ms"
@@ -1684,9 +1688,13 @@ func TestRPC_HTTPSMaxConnsPerClient(t *testing.T) {
 			hclPrefix := ""
 			if tc.tlsEnabled {
 				hclPrefix = `
-				key_file = "../test/client_certs/server.key"
-				cert_file = "../test/client_certs/server.crt"
-				ca_file = "../test/client_certs/rootca.crt"
+				tls {
+					defaults {
+						key_file = "../test/client_certs/server.key"
+						cert_file = "../test/client_certs/server.crt"
+						ca_file = "../test/client_certs/rootca.crt"
+					}
+				}
 				`
 			}
 

@@ -1074,7 +1074,6 @@ func TestCAManager_Initialize_SecondaryBeforePrimary(t *testing.T) {
 	// Initialize dc1 as the primary DC
 	dir1, s1 := testServerWithConfig(t, func(c *Config) {
 		c.PrimaryDatacenter = "dc1"
-		c.Build = "1.3.0"
 		c.MaxQueryTime = 500 * time.Millisecond
 	})
 	defer os.RemoveAll(dir1)
@@ -1086,7 +1085,6 @@ func TestCAManager_Initialize_SecondaryBeforePrimary(t *testing.T) {
 	dir2, s2 := testServerWithConfig(t, func(c *Config) {
 		c.Datacenter = "dc2"
 		c.PrimaryDatacenter = "dc1"
-		c.Build = "1.6.0"
 		c.MaxQueryTime = 500 * time.Millisecond
 	})
 	defer os.RemoveAll(dir2)
@@ -1104,27 +1102,8 @@ func TestCAManager_Initialize_SecondaryBeforePrimary(t *testing.T) {
 		require.True(r, s2.isReadyForConsistentReads())
 	})
 
-	// Verify the primary has a root (we faked its version too low but since its the primary it ignores any version checks)
-	retry.Run(t, func(r *retry.R) {
-		state1 := s1.fsm.State()
-		_, roots1, err := state1.CARoots(nil)
-		require.NoError(r, err)
-		require.Len(r, roots1, 1)
-	})
-
-	// Verify the secondary does not have a root - defers initialization until the primary has been upgraded.
-	state2 := s2.fsm.State()
-	_, roots2, err := state2.CARoots(nil)
-	require.NoError(t, err)
-	require.Empty(t, roots2)
-
-	// Update the version on the fly so s2 kicks off the secondary DC transition.
-	tags := s1.config.SerfWANConfig.Tags
-	tags["build"] = "1.6.0"
-	s1.serfWAN.SetTags(tags)
-
-	// Wait for the secondary transition to happen and then verify the secondary DC
-	// has both roots present.
+	// The secondary does not check the version of the primary. When the
+	// secondary finds the primary, the secondary gets the roots of the primary.
 	retry.Run(t, func(r *retry.R) {
 		state1 := s1.fsm.State()
 		_, roots1, err := state1.CARoots(nil)

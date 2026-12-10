@@ -12,18 +12,11 @@ import (
 	"net"
 	"strings"
 
-	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/serf/serf"
 
 	"github.com/hashicorp/consul/acl"
 	"github.com/hashicorp/consul/agent/pool"
 	"github.com/hashicorp/consul/agent/structs"
-)
-
-var (
-	// minMultiDCConnectVersion is the minimum version in order to support multi-DC Connect
-	// features.
-	minMultiDCConnectVersion = version.Must(version.NewVersion("1.6.0"))
 )
 
 type EnterpriseServer struct{}

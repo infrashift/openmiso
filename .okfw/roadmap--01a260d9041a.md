@@ -32,6 +32,13 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | 6 | NASA Power of 10 and strict lint, one package at a time. See [Rule map](/guides/nasa-power-of-10-rule-map-for-go--01a260d90494.md) | Open |
 | 7 | Clean-room features. See the next section | Open |
 
+## Work that moved to a later phase
+
+- Phase 5 removes the `hcl:` struct tags. The HCL decoder of the ACL policy rules still reads the tags in `acl/policy.go`.
+- Phase 5 removes the `HookTranslateKeys` key aliases of the config entries. The CUE schema of the config entries accepts one name for each field.
+- Phase 3 removes the Consul version checks in `agent/xds/delta.go`, `command/connect/envoy/envoy.go` and `sdk/testutil/server.go`. Before the version changes to 0.1.0, these checks must compare OpenMiso versions or go away.
+- Phase 7 writes the automated upgrades of autopilot again. Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it.
+
 ## Phase 7: clean-room features (public documents only)
 
 [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules. Each feature gets its own ADR before the work starts.

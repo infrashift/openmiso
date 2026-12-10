@@ -208,7 +208,6 @@ func TestUserEventToken(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, TestACLConfig()+`
-		acl_default_policy = "deny"
 	`)
 	defer a.Shutdown()
 

@@ -5,12 +5,9 @@ package consul
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"golang.org/x/time/rate"
-
-	"github.com/hashicorp/go-version"
 
 	"github.com/hashicorp/consul/agent/consul/gateways"
 	"github.com/hashicorp/consul/agent/structs"
@@ -31,14 +28,6 @@ var (
 	// maxRetryBackoff is the maximum number of seconds to wait between failed blocking
 	// queries when backing off.
 	maxRetryBackoff = 256
-
-	// minVirtualIPVersion is the minimum version for all Consul servers for virtual IP
-	// assignment to be enabled.
-	minVirtualIPVersion = version.Must(version.NewVersion("1.11.0"))
-
-	// minVirtualIPVersion is the minimum version for all Consul servers for virtual IP
-	// assignment to be enabled for terminating gateways.
-	minVirtualIPTerminatingGatewayVersion = version.Must(version.NewVersion("1.11.2"))
 
 	// virtualIPVersionCheckInterval is the frequency we check whether all servers meet
 	// the minimum version to enable virtual IP assignment for services.
@@ -215,11 +204,6 @@ func (s *Server) setVirtualIPVersionFlag() (bool, error) {
 		return true, nil
 	}
 
-	if ok, _ := ServersInDCMeetMinimumVersion(s, s.config.Datacenter, minVirtualIPVersion); !ok {
-		return false, fmt.Errorf("can't allocate Virtual IPs until all servers >= %s",
-			minVirtualIPVersion.String())
-	}
-
 	if err := s.SetSystemMetadataKey(structs.SystemMetadataVirtualIPsEnabled, "true"); err != nil {
 		return false, nil
 	}
@@ -234,11 +218,6 @@ func (s *Server) setVirtualIPTerminatingGatewayVersionFlag() (bool, error) {
 	}
 	if val != "" {
 		return true, nil
-	}
-
-	if ok, _ := ServersInDCMeetMinimumVersion(s, s.config.Datacenter, minVirtualIPTerminatingGatewayVersion); !ok {
-		return false, fmt.Errorf("can't allocate Virtual IPs for terminating gateways until all servers >= %s",
-			minVirtualIPTerminatingGatewayVersion.String())
 	}
 
 	if err := s.SetSystemMetadataKey(structs.SystemMetadataTermGatewayVirtualIPsEnabled, "true"); err != nil {

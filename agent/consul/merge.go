@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/serf/serf"
 
 	"github.com/hashicorp/consul/agent/metadata"
@@ -26,10 +25,6 @@ type lanMergeDelegate struct {
 	server    bool
 	partition string
 }
-
-// uniqueIDMinVersion is the lowest version where we insist that nodes
-// have a unique ID.
-var uniqueIDMinVersion = version.Must(version.NewVersion("0.8.5"))
 
 func (md *lanMergeDelegate) NotifyMerge(members []*serf.Member) error {
 	nodeMap := make(map[types.NodeID]string)
@@ -55,15 +50,7 @@ func (md *lanMergeDelegate) NotifyMerge(members []*serf.Member) error {
 					m.Name, nodeID, other)
 			}
 
-			// Only map nodes with a version that's >= than when
-			// we made host-based IDs opt-in, which helps prevent
-			// chaos when upgrading older clusters. See #3070 for
-			// more details.
-			if ver, err := metadata.Build(m); err == nil {
-				if ver.Compare(uniqueIDMinVersion) >= 0 {
-					nodeMap[nodeID] = m.Name
-				}
-			}
+			nodeMap[nodeID] = m.Name
 		}
 
 		if ok, dc := isConsulNode(*m); ok {

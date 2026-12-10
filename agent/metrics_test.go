@@ -369,9 +369,13 @@ func TestHTTPHandlers_AgentMetrics_TLSCertExpiry_Prometheus(t *testing.T) {
 			disable_hostname = true
 			metrics_prefix = "agent_3"
 		}
-		ca_file = "%s"
-		cert_file = "%s"
-		key_file = "%s"
+		tls {
+			defaults {
+				ca_file = "%s"
+				cert_file = "%s"
+				key_file = "%s"
+			}
+		}
 	`, caPath, certPath, keyPath)
 
 	a := StartTestAgent(t, TestAgent{HCL: hcl})

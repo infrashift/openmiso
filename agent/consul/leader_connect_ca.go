@@ -133,12 +133,8 @@ func (c *caDelegateWithState) generateCASignRequest(csr string) *structs.CASignR
 }
 
 func (c *caDelegateWithState) ServersSupportMultiDCConnectCA() error {
-	versionOk, primaryFound := ServersInDCMeetMinimumVersion(c.Server, c.Server.config.PrimaryDatacenter, minMultiDCConnectVersion)
-	if !primaryFound {
+	if !ServersInDCFound(c.Server, c.config.PrimaryDatacenter) {
 		return fmt.Errorf("primary datacenter is unreachable")
-	}
-	if !versionOk {
-		return fmt.Errorf("all servers in the primary datacenter are not at the minimum version %v", minMultiDCConnectVersion)
 	}
 	return nil
 }

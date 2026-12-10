@@ -52,45 +52,76 @@ func TestGRPCWithTLSConfigs(t *testing.T) {
 			name: "tls-all-enabled",
 			config: `
 				# tls
-				ca_file   = "../test/hostname/CertAuth.crt"
-				cert_file = "../test/hostname/Bob.crt"
-				key_file  = "../test/hostname/Bob.key"
-				verify_incoming               = true
-				verify_outgoing               = true
-				verify_server_hostname        = true
+				tls {
+					defaults {
+						ca_file = "../test/hostname/CertAuth.crt"
+						cert_file = "../test/hostname/Bob.crt"
+						key_file = "../test/hostname/Bob.key"
+						verify_incoming = true
+						verify_outgoing = true
+					}
+					internal_rpc {
+						verify_server_hostname = true
+					}
+					grpc {
+						verify_incoming = false
+					}
+				}
 				`,
 		},
 		{
 			name: "tls ready no verify incoming",
 			config: `
 				# tls
-				ca_file   = "../test/hostname/CertAuth.crt"
-				cert_file = "../test/hostname/Bob.crt"
-				key_file  = "../test/hostname/Bob.key"
-				verify_incoming               = false
-				verify_outgoing               = true
-				verify_server_hostname        = false
+				tls {
+					defaults {
+						ca_file = "../test/hostname/CertAuth.crt"
+						cert_file = "../test/hostname/Bob.crt"
+						key_file = "../test/hostname/Bob.key"
+						verify_incoming = false
+						verify_outgoing = true
+					}
+					internal_rpc {
+						verify_server_hostname = false
+					}
+					grpc {
+						verify_incoming = false
+					}
+				}
 				`,
 		},
 		{
 			name: "tls ready no verify outgoing and incoming",
 			config: `
 				# tls
-				ca_file   = "../test/hostname/CertAuth.crt"
-				cert_file = "../test/hostname/Bob.crt"
-				key_file  = "../test/hostname/Bob.key"
-				verify_incoming               = false
-				verify_outgoing               = false
-				verify_server_hostname        = false
+				tls {
+					defaults {
+						ca_file = "../test/hostname/CertAuth.crt"
+						cert_file = "../test/hostname/Bob.crt"
+						key_file = "../test/hostname/Bob.key"
+						verify_incoming = false
+						verify_outgoing = false
+					}
+					internal_rpc {
+						verify_server_hostname = false
+					}
+					grpc {
+						verify_incoming = false
+					}
+				}
 				`,
 		},
 		{
 			name: "tls ready, all defaults",
 			config: `
 				# tls
-				ca_file   = "../test/hostname/CertAuth.crt"
-				cert_file = "../test/hostname/Bob.crt"
-				key_file  = "../test/hostname/Bob.key"
+				tls {
+					defaults {
+						ca_file = "../test/hostname/CertAuth.crt"
+						cert_file = "../test/hostname/Bob.crt"
+						key_file = "../test/hostname/Bob.key"
+					}
+				}
 				`,
 		},
 	}

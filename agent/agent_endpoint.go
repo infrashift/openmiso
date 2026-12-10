@@ -1479,6 +1479,10 @@ func (s *HTTPHandlers) AgentMonitor(resp http.ResponseWriter, req *http.Request)
 	}
 }
 
+// tokenTargetDefault is the path name of the default token in the
+// /v1/agent/token/ endpoint.
+const tokenTargetDefault = "default"
+
 func (s *HTTPHandlers) AgentToken(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
 	if s.checkACLDisabled() {
 		return nil, HTTPError{StatusCode: http.StatusUnauthorized, Reason: "ACL support disabled"}
@@ -1512,22 +1516,22 @@ func (s *HTTPHandlers) AgentToken(resp http.ResponseWriter, req *http.Request) (
 	err = s.agent.tokens.WithPersistenceLock(func() error {
 		triggerAntiEntropySync := false
 		switch target {
-		case "acl_token", "default":
+		case tokenTargetDefault:
 			changed := s.agent.tokens.UpdateUserToken(args.Token, token_store.TokenSourceAPI)
 			if changed {
 				triggerAntiEntropySync = true
 			}
 
-		case "acl_agent_token", "agent":
+		case "agent":
 			changed := s.agent.tokens.UpdateAgentToken(args.Token, token_store.TokenSourceAPI)
 			if changed {
 				triggerAntiEntropySync = true
 			}
 
-		case "acl_agent_master_token", "agent_master", "agent_recovery":
+		case "agent_recovery":
 			s.agent.tokens.UpdateAgentRecoveryToken(args.Token, token_store.TokenSourceAPI)
 
-		case "acl_replication_token", "replication":
+		case "replication":
 			s.agent.tokens.UpdateReplicationToken(args.Token, token_store.TokenSourceAPI)
 
 		case "config_file_service_registration":

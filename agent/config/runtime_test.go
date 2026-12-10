@@ -541,36 +541,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-join",
-		args: []string{
-			`-join=a`,
-			`-join=b`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinLAN = []string{"a", "b"}
-			rt.DataDir = dataDir
-		},
-		expectedWarnings: []string{
-			deprecatedFlagWarning("-join", "-retry-join"),
-		},
-	})
-	run(t, testCase{
-		desc: "-join-wan",
-		args: []string{
-			`-join-wan=a`,
-			`-join-wan=b`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinWAN = []string{"a", "b"}
-			rt.DataDir = dataDir
-		},
-		expectedWarnings: []string{
-			deprecatedFlagWarning("-join-wan", "-retry-join-wan"),
-		},
-	})
-	run(t, testCase{
 		desc: "-log-level",
 		args: []string{
 			`-log-level=a`,
@@ -1372,32 +1342,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "start_join address template",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "start_join": ["{{ printf \"1.2.3.4 4.3.2.1\" }}"] }`},
-		hcl:  []string{`start_join = ["{{ printf \"1.2.3.4 4.3.2.1\" }}"]`},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinLAN = []string{"1.2.3.4", "4.3.2.1"}
-			rt.DataDir = dataDir
-		},
-		expectedWarnings: []string{
-			deprecationWarning("start_join", "retry_join"),
-		},
-	})
-	run(t, testCase{
-		desc: "start_join_wan address template",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "start_join_wan": ["{{ printf \"1.2.3.4 4.3.2.1\" }}"] }`},
-		hcl:  []string{`start_join_wan = ["{{ printf \"1.2.3.4 4.3.2.1\" }}"]`},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinWAN = []string{"1.2.3.4", "4.3.2.1"}
-			rt.DataDir = dataDir
-		},
-		expectedWarnings: []string{
-			deprecationWarning("start_join_wan", "retry_join_wan"),
-		},
-	})
-	run(t, testCase{
 		desc: "retry_join address template",
 		args: []string{`-data-dir=` + dataDir},
 		json: []string{`{ "retry_join": ["{{ printf \"1.2.3.4 4.3.2.1\" }}"] }`},
@@ -1451,125 +1395,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	// ------------------------------------------------------------
 	// precedence rules
 	//
-
-	run(t, testCase{
-		desc: "precedence: merge order",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{
-			`{
-						"bootstrap": true,
-						"bootstrap_expect": 1,
-						"datacenter": "a",
-						"start_join": ["a", "b"],
-						"node_meta": {"a":"b"}
-					}`,
-			`{
-						"bootstrap": false,
-						"bootstrap_expect": 0,
-						"datacenter":"b",
-						"start_join": ["c", "d"],
-						"node_meta": {"a":"c"}
-					}`,
-		},
-		hcl: []string{
-			`
-					bootstrap = true
-					bootstrap_expect = 1
-					datacenter = "a"
-					start_join = ["a", "b"]
-					node_meta = { "a" = "b" }
-					`,
-			`
-					bootstrap = false
-					bootstrap_expect = 0
-					datacenter = "b"
-					start_join = ["c", "d"]
-					node_meta = { "a" = "c" }
-					`,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.Bootstrap = false
-			rt.BootstrapExpect = 0
-			rt.Datacenter = "b"
-			rt.PrimaryDatacenter = "b"
-			rt.RetryJoinLAN = []string{"a", "b", "c", "d"}
-			rt.NodeMeta = map[string]string{"a": "c"}
-			rt.DataDir = dataDir
-		},
-		expectedWarnings: []string{
-			// TODO: deduplicate warnings?
-			deprecationWarning("start_join", "retry_join"),
-			deprecationWarning("start_join", "retry_join"),
-		},
-	})
-	run(t, testCase{
-		desc: "precedence: flag before file",
-		json: []string{
-			`{
-						"advertise_addr": "1.2.3.4",
-						"advertise_addr_wan": "5.6.7.8",
-						"bootstrap":true,
-						"bootstrap_expect": 3,
-						"datacenter":"a",
-						"node_meta": {"a":"b"},
-						"recursors":["1.2.3.5", "5.6.7.9"],
-						"serf_lan": "a",
-						"serf_wan": "a",
-						"start_join":["a", "b"]
-					}`,
-		},
-		hcl: []string{`
-					advertise_addr = "1.2.3.4"
-					advertise_addr_wan = "5.6.7.8"
-					bootstrap = true
-					bootstrap_expect = 3
-					datacenter = "a"
-					node_meta = { "a" = "b" }
-					recursors = ["1.2.3.5", "5.6.7.9"]
-					serf_lan = "a"
-					serf_wan = "a"
-					start_join = ["a", "b"]
-					`,
-		},
-		args: []string{
-			`-advertise=1.1.1.1`,
-			`-advertise-wan=2.2.2.2`,
-			`-bootstrap=false`,
-			`-bootstrap-expect=0`,
-			`-datacenter=b`,
-			`-data-dir=` + dataDir,
-			`-join`, `c`, `-join=d`,
-			`-node-meta=a:c`,
-			`-recursor`, `1.2.3.6`, `-recursor=5.6.7.10`,
-			`-serf-lan-bind=3.3.3.3`,
-			`-serf-wan-bind=4.4.4.4`,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.AdvertiseAddrLAN = ipAddr("1.1.1.1")
-			rt.AdvertiseAddrWAN = ipAddr("2.2.2.2")
-			rt.RPCAdvertiseAddr = tcpAddr("1.1.1.1:8300")
-			rt.SerfAdvertiseAddrLAN = tcpAddr("1.1.1.1:8301")
-			rt.SerfAdvertiseAddrWAN = tcpAddr("2.2.2.2:8302")
-			rt.Datacenter = "b"
-			rt.PrimaryDatacenter = "b"
-			rt.DNSRecursors = []string{"1.2.3.6", "5.6.7.10", "1.2.3.5", "5.6.7.9"}
-			rt.NodeMeta = map[string]string{"a": "c"}
-			rt.SerfBindAddrLAN = tcpAddr("3.3.3.3:8301")
-			rt.SerfBindAddrWAN = tcpAddr("4.4.4.4:8302")
-			rt.RetryJoinLAN = []string{"c", "d", "a", "b"}
-			rt.TaggedAddresses = map[string]string{
-				"lan":      "1.1.1.1",
-				"lan_ipv4": "1.1.1.1",
-				"wan":      "2.2.2.2",
-				"wan_ipv4": "2.2.2.2",
-			}
-			rt.DataDir = dataDir
-		},
-		expectedWarnings: []string{
-			deprecatedFlagWarning("-join", "-retry-join"),
-			deprecationWarning("start_join", "retry_join"),
-		},
-	})
 
 	// ------------------------------------------------------------
 	// transformations
@@ -1641,30 +1466,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		expected: func(rt *RuntimeConfig) {
 			rt.Datacenter = "a"
 			rt.PrimaryDatacenter = "a"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "acl_datacenter is lower-cased",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "acl_datacenter": "A" }`},
-		hcl:  []string{`acl_datacenter = "A"`},
-		expected: func(rt *RuntimeConfig) {
-			rt.ACLsEnabled = true
-			rt.DataDir = dataDir
-			rt.PrimaryDatacenter = "a"
-		},
-		expectedWarnings: []string{`The 'acl_datacenter' field is deprecated. Use the 'primary_datacenter' field instead.`},
-	})
-	run(t, testCase{
-		desc:             "acl_replication_token enables acl replication",
-		args:             []string{`-data-dir=` + dataDir},
-		json:             []string{`{ "acl_replication_token": "a" }`},
-		hcl:              []string{`acl_replication_token = "a"`},
-		expectedWarnings: []string{deprecationWarning("acl_replication_token", "acl.tokens.replication")},
-		expected: func(rt *RuntimeConfig) {
-			rt.ACLTokens.ACLReplicationToken = "a"
-			rt.ACLTokenReplication = true
 			rt.DataDir = dataDir
 		},
 	})
@@ -1781,20 +1582,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		json:        []string{`{ "primary_datacenter": "%" }`},
 		hcl:         []string{`primary_datacenter = "%"`},
 		expectedErr: `primary_datacenter can only contain lowercase alphanumeric, - or _ characters.`,
-	})
-	run(t, testCase{
-		desc: "acl_datacenter deprecated",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
-		json:             []string{`{ "acl_datacenter": "ab" }`},
-		hcl:              []string{`acl_datacenter = "ab"`},
-		expectedWarnings: []string{`The 'acl_datacenter' field is deprecated. Use the 'primary_datacenter' field instead.`},
-		expected: func(rt *RuntimeConfig) {
-			rt.ACLsEnabled = true
-			rt.PrimaryDatacenter = "ab"
-			rt.DataDir = dataDir
-		},
 	})
 	run(t, testCase{
 		desc: "autopilot.max_trailing_logs invalid",
@@ -3108,27 +2895,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		// This tests checks that VerifyServerHostname implies VerifyOutgoing
-		desc: "verify_server_hostname implies verify_outgoing",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
-		json: []string{`{
-			  "verify_server_hostname": true
-			}`},
-		hcl: []string{`
-			  verify_server_hostname = true
-			`},
-		expected: func(rt *RuntimeConfig) {
-			rt.DataDir = dataDir
-			rt.TLS.InternalRPC.VerifyServerHostname = true
-			rt.TLS.InternalRPC.VerifyOutgoing = true
-		},
-		expectedWarnings: []string{
-			deprecationWarning("verify_server_hostname", "tls.internal_rpc.verify_server_hostname"),
-		},
-	})
-	run(t, testCase{
 		desc: "auto_encrypt.allow_tls works implies connect",
 		args: []string{
 			`-data-dir=` + dataDir,
@@ -3548,35 +3314,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			  }
 			`},
 		expectedErr: "'connect.enable_mesh_gateway_wan_federation=true' requires 'connect.enabled=true'",
-	})
-	run(t, testCase{
-		desc: "connect.enable_mesh_gateway_wan_federation cannot use -join-wan",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-join-wan=1.2.3.4`,
-		},
-		json: []string{`{
-			  "server": true,
-			  "primary_datacenter": "one",
-			  "datacenter": "one",
-			  "connect": {
-				"enabled": true,
-				"enable_mesh_gateway_wan_federation": true
-			  }
-			}`},
-		hcl: []string{`
-			  server = true
-			  primary_datacenter = "one"
-			  datacenter = "one"
-			  connect {
-			    enabled = true
-			    enable_mesh_gateway_wan_federation = true
-			  }
-			`},
-		expectedErr: "'retry_join_wan' is incompatible with 'connect.enable_mesh_gateway_wan_federation = true'",
-		expectedWarnings: []string{
-			deprecatedFlagWarning("-join-wan", "-retry-join-wan"),
-		},
 	})
 	run(t, testCase{
 		desc: "connect.enable_mesh_gateway_wan_federation cannot use -retry-join-wan",
@@ -6000,10 +5737,10 @@ func TestLoad_FullConfig(t *testing.T) {
 		RejoinAfterLeave:        true,
 		RetryJoinIntervalLAN:    8067 * time.Second,
 		RetryJoinIntervalWAN:    28866 * time.Second,
-		RetryJoinLAN:            []string{"pbsSFY7U", "l0qLtWij", "LR3hGDoG", "MwVpZ4Up"},
+		RetryJoinLAN:            []string{"pbsSFY7U", "l0qLtWij"},
 		RetryJoinMaxAttemptsLAN: 913,
 		RetryJoinMaxAttemptsWAN: 23160,
-		RetryJoinWAN:            []string{"PFsR02Ye", "rJdQIhER", "EbFSc3nA", "kwXTh623"},
+		RetryJoinWAN:            []string{"PFsR02Ye", "rJdQIhER"},
 		RPCConfig:               consul.RPCConfig{EnableStreaming: true},
 		SegmentLimit:            123,
 		SerfPortLAN:             8301,
@@ -6429,34 +6166,7 @@ func TestLoad_FullConfig(t *testing.T) {
 	entFullRuntimeConfig(expected)
 
 	expectedWarns := []string{
-		deprecationWarning("acl_datacenter", "primary_datacenter"),
-		deprecationWarning("acl_agent_master_token", "acl.tokens.agent_recovery"),
-		deprecationWarning("acl.tokens.agent_master", "acl.tokens.agent_recovery"),
-		deprecationWarning("acl_agent_token", "acl.tokens.agent"),
-		deprecationWarning("acl_token", "acl.tokens.default"),
-		deprecationWarning("acl_master_token", "acl.tokens.initial_management"),
-		deprecationWarning("acl.tokens.master", "acl.tokens.initial_management"),
-		deprecationWarning("acl_replication_token", "acl.tokens.replication"),
-		deprecationWarning("enable_acl_replication", "acl.enable_token_replication"),
-		deprecationWarning("acl_default_policy", "acl.default_policy"),
-		deprecationWarning("acl_down_policy", "acl.down_policy"),
-		deprecationWarning("acl_ttl", "acl.token_ttl"),
-		deprecationWarning("acl_enable_key_list_policy", "acl.enable_key_list_policy"),
 		`bootstrap_expect > 0: expecting 53 servers`,
-		deprecationWarning("ca_file", "tls.defaults.ca_file"),
-		deprecationWarning("ca_path", "tls.defaults.ca_path"),
-		deprecationWarning("cert_file", "tls.defaults.cert_file"),
-		deprecationWarning("key_file", "tls.defaults.key_file"),
-		deprecationWarning("tls_cipher_suites", "tls.defaults.tls_cipher_suites"),
-		deprecationWarning("tls_min_version", "tls.defaults.tls_min_version"),
-		deprecationWarning("verify_incoming", "tls.defaults.verify_incoming"),
-		deprecationWarning("verify_incoming_https", "tls.https.verify_incoming"),
-		deprecationWarning("verify_incoming_rpc", "tls.internal_rpc.verify_incoming"),
-		deprecationWarning("verify_outgoing", "tls.defaults.verify_outgoing"),
-		deprecationWarning("verify_server_hostname", "tls.internal_rpc.verify_server_hostname"),
-		"The 'tls_prefer_server_cipher_suites' field is deprecated and will be ignored.",
-		deprecationWarning("start_join", "retry_join"),
-		deprecationWarning("start_join_wan", "retry_join_wan"),
 	}
 	expectedWarns = append(expectedWarns, enterpriseConfigKeyWarnings...)
 

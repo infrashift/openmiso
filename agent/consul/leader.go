@@ -18,7 +18,6 @@ import (
 	"github.com/armon/go-metrics/prometheus"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
-	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/raft"
 	"github.com/hashicorp/serf/serf"
 	"golang.org/x/time/rate"
@@ -59,10 +58,6 @@ const (
 var (
 	// caRootPruneInterval is how often we check for stale CARoots to remove.
 	caRootPruneInterval = time.Hour
-
-	// minCentralizedConfigVersion is the minimum Consul version in which centralized
-	// config is supported
-	minCentralizedConfigVersion = version.Must(version.NewVersion("1.5.0"))
 )
 
 // monitorLeadership is used to monitor if we acquire or lose our role
@@ -796,13 +791,6 @@ func (s *Server) bootstrapConfigEntries(entries []structs.ConfigEntry) error {
 
 	if len(entries) < 1 {
 		// nothing to initialize
-		return nil
-	}
-
-	if ok, _ := ServersInDCMeetMinimumVersion(s, s.config.Datacenter, minCentralizedConfigVersion); !ok {
-		s.loggers.
-			Named(logging.CentralConfig).
-			Warn("config: can't initialize until all servers >=" + minCentralizedConfigVersion.String())
 		return nil
 	}
 

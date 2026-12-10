@@ -2083,7 +2083,7 @@ func TestAgent_AddCheck_Alias_userToken(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-acl_token = "hello"
+acl { tokens { default = "hello" } }
 	`)
 	defer a.Shutdown()
 
@@ -2116,7 +2116,7 @@ func TestAgent_AddCheck_Alias_userAndSetToken(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-acl_token = "hello"
+acl { tokens { default = "hello" } }
 	`)
 	defer a.Shutdown()
 
@@ -2247,11 +2247,19 @@ func TestAgent_HTTPCheck_EnableAgentTLSForChecks(t *testing.T) {
 			HCL: `
 				enable_agent_tls_for_checks = true
 
-				verify_incoming = true
+				tls {
+					defaults {
+						verify_incoming = true
+						key_file = "../test/client_certs/server.key"
+						cert_file = "../test/client_certs/server.crt"
+						` + ca + `
+					}
+					grpc {
+						verify_incoming = false
+					}
+				}
 				server_name = "consul.test"
-				key_file = "../test/client_certs/server.key"
-				cert_file = "../test/client_certs/server.crt"
-			` + ca,
+			`,
 		})
 		defer a.Shutdown()
 
@@ -4086,11 +4094,17 @@ func TestAgent_ReloadConfigOutgoingRPCConfig(t *testing.T) {
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `
 		data_dir = "` + dataDir + `"
-		verify_outgoing = true
-		ca_file = "../test/ca/root.cer"
-		cert_file = "../test/key/ourdomain.cer"
-		key_file = "../test/key/ourdomain.key"
-		verify_server_hostname = false
+		tls {
+			defaults {
+				verify_outgoing = true
+				ca_file = "../test/ca/root.cer"
+				cert_file = "../test/key/ourdomain.cer"
+				key_file = "../test/key/ourdomain.key"
+			}
+			internal_rpc {
+				verify_server_hostname = false
+			}
+		}
 	`
 	a := NewTestAgent(t, hcl)
 	defer a.Shutdown()
@@ -4103,11 +4117,17 @@ func TestAgent_ReloadConfigOutgoingRPCConfig(t *testing.T) {
 
 	hcl = `
 		data_dir = "` + dataDir + `"
-		verify_outgoing = true
-		ca_path = "../test/ca_path"
-		cert_file = "../test/key/ourdomain.cer"
-		key_file = "../test/key/ourdomain.key"
-		verify_server_hostname = true
+		tls {
+			defaults {
+				verify_outgoing = true
+				ca_path = "../test/ca_path"
+				cert_file = "../test/key/ourdomain.cer"
+				key_file = "../test/key/ourdomain.key"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+		}
 	`
 	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "hcl", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
@@ -4172,11 +4192,17 @@ func TestAgent_ReloadConfigIncomingRPCConfig(t *testing.T) {
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `
 		data_dir = "` + dataDir + `"
-		verify_outgoing = true
-		ca_file = "../test/ca/root.cer"
-		cert_file = "../test/key/ourdomain.cer"
-		key_file = "../test/key/ourdomain.key"
-		verify_server_hostname = false
+		tls {
+			defaults {
+				verify_outgoing = true
+				ca_file = "../test/ca/root.cer"
+				cert_file = "../test/key/ourdomain.cer"
+				key_file = "../test/key/ourdomain.key"
+			}
+			internal_rpc {
+				verify_server_hostname = false
+			}
+		}
 	`
 	a := NewTestAgent(t, hcl)
 	defer a.Shutdown()
@@ -4192,11 +4218,17 @@ func TestAgent_ReloadConfigIncomingRPCConfig(t *testing.T) {
 
 	hcl = `
 		data_dir = "` + dataDir + `"
-		verify_outgoing = true
-		ca_path = "../test/ca_path"
-		cert_file = "../test/key/ourdomain.cer"
-		key_file = "../test/key/ourdomain.key"
-		verify_server_hostname = true
+		tls {
+			defaults {
+				verify_outgoing = true
+				ca_path = "../test/ca_path"
+				cert_file = "../test/key/ourdomain.cer"
+				key_file = "../test/key/ourdomain.key"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+		}
 	`
 	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "hcl", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
@@ -4217,11 +4249,17 @@ func TestAgent_ReloadConfigTLSConfigFailure(t *testing.T) {
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `
 		data_dir = "` + dataDir + `"
-		verify_outgoing = true
-		ca_file = "../test/ca/root.cer"
-		cert_file = "../test/key/ourdomain.cer"
-		key_file = "../test/key/ourdomain.key"
-		verify_server_hostname = false
+		tls {
+			defaults {
+				verify_outgoing = true
+				ca_file = "../test/ca/root.cer"
+				cert_file = "../test/key/ourdomain.cer"
+				key_file = "../test/key/ourdomain.key"
+			}
+			internal_rpc {
+				verify_server_hostname = false
+			}
+		}
 	`
 	a := NewTestAgent(t, hcl)
 	defer a.Shutdown()
@@ -4229,7 +4267,14 @@ func TestAgent_ReloadConfigTLSConfigFailure(t *testing.T) {
 
 	hcl = `
 		data_dir = "` + dataDir + `"
-		verify_incoming = true
+		tls {
+			defaults {
+				verify_incoming = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 	`
 	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "hcl", Data: hcl})
 	require.Error(t, a.reloadConfigInternal(c))
@@ -4306,10 +4351,17 @@ func TestAgent_consulConfig_AutoEncryptAllowTLS(t *testing.T) {
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `
 		data_dir = "` + dataDir + `"
-		verify_incoming = true
-		ca_file = "../test/ca/root.cer"
-		cert_file = "../test/key/ourdomain.cer"
-		key_file = "../test/key/ourdomain.key"
+		tls {
+			defaults {
+				verify_incoming = true
+				ca_file = "../test/ca/root.cer"
+				cert_file = "../test/key/ourdomain.cer"
+				key_file = "../test/key/ourdomain.key"
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		auto_encrypt { allow_tls = true }
 	`
 	a := NewTestAgent(t, hcl)
@@ -4981,12 +5033,21 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 		datacenter = "dc1"
 		primary_datacenter = "dc1"
 		# tls
-		ca_file = "../test/hostname/CertAuth.crt"
-		cert_file = "../test/hostname/Bob.crt"
-		key_file = "../test/hostname/Bob.key"
-		verify_incoming               = true
-		verify_outgoing               = true
-		verify_server_hostname        = true
+		tls {
+			defaults {
+				ca_file = "../test/hostname/CertAuth.crt"
+				cert_file = "../test/hostname/Bob.crt"
+				key_file = "../test/hostname/Bob.key"
+				verify_incoming = true
+				verify_outgoing = true
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		# wanfed
 		connect {
 			enabled = true
@@ -5066,12 +5127,21 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 		datacenter = "dc2"
 		primary_datacenter = "dc1"
 		# tls
-		ca_file = "../test/hostname/CertAuth.crt"
-		cert_file = "../test/hostname/Betty.crt"
-		key_file = "../test/hostname/Betty.key"
-		verify_incoming               = true
-		verify_outgoing               = true
-		verify_server_hostname        = true
+		tls {
+			defaults {
+				ca_file = "../test/hostname/CertAuth.crt"
+				cert_file = "../test/hostname/Betty.crt"
+				key_file = "../test/hostname/Betty.key"
+				verify_incoming = true
+				verify_outgoing = true
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		ports {
 			server = ` + strconv.Itoa(secondaryRPCPorts[0]) + `
 		}
@@ -5092,12 +5162,21 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 		datacenter = "dc3"
 		primary_datacenter = "dc1"
 		# tls
-		ca_file = "../test/hostname/CertAuth.crt"
-		cert_file = "../test/hostname/Bonnie.crt"
-		key_file = "../test/hostname/Bonnie.key"
-		verify_incoming               = true
-		verify_outgoing               = true
-		verify_server_hostname        = true
+		tls {
+			defaults {
+				ca_file = "../test/hostname/CertAuth.crt"
+				cert_file = "../test/hostname/Bonnie.crt"
+				key_file = "../test/hostname/Bonnie.key"
+				verify_incoming = true
+				verify_outgoing = true
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		ports {
 			server = ` + strconv.Itoa(secondaryRPCPorts[1]) + `
 		}
@@ -5296,12 +5375,21 @@ func TestAutoConfig_Integration(t *testing.T) {
 		encrypt = "` + gossipKeyEncoded + `"
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "` + caFile + `"
-		cert_file = "` + certFile + `"
-		key_file = "` + keyFile + `"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "` + caFile + `"
+				cert_file = "` + certFile + `"
+				key_file = "` + keyFile + `"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_config {
 			authorization {
@@ -5350,9 +5438,15 @@ func TestAutoConfig_Integration(t *testing.T) {
 		HCL: `
 			bootstrap = false
 			server = false
-			ca_file = "` + caFile + `"
-			verify_outgoing = true
-			verify_server_hostname = true
+			tls {
+				defaults {
+					ca_file = "` + caFile + `"
+					verify_outgoing = true
+				}
+				internal_rpc {
+					verify_server_hostname = true
+				}
+			}
 			node_name = "test-client"
 			ports {
 				server = ` + strconv.Itoa(srv.Config.RPCBindAddr.Port) + `
@@ -5445,12 +5539,21 @@ func TestAgent_AutoEncrypt(t *testing.T) {
 	require.NoError(t, os.WriteFile(keyFile, []byte(key), 0600))
 
 	hclConfig := TestACLConfigWithParams(nil) + `
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "` + caFile + `"
-		cert_file = "` + certFile + `"
-		key_file = "` + keyFile + `"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "` + caFile + `"
+				cert_file = "` + certFile + `"
+				key_file = "` + keyFile + `"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_encrypt { allow_tls = true }
 	`
@@ -5463,9 +5566,15 @@ func TestAgent_AutoEncrypt(t *testing.T) {
 	client := StartTestAgent(t, TestAgent{Name: "test-client", HCL: TestACLConfigWithParams(nil) + `
 	   bootstrap = false
 		server = false
-		ca_file = "` + caFile + `"
-		verify_outgoing = true
-		verify_server_hostname = true
+		tls {
+			defaults {
+				ca_file = "` + caFile + `"
+				verify_outgoing = true
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+		}
 		node_name = "test-client"
 		auto_encrypt {
 			tls = true
@@ -5658,12 +5767,21 @@ func TestAgent_AutoReloadDoReload_WhenCertAndKeyUpdated(t *testing.T) {
 		encrypt = "` + gossipKeyEncoded + `"
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "` + caFile + `"
-		cert_file = "` + certFile + `"
-		key_file = "` + keyFile + `"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "` + caFile + `"
+				cert_file = "` + certFile + `"
+				key_file = "` + keyFile + `"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_reload_config = true
 	`
@@ -5739,12 +5857,21 @@ func TestAgent_AutoReloadDoNotReload_WhenCaUpdated(t *testing.T) {
 		encrypt = "` + gossipKeyEncoded + `"
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "` + caFile + `"
-		cert_file = "` + certFile + `"
-		key_file = "` + keyFile + `"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "` + caFile + `"
+				cert_file = "` + certFile + `"
+				key_file = "` + keyFile + `"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_reload_config = true
 	`
@@ -5816,12 +5943,21 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 		encrypt = "`+gossipKeyEncoded+`"
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "`+caFile+`"
-		cert_file = "`+certFile+`"
-		key_file = "`+keyFile+`"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "`+caFile+`"
+				cert_file = "`+certFile+`"
+				key_file = "`+keyFile+`"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_reload_config = true
 	`), 0600))
@@ -5849,12 +5985,21 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 		encrypt = "`+gossipKeyEncoded+`"
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "`+caFile+`"
-		cert_file = "`+certFileNew+`"
-		key_file = "`+keyFile+`"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "`+caFile+`"
+				cert_file = "`+certFileNew+`"
+				key_file = "`+keyFile+`"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_reload_config = true
 	`), 0600))
@@ -5925,12 +6070,21 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 		encrypt = "`+gossipKeyEncoded+`"
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "`+caFile+`"
-		cert_file = "`+certFile+`"
-		key_file = "`+keyFile+`"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "`+caFile+`"
+				cert_file = "`+certFile+`"
+				key_file = "`+keyFile+`"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_reload_config = true
 	`), 0600))
@@ -5969,12 +6123,21 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 		encrypt = "`+gossipKeyEncoded+`"
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "`+caFile+`"
-		cert_file = "`+certFileNew+`"
-		key_file = "`+keyFile+`"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "`+caFile+`"
+				cert_file = "`+certFileNew+`"
+				key_file = "`+keyFile+`"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_reload_config = true
 	`), 0600))
@@ -6065,12 +6228,21 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 		encrypt = "`+gossipKeyEncoded+`"
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "`+caFile+`"
-		cert_file = "`+certFile+`"
-		key_file = "`+keyFile+`"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "`+caFile+`"
+				cert_file = "`+certFile+`"
+				key_file = "`+keyFile+`"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_reload_config = true
 	`), 0600))
@@ -6102,12 +6274,21 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 		encrypt = "`+gossipKeyEncoded+`"
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true
-		verify_incoming = true
-		verify_outgoing = true
-		verify_server_hostname = true
-		ca_file = "`+caFile+`"
-		cert_file = "`+certFileNew+`"
-		key_file = "`+keyFile+`"
+		tls {
+			defaults {
+				verify_incoming = true
+				verify_outgoing = true
+				ca_file = "`+caFile+`"
+				cert_file = "`+certFileNew+`"
+				key_file = "`+keyFile+`"
+			}
+			internal_rpc {
+				verify_server_hostname = true
+			}
+			grpc {
+				verify_incoming = false
+			}
+		}
 		connect { enabled = true }
 		auto_reload_config = true
 	`), 0600))

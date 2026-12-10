@@ -1309,68 +1309,28 @@ func (a *Agent) monitor(loglevel string, logJSON bool, stopCh <-chan struct{}, q
 	return logCh, nil
 }
 
-// UpdateACLToken updates the agent's "acl_token". See updateToken for more
-// details. Deprecated in Consul 1.4.
-//
-// DEPRECATED (ACL-Legacy-Compat) - Prefer UpdateDefaultACLToken for v1.4.3 and above
-func (a *Agent) UpdateACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
-	return nil, fmt.Errorf("Legacy ACL Tokens were deprecated in Consul 1.4")
-}
-
-// UpdateACLAgentToken updates the agent's "acl_agent_token". See updateToken
-// for more details. Deprecated in Consul 1.4.
-//
-// DEPRECATED (ACL-Legacy-Compat) - Prefer UpdateAgentACLToken for v1.4.3 and above
-func (a *Agent) UpdateACLAgentToken(token string, q *WriteOptions) (*WriteMeta, error) {
-	return nil, fmt.Errorf("Legacy ACL Tokens were deprecated in Consul 1.4")
-}
-
-// UpdateACLAgentMasterToken updates the agent's "acl_agent_master_token". See
-// updateToken for more details. Deprecated in Consul 1.4.
-//
-// DEPRECATED (ACL-Legacy-Compat) - Prefer UpdateAgentMasterACLToken for v1.4.3 and above
-func (a *Agent) UpdateACLAgentMasterToken(token string, q *WriteOptions) (*WriteMeta, error) {
-	return nil, fmt.Errorf("Legacy ACL Tokens were deprecated in Consul 1.4")
-}
-
-// UpdateACLReplicationToken updates the agent's "acl_replication_token". See
-// updateToken for more details. Deprecated in Consul 1.4.
-//
-// DEPRECATED (ACL-Legacy-Compat) - Prefer UpdateReplicationACLToken for v1.4.3 and above
-func (a *Agent) UpdateACLReplicationToken(token string, q *WriteOptions) (*WriteMeta, error) {
-	return nil, fmt.Errorf("Legacy ACL Tokens were deprecated in Consul 1.4")
-}
-
 // UpdateDefaultACLToken updates the agent's "default" token. See updateToken
 // for more details
 func (a *Agent) UpdateDefaultACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
-	return a.updateTokenFallback(token, q, "default", "acl_token")
+	return a.updateToken("default", token, q)
 }
 
 // UpdateAgentACLToken updates the agent's "agent" token. See updateToken
 // for more details
 func (a *Agent) UpdateAgentACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
-	return a.updateTokenFallback(token, q, "agent", "acl_agent_token")
+	return a.updateToken("agent", token, q)
 }
 
 // UpdateAgentRecoveryACLToken updates the agent's "agent_recovery" token. See updateToken
 // for more details.
 func (a *Agent) UpdateAgentRecoveryACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
-	return a.updateTokenFallback(token, q, "agent_recovery", "agent_master", "acl_agent_master_token")
-}
-
-// UpdateAgentMasterACLToken updates the agent's "agent_master" token. See updateToken
-// for more details.
-//
-// DEPRECATED - Prefer UpdateAgentRecoveryACLToken for v1.11 and above.
-func (a *Agent) UpdateAgentMasterACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
-	return a.updateTokenFallback(token, q, "agent_master", "acl_agent_master_token")
+	return a.updateToken("agent_recovery", token, q)
 }
 
 // UpdateReplicationACLToken updates the agent's "replication" token. See updateToken
 // for more details
 func (a *Agent) UpdateReplicationACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
-	return a.updateTokenFallback(token, q, "replication", "acl_replication_token")
+	return a.updateToken("replication", token, q)
 }
 
 // UpdateConfigFileRegistrationToken updates the agent's "replication" token. See updateToken
@@ -1384,25 +1344,6 @@ func (a *Agent) UpdateConfigFileRegistrationToken(token string, q *WriteOptions)
 // the agent is restarted unless the agent is configured to persist them.
 func (a *Agent) updateToken(target, token string, q *WriteOptions) (*WriteMeta, error) {
 	meta, _, err := a.updateTokenOnce(target, token, q)
-	return meta, err
-}
-
-func (a *Agent) updateTokenFallback(token string, q *WriteOptions, targets ...string) (*WriteMeta, error) {
-	if len(targets) == 0 {
-		panic("targets must not be empty")
-	}
-
-	var (
-		meta *WriteMeta
-		err  error
-	)
-	for _, target := range targets {
-		var status int
-		meta, status, err = a.updateTokenOnce(target, token, q)
-		if err == nil && status != http.StatusNotFound {
-			return meta, err
-		}
-	}
 	return meta, err
 }
 

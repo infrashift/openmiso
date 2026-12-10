@@ -88,48 +88,42 @@ type Locality struct {
 
 // TestServerConfig is the main server configuration struct.
 type TestServerConfig struct {
-	NodeName            string                 `json:"node_name"`
-	NodeID              string                 `json:"node_id"`
-	NodeMeta            map[string]string      `json:"node_meta,omitempty"`
-	NodeLocality        *Locality              `json:"locality,omitempty"`
-	Performance         *TestPerformanceConfig `json:"performance,omitempty"`
-	Bootstrap           bool                   `json:"bootstrap,omitempty"`
-	Server              bool                   `json:"server,omitempty"`
-	Partition           string                 `json:"partition,omitempty"`
-	RetryJoin           []string               `json:"retry_join,omitempty"`
-	DataDir             string                 `json:"data_dir,omitempty"`
-	Datacenter          string                 `json:"datacenter,omitempty"`
-	Segments            []TestNetworkSegment   `json:"segments"`
-	LogLevel            string                 `json:"log_level,omitempty"`
-	Bind                string                 `json:"bind_addr,omitempty"`
-	Addresses           *TestAddressConfig     `json:"addresses,omitempty"`
-	Ports               *TestPortConfig        `json:"ports,omitempty"`
-	RaftProtocol        int                    `json:"raft_protocol,omitempty"`
-	ACLDatacenter       string                 `json:"acl_datacenter,omitempty"`
-	PrimaryDatacenter   string                 `json:"primary_datacenter,omitempty"`
-	ACLDefaultPolicy    string                 `json:"acl_default_policy,omitempty"`
-	ACL                 TestACLs               `json:"acl,omitempty"`
-	Encrypt             string                 `json:"encrypt,omitempty"`
-	CAFile              string                 `json:"ca_file,omitempty"`
-	CertFile            string                 `json:"cert_file,omitempty"`
-	KeyFile             string                 `json:"key_file,omitempty"`
-	VerifyIncoming      bool                   `json:"verify_incoming,omitempty"`
-	VerifyIncomingRPC   bool                   `json:"verify_incoming_rpc,omitempty"`
-	VerifyIncomingHTTPS bool                   `json:"verify_incoming_https,omitempty"`
-	VerifyOutgoing      bool                   `json:"verify_outgoing,omitempty"`
-	EnableScriptChecks  bool                   `json:"enable_script_checks,omitempty"`
-	Connect             map[string]interface{} `json:"connect,omitempty"`
-	EnableDebug         bool                   `json:"enable_debug,omitempty"`
-	SkipLeaveOnInt      bool                   `json:"skip_leave_on_interrupt"`
-	Peering             *TestPeeringConfig     `json:"peering,omitempty"`
-	ReadyTimeout        time.Duration          `json:"-"`
-	StopTimeout         time.Duration          `json:"-"`
-	Stdout              io.Writer              `json:"-"`
-	Stderr              io.Writer              `json:"-"`
-	Args                []string               `json:"-"`
-	ReturnPorts         func()                 `json:"-"`
-	Audit               *TestAuditConfig       `json:"audit,omitempty"`
-	Version             string                 `json:"version,omitempty"`
+	NodeName           string                 `json:"node_name"`
+	NodeID             string                 `json:"node_id"`
+	NodeMeta           map[string]string      `json:"node_meta,omitempty"`
+	NodeLocality       *Locality              `json:"locality,omitempty"`
+	Performance        *TestPerformanceConfig `json:"performance,omitempty"`
+	Bootstrap          bool                   `json:"bootstrap,omitempty"`
+	Server             bool                   `json:"server,omitempty"`
+	Partition          string                 `json:"partition,omitempty"`
+	RetryJoin          []string               `json:"retry_join,omitempty"`
+	DataDir            string                 `json:"data_dir,omitempty"`
+	Datacenter         string                 `json:"datacenter,omitempty"`
+	Segments           []TestNetworkSegment   `json:"segments"`
+	LogLevel           string                 `json:"log_level,omitempty"`
+	Bind               string                 `json:"bind_addr,omitempty"`
+	Addresses          *TestAddressConfig     `json:"addresses,omitempty"`
+	Ports              *TestPortConfig        `json:"ports,omitempty"`
+	RaftProtocol       int                    `json:"raft_protocol,omitempty"`
+	PrimaryDatacenter  string                 `json:"primary_datacenter,omitempty"`
+	ACL                TestACLs               `json:"acl,omitempty"`
+	Encrypt            string                 `json:"encrypt,omitempty"`
+	TLS                *TestTLSConfig         `json:"tls,omitempty"`
+	EnableScriptChecks bool                   `json:"enable_script_checks,omitempty"`
+	Connect            map[string]interface{} `json:"connect,omitempty"`
+	EnableDebug        bool                   `json:"enable_debug,omitempty"`
+	SkipLeaveOnInt     bool                   `json:"skip_leave_on_interrupt"`
+	Peering            *TestPeeringConfig     `json:"peering,omitempty"`
+	ReadyTimeout       time.Duration          `json:"-"`
+	StopTimeout        time.Duration          `json:"-"`
+	Stdout             io.Writer              `json:"-"`
+	Stderr             io.Writer              `json:"-"`
+	Args               []string               `json:"-"`
+	Audit              *TestAuditConfig       `json:"audit,omitempty"`
+	Version            string                 `json:"version,omitempty"`
+
+	// semscope: allow(NASA-P10-09) The test server calls this function to give its ports back to freeport. The field is part of the public sdk API.
+	ReturnPorts func() `json:"-"`
 }
 
 type TestACLs struct {
@@ -149,13 +143,24 @@ type TestTokens struct {
 	Default     string `json:"default,omitempty"`
 	Agent       string `json:"agent,omitempty"`
 
-	// Note: this field is marshaled as master for compatibility with
-	// versions of Consul prior to 1.11.
-	InitialManagement string `json:"master,omitempty"`
+	InitialManagement string `json:"initial_management,omitempty"`
+	AgentRecovery     string `json:"agent_recovery,omitempty"`
+}
 
-	// Note: this field is marshaled as agent_master for compatibility with
-	// versions of Consul prior to 1.11.
-	AgentRecovery string `json:"agent_master,omitempty"`
+// TestTLSConfig is the tls block of the agent configuration.
+type TestTLSConfig struct {
+	Defaults    TestTLSProtocolConfig `json:"defaults"`
+	InternalRPC TestTLSProtocolConfig `json:"internal_rpc"`
+	HTTPS       TestTLSProtocolConfig `json:"https"`
+}
+
+// TestTLSProtocolConfig holds the TLS settings for one protocol.
+type TestTLSProtocolConfig struct {
+	CAFile         string `json:"ca_file,omitempty"`
+	CertFile       string `json:"cert_file,omitempty"`
+	KeyFile        string `json:"key_file,omitempty"`
+	VerifyIncoming bool   `json:"verify_incoming,omitempty"`
+	VerifyOutgoing bool   `json:"verify_outgoing,omitempty"`
 }
 
 type TestPeeringConfig struct {

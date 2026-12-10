@@ -252,7 +252,11 @@ func TestInitialConfiguration_cancelled(t *testing.T) {
 			intro_token = "blarg"
 			server_addresses = ["127.0.0.1:8300"]
 		}
-		verify_outgoing = true
+		tls {
+			defaults {
+				verify_outgoing = true
+			}
+		}
 	`)
 	mcfg.Config.Loader = loader.Load
 
@@ -287,7 +291,11 @@ func TestInitialConfiguration_restored(t *testing.T) {
 			intro_token ="blarg"
 			server_addresses = ["127.0.0.1:8300"]
 		}
-		verify_outgoing = true
+		tls {
+			defaults {
+				verify_outgoing = true
+			}
+		}
 	`)
 
 	mcfg.Config.Loader = loader.Load
@@ -342,7 +350,11 @@ func TestInitialConfiguration_success(t *testing.T) {
 			intro_token ="blarg"
 			server_addresses = ["127.0.0.1:8300"]
 		}
-		verify_outgoing = true
+		tls {
+			defaults {
+				verify_outgoing = true
+			}
+		}
 	`)
 	mcfg.Config.Loader = loader.Load
 
@@ -421,7 +433,11 @@ func TestInitialConfiguration_retries(t *testing.T) {
 				"127.0.0.1:1234"
 			]
 		}
-		verify_outgoing = true
+		tls {
+			defaults {
+				verify_outgoing = true
+			}
+		}
 	`)
 	mcfg.Config.Loader = loader.Load
 
@@ -533,7 +549,11 @@ func TestGoRoutineManagement(t *testing.T) {
 			intro_token ="blarg"
 			server_addresses = ["127.0.0.1:8300"]
 		}
-		verify_outgoing = true
+		tls {
+			defaults {
+				verify_outgoing = true
+			}
+		}
 	`)
 	mcfg.Config.Loader = loader.Load
 
@@ -666,14 +686,22 @@ func startedAutoConfig(t *testing.T, autoEncrypt bool) testAutoConfig {
 				intro_token ="blarg"
 				server_addresses = ["127.0.0.1:8300"]
 			}
-			verify_outgoing = true
+			tls {
+				defaults {
+					verify_outgoing = true
+				}
+			}
 		`)
 	} else {
 		loader.addConfigHCL(`
 			auto_encrypt {
 				tls = true
 			}
-			verify_outgoing = true
+			tls {
+				defaults {
+					verify_outgoing = true
+				}
+			}
 		`)
 	}
 	mcfg.Config.Loader = loader.Load
