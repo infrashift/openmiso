@@ -28,6 +28,7 @@ func (s *HTTPHandlers) Snapshot(resp http.ResponseWriter, req *http.Request) (in
 		// Headers need to go out before we stream the body.
 		replyFn := func(reply *structs.SnapshotResponse) error {
 			setMeta(resp, &reply.QueryMeta)
+			resp.Header().Set("Content-Type", "application/octet-stream")
 			return nil
 		}
 

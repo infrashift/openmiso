@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -215,10 +216,23 @@ func (s *HTTPHandlers) KVSPut(resp http.ResponseWriter, req *http.Request, args 
 		}
 	}
 
-	// Copy the value
+	// Copy the value. A chunked request has no Content-Length, so read one
+	// byte more than the limit to find a value that is too large
+	// (CVE-2025-11374).
+	maxValue := clampToInt64(s.agent.config.KVMaxValueSize)
+	readLimit := maxValue
+	if readLimit < math.MaxInt64 {
+		readLimit++
+	}
 	buf := bytes.NewBuffer(nil)
-	if _, err := io.Copy(buf, req.Body); err != nil {
+	if _, err := io.Copy(buf, io.LimitReader(req.Body, readLimit)); err != nil {
 		return nil, err
+	}
+	if int64(buf.Len()) > maxValue {
+		return nil, HTTPError{
+			StatusCode: http.StatusRequestEntityTooLarge,
+			Reason:     fmt.Sprintf("Request body too large, max size: %d bytes. See kv_max_value_size.", maxValue),
+		}
 	}
 	applyReq.DirEnt.Value = buf.Bytes()
 

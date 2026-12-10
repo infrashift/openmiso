@@ -95,4 +95,18 @@ change it.
 - The peering stream used a new heartbeat context for each heartbeat. A timer
   now resets the heartbeat timeout.
 
+### Security
+
+- The HTTP API sets `Content-Type: text/plain; charset=utf-8` and
+  `X-Content-Type-Options: nosniff` on each response that does not set a
+  type. An error message that repeats the input cannot become HTML
+  (CVE-2024-10086).
+- The HTTP API limits the size of each request body. The limit is the
+  largest of 512 KiB, `limits.kv_max_value_size` and
+  `limits.txn_max_req_len`. A larger body gets HTTP 413. The snapshot
+  restore endpoint has no limit (CVE-2025-11374, CVE-2025-11375,
+  CVE-2026-19113, CVE-2026-105626).
+- `PUT /v1/kv/` checks the size of the value also when the request has no
+  `Content-Length` (CVE-2025-11374).
+
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

@@ -262,6 +262,7 @@ func (s *HTTPHandlers) handler() http.Handler {
 
 	h = s.enterpriseHandler(h)
 	h = withRemoteAddrHandler(h)
+	h = withRequestLimits(h, s)
 	s.h = &wrappedMux{
 		mux:     mux,
 		handler: h,
@@ -442,6 +443,8 @@ func (s *HTTPHandlers) wrap(handler endpoint, methods []string) http.HandlerFunc
 			switch {
 			case isForbidden(err):
 				resp.WriteHeader(http.StatusForbidden)
+			case isRequestTooLarge(err):
+				resp.WriteHeader(http.StatusRequestEntityTooLarge)
 			case isTooManyRequests(err):
 				resp.WriteHeader(http.StatusTooManyRequests)
 			case isServiceUnavailable(err):
