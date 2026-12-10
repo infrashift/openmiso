@@ -384,6 +384,10 @@ type Agent struct {
 	// IP.
 	httpConnLimiter connlimit.Limiter
 
+	// grpcConnLimiter limits the TCP connections of each client IP address
+	// on the external gRPC ports.
+	grpcConnLimiter connlimit.Limiter
+
 	// configReloaders are subcomponents that need to be notified on a reload so
 	// they can update their internal state.
 	configReloaders []ConfigReloader
@@ -675,6 +679,7 @@ func (a *Agent) Start(ctx context.Context) error {
 				Time:    a.config.GRPCKeepaliveInterval,
 				Timeout: a.config.GRPCKeepaliveTimeout,
 			},
+			grpc.ConnectionTimeout(a.config.GRPCHandshakeTimeout),
 		)
 
 		server, err := consul.NewServer(consulCfg, a.baseDeps.Deps, a.externalGRPCServer, incomingRPCLimiter, serverLogger)
@@ -710,6 +715,7 @@ func (a *Agent) Start(ctx context.Context) error {
 				Time:    a.config.GRPCKeepaliveInterval,
 				Timeout: a.config.GRPCKeepaliveTimeout,
 			},
+			grpc.ConnectionTimeout(a.config.GRPCHandshakeTimeout),
 		)
 
 		client, err := consul.NewClient(consulCfg, a.baseDeps.Deps)
@@ -819,6 +825,9 @@ func (a *Agent) Start(ctx context.Context) error {
 	// Configure the http connection limiter.
 	a.httpConnLimiter.SetConfig(connlimit.Config{
 		MaxConnsPerClientIP: a.config.HTTPMaxConnsPerClient,
+	})
+	a.grpcConnLimiter.SetConfig(connlimit.Config{
+		MaxConnsPerClientIP: a.config.GRPCMaxConnsPerClient,
 	})
 
 	// Create listeners and unstarted servers; see comment on listenHTTP why
@@ -933,8 +942,10 @@ func (a *Agent) listenAndServeGRPC() error {
 		if err != nil {
 			return err
 		}
+		grpcLogger := a.logger.Named("grpc.external")
 		for i := range ln {
-			ln[i] = middleware.LabelledListener{Listener: ln[i], Protocol: protocol}
+			limited := external.LimitListener(ln[i], &a.grpcConnLimiter, grpcLogger)
+			ln[i] = middleware.LabelledListener{Listener: limited, Protocol: protocol}
 			listeners = append(listeners, ln[i])
 		}
 
@@ -4204,6 +4215,9 @@ func (a *Agent) reloadConfigInternal(newCfg *config.RuntimeConfig) error {
 
 	a.httpConnLimiter.SetConfig(connlimit.Config{
 		MaxConnsPerClientIP: newCfg.HTTPMaxConnsPerClient,
+	})
+	a.grpcConnLimiter.SetConfig(connlimit.Config{
+		MaxConnsPerClientIP: newCfg.GRPCMaxConnsPerClient,
 	})
 
 	for _, s := range a.dnsServers {

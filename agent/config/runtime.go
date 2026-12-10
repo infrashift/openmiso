@@ -775,6 +775,19 @@ type RuntimeConfig struct {
 	// hcl: limits{ https_handshake_timeout = "5s" }
 	HTTPSHandshakeTimeout time.Duration
 
+	// GRPCMaxConnsPerClient limits the number of TCP connections that the
+	// external gRPC server accepts from one client IP address. Zero means no
+	// limit.
+	//
+	// hcl: limits{ grpc_max_conns_per_client = 200 }
+	GRPCMaxConnsPerClient int
+
+	// GRPCHandshakeTimeout is the time that a gRPC client has to complete the
+	// TLS and HTTP/2 handshakes on the external gRPC ports.
+	//
+	// hcl: limits{ grpc_handshake_timeout = "5s" }
+	GRPCHandshakeTimeout time.Duration
+
 	// HTTPSPort is the port the HTTP server listens on. The default is -1.
 	// Setting this to a value <= 0 disables the endpoint.
 	//

@@ -220,6 +220,8 @@
     "HTTPResponseHeaders": {},
     "HTTPSAddrs": [],
     "HTTPSHandshakeTimeout": "0s",
+    "GRPCMaxConnsPerClient": 0,
+    "GRPCHandshakeTimeout": "0s",
     "HTTPSPort": 0,
     "HTTPUseCache": false,
     "KVMaxValueSize": 1234567800000000,

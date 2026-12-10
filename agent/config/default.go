@@ -101,6 +101,8 @@ func DefaultSource() Source {
 		limits = {
 			http_max_conns_per_client = 200
 			https_handshake_timeout = "5s"
+			grpc_max_conns_per_client = 200
+			grpc_handshake_timeout = "5s"
 			request_limits = {
 				mode = "disabled"
 				read_rate = -1

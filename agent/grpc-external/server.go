@@ -33,6 +33,7 @@ func NewServer(
 	tls *tlsutil.Configurator,
 	limiter rate.RequestLimitsHandler,
 	keepaliveParams keepalive.ServerParameters,
+	extraOpts ...grpc.ServerOption,
 ) *grpc.Server {
 	if metricsObj == nil {
 		metricsObj = metrics.Default()
@@ -78,5 +79,6 @@ func NewServer(
 			logger)
 		opts = append(opts, grpc.Creds(tlsCreds))
 	}
+	opts = append(opts, extraOpts...)
 	return grpc.NewServer(opts...)
 }

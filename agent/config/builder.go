@@ -994,6 +994,8 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 		GRPCKeepaliveTimeout:       b.durationValWithDefaultMin("performance.grpc_keepalive_timeout", c.Performance.GRPCKeepaliveTimeout, 20*time.Second, time.Second),
 		HTTPMaxConnsPerClient:      intVal(c.Limits.HTTPMaxConnsPerClient),
 		HTTPSHandshakeTimeout:      b.durationVal("limits.https_handshake_timeout", c.Limits.HTTPSHandshakeTimeout),
+		GRPCMaxConnsPerClient:      intVal(c.Limits.GRPCMaxConnsPerClient),
+		GRPCHandshakeTimeout:       b.durationVal("limits.grpc_handshake_timeout", c.Limits.GRPCHandshakeTimeout),
 		KVMaxValueSize:             uint64Val(c.Limits.KVMaxValueSize),
 		LeaveDrainTime:             b.durationVal("performance.leave_drain_time", c.Performance.LeaveDrainTime),
 		LeaveOnTerm:                leaveOnTerm,
@@ -1172,6 +1174,9 @@ func (b *builder) validate(rt RuntimeConfig) error {
 		return err
 	}
 	if err := validateConnectCAAuthFileDirs(rt.ConnectCAAuthFileDirs); err != nil {
+		return err
+	}
+	if err := validateGRPCLimits(rt.GRPCMaxConnsPerClient, rt.GRPCHandshakeTimeout); err != nil {
 		return err
 	}
 	if rt.DataDir == "" && !rt.DevMode {

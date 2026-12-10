@@ -725,6 +725,8 @@ type RequestLimits struct {
 type Limits struct {
 	HTTPMaxConnsPerClient *int          `mapstructure:"http_max_conns_per_client"`
 	HTTPSHandshakeTimeout *string       `mapstructure:"https_handshake_timeout"`
+	GRPCMaxConnsPerClient *int          `mapstructure:"grpc_max_conns_per_client"`
+	GRPCHandshakeTimeout  *string       `mapstructure:"grpc_handshake_timeout"`
 	RequestLimits         RequestLimits `mapstructure:"request_limits"`
 	RPCClientTimeout      *string       `mapstructure:"rpc_client_timeout"`
 	RPCHandshakeTimeout   *string       `mapstructure:"rpc_handshake_timeout"`

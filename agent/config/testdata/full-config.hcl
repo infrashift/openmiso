@@ -275,6 +275,8 @@ license_path = "/path/to/license.lic"
 limits {
     http_max_conns_per_client = 100
     https_handshake_timeout = "2391ms"
+    grpc_max_conns_per_client = 37
+    grpc_handshake_timeout = "1729ms"
     rpc_handshake_timeout = "1932ms"
     rpc_client_timeout = "62s"
     rpc_rate = 12029.43

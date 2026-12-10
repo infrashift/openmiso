@@ -143,5 +143,10 @@ change it.
   new agent setting `connect.ca_auth_file_dirs`. The default is the
   Kubernetes service account directory. Set the setting if the JWT or
   AppRole files are in a different directory (CVE-2026-2808).
+- The external gRPC ports close a TCP connection when its client IP address
+  has more than `limits.grpc_max_conns_per_client` connections (default 200,
+  0 means no limit). A client must complete the TLS and HTTP/2 handshakes in
+  `limits.grpc_handshake_timeout` (default 5s). Before, the handshake limit
+  was 120s (CVE-2026-15972).
 
 [Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD

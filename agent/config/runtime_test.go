@@ -4385,6 +4385,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			rt.RPCClientTimeout = 60 * time.Second
 			rt.HTTPSHandshakeTimeout = 5 * time.Second
 			rt.HTTPMaxConnsPerClient = 200
+			rt.GRPCMaxConnsPerClient = 200
+			rt.GRPCHandshakeTimeout = 5 * time.Second
 			rt.RPCMaxConnsPerClient = 100
 			rt.RequestLimitsMode = consulrate.ModeDisabled
 			rt.RequestLimitsReadRate = rate.Inf
@@ -5688,6 +5690,8 @@ func TestLoad_FullConfig(t *testing.T) {
 		GRPCTLSAddrs:          []net.Addr{tcpAddr("23.14.88.19:5201")},
 		GRPCKeepaliveInterval: 33 * time.Second,
 		GRPCKeepaliveTimeout:  22 * time.Second,
+		GRPCMaxConnsPerClient: 37,
+		GRPCHandshakeTimeout:  1729 * time.Millisecond,
 		HTTPAddrs:             []net.Addr{tcpAddr("83.39.91.39:7999")},
 		HTTPBlockEndpoints:    []string{"RBvAFcGD", "fWOWFznh"},
 		AllowWriteHTTPFrom:    []*net.IPNet{cidr("127.0.0.0/8"), cidr("22.33.44.55/32"), cidr("0.0.0.0/0")},
