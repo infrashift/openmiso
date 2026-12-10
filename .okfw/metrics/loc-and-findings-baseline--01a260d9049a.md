@@ -29,10 +29,13 @@ Measure at the end of each phase. Add one row to each table.
 | End of Phase 0 | `f4bbb15` | 257,231 | 343,097 | 52,295 | 491,396 | 180 | 9,224 |
 | End of Phase 1 | `6ed3243` | 253,553 | 339,539 | 50,863 | 319,417 | 29 | 8,353 |
 | End of Phase 2 | `2c0f52a` | 241,130 | 323,330 | 39,895 | 117,214 | 19 | 3,212 |
+| End of Phase 2b | `15b5d5b` | 242,166 | 324,826 | 40,181 | 117,588 | 19 | 3,237 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 
 Phase 2 removed the web UI (`ui/`, 28 MB), the v2 resource API and the compatibility code. From the start, handwritten Go went down by 15,338 lines (6.0 %) and tracked files by 7,031 (68.6 %).
+
+Phase 2b added 1,036 lines of handwritten Go and 1,496 lines of tests for the 20 CVE fixes. The fixes add checks, limits and settings, so the count goes up. Phase 6 makes the functions shorter.
 
 Phase 0 added the gate tools (`tools/ratchet`, `tools/missing`, `lib/assert`: +763 lines of handwritten Go). It removed the old `docs/`, `.changelog/` and the HashiCorp workflows (1,019 files).
 

@@ -22,8 +22,8 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | 0 | Branch `openmiso`, wiki, toolchain, quality gates, the new changelog and the removal of the old `docs/` (the gates need them) | Done |
 | 1 | Low-risk removals: the website, non-Linux code, the update check, the HCP link, the Docker and release scripts | Done |
 | 2 | Feature removals: the web UI, the v2 resource API, compatibility code, the CE and Enterprise split | Done |
-| 2b | CVE fixes. See [CVE register](/security/cve-register--01a260d90481.md) | In progress |
-| 2c | Bug fixes. See [Bug register](/bugs/bug-register--01a260d90487.md) | Open |
+| 2b | CVE fixes. See [CVE register](/security/cve-register--01a260d90481.md) | Done |
+| 2c | Bug fixes. See [Bug register](/bugs/bug-register--01a260d90487.md) | In progress |
 | 3 | Rename to OpenMiso. Set the version to v0.1.0. Add the `dist` task: `tar.gz` archives for Linux only ([ADR-0016](/decisions/adr-0016-release-only-tar-gz-archives-for-linux--01a2610349ea.md)). See [ADR-0004](/decisions/adr-0004-rename-to-openmiso--01a260d9042f.md) and [ADR-0012](/decisions/adr-0012-first-release-is-v0-1-0--01a260d90459.md) | Open |
 | 4 | Go 1.27 and dependency upgrades, current Envoy releases | Open |
 | 4b | The OpenBao API client (`github.com/openbao/openbao/api/v2`) replaces the Vault API client. The tests run the OpenBao server. See [ADR-0017](/decisions/adr-0017-the-openbao-api-client-replaces-the-vault-api-client--01a26117e0c7.md) | Open |
@@ -37,6 +37,8 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 - Phase 5 removes the `hcl:` struct tags. The HCL decoder of the ACL policy rules still reads the tags in `acl/policy.go`.
 - Phase 5 removes the `HookTranslateKeys` key aliases of the config entries. The CUE schema of the config entries accepts one name for each field.
 - Phase 3 removes the Consul version checks in `agent/xds/delta.go`, `command/connect/envoy/envoy.go` and `sdk/testutil/server.go`. Before the version changes to 0.1.0, these checks must compare OpenMiso versions or go away.
+- Phase 4 closes the two Upgrade rows of the CVE register. CVE-2026-87106 needs a msgpack decoder that limits each length before it allocates (consul-net-rpc on go-msgpack/v2). CVE-2026-14362 needs memberlist 0.6.0.
+- Phase 4 upgrades the code generators of [ADR-0005](/decisions/adr-0005-build-system-and-quality-gates--01a260d90434.md) with the protobuf and gRPC modules.
 - Phase 7 writes the automated upgrades of autopilot again. Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it.
 
 ## Phase 7: clean-room features (public documents only)
