@@ -26,8 +26,11 @@ Measure at the end of each phase. Add one row to each table.
 | Phase | Commit | Handwritten Go | Go tests | Generated Go | Other text | Binary files | Tracked files |
 |---|---|---|---|---|---|---|---|
 | Start (Consul 1.16.3) | `1123b47` | 256,468 | 342,714 | 52,296 | 513,671 | 188 | 10,243 |
+| End of Phase 0 | `f4bbb15` | 257,231 | 343,097 | 52,295 | 491,396 | 180 | 9,224 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
+
+Phase 0 added the gate tools (`tools/ratchet`, `tools/missing`, `lib/assert`: +763 lines of handwritten Go). It removed the old `docs/`, `.changelog/` and the HashiCorp workflows (1,019 files).
 
 ## semscope findings (nasa-p10 and the `.semscope` overlay)
 
