@@ -866,32 +866,7 @@
   "tls_min_version": "tls11",
   "tls_prefer_server_cipher_suites": true,
   "translate_wan_addrs": true,
-  "ui_config": {
-    "dir": "pVncV4Ey",
-    "content_path": "qp1WRhYH",
-    "metrics_provider": "sgnaoa_lower_case",
-    "metrics_provider_files": [
-      "sgnaMFoa",
-      "dicnwkTH"
-    ],
-    "metrics_provider_options_json": "{\"DIbVQadX\": 1}",
-    "metrics_proxy": {
-      "base_url": "http://foo.bar",
-      "add_headers": [
-        {
-          "name": "p3nynwc9",
-          "value": "TYBgnN2F"
-        }
-      ],
-      "path_allowlist": [
-        "/aSh3cu",
-        "/eiK/2Th"
-      ]
-    },
-    "dashboard_url_templates": {
-      "u2eziu2n_lower_case": "http://lkjasd.otr"
-    }
-  },
+
   "unix_sockets": {
     "group": "8pFodrV8",
     "mode": "E8sAwOv4",

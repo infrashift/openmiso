@@ -41,7 +41,6 @@
     "agent/submatview/...",
     "agent/systemd/...",
     "agent/token/...",
-    "agent/uiserver/...",
     "internal/...",
     "ipaddr/...",
     "lib/...",

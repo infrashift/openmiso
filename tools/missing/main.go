@@ -169,7 +169,7 @@ func exemptPaths() []string {
 		// Test helpers.
 		"agent/mock", "testrpc",
 		// Files that are not Go code of the product.
-		"ui", "website", "bench", "build-support", ".tools",
+		"build-support", ".tools",
 	}
 }
 

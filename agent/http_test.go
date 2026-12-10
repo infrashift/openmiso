@@ -30,7 +30,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/http2"
 
-	"github.com/hashicorp/consul/agent/config"
 	"github.com/hashicorp/consul/agent/consul"
 	"github.com/hashicorp/consul/agent/structs"
 	tokenStore "github.com/hashicorp/consul/agent/token"
@@ -625,10 +624,6 @@ func TestHTTPAPIResponseHeaders(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		ui_config {
-			# Explicitly disable UI so we can ensure the index replacement gets headers too.
-			enabled = false
-		}
 		http_config {
 			response_headers = {
 				"Access-Control-Allow-Origin" = "*"
@@ -641,9 +636,34 @@ func TestHTTPAPIResponseHeaders(t *testing.T) {
 
 	requireHasHeadersSet(t, a, "/v1/agent/self")
 
-	// Check the Index page that just renders a simple message with UI disabled
-	// also gets the right headers.
+	// Make sure that the index page also gets the headers.
 	requireHasHeadersSet(t, a, "/")
+}
+
+// TestHTTPIndex_NoWebUI makes sure that the agent serves no web UI.
+func TestHTTPIndex_NoWebUI(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+
+	t.Parallel()
+	a := NewTestAgent(t, "")
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
+
+	resp := httptest.NewRecorder()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
+	require.NoError(t, err)
+	a.srv.handler().ServeHTTP(resp, req)
+	require.Equal(t, http.StatusOK, resp.Code)
+	require.Equal(t, "Consul Agent: the HTTP API is at /v1/.", resp.Body.String())
+
+	for _, path := range []string{"/ui/", "/robots.txt", "/v1/internal/ui/services"} {
+		resp := httptest.NewRecorder()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
+		require.NoError(t, err)
+		a.srv.handler().ServeHTTP(resp, req)
+		require.Equal(t, http.StatusNotFound, resp.Code, path)
+	}
 }
 
 func requireHasHeadersSet(t *testing.T, a *TestAgent, path string) {
@@ -661,26 +681,6 @@ func requireHasHeadersSet(t *testing.T, a *TestAgent, path string) {
 
 	require.Equal(t, "1; mode=block", hdrs.Get("X-XSS-Protection"),
 		"X-XSS-Protection header value incorrect")
-}
-
-func TestUIResponseHeaders(t *testing.T) {
-	if testing.Short() {
-		t.Skip("too slow for testing.Short")
-	}
-
-	t.Parallel()
-	a := NewTestAgent(t, `
-		http_config {
-			response_headers = {
-				"Access-Control-Allow-Origin" = "*"
-				"X-XSS-Protection" = "1; mode=block"
-				"X-Frame-Options" = "SAMEORIGIN"
-			}
-		}
-	`)
-	defer a.Shutdown()
-
-	requireHasHeadersSet(t, a, "/ui")
 }
 
 func TestAcceptEncodingGzip(t *testing.T) {
@@ -1475,61 +1475,6 @@ func TestACLResolution(t *testing.T) {
 	a.srv.parseToken(reqAuthBearerAndXToken, &token)
 	if token != "xtoken" {
 		t.Fatalf("bad: %s", token)
-	}
-}
-
-func TestEnableWebUI(t *testing.T) {
-	if testing.Short() {
-		t.Skip("too slow for testing.Short")
-	}
-
-	t.Parallel()
-	a := NewTestAgent(t, `
-		ui_config {
-			enabled = true
-		}
-	`)
-	defer a.Shutdown()
-
-	req, _ := http.NewRequest("GET", "/ui/", nil)
-	resp := httptest.NewRecorder()
-	a.enableDebug.Store(true)
-
-	a.srv.handler().ServeHTTP(resp, req)
-	require.Equal(t, http.StatusOK, resp.Code)
-
-	// Validate that it actually sent the index page we expect since an error
-	// during serving the special intercepted index.html can result in an empty
-	// response but a 200 status.
-	require.Contains(t, resp.Body.String(), `<!-- CONSUL_VERSION:`)
-
-	// Verify that we injected the variables we expected. The rest of injection
-	// behavior is tested in the uiserver package, this just ensures it's plumbed
-	// in correctly.
-	require.NotContains(t, resp.Body.String(), `__RUNTIME_BOOL`)
-
-	// Reload the config with changed metrics provider options and verify that
-	// they are present in the output.
-	newHCL := `
-	data_dir = "` + a.DataDir + `"
-	ui_config {
-		enabled = true
-		metrics_provider = "valid-but-unlikely-metrics-provider-name"
-	}
-	`
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "hcl", Data: newHCL})
-	require.NoError(t, a.reloadConfigInternal(c))
-
-	// Now index requests should contain that metrics provider name.
-	{
-		req, _ := http.NewRequest("GET", "/ui/", nil)
-		resp := httptest.NewRecorder()
-		a.enableDebug.Store(true)
-
-		a.srv.handler().ServeHTTP(resp, req)
-		require.Equal(t, http.StatusOK, resp.Code)
-		require.Contains(t, resp.Body.String(), `<!-- CONSUL_VERSION:`)
-		require.Contains(t, resp.Body.String(), `valid-but-unlikely-metrics-provider-name`)
 	}
 }
 

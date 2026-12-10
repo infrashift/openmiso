@@ -324,7 +324,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			rt.DisableKeyringFile = true
 			rt.Experiments = []string{"resource-apis"}
 			rt.EnableDebug = true
-			rt.UIConfig.Enabled = true
 			rt.LeaveOnTerm = false
 			rt.Logging.LogLevel = "DEBUG"
 			rt.RPCAdvertiseAddr = tcpAddr("127.0.0.1:8300")
@@ -898,40 +897,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Logging.EnableSyslog = true
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-ui",
-		args: []string{
-			`-ui`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.UIConfig.Enabled = true
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-ui-dir",
-		args: []string{
-			`-ui-dir=a`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.UIConfig.Dir = "a"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-ui-content-path",
-		args: []string{
-			`-ui-content-path=/a/b`,
-			`-data-dir=` + dataDir,
-		},
-
-		expected: func(rt *RuntimeConfig) {
-			rt.UIConfig.ContentPath = "/a/b/"
 			rt.DataDir = dataDir
 		},
 	})
@@ -2022,18 +1987,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		json:        []string{`{ "addresses": {"dns": "unix:///foo" } }`},
 		hcl:         []string{`addresses = { dns = "unix:///foo" }`},
 		expectedErr: "DNS address cannot be a unix socket",
-	})
-	run(t, testCase{
-		desc: "ui enabled and dir specified",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		json: []string{`{ "ui_config": { "enabled": true, "dir": "a" } }`},
-		hcl:  []string{`ui_config { enabled = true dir = "a"}`},
-		expectedErr: "Both the ui_config.enabled and ui_config.dir (or -ui and -ui-dir) were specified, please provide only one.\n" +
-			"If trying to use your own web UI resources, use ui_config.dir or the -ui-dir flag.\n" +
-			"The web UI is included in the binary so use ui_config.enabled or the -ui flag to enable it",
 	})
 
 	// test ANY address failures
@@ -5207,350 +5160,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	// UI Config tests
-	run(t, testCase{
-		desc: "ui config deprecated",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui": true,
-				"ui_content_path": "/bar"
-			}`},
-		hcl: []string{`
-			ui = true
-			ui_content_path = "/bar"
-			`},
-		expectedWarnings: []string{
-			`The 'ui' field is deprecated. Use the 'ui_config.enabled' field instead.`,
-			`The 'ui_content_path' field is deprecated. Use the 'ui_config.content_path' field instead.`,
-		},
-		expected: func(rt *RuntimeConfig) {
-			// Should still work!
-			rt.UIConfig.Enabled = true
-			rt.UIConfig.ContentPath = "/bar/"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "ui-dir config deprecated",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_dir": "/bar"
-			}`},
-		hcl: []string{`
-			ui_dir = "/bar"
-			`},
-		expectedWarnings: []string{
-			`The 'ui_dir' field is deprecated. Use the 'ui_config.dir' field instead.`,
-		},
-		expected: func(rt *RuntimeConfig) {
-			// Should still work!
-			rt.UIConfig.Dir = "/bar"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "metrics_provider constraint",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_provider": "((((lisp 4 life))))"
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_provider = "((((lisp 4 life))))"
-			}
-			`},
-		expectedErr: `ui_config.metrics_provider can only contain lowercase alphanumeric, - or _ characters.`,
-	})
-	run(t, testCase{
-		desc: "metrics_provider_options_json invalid JSON",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_provider_options_json": "not valid JSON"
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_provider_options_json = "not valid JSON"
-			}
-			`},
-		expectedErr: `ui_config.metrics_provider_options_json must be empty or a string containing a valid JSON object.`,
-	})
-	run(t, testCase{
-		desc: "metrics_provider_options_json not an object",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_provider_options_json": "1.0"
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_provider_options_json = "1.0"
-			}
-			`},
-		expectedErr: `ui_config.metrics_provider_options_json must be empty or a string containing a valid JSON object.`,
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.base_url valid",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_proxy": {
-						"base_url": "___"
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_proxy {
-					base_url = "___"
-				}
-			}
-			`},
-		expectedErr: `ui_config.metrics_proxy.base_url must be a valid http or https URL.`,
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.path_allowlist invalid (empty)",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_proxy": {
-						"path_allowlist": ["", "/foo"]
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_proxy {
-					path_allowlist = ["", "/foo"]
-				}
-			}
-			`},
-		expectedErr: `ui_config.metrics_proxy.path_allowlist: path "" is not an absolute path`,
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.path_allowlist invalid (relative)",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_proxy": {
-						"path_allowlist": ["bar/baz", "/foo"]
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_proxy {
-					path_allowlist = ["bar/baz", "/foo"]
-				}
-			}
-			`},
-		expectedErr: `ui_config.metrics_proxy.path_allowlist: path "bar/baz" is not an absolute path`,
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.path_allowlist invalid (weird)",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_proxy": {
-						"path_allowlist": ["://bar/baz", "/foo"]
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_proxy {
-					path_allowlist = ["://bar/baz", "/foo"]
-				}
-			}
-			`},
-		expectedErr: `ui_config.metrics_proxy.path_allowlist: path "://bar/baz" is not an absolute path`,
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.path_allowlist invalid (fragment)",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_proxy": {
-						"path_allowlist": ["/bar/baz#stuff", "/foo"]
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_proxy {
-					path_allowlist = ["/bar/baz#stuff", "/foo"]
-				}
-			}
-			`},
-		expectedErr: `ui_config.metrics_proxy.path_allowlist: path "/bar/baz#stuff" is not an absolute path`,
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.path_allowlist invalid (querystring)",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_proxy": {
-						"path_allowlist": ["/bar/baz?stu=ff", "/foo"]
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_proxy {
-					path_allowlist = ["/bar/baz?stu=ff", "/foo"]
-				}
-			}
-			`},
-		expectedErr: `ui_config.metrics_proxy.path_allowlist: path "/bar/baz?stu=ff" is not an absolute path`,
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.path_allowlist invalid (encoded slash)",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_proxy": {
-						"path_allowlist": ["/bar%2fbaz", "/foo"]
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_proxy {
-					path_allowlist = ["/bar%2fbaz", "/foo"]
-				}
-			}
-			`},
-		expectedErr: `ui_config.metrics_proxy.path_allowlist: path "/bar%2fbaz" is not an absolute path`,
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.path_allowlist ok",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_proxy": {
-						"path_allowlist": ["/bar/baz", "/foo"]
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_proxy {
-					path_allowlist = ["/bar/baz", "/foo"]
-				}
-			}
-			`},
-		expected: func(rt *RuntimeConfig) {
-			rt.UIConfig.MetricsProxy.PathAllowlist = []string{"/bar/baz", "/foo"}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.path_allowlist defaulted for prometheus",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_provider": "prometheus"
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_provider = "prometheus"
-			}
-			`},
-		expected: func(rt *RuntimeConfig) {
-			rt.UIConfig.MetricsProvider = "prometheus"
-			rt.UIConfig.MetricsProxy.PathAllowlist = []string{
-				"/api/v1/query",
-				"/api/v1/query_range",
-			}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.path_allowlist not overridden with defaults for prometheus",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_provider": "prometheus",
-					"metrics_proxy": {
-						"path_allowlist": ["/bar/baz", "/foo"]
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_provider = "prometheus"
-				metrics_proxy {
-					path_allowlist = ["/bar/baz", "/foo"]
-				}
-			}
-			`},
-		expected: func(rt *RuntimeConfig) {
-			rt.UIConfig.MetricsProvider = "prometheus"
-			rt.UIConfig.MetricsProxy.PathAllowlist = []string{"/bar/baz", "/foo"}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "metrics_proxy.base_url http(s)",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"metrics_proxy": {
-						"base_url": "localhost:1234"
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				metrics_proxy {
-					base_url = "localhost:1234"
-				}
-			}
-			`},
-		expectedErr: `ui_config.metrics_proxy.base_url must be a valid http or https URL.`,
-	})
-	run(t, testCase{
-		desc: "dashboard_url_templates key format",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"dashboard_url_templates": {
-						"(*&ASDOUISD)": "localhost:1234"
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				dashboard_url_templates {
-					"(*&ASDOUISD)" = "localhost:1234"
-				}
-			}
-			`},
-		expectedErr: `ui_config.dashboard_url_templates key names can only contain lowercase alphanumeric, - or _ characters.`,
-	})
-	run(t, testCase{
-		desc: "dashboard_url_templates value format",
-		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ui_config": {
-					"dashboard_url_templates": {
-						"services": "localhost:1234"
-					}
-				}
-			}`},
-		hcl: []string{`
-			ui_config {
-				dashboard_url_templates {
-					services = "localhost:1234"
-				}
-			}
-			`},
-		expectedErr: `ui_config.dashboard_url_templates values must be a valid http or https URL.`,
-	})
 
 	// Per node reconnect timeout test
 	run(t, testCase{
@@ -6789,27 +6398,9 @@ func TestLoad_FullConfig(t *testing.T) {
 		},
 		TranslateWANAddrs: true,
 		TxnMaxReqLen:      567800000,
-		UIConfig: UIConfig{
-			Dir:                        "pVncV4Ey",
-			ContentPath:                "/qp1WRhYH/", // slashes are added in parsing
-			MetricsProvider:            "sgnaoa_lower_case",
-			MetricsProviderFiles:       []string{"sgnaMFoa", "dicnwkTH"},
-			MetricsProviderOptionsJSON: "{\"DIbVQadX\": 1}",
-			MetricsProxy: UIMetricsProxy{
-				BaseURL: "http://foo.bar",
-				AddHeaders: []UIMetricsProxyAddHeader{
-					{
-						Name:  "p3nynwc9",
-						Value: "TYBgnN2F",
-					},
-				},
-				PathAllowlist: []string{"/aSh3cu", "/eiK/2Th"},
-			},
-			DashboardURLTemplates: map[string]string{"u2eziu2n_lower_case": "http://lkjasd.otr"},
-		},
-		UnixSocketUser:  "E0nB1DwA",
-		UnixSocketGroup: "8pFodrV8",
-		UnixSocketMode:  "E8sAwOv4",
+		UnixSocketUser:    "E0nB1DwA",
+		UnixSocketGroup:   "8pFodrV8",
+		UnixSocketMode:    "E8sAwOv4",
 		Watches: []map[string]interface{}{
 			{
 				"type":       "key",
@@ -7136,14 +6727,7 @@ func TestRuntimeConfig_Sanitize(t *testing.T) {
 			*parseCIDR(t, "192.168.1.0/24"),
 			*parseCIDR(t, "127.0.0.0/8"),
 		},
-		TxnMaxReqLen: 5678000000000000,
-		UIConfig: UIConfig{
-			MetricsProxy: UIMetricsProxy{
-				AddHeaders: []UIMetricsProxyAddHeader{
-					{Name: "foo", Value: "secret"},
-				},
-			},
-		},
+		TxnMaxReqLen:       5678000000000000,
 		Locality:           &Locality{Region: strPtr("us-west-1"), Zone: strPtr("us-west-1a")},
 		ServerRejoinAgeMax: 24 * 7 * time.Hour,
 	}
@@ -7352,41 +6936,6 @@ func TestRuntime_ClientAddressAnyV6(t *testing.T) {
 	require.Equal(t, "unix:///var/run/foo", unix)
 	require.Equal(t, "[::1]:5678", http)
 	require.Equal(t, "[::1]:5688", https)
-}
-
-func Test_UIPathBuilder(t *testing.T) {
-	cases := []struct {
-		name     string
-		path     string
-		expected string
-	}{
-		{
-			"Letters only string",
-			"hello",
-			"/hello/",
-		},
-		{
-			"Alphanumeric",
-			"Hello1",
-			"/Hello1/",
-		},
-		{
-			"Hyphen and underscore",
-			"-_",
-			"/-_/",
-		},
-		{
-			"Many slashes",
-			"/hello/ui/1/",
-			"/hello/ui/1/",
-		},
-	}
-
-	for _, tt := range cases {
-		actual := UIPathBuilder(tt.path)
-		require.Equal(t, tt.expected, actual)
-
-	}
 }
 
 func splitIPPort(hostport string) (net.IP, int) {

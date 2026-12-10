@@ -178,9 +178,6 @@ func DevSource() Source {
 		bind_addr = "127.0.0.1"
 		disable_keyring_file = true
 		enable_debug = true
-		ui_config {
-			enabled = true
-		}
 		log_level = "DEBUG"
 		server = true
 

@@ -16,7 +16,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/NYTimes/gziphandler"
@@ -34,7 +33,6 @@ import (
 	"github.com/hashicorp/consul/agent/consul"
 	"github.com/hashicorp/consul/agent/consul/rate"
 	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/agent/uiserver"
 	"github.com/hashicorp/consul/api"
 	"github.com/hashicorp/consul/lib"
 	"github.com/hashicorp/consul/logging"
@@ -87,11 +85,6 @@ type HTTPHandlers struct {
 	denylist        *Denylist
 	configReloaders []ConfigReloader
 	h               http.Handler
-	metricsProxyCfg atomic.Value
-
-	// proxyTransport is used by UIMetricsProxy to keep
-	// a managed pool of connections.
-	proxyTransport http.RoundTripper
 }
 
 // endpoint is a Consul-specific HTTP handler that takes the usual arguments in
@@ -154,7 +147,7 @@ func (s *HTTPHandlers) ReloadConfig(newCfg *config.RuntimeConfig) error {
 // although it was wasteful to redo all this setup work multiple times in one
 // test.
 //
-// Now uiserver and possibly other components need to handle reloadable state
+// Now components need to handle reloadable state
 // having test randomly clobber the state with the original config again for
 // each call gets confusing fast. So handler will memoize it's response - it's
 // allowed to call it multiple times on the same agent, but it will only do the
@@ -258,38 +251,6 @@ func (s *HTTPHandlers) handler() http.Handler {
 	handlePProf("/debug/pprof/profile", pprof.Profile)
 	handlePProf("/debug/pprof/symbol", pprof.Symbol)
 	handlePProf("/debug/pprof/trace", pprof.Trace)
-
-	if s.IsUIEnabled() {
-		// Note that we _don't_ support reloading ui_config.{enabled, content_dir,
-		// content_path} since this only runs at initial startup.
-		uiHandler := uiserver.NewHandler(
-			s.agent.config,
-			s.agent.logger.Named(logging.HTTP),
-			s.uiTemplateDataTransform,
-		)
-		s.configReloaders = append(s.configReloaders, uiHandler.ReloadConfig)
-
-		// Wrap it to add the headers specified by the http_config.response_headers
-		// user config
-		uiHandlerWithHeaders := serveHandlerWithHeaders(
-			uiHandler,
-			s.agent.config.HTTPResponseHeaders,
-		)
-		mux.Handle("/robots.txt", uiHandlerWithHeaders)
-		mux.Handle(
-			s.agent.config.UIConfig.ContentPath,
-			http.StripPrefix(
-				s.agent.config.UIConfig.ContentPath,
-				uiHandlerWithHeaders,
-			),
-		)
-	}
-	// Initialize (reloadable) metrics proxy config
-	s.metricsProxyCfg.Store(s.agent.config.UIConfig.MetricsProxy)
-	s.configReloaders = append(s.configReloaders, func(cfg *config.RuntimeConfig) error {
-		s.metricsProxyCfg.Store(cfg.UIConfig.MetricsProxy)
-		return nil
-	})
 
 	// Wrap the whole mux with a handler that bans URLs with non-printable
 	// characters, unless disabled explicitly to deal with old keys that fail this
@@ -615,13 +576,6 @@ func (s *HTTPHandlers) marshalJSON(req *http.Request, obj interface{}) ([]byte, 
 	return buf, nil
 }
 
-// Returns true if the UI is enabled.
-func (s *HTTPHandlers) IsUIEnabled() bool {
-	// Note that we _don't_ support reloading ui_config.{enabled,content_dir}
-	// since this only runs at initial startup.
-	return s.agent.config.UIConfig.Dir != "" || s.agent.config.UIConfig.Enabled
-}
-
 // Renders a simple index page
 func (s *HTTPHandlers) Index(resp http.ResponseWriter, req *http.Request) {
 	// Send special headers too since this endpoint isn't wrapped with something
@@ -640,20 +594,10 @@ func (s *HTTPHandlers) Index(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Give them something helpful if there's no UI so they at least know
-	// what this server is.
-	if !s.IsUIEnabled() {
-		fmt.Fprint(resp, "Consul Agent: UI disabled. To enable, set ui_config.enabled=true in the agent configuration and restart.")
-		return
+	// Tell the client what this server is. The agent has no web UI.
+	if _, err := fmt.Fprint(resp, "Consul Agent: the HTTP API is at /v1/."); err != nil {
+		s.agent.logger.Debug("failed to write the index page", "error", err)
 	}
-
-	// Redirect to the UI endpoint
-	http.Redirect(
-		resp,
-		req,
-		s.agent.config.UIConfig.ContentPath,
-		http.StatusMovedPermanently,
-	) // 301
 }
 
 func decodeBody(body io.Reader, out interface{}) error {
@@ -827,14 +771,6 @@ func setResultsFilteredByACLs(resp http.ResponseWriter, filtered bool) {
 func setHeaders(resp http.ResponseWriter, headers map[string]string) {
 	for field, value := range headers {
 		resp.Header().Set(http.CanonicalHeaderKey(field), value)
-	}
-}
-
-// serveHandlerWithHeaders is used to serve a http.Handler with the specified headers
-func serveHandlerWithHeaders(h http.Handler, headers map[string]string) http.HandlerFunc {
-	return func(resp http.ResponseWriter, req *http.Request) {
-		setHeaders(resp, headers)
-		h.ServeHTTP(resp, req)
 	}
 }
 

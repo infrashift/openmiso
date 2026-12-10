@@ -45,6 +45,10 @@ change it.
 
 ### Removed
 
+- The web UI (ADR-0009). The agent does not serve `/ui/` or `/robots.txt`.
+  The `/v1/internal/ui/` endpoints and the UI metrics proxy are gone. The
+  settings `ui_config`, `ui`, `ui_dir` and `ui_content_path` are gone. The
+  flags `-ui`, `-ui-dir` and `-ui-content-path` are gone.
 - Support for Windows, macOS, FreeBSD, NetBSD, OpenBSD and Solaris. OpenMiso
   builds and runs on Linux only (ADR-0003). The Windows service support is
   gone.

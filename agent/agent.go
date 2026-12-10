@@ -1100,9 +1100,8 @@ func (a *Agent) listenHTTP() ([]apiServer, error) {
 			}
 
 			srv := &HTTPHandlers{
-				agent:          a,
-				denylist:       NewDenylist(a.config.HTTPBlockEndpoints),
-				proxyTransport: http.DefaultTransport,
+				agent:    a,
+				denylist: NewDenylist(a.config.HTTPBlockEndpoints),
 			}
 			a.configReloaders = append(a.configReloaders, srv.ReloadConfig)
 			a.httpHandlers = srv

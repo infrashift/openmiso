@@ -475,25 +475,7 @@
     },
     "TranslateWANAddrs": false,
     "TxnMaxReqLen": 5678000000000000,
-    "UIConfig": {
-        "ContentPath": "",
-        "DashboardURLTemplates": {},
-        "Dir": "",
-        "Enabled": false,
-        "MetricsProvider": "",
-        "MetricsProviderFiles": [],
-        "MetricsProviderOptionsJSON": "",
-        "MetricsProxy": {
-            "AddHeaders": [
-                {
-                    "Name": "foo",
-                    "Value": "hidden"
-                }
-            ],
-            "BaseURL": "",
-            "PathAllowlist": []
-        }
-    },
+
     "UnixSocketGroup": "",
     "UnixSocketMode": "",
     "UnixSocketUser": "",

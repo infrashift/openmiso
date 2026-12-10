@@ -27,3 +27,5 @@ Consul 1.16.3 has an Ember web UI in `ui/` (28 MB of source) and embeds the buil
 
 - The binary is smaller and has no JavaScript dependencies.
 - Operators use the CLI and the HTTP API.
+- The agent answers `/` with a short text that names the HTTP API path. It answers `/ui/` with status 404.
+- The server keeps the internal RPC endpoints that only the UI used, for example `Internal.ServiceTopology` and `Internal.GatewayIntentions`. A later phase removes the endpoints that have no caller.

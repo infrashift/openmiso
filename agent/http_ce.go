@@ -101,12 +101,6 @@ func (s *HTTPHandlers) enterpriseHandler(next http.Handler) http.Handler {
 	return next
 }
 
-// uiTemplateDataTransform returns an optional uiserver.UIDataTransform to allow
-// altering UI data in enterprise.
-func (s *HTTPHandlers) uiTemplateDataTransform(data map[string]interface{}) error {
-	return nil
-}
-
 func (s *HTTPHandlers) parseEntMetaPartition(req *http.Request, meta *acl.EnterpriseMeta) error {
 	if headerAP := req.Header.Get("X-Consul-Partition"); headerAP != "" {
 		return HTTPError{

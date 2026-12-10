@@ -1428,19 +1428,6 @@ type RuntimeConfig struct {
 	// hcl: limits { txn_max_req_len = uint64 }
 	TxnMaxReqLen uint64
 
-	// UIConfig holds various runtime options that control both the agent's
-	// behavior while serving the UI (e.g. whether it's enabled, what path it's
-	// mounted on) as well as options that enable or disable features within the
-	// UI.
-	//
-	// NOTE: Never read from this field directly once the agent has started up
-	// since the UI config is reloadable. The on in the agent's config field may
-	// be out of date. Use the agent.getUIConfig() method to get the latest config
-	// in a thread-safe way.
-	//
-	// hcl: ui_config { ... }
-	UIConfig UIConfig
-
 	// UnixSocketGroup contains the group of the file permissions when
 	// Consul binds to UNIX sockets.
 	//
@@ -1523,28 +1510,6 @@ type AutoConfigAuthorizer struct {
 	// AuthMethodConfig ssoauth.Config
 	ClaimAssertions []string
 	AllowReuse      bool
-}
-
-type UIConfig struct {
-	Enabled                    bool
-	Dir                        string
-	ContentPath                string
-	MetricsProvider            string
-	MetricsProviderFiles       []string
-	MetricsProviderOptionsJSON string
-	MetricsProxy               UIMetricsProxy
-	DashboardURLTemplates      map[string]string
-}
-
-type UIMetricsProxy struct {
-	BaseURL       string
-	AddHeaders    []UIMetricsProxyAddHeader
-	PathAllowlist []string
-}
-
-type UIMetricsProxyAddHeader struct {
-	Name  string
-	Value string
 }
 
 func (c *RuntimeConfig) apiAddresses(maxPerType int) (unixAddrs, httpAddrs, httpsAddrs []string) {
@@ -1843,20 +1808,6 @@ func sanitize(name string, v reflect.Value) reflect.Value {
 
 	case isArray(typ) || isSlice(typ):
 		ma := make([]interface{}, 0, v.Len())
-
-		if name == "AddHeaders" {
-			// must be UIConfig.MetricsProxy.AddHeaders
-			for i := 0; i < v.Len(); i++ {
-				addr := v.Index(i).Addr()
-				hdr := addr.Interface().(*UIMetricsProxyAddHeader)
-				hm := map[string]interface{}{
-					"Name":  hdr.Name,
-					"Value": "hidden",
-				}
-				ma = append(ma, hm)
-			}
-			return reflect.ValueOf(ma)
-		}
 
 		if strings.HasPrefix(name, "SerfAllowedCIDRs") {
 			for i := 0; i < v.Len(); i++ {

@@ -5,13 +5,10 @@ package config
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
-	"net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -789,26 +786,6 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 		return RuntimeConfig{}, fmt.Errorf("serf_wan_allowed_cidrs: %s", err)
 	}
 
-	// Handle Deprecated UI config fields
-	if c.UI != nil {
-		b.warn("The 'ui' field is deprecated. Use the 'ui_config.enabled' field instead.")
-		if c.UIConfig.Enabled == nil {
-			c.UIConfig.Enabled = c.UI
-		}
-	}
-	if c.UIDir != nil {
-		b.warn("The 'ui_dir' field is deprecated. Use the 'ui_config.dir' field instead.")
-		if c.UIConfig.Dir == nil {
-			c.UIConfig.Dir = c.UIDir
-		}
-	}
-	if c.UIContentPath != nil {
-		b.warn("The 'ui_content_path' field is deprecated. Use the 'ui_config.content_path' field instead.")
-		if c.UIConfig.ContentPath == nil {
-			c.UIConfig.ContentPath = c.UIContentPath
-		}
-	}
-
 	serverMode := boolVal(c.ServerMode)
 
 	// ----------------------------------------------------------------
@@ -1095,7 +1072,6 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 		TaggedAddresses:                   c.TaggedAddresses,
 		TranslateWANAddrs:                 boolVal(c.TranslateWANAddrs),
 		TxnMaxReqLen:                      uint64Val(c.Limits.TxnMaxReqLen),
-		UIConfig:                          b.uiConfigVal(c.UIConfig),
 		UnixSocketGroup:                   stringVal(c.UnixSocket.Group),
 		UnixSocketMode:                    stringVal(c.UnixSocket.Mode),
 		UnixSocketUser:                    stringVal(c.UnixSocket.User),
@@ -1129,16 +1105,6 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 	}
 	if rt.Cache.EntryFetchRate <= 0 {
 		return RuntimeConfig{}, fmt.Errorf("cache.entry_fetch_rate must be strictly positive, was: %v", rt.Cache.EntryFetchRate)
-	}
-
-	if rt.UIConfig.MetricsProvider == "prometheus" {
-		// Handle defaulting for the built-in version of prometheus.
-		if len(rt.UIConfig.MetricsProxy.PathAllowlist) == 0 {
-			rt.UIConfig.MetricsProxy.PathAllowlist = []string{
-				"/api/v1/query",
-				"/api/v1/query_range",
-			}
-		}
 	}
 
 	if err := b.BuildEnterpriseRuntimeConfig(&rt, &c); err != nil {
@@ -1195,9 +1161,6 @@ func validateBasicName(field, value string, allowEmpty bool) error {
 
 // validate performs semantic validation of the runtime configuration.
 func (b *builder) validate(rt RuntimeConfig) error {
-	// validContentPath defines a regexp for a valid content path name.
-	validContentPath := regexp.MustCompile(`^[A-Za-z0-9/_-]+$`)
-	hasVersion := regexp.MustCompile(`^/v\d+/$`)
 	// ----------------------------------------------------------------
 	// check required params we cannot recover from first
 	//
@@ -1211,53 +1174,6 @@ func (b *builder) validate(rt RuntimeConfig) error {
 	}
 	if rt.DataDir == "" && !rt.DevMode {
 		return fmt.Errorf("data_dir cannot be empty")
-	}
-
-	if !validContentPath.MatchString(rt.UIConfig.ContentPath) {
-		return fmt.Errorf("ui-content-path can only contain alphanumeric, -, _, or /. received: %q", rt.UIConfig.ContentPath)
-	}
-
-	if hasVersion.MatchString(rt.UIConfig.ContentPath) {
-		return fmt.Errorf("ui-content-path cannot have 'v[0-9]'. received: %q", rt.UIConfig.ContentPath)
-	}
-
-	if err := validateBasicName("ui_config.metrics_provider", rt.UIConfig.MetricsProvider, true); err != nil {
-		return err
-	}
-	if rt.UIConfig.MetricsProviderOptionsJSON != "" {
-		// Attempt to parse the JSON to ensure it's valid, parsing into a map
-		// ensures we get an object.
-		var dummyMap map[string]interface{}
-		err := json.Unmarshal([]byte(rt.UIConfig.MetricsProviderOptionsJSON), &dummyMap)
-		if err != nil {
-			return fmt.Errorf("ui_config.metrics_provider_options_json must be empty "+
-				"or a string containing a valid JSON object. received: %q",
-				rt.UIConfig.MetricsProviderOptionsJSON)
-		}
-	}
-	if rt.UIConfig.MetricsProxy.BaseURL != "" {
-		u, err := url.Parse(rt.UIConfig.MetricsProxy.BaseURL)
-		if err != nil || !(u.Scheme == "http" || u.Scheme == "https") {
-			return fmt.Errorf("ui_config.metrics_proxy.base_url must be a valid http"+
-				" or https URL. received: %q",
-				rt.UIConfig.MetricsProxy.BaseURL)
-		}
-	}
-	for _, allowedPath := range rt.UIConfig.MetricsProxy.PathAllowlist {
-		if err := validateAbsoluteURLPath(allowedPath); err != nil {
-			return fmt.Errorf("ui_config.metrics_proxy.path_allowlist: %v", err)
-		}
-	}
-	for k, v := range rt.UIConfig.DashboardURLTemplates {
-		if err := validateBasicName("ui_config.dashboard_url_templates key names", k, false); err != nil {
-			return err
-		}
-		u, err := url.Parse(v)
-		if err != nil || !(u.Scheme == "http" || u.Scheme == "https") {
-			return fmt.Errorf("ui_config.dashboard_url_templates values must be a"+
-				" valid http or https URL. received: %q",
-				rt.UIConfig.MetricsProxy.BaseURL)
-		}
 	}
 
 	if !rt.DevMode {
@@ -1335,13 +1251,6 @@ func (b *builder) validate(rt RuntimeConfig) error {
 	}
 	if err := validateBasicName("primary_datacenter", rt.PrimaryDatacenter, true); err != nil {
 		return err
-	}
-	// In DevMode, UI is enabled by default, so to enable rt.UIDir, don't perform this check
-	if !rt.DevMode && rt.UIConfig.Enabled && rt.UIConfig.Dir != "" {
-		return fmt.Errorf(
-			"Both the ui_config.enabled and ui_config.dir (or -ui and -ui-dir) were specified, please provide only one.\n" +
-				"If trying to use your own web UI resources, use ui_config.dir or the -ui-dir flag.\n" +
-				"The web UI is included in the binary so use ui_config.enabled or the -ui flag to enable it")
 	}
 	if rt.DNSUDPAnswerLimit < 0 {
 		return fmt.Errorf("dns_config.udp_answer_limit cannot be %d. Must be greater than or equal to zero", rt.DNSUDPAnswerLimit)
@@ -1895,36 +1804,6 @@ func (b *builder) serviceConnectVal(v *ServiceConnect) *structs.ServiceConnect {
 	return &structs.ServiceConnect{
 		Native:         boolVal(v.Native),
 		SidecarService: sidecar,
-	}
-}
-
-func (b *builder) uiConfigVal(v RawUIConfig) UIConfig {
-	return UIConfig{
-		Enabled:                    boolVal(v.Enabled),
-		Dir:                        stringVal(v.Dir),
-		ContentPath:                UIPathBuilder(stringVal(v.ContentPath)),
-		MetricsProvider:            stringVal(v.MetricsProvider),
-		MetricsProviderFiles:       v.MetricsProviderFiles,
-		MetricsProviderOptionsJSON: stringVal(v.MetricsProviderOptionsJSON),
-		MetricsProxy:               b.uiMetricsProxyVal(v.MetricsProxy),
-		DashboardURLTemplates:      v.DashboardURLTemplates,
-	}
-}
-
-func (b *builder) uiMetricsProxyVal(v RawUIMetricsProxy) UIMetricsProxy {
-	var hdrs []UIMetricsProxyAddHeader
-
-	for _, hdr := range v.AddHeaders {
-		hdrs = append(hdrs, UIMetricsProxyAddHeader{
-			Name:  stringVal(hdr.Name),
-			Value: stringVal(hdr.Value),
-		})
-	}
-
-	return UIMetricsProxy{
-		BaseURL:       stringVal(v.BaseURL),
-		AddHeaders:    hdrs,
-		PathAllowlist: v.PathAllowlist,
 	}
 }
 
@@ -2565,19 +2444,6 @@ func isValidAltDomain(domain, datacenter string) bool {
 	return !reAltDomain.MatchString(domain)
 }
 
-// UIPathBuilder checks to see if there was a path set
-// If so, adds beginning and trailing slashes to UI path
-func UIPathBuilder(UIContentString string) string {
-	if UIContentString != "" {
-		var fmtedPath string
-		fmtedPath = strings.Trim(UIContentString, "/")
-		fmtedPath = "/" + fmtedPath + "/"
-		return fmtedPath
-
-	}
-	return "/ui/"
-}
-
 const remoteScriptCheckSecurityWarning = "using enable-script-checks without ACLs and without allow_write_http_from is DANGEROUS, use enable-local-script-checks instead, see https://www.hashicorp.com/blog/protecting-consul-from-rce-risk-in-specific-configurations/"
 
 // validateRemoteScriptsChecks returns an error if EnableRemoteScriptChecks is
@@ -2587,27 +2453,6 @@ func validateRemoteScriptsChecks(conf RuntimeConfig) error {
 	if conf.EnableRemoteScriptChecks && !conf.ACLsEnabled && len(conf.AllowWriteHTTPFrom) == 0 {
 		return errors.New(remoteScriptCheckSecurityWarning)
 	}
-	return nil
-}
-
-func validateAbsoluteURLPath(p string) error {
-	if !path.IsAbs(p) {
-		return fmt.Errorf("path %q is not an absolute path", p)
-	}
-
-	// A bit more extra validation that these are actually paths.
-	u, err := url.Parse(p)
-	if err != nil ||
-		u.Scheme != "" ||
-		u.Opaque != "" ||
-		u.User != nil ||
-		u.Host != "" ||
-		u.RawQuery != "" ||
-		u.Fragment != "" ||
-		u.Path != p {
-		return fmt.Errorf("path %q is not an absolute path", p)
-	}
-
 	return nil
 }
 

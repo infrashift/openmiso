@@ -238,14 +238,6 @@ type Config struct {
 	TranslateWANAddrs                *bool               `mapstructure:"translate_wan_addrs" json:"translate_wan_addrs,omitempty"`
 	XDS                              XDS                 `mapstructure:"xds" json:"-"`
 
-	// DEPRECATED (ui-config) - moved to the ui_config stanza
-	UI *bool `mapstructure:"ui" json:"-"`
-	// DEPRECATED (ui-config) - moved to the ui_config stanza
-	UIContentPath *string `mapstructure:"ui_content_path" json:"-"`
-	// DEPRECATED (ui-config) - moved to the ui_config stanza
-	UIDir    *string     `mapstructure:"ui_dir" json:"-"`
-	UIConfig RawUIConfig `mapstructure:"ui_config" json:"-"`
-
 	UnixSocket UnixSocket               `mapstructure:"unix_sockets" json:"-"`
 	Watches    []map[string]interface{} `mapstructure:"watches" json:"-"`
 
@@ -858,28 +850,6 @@ type AutoConfigAuthorizerRaw struct {
 	ExpirationLeeway     *string           `mapstructure:"expiration_leeway"`
 	NotBeforeLeeway      *string           `mapstructure:"not_before_leeway"`
 	ClockSkewLeeway      *string           `mapstructure:"clock_skew_leeway"`
-}
-
-type RawUIConfig struct {
-	Enabled                    *bool             `mapstructure:"enabled"`
-	Dir                        *string           `mapstructure:"dir"`
-	ContentPath                *string           `mapstructure:"content_path"`
-	MetricsProvider            *string           `mapstructure:"metrics_provider"`
-	MetricsProviderFiles       []string          `mapstructure:"metrics_provider_files"`
-	MetricsProviderOptionsJSON *string           `mapstructure:"metrics_provider_options_json"`
-	MetricsProxy               RawUIMetricsProxy `mapstructure:"metrics_proxy"`
-	DashboardURLTemplates      map[string]string `mapstructure:"dashboard_url_templates"`
-}
-
-type RawUIMetricsProxy struct {
-	BaseURL       *string                      `mapstructure:"base_url"`
-	AddHeaders    []RawUIMetricsProxyAddHeader `mapstructure:"add_headers"`
-	PathAllowlist []string                     `mapstructure:"path_allowlist"`
-}
-
-type RawUIMetricsProxyAddHeader struct {
-	Name  *string `mapstructure:"name"`
-	Value *string `mapstructure:"value"`
 }
 
 type RPC struct {

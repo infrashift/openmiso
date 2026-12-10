@@ -396,24 +396,6 @@ func (o *RuntimeConfig) DeepCopy() *RuntimeConfig {
 			cp.TaggedAddresses[k2] = v2
 		}
 	}
-	if o.UIConfig.MetricsProviderFiles != nil {
-		cp.UIConfig.MetricsProviderFiles = make([]string, len(o.UIConfig.MetricsProviderFiles))
-		copy(cp.UIConfig.MetricsProviderFiles, o.UIConfig.MetricsProviderFiles)
-	}
-	if o.UIConfig.MetricsProxy.AddHeaders != nil {
-		cp.UIConfig.MetricsProxy.AddHeaders = make([]UIMetricsProxyAddHeader, len(o.UIConfig.MetricsProxy.AddHeaders))
-		copy(cp.UIConfig.MetricsProxy.AddHeaders, o.UIConfig.MetricsProxy.AddHeaders)
-	}
-	if o.UIConfig.MetricsProxy.PathAllowlist != nil {
-		cp.UIConfig.MetricsProxy.PathAllowlist = make([]string, len(o.UIConfig.MetricsProxy.PathAllowlist))
-		copy(cp.UIConfig.MetricsProxy.PathAllowlist, o.UIConfig.MetricsProxy.PathAllowlist)
-	}
-	if o.UIConfig.DashboardURLTemplates != nil {
-		cp.UIConfig.DashboardURLTemplates = make(map[string]string, len(o.UIConfig.DashboardURLTemplates))
-		for k3, v3 := range o.UIConfig.DashboardURLTemplates {
-			cp.UIConfig.DashboardURLTemplates[k3] = v3
-		}
-	}
 	if o.Watches != nil {
 		cp.Watches = make([]map[string]interface{}, len(o.Watches))
 		copy(cp.Watches, o.Watches)
