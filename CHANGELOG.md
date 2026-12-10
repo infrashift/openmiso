@@ -92,6 +92,8 @@ change it.
 
 ### Fixed
 
+- `debug` captures pprof from an agent with ACLs when `enable_debug` is
+  false. The agent then checks the token for `operator:read`, as before.
 - A service registration rejects an `Address` or a tagged address that looks
   like an IP address but is not valid, such as `10.0.0.256`. Host names do not
   change.

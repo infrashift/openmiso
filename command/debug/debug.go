@@ -277,12 +277,12 @@ func (c *cmd) prepare() (version string, err error) {
 		copy(c.capture, defaultTargets)
 	}
 
-	// If EnableDebug is not true, skip collecting pprof
-	enableDebug, ok := self["DebugConfig"]["EnableDebug"].(bool)
-	if !ok {
-		return "", fmt.Errorf("agent response did not contain EnableDebug key")
+	// Do not capture pprof if the agent does not serve it.
+	pprof, err := agentServesPprof(self["DebugConfig"])
+	if err != nil {
+		return "", err
 	}
-	if !enableDebug {
+	if !pprof {
 		cs := c.capture
 		for i := 0; i < len(cs); i++ {
 			if cs[i] == "pprof" {
@@ -775,3 +775,18 @@ Usage: consul debug [options]
   For a full list of options and examples, please see the Consul
   documentation.
 `
+
+// agentServesPprof tells if the agent serves the pprof endpoints. The agent
+// serves them when enable_debug is true. With ACLs, it also serves them to a
+// token with operator:read.
+func agentServesPprof(debugConfig map[string]interface{}) (bool, error) {
+	enableDebug, ok := debugConfig["EnableDebug"].(bool)
+	if !ok {
+		return false, fmt.Errorf("agent response did not contain EnableDebug key")
+	}
+	aclsEnabled, ok := debugConfig["ACLsEnabled"].(bool)
+	if !ok {
+		return false, fmt.Errorf("agent response did not contain ACLsEnabled key")
+	}
+	return enableDebug || aclsEnabled, nil
+}
