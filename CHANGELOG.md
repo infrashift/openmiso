@@ -92,6 +92,9 @@ change it.
 
 ### Fixed
 
+- The delta xDS server sends an endpoint resource again after its cluster
+  changes, also when Envoy has not yet ACKed the last endpoint update. Before,
+  the proxy could keep a cluster with no endpoints.
 - When one upstream stops, the proxy keeps the peer endpoint and trust bundle
   watches that another upstream still uses. Before, the proxy lost the
   endpoints or the trust bundle of the other upstream.

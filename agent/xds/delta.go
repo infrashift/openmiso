@@ -1039,10 +1039,16 @@ func (t *xDSDeltaType) createDeltaResponse(
 }
 
 func (t *xDSDeltaType) ensureChildResend(parentName, childName string) {
-	if _, exist := t.deltaChild.childType.resourceVersions[childName]; !exist {
+	if !t.subscribed(childName) {
 		return
 	}
-	if !t.subscribed(childName) {
+	child := t.deltaChild.childType
+	_, acked := child.resourceVersions[childName]
+	// An un-ACKed update of the child must not record a version when the ACK
+	// comes. Envoy can drop the child data when the parent changes, so the ACK
+	// does not prove that Envoy has the child.
+	pending := child.forgetPendingUpdates(childName)
+	if !acked && !pending {
 		return
 	}
 
@@ -1056,8 +1062,24 @@ func (t *xDSDeltaType) ensureChildResend(parentName, childName string) {
 
 	// resourceVersions tracks the last known version for this childName that Envoy
 	// has ACKed. By setting this to empty it effectively tells us that Envoy does
-	// not have any data for that child, and we need to re-send.
-	t.deltaChild.childType.resourceVersions[childName] = ""
+	// not have any data for that child, and we need to re-send. A child with no
+	// entry is new, and the next send includes it.
+	if acked {
+		child.resourceVersions[childName] = ""
+	}
+}
+
+// forgetPendingUpdates removes a resource from each un-ACKed update. It tells
+// if an un-ACKed update had the resource.
+func (t *xDSDeltaType) forgetPendingUpdates(name string) bool {
+	found := false
+	for _, updates := range t.pendingUpdates {
+		if _, ok := updates[name]; ok {
+			delete(updates, name)
+			found = true
+		}
+	}
+	return found
 }
 
 func computeResourceVersions(resourceMap *xdscommon.IndexedResources) (map[string]map[string]string, error) {
