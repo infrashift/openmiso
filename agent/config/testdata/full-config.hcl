@@ -207,14 +207,6 @@ auto_encrypt = {
     ip_san = ["192.168.4.139", "192.168.4.140"]
     allow_tls = true
 }
-cloud {
-    resource_id = "N43DsscE"
-    client_id = "6WvsDZCP"
-    client_secret = "lCSMHOpB"
-    hostname = "DH4bh7aC"
-    auth_url = "332nCdR2"
-    scada_address = "aoeusth232"
-}
 connect {
     ca_provider = "consul"
     ca_config {
@@ -247,13 +239,11 @@ gossip_wan {
 }
 datacenter = "rzo029wg"
 default_query_time = "16743s"
-disable_anonymous_signature = true
 disable_coordinates = true
 disable_host_node_id = true
 disable_http_unprintable_char_filter = true
 disable_keyring_file = true
 disable_remote_exec = true
-disable_update_check = true
 discard_check_output = true
 discovery_max_stale = "5s"
 domain = "7W1xXSqd"

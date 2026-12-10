@@ -115,27 +115,6 @@ func TestUIServerIndex(t *testing.T) {
 			}`,
 		},
 		{
-			name:         "hcp enabled",
-			cfg:          basicUIEnabledConfig(withHCPEnabled()),
-			path:         "/",
-			wantStatus:   http.StatusOK,
-			wantContains: []string{"<!-- CONSUL_VERSION:"},
-			wantUICfgJSON: `{
-				"ACLsEnabled": false,
-				"HCPEnabled": true,
-				"LocalDatacenter": "dc1",
-				"PrimaryDatacenter": "dc1",
-				"ContentPath": "/ui/",
-				"PeeringEnabled": true,
-				"UIConfig": {
-					"hcp_enabled": true,
-					"metrics_provider": "",
-					"metrics_proxy_enabled": false,
-					"dashboard_url_templates": null
-				}
-			}`,
-		},
-		{
 			name: "peering disabled",
 			cfg: basicUIEnabledConfig(
 				withPeeringDisabled(),
@@ -311,12 +290,6 @@ func withMetricsProviderFiles(names ...string) cfgFunc {
 func withMetricsProviderOptions(jsonStr string) cfgFunc {
 	return func(cfg *config.RuntimeConfig) {
 		cfg.UIConfig.MetricsProviderOptionsJSON = jsonStr
-	}
-}
-
-func withHCPEnabled() cfgFunc {
-	return func(cfg *config.RuntimeConfig) {
-		cfg.UIConfig.HCPEnabled = true
 	}
 }
 

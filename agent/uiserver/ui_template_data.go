@@ -22,7 +22,7 @@ func uiTemplateDataFromConfig(cfg *config.RuntimeConfig) (map[string]interface{}
 		// browser.
 		"metrics_proxy_enabled":   cfg.UIConfig.MetricsProxy.BaseURL != "",
 		"dashboard_url_templates": cfg.UIConfig.DashboardURLTemplates,
-		"hcp_enabled":             cfg.UIConfig.HCPEnabled,
+		"hcp_enabled":             false,
 	}
 
 	// Only set this if there is some actual JSON or we'll cause a JSON
@@ -34,7 +34,7 @@ func uiTemplateDataFromConfig(cfg *config.RuntimeConfig) (map[string]interface{}
 	d := map[string]interface{}{
 		"ContentPath":       cfg.UIConfig.ContentPath,
 		"ACLsEnabled":       cfg.ACLsEnabled,
-		"HCPEnabled":        cfg.UIConfig.HCPEnabled,
+		"HCPEnabled":        false,
 		"UIConfig":          uiCfg,
 		"LocalDatacenter":   cfg.Datacenter,
 		"PrimaryDatacenter": cfg.PrimaryDatacenter,

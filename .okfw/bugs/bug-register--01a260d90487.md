@@ -33,12 +33,17 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Local: `TestController_API/error_retries` fails under load, passes on a rerun (Phase 0) | `internal/controller` test | 6 | deletion | open: phase 2 removes the v2 resource API ([ADR-0015](/decisions/adr-0015-remove-the-experimental-v2-resource-api--01a260d9046a.md)) |
 | Local: `TestAgentKeyring_ACL` fails under load, passes on a rerun (Phase 0) | `agent` test | 6 | to triage | open |
 | Local: `TestAgent_HealthServicesACLEnforcement` fails under load, passes on a rerun (Phase 0) | `agent` test | 6 | to triage | open |
-| Local: `TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus` and `TestHTTPHandlers_AgentMetrics_WAL_Prometheus` fail under load, pass on a rerun (Phase 0). The metrics tests can share the global go-metrics sink | `agent` metrics tests | 6 | to triage | open |
+| Local: `TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus` fails when it runs after `TestHTTPHandlers_AgentMetrics_WAL_Prometheus` (Phase 0). The two tests and the leadership test use the same metric prefixes `agent_4` to `agent_6` in the global Prometheus registry. Consul 1.16.3 has the same fault | `agent` metrics tests | 6 | fix | fixed in Phase 1: each test uses its own prefixes |
 | Local: `TestOperator_Usage` fails under load, passes on a rerun (Phase 0) | `agent` test | 6 | to triage | open |
 | Local: `TestAgent_OneTwelveRPCMetrics` fails under load, passes on a rerun (Phase 0) | `agent` metrics test | 6 | to triage | open |
 | Local: `TestNodesWatch` fails under load, passes on a rerun (Phase 0) | `api/watch` test | 6 | to triage | open |
-| Local: `TestLabelsToAttributes/combinedLabels` fails one time, passes on a rerun (Phase 0) | `agent/hcp/telemetry` test | 6 | deletion | open: phase 1 removes the HCP link ([ADR-0014](/decisions/adr-0014-remove-the-hcp-link-and-the-update-check--01a260d90465.md)) |
+| Local: `TestLabelsToAttributes/combinedLabels` fails one time, passes on a rerun (Phase 0) | `agent/hcp/telemetry` test | 6 | deletion | closed in Phase 1: the HCP link is gone ([ADR-0014](/decisions/adr-0014-remove-the-hcp-link-and-the-update-check--01a260d90465.md)) |
 | Local: `TestSubscribeBackend_IntegrationWithServer_TLSReload` failed 3 times under load with the expired test CA. It passes alone with the new CA (Phase 0) | `agent/consul` test | 6 | to triage | open |
 | Local: `TestConfigurator_AuthorizeInternalRPCServerConn` wrote `cert.pem` and `cert.key` into the package directory (Phase 0) | `tlsutil` test | 6 | fix | fixed in Phase 0: the test writes into `t.TempDir()` |
+| Local: `TestSnapshot_Options` failed one time with "ACL system must be bootstrapped" under load average 11. It passes alone (Phase 1) | `agent` test | 6 | to triage | open |
+| Local: the DNS answer limit tests (`TestDNS_ServiceLookup_ARecordLimits`, `TestDNS_ServiceLookup_AnswerLimits`, `TestDNS_TCP_and_UDP_Truncate`) fail under load, pass on a rerun (Phase 1) | `agent` DNS tests | 6 | to triage | open |
+| Local: the blocking query tests (`TestAgent_Service`, `TestCatalogServiceNodes_MergeCentralConfigBlocking`, `TestHealthServiceNodes_MergeCentralConfigBlocking`, `TestHealthServiceNodes_NodeMetaFilter`) fail under load, pass on a rerun (Phase 1) | `agent` tests | 6 | to triage | open |
+| Local: `TestAgent_JoinWAN_viaMeshGateway` stopped for 25 minutes under load average 15, and the `agent` package went past the 30-minute limit. It passes alone in 20 seconds (Phase 1) | `agent` test | 5 | to triage | open |
+| Local: `TestAuthMethodUpdateCommand_config`, `TestAuthMethodUpdateCommand_k8s_noMerge` and `TestTokenDeleteCommand` fail under load, pass alone (Phase 1) | `command/acl` tests | 6 | to triage | open |
 
 Related: [ADR-0011](/decisions/adr-0011-fix-cves-then-bugs--01a260d90454.md).

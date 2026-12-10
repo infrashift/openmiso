@@ -5,7 +5,6 @@ package consul
 
 import (
 	"context"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -59,8 +58,6 @@ import (
 	"github.com/hashicorp/consul/agent/grpc-external/services/serverdiscovery"
 	agentgrpc "github.com/hashicorp/consul/agent/grpc-internal"
 	"github.com/hashicorp/consul/agent/grpc-internal/services/subscribe"
-	"github.com/hashicorp/consul/agent/hcp"
-	hcpclient "github.com/hashicorp/consul/agent/hcp/client"
 	logdrop "github.com/hashicorp/consul/agent/log-drop"
 	"github.com/hashicorp/consul/agent/metadata"
 	"github.com/hashicorp/consul/agent/pool"
@@ -85,7 +82,6 @@ import (
 	"github.com/hashicorp/consul/proto/private/pbsubscribe"
 	"github.com/hashicorp/consul/tlsutil"
 	"github.com/hashicorp/consul/types"
-	cslversion "github.com/hashicorp/consul/version"
 )
 
 // NOTE The "consul.client.rpc" and "consul.client.rpc.exceeded" counters are defined in consul/client.go
@@ -428,9 +424,6 @@ type Server struct {
 	// server is able to handle.
 	xdsCapacityController *xdscapacity.Controller
 
-	// hcpManager handles pushing server status updates to the HashiCorp Cloud Platform when enabled
-	hcpManager *hcp.Manager
-
 	// embedded struct to hold all the enterprise specific data
 	EnterpriseServer
 	operatorServer *operator.Server
@@ -543,12 +536,6 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 		},
 		Publisher:      flat.EventPublisher,
 		StorageBackend: s.raftStorageBackend,
-	})
-
-	s.hcpManager = hcp.NewManager(hcp.ManagerConfig{
-		Client:   flat.HCP.Client,
-		StatusFn: s.hcpServerStatus(flat),
-		Logger:   logger.Named("hcp_manager"),
 	})
 
 	var recorder *middleware.RequestRecorder
@@ -849,9 +836,6 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 
 	// Start the metrics handlers.
 	go s.updateMetrics()
-
-	// Now we are setup, configure the HCP manager
-	go s.hcpManager.Run(&lib.StopChannelContext{StopCh: shutdownCh})
 
 	err = s.runEnterpriseRateLimiterConfigEntryController()
 	if err != nil {
@@ -2027,71 +2011,10 @@ func (s *Server) trackLeaderChanges() {
 			s.peeringBackend.SetLeaderAddress(string(leaderObs.LeaderAddr))
 			s.raftStorageBackend.LeaderChanged()
 			s.controllerManager.SetRaftLeader(s.IsLeader())
-
-			// Trigger sending an update to HCP status
-			s.hcpManager.SendUpdate()
 		case <-s.shutdownCh:
 			s.raft.DeregisterObserver(observer)
 			return
 		}
-	}
-}
-
-// hcpServerStatus is the callback used by the HCP manager to emit status updates to the HashiCorp Cloud Platform when
-// enabled.
-func (s *Server) hcpServerStatus(deps Deps) hcp.StatusCallback {
-	return func(ctx context.Context) (status hcpclient.ServerStatus, err error) {
-		status.Name = s.config.NodeName
-		status.ID = string(s.config.NodeID)
-		status.Version = cslversion.GetHumanVersion()
-		status.LanAddress = s.config.RPCAdvertise.IP.String()
-		status.GossipPort = s.config.SerfLANConfig.MemberlistConfig.AdvertisePort
-		status.RPCPort = s.config.RPCAddr.Port
-		status.Datacenter = s.config.Datacenter
-
-		tlsCert := s.tlsConfigurator.Cert()
-		if tlsCert != nil {
-			status.TLS.Enabled = true
-			leaf := tlsCert.Leaf
-			if leaf == nil {
-				// Parse the leaf cert
-				leaf, err = x509.ParseCertificate(tlsCert.Certificate[0])
-				if err != nil {
-					// Shouldn't be possible
-					return
-				}
-			}
-			status.TLS.CertName = leaf.Subject.CommonName
-			status.TLS.CertSerial = leaf.SerialNumber.String()
-			status.TLS.CertExpiry = leaf.NotAfter
-			status.TLS.VerifyIncoming = s.tlsConfigurator.VerifyIncomingRPC()
-			status.TLS.VerifyOutgoing = s.tlsConfigurator.Base().InternalRPC.VerifyOutgoing
-			status.TLS.VerifyServerHostname = s.tlsConfigurator.VerifyServerHostname()
-		}
-
-		status.Raft.IsLeader = s.raft.State() == raft.Leader
-		_, leaderID := s.raft.LeaderWithID()
-		status.Raft.KnownLeader = leaderID != ""
-		status.Raft.AppliedIndex = s.raft.AppliedIndex()
-		if !status.Raft.IsLeader {
-			status.Raft.TimeSinceLastContact = time.Since(s.raft.LastContact())
-		}
-
-		apState := s.autopilot.GetState()
-		status.Autopilot.Healthy = apState.Healthy
-		status.Autopilot.FailureTolerance = apState.FailureTolerance
-		status.Autopilot.NumServers = len(apState.Servers)
-		status.Autopilot.NumVoters = len(apState.Voters)
-		status.Autopilot.MinQuorum = int(s.getAutopilotConfigOrDefault().MinQuorum)
-
-		status.ScadaStatus = "unknown"
-		if deps.HCP.Provider != nil {
-			status.ScadaStatus = deps.HCP.Provider.SessionStatus()
-		}
-
-		status.ACL.Enabled = s.config.ACLsEnabled
-
-		return status, nil
 	}
 }
 

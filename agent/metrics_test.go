@@ -446,7 +446,7 @@ func TestHTTPHandlers_AgentMetrics_WAL_Prometheus(t *testing.T) {
 		telemetry = {
 			prometheus_retention_time = "5s",
 			disable_hostname = true
-			metrics_prefix = "agent_4"
+			metrics_prefix = "agent_7"
 		}
 		raft_logstore {
 			backend = "wal"
@@ -460,7 +460,7 @@ func TestHTTPHandlers_AgentMetrics_WAL_Prometheus(t *testing.T) {
 		respRec := httptest.NewRecorder()
 		recordPromMetrics(t, a, respRec)
 
-		require.NotContains(t, respRec.Body.String(), "agent_4_raft_wal")
+		require.NotContains(t, respRec.Body.String(), "agent_7_raft_wal")
 	})
 
 	t.Run("server with WAL enabled emits WAL metrics", func(t *testing.T) {
@@ -470,7 +470,7 @@ func TestHTTPHandlers_AgentMetrics_WAL_Prometheus(t *testing.T) {
 		telemetry = {
 			prometheus_retention_time = "5s",
 			disable_hostname = true
-			metrics_prefix = "agent_5"
+			metrics_prefix = "agent_8"
 		}
 		connect {
 			enabled = true
@@ -495,17 +495,17 @@ func TestHTTPHandlers_AgentMetrics_WAL_Prometheus(t *testing.T) {
 				t.Log("--- Failed output END ---")
 			}
 		}()
-		require.Contains(t, out, "agent_5_raft_wal_head_truncations")
-		require.Contains(t, out, "agent_5_raft_wal_last_segment_age_seconds")
-		require.Contains(t, out, "agent_5_raft_wal_log_appends")
-		require.Contains(t, out, "agent_5_raft_wal_log_entries_read")
-		require.Contains(t, out, "agent_5_raft_wal_log_entries_written")
-		require.Contains(t, out, "agent_5_raft_wal_log_entry_bytes_read")
-		require.Contains(t, out, "agent_5_raft_wal_log_entry_bytes_written")
-		require.Contains(t, out, "agent_5_raft_wal_segment_rotations")
-		require.Contains(t, out, "agent_5_raft_wal_stable_gets")
-		require.Contains(t, out, "agent_5_raft_wal_stable_sets")
-		require.Contains(t, out, "agent_5_raft_wal_tail_truncations")
+		require.Contains(t, out, "agent_8_raft_wal_head_truncations")
+		require.Contains(t, out, "agent_8_raft_wal_last_segment_age_seconds")
+		require.Contains(t, out, "agent_8_raft_wal_log_appends")
+		require.Contains(t, out, "agent_8_raft_wal_log_entries_read")
+		require.Contains(t, out, "agent_8_raft_wal_log_entries_written")
+		require.Contains(t, out, "agent_8_raft_wal_log_entry_bytes_read")
+		require.Contains(t, out, "agent_8_raft_wal_log_entry_bytes_written")
+		require.Contains(t, out, "agent_8_raft_wal_segment_rotations")
+		require.Contains(t, out, "agent_8_raft_wal_stable_gets")
+		require.Contains(t, out, "agent_8_raft_wal_stable_sets")
+		require.Contains(t, out, "agent_8_raft_wal_tail_truncations")
 	})
 
 	t.Run("server without WAL enabled emits no WAL metrics", func(t *testing.T) {
@@ -515,7 +515,7 @@ func TestHTTPHandlers_AgentMetrics_WAL_Prometheus(t *testing.T) {
 		telemetry = {
 			prometheus_retention_time = "5s",
 			disable_hostname = true
-			metrics_prefix = "agent_6"
+			metrics_prefix = "agent_9"
 		}
 		connect {
 			enabled = true
@@ -532,7 +532,7 @@ func TestHTTPHandlers_AgentMetrics_WAL_Prometheus(t *testing.T) {
 		respRec := httptest.NewRecorder()
 		recordPromMetrics(t, a, respRec)
 
-		require.NotContains(t, respRec.Body.String(), "agent_6_raft_wal")
+		require.NotContains(t, respRec.Body.String(), "agent_9_raft_wal")
 	})
 
 }
@@ -547,7 +547,7 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 		telemetry = {
 			prometheus_retention_time = "5s",
 			disable_hostname = true
-			metrics_prefix = "agent_4"
+			metrics_prefix = "agent_10"
 		}
 		raft_logstore {
 			verification {
@@ -564,7 +564,7 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 		respRec := httptest.NewRecorder()
 		recordPromMetrics(t, a, respRec)
 
-		require.NotContains(t, respRec.Body.String(), "agent_4_raft_logstore_verifier")
+		require.NotContains(t, respRec.Body.String(), "agent_10_raft_logstore_verifier")
 	})
 
 	t.Run("server with verifier enabled emits all metrics", func(t *testing.T) {
@@ -574,7 +574,7 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 		telemetry = {
 			prometheus_retention_time = "5s",
 			disable_hostname = true
-			metrics_prefix = "agent_5"
+			metrics_prefix = "agent_11"
 		}
 		connect {
 			enabled = true
@@ -602,11 +602,11 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 				t.Log("--- Failed output END ---")
 			}
 		}()
-		require.Contains(t, out, "agent_5_raft_logstore_verifier_checkpoints_written")
-		require.Contains(t, out, "agent_5_raft_logstore_verifier_dropped_reports")
-		require.Contains(t, out, "agent_5_raft_logstore_verifier_ranges_verified")
-		require.Contains(t, out, "agent_5_raft_logstore_verifier_read_checksum_failures")
-		require.Contains(t, out, "agent_5_raft_logstore_verifier_write_checksum_failures")
+		require.Contains(t, out, "agent_11_raft_logstore_verifier_checkpoints_written")
+		require.Contains(t, out, "agent_11_raft_logstore_verifier_dropped_reports")
+		require.Contains(t, out, "agent_11_raft_logstore_verifier_ranges_verified")
+		require.Contains(t, out, "agent_11_raft_logstore_verifier_read_checksum_failures")
+		require.Contains(t, out, "agent_11_raft_logstore_verifier_write_checksum_failures")
 	})
 
 	t.Run("server with verifier disabled emits no extra metrics", func(t *testing.T) {
@@ -616,7 +616,7 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 		telemetry = {
 			prometheus_retention_time = "5s",
 			disable_hostname = true
-			metrics_prefix = "agent_6"
+			metrics_prefix = "agent_12"
 		}
 		connect {
 			enabled = true
@@ -635,7 +635,7 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 		respRec := httptest.NewRecorder()
 		recordPromMetrics(t, a, respRec)
 
-		require.NotContains(t, respRec.Body.String(), "agent_6_raft_logstore_verifier")
+		require.NotContains(t, respRec.Body.String(), "agent_12_raft_logstore_verifier")
 	})
 
 }

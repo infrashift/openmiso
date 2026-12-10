@@ -21,7 +21,8 @@ terms=(
   regression integration encryption rotation replication admission
   submission voting namespace Namespace partition Partition configuration
   reflection intention Intention catalog Catalog gossip mesh proxy sidecar
-  datacenter Datacenter federation peering autopilot snapshot
+  datacenter Datacenter federation peering autopilot snapshot management
+  distribution
 )
 
 args=(--fail-on warning)

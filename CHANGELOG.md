@@ -45,6 +45,18 @@ change it.
 
 ### Removed
 
+- Support for Windows, macOS, FreeBSD, NetBSD, OpenBSD and Solaris. OpenMiso
+  builds and runs on Linux only (ADR-0003). The Windows service support is
+  gone.
+- The update check. The agent no longer sends a request to HashiCorp to look
+  for a new version. The settings `disable_update_check` and
+  `disable_anonymous_signature` are gone (ADR-0014).
+- The HashiCorp Cloud Platform (HCP) link (ADR-0014). The `cloud` settings
+  and the `CONSUL_HCP_ENABLED` and `HCP_RESOURCE_ID` environment variables are
+  gone. The HCP configuration bootstrap, the HCP management token, the `hcp`
+  provider of `retry_join` and the SCADA listener are gone too.
+- The website, `contributing/`, `grafana/`, `bench/`, the `Dockerfile` and the
+  Docker and release scripts in `build-support/`.
 - The HashiCorp CI workflows, the release configuration and the `.changelog/`
   entries. One workflow runs `scripts/run.sh ci`.
 - `GNUmakefile`. Use `zmake` or `make` with the new `Makefile` and

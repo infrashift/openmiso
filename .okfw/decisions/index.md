@@ -19,4 +19,6 @@
 * [ADR-0013: Enterprise features in the CE seams](adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) - Remove the consulent build tag, keep EnterpriseMeta, and write Enterprise features from public documents.
 * [ADR-0014: Remove the HCP link and the update check](adr-0014-remove-the-hcp-link-and-the-update-check--01a260d90465.md) - OpenMiso does not connect to HashiCorp Cloud Platform and does not check for updates.
 * [ADR-0015: Remove the experimental v2 resource API](adr-0015-remove-the-experimental-v2-resource-api--01a260d9046a.md) - Phase 2 removes the v2 catalog and the v2 resource API.
+* [ADR-0016: Release only tar.gz archives for Linux](adr-0016-release-only-tar-gz-archives-for-linux--01a2610349ea.md) - A release has tar.gz archives for linux/amd64 and linux/arm64 only, with no distribution packages.
+* [ADR-0017: The OpenBao API client replaces the Vault API client](adr-0017-the-openbao-api-client-replaces-the-vault-api-client--01a26117e0c7.md) - The Vault CA provider uses the OpenBao client and the OpenBao test server.
 

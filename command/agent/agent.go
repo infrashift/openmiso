@@ -10,24 +10,18 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/hashicorp/go-checkpoint"
 	"github.com/hashicorp/go-hclog"
 	mcli "github.com/mitchellh/cli"
 
 	"github.com/hashicorp/consul/agent"
 	"github.com/hashicorp/consul/agent/config"
-	hcpbootstrap "github.com/hashicorp/consul/agent/hcp/bootstrap"
-	hcpclient "github.com/hashicorp/consul/agent/hcp/client"
 	"github.com/hashicorp/consul/command/cli"
 	"github.com/hashicorp/consul/command/flags"
-	"github.com/hashicorp/consul/lib"
 	"github.com/hashicorp/consul/logging"
-	"github.com/hashicorp/consul/service_os"
 	consulversion "github.com/hashicorp/consul/version"
 )
 
@@ -78,48 +72,6 @@ func (c *cmd) Run(args []string) int {
 	return code
 }
 
-// checkpointResults is used to handler periodic results from our update checker
-func (c *cmd) checkpointResults(results *checkpoint.CheckResponse, err error) {
-	if err != nil {
-		c.logger.Error("Failed to check for updates", "error", err)
-		return
-	}
-	if results.Outdated {
-		c.logger.Info("Newer Consul version available", "new_version", results.CurrentVersion, "current_version", c.version)
-	}
-	for _, alert := range results.Alerts {
-		switch alert.Level {
-		case "info":
-			c.logger.Info("Bulletin", "alert_level", alert.Level, "alert_message", alert.Message, "alert_URL", alert.URL)
-		default:
-			c.logger.Error("Bulletin", "alert_level", alert.Level, "alert_message", alert.Message, "alert_URL", alert.URL)
-		}
-	}
-}
-
-func (c *cmd) startupUpdateCheck(config *config.RuntimeConfig) {
-	version := config.Version
-	if config.VersionPrerelease != "" {
-		version += fmt.Sprintf("-%s", config.VersionPrerelease)
-	}
-	updateParams := &checkpoint.CheckParams{
-		Product: "consul",
-		Version: version,
-	}
-	if !config.DisableAnonymousSignature {
-		updateParams.SignatureFile = filepath.Join(config.DataDir, "checkpoint-signature")
-	}
-
-	// Schedule a periodic check with expected interval of 24 hours
-	checkpoint.CheckInterval(updateParams, 24*time.Hour, c.checkpointResults)
-
-	// Do an immediate check within the next 30 seconds
-	go func() {
-		time.Sleep(lib.RandomStagger(30 * time.Second))
-		c.checkpointResults(checkpoint.Check(updateParams))
-	}()
-}
-
 func (c *cmd) run(args []string) int {
 	ui := &mcli.PrefixedUi{
 		OutputPrefix: "==> ",
@@ -158,30 +110,6 @@ func (c *cmd) run(args []string) int {
 	// takes care of that!
 	suLogger := newStartupLogger()
 	go handleStartupSignals(ctx, cancel, signalCh, suLogger)
-
-	// See if we need to bootstrap config from HCP before we go any further with
-	// agent startup. First do a preliminary load of agent configuration using the given loader.
-	// This is just to peek whether bootstrapping from HCP is enabled. The result is discarded
-	// on the call to agent.NewBaseDeps so that the wrapped loader takes effect.
-	res, err := loader(nil)
-	if err != nil {
-		ui.Error(err.Error())
-		return 1
-	}
-	if res.RuntimeConfig.IsCloudEnabled() {
-		client, err := hcpclient.NewClient(res.RuntimeConfig.Cloud)
-		if err != nil {
-			ui.Error("error building HCP HTTP client: " + err.Error())
-			return 1
-		}
-
-		// We override loader with the one returned as it was modified to include HCP-provided config.
-		loader, err = hcpbootstrap.LoadConfig(ctx, client, res.RuntimeConfig.DataDir, loader, ui)
-		if err != nil {
-			ui.Error(err.Error())
-			return 1
-		}
-	}
 
 	bd, err := agent.NewBaseDeps(loader, logGate, nil)
 	if err != nil {
@@ -258,10 +186,6 @@ func (c *cmd) run(args []string) int {
 	defer agent.ShutdownEndpoints()
 	defer agent.ShutdownAgent()
 
-	if !config.DisableUpdateCheck && !config.DevMode {
-		c.startupUpdateCheck(config)
-	}
-
 	// Let the agent know we've finished registration
 	agent.StartSync()
 
@@ -276,8 +200,6 @@ func (c *cmd) run(args []string) int {
 		select {
 		case s := <-signalCh:
 			sig = s
-		case <-service_os.Shutdown_Channel():
-			sig = os.Interrupt
 		case err := <-agent.RetryJoinCh():
 			c.logger.Error("Retry join failed", "error", err)
 			return 1

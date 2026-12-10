@@ -100,7 +100,6 @@ type TestServerConfig struct {
 	DataDir             string                 `json:"data_dir,omitempty"`
 	Datacenter          string                 `json:"datacenter,omitempty"`
 	Segments            []TestNetworkSegment   `json:"segments"`
-	DisableCheckpoint   bool                   `json:"disable_update_check"`
 	LogLevel            string                 `json:"log_level,omitempty"`
 	Bind                string                 `json:"bind_addr,omitempty"`
 	Addresses           *TestAddressConfig     `json:"addresses,omitempty"`
@@ -180,9 +179,8 @@ func defaultServerConfig(t TestingTB, consulVersion *version.Version) *TestServe
 	logBuffer := NewLogBuffer(t)
 
 	conf := &TestServerConfig{
-		NodeName:          "node-" + nodeID,
-		NodeID:            nodeID,
-		DisableCheckpoint: true,
+		NodeName: "node-" + nodeID,
+		NodeID:   nodeID,
 		Performance: &TestPerformanceConfig{
 			RaftMultiplier: 1,
 		},

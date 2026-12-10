@@ -28,3 +28,5 @@ description: "OpenMiso does not connect to HashiCorp Cloud Platform and does not
 ## Consequences
 
 - An OpenMiso agent connects to no service that the operator did not configure.
+- Phase 1 removed the `hcp` provider of `retry_join` and the HCP management token too.
+- The proxy setting `envoy_hcp_metrics_bind_socket_dir` has a length check in `agent/structs`. Phase 2 removes it with the other Envoy changes.

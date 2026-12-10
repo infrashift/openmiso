@@ -1,9 +1,6 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
-//go:build !windows
-// +build !windows
-
 package freeport
 
 import "golang.org/x/sys/unix"

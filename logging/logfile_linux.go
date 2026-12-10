@@ -1,6 +1,3 @@
-//go:build dragonfly || linux
-// +build dragonfly linux
-
 package logging
 
 import (

@@ -17,7 +17,6 @@ import (
 	"github.com/hashicorp/consul/agent/consul"
 	consulrate "github.com/hashicorp/consul/agent/consul/rate"
 	"github.com/hashicorp/consul/agent/dns"
-	hcpconfig "github.com/hashicorp/consul/agent/hcp/config"
 	"github.com/hashicorp/consul/agent/structs"
 	"github.com/hashicorp/consul/agent/token"
 	"github.com/hashicorp/consul/api"
@@ -161,11 +160,6 @@ type RuntimeConfig struct {
 	//
 	// hcl: autopilot { upgrade_version_tag = string }
 	AutopilotUpgradeVersionTag string
-
-	// Cloud contains configuration for agents to connect to HCP.
-	//
-	// hcl: cloud { ... }
-	Cloud hcpconfig.CloudConfig
 
 	// DNSAllowStale is used to enable lookups with stale
 	// data. This gives horizontal read scalability since
@@ -579,12 +573,6 @@ type RuntimeConfig struct {
 	// flag: -dev
 	DevMode bool
 
-	// DisableAnonymousSignature is used to turn off the anonymous signature
-	// send with the update check. This is used to deduplicate messages.
-	//
-	// hcl: disable_anonymous_signature = (true|false)
-	DisableAnonymousSignature bool
-
 	// DisableCoordinates controls features related to network coordinates.
 	//
 	// hcl: disable_coordinates = (true|false)
@@ -619,12 +607,6 @@ type RuntimeConfig struct {
 	//
 	// hcl: disable_remote_exec = (true|false)
 	DisableRemoteExec bool
-
-	// DisableUpdateCheck is used to turn off the automatic update and
-	// security bulletin checking.
-	//
-	// hcl: disable_update_check = (true|false)
-	DisableUpdateCheck bool
 
 	// DiscardCheckOutput is used to turn off storing and comparing the
 	// output of health checks. This reduces the write rate on the server
@@ -1552,7 +1534,6 @@ type UIConfig struct {
 	MetricsProviderOptionsJSON string
 	MetricsProxy               UIMetricsProxy
 	DashboardURLTemplates      map[string]string
-	HCPEnabled                 bool
 }
 
 type UIMetricsProxy struct {
@@ -1773,14 +1754,6 @@ func (c *RuntimeConfig) StructLocality() *structs.Locality {
 // time.Duration values are formatted to improve readability.
 func (c *RuntimeConfig) Sanitized() map[string]interface{} {
 	return sanitize("rt", reflect.ValueOf(c)).Interface().(map[string]interface{})
-}
-
-// IsCloudEnabled returns true if a cloud.resource_id is set and the server mode is enabled
-func (c *RuntimeConfig) IsCloudEnabled() bool {
-	if c == nil {
-		return false
-	}
-	return c.ServerMode && c.Cloud.ResourceID != ""
 }
 
 // isSecret determines whether a field name represents a field which

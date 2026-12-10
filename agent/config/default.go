@@ -176,7 +176,6 @@ func DevSource() Source {
 		Format: "hcl",
 		Data: `
 		bind_addr = "127.0.0.1"
-		disable_anonymous_signature = true
 		disable_keyring_file = true
 		enable_debug = true
 		ui_config {
