@@ -1503,6 +1503,10 @@ func (s *NodeService) Validate() error {
 func (s *NodeService) ValidateForAgent() error {
 	var result error
 
+	if err := s.validateAddresses(); err != nil {
+		result = multierror.Append(result, err)
+	}
+
 	// TODO(partitions): remember to double check that this doesn't cross partition boundaries
 
 	// ConnectProxy validation

@@ -92,6 +92,11 @@ change it.
 
 ### Fixed
 
+- A service registration rejects an `Address` or a tagged address that looks
+  like an IP address but is not valid, such as `10.0.0.256`. Host names do not
+  change.
+- A catalog registration with no service name and no service ID gets the
+  error `must provide service name`.
 - `/v1/txn` rejects a KV operation without a key with 400. Only `get-tree`
   and `delete-tree` accept an empty key, as `/v1/kv` does with `recurse`.
 - The WAN flood join joins a server again when its WAN pool status is

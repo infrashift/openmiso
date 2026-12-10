@@ -209,6 +209,10 @@ func servicePreApply(service *structs.NodeService, authz resolver.Result, authzC
 		return err
 	}
 
+	if service.ID == "" && service.Service == "" {
+		return fmt.Errorf("must provide service name (Service.Service)")
+	}
+
 	// If no service id, but service name, use default
 	if service.ID == "" && service.Service != "" {
 		service.ID = service.Service
