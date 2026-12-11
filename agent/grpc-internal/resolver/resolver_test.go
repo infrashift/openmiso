@@ -39,8 +39,7 @@ func TestServerResolverBuilder(t *testing.T) {
 
 		cc := &fakeClientConn{}
 		_, err := rs.Build(resolver.Target{
-			Authority: rs.Authority(),
-			URL:       url.URL{Scheme: Scheme, Opaque: endpoint},
+			URL: url.URL{Scheme: Scheme, Opaque: endpoint},
 		}, cc, resolver.BuildOptions{})
 		require.NoError(t, err)
 

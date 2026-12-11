@@ -210,8 +210,6 @@ func TestSubscribeBackend_IntegrationWithServer_TLSReload(t *testing.T) {
 	require.NoError(t, err)
 
 	streamClient := pbsubscribe.NewStateChangeSubscriptionClient(conn)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	req := &pbsubscribe.SubscribeRequest{
 		Topic: pbsubscribe.Topic_ServiceHealth,
 		Subject: &pbsubscribe.SubscribeRequest_NamedSubject{
@@ -220,18 +218,25 @@ func TestSubscribeBackend_IntegrationWithServer_TLSReload(t *testing.T) {
 			},
 		},
 	}
-	_, err = streamClient.Subscribe(ctx, req)
+	// The retry policy of Subscribe retries a failed connection for about
+	// 12 seconds. The first call has a short deadline, so it fails before
+	// the reload.
+	failCtx, failCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer failCancel()
+	_, err = streamClient.Subscribe(failCtx, req)
 	require.Error(t, err)
 
 	// Reload the server with valid certs
 	newConf := server.config.TLSConfig
 	newConf.InternalRPC.CertFile = "../../test/key/ourdomain.cer"
 	newConf.InternalRPC.KeyFile = "../../test/key/ourdomain.key"
-	server.tlsConfigurator.Update(newConf)
+	require.NoError(t, server.tlsConfigurator.Update(newConf))
 
 	// Try the subscribe call again
 	retryFailedConn(t, conn)
 
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	streamClient = pbsubscribe.NewStateChangeSubscriptionClient(conn)
 	_, err = streamClient.Subscribe(ctx, req)
 	require.NoError(t, err)

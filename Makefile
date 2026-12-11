@@ -43,7 +43,7 @@ HELP_FILE := Makefile
 
 .PHONY: help tools tools-install parity shellcheck fmt vet lint-go lint-code
 .PHONY: lint-docs secrets licenses vuln wiki changelog calver layering tidy tidy-check
-.PHONY: generate proto deep-copy dev test test-quick test-modules missing loc clean
+.PHONY: generate proto envoy-packages deep-copy dev test test-quick test-modules missing loc clean
 .PHONY: version verify ci dist
 
 ## help: list the targets
@@ -130,6 +130,10 @@ generate:
 ## proto: generate the protobuf bindings with buf
 proto:
 	build-support/scripts/protobuf.sh
+
+## envoy-packages: import each Envoy protobuf package in the xds packages
+envoy-packages:
+	PATH="$(TOOLS)/go/bin:$$PATH" GOTOOLCHAIN=local scripts/envoy-packages.sh
 
 ## deep-copy: generate the DeepCopy methods with deep-copy
 deep-copy:

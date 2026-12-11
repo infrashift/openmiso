@@ -66,8 +66,12 @@ Run on commit `1123b47`, with Go 1.27.5.
 | Phase | Main module | `api` | `sdk` | `envoyextensions` | `troubleshoot` | `proto-public` |
 |---|---|---|---|---|---|---|
 | Start, Go 1.27.5 | 33 (8 modules) | 0 | 0 | 0 | 6 | 7 |
+| Phase 4, after the raft and gossip upgrade (`5e0fef5`) | 10 (2 modules) | 0 | 0 | — | — | — |
+| Phase 4, after the gRPC upgrade | 0 | 0 | 0 | — | — | — |
 
 The 8 modules of the main module are `coredns/coredns` (14), `golang.org/x/net` (9), `google.golang.org/grpc` (4), `go.opentelemetry.io/otel/sdk` (2), `go-retryablehttp`, `golang.org/x/crypto`, `golang.org/x/text` and `google.golang.org/protobuf` (1 each).
+
+Phase 3 moves `envoyextensions`, `troubleshoot` and `proto-public` into the main module, so their columns have no value after Phase 3. At `5e0fef5` the 10 findings are in `golang.org/x/net` (6) and `google.golang.org/grpc` (4). x/net 0.65.0 and grpc 1.86.0 fix them. `VULN_STRICT=1 zmake vuln` passes from the gRPC upgrade on.
 
 ## whac (secret findings in the work tree)
 

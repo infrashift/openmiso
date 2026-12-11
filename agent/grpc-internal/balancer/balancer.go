@@ -278,6 +278,18 @@ func (b *balancer) UpdateSubConnState(sc gbalancer.SubConn, state gbalancer.SubC
 	b.updatePickerLocked()
 }
 
+// gRPC calls ExitIdle when the ClientConn must leave the IDLE state.
+// It starts a new connection on an idle sub-connection. The idle picker also
+// does this on the next RPC.
+func (b *balancer) ExitIdle() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if b.subConn != nil && b.connState == connectivity.Idle {
+		b.subConn.Connect()
+	}
+}
+
 // handleErrorLocked puts the ClientConn into a TRANSIENT_FAILURE state and
 // causes the picker to return the given error on Pick.
 //

@@ -39,13 +39,13 @@ func TestBalancer(t *testing.T) {
 		server1 := runServer(t, "server1")
 		server2 := runServer(t, "server2")
 
-		target, authority, _ := stubResolver(t, server1, server2)
+		target, authority, res := stubResolver(t, server1, server2)
 
 		balancerBuilder := NewBuilder(authority, testutil.Logger(t))
 		balancerBuilder.Register()
 		t.Cleanup(balancerBuilder.Deregister)
 
-		conn := dial(t, target)
+		conn := dial(t, target, res)
 		client := testservice.NewSimpleClient(conn)
 
 		var serverName string
@@ -84,13 +84,13 @@ func TestBalancer(t *testing.T) {
 		server1 := runServer(t, "server1")
 		server2 := runServer(t, "server2")
 
-		target, authority, _ := stubResolver(t, server1, server2)
+		target, authority, res := stubResolver(t, server1, server2)
 
 		balancerBuilder := NewBuilder(authority, testutil.Logger(t))
 		balancerBuilder.Register()
 		t.Cleanup(balancerBuilder.Deregister)
 
-		conn := dial(t, target)
+		conn := dial(t, target, res)
 		client := testservice.NewSimpleClient(conn)
 
 		// Figure out which server we're talking to now, and which we should switch to.
@@ -130,7 +130,7 @@ func TestBalancer(t *testing.T) {
 		server1 := runServer(t, "server1")
 		server2 := runServer(t, "server2")
 
-		target, authority, _ := stubResolver(t, server1, server2)
+		target, authority, res := stubResolver(t, server1, server2)
 
 		balancerBuilder := NewBuilder(authority, testutil.Logger(t))
 		balancerBuilder.Register()
@@ -145,7 +145,7 @@ func TestBalancer(t *testing.T) {
 			})
 		}
 
-		conn := dial(t, target)
+		conn := dial(t, target, res)
 		client := testservice.NewSimpleClient(conn)
 
 		// Figure out which server we're talking to now.
@@ -191,7 +191,7 @@ func TestBalancer(t *testing.T) {
 		balancerBuilder.Register()
 		t.Cleanup(balancerBuilder.Deregister)
 
-		conn := dial(t, target)
+		conn := dial(t, target, res)
 		client := testservice.NewSimpleClient(conn)
 
 		// Figure out which server we're talking to now.
@@ -255,9 +255,8 @@ func stubResolver(t *testing.T, servers ...*server) (string, string, *manual.Res
 	r := manual.NewBuilderWithScheme(scheme)
 	r.InitialState(resolver.State{Addresses: addresses})
 
-	resolver.Register(r)
-	t.Cleanup(func() { resolver.UnregisterForTesting(scheme) })
-
+	// dial gives the resolver to each connection with WithResolvers. The
+	// global resolver registry is not changed.
 	authority, err := uuid.GenerateUUID()
 	require.NoError(t, err)
 
@@ -321,9 +320,10 @@ func (s *server) Something(context.Context, *testservice.Req) (*testservice.Resp
 	return &testservice.Resp{ServerName: s.name}, nil
 }
 
-func dial(t *testing.T, target string) *grpc.ClientConn {
+func dial(t *testing.T, target string, res resolver.Builder) *grpc.ClientConn {
 	conn, err := grpc.Dial(
 		target,
+		grpc.WithResolvers(res),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDefaultServiceConfig(
 			fmt.Sprintf(`{"loadBalancingConfig":[{"%s":{}}]}`, BuilderName),

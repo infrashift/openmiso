@@ -53,6 +53,15 @@ change it.
   raft-boltdb 2.4.2, raft-autopilot 0.3.0, go-memdb 1.3.5 and yamux 0.1.2.
   The metrics of these libraries and of OpenMiso go through
   `hashicorp/go-metrics` in place of `armon/go-metrics`.
+- OpenMiso uses grpc 1.86.0, go-control-plane 0.15.0 with the Envoy API
+  module 1.40, x/net 0.65.0 and the current genproto modules. The escape
+  hatches can decode each type of the Envoy API module 1.40, the contrib
+  module 1.36 and the rate limit module. These modules do not have the
+  trace service types, the squash filter or the generic proxy filter.
+- The internal gRPC client retries a failed connection to a server for the
+  methods that have a retry policy, for example `Subscribe`. Such a call can wait for about 12 seconds before it fails, if its
+  deadline permits it. Before, the call failed at once. grpc 1.86 applies
+  the retry policy also when no connection is ready.
 - A wrong `syslog_facility` name stops the agent start at once with an
   error. Before, the agent tried for 60 seconds.
 - OpenMiso uses the TLS and X.509 defaults of Go 1.27. The default cipher
