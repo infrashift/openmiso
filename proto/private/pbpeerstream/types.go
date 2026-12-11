@@ -3,13 +3,14 @@
 
 package pbpeerstream
 
+// The type URLs of the resources that peers send on the peer stream.
 const (
 	apiTypePrefix = "type.googleapis.com/"
 
-	TypeURLExportedService        = apiTypePrefix + "hashicorp.consul.internal.peerstream.ExportedService"
-	TypeURLExportedServiceList    = apiTypePrefix + "hashicorp.consul.internal.peerstream.ExportedServiceList"
-	TypeURLPeeringTrustBundle     = apiTypePrefix + "hashicorp.consul.internal.peering.PeeringTrustBundle"
-	TypeURLPeeringServerAddresses = apiTypePrefix + "hashicorp.consul.internal.peering.PeeringServerAddresses"
+	TypeURLExportedService        = apiTypePrefix + "openmiso.internal.peerstream.ExportedService"
+	TypeURLExportedServiceList    = apiTypePrefix + "openmiso.internal.peerstream.ExportedServiceList"
+	TypeURLPeeringTrustBundle     = apiTypePrefix + "openmiso.internal.peering.PeeringTrustBundle"
+	TypeURLPeeringServerAddresses = apiTypePrefix + "openmiso.internal.peering.PeeringServerAddresses"
 )
 
 func KnownTypeURL(s string) bool {

@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-package hashicorp.consul.acl;
+package openmiso.acl;
 
 import "annotations/ratelimit/ratelimit.proto";
 
@@ -11,7 +11,7 @@ service ACLService {
   // Login exchanges the presented bearer token for a Consul ACL token using a
   // configured auth method.
   rpc Login(LoginRequest) returns (LoginResponse) {
-    option (hashicorp.consul.internal.ratelimit.spec) = {
+    option (openmiso.internal.ratelimit.spec) = {
       operation_type: OPERATION_TYPE_WRITE,
       operation_category: OPERATION_CATEGORY_ACL
     };
@@ -19,7 +19,7 @@ service ACLService {
 
   // Logout destroys the given ACL token once the caller is done with it.
   rpc Logout(LogoutRequest) returns (LogoutResponse) {
-    option (hashicorp.consul.internal.ratelimit.spec) = {
+    option (openmiso.internal.ratelimit.spec) = {
       operation_type: OPERATION_TYPE_WRITE,
       operation_category: OPERATION_CATEGORY_ACL
     };

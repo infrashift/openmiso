@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-package hashicorp.consul.internal.connect;
+package openmiso.internal.connect;
 
 import "google/protobuf/timestamp.proto";
 import "private/pbcommon/common.proto";

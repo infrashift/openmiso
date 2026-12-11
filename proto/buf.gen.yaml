@@ -7,7 +7,7 @@ managed:
   go_package_prefix:
     default: github.com/infrashift/openmiso/proto
     override:
-      buf.build/hashicorp/consul: github.com/infrashift/openmiso/proto-public
+      buf.build/infrashift/openmiso: github.com/infrashift/openmiso/proto-public
 plugins:
   - name: go
     out: .

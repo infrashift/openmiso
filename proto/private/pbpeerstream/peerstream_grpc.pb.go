@@ -42,7 +42,7 @@ func NewPeerStreamServiceClient(cc grpc.ClientConnInterface) PeerStreamServiceCl
 }
 
 func (c *peerStreamServiceClient) StreamResources(ctx context.Context, opts ...grpc.CallOption) (PeerStreamService_StreamResourcesClient, error) {
-	stream, err := c.cc.NewStream(ctx, &PeerStreamService_ServiceDesc.Streams[0], "/hashicorp.consul.internal.peerstream.PeerStreamService/StreamResources", opts...)
+	stream, err := c.cc.NewStream(ctx, &PeerStreamService_ServiceDesc.Streams[0], "/openmiso.internal.peerstream.PeerStreamService/StreamResources", opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (x *peerStreamServiceStreamResourcesClient) Recv() (*ReplicationMessage, er
 
 func (c *peerStreamServiceClient) ExchangeSecret(ctx context.Context, in *ExchangeSecretRequest, opts ...grpc.CallOption) (*ExchangeSecretResponse, error) {
 	out := new(ExchangeSecretResponse)
-	err := c.cc.Invoke(ctx, "/hashicorp.consul.internal.peerstream.PeerStreamService/ExchangeSecret", in, out, opts...)
+	err := c.cc.Invoke(ctx, "/openmiso.internal.peerstream.PeerStreamService/ExchangeSecret", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +154,7 @@ func _PeerStreamService_ExchangeSecret_Handler(srv interface{}, ctx context.Cont
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/hashicorp.consul.internal.peerstream.PeerStreamService/ExchangeSecret",
+		FullMethod: "/openmiso.internal.peerstream.PeerStreamService/ExchangeSecret",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(PeerStreamServiceServer).ExchangeSecret(ctx, req.(*ExchangeSecretRequest))
@@ -166,7 +166,7 @@ func _PeerStreamService_ExchangeSecret_Handler(srv interface{}, ctx context.Cont
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var PeerStreamService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "hashicorp.consul.internal.peerstream.PeerStreamService",
+	ServiceName: "openmiso.internal.peerstream.PeerStreamService",
 	HandlerType: (*PeerStreamServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{

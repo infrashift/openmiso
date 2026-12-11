@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 
 version: v1
-name: buf.build/hashicorp/consul
+name: buf.build/infrashift/openmiso
 lint:
   use:
     - DEFAULT

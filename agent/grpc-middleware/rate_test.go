@@ -61,7 +61,7 @@ func TestServerRateLimiterMiddleware_Integration(t *testing.T) {
 		limiter.On("Allow", mock.Anything).
 			Run(func(args mock.Arguments) {
 				op := args.Get(0).(rate.Operation)
-				require.Equal(t, "/hashicorp.consul.acl.ACLService/Login", op.Name)
+				require.Equal(t, "/openmiso.acl.ACLService/Login", op.Name)
 
 				addr := op.SourceAddr.(*net.TCPAddr)
 				require.True(t, addr.IP.IsLoopback())

@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-package hashicorp.consul.internal.service;
+package openmiso.internal.service;
 
 import "google/protobuf/struct.proto";
 import "private/pbcommon/common.proto";
@@ -75,7 +75,7 @@ message ConnectProxyConfig {
   string LocalServiceSocketPath = 11;
 
   // mog: func-to=EnvoyExtensionsToStructs func-from=EnvoyExtensionsFromStructs
-  repeated hashicorp.consul.internal.common.EnvoyExtension EnvoyExtensions = 12;
+  repeated openmiso.internal.common.EnvoyExtension EnvoyExtensions = 12;
 
   // AccessLogsConfig defines envoys access log configuration.
   AccessLogsConfig AccessLogs = 13;

@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-package hashicorp.consul.internal.ratelimit;
+package openmiso.internal.ratelimit;
 
 import "google/protobuf/descriptor.proto";
 

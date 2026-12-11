@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-package hashicorp.consul.internal.common;
+package openmiso.internal.common;
 
 import "google/protobuf/duration.proto";
 import "google/protobuf/struct.proto";

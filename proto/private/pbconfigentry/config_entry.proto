@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-package hashicorp.consul.internal.configentry;
+package openmiso.internal.configentry;
 
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
@@ -533,7 +533,7 @@ message ServiceDefaults {
   string BalanceInboundConnections = 12;
   map<string, string> Meta = 13;
   // mog: func-to=EnvoyExtensionsToStructs func-from=EnvoyExtensionsFromStructs
-  repeated hashicorp.consul.internal.common.EnvoyExtension EnvoyExtensions = 14;
+  repeated openmiso.internal.common.EnvoyExtension EnvoyExtensions = 14;
   // mog: func-to=mutualTLSModeToStructs func-from=mutualTLSModeFromStructs
   MutualTLSMode MutualTLSMode = 15;
 }

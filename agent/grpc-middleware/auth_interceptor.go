@@ -16,7 +16,9 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-const AllowedPeerEndpointPrefix = "/hashicorp.consul.internal.peerstream.PeerStreamService/"
+// AllowedPeerEndpointPrefix is the gRPC method prefix of the peer stream
+// service. A connection with the peering server name can call only these methods.
+const AllowedPeerEndpointPrefix = "/openmiso.internal.peerstream.PeerStreamService/"
 
 // AuthInterceptor provides gRPC interceptors for restricting endpoint access based
 // on SNI. If the connection is plaintext, this filter will not activate, and the

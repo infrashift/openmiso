@@ -59,43 +59,43 @@ const grpcServiceConfig = `
 		{
 			"name": [
 				{
-					"service": "hashicorp.consul.connectca.ConnectCAService",
+					"service": "openmiso.connectca.ConnectCAService",
 					"method": "WatchRoots"
 				},
 				{
-					"service": "hashicorp.consul.dataplane.DataplaneService",
+					"service": "openmiso.dataplane.DataplaneService",
 					"method": "GetEnvoyBootstrapParams"
 				},
 				{
-					"service": "hashicorp.consul.dataplane.DataplaneService",
+					"service": "openmiso.dataplane.DataplaneService",
 					"method": "GetSupportedDataplaneFeatures"
 				},
 				{
-					"service": "hashicorp.consul.dns.DNSService",
+					"service": "openmiso.dns.DNSService",
 					"method": "Query"
 				},
 				{
-					"service": "hashicorp.consul.internal.peering.PeeringService",
+					"service": "openmiso.internal.peering.PeeringService",
 					"method": "PeeringList"
 				},
 				{
-					"service": "hashicorp.consul.internal.peering.PeeringService",
+					"service": "openmiso.internal.peering.PeeringService",
 					"method": "PeeringRead"
 				},
 				{
-					"service": "hashicorp.consul.internal.peering.PeeringService",
+					"service": "openmiso.internal.peering.PeeringService",
 					"method": "TrustBundleListByService"
 				},
 				{
-					"service": "hashicorp.consul.internal.peering.PeeringService",
+					"service": "openmiso.internal.peering.PeeringService",
 					"method": "TrustBundleRead"
 				},
 				{
-					"service": "hashicorp.consul.internal.peerstream.PeerStreamService",
+					"service": "openmiso.internal.peerstream.PeerStreamService",
 					"method": "StreamResources"
 				},
 				{
-					"service": "hashicorp.consul.serverdiscovery.ServerDiscoveryService",
+					"service": "openmiso.serverdiscovery.ServerDiscoveryService",
 					"method": "WatchServers"
 				},
 				{

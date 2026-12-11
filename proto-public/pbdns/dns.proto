@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-package hashicorp.consul.dns;
+package openmiso.dns;
 
 import "annotations/ratelimit/ratelimit.proto";
 
@@ -12,7 +12,7 @@ option go_package = "github.com/infrashift/openmiso/proto-public/pbdns";
 service DNSService {
   // Query sends a DNS request over to Consul server and returns a DNS reply message.
   rpc Query(QueryRequest) returns (QueryResponse) {
-    option (hashicorp.consul.internal.ratelimit.spec) = {
+    option (openmiso.internal.ratelimit.spec) = {
       operation_type: OPERATION_TYPE_READ,
       operation_category: OPERATION_CATEGORY_DNS
     };

@@ -26,7 +26,8 @@ description: "The project name is OpenMiso, the command is miso, and all names t
 - Change the `CONSUL_*` environment variables to `MISO_*`.
 - Change the `X-Consul-*` HTTP headers to `X-Miso-*`.
 - Change the metric prefix to `miso.`.
-- Change the DNS domain from `.consul` to `.miso`.
+- Change the DNS domain from `.consul` to `.miso`. The Connect trust domain is `<cluster-id>.miso`.
+- Change the protobuf packages from `hashicorp.consul.*` to `openmiso.*`, for example `openmiso.dataplane` and `openmiso.internal.peering`. The gRPC method paths, the type URLs and the buf module name (`buf.build/infrashift/openmiso`) change with them. The `.proto` files keep their HashiCorp copyright lines.
 - Change the default paths to `/etc/miso.d` and `/opt/miso`.
 - Keep the ports 8500, 8501, 8502, 8503, 8300, 8301, 8302 and 8600.
 - Do not change the HashiCorp copyright lines.

@@ -36,7 +36,7 @@ func NewDNSServiceClient(cc grpc.ClientConnInterface) DNSServiceClient {
 
 func (c *dNSServiceClient) Query(ctx context.Context, in *QueryRequest, opts ...grpc.CallOption) (*QueryResponse, error) {
 	out := new(QueryResponse)
-	err := c.cc.Invoke(ctx, "/hashicorp.consul.dns.DNSService/Query", in, out, opts...)
+	err := c.cc.Invoke(ctx, "/openmiso.dns.DNSService/Query", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func _DNSService_Query_Handler(srv interface{}, ctx context.Context, dec func(in
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/hashicorp.consul.dns.DNSService/Query",
+		FullMethod: "/openmiso.dns.DNSService/Query",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(DNSServiceServer).Query(ctx, req.(*QueryRequest))
@@ -92,7 +92,7 @@ func _DNSService_Query_Handler(srv interface{}, ctx context.Context, dec func(in
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var DNSService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "hashicorp.consul.dns.DNSService",
+	ServiceName: "openmiso.dns.DNSService",
 	HandlerType: (*DNSServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{

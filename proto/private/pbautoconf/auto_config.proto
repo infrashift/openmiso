@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-package hashicorp.consul.internal.autoconf;
+package openmiso.internal.autoconf;
 
 import "private/pbconfig/config.proto";
 import "private/pbconnect/connect.proto";

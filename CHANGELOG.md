@@ -52,6 +52,10 @@ change it.
 - The Connect trust domain is `<cluster-id>.miso`, so the SPIFFE IDs start
   with `spiffe://<cluster-id>.miso/`. The common names of the Connect CA
   certificates end with `.miso`.
+- The protobuf packages are `openmiso.*` in place of `hashicorp.consul.*`,
+  so the gRPC method paths change, for example
+  `/openmiso.dataplane.DataplaneService/GetSupportedDataplaneFeatures`. The
+  peering type URLs use the new names.
 - The Envoy stats tags start with `miso.` in place of `consul.`, for example
   `miso.destination.service` and `miso.upstream.datacenter`.
 - The `tls ca create` and `tls cert create` commands use the domain `miso`

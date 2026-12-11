@@ -5,7 +5,7 @@ syntax = "proto3";
 
 // This package contains fake resource types, which are useful for working on
 // Consul's generic storage APIs.
-package hashicorp.consul.internal.demo.v1;
+package openmiso.internal.demo.v1;
 
 message Artist {
   string name = 1;

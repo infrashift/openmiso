@@ -7,7 +7,7 @@
 syntax = "proto3";
 
 // TODO: ideally we would have prefixed this package as
-// "hashicorp.consul.internal.subscribe" before releasing but now correcting this will
+// "openmiso.internal.subscribe" before releasing but now correcting this will
 // require a grpc passthrough service shim since the package name is part of
 // the rpc method dispatch and editing it naively would break backwards
 // compatibility.
@@ -43,7 +43,7 @@ service StateChangeSubscription {
   // because the server state was restored from a snapshot.
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   rpc Subscribe(SubscribeRequest) returns (stream Event) {
-    option (hashicorp.consul.internal.ratelimit.spec) = {
+    option (openmiso.internal.ratelimit.spec) = {
       operation_type: OPERATION_TYPE_READ,
       operation_category: OPERATION_CATEGORY_SUBSCRIBE
     };
@@ -232,7 +232,7 @@ enum CatalogOp {
 
 message ServiceHealthUpdate {
   CatalogOp Op = 1;
-  hashicorp.consul.internal.service.CheckServiceNode CheckServiceNode = 2;
+  openmiso.internal.service.CheckServiceNode CheckServiceNode = 2;
 }
 
 message ConfigEntryUpdate {
@@ -242,13 +242,13 @@ message ConfigEntryUpdate {
   }
 
   UpdateOp Op = 1;
-  hashicorp.consul.internal.configentry.ConfigEntry ConfigEntry = 2;
+  openmiso.internal.configentry.ConfigEntry ConfigEntry = 2;
 }
 
 message ServiceListUpdate {
   CatalogOp Op = 1;
 
   string Name = 2;
-  hashicorp.consul.internal.common.EnterpriseMeta EnterpriseMeta = 3;
+  openmiso.internal.common.EnterpriseMeta EnterpriseMeta = 3;
   string PeerName = 4;
 }

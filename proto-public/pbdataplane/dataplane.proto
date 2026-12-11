@@ -5,7 +5,7 @@
 
 syntax = "proto3";
 
-package hashicorp.consul.dataplane;
+package openmiso.dataplane;
 
 import "annotations/ratelimit/ratelimit.proto";
 import "google/protobuf/struct.proto";
@@ -93,14 +93,14 @@ message GetEnvoyBootstrapParamsResponse {
 
 service DataplaneService {
   rpc GetSupportedDataplaneFeatures(GetSupportedDataplaneFeaturesRequest) returns (GetSupportedDataplaneFeaturesResponse) {
-    option (hashicorp.consul.internal.ratelimit.spec) = {
+    option (openmiso.internal.ratelimit.spec) = {
       operation_type: OPERATION_TYPE_READ,
       operation_category: OPERATION_CATEGORY_DATAPLANE
     };
   }
 
   rpc GetEnvoyBootstrapParams(GetEnvoyBootstrapParamsRequest) returns (GetEnvoyBootstrapParamsResponse) {
-    option (hashicorp.consul.internal.ratelimit.spec) = {
+    option (openmiso.internal.ratelimit.spec) = {
       operation_type: OPERATION_TYPE_READ,
       operation_category: OPERATION_CATEGORY_DATAPLANE
     };
