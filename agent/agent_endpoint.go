@@ -392,8 +392,8 @@ func (s *HTTPHandlers) AgentServices(resp http.ResponseWriter, req *http.Request
 		return nil, err
 	}
 
-	// Set the X-Consul-Results-Filtered-By-ACLs header, but only if the user is
-	// authenticated (to prevent information leaking).
+	// Set the X-Miso-Results-Filtered-By-ACLs header only when the request has
+	// a token. This prevents an information leak.
 	//
 	// This is done automatically for HTTP endpoints that proxy to an RPC endpoint
 	// that sets QueryMeta.ResultsFilteredByACLs, but must be done manually for
@@ -491,7 +491,7 @@ func (s *HTTPHandlers) AgentService(resp http.ResponseWriter, req *http.Request)
 		},
 	)
 	if resultHash != "" {
-		resp.Header().Set("X-Consul-ContentHash", resultHash)
+		resp.Header().Set("X-Miso-ContentHash", resultHash)
 	}
 	return service, err
 }
@@ -552,8 +552,8 @@ func (s *HTTPHandlers) AgentChecks(resp http.ResponseWriter, req *http.Request) 
 		return nil, err
 	}
 
-	// Set the X-Consul-Results-Filtered-By-ACLs header, but only if the user is
-	// authenticated (to prevent information leaking).
+	// Set the X-Miso-Results-Filtered-By-ACLs header only when the request has
+	// a token. This prevents an information leak.
 	//
 	// This is done automatically for HTTP endpoints that proxy to an RPC endpoint
 	// that sets QueryMeta.ResultsFilteredByACLs, but must be done manually for
@@ -640,8 +640,8 @@ func (s *HTTPHandlers) AgentMembers(resp http.ResponseWriter, req *http.Request)
 		return nil, err
 	}
 
-	// Set the X-Consul-Results-Filtered-By-ACLs header, but only if the user is
-	// authenticated (to prevent information leaking).
+	// Set the X-Miso-Results-Filtered-By-ACLs header only when the request has
+	// a token. This prevents an information leak.
 	//
 	// This is done automatically for HTTP endpoints that proxy to an RPC endpoint
 	// that sets QueryMeta.ResultsFilteredByACLs, but must be done manually for

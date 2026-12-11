@@ -453,10 +453,10 @@ func (s *TestServer) WaitForLeader(t testing.TB) {
 		}
 
 		// Ensure we have a leader and a node registration.
-		if leader := resp.Header.Get("X-Consul-KnownLeader"); leader != "true" {
+		if leader := resp.Header.Get("X-Miso-KnownLeader"); leader != "true" {
 			r.Fatalf("Consul leader status: %#v", leader)
 		}
-		index, err := strconv.ParseInt(resp.Header.Get("X-Consul-Index"), 10, 64)
+		index, err := strconv.ParseInt(resp.Header.Get("X-Miso-Index"), 10, 64)
 		if err != nil {
 			r.Fatalf("bad consul index: %v", err)
 		}
@@ -585,7 +585,7 @@ func (s *TestServer) privilegedGet(url string) (*http.Response, error) {
 		return nil, err
 	}
 	if s.Config.ACL.Tokens.InitialManagement != "" {
-		req.Header.Set("x-consul-token", s.Config.ACL.Tokens.InitialManagement)
+		req.Header.Set("x-miso-token", s.Config.ACL.Tokens.InitialManagement)
 	}
 	return s.HTTPClient.Do(req)
 }
@@ -596,7 +596,7 @@ func (s *TestServer) privilegedDelete(url string) (*http.Response, error) {
 		return nil, err
 	}
 	if s.Config.ACL.Tokens.InitialManagement != "" {
-		req.Header.Set("x-consul-token", s.Config.ACL.Tokens.InitialManagement)
+		req.Header.Set("x-miso-token", s.Config.ACL.Tokens.InitialManagement)
 	}
 	return s.HTTPClient.Do(req)
 }

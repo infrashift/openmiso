@@ -268,7 +268,7 @@ type SignRequest struct {
 	// csr is the PEM-encoded Certificate Signing Request (CSR).
 	//
 	// The CSR's SAN must include a SPIFFE ID that identifies a service or agent
-	// to which the ACL token provided in the `x-consul-token` metadata has write
+	// to which the ACL token provided in the `x-miso-token` metadata has write
 	// access.
 	Csr string `protobuf:"bytes,1,opt,name=csr,proto3" json:"csr,omitempty"`
 }

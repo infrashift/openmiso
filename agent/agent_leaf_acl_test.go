@@ -21,14 +21,14 @@ func createLeafTestToken(t *testing.T, a *TestAgent, name, rules string) string 
 	t.Helper()
 	policy := &structs.ACLPolicy{Name: name, Rules: rules}
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/acl/policy", jsonReader(policy))
-	req.Header.Add("X-Consul-Token", "root")
+	req.Header.Add("X-Miso-Token", "root")
 	resp := httptest.NewRecorder()
 	a.srv.h.ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code, "body: %s", resp.Body.String())
 
 	token := &structs.ACLToken{Policies: []structs.ACLTokenPolicyLink{{Name: name}}}
 	req = httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/acl/token", jsonReader(token))
-	req.Header.Add("X-Consul-Token", "root")
+	req.Header.Add("X-Miso-Token", "root")
 	resp = httptest.NewRecorder()
 	a.srv.h.ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code, "body: %s", resp.Body.String())
@@ -59,7 +59,7 @@ func TestAgentConnectCALeafCert_aclCheckBeforeCache(t *testing.T) {
 		Connect: &structs.ServiceConnect{},
 	}
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/agent/service/register", jsonReader(reg))
-	req.Header.Add("X-Consul-Token", "root")
+	req.Header.Add("X-Miso-Token", "root")
 	resp := httptest.NewRecorder()
 	a.srv.h.ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code, "body: %s", resp.Body.String())
@@ -71,7 +71,7 @@ func TestAgentConnectCALeafCert_aclCheckBeforeCache(t *testing.T) {
 		t.Helper()
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
 		if token != "" {
-			req.Header.Add("X-Consul-Token", token)
+			req.Header.Add("X-Miso-Token", token)
 		}
 		resp := httptest.NewRecorder()
 		a.srv.h.ServeHTTP(resp, req)

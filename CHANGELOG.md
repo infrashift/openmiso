@@ -46,6 +46,9 @@ change it.
 
 ### Changed
 
+- The HTTP headers start with `X-Miso-` in place of `X-Consul-`, for example
+  `X-Miso-Token` and `X-Miso-Index`. The gRPC metadata key of the token is
+  `x-miso-token`, and the AWS IAM login headers are `X-Miso-IAM-*`.
 - The command is `miso`. The build writes `bin/miso`, and the help text of
   each command uses the new name. The `sdk/testutil` test server runs `miso`
   from `PATH`.

@@ -30,11 +30,11 @@ func TestNewValidator(t *testing.T) {
 		IAMEndpoint:            "http://iam-endpoint",
 		STSEndpoint:            "http://sts-endpoint",
 		AllowedSTSHeaderValues: []string{"header-value"},
-		ServerIDHeaderName:     "X-Consul-IAM-ServerID",
-		GetEntityMethodHeader:  "X-Consul-IAM-GetEntity-Method",
-		GetEntityURLHeader:     "X-Consul-IAM-GetEntity-URL",
-		GetEntityHeadersHeader: "X-Consul-IAM-GetEntity-Headers",
-		GetEntityBodyHeader:    "X-Consul-IAM-GetEntity-Body",
+		ServerIDHeaderName:     "X-Miso-IAM-ServerID",
+		GetEntityMethodHeader:  "X-Miso-IAM-GetEntity-Method",
+		GetEntityURLHeader:     "X-Miso-IAM-GetEntity-URL",
+		GetEntityHeadersHeader: "X-Miso-IAM-GetEntity-Headers",
+		GetEntityBodyHeader:    "X-Miso-IAM-GetEntity-Body",
 	}
 
 	type AM = *structs.ACLAuthMethod

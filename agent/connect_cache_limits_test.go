@@ -30,7 +30,7 @@ func TestAgentConnectCARoots_oneCacheEntry(t *testing.T) {
 	getRoots := func(t *testing.T, token string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/agent/connect/ca/roots", http.NoBody)
-		req.Header.Add("X-Consul-Token", token)
+		req.Header.Add("X-Miso-Token", token)
 		resp := httptest.NewRecorder()
 		a.srv.h.ServeHTTP(resp, req)
 		require.Equal(t, http.StatusOK, resp.Code, "body: %s", resp.Body.String())

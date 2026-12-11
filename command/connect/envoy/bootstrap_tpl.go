@@ -53,7 +53,7 @@ type BootstrapTplArgs struct {
 
 	// Token is the Consul ACL token provided which is required to make gRPC
 	// discovery requests. If non-empty, this must be configured as the gRPC
-	// service "initial_metadata" with the key "x-consul-token" in order to
+	// service "initial_metadata" with the key "x-miso-token" in order to
 	// authorize the discovery streaming RPCs.
 	Token string
 
@@ -295,7 +295,7 @@ const bootstrapTemplate = `{
       "grpc_services": {
         "initial_metadata": [
           {
-            "key": "x-consul-token",
+            "key": "x-miso-token",
             "value": "{{ .Token }}"
           }
         ],

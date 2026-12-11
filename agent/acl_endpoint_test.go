@@ -249,7 +249,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/policy", jsonBody(policyInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLPolicyCreate(resp, req)
 			require.NoError(t, err)
@@ -279,7 +279,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/policy", jsonBody(policyInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLPolicyCreate(resp, req)
 			require.NoError(t, err)
@@ -309,7 +309,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/policy", jsonBody(policyInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLPolicyCreate(resp, req)
 			require.NoError(t, err)
@@ -342,7 +342,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/policy/"+idMap["policy-read-all-nodes"], jsonBody(policyInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLPolicyCRUD(resp, req)
 			require.Error(t, err)
@@ -351,7 +351,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("Policy CRUD Missing ID in URL", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/policy/", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLPolicyCRUD(resp, req)
 			require.Error(t, err)
@@ -367,7 +367,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/policy/"+idMap["policy-read-all-nodes"], jsonBody(policyInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLPolicyCRUD(resp, req)
 			require.NoError(t, err)
@@ -400,7 +400,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/policy", jsonBody(policyInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLPolicyCreate(resp, req)
 			require.Error(t, err)
@@ -412,7 +412,7 @@ func TestACL_HTTP(t *testing.T) {
 			body.Write([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/policy", body)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLPolicyCreate(resp, req)
 			require.Error(t, err)
@@ -421,7 +421,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("Delete", func(t *testing.T) {
 			req, _ := http.NewRequest("DELETE", "/v1/acl/policy/"+idMap["policy-minimal"], nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLPolicyCRUD(resp, req)
 			require.NoError(t, err)
@@ -431,7 +431,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("List", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/policies", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLPolicyList(resp, req)
 			require.NoError(t, err)
@@ -461,7 +461,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("Read", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/policy/"+idMap["policy-read-all-nodes"], nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLPolicyCRUD(resp, req)
 			require.NoError(t, err)
@@ -473,7 +473,7 @@ func TestACL_HTTP(t *testing.T) {
 		t.Run("Read Name", func(t *testing.T) {
 			policyName := "read-all-nodes"
 			req, _ := http.NewRequest("GET", "/v1/acl/policy/name/"+policyName, nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLPolicyReadByName(resp, req)
 			require.NoError(t, err)
@@ -507,7 +507,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/role", jsonBody(roleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLRoleCreate(resp, req)
 			require.NoError(t, err)
@@ -541,7 +541,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/role", jsonBody(roleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLRoleCreate(resp, req)
 			require.NoError(t, err)
@@ -576,7 +576,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/role/"+idMap["role-test"], jsonBody(roleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLRoleCRUD(resp, req)
 			require.Error(t, err)
@@ -585,7 +585,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("Role CRUD Missing ID in URL", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/role/", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLRoleCRUD(resp, req)
 			require.Error(t, err)
@@ -610,7 +610,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/role/"+idMap["role-test"], jsonBody(roleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLRoleCRUD(resp, req)
 			require.NoError(t, err)
@@ -647,7 +647,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/role", jsonBody(roleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLRoleCreate(resp, req)
 			require.Error(t, err)
@@ -659,7 +659,7 @@ func TestACL_HTTP(t *testing.T) {
 			body.Write([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/role", body)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLRoleCreate(resp, req)
 			require.Error(t, err)
@@ -668,7 +668,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("Delete", func(t *testing.T) {
 			req, _ := http.NewRequest("DELETE", "/v1/acl/role/"+idMap["role-service-id-web"], nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLRoleCRUD(resp, req)
 			require.NoError(t, err)
@@ -678,7 +678,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("List", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/roles", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLRoleList(resp, req)
 			require.NoError(t, err)
@@ -709,7 +709,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("Read", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/role/"+idMap["role-test"], nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLRoleCRUD(resp, req)
 			require.NoError(t, err)
@@ -742,7 +742,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCreate(resp, req)
 			require.NoError(t, err)
@@ -781,7 +781,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCreate(resp, req)
 			require.NoError(t, err)
@@ -805,7 +805,7 @@ func TestACL_HTTP(t *testing.T) {
 		t.Run("Read", func(t *testing.T) {
 			expected := tokenMap[idMap["token-test"]]
 			req, _ := http.NewRequest("GET", "/v1/acl/token/"+expected.AccessorID, nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCRUD(resp, req)
@@ -817,7 +817,7 @@ func TestACL_HTTP(t *testing.T) {
 		t.Run("Read-expanded", func(t *testing.T) {
 			expected := tokenMap[idMap["token-test"]]
 			req, _ := http.NewRequest("GET", "/v1/acl/token/"+expected.AccessorID+"?expanded=true", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCRUD(resp, req)
 			require.NoError(t, err)
@@ -829,7 +829,7 @@ func TestACL_HTTP(t *testing.T) {
 		t.Run("Self", func(t *testing.T) {
 			expected := tokenMap[idMap["token-test"]]
 			req, _ := http.NewRequest("GET", "/v1/acl/token/self", nil)
-			req.Header.Add("X-Consul-Token", expected.SecretID)
+			req.Header.Add("X-Miso-Token", expected.SecretID)
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenSelf(resp, req)
 			require.NoError(t, err)
@@ -845,7 +845,7 @@ func TestACL_HTTP(t *testing.T) {
 			baseToken := tokenMap[idMap["token-test"]]
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token/"+baseToken.AccessorID+"/clone", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCRUD(resp, req)
 			require.NoError(t, err)
@@ -886,7 +886,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token/"+originalToken.AccessorID, jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCRUD(resp, req)
 			require.NoError(t, err)
@@ -928,7 +928,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token/"+originalToken.AccessorID, jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCRUD(resp, req)
 			require.NoError(t, err)
@@ -951,7 +951,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("CRUD Missing Token Accessor ID", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/token/", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCRUD(resp, req)
 			require.Error(t, err)
@@ -974,7 +974,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token/"+originalToken.AccessorID, jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCRUD(resp, req)
 			require.Error(t, err)
@@ -983,7 +983,7 @@ func TestACL_HTTP(t *testing.T) {
 		})
 		t.Run("Delete", func(t *testing.T) {
 			req, _ := http.NewRequest("DELETE", "/v1/acl/token/"+idMap["token-cloned"], nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCRUD(resp, req)
 			require.NoError(t, err)
@@ -992,7 +992,7 @@ func TestACL_HTTP(t *testing.T) {
 		})
 		t.Run("List", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/tokens", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLTokenList(resp, req)
 			require.NoError(t, err)
@@ -1024,7 +1024,7 @@ func TestACL_HTTP(t *testing.T) {
 		})
 		t.Run("List by Policy", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/tokens?policy="+structs.ACLPolicyGlobalManagementID, nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLTokenList(resp, req)
 			require.NoError(t, err)
@@ -1053,7 +1053,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCreate(resp, req)
 			require.NoError(t, err)
@@ -1092,7 +1092,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCreate(resp, req)
 			require.NoError(t, err)
@@ -1132,7 +1132,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLTokenCreate(resp, req)
 			require.NoError(t, err)
@@ -1171,7 +1171,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCreate(resp, req)
 			require.Error(t, err)
@@ -1194,7 +1194,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCreate(resp, req)
 			require.Error(t, err)
@@ -1217,7 +1217,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCreate(resp, req)
 			require.Error(t, err)
@@ -1240,7 +1240,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCreate(resp, req)
 			require.Error(t, err)
@@ -1263,7 +1263,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCreate(resp, req)
 			require.Error(t, err)
@@ -1286,7 +1286,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCreate(resp, req)
 			require.Error(t, err)
@@ -1304,7 +1304,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCreate(resp, req)
 			require.Error(t, err)
@@ -1322,7 +1322,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCreate(resp, req)
 			require.Error(t, err)
@@ -1340,7 +1340,7 @@ func TestACL_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonBody(tokenInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCreate(resp, req)
 			require.NoError(t, err)
@@ -1348,7 +1348,7 @@ func TestACL_HTTP(t *testing.T) {
 
 		t.Run("List by ServiceName", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/tokens?servicename=sn1", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLTokenList(resp, req)
 			require.NoError(t, err)
@@ -1404,7 +1404,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/auth-method", jsonBody(methodInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLAuthMethodCreate(resp, req)
 			require.NoError(t, err)
@@ -1435,7 +1435,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/auth-method", jsonBody(methodInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLAuthMethodCreate(resp, req)
 			require.NoError(t, err)
@@ -1466,7 +1466,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/auth-method?dc=remote", jsonBody(methodInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLAuthMethodCRUD(resp, req)
 			require.Error(t, err)
@@ -1484,7 +1484,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/auth-method/not-test", jsonBody(methodInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLAuthMethodCRUD(resp, req)
 			require.Error(t, err)
@@ -1502,7 +1502,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/auth-method/test", jsonBody(methodInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLAuthMethodCRUD(resp, req)
 			require.NoError(t, err)
@@ -1525,7 +1525,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			body.Write([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/auth-method", body)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLAuthMethodCreate(resp, req)
 			require.Error(t, err)
@@ -1534,7 +1534,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("List", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/auth-methods", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLAuthMethodList(resp, req)
 			require.NoError(t, err)
@@ -1567,7 +1567,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("Delete", func(t *testing.T) {
 			req, _ := http.NewRequest("DELETE", "/v1/acl/auth-method/other", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLAuthMethodCRUD(resp, req)
 			require.NoError(t, err)
@@ -1576,7 +1576,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("Read", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/auth-method/test", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLAuthMethodCRUD(resp, req)
 			require.NoError(t, err)
@@ -1597,7 +1597,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/binding-rule", jsonBody(ruleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLBindingRuleCreate(resp, req)
 			require.NoError(t, err)
@@ -1629,7 +1629,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/binding-rule", jsonBody(ruleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLBindingRuleCreate(resp, req)
 			require.NoError(t, err)
@@ -1661,7 +1661,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/binding-rule?dc=remote", jsonBody(ruleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLBindingRuleCRUD(resp, req)
 			require.EqualError(t, err, "No path to datacenter")
@@ -1669,7 +1669,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("BindingRule CRUD Missing ID in URL", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/binding-rule/", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLBindingRuleCRUD(resp, req)
 			require.Error(t, err)
@@ -1686,7 +1686,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/binding-rule/"+idMap["rule-test"], jsonBody(ruleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLBindingRuleCRUD(resp, req)
 			require.NoError(t, err)
@@ -1719,7 +1719,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/binding-rule", jsonBody(ruleInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLBindingRuleCreate(resp, req)
 			require.Error(t, err)
@@ -1731,7 +1731,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			body.Write([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/binding-rule", body)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLBindingRuleCreate(resp, req)
 			require.Error(t, err)
@@ -1740,7 +1740,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("List", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/binding-rules", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLBindingRuleList(resp, req)
 			require.NoError(t, err)
@@ -1772,7 +1772,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("Delete", func(t *testing.T) {
 			req, _ := http.NewRequest("DELETE", "/v1/acl/binding-rule/"+idMap["rule-other"], nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLBindingRuleCRUD(resp, req)
 			require.NoError(t, err)
@@ -1782,7 +1782,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("Read", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/binding-rule/"+idMap["rule-test"], nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLBindingRuleCRUD(resp, req)
 			require.NoError(t, err)
@@ -1804,7 +1804,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("POST", "/v1/acl/login", jsonBody(loginInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLLogin(resp, req)
 			require.NoError(t, err)
@@ -1838,7 +1838,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 			}
 
 			req, _ := http.NewRequest("POST", "/v1/acl/login", jsonBody(loginInput))
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			obj, err := a.srv.ACLLogin(resp, req)
 			require.NoError(t, err)
@@ -1867,7 +1867,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("List Tokens by (incorrect) Method", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/tokens?authmethod=other", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLTokenList(resp, req)
 			require.NoError(t, err)
@@ -1878,7 +1878,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("List Tokens by (correct) Method", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/tokens?authmethod=test", nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			raw, err := a.srv.ACLTokenList(resp, req)
 			require.NoError(t, err)
@@ -1910,7 +1910,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 		t.Run("Logout", func(t *testing.T) {
 			tok := tokenMap[idMap["token-test-1"]]
 			req, _ := http.NewRequest("POST", "/v1/acl/logout", nil)
-			req.Header.Add("X-Consul-Token", tok.SecretID)
+			req.Header.Add("X-Miso-Token", tok.SecretID)
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLLogout(resp, req)
 			require.NoError(t, err)
@@ -1918,7 +1918,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 		t.Run("Token is gone after Logout", func(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/acl/token/"+idMap["token-test-1"], nil)
-			req.Header.Add("X-Consul-Token", "root")
+			req.Header.Add("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			_, err := a.srv.ACLTokenCRUD(resp, req)
 			require.Error(t, err)
@@ -2074,14 +2074,14 @@ func TestACLEndpoint_LoginLogout_jwt(t *testing.T) {
 
 				// and delete it
 				req, _ = http.NewRequest("GET", "/v1/acl/logout", nil)
-				req.Header.Add("X-Consul-Token", token.SecretID)
+				req.Header.Add("X-Miso-Token", token.SecretID)
 				resp = httptest.NewRecorder()
 				_, err = a.srv.ACLLogout(resp, req)
 				require.NoError(t, err)
 
 				// verify the token was deleted
 				req, _ = http.NewRequest("GET", "/v1/acl/token/"+token.AccessorID, nil)
-				req.Header.Add("X-Consul-Token", TestDefaultInitialManagementToken)
+				req.Header.Add("X-Miso-Token", TestDefaultInitialManagementToken)
 				resp = httptest.NewRecorder()
 
 				// make the request
@@ -2295,7 +2295,7 @@ func TestACL_Authorize(t *testing.T) {
 		for _, dc := range []string{"dc1", "dc2"} {
 			t.Run(dc, func(t *testing.T) {
 				req, _ := http.NewRequest("POST", "/v1/internal/acl/authorize?dc="+dc, jsonBody(request))
-				req.Header.Add("X-Consul-Token", TestDefaultInitialManagementToken)
+				req.Header.Add("X-Miso-Token", TestDefaultInitialManagementToken)
 				recorder := httptest.NewRecorder()
 				raw, err := a1.srv.ACLAuthorize(recorder, req)
 				require.NoError(t, err)
@@ -2476,7 +2476,7 @@ func TestACL_Authorize(t *testing.T) {
 		for _, dc := range []string{"dc1", "dc2"} {
 			t.Run(dc, func(t *testing.T) {
 				req, _ := http.NewRequest("POST", "/v1/internal/acl/authorize", jsonBody(customAuthorizationRequests))
-				req.Header.Add("X-Consul-Token", token.SecretID)
+				req.Header.Add("X-Miso-Token", token.SecretID)
 				recorder := httptest.NewRecorder()
 				raw, err := a1.srv.ACLAuthorize(recorder, req)
 				require.NoError(t, err)
@@ -2503,7 +2503,7 @@ func TestACL_Authorize(t *testing.T) {
 		}
 
 		req, _ := http.NewRequest("POST", "/v1/internal/acl/authorize", jsonBody(request))
-		req.Header.Add("X-Consul-Token", token.SecretID)
+		req.Header.Add("X-Miso-Token", token.SecretID)
 		recorder := httptest.NewRecorder()
 		raw, err := a1.srv.ACLAuthorize(recorder, req)
 		require.Error(t, err)
@@ -2513,7 +2513,7 @@ func TestACL_Authorize(t *testing.T) {
 
 	t.Run("decode-failure", func(t *testing.T) {
 		req, _ := http.NewRequest("POST", "/v1/internal/acl/authorize", jsonBody(structs.ACLAuthorizationRequest{Resource: "acl", Access: "read"}))
-		req.Header.Add("X-Consul-Token", token.SecretID)
+		req.Header.Add("X-Miso-Token", token.SecretID)
 		recorder := httptest.NewRecorder()
 		raw, err := a1.srv.ACLAuthorize(recorder, req)
 		require.Error(t, err)
@@ -2530,7 +2530,7 @@ func TestACL_Authorize(t *testing.T) {
 		}
 
 		req, _ := http.NewRequest("POST", "/v1/internal/acl/authorize", jsonBody(request))
-		req.Header.Add("X-Consul-Token", "d908c0be-22e1-433e-84db-8718e1a019de")
+		req.Header.Add("X-Miso-Token", "d908c0be-22e1-433e-84db-8718e1a019de")
 		recorder := httptest.NewRecorder()
 		raw, err := a1.srv.ACLAuthorize(recorder, req)
 		require.Error(t, err)
@@ -2540,7 +2540,7 @@ func TestACL_Authorize(t *testing.T) {
 
 	t.Run("local-token-in-secondary-dc", func(t *testing.T) {
 		req, _ := http.NewRequest("POST", "/v1/internal/acl/authorize?dc=dc2", jsonBody(customAuthorizationRequests))
-		req.Header.Add("X-Consul-Token", localToken.SecretID)
+		req.Header.Add("X-Miso-Token", localToken.SecretID)
 		recorder := httptest.NewRecorder()
 		raw, err := a1.srv.ACLAuthorize(recorder, req)
 		require.NoError(t, err)
@@ -2566,7 +2566,7 @@ func TestACL_Authorize(t *testing.T) {
 		}
 
 		req, _ := http.NewRequest("POST", "/v1/internal/acl/authorize", jsonBody(request))
-		req.Header.Add("X-Consul-Token", localToken.SecretID)
+		req.Header.Add("X-Miso-Token", localToken.SecretID)
 		recorder := httptest.NewRecorder()
 		raw, err := a1.srv.ACLAuthorize(recorder, req)
 		require.Error(t, err)

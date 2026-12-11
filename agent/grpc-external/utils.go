@@ -39,7 +39,7 @@ func RequireAnyValidACLToken(resolver ACLResolver, token string) error {
 	}
 
 	if id := authz.ACLIdentity; id != nil && id.ID() == acl.AnonymousTokenID {
-		return status.Error(codes.Unauthenticated, "An ACL token must be provided (via the `x-consul-token` metadata field) to call this endpoint")
+		return status.Error(codes.Unauthenticated, "An ACL token must be provided (via the `x-miso-token` metadata field) to call this endpoint")
 	}
 
 	return nil

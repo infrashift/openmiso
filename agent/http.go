@@ -530,7 +530,7 @@ func (s *HTTPHandlers) wrap(handler endpoint, methods []string) http.HandlerFunc
 					contentType = errPayload.ContentType
 				}
 				if errPayload.Reason != "" {
-					resp.Header().Add("X-Consul-Reason", errPayload.Reason)
+					resp.Header().Add("X-Miso-Reason", errPayload.Reason)
 				}
 			} else {
 				handleErr(err)
@@ -679,21 +679,21 @@ func stringToReadableDurationFunc() mapstructure.DecodeHookFunc {
 // present if the feature is active.
 func setTranslateAddr(resp http.ResponseWriter, active bool) {
 	if active {
-		resp.Header().Set("X-Consul-Translate-Addresses", "true")
+		resp.Header().Set("X-Miso-Translate-Addresses", "true")
 	}
 }
 
 // setIndex is used to set the index response header
 func setIndex(resp http.ResponseWriter, index uint64) {
-	// If we ever return X-Consul-Index of 0 blocking clients will go into a busy
-	// loop and hammer us since ?index=0 will never block. It's always safe to
-	// return index=1 since the very first Raft write is always an internal one
-	// writing the raft config for the cluster so no user-facing blocking query
-	// will ever legitimately have an X-Consul-Index of 1.
+	// Do not return an X-Miso-Index of 0. A client that waits for a change
+	// sends ?index=0 again, and that query does not wait, so the client
+	// loops and sends too many requests. The index 1 is always safe. The
+	// first Raft write is an internal write of the Raft config, so no query
+	// of a user has the X-Miso-Index 1.
 	if index == 0 {
 		index = 1
 	}
-	resp.Header().Set("X-Consul-Index", strconv.FormatUint(index, 10))
+	resp.Header().Set("X-Miso-Index", strconv.FormatUint(index, 10))
 }
 
 // setKnownLeader is used to set the known leader header
@@ -702,18 +702,18 @@ func setKnownLeader(resp http.ResponseWriter, known bool) {
 	if !known {
 		s = "false"
 	}
-	resp.Header().Set("X-Consul-KnownLeader", s)
+	resp.Header().Set("X-Miso-KnownLeader", s)
 }
 
 func setConsistency(resp http.ResponseWriter, consistency string) {
 	if consistency != "" {
-		resp.Header().Set("X-Consul-Effective-Consistency", consistency)
+		resp.Header().Set("X-Miso-Effective-Consistency", consistency)
 	}
 }
 
 func setACLDefaultPolicy(resp http.ResponseWriter, aclDefaultPolicy string) {
 	if aclDefaultPolicy != "" {
-		resp.Header().Set("X-Consul-Default-ACL-Policy", aclDefaultPolicy)
+		resp.Header().Set("X-Miso-Default-ACL-Policy", aclDefaultPolicy)
 	}
 }
 
@@ -723,7 +723,7 @@ func setLastContact(resp http.ResponseWriter, last time.Duration) {
 		last = 0
 	}
 	lastMsec := uint64(last / time.Millisecond)
-	resp.Header().Set("X-Consul-LastContact", strconv.FormatUint(lastMsec, 10))
+	resp.Header().Set("X-Miso-LastContact", strconv.FormatUint(lastMsec, 10))
 }
 
 // setMeta is used to set the query response meta data
@@ -743,7 +743,7 @@ func setMeta(resp http.ResponseWriter, m *structs.QueryMeta) error {
 
 func setQueryBackend(resp http.ResponseWriter, backend structs.QueryBackend) {
 	if b := backend.String(); b != "" {
-		resp.Header().Set("X-Consul-Query-Backend", b)
+		resp.Header().Set("X-Miso-Query-Backend", b)
 	}
 }
 
@@ -768,7 +768,7 @@ func setCacheMeta(resp http.ResponseWriter, m *cache.ResultMeta) {
 // were not filtered or whether the endpoint doesn't yet support this header.
 func setResultsFilteredByACLs(resp http.ResponseWriter, filtered bool) {
 	if filtered {
-		resp.Header().Set("X-Consul-Results-Filtered-By-ACLs", "true")
+		resp.Header().Set("X-Miso-Results-Filtered-By-ACLs", "true")
 	}
 }
 
@@ -941,8 +941,8 @@ func (s *HTTPHandlers) parseDC(req *http.Request, dc *string) {
 	}
 }
 
-// parseTokenInternal is used to parse the ?token query param or the X-Consul-Token header or
-// Authorization Bearer token (RFC6750).
+// parseTokenInternal reads the token from the ?token query parameter, the
+// X-Miso-Token header or the `Authorization: Bearer` header (RFC6750).
 func (s *HTTPHandlers) parseTokenInternal(req *http.Request, token *string) {
 	if other := req.URL.Query().Get("token"); other != "" {
 		*token = other
@@ -958,7 +958,7 @@ func (s *HTTPHandlers) parseTokenInternal(req *http.Request, token *string) {
 }
 
 func (s *HTTPHandlers) parseTokenFromHeaders(req *http.Request, token *string) bool {
-	if other := req.Header.Get("X-Consul-Token"); other != "" {
+	if other := req.Header.Get("X-Miso-Token"); other != "" {
 		*token = other
 		return true
 	}
@@ -989,7 +989,7 @@ func (s *HTTPHandlers) parseTokenFromHeaders(req *http.Request, token *string) b
 }
 
 func (s *HTTPHandlers) clearTokenFromHeaders(req *http.Request) {
-	req.Header.Del("X-Consul-Token")
+	req.Header.Del("X-Miso-Token")
 	req.Header.Del("Authorization")
 }
 
@@ -1005,8 +1005,9 @@ func (s *HTTPHandlers) parseTokenWithDefault(req *http.Request, token *string) {
 	return
 }
 
-// parseToken is used to parse the ?token query param or the X-Consul-Token header or
-// Authorization Bearer token header (RFC6750). This function is used widely in Consul's endpoints
+// parseToken reads the token from the ?token query parameter, the
+// X-Miso-Token header or the `Authorization: Bearer` header (RFC6750). Many
+// endpoints use this function.
 func (s *HTTPHandlers) parseToken(req *http.Request, token *string) {
 	s.parseTokenWithDefault(req, token)
 }

@@ -564,9 +564,9 @@ func TestHTTP_Peering_Read(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.Code)
 
 		httpResult := resp.Result()
-		_, ok := httpResult.Header["X-Consul-Index"]
+		_, ok := httpResult.Header["X-Miso-Index"]
 		require.True(t, ok)
-		idx, err := strconv.Atoi(httpResult.Header.Get("X-Consul-Index"))
+		idx, err := strconv.Atoi(httpResult.Header.Get("X-Miso-Index"))
 		require.NoError(t, err)
 		require.Greater(t, idx, 0) // the raft index is not deterministic at this point
 
@@ -700,9 +700,9 @@ func TestHTTP_Peering_List(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.Code)
 
 		httpResult := resp.Result()
-		_, ok := httpResult.Header["X-Consul-Index"]
+		_, ok := httpResult.Header["X-Miso-Index"]
 		require.True(t, ok)
-		idx, err := strconv.Atoi(httpResult.Header.Get("X-Consul-Index"))
+		idx, err := strconv.Atoi(httpResult.Header.Get("X-Miso-Index"))
 		require.NoError(t, err)
 		require.Greater(t, idx, 0) // the raft index is not deterministic at this point
 

@@ -872,7 +872,7 @@ func (r *request) setQueryOptions(q *QueryOptions) {
 		r.params.Set("hash", q.WaitHash)
 	}
 	if q.Token != "" {
-		r.header.Set("X-Consul-Token", q.Token)
+		r.header.Set("X-Miso-Token", q.Token)
 	}
 	if q.Near != "" {
 		r.params.Set("near", q.Near)
@@ -972,7 +972,7 @@ func (r *request) setWriteOptions(q *WriteOptions) {
 		r.params.Set("dc", q.Datacenter)
 	}
 	if q.Token != "" {
-		r.header.Set("X-Consul-Token", q.Token)
+		r.header.Set("X-Miso-Token", q.Token)
 	}
 	if q.RelayFactor != 0 {
 		r.params.Set("relay-factor", strconv.Itoa(int(q.RelayFactor)))
@@ -1062,7 +1062,7 @@ func (c *Client) newRequest(method, path string) *request {
 		r.params.Set("wait", durToMsec(r.config.WaitTime))
 	}
 	if c.config.Token != "" {
-		r.header.Set("X-Consul-Token", r.config.Token)
+		r.header.Set("X-Miso-Token", r.config.Token)
 	}
 	return r
 }
@@ -1135,48 +1135,48 @@ func (c *Client) write(endpoint string, in, out interface{}, q *WriteOptions) (*
 func parseQueryMeta(resp *http.Response, q *QueryMeta) error {
 	header := resp.Header
 
-	// Parse the X-Consul-Index (if it's set - hash based blocking queries don't
-	// set this)
-	if indexStr := header.Get("X-Consul-Index"); indexStr != "" {
+	// Parse the X-Miso-Index. A query that uses a content hash does not get
+	// this header.
+	if indexStr := header.Get("X-Miso-Index"); indexStr != "" {
 		index, err := strconv.ParseUint(indexStr, 10, 64)
 		if err != nil {
-			return fmt.Errorf("Failed to parse X-Consul-Index: %v", err)
+			return fmt.Errorf("Failed to parse X-Miso-Index: %v", err)
 		}
 		q.LastIndex = index
 	}
-	q.LastContentHash = header.Get("X-Consul-ContentHash")
+	q.LastContentHash = header.Get("X-Miso-ContentHash")
 
-	// Parse the X-Consul-LastContact
-	last, err := strconv.ParseUint(header.Get("X-Consul-LastContact"), 10, 64)
+	// Parse the X-Miso-LastContact
+	last, err := strconv.ParseUint(header.Get("X-Miso-LastContact"), 10, 64)
 	if err != nil {
-		return fmt.Errorf("Failed to parse X-Consul-LastContact: %v", err)
+		return fmt.Errorf("Failed to parse X-Miso-LastContact: %v", err)
 	}
 	q.LastContact = time.Duration(last) * time.Millisecond
 
-	// Parse the X-Consul-KnownLeader
-	switch header.Get("X-Consul-KnownLeader") {
+	// Parse the X-Miso-KnownLeader
+	switch header.Get("X-Miso-KnownLeader") {
 	case "true":
 		q.KnownLeader = true
 	default:
 		q.KnownLeader = false
 	}
 
-	// Parse X-Consul-Translate-Addresses
-	switch header.Get("X-Consul-Translate-Addresses") {
+	// Parse X-Miso-Translate-Addresses
+	switch header.Get("X-Miso-Translate-Addresses") {
 	case "true":
 		q.AddressTranslationEnabled = true
 	default:
 		q.AddressTranslationEnabled = false
 	}
 
-	// Parse X-Consul-Default-ACL-Policy
-	switch v := header.Get("X-Consul-Default-ACL-Policy"); v {
+	// Parse X-Miso-Default-ACL-Policy
+	switch v := header.Get("X-Miso-Default-ACL-Policy"); v {
 	case "allow", "deny":
 		q.DefaultACLPolicy = v
 	}
 
-	// Parse the X-Consul-Results-Filtered-By-ACLs
-	switch header.Get("X-Consul-Results-Filtered-By-ACLs") {
+	// Parse the X-Miso-Results-Filtered-By-ACLs
+	switch header.Get("X-Miso-Results-Filtered-By-ACLs") {
 	case "true":
 		q.ResultsFilteredByACLs = true
 	default:
@@ -1195,7 +1195,7 @@ func parseQueryMeta(resp *http.Response, q *QueryMeta) error {
 		q.CacheAge = time.Duration(age) * time.Second
 	}
 
-	switch v := header.Get("X-Consul-Query-Backend"); v {
+	switch v := header.Get("X-Miso-Query-Backend"); v {
 	case QueryBackendStreaming, QueryBackendBlockingQuery:
 		q.QueryBackend = v
 	}

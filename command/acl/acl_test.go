@@ -36,7 +36,7 @@ func Test_GetPolicyIDByName_Builtins(t *testing.T) {
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 
 	client := a.Client()
-	client.AddHeader("X-Consul-Token", "root")
+	client.AddHeader("X-Miso-Token", "root")
 
 	for _, policy := range structs.ACLBuiltinPolicies {
 		name := fmt.Sprintf("%s policy", policy.Name)
@@ -70,7 +70,7 @@ func Test_GetPolicyIDFromPartial_Builtins(t *testing.T) {
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 
 	client := a.Client()
-	client.AddHeader("X-Consul-Token", "root")
+	client.AddHeader("X-Miso-Token", "root")
 
 	for _, policy := range structs.ACLBuiltinPolicies {
 		name := fmt.Sprintf("%s policy", policy.Name)

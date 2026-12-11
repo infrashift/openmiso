@@ -13,10 +13,10 @@ import (
 )
 
 func (s *HTTPHandlers) parseEntMeta(req *http.Request, entMeta *acl.EnterpriseMeta) error {
-	if headerNS := req.Header.Get("X-Consul-Namespace"); headerNS != "" {
+	if headerNS := req.Header.Get("X-Miso-Namespace"); headerNS != "" {
 		return HTTPError{
 			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid header: \"X-Consul-Namespace\" - Namespaces are a Consul Enterprise feature",
+			Reason:     "Invalid header: \"X-Miso-Namespace\" - Namespaces are a Consul Enterprise feature",
 		}
 	}
 	if queryNS := req.URL.Query().Get("ns"); queryNS != "" {
@@ -99,10 +99,10 @@ func (s *HTTPHandlers) enterpriseHandler(next http.Handler) http.Handler {
 }
 
 func (s *HTTPHandlers) parseEntMetaPartition(req *http.Request, meta *acl.EnterpriseMeta) error {
-	if headerAP := req.Header.Get("X-Consul-Partition"); headerAP != "" {
+	if headerAP := req.Header.Get("X-Miso-Partition"); headerAP != "" {
 		return HTTPError{
 			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid header: \"X-Consul-Partition\" - Partitions are a Consul Enterprise feature",
+			Reason:     "Invalid header: \"X-Miso-Partition\" - Partitions are a Consul Enterprise feature",
 		}
 	}
 	if queryAP := req.URL.Query().Get("partition"); queryAP != "" {

@@ -260,7 +260,7 @@ type RPCInfo interface {
 type QueryOptions struct {
 	// Token is the ACL token ID. If not provided, the 'anonymous'
 	// token is assumed for backwards compatibility.
-	Token string `mapstructure:"x-consul-token,omitempty"`
+	Token string `mapstructure:"x-miso-token,omitempty"`
 
 	// If set, wait until query exceeds given index. Must be provided
 	// with MaxQueryTime.

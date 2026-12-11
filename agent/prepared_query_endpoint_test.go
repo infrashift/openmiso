@@ -153,7 +153,7 @@ func TestPreparedQuery_Create(t *testing.T) {
 	}
 
 	req, _ := http.NewRequest("POST", "/v1/query", body)
-	req.Header.Add("X-Consul-Token", "my-token")
+	req.Header.Add("X-Miso-Token", "my-token")
 	resp := httptest.NewRecorder()
 	obj, err := a.srv.PreparedQueryGeneral(resp, req)
 	if err != nil {
@@ -240,7 +240,7 @@ func TestPreparedQuery_List(t *testing.T) {
 
 		body := bytes.NewBuffer(nil)
 		req, _ := http.NewRequest("GET", "/v1/query?consistent=true", body)
-		req.Header.Add("X-Consul-Token", "my-token")
+		req.Header.Add("X-Miso-Token", "my-token")
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.PreparedQueryGeneral(resp, req)
 		if err != nil {
@@ -336,7 +336,7 @@ func TestPreparedQuery_Execute(t *testing.T) {
 
 		body := bytes.NewBuffer(nil)
 		req, _ := http.NewRequest("GET", "/v1/query/my-id/execute?consistent=true&near=my-node&limit=5", body)
-		req.Header.Add("X-Consul-Token", "my-token")
+		req.Header.Add("X-Miso-Token", "my-token")
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.PreparedQuerySpecific(resp, req)
 		if err != nil {
@@ -393,7 +393,7 @@ func TestPreparedQuery_Execute(t *testing.T) {
 
 		body := bytes.NewBuffer(nil)
 		req, _ := http.NewRequest("GET", "/v1/query/my-id/execute?consistent=true&near=_ip&limit=5", body)
-		req.Header.Add("X-Consul-Token", "my-token")
+		req.Header.Add("X-Miso-Token", "my-token")
 		req.Header.Add("X-Forwarded-For", "127.0.0.1")
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.PreparedQuerySpecific(resp, req)
@@ -451,7 +451,7 @@ func TestPreparedQuery_Execute(t *testing.T) {
 
 		body := bytes.NewBuffer(nil)
 		req, _ := http.NewRequest("GET", "/v1/query/my-id/execute?consistent=true&near=_ip&limit=5", body)
-		req.Header.Add("X-Consul-Token", "my-token")
+		req.Header.Add("X-Miso-Token", "my-token")
 		req.Header.Add("X-Forwarded-For", "198.18.0.1")
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.PreparedQuerySpecific(resp, req)
@@ -470,7 +470,7 @@ func TestPreparedQuery_Execute(t *testing.T) {
 		}
 
 		req, _ = http.NewRequest("GET", "/v1/query/my-id/execute?consistent=true&near=_ip&limit=5", body)
-		req.Header.Add("X-Consul-Token", "my-token")
+		req.Header.Add("X-Miso-Token", "my-token")
 		req.Header.Add("X-Forwarded-For", "198.18.0.1, 198.19.0.1")
 		resp = httptest.NewRecorder()
 		obj, err = a.srv.PreparedQuerySpecific(resp, req)
@@ -746,7 +746,7 @@ func TestPreparedQuery_Explain(t *testing.T) {
 
 		body := bytes.NewBuffer(nil)
 		req, _ := http.NewRequest("GET", "/v1/query/my-id/explain?consistent=true&near=my-node&limit=5", body)
-		req.Header.Add("X-Consul-Token", "my-token")
+		req.Header.Add("X-Miso-Token", "my-token")
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.PreparedQuerySpecific(resp, req)
 		if err != nil {
@@ -840,7 +840,7 @@ func TestPreparedQuery_Get(t *testing.T) {
 
 		body := bytes.NewBuffer(nil)
 		req, _ := http.NewRequest("GET", "/v1/query/my-id?consistent=true", body)
-		req.Header.Add("X-Consul-Token", "my-token")
+		req.Header.Add("X-Miso-Token", "my-token")
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.PreparedQuerySpecific(resp, req)
 		if err != nil {
@@ -949,7 +949,7 @@ func TestPreparedQuery_Update(t *testing.T) {
 	}
 
 	req, _ := http.NewRequest("PUT", "/v1/query/my-id", body)
-	req.Header.Add("X-Consul-Token", "my-token")
+	req.Header.Add("X-Miso-Token", "my-token")
 	resp := httptest.NewRecorder()
 	if _, err := a.srv.PreparedQuerySpecific(resp, req); err != nil {
 		t.Fatalf("err: %v", err)
@@ -1002,7 +1002,7 @@ func TestPreparedQuery_Delete(t *testing.T) {
 	}
 
 	req, _ := http.NewRequest("DELETE", "/v1/query/my-id", body)
-	req.Header.Add("X-Consul-Token", "my-token")
+	req.Header.Add("X-Miso-Token", "my-token")
 	resp := httptest.NewRecorder()
 	if _, err := a.srv.PreparedQuerySpecific(resp, req); err != nil {
 		t.Fatalf("err: %v", err)
@@ -1102,7 +1102,7 @@ func TestPreparedQuery_Integration(t *testing.T) {
 	{
 		body := bytes.NewBuffer(nil)
 		req, _ := http.NewRequest("GET", "/v1/query", body)
-		req.Header.Add("X-Consul-Token", "root")
+		req.Header.Add("X-Miso-Token", "root")
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.PreparedQueryGeneral(resp, req)
 		if err != nil {

@@ -729,9 +729,14 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 		// Should fail
 		_, err = client.Agent().Self()
 		// TLS 1.3 servers send the "certificate required" alert. Older
-		// versions send "bad certificate".
+		// versions send "bad certificate". In TLS 1.3 the client can write
+		// the request before the alert comes. Then the server closes the
+		// connection, and the client gets "connection reset by peer" or
+		// "broken pipe".
 		if err == nil || !(strings.Contains(err.Error(), "bad certificate") ||
-			strings.Contains(err.Error(), "certificate required")) {
+			strings.Contains(err.Error(), "certificate required") ||
+			strings.Contains(err.Error(), "connection reset by peer") ||
+			strings.Contains(err.Error(), "broken pipe")) {
 			t.Fatal(err)
 		}
 	})
@@ -849,7 +854,7 @@ func TestAPI_SetQueryOptions(t *testing.T) {
 	if r.params.Get("wait") != "100000ms" {
 		t.Fatalf("bad: %v", r.params)
 	}
-	if r.header.Get("X-Consul-Token") != "12345" {
+	if r.header.Get("X-Miso-Token") != "12345" {
 		t.Fatalf("bad: %v", r.header)
 	}
 	if r.params.Get("near") != "nodex" {
@@ -895,7 +900,7 @@ func TestAPI_SetWriteOptions(t *testing.T) {
 	if r.params.Get("dc") != "foo" {
 		t.Fatalf("bad: %v", r.params)
 	}
-	if r.header.Get("X-Consul-Token") != "23456" {
+	if r.header.Get("X-Miso-Token") != "23456" {
 		t.Fatalf("bad: %v", r.header)
 	}
 }
@@ -1010,12 +1015,12 @@ func TestAPI_ParseQueryMeta(t *testing.T) {
 	resp := &http.Response{
 		Header: make(map[string][]string),
 	}
-	resp.Header.Set("X-Consul-Index", "12345")
-	resp.Header.Set("X-Consul-LastContact", "80")
-	resp.Header.Set("X-Consul-KnownLeader", "true")
-	resp.Header.Set("X-Consul-Translate-Addresses", "true")
-	resp.Header.Set("X-Consul-Default-ACL-Policy", "deny")
-	resp.Header.Set("X-Consul-Results-Filtered-By-ACLs", "true")
+	resp.Header.Set("X-Miso-Index", "12345")
+	resp.Header.Set("X-Miso-LastContact", "80")
+	resp.Header.Set("X-Miso-KnownLeader", "true")
+	resp.Header.Set("X-Miso-Translate-Addresses", "true")
+	resp.Header.Set("X-Miso-Default-ACL-Policy", "deny")
+	resp.Header.Set("X-Miso-Results-Filtered-By-ACLs", "true")
 
 	qm := &QueryMeta{}
 	if err := parseQueryMeta(resp, qm); err != nil {

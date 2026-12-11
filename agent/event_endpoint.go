@@ -153,8 +153,8 @@ RUN_QUERY:
 		i--
 	}
 
-	// Set the X-Consul-Results-Filtered-By-ACLs header, but only if the user is
-	// authenticated (to prevent information leaking).
+	// Set the X-Miso-Results-Filtered-By-ACLs header only when the request has
+	// a token. This prevents an information leak.
 	//
 	// This is done automatically for HTTP endpoints that proxy to an RPC endpoint
 	// that sets QueryMeta.ResultsFilteredByACLs, but must be done manually for

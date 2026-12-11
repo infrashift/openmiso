@@ -749,7 +749,7 @@ func TestHealthServiceNodes(t *testing.T) {
 				nodes := obj.(structs.CheckServiceNodes)
 				require.Len(r, nodes, 2)
 
-				header := resp.Header().Get("X-Consul-Index")
+				header := resp.Header().Get("X-Miso-Index")
 				if header == "" || header == "0" {
 					r.Fatalf("Want non-zero header: %q", header)
 				}
@@ -922,7 +922,7 @@ use_streaming_backend = true
 				require.True(t, idx < newIdx, "index should have increased."+
 					"idx=%d, newIdx=%d", idx, newIdx)
 
-				require.Equal(t, tc.queryBackend, resp.Header().Get("X-Consul-Query-Backend"))
+				require.Equal(t, tc.queryBackend, resp.Header().Get("X-Miso-Query-Backend"))
 
 				idx = newIdx
 
@@ -950,7 +950,7 @@ use_streaming_backend = true
 
 				newIdx := getIndex(t, resp)
 				require.Equal(t, idx, newIdx)
-				require.Equal(t, tc.queryBackend, resp.Header().Get("X-Consul-Query-Backend"))
+				require.Equal(t, tc.queryBackend, resp.Header().Get("X-Miso-Query-Backend"))
 			}
 
 			if tc.grpcMetrics {
@@ -1051,7 +1051,7 @@ use_streaming_backend = true
 				require.Equal(t, "web", node.Service.Service)
 				require.Equal(t, []string{"foo"}, node.Service.Tags)
 
-				require.Equal(t, "blocking-query", resp.Header().Get("X-Consul-Query-Backend"))
+				require.Equal(t, "blocking-query", resp.Header().Get("X-Miso-Query-Backend"))
 
 				idx := getIndex(t, resp)
 				require.True(t, idx > 0)
@@ -1096,7 +1096,7 @@ use_streaming_backend = true
 				}
 
 				require.Len(t, out, 0)
-				require.Equal(t, tc.queryBackend, resp.Header().Get("X-Consul-Query-Backend"))
+				require.Equal(t, tc.queryBackend, resp.Header().Get("X-Miso-Query-Backend"))
 			})
 		})
 	}
@@ -1209,7 +1209,7 @@ func TestHealthServiceNodes_NodeMetaFilter(t *testing.T) {
 				require.NotNil(t, nodes[0].Checks)
 				require.Empty(t, nodes[0].Checks)
 
-				require.Equal(t, tst.queryBackend, resp.Header().Get("X-Consul-Query-Backend"))
+				require.Equal(t, tst.queryBackend, resp.Header().Get("X-Miso-Query-Backend"))
 			})
 		})
 	}
@@ -1727,7 +1727,7 @@ func testHealthIngressServiceNodes(t *testing.T, agentHCL string) {
 		// Should be a cache miss
 		require.Equal(t, "MISS", resp.Header().Get("X-Cache"))
 		// always a blocking query, because the ingress endpoint does not yet support streaming.
-		require.Equal(t, "blocking-query", resp.Header().Get("X-Consul-Query-Backend"))
+		require.Equal(t, "blocking-query", resp.Header().Get("X-Miso-Query-Backend"))
 	}))
 
 	require.True(t, t.Run("test caching hit", func(t *testing.T) {
@@ -1743,7 +1743,7 @@ func testHealthIngressServiceNodes(t *testing.T, agentHCL string) {
 		// Should be a cache HIT now!
 		require.Equal(t, "HIT", resp.Header().Get("X-Cache"))
 		// always a blocking query, because the ingress endpoint does not yet support streaming.
-		require.Equal(t, "blocking-query", resp.Header().Get("X-Consul-Query-Backend"))
+		require.Equal(t, "blocking-query", resp.Header().Get("X-Miso-Query-Backend"))
 	}))
 }
 

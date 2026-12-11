@@ -19,10 +19,10 @@ EnvoyExtensions = [
 function envoy_on_request(request_handle)
   meta = request_handle:streamInfo():dynamicMetadata()
   m = meta:get("consul")
-  request_handle:headers():add("x-consul-service", m["service"])
-  request_handle:headers():add("x-consul-namespace", m["namespace"])
-  request_handle:headers():add("x-consul-datacenter", m["datacenter"])
-  request_handle:headers():add("x-consul-trust-domain", m["trust-domain"])
+  request_handle:headers():add("x-miso-service", m["service"])
+  request_handle:headers():add("x-miso-namespace", m["namespace"])
+  request_handle:headers():add("x-miso-datacenter", m["datacenter"])
+  request_handle:headers():add("x-miso-trust-domain", m["trust-domain"])
 end
       EOF
     }
@@ -44,10 +44,10 @@ EnvoyExtensions = [
 function envoy_on_request(request_handle)
   meta = request_handle:streamInfo():dynamicMetadata()
   m = meta:get("consul")
-  request_handle:headers():add("x-consul-service", m["service"])
-  request_handle:headers():add("x-consul-namespace", m["namespace"])
-  request_handle:headers():add("x-consul-datacenter", m["datacenter"])
-  request_handle:headers():add("x-consul-trust-domain", m["trust-domain"])
+  request_handle:headers():add("x-miso-service", m["service"])
+  request_handle:headers():add("x-miso-namespace", m["namespace"])
+  request_handle:headers():add("x-miso-datacenter", m["datacenter"])
+  request_handle:headers():add("x-miso-trust-domain", m["trust-domain"])
 end
       EOF
     }

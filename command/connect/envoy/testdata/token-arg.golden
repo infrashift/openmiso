@@ -198,7 +198,7 @@
       "grpc_services": {
         "initial_metadata": [
           {
-            "key": "x-consul-token",
+            "key": "x-miso-token",
             "value": "c9a52720-bf6c-4aa6-b8bc-66881a5ade95"
           }
         ],

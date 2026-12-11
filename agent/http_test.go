@@ -338,12 +338,12 @@ func TestSetIndex(t *testing.T) {
 	t.Parallel()
 	resp := httptest.NewRecorder()
 	setIndex(resp, 1000)
-	header := resp.Header().Get("X-Consul-Index")
+	header := resp.Header().Get("X-Miso-Index")
 	if header != "1000" {
 		t.Fatalf("Bad: %v", header)
 	}
 	setIndex(resp, 2000)
-	if v := resp.Header()["X-Consul-Index"]; len(v) != 1 {
+	if v := resp.Header()["X-Miso-Index"]; len(v) != 1 {
 		t.Fatalf("bad: %#v", v)
 	}
 }
@@ -352,13 +352,13 @@ func TestSetKnownLeader(t *testing.T) {
 	t.Parallel()
 	resp := httptest.NewRecorder()
 	setKnownLeader(resp, true)
-	header := resp.Header().Get("X-Consul-KnownLeader")
+	header := resp.Header().Get("X-Miso-KnownLeader")
 	if header != "true" {
 		t.Fatalf("Bad: %v", header)
 	}
 	resp = httptest.NewRecorder()
 	setKnownLeader(resp, false)
-	header = resp.Header().Get("X-Consul-KnownLeader")
+	header = resp.Header().Get("X-Miso-KnownLeader")
 	if header != "false" {
 		t.Fatalf("Bad: %v", header)
 	}
@@ -368,13 +368,13 @@ func TestSetFilteredByACLs(t *testing.T) {
 	t.Parallel()
 	resp := httptest.NewRecorder()
 	setResultsFilteredByACLs(resp, true)
-	header := resp.Header().Get("X-Consul-Results-Filtered-By-ACLs")
+	header := resp.Header().Get("X-Miso-Results-Filtered-By-ACLs")
 	if header != "true" {
 		t.Fatalf("Bad: %v", header)
 	}
 	resp = httptest.NewRecorder()
 	setResultsFilteredByACLs(resp, false)
-	header = resp.Header().Get("X-Consul-Results-Filtered-By-ACLs")
+	header = resp.Header().Get("X-Miso-Results-Filtered-By-ACLs")
 	if header != "" {
 		t.Fatalf("Bad: %v", header)
 	}
@@ -396,9 +396,9 @@ func TestSetLastContact(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			resp := httptest.NewRecorder()
 			setLastContact(resp, tt.d)
-			header := resp.Header().Get("X-Consul-LastContact")
+			header := resp.Header().Get("X-Miso-LastContact")
 			if got, want := header, tt.h; got != want {
-				t.Fatalf("got X-Consul-LastContact header %q want %q", got, want)
+				t.Fatalf("got X-Miso-LastContact header %q want %q", got, want)
 			}
 		})
 	}
@@ -416,10 +416,10 @@ func TestSetMeta(t *testing.T) {
 	setMeta(resp, &meta)
 
 	testCases := map[string]string{
-		"X-Consul-Index":                    "1000",
-		"X-Consul-KnownLeader":              "true",
-		"X-Consul-LastContact":              "123",
-		"X-Consul-Results-Filtered-By-ACLs": "true",
+		"X-Miso-Index":                    "1000",
+		"X-Miso-KnownLeader":              "true",
+		"X-Miso-LastContact":              "123",
+		"X-Miso-Results-Filtered-By-ACLs": "true",
 	}
 	for header, expectedValue := range testCases {
 		if v := resp.Header().Get(header); v != expectedValue {
@@ -537,7 +537,7 @@ func TestHTTPAPI_TranslateAddrHeader(t *testing.T) {
 		req, _ := http.NewRequest("GET", "/v1/agent/self", nil)
 		a.srv.wrap(handler, []string{"GET"})(resp, req)
 
-		translate := resp.Header().Get("X-Consul-Translate-Addresses")
+		translate := resp.Header().Get("X-Miso-Translate-Addresses")
 		if translate != "" {
 			t.Fatalf("bad: expected %q, got %q", "", translate)
 		}
@@ -558,7 +558,7 @@ func TestHTTPAPI_TranslateAddrHeader(t *testing.T) {
 		req, _ := http.NewRequest("GET", "/v1/agent/self", nil)
 		a.srv.wrap(handler, []string{"GET"})(resp, req)
 
-		translate := resp.Header().Get("X-Consul-Translate-Addresses")
+		translate := resp.Header().Get("X-Miso-Translate-Addresses")
 		if translate != "true" {
 			t.Fatalf("bad: expected %q, got %q", "true", translate)
 		}
@@ -612,7 +612,7 @@ func TestHTTPAPI_DefaultACLPolicy(t *testing.T) {
 			req, _ := http.NewRequest("GET", "/v1/agent/self", nil)
 			a.srv.wrap(handler, []string{"GET"})(resp, req)
 
-			require.Equal(t, tc.expect, resp.Header().Get("X-Consul-Default-ACL-Policy"))
+			require.Equal(t, tc.expect, resp.Header().Get("X-Miso-Default-ACL-Policy"))
 		})
 	}
 }
@@ -1350,11 +1350,11 @@ func TestACLResolution(t *testing.T) {
 	reqToken, _ := http.NewRequest("GET", "/v1/catalog/nodes?token=foo", nil)
 	// Request with header token only
 	reqHeaderToken, _ := http.NewRequest("GET", "/v1/catalog/nodes", nil)
-	reqHeaderToken.Header.Add("X-Consul-Token", "bar")
+	reqHeaderToken.Header.Add("X-Miso-Token", "bar")
 
 	// Request with header and querystring tokens
 	reqBothTokens, _ := http.NewRequest("GET", "/v1/catalog/nodes?token=baz", nil)
-	reqBothTokens.Header.Add("X-Consul-Token", "zap")
+	reqBothTokens.Header.Add("X-Miso-Token", "zap")
 
 	// Request with Authorization Bearer token
 	reqAuthBearerToken, _ := http.NewRequest("GET", "/v1/catalog/nodes", nil)
@@ -1385,9 +1385,9 @@ func TestACLResolution(t *testing.T) {
 	reqAuthBearerAndQsToken, _ := http.NewRequest("GET", "/v1/catalog/nodes?token=qstoken", nil)
 	reqAuthBearerAndQsToken.Header.Add("Authorization", "Bearer bearer-token")
 
-	// Request with Authorization Bearer and X-Consul-Token header token
+	// A request with an `Authorization: Bearer` header and an `X-Miso-Token` header
 	reqAuthBearerAndXToken, _ := http.NewRequest("GET", "/v1/catalog/nodes", nil)
-	reqAuthBearerAndXToken.Header.Add("X-Consul-Token", "xtoken")
+	reqAuthBearerAndXToken.Header.Add("X-Miso-Token", "xtoken")
 	reqAuthBearerAndXToken.Header.Add("Authorization", "Bearer bearer-token")
 
 	a := NewTestAgent(t, "")
@@ -1471,7 +1471,7 @@ func TestACLResolution(t *testing.T) {
 		t.Fatalf("bad: %s", token)
 	}
 
-	// Check if X-Consul-Token has precedence over Authorization bearer token
+	// Make sure that the `X-Miso-Token` header comes before the `Authorization` header
 	a.srv.parseToken(reqAuthBearerAndXToken, &token)
 	if token != "xtoken" {
 		t.Fatalf("bad: %s", token)
@@ -1572,7 +1572,7 @@ func TestAllowedNets(t *testing.T) {
 	}
 }
 
-// assertIndex tests that X-Consul-Index is set and non-zero
+// assertIndex makes sure that the response has an X-Miso-Index that is not zero
 func assertIndex(t *testing.T, resp *httptest.ResponseRecorder) {
 	t.Helper()
 	require.NoError(t, checkIndex(resp))
@@ -1580,16 +1580,16 @@ func assertIndex(t *testing.T, resp *httptest.ResponseRecorder) {
 
 // checkIndex is like assertIndex but returns an error
 func checkIndex(resp *httptest.ResponseRecorder) error {
-	header := resp.Header().Get("X-Consul-Index")
+	header := resp.Header().Get("X-Miso-Index")
 	if header == "" || header == "0" {
 		return fmt.Errorf("Bad: %v", header)
 	}
 	return nil
 }
 
-// getIndex parses X-Consul-Index
+// getIndex parses X-Miso-Index
 func getIndex(t *testing.T, resp *httptest.ResponseRecorder) uint64 {
-	header := resp.Header().Get("X-Consul-Index")
+	header := resp.Header().Get("X-Miso-Index")
 	if header == "" {
 		t.Fatalf("Bad: %v", header)
 	}

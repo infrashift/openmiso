@@ -1752,7 +1752,7 @@
         },
         "initial_metadata": [
          {
-          "key": "x-consul-token"
+          "key": "x-miso-token"
          }
         ]
        }

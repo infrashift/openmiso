@@ -129,7 +129,7 @@ func TestAgent_local_proxycfg(t *testing.T) {
 
 func testWriteToken(t *testing.T, a *TestAgent, tok *api.ACLToken) string {
 	req, _ := http.NewRequest("PUT", "/v1/acl/token", jsonReader(tok))
-	req.Header.Add("X-Consul-Token", "root")
+	req.Header.Add("X-Miso-Token", "root")
 	resp := httptest.NewRecorder()
 	a.srv.h.ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code)

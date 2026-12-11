@@ -238,7 +238,7 @@ type Config struct {
 	AutoConfigAuthzAllowReuse      bool
 
 	// TombstoneTTL is used to control how long KV tombstones are retained.
-	// This provides a window of time when the X-Consul-Index is monotonic.
+	// This provides a window of time when the X-Miso-Index is monotonic.
 	// Outside this window, the index may not be monotonic. This is a result
 	// of a few trade-offs:
 	// 1) The index is defined by the data view and not globally. This is a

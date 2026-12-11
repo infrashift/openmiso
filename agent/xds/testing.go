@@ -99,7 +99,7 @@ func NewTestEnvoy(t testing.T, proxyID, token string) *TestEnvoy {
 	// metadata in calls and stream contexts.
 	if token != "" {
 		ctx = metadata.NewIncomingContext(ctx,
-			metadata.Pairs("x-consul-token", token))
+			metadata.Pairs("x-miso-token", token))
 	}
 	return &TestEnvoy{
 		ctx:    ctx,
