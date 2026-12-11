@@ -102,6 +102,8 @@ linters:
               desc: "use the standard log/syslog package (ADR-0021)"
             - pkg: github.com/coredns/coredns
               desc: "the DNS server does not need coredns"
+            - pkg: github.com/armon/go-metrics
+              desc: "use github.com/hashicorp/go-metrics, which raft, serf and memberlist use"
   exclusions:
     generated: strict
     paths:

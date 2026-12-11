@@ -7,8 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/armon/go-metrics"
-	"github.com/armon/go-metrics/prometheus"
+	"github.com/hashicorp/go-metrics"
+	"github.com/hashicorp/go-metrics/prometheus"
 	"github.com/hashicorp/raft"
 	autopilot "github.com/hashicorp/raft-autopilot"
 	"github.com/hashicorp/serf/serf"
@@ -135,6 +135,13 @@ func (s *Server) autopilotServerFromMetadata(srv *metadata.Server) (*autopilot.S
 		Version:     srv.Build.String(),
 		RaftVersion: srv.RaftVersion,
 		Ext:         s.autopilotServerExt(srv),
+	}
+
+	// raft-autopilot counts only a server of the voter type as a potential
+	// voter. Without the type, autopilot does not remove a failed voter. A
+	// read replica does not vote, so it has no type.
+	if !srv.ReadReplica {
+		server.NodeType = autopilot.NodeVoter
 	}
 
 	switch srv.Status {

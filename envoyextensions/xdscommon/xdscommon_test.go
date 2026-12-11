@@ -1,6 +1,9 @@
 package xdscommon
 
 import (
+	"reflect"
+	"testing"
+
 	envoy_cluster_v3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	"github.com/google/go-cmp/cmp"
@@ -9,7 +12,6 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 	duration "google.golang.org/protobuf/types/known/durationpb"
-	"testing"
 )
 
 func TestCloneIndexedResources(t *testing.T) {
@@ -99,8 +101,8 @@ func TestCloneIndexedResources(t *testing.T) {
 				}
 
 				require.NotSame(t, tc.input, clone)
-				require.NotSame(t, tc.input.Index, clone.Index)
-				require.NotSame(t, tc.input.ChildIndex, clone.ChildIndex)
+				requireDistinctMaps(t, tc.input.Index, clone.Index)
+				requireDistinctMaps(t, tc.input.ChildIndex, clone.ChildIndex)
 
 				// Ensure deep clone of protos
 				for typeURL, typeMap := range tc.input.Index {
@@ -120,4 +122,17 @@ func TestCloneIndexedResources(t *testing.T) {
 			}
 		})
 	}
+}
+
+// requireDistinctMaps fails the test when a and b are the same non-nil map.
+// require.NotSame accepts only pointers.
+func requireDistinctMaps(t *testing.T, a, b any) {
+	t.Helper()
+	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
+	require.Equal(t, reflect.Map, va.Kind())
+	require.Equal(t, reflect.Map, vb.Kind())
+	if va.IsNil() {
+		return
+	}
+	require.NotEqual(t, va.UnsafePointer(), vb.UnsafePointer(), "the clone shares the map")
 }

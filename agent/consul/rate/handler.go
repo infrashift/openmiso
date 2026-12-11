@@ -12,8 +12,8 @@ import (
 	"reflect"
 	"sync/atomic"
 
-	"github.com/armon/go-metrics"
 	"github.com/hashicorp/go-hclog"
+	"github.com/hashicorp/go-metrics"
 	"golang.org/x/time/rate"
 
 	"github.com/infrashift/openmiso/agent/consul/multilimiter"

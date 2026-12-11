@@ -22,9 +22,9 @@ import (
 	"github.com/infrashift/openmiso/lib/stringslice"
 	"github.com/infrashift/openmiso/types"
 
-	"github.com/armon/go-metrics"
-	"github.com/armon/go-metrics/prometheus"
 	"github.com/hashicorp/go-hclog"
+	"github.com/hashicorp/go-metrics"
+	"github.com/hashicorp/go-metrics/prometheus"
 	"github.com/hashicorp/go-multierror"
 	"github.com/mitchellh/copystructure"
 )

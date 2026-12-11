@@ -17,8 +17,8 @@ import (
 	"text/template"
 	"time"
 
-	metrics "github.com/armon/go-metrics"
 	"github.com/hashicorp/go-hclog"
+	metrics "github.com/hashicorp/go-metrics"
 	uuid "github.com/hashicorp/go-uuid"
 
 	"github.com/infrashift/openmiso/acl"

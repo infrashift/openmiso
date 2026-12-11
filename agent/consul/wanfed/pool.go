@@ -4,6 +4,7 @@
 package wanfed
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"sync"
@@ -17,6 +18,9 @@ type connPool struct {
 	// maxTime is the maximum time to keep a connection open.
 	maxTime time.Duration
 
+	// reapInterval is the time between two scans of the idle pool.
+	reapInterval time.Duration
+
 	// mu protects pool and shutdown
 	mu       sync.Mutex
 	pool     map[string][]*conn
@@ -27,14 +31,24 @@ type connPool struct {
 }
 
 func newConnPool(maxTime time.Duration) (*connPool, error) {
+	return newConnPoolWithReap(maxTime, time.Second)
+}
+
+// newConnPoolWithReap gives a pool that scans the idle connections once in
+// each reapInterval.
+func newConnPoolWithReap(maxTime, reapInterval time.Duration) (*connPool, error) {
 	if maxTime == 0 {
 		return nil, fmt.Errorf("wanfed: conn pool needs a max time configured")
 	}
+	if reapInterval <= 0 {
+		return nil, fmt.Errorf("wanfed: conn pool needs a positive reap interval")
+	}
 
 	p := &connPool{
-		maxTime:    maxTime,
-		pool:       make(map[string][]*conn),
-		shutdownCh: make(chan struct{}),
+		maxTime:      maxTime,
+		reapInterval: reapInterval,
+		pool:         make(map[string][]*conn),
+		shutdownCh:   make(chan struct{}),
 	}
 
 	p.reapWg.Add(1)
@@ -43,26 +57,42 @@ func newConnPool(maxTime time.Duration) (*connPool, error) {
 	return p, nil
 }
 
+// Close closes the idle connections and stops the reaper. A second call does
+// nothing.
 func (p *connPool) Close() error {
+	stopped, err := p.markShutdown()
+	if !stopped {
+		return nil
+	}
+	// The reaper takes p.mu in reapOnce. Close must not keep p.mu while it
+	// waits for the reaper, or the two goroutines wait for each other.
+	p.reapWg.Wait()
+	return err
+}
+
+// markShutdown closes the idle connections and tells the reaper to stop. It
+// gives false when the pool is already shut down, and the errors from the
+// close of the connections.
+func (p *connPool) markShutdown() (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	if p.shutdown {
-		return nil
+		return false, nil
 	}
 
+	var merr error
 	for _, conns := range p.pool {
 		for _, conn := range conns {
-			conn.Close()
+			if err := conn.Close(); err != nil {
+				merr = errors.Join(merr, err)
+			}
 		}
 	}
 	p.pool = nil
 	p.shutdown = true
-
 	close(p.shutdownCh)
-	p.reapWg.Wait()
-
-	return nil
+	return true, merr
 }
 
 // AcquireOrDial either removes an idle connection from the pool or
@@ -144,11 +174,12 @@ func (p *connPool) returnConn(c *conn) error {
 // used recently and closes them.
 func (p *connPool) reap() {
 	defer p.reapWg.Done()
+	// semscope: allow(NASA-P10-02) the reaper runs until Close closes shutdownCh
 	for {
 		select {
 		case <-p.shutdownCh:
 			return
-		case <-time.After(time.Second):
+		case <-time.After(p.reapInterval):
 		}
 
 		p.reapOnce()

@@ -4,7 +4,7 @@
 package usagemetrics
 
 import (
-	"github.com/armon/go-metrics"
+	"github.com/hashicorp/go-metrics"
 
 	"github.com/hashicorp/serf/serf"
 

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/armon/go-metrics"
 	"github.com/hashicorp/go-hclog"
+	"github.com/hashicorp/go-metrics"
 	"github.com/infrashift/openmiso/agent/consul/rate"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"

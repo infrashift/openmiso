@@ -49,6 +49,10 @@ change it.
 
 ### Changed
 
+- OpenMiso uses memberlist 0.7.0, serf 0.11.0, raft 1.8.0, raft-wal 0.5.0,
+  raft-boltdb 2.4.2, raft-autopilot 0.3.0, go-memdb 1.3.5 and yamux 0.1.2.
+  The metrics of these libraries and of OpenMiso go through
+  `hashicorp/go-metrics` in place of `armon/go-metrics`.
 - A wrong `syslog_facility` name stops the agent start at once with an
   error. Before, the agent tried for 60 seconds.
 - OpenMiso uses the TLS and X.509 defaults of Go 1.27. The default cipher
@@ -169,6 +173,9 @@ change it.
 
 ### Fixed
 
+- The shutdown of a server with WAN federation through mesh gateways always
+  ends. Before, it could wait forever: the connection pool waited for its
+  reaper while it kept the lock that the reaper needs.
 - A gRPC error from the xDS stream or from the ACL login keeps a `%` sign in
   its message.
 - The `rpc.server.call` metric records the time of an RPC call that takes
@@ -289,6 +296,8 @@ change it.
 
 ### Security
 
+- CVE-2026-14362: a gossip push/pull message with a false node count does
+  not stop the agent. memberlist 0.7.0 has the fix.
 - CVE-2026-87106: the RPC server does not allocate the length that a
   message gives before the data arrives. The go-msgpack v2 codec replaces
   the codec of consul-net-rpc. The servers of a cluster must all run this

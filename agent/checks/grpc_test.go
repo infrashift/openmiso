@@ -4,6 +4,7 @@
 package checks
 
 import (
+	"context"
 	"crypto/tls"
 	"flag"
 	"fmt"
@@ -34,19 +35,27 @@ var (
 )
 
 func startServer() (*health.Server, *grpc.Server) {
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+	// Port 0 gives a free port. A fixed port can be in use by a different
+	// process on the test machine.
+	var lc net.ListenConfig
+	listener, err := lc.Listen(context.Background(), "tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		log.Fatalf("failed to listen: %v", err)
 	}
 	grpcServer := grpc.NewServer()
 	server := health.NewServer()
 	hv1.RegisterHealthServer(grpcServer, server)
+	addr, ok := listener.Addr().(*net.TCPAddr)
+	if !ok {
+		log.Fatalf("listener address is not TCP: %v", listener.Addr())
+	}
+	port = addr.Port
 	go grpcServer.Serve(listener)
 	return server, grpcServer
 }
 
 func init() {
-	flag.IntVar(&port, "grpc-stub-port", 54321, "port for the gRPC stub server")
+	flag.IntVar(&port, "grpc-stub-port", 0, "port for the gRPC stub server, 0 for a free port")
 }
 
 func TestMain(m *testing.M) {
@@ -60,7 +69,8 @@ func TestMain(m *testing.M) {
 	srv.SetServingStatus(healthy, hv1.HealthCheckResponse_SERVING)
 	srv.SetServingStatus(unhealthy, hv1.HealthCheckResponse_NOT_SERVING)
 
-	server = fmt.Sprintf("%s:%d", "localhost", port)
+	// An IP address does not need a name lookup in the 1 second deadline.
+	server = fmt.Sprintf("%s:%d", "127.0.0.1", port)
 	svcHealthy = fmt.Sprintf("%s/%s", server, healthy)
 	svcUnhealthy = fmt.Sprintf("%s/%s", server, unhealthy)
 	svcMissing = fmt.Sprintf("%s/%s", server, missing)

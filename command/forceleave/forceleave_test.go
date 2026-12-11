@@ -6,6 +6,7 @@ package forceleave
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/serf/serf"
 	"github.com/mitchellh/cli"
@@ -117,7 +118,9 @@ func TestForceLeaveCommand_prune(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
-	retry.Run(t, func(r *retry.R) {
+	// serf erases a pruned member that is still alive after the broadcast
+	// timeout and the leave propagate delay, about 8 seconds.
+	retry.RunWith(&retry.Timer{Timeout: 20 * time.Second, Wait: 250 * time.Millisecond}, t, func(r *retry.R) {
 		m := len(a1.LANMembersInAgentPartition())
 		if m != 1 {
 			r.Fatalf("should have 1 members, got %#v", m)

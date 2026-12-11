@@ -8,7 +8,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/armon/go-metrics"
+	"github.com/hashicorp/go-metrics"
 
 	agentmiddleware "github.com/infrashift/openmiso/agent/grpc-middleware"
 

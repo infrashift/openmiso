@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/armon/go-metrics"
+	"github.com/hashicorp/go-metrics"
 
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/version"
@@ -5949,8 +5949,14 @@ func TestAgent_Monitor(t *testing.T) {
 	})
 
 	t.Run("stream unstructured logs", func(t *testing.T) {
+		// Each try registers a new service. A service that is in sync does
+		// not log "Synced service" again. So a try that reads only the
+		// node sync line does not cause the next try to fail.
+		attempt := 0
 		// Try to stream logs until we see the expected log line
 		retry.Run(t, func(r *retry.R) {
+			attempt++
+			name := fmt.Sprintf("monitor-%d", attempt)
 			req, _ := http.NewRequest("GET", "/v1/agent/monitor?loglevel=debug", nil)
 			cancelCtx, cancelFunc := context.WithCancel(context.Background())
 			req = req.WithContext(cancelCtx)
@@ -5963,7 +5969,7 @@ func TestAgent_Monitor(t *testing.T) {
 			}()
 
 			args := &structs.ServiceDefinition{
-				Name: "monitor",
+				Name: name,
 				Port: 8000,
 				Check: structs.CheckType{
 					TTL: 15 * time.Second,
@@ -5977,20 +5983,18 @@ func TestAgent_Monitor(t *testing.T) {
 				r.Fatalf("expected 200 but got %v", res.Code)
 			}
 
-			// Wait until we have received some type of logging output
-			require.Eventually(r, func() bool {
-				return len(resp.Body.Bytes()) > 0
+			// Find the sync line of the service of this try.
+			want := "Synced service: service=" + name
+			// Wait until the stream has the sync line of this service
+			found := assert.Eventually(r, func() bool {
+				return strings.Contains(resp.Body.String(), want)
 			}, 3*time.Second, 100*time.Millisecond)
 
 			cancelFunc()
 			code := <-codeCh
 			require.Equal(r, http.StatusOK, code)
-			got := resp.Body.String()
-
-			// Only check a substring that we are highly confident in finding
-			want := "Synced service: service="
-			if !strings.Contains(got, want) {
-				r.Fatalf("got %q and did not find %q", got, want)
+			if !found {
+				r.Fatalf("got %q and did not find %q", resp.Body.String(), want)
 			}
 		})
 	})
