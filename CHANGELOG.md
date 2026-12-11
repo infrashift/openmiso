@@ -98,6 +98,10 @@ change it.
 
 ### Fixed
 
+- A transparent proxy starts one health watch for each imported peered
+  service, and stops it when the service goes away. Before, each update of the
+  imported services started one more watch for each service, and no watch
+  stopped.
 - The data watches of a proxy stop when the proxy state stops after a panic.
   Before, they continued until the agent stopped.
 - The API gateway controller no longer has a data race on the watch set of a

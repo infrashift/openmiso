@@ -267,21 +267,30 @@ func (s *handlerConnectProxy) setupWatchesForPeeredUpstream(
 	// NOTE: An upstream that points to a peer by definition will
 	// only ever watch a single catalog query, so a map key of just
 	// "UID" is sufficient to cover the peer data watches here.
-	err := s.dataSources.Health.Notify(ctx, &structs.ServiceSpecificRequest{
-		PeerName:   uid.Peer,
-		Datacenter: dc,
-		QueryOptions: structs.QueryOptions{
-			Token: s.token,
-		},
-		ServiceName:    uid.Name,
-		Connect:        true,
-		Source:         *s.source,
-		EnterpriseMeta: uid.EnterpriseMeta,
-	}, upstreamPeerWatchIDPrefix+uid.String(), s.ch)
-	if err != nil {
-		return fmt.Errorf("failed to watch health for %s: %v", uid, err)
+	//
+	// Each update of the imported services calls this function again. Start
+	// the health watch only for a new upstream, and keep its cancel function,
+	// so that the cleanup of the upstream stops the watch. Before, each update
+	// started one more watch that nothing stopped.
+	if !snapConnectProxy.PeerUpstreamEndpoints.IsWatched(uid) {
+		healthCtx, cancel := context.WithCancel(ctx)
+		err := s.dataSources.Health.Notify(healthCtx, &structs.ServiceSpecificRequest{
+			PeerName:   uid.Peer,
+			Datacenter: dc,
+			QueryOptions: structs.QueryOptions{
+				Token: s.token,
+			},
+			ServiceName:    uid.Name,
+			Connect:        true,
+			Source:         *s.source,
+			EnterpriseMeta: uid.EnterpriseMeta,
+		}, upstreamPeerWatchIDPrefix+uid.String(), s.ch)
+		if err != nil {
+			cancel()
+			return fmt.Errorf("failed to watch health for %s: %w", uid, err)
+		}
+		snapConnectProxy.PeerUpstreamEndpoints.InitWatch(uid, cancel)
 	}
-	snapConnectProxy.PeerUpstreamEndpoints.InitWatch(uid, nil)
 
 	// Check whether a watch for this peer exists to avoid duplicates.
 	if ok := snapConnectProxy.UpstreamPeerTrustBundles.IsWatched(uid.Peer); !ok {
