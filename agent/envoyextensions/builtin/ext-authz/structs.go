@@ -31,7 +31,7 @@ import (
 const (
 	LocalExtAuthzClusterName = "local_ext_authz"
 
-	defaultMetadataNS    = "consul"
+	defaultMetadataNS    = "miso"
 	defaultStatPrefix    = "response"
 	defaultStatusOnError = 403
 	localhost            = "localhost"

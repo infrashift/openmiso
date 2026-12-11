@@ -193,7 +193,7 @@ auto_encrypt = {
     allow_tls = true
 }
 connect {
-    ca_provider = "consul"
+    ca_provider = "miso"
     ca_config {
         intermediate_cert_ttl = "8760h"
         leaf_cert_ttl = "1h"

@@ -79,7 +79,7 @@ func TestAPI_ConnectCAConfig_get_set(t *testing.T) {
 
 		conf, _, err := connect.CAGetConfig(nil)
 		r.Check(err)
-		if conf.Provider != "consul" {
+		if conf.Provider != "miso" {
 			r.Fatalf("expected default provider, got %q", conf.Provider)
 		}
 		parsed, err := ParseConsulCAConfig(conf.Config)

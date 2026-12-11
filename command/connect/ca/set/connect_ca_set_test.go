@@ -53,7 +53,7 @@ func TestConnectCASetConfigCommand(t *testing.T) {
 	}
 	var reply structs.CAConfiguration
 	require.NoError(t, a.RPC(context.Background(), "ConnectCA.ConfigurationGet", &req, &reply))
-	require.Equal(t, "consul", reply.Provider)
+	require.Equal(t, "miso", reply.Provider)
 
 	parsed, err := ca.ParseConsulCAConfig(reply.Config)
 	require.NoError(t, err)

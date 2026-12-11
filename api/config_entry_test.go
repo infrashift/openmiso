@@ -1183,7 +1183,7 @@ func TestDecodeConfigEntry(t *testing.T) {
 					{
 						"Name": "foo",
 						"Action": "deny",
-						"Type": "consul",
+						"Type": "miso",
 						"Description": "foo desc"
 					},
 					{
@@ -1264,7 +1264,7 @@ func TestDecodeConfigEntry(t *testing.T) {
 					{
 						Name:        "foo",
 						Action:      "deny",
-						Type:        "consul",
+						Type:        "miso",
 						Description: "foo desc",
 					},
 					{

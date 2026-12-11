@@ -54,7 +54,7 @@ func newMockDelegate(t *testing.T, conf *structs.CAConfiguration) *consulCAMockD
 func testConsulCAConfig() *structs.CAConfiguration {
 	return &structs.CAConfiguration{
 		ClusterID: connect.TestClusterID,
-		Provider:  "consul",
+		Provider:  "miso",
 		Config: map[string]interface{}{
 			// Tests duration parsing after msgpack type mangling during raft apply.
 			"LeafCertTTL":         []byte("72h"),

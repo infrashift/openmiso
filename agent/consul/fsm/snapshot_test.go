@@ -232,7 +232,7 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	// CA Config
 	caConfig := &structs.CAConfiguration{
 		ClusterID: "foo",
-		Provider:  "consul",
+		Provider:  "miso",
 		Config: map[string]interface{}{
 			"foo": "asdf",
 			"bar": 6.5,

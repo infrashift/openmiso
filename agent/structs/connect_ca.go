@@ -292,8 +292,10 @@ func (q *CARequest) RequestDatacenter() string {
 	return q.Datacenter
 }
 
+// The names of the Connect CA providers. ConsulCAProvider is the built-in
+// provider.
 const (
-	ConsulCAProvider = "consul"
+	ConsulCAProvider = "miso"
 	VaultCAProvider  = "vault"
 	AWSCAProvider    = "aws-pca"
 )

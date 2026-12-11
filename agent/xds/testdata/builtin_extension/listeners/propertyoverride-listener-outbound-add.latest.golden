@@ -107,7 +107,7 @@
                         {
                           "header": "x-forwarded-client-cert",
                           "onHeaderPresent": {
-                            "metadataNamespace": "consul",
+                            "metadataNamespace": "miso",
                             "key": "trust-domain",
                             "regexValueRewrite": {
                               "pattern": {
@@ -121,7 +121,7 @@
                         {
                           "header": "x-forwarded-client-cert",
                           "onHeaderPresent": {
-                            "metadataNamespace": "consul",
+                            "metadataNamespace": "miso",
                             "key": "partition",
                             "regexValueRewrite": {
                               "pattern": {
@@ -135,7 +135,7 @@
                         {
                           "header": "x-forwarded-client-cert",
                           "onHeaderPresent": {
-                            "metadataNamespace": "consul",
+                            "metadataNamespace": "miso",
                             "key": "namespace",
                             "regexValueRewrite": {
                               "pattern": {
@@ -149,7 +149,7 @@
                         {
                           "header": "x-forwarded-client-cert",
                           "onHeaderPresent": {
-                            "metadataNamespace": "consul",
+                            "metadataNamespace": "miso",
                             "key": "datacenter",
                             "regexValueRewrite": {
                               "pattern": {
@@ -163,7 +163,7 @@
                         {
                           "header": "x-forwarded-client-cert",
                           "onHeaderPresent": {
-                            "metadataNamespace": "consul",
+                            "metadataNamespace": "miso",
                             "key": "service",
                             "regexValueRewrite": {
                               "pattern": {

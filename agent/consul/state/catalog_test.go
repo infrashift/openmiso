@@ -8501,7 +8501,7 @@ func TestCatalog_DownstreamsForService(t *testing.T) {
 			}
 
 			ca := &structs.CAConfiguration{
-				Provider: "consul",
+				Provider: "miso",
 			}
 			err := s.CASetConfig(0, ca)
 			require.NoError(t, err)
@@ -8534,7 +8534,7 @@ func TestCatalog_DownstreamsForService_Updates(t *testing.T) {
 
 	s := testStateStore(t)
 	ca := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 	}
 	err := s.CASetConfig(1, ca)
 	require.NoError(t, err)

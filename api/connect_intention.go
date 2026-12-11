@@ -148,7 +148,7 @@ type IntentionSourceType string
 
 const (
 	// IntentionSourceConsul is a service within the Consul catalog.
-	IntentionSourceConsul IntentionSourceType = "consul"
+	IntentionSourceConsul IntentionSourceType = "miso"
 )
 
 // IntentionMatch are the arguments for the intention match API.

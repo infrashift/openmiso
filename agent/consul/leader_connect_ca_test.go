@@ -1086,7 +1086,7 @@ func TestCAManager_Initialize_Vault_WithExternalTrustedCA(t *testing.T) {
 		req := &structs.CARequest{
 			Op: structs.CAOpSetConfig,
 			Config: &structs.CAConfiguration{
-				Provider: "consul",
+				Provider: "miso",
 			},
 		}
 		var resp error

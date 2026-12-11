@@ -314,7 +314,7 @@ func (x *Intention) Validate() error {
 	case IntentionSourceConsul:
 	default:
 		result = multierror.Append(result, fmt.Errorf(
-			"SourceType must be set to 'consul'"))
+			"SourceType must be set to '%s'", IntentionSourceConsul))
 	}
 
 	return result
@@ -518,7 +518,7 @@ type IntentionSourceType string
 
 const (
 	// IntentionSourceConsul is a service within the Consul catalog.
-	IntentionSourceConsul IntentionSourceType = "consul"
+	IntentionSourceConsul IntentionSourceType = "miso"
 )
 
 type IntentionTargetType string

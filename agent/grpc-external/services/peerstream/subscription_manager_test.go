@@ -1032,7 +1032,7 @@ func newTestSubscriptionBackend(t *testing.T) *testSubscriptionBackend {
 	}
 
 	backend.ensureCAConfig(t, &structs.CAConfiguration{
-		Provider:  "consul",
+		Provider:  "miso",
 		ClusterID: connect.TestClusterID,
 	})
 

@@ -4116,7 +4116,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 								{
 									"name": "foo",
 									"action": "deny",
-									"type": "consul",
+									"type": "miso",
 									"description": "foo desc"
 								},
 								{
@@ -4148,7 +4148,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 					  {
 						name        = "foo"
 						action      = "deny"
-						type        = "consul"
+						type        = "miso"
 						description = "foo desc"
 					  },
 					  {
@@ -4181,7 +4181,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 						{
 							Name:           "foo",
 							Action:         "deny",
-							Type:           "consul",
+							Type:           "miso",
 							Description:    "foo desc",
 							Precedence:     9,
 							EnterpriseMeta: *defaultEntMeta,
@@ -4189,7 +4189,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 						{
 							Name:           "bar",
 							Action:         "allow",
-							Type:           "consul",
+							Type:           "miso",
 							Description:    "bar desc",
 							Precedence:     9,
 							EnterpriseMeta: *defaultEntMeta,
@@ -4197,7 +4197,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 						{
 							Name:           "*",
 							Action:         "deny",
-							Type:           "consul",
+							Type:           "miso",
 							Description:    "wild desc",
 							Precedence:     8,
 							EnterpriseMeta: *defaultEntMeta,
@@ -4254,7 +4254,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 						{
 							Name:           "foo",
 							Action:         "deny",
-							Type:           "consul",
+							Type:           "miso",
 							Precedence:     6,
 							EnterpriseMeta: *defaultEntMeta,
 						},
@@ -5633,7 +5633,7 @@ func TestLoad_FullConfig(t *testing.T) {
 		ConnectSidecarMaxPort: 9999,
 		ExposeMinPort:         1111,
 		ExposeMaxPort:         2222,
-		ConnectCAProvider:     "consul",
+		ConnectCAProvider:     "miso",
 		ConnectCAConfig: map[string]interface{}{
 			"IntermediateCertTTL": "8760h",
 			"LeafCertTTL":         "1h",
@@ -6736,7 +6736,7 @@ func TestConnectCAConfiguration(t *testing.T) {
 				ConnectEnabled: true,
 			},
 			expected: &structs.CAConfiguration{
-				Provider: "consul",
+				Provider: "miso",
 				Config: map[string]interface{}{
 					"LeafCertTTL":         "72h",
 					"IntermediateCertTTL": "8760h",  // 365 * 24h
@@ -6752,7 +6752,7 @@ func TestConnectCAConfiguration(t *testing.T) {
 				},
 			},
 			expected: &structs.CAConfiguration{
-				Provider:  "consul",
+				Provider:  "miso",
 				ClusterID: "adfe7697-09b4-413a-ac0a-fa81ed3a3001",
 				Config: map[string]interface{}{
 					"LeafCertTTL":         "72h",
@@ -6794,7 +6794,7 @@ func TestConnectCAConfiguration(t *testing.T) {
 				},
 			},
 			expected: &structs.CAConfiguration{
-				Provider: "consul",
+				Provider: "miso",
 				Config: map[string]interface{}{
 					"LeafCertTTL":         "72h",
 					"IntermediateCertTTL": "8760h", // 365 * 24h

@@ -1628,7 +1628,7 @@ func (c *RuntimeConfig) ClientAddress() (unixAddr, httpAddr, httpsAddr string) {
 
 func (c *RuntimeConfig) ConnectCAConfiguration() (*structs.CAConfiguration, error) {
 	ca := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: structs.ConsulCAProvider,
 		Config: map[string]interface{}{
 			"LeafCertTTL":         structs.DefaultLeafCertTTL,
 			"IntermediateCertTTL": structs.DefaultIntermediateCertTTL,

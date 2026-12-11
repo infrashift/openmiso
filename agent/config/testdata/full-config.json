@@ -237,7 +237,7 @@
     "allow_tls": true
   },
   "connect": {
-    "ca_provider": "consul",
+    "ca_provider": "miso",
     "ca_config": {
       "root_cert_ttl": "96360h",
       "intermediate_cert_ttl": "8760h",

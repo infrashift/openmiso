@@ -90,7 +90,7 @@ func TestConnectCAConfig(t *testing.T) {
 			name: "basic",
 			body: `
 			{
-				"Provider": "consul",
+				"Provider": "miso",
 				"Config": {
 					"LeafCertTTL": "72h",
 					"IntermediateCertTTL": "288h"
@@ -98,7 +98,7 @@ func TestConnectCAConfig(t *testing.T) {
 			}`,
 			wantErr: false,
 			wantCfg: structs.CAConfiguration{
-				Provider:  "consul",
+				Provider:  "miso",
 				ClusterID: connect.TestClusterID,
 				Config: map[string]interface{}{
 					"LeafCertTTL":         "72h",
@@ -110,7 +110,7 @@ func TestConnectCAConfig(t *testing.T) {
 			name: "basic with IntermediateCertTTL",
 			body: `
 			{
-				"Provider": "consul",
+				"Provider": "miso",
 				"Config": {
 					"LeafCertTTL": "72h",
 					"IntermediateCertTTL": "288h"
@@ -118,7 +118,7 @@ func TestConnectCAConfig(t *testing.T) {
 			}`,
 			wantErr: false,
 			wantCfg: structs.CAConfiguration{
-				Provider:  "consul",
+				Provider:  "miso",
 				ClusterID: connect.TestClusterID,
 				Config: map[string]interface{}{
 					"LeafCertTTL":         "72h",
@@ -130,7 +130,7 @@ func TestConnectCAConfig(t *testing.T) {
 			name: "force without cross sign CamelCase",
 			body: `
 			{
-				"Provider": "consul",
+				"Provider": "miso",
 				"Config": {
 					"LeafCertTTL": "72h",
 					"IntermediateCertTTL": "288h"
@@ -139,7 +139,7 @@ func TestConnectCAConfig(t *testing.T) {
 			}`,
 			wantErr: false,
 			wantCfg: structs.CAConfiguration{
-				Provider:  "consul",
+				Provider:  "miso",
 				ClusterID: connect.TestClusterID,
 				Config: map[string]interface{}{
 					"LeafCertTTL":         "72h",
@@ -157,7 +157,7 @@ func TestConnectCAConfig(t *testing.T) {
 			// all the CA config handling.
 			body: `
 			{
-				"provider": "consul",
+				"provider": "miso",
 				"config": {
 					"LeafCertTTL": "72h",
 					"IntermediateCertTTL": "288h"
@@ -166,7 +166,7 @@ func TestConnectCAConfig(t *testing.T) {
 			}`,
 			wantErr: false,
 			wantCfg: structs.CAConfiguration{
-				Provider:  "consul",
+				Provider:  "miso",
 				ClusterID: connect.TestClusterID,
 				Config: map[string]interface{}{
 					"LeafCertTTL":         "72h",
@@ -179,7 +179,7 @@ func TestConnectCAConfig(t *testing.T) {
 			name: "setting state fails",
 			body: `
 			{
-				"Provider": "consul",
+				"Provider": "miso",
 				"State": {
 					"foo": "bar"
 				}
@@ -191,7 +191,7 @@ func TestConnectCAConfig(t *testing.T) {
 			initialState: `foo = "bar"`,
 			body: `
 			{
-				"Provider": "consul",
+				"Provider": "miso",
 				"config": {
 					"LeafCertTTL": "72h",
 					"IntermediateCertTTL": "288h"
@@ -202,7 +202,7 @@ func TestConnectCAConfig(t *testing.T) {
 			}`,
 			wantErr: false,
 			wantCfg: structs.CAConfiguration{
-				Provider:  "consul",
+				Provider:  "miso",
 				ClusterID: connect.TestClusterID,
 				Config: map[string]interface{}{
 					"LeafCertTTL":         "72h",
@@ -223,7 +223,7 @@ func TestConnectCAConfig(t *testing.T) {
 				hcl = `
 				connect {
 					enabled = true
-					ca_provider = "consul"
+					ca_provider = "miso"
 					ca_config {
 						intermediate_cert_ttl = "288h"
 						test_state {

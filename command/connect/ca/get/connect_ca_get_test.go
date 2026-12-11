@@ -39,7 +39,7 @@ func TestConnectCAGetConfigCommand(t *testing.T) {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
 	output := strings.TrimSpace(ui.OutputWriter.String())
-	if !strings.Contains(output, `"Provider": "consul"`) {
+	if !strings.Contains(output, `"Provider": "miso"`) {
 		t.Fatalf("bad: %s", output)
 	}
 }

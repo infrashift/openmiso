@@ -1183,7 +1183,7 @@ func TestFSM_CAConfig(t *testing.T) {
 	req := structs.CARequest{
 		Op: structs.CAOpSetConfig,
 		Config: &structs.CAConfiguration{
-			Provider: "consul",
+			Provider: "miso",
 			Config: map[string]interface{}{
 				"PrivateKey":          "asdf",
 				"RootCert":            "qwer",

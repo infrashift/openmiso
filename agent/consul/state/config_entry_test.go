@@ -2856,7 +2856,7 @@ func TestSourcesForTarget(t *testing.T) {
 			ws := memdb.NewWatchSet()
 
 			ca := &structs.CAConfiguration{
-				Provider: "consul",
+				Provider: "miso",
 			}
 			err := s.CASetConfig(0, ca)
 			require.NoError(t, err)
@@ -3058,7 +3058,7 @@ func TestTargetsForSource(t *testing.T) {
 			ws := memdb.NewWatchSet()
 
 			ca := &structs.CAConfiguration{
-				Provider: "consul",
+				Provider: "miso",
 			}
 			err := s.CASetConfig(0, ca)
 			require.NoError(t, err)
@@ -3672,7 +3672,7 @@ func TestStateStore_DiscoveryChain_AttachVirtualIPs(t *testing.T) {
 	setVirtualIPFlags(t, s)
 
 	ca := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 	}
 	err := s.CASetConfig(0, ca)
 	require.NoError(t, err)

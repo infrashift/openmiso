@@ -615,7 +615,7 @@ func (c *ConsulProvider) generateCA(privateKey string, sn uint64, rootCertTTL ti
 	if err != nil {
 		return "", err
 	}
-	cn := connect.CACN("consul", uid, c.clusterID, c.isPrimary)
+	cn := connect.CACN(structs.ConsulCAProvider, uid, c.clusterID, c.isPrimary)
 	serialNum := &big.Int{}
 	serialNum.SetUint64(sn)
 	template := x509.Certificate{

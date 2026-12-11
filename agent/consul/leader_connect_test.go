@@ -113,7 +113,7 @@ func TestConnectCA_ConfigurationSet_ChangeKeyConfig_Primary(t *testing.T) {
 				testutil.RunStep(t, "change roots", func(t *testing.T) {
 					// Update a config value
 					newConfig := &structs.CAConfiguration{
-						Provider: "consul",
+						Provider: "miso",
 						Config: map[string]interface{}{
 							"PrivateKey":     "",
 							"RootCert":       "",
@@ -448,7 +448,7 @@ func TestCAManager_RenewIntermediate_Secondary(t *testing.T) {
 	_, s1 := testServerWithConfig(t, func(c *Config) {
 		c.Build = "1.6.0"
 		c.CAConfig = &structs.CAConfiguration{
-			Provider: "consul",
+			Provider: "miso",
 			Config: map[string]interface{}{
 				"PrivateKey":  "",
 				"RootCert":    "",
@@ -598,7 +598,7 @@ func TestConnectCA_ConfigurationSet_RootRotation_Secondary(t *testing.T) {
 	_, newKey, err := connect.GeneratePrivateKey()
 	require.NoError(t, err)
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"PrivateKey":          newKey,
 			"RootCert":            "",
@@ -1211,7 +1211,7 @@ func TestLeader_CARootPruning(t *testing.T) {
 	_, newKey, err := connect.GeneratePrivateKey()
 	require.NoError(t, err)
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"LeafCertTTL":  "500ms",
 			"PrivateKey":   newKey,
@@ -1283,7 +1283,7 @@ func TestConnectCA_ConfigurationSet_PersistsRoots(t *testing.T) {
 	_, newKey, err := connect.GeneratePrivateKey()
 	require.NoError(t, err)
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"PrivateKey": newKey,
 			"RootCert":   "",
@@ -1606,7 +1606,7 @@ func TestCAManager_Initialize_BadCAConfigDoesNotPreventLeaderEstablishment(t *te
 		c.Build = "1.9.1"
 		c.PrimaryDatacenter = "dc1"
 		c.CAConfig = &structs.CAConfiguration{
-			Provider: "consul",
+			Provider: "miso",
 			Config: map[string]interface{}{
 				"RootCert": "garbage",
 			},
@@ -1622,7 +1622,7 @@ func TestCAManager_Initialize_BadCAConfigDoesNotPreventLeaderEstablishment(t *te
 	require.Nil(t, activeRoot)
 
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config:   map[string]interface{}{},
 	}
 	{
@@ -1666,7 +1666,7 @@ func TestConnectCA_ConfigurationSet_ForceWithoutCrossSigning(t *testing.T) {
 	_, newKey, err := connect.GeneratePrivateKey()
 	require.NoError(t, err)
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"LeafCertTTL":  "500ms",
 			"PrivateKey":   newKey,

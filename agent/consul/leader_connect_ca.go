@@ -1702,8 +1702,8 @@ func (c *CAManager) isIntermediateUsedToSignLeaf() bool {
 
 func providerPrettyName(provider string) string {
 	switch provider {
-	case "consul":
-		return "Consul"
+	case structs.ConsulCAProvider:
+		return "OpenMiso"
 	case "vault":
 		return "Vault"
 	case "aws-pca":

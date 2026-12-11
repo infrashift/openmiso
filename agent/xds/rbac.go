@@ -1086,7 +1086,7 @@ func parseXFCCToDynamicMetaHTTPFilter() (*envoy_http_v3.HttpFilter, error) {
 		rules = append(rules, &envoy_http_header_to_meta_v3.Config_Rule{
 			Header: "x-forwarded-client-cert",
 			OnHeaderPresent: &envoy_http_header_to_meta_v3.Config_KeyValuePair{
-				MetadataNamespace: "consul",
+				MetadataNamespace: "miso",
 				Key:               f.name,
 				RegexValueRewrite: &envoy_matcher_v3.RegexMatchAndSubstitute{
 					Pattern: &envoy_matcher_v3.RegexMatcher{

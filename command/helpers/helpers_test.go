@@ -2273,7 +2273,7 @@ func TestParseConfigEntry(t *testing.T) {
 				  {
 					name        = "foo"
 					action      = "deny"
-					type        = "consul"
+					type        = "miso"
 					description = "foo desc"
 				  },
 				  {
@@ -2350,7 +2350,7 @@ func TestParseConfigEntry(t *testing.T) {
 				  {
 					Name        = "foo"
 					Action      = "deny"
-					Type        = "consul"
+					Type        = "miso"
 					Description = "foo desc"
 				  },
 				  {
@@ -2428,7 +2428,7 @@ func TestParseConfigEntry(t *testing.T) {
 					{
 						"name": "foo",
 						"action": "deny",
-						"type": "consul",
+						"type": "miso",
 						"description": "foo desc"
 					},
 					{
@@ -2510,7 +2510,7 @@ func TestParseConfigEntry(t *testing.T) {
 					{
 						"Name": "foo",
 						"Action": "deny",
-						"Type": "consul",
+						"Type": "miso",
 						"Description": "foo desc"
 					},
 					{
@@ -2591,7 +2591,7 @@ func TestParseConfigEntry(t *testing.T) {
 					{
 						Name:        "foo",
 						Action:      "deny",
-						Type:        "consul",
+						Type:        "miso",
 						Description: "foo desc",
 					},
 					{

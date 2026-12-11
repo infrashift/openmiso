@@ -431,7 +431,7 @@ func testCAConfigSet(t testing.T, a TestAgentRPC,
 		ca = TestCAWithKeyType(t, nil, keyType, keyBits)
 	}
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: structs.ConsulCAProvider,
 		Config: map[string]interface{}{
 			"PrivateKey":          ca.SigningKey,
 			"RootCert":            ca.RootCert,

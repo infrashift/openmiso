@@ -5483,7 +5483,7 @@ func TestAutoConfig_Integration(t *testing.T) {
 		Datacenter:   "dc1",
 		WriteRequest: structs.WriteRequest{Token: TestDefaultInitialManagementToken},
 		Config: &structs.CAConfiguration{
-			Provider: "consul",
+			Provider: "miso",
 			Config: map[string]interface{}{
 				"LeafCertTTL":         "1h",
 				"PrivateKey":          ca.SigningKey,

@@ -1788,7 +1788,7 @@ func TestStateStore_ExportedServicesForAllPeersByName(t *testing.T) {
 
 	lastIdx++
 	require.NoError(t, s.CASetConfig(lastIdx, &structs.CAConfiguration{
-		Provider:  "consul",
+		Provider:  "miso",
 		ClusterID: connect.TestClusterID,
 	}))
 
@@ -1874,7 +1874,7 @@ func TestStateStore_ExportedServicesForPeer(t *testing.T) {
 	var lastIdx uint64
 
 	ca := &structs.CAConfiguration{
-		Provider:  "consul",
+		Provider:  "miso",
 		ClusterID: connect.TestClusterID,
 	}
 	lastIdx++
@@ -2576,7 +2576,7 @@ func TestStore_TrustBundleListByService(t *testing.T) {
 	var lastIdx uint64
 
 	ca := &structs.CAConfiguration{
-		Provider:  "consul",
+		Provider:  "miso",
 		ClusterID: connect.TestClusterID,
 	}
 	lastIdx++

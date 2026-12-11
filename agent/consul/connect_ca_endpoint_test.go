@@ -115,7 +115,7 @@ func TestConnectCAConfig_GetSet(t *testing.T) {
 
 	// Update a config value
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"PrivateKey": "",
 			"RootCert":   "",
@@ -184,7 +184,7 @@ func TestConnectCAConfig_GetSet_ACLDeny(t *testing.T) {
 
 	// Update a config value
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"PrivateKey": `
 -----BEGIN EC PRIVATE KEY-----
@@ -296,7 +296,7 @@ func TestConnectCAConfig_GetSetForceNoCrossSigning(t *testing.T) {
 	_, newKey, err := connect.GeneratePrivateKey()
 	require.NoError(t, err)
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"PrivateKey": newKey,
 		},
@@ -375,7 +375,7 @@ func TestConnectCAConfig_TriggerRotation(t *testing.T) {
 				}
 
 				return &structs.CAConfiguration{
-					Provider: "consul",
+					Provider: "miso",
 					Config: map[string]interface{}{
 						"PrivateKey": newKey,
 						"RootCert":   "",
@@ -387,7 +387,7 @@ func TestConnectCAConfig_TriggerRotation(t *testing.T) {
 			name: "update private key bits",
 			configFn: func() (*structs.CAConfiguration, error) {
 				return &structs.CAConfiguration{
-					Provider: "consul",
+					Provider: "miso",
 					Config: map[string]interface{}{
 						"PrivateKeyType": "ec",
 						"PrivateKeyBits": 384,
@@ -399,7 +399,7 @@ func TestConnectCAConfig_TriggerRotation(t *testing.T) {
 			name: "update private key type",
 			configFn: func() (*structs.CAConfiguration, error) {
 				return &structs.CAConfiguration{
-					Provider: "consul",
+					Provider: "miso",
 					Config: map[string]interface{}{
 						"PrivateKeyType": "rsa",
 						"PrivateKeyBits": "2048",
@@ -717,7 +717,7 @@ func TestConnectCAConfig_UpdateSecondary(t *testing.T) {
 	_, newKey, err := connect.GeneratePrivateKey()
 	assert.NoError(t, err)
 	newConfig := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"PrivateKey": newKey,
 			"RootCert":   "",
@@ -802,7 +802,7 @@ func TestConnectCAConfig_UpdateSecondary(t *testing.T) {
 	// Update a minor field in the config that doesn't trigger an intermediate refresh.
 	{
 		newConfig := &structs.CAConfiguration{
-			Provider: "consul",
+			Provider: "miso",
 			Config: map[string]interface{}{
 				"PrivateKey": newKey,
 				"RootCert":   "",

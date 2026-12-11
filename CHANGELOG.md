@@ -60,6 +60,12 @@ change it.
   `miso-wan-federation`. The tagged address of a virtual IP is
   `miso-virtual`.
 - The stats section of `/v1/agent/self` and of `miso info` is `miso`.
+- The name of the built-in Connect CA provider is `miso`, for example
+  `connect { ca_provider = "miso" }`. The name of its root certificate is
+  "OpenMiso CA Primary Cert".
+- The source type of an intention is `miso` in place of `consul`.
+- The Envoy dynamic metadata namespace of the client certificate fields
+  and the default ext-authz metadata context namespace are `miso`.
 - The protobuf packages are `openmiso.*` in place of `hashicorp.consul.*`,
   so the gRPC method paths change, for example
   `/openmiso.dataplane.DataplaneService/GetSupportedDataplaneFeatures`. The

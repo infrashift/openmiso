@@ -560,7 +560,7 @@ func DefaultConfig() *Config {
 		},
 
 		CAConfig: &structs.CAConfiguration{
-			Provider: "consul",
+			Provider: structs.ConsulCAProvider,
 			Config: map[string]interface{}{
 				"LeafCertTTL":         structs.DefaultLeafCertTTL,
 				"IntermediateCertTTL": structs.DefaultIntermediateCertTTL,

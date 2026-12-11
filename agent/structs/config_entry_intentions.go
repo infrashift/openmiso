@@ -809,7 +809,7 @@ func (e *ServiceIntentionsConfigEntry) validate(legacyWrite bool) error {
 		switch src.Type {
 		case IntentionSourceConsul:
 		default:
-			return fmt.Errorf("Sources[%d].Type must be set to 'consul'", i)
+			return fmt.Errorf("Sources[%d].Type must be set to '%s'", i, IntentionSourceConsul)
 		}
 
 		for j, perm := range src.Permissions {

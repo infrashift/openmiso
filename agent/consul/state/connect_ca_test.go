@@ -22,7 +22,7 @@ func TestStore_CAConfig(t *testing.T) {
 	s := testStateStore(t)
 
 	expected := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"PrivateKey": "asdf",
 			"RootCert":   "qwer",
@@ -49,7 +49,7 @@ func TestStore_CAConfigCAS(t *testing.T) {
 	s := testStateStore(t)
 
 	expected := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 	}
 
 	if err := s.CASetConfig(0, expected); err != nil {
@@ -78,7 +78,7 @@ func TestStore_CAConfigCAS(t *testing.T) {
 	if idx != 1 {
 		t.Fatalf("bad: %d", idx)
 	}
-	if config.Provider != "consul" {
+	if config.Provider != "miso" {
 		t.Fatalf("bad: %#v", config)
 	}
 
@@ -106,7 +106,7 @@ func TestStore_CAConfigCAS(t *testing.T) {
 func TestStore_CAConfig_Snapshot_Restore(t *testing.T) {
 	s := testStateStore(t)
 	before := &structs.CAConfiguration{
-		Provider: "consul",
+		Provider: "miso",
 		Config: map[string]interface{}{
 			"PrivateKey": "asdf",
 			"RootCert":   "qwer",
