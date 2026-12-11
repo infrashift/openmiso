@@ -32,11 +32,21 @@ func (sl *ServerLookup) AddServer(server *metadata.Server) {
 	sl.idToServer[raft.ServerID(server.ID)] = server
 }
 
+// RemoveServer removes the entries of a server. It removes an entry only when
+// the entry has the same member name. A server can join again with a new name
+// and the same ID or address. A late event for the old name must not remove
+// the live server.
 func (sl *ServerLookup) RemoveServer(server *metadata.Server) {
 	sl.lock.Lock()
 	defer sl.lock.Unlock()
-	delete(sl.addressToServer, raft.ServerAddress(server.Addr.String()))
-	delete(sl.idToServer, raft.ServerID(server.ID))
+	addr := raft.ServerAddress(server.Addr.String())
+	if cur, ok := sl.addressToServer[addr]; ok && cur.Name == server.Name {
+		delete(sl.addressToServer, addr)
+	}
+	id := raft.ServerID(server.ID)
+	if cur, ok := sl.idToServer[id]; ok && cur.Name == server.Name {
+		delete(sl.idToServer, id)
+	}
 }
 
 // Implements the ServerAddressProvider interface

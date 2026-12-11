@@ -94,7 +94,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.21.19: The watches of a proxy state keep running after the state stops with an error | `agent/proxycfg/state.go` | 4 | to fix | open |
 | Changelog 1.21.19: A transparent proxy starts a new health watch for each imported peered service at each update, and does not stop the old watches | `agent/proxycfg/connect_proxy.go` | 4 | to fix | open |
 | Changelog 2.0.4: The Envoy of an API gateway can crash at start: the aggregate failover cluster comes before its endpoints. Confirm the bug first | `agent/xds/clusters.go` | 4 | to fix | open |
-| Changelog 1.21.15: A late serf event for an old server name removes the live leader from the server lookup | `agent/consul/server_lookup.go` | 4 | to fix | open |
+| Changelog 1.21.15: A late serf event for an old server name removes the live leader from the server lookup | `agent/consul/server_lookup.go` | 4 | fixed | closed: Phase 2c, `TestServerLookup_LateRemoveOfOldName` |
 | Changelog 1.15.13: An alias check panics when its node does not exist | `agent/checks/alias.go` | 4 | fixed | closed: Phase 2c, `TestCheckAlias_ServiceExistsOnMissingNode` |
 | Changelog 1.15.11: The receive goroutine of a delta xDS stream can block forever | `agent/xds/delta.go` | 4 | fixed | closed: Phase 2c, `TestRecvDeltaRequests_Done` |
 | Changelog 1.15.11: A fetch error in the catalog config source can block each later `Watch` | `agent/proxycfg-sources/catalog` | 4 | fixed | closed: Phase 2c, `TestConfigSource_LaterFetchError` |

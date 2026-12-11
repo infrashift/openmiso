@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- A server can join again with a new node name. A late serf event for the old
+  name no longer removes the server from the Raft address lookup. Before, the
+  event could remove the live leader.
 - A fetch error of a proxy service in the catalog config source no longer
   blocks the xDS streams of the server. Before, the end of the stream of that
   proxy blocked each later stream. The source now fetches the service again
