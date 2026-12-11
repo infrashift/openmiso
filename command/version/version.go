@@ -96,14 +96,13 @@ func (c *cmd) Run(args []string) int {
 }
 
 func (c *cmd) Synopsis() string {
-	return "Prints the Consul version"
+	return "Prints the OpenMiso version"
 }
 
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }
 
-const synopsis = "Output Consul version information"
 const help = `
 Usage: miso version [options]
 `

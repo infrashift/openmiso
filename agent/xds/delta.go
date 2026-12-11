@@ -30,6 +30,7 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/xds/extensionruntime"
+	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/envoyextensions/extensioncommon"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
 	"github.com/infrashift/openmiso/logging"
@@ -422,16 +423,17 @@ func (s *Server) processDelta(stream ADSDeltaStream, reqCh <-chan *envoy_discove
 func (s *Server) applyEnvoyExtensions(resources *xdscommon.IndexedResources, cfgSnap *proxycfg.ConfigSnapshot, node *envoy_config_core_v3.Node) (*xdscommon.IndexedResources, error) {
 	var err error
 	envoyVersion := xdscommon.DetermineEnvoyVersionFromNode(node)
-	consulVersion, err := goversion.NewVersion(version.Version)
+	misoVersion, err := goversion.NewVersion(version.Version)
 
 	if err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "failed to parse Consul version")
+		return nil, status.Errorf(codes.InvalidArgument, "failed to parse OpenMiso version")
 	}
 
 	serviceConfigs := extensionruntime.GetRuntimeConfigurations(cfgSnap)
 	for _, cfgs := range serviceConfigs {
-		for _, cfg := range cfgs {
-			resources, err = validateAndApplyEnvoyExtension(s.Logger, cfgSnap, resources, cfg, envoyVersion, consulVersion)
+		for i := range cfgs {
+			cfg := cfgs[i]
+			resources, err = validateAndApplyEnvoyExtension(s.Logger, cfgSnap, resources, &cfg, envoyVersion, misoVersion)
 
 			if err != nil {
 				return nil, err
@@ -442,109 +444,132 @@ func (s *Server) applyEnvoyExtensions(resources *xdscommon.IndexedResources, cfg
 	return resources, nil
 }
 
-func validateAndApplyEnvoyExtension(logger hclog.Logger, cfgSnap *proxycfg.ConfigSnapshot, resources *xdscommon.IndexedResources, runtimeConfig extensioncommon.RuntimeConfig, envoyVersion, consulVersion *goversion.Version) (*xdscommon.IndexedResources, error) {
-	logFn := logger.Warn
-	if runtimeConfig.EnvoyExtension.Required {
-		logFn = logger.Error
+// extensionMetricLabels returns the labels of the metrics of one extension.
+func extensionMetricLabels(name string, cfgSnap *proxycfg.ConfigSnapshot, err error) []metrics.Label {
+	return []metrics.Label{
+		{Name: "extension", Value: name},
+		{Name: "version", Value: "builtin/" + version.Version},
+		{Name: extLabelService, Value: cfgSnap.Service},
+		{Name: extLabelPartition, Value: cfgSnap.ProxyID.PartitionOrDefault()},
+		{Name: extLabelNamespace, Value: cfgSnap.ProxyID.NamespaceOrDefault()},
+		{Name: "error", Value: strconv.FormatBool(err != nil)},
 	}
+}
 
-	svc := runtimeConfig.ServiceName
-
-	errorParams := []interface{}{
-		"extension", runtimeConfig.EnvoyExtension.Name,
-		"service", svc.Name,
-		"namespace", svc.Namespace,
-		"partition", svc.Partition,
+// checkExtensionVersions checks the Envoy and the OpenMiso version constraints
+// of an extension. It returns skip=true when the extension does not apply. It
+// returns an error only for a required extension with a constraint that does
+// not parse.
+func checkExtensionVersions(logger hclog.Logger, errorParams []interface{}, ext api.EnvoyExtension, svcName string, envoyVersion, misoVersion *goversion.Version) (bool, error) {
+	skip, err := checkExtensionVersion(logger, errorParams, ext, svcName, "Envoy", ext.EnvoyVersion, envoyVersion)
+	if skip || err != nil {
+		return skip, err
 	}
+	return checkExtensionVersion(logger, errorParams, ext, svcName, "OpenMiso", ext.MisoVersion, misoVersion)
+}
 
-	getMetricLabels := func(err error) []metrics.Label {
-		return []metrics.Label{
-			{Name: "extension", Value: runtimeConfig.EnvoyExtension.Name},
-			{Name: "version", Value: "builtin/" + version.Version},
-			{Name: "service", Value: cfgSnap.Service},
-			{Name: "partition", Value: cfgSnap.ProxyID.PartitionOrDefault()},
-			{Name: "namespace", Value: cfgSnap.ProxyID.NamespaceOrDefault()},
-			{Name: "error", Value: strconv.FormatBool(err != nil)},
+// checkExtensionVersion checks one version constraint of an extension. product
+// is "Envoy" or "OpenMiso", and v is the version of that product.
+func checkExtensionVersion(logger hclog.Logger, errorParams []interface{}, ext api.EnvoyExtension, svcName, product, constraint string, v *goversion.Version) (bool, error) {
+	if constraint == "" {
+		return false, nil
+	}
+	c, err := goversion.NewConstraint(constraint)
+	if err != nil {
+		logExtensionFailure(logger, ext.Required, "failed to parse "+product+" extension version constraint", errorParams...)
+		if ext.Required {
+			return true, status.Errorf(codes.InvalidArgument,
+				"failed to parse %s version constraint for extension %q for service %q", product, ext.Name, svcName)
 		}
+		return true, nil
 	}
+	if !c.Check(v) {
+		logger.Info("skipping envoy extension due to "+product+" version constraint violation", errorParams...)
+		return true, nil
+	}
+	return false, nil
+}
 
+// The label names and the metric prefix of the Envoy extension metrics.
+const (
+	extLabelService   = "service"
+	extLabelPartition = "partition"
+	extLabelNamespace = "namespace"
+	extMetricPrefix   = "envoy_extension"
+)
+
+func validateAndApplyEnvoyExtension(logger hclog.Logger, cfgSnap *proxycfg.ConfigSnapshot, resources *xdscommon.IndexedResources, runtimeConfig *extensioncommon.RuntimeConfig, envoyVersion, misoVersion *goversion.Version) (*xdscommon.IndexedResources, error) {
 	ext := runtimeConfig.EnvoyExtension
-
-	if v := ext.EnvoyVersion; v != "" {
-		c, err := goversion.NewConstraint(v)
-		if err != nil {
-			logFn("failed to parse Envoy extension version constraint", errorParams...)
-
-			if ext.Required {
-				return nil, status.Errorf(codes.InvalidArgument, "failed to parse Envoy version constraint for extension %q for service %q", ext.Name, svc.Name)
-			}
-			return resources, nil
-		}
-
-		if !c.Check(envoyVersion) {
-			logger.Info("skipping envoy extension due to Envoy version constraint violation", errorParams...)
-			return resources, nil
-		}
+	svc := runtimeConfig.ServiceName
+	errorParams := []interface{}{
+		"extension", ext.Name,
+		extLabelService, svc.Name,
+		extLabelNamespace, svc.Namespace,
+		extLabelPartition, svc.Partition,
 	}
 
-	if v := ext.ConsulVersion; v != "" {
-		c, err := goversion.NewConstraint(v)
-		if err != nil {
-			logFn("failed to parse Consul extension version constraint", errorParams...)
-
-			if ext.Required {
-				return nil, status.Errorf(codes.InvalidArgument, "failed to parse Consul version constraint for extension %q for service %q", ext.Name, svc.Name)
-			}
-			return resources, nil
-		}
-
-		if !c.Check(consulVersion) {
-			logger.Info("skipping envoy extension due to Consul version constraint violation", errorParams...)
-			return resources, nil
-		}
+	skip, err := checkExtensionVersions(logger, errorParams, ext, svc.Name, envoyVersion, misoVersion)
+	if err != nil {
+		return nil, err
 	}
+	if skip {
+		return resources, nil
+	}
+	return runEnvoyExtension(logger, errorParams, cfgSnap, resources, runtimeConfig)
+}
 
+// runEnvoyExtension constructs, validates and applies one extension, and
+// records a metric for each step. When a step fails, it returns the error for
+// a required extension. For an extension that is not required, it returns the
+// resources without a change.
+func runEnvoyExtension(logger hclog.Logger, errorParams []interface{}, cfgSnap *proxycfg.ConfigSnapshot, resources *xdscommon.IndexedResources, runtimeConfig *extensioncommon.RuntimeConfig) (*xdscommon.IndexedResources, error) {
+	ext := runtimeConfig.EnvoyExtension
+	svcName := runtimeConfig.ServiceName.Name
 	now := time.Now()
 	extender, err := envoyextensions.ConstructExtension(ext)
-	metrics.MeasureSinceWithLabels([]string{"envoy_extension", "validate_arguments"}, now, getMetricLabels(err))
+	metrics.MeasureSinceWithLabels([]string{extMetricPrefix, "validate_arguments"}, now, extensionMetricLabels(ext.Name, cfgSnap, err))
 	if err != nil {
-		errorParams = append(errorParams, "error", err)
-		logFn("failed to construct extension", errorParams...)
-
-		if ext.Required {
-			return nil, status.Errorf(codes.InvalidArgument, "failed to construct extension %q for service %q", ext.Name, svc.Name)
-		}
-
-		return resources, nil
+		return extensionStepFailed(logger, ext.Required, resources, errorParams, err, "failed to construct extension",
+			status.Errorf(codes.InvalidArgument, "failed to construct extension %q for service %q", ext.Name, svcName))
 	}
 
 	now = time.Now()
-	err = extender.Validate(&runtimeConfig)
-	metrics.MeasureSinceWithLabels([]string{"envoy_extension", "validate"}, now, getMetricLabels(err))
+	err = extender.Validate(runtimeConfig)
+	metrics.MeasureSinceWithLabels([]string{extMetricPrefix, "validate"}, now, extensionMetricLabels(ext.Name, cfgSnap, err))
 	if err != nil {
-		errorParams = append(errorParams, "error", err)
-		logFn("failed to validate extension arguments", errorParams...)
-
-		if ext.Required {
-			return nil, status.Errorf(codes.InvalidArgument, "failed to validate arguments for extension %q for service %q", ext.Name, svc.Name)
-		}
-
-		return resources, nil
+		return extensionStepFailed(logger, ext.Required, resources, errorParams, err, "failed to validate extension arguments",
+			status.Errorf(codes.InvalidArgument, "failed to validate arguments for extension %q for service %q", ext.Name, svcName))
 	}
 
 	now = time.Now()
-	resources, err = applyEnvoyExtension(extender, resources, &runtimeConfig)
-	metrics.MeasureSinceWithLabels([]string{"envoy_extension", "extend"}, now, getMetricLabels(err))
+	patched, err := applyEnvoyExtension(extender, resources, runtimeConfig)
+	metrics.MeasureSinceWithLabels([]string{extMetricPrefix, "extend"}, now, extensionMetricLabels(ext.Name, cfgSnap, err))
 	if err != nil {
-		errorParams = append(errorParams, "error", err)
-		logFn("failed to apply envoy extension", errorParams...)
-
-		if ext.Required {
-			return nil, status.Errorf(codes.InvalidArgument, "failed to patch xDS resources in the %q extension: %v", ext.Name, err)
-		}
+		return extensionStepFailed(logger, ext.Required, resources, errorParams, err, "failed to apply envoy extension",
+			status.Errorf(codes.InvalidArgument, "failed to patch xDS resources in the %q extension: %v", ext.Name, err))
 	}
+	return patched, nil
+}
 
+// extensionStepFailed logs a failed step of an extension. It returns requiredErr
+// for a required extension. For an extension that is not required, it returns
+// the resources without a change.
+func extensionStepFailed(logger hclog.Logger, required bool, resources *xdscommon.IndexedResources, errorParams []interface{}, err error, msg string, requiredErr error) (*xdscommon.IndexedResources, error) {
+	logExtensionFailure(logger, required, msg, append(errorParams, "error", err)...)
+	if required {
+		return nil, requiredErr
+	}
 	return resources, nil
+}
+
+// logExtensionFailure logs a failure of an extension. It uses the error level
+// for a required extension and the warning level for other extensions.
+func logExtensionFailure(logger hclog.Logger, required bool, msg string, params ...interface{}) {
+	if required {
+		logger.Error(msg, params...)
+		return
+	}
+	logger.Warn(msg, params...)
 }
 
 // applyEnvoyExtension safely checks whether an extension can be applied, and if so attempts to apply it.

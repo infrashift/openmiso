@@ -59,10 +59,10 @@ func ValidateExtensions(extensions []api.EnvoyExtension) error {
 			}
 		}
 
-		if v := ext.ConsulVersion; v != "" {
+		if v := ext.MisoVersion; v != "" {
 			_, err := version.NewConstraint(v)
 			if err != nil {
-				output = multierror.Append(output, fmt.Errorf("invalid EnvoyExtensions[%d].ConsulVersion: %w", i, err))
+				output = multierror.Append(output, fmt.Errorf("invalid EnvoyExtensions[%d].MisoVersion: %w", i, err))
 				continue
 			}
 		}

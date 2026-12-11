@@ -54,10 +54,10 @@ func TestValidateExtensions(t *testing.T) {
 				Arguments: map[string]interface{}{
 					"ARN": "arn:aws:lambda:us-east-1:111111111111:function:lambda-1234",
 				},
-				ConsulVersion: "bad",
+				MisoVersion: "bad",
 			}},
 			expectErrs: []string{
-				"invalid EnvoyExtensions[0].ConsulVersion: Malformed constraint: bad",
+				"invalid EnvoyExtensions[0].MisoVersion: Malformed constraint: bad",
 			},
 		},
 		"invalid envoy version constraint": {

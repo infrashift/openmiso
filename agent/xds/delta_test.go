@@ -1642,11 +1642,11 @@ func Test_validateAndApplyEnvoyExtension_Validations(t *testing.T) {
 		}
 		return extensioncommon.RuntimeConfig{
 			EnvoyExtension: api.EnvoyExtension{
-				Name:          api.BuiltinAWSLambdaExtension,
-				Required:      required,
-				ConsulVersion: consulVersion,
-				EnvoyVersion:  envoyVersion,
-				Arguments:     args,
+				Name:         api.BuiltinAWSLambdaExtension,
+				Required:     required,
+				MisoVersion:  consulVersion,
+				EnvoyVersion: envoyVersion,
+				Arguments:    args,
 			},
 			ServiceName: svc,
 		}
@@ -1657,7 +1657,7 @@ func Test_validateAndApplyEnvoyExtension_Validations(t *testing.T) {
 			name:          "invalid consul version constraint - required",
 			runtimeConfig: makeRuntimeConfig(true, "bad", ">= 1.0", nil),
 			err:           true,
-			errString:     "failed to parse Consul version constraint for extension",
+			errString:     "failed to parse OpenMiso version constraint for extension",
 		},
 		{
 			name:          "invalid consul version constraint - not required",
@@ -1710,7 +1710,8 @@ func Test_validateAndApplyEnvoyExtension_Validations(t *testing.T) {
 					ServiceID: structs.NewServiceID("s1", nil),
 				},
 			}
-			resources, err := validateAndApplyEnvoyExtension(hclog.NewNullLogger(), &snap, nil, tc.runtimeConfig, envoyVersion, consulVersion)
+			runtimeConfig := tc.runtimeConfig
+			resources, err := validateAndApplyEnvoyExtension(hclog.NewNullLogger(), &snap, nil, &runtimeConfig, envoyVersion, consulVersion)
 			if tc.err {
 				require.Error(t, err)
 				require.Contains(t, err.Error(), tc.errString)

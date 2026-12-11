@@ -66,6 +66,11 @@ change it.
 - The source type of an intention is `miso` in place of `consul`.
 - The Envoy dynamic metadata namespace of the client certificate fields
   and the default ext-authz metadata context namespace are `miso`.
+- The version is 0.1.0 (ADR-0012). `miso version` prints
+  `OpenMiso v0.1.0`. A release build adds the CalVer number as build
+  metadata, for example `0.1.0+202612.1`.
+- The Envoy extension field `ConsulVersion` is `MisoVersion`. Its version
+  constraint checks the OpenMiso version, for example `>= 0.1.0`.
 - The syslog tag is `miso`, and the default log file name is `miso.log`.
   `miso debug` writes the log to `miso.log` in the capture.
 - The `connect redirect-traffic` flags `-consul-dns-ip` and

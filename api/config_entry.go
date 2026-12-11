@@ -143,11 +143,11 @@ type ExposeConfig struct {
 
 // EnvoyExtension has configuration for an extension that patches Envoy resources.
 type EnvoyExtension struct {
-	Name          string
-	Required      bool
-	Arguments     map[string]interface{} `bexpr:"-"`
-	ConsulVersion string
-	EnvoyVersion  string
+	Name         string
+	Required     bool
+	Arguments    map[string]interface{} `bexpr:"-"`
+	MisoVersion  string
+	EnvoyVersion string
 }
 
 type ExposePath struct {

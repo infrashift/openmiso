@@ -42,7 +42,7 @@ func newPrettyFormatter() Formatter {
 
 func (_ *prettyFormatter) Format(info *VersionInfo) (string, error) {
 	var buffer bytes.Buffer
-	buffer.WriteString(fmt.Sprintf("Consul v%s\n", info.HumanVersion))
+	fmt.Fprintf(&buffer, "OpenMiso v%s\n", info.HumanVersion)
 	if info.Revision != "" {
 		buffer.WriteString(fmt.Sprintf("Revision %s\n", info.Revision))
 	}
