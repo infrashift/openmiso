@@ -52,7 +52,7 @@ type serverHealthBlocking struct {
 // Most notably, some query features unnecessary for mesh have been stripped out.
 func (h *serverHealthBlocking) Notify(ctx context.Context, args *structs.ServiceSpecificRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
 	if args.Datacenter != h.deps.Datacenter {
-		return h.remoteSource.Notify(ctx, args, correlationID, ch)
+		return h.remoteSource.Notify(ctx, remoteHealthRequest(args), correlationID, ch)
 	}
 
 	// Verify the arguments

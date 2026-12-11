@@ -32,6 +32,18 @@ func (h *clientHealth) Notify(
 	return h.client.Notify(ctx, *req, correlationID, dispatchCacheUpdate(ch))
 }
 
+// remoteHealthRequest returns a copy of a health request for another
+// datacenter, without the source node. The source node only sorts the result
+// by distance, and a server cannot sort by the distance from a node in another
+// datacenter. The client health source does not use the event stream when the
+// request has a source node. Before, the health watches of dataplane proxies
+// for another datacenter did not use the event stream.
+func remoteHealthRequest(req *structs.ServiceSpecificRequest) *structs.ServiceSpecificRequest {
+	out := *req
+	out.Source.Node = ""
+	return &out
+}
+
 // ServerHealth satisfies the proxycfg.Health interface by sourcing data from
 // a local materialized view (backed by an EventPublisher subscription).
 //
@@ -48,7 +60,7 @@ type serverHealth struct {
 
 func (h *serverHealth) Notify(ctx context.Context, req *structs.ServiceSpecificRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
 	if req.Datacenter != h.deps.Datacenter {
-		return h.remoteSource.Notify(ctx, req, correlationID, ch)
+		return h.remoteSource.Notify(ctx, remoteHealthRequest(req), correlationID, ch)
 	}
 
 	return h.deps.ViewStore.NotifyCallback(

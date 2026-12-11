@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- The health watches of dataplane proxies for another datacenter use the
+  event stream when `use_streaming_backend` is on. Before, they always used
+  long-poll queries.
 - A manual virtual IP update with the same addresses no longer increases the
   Raft indexes of the record and the table. Before, each such update caused a
   new answer to each query that waits on those indexes.
