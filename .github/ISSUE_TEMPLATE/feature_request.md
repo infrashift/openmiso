@@ -1,6 +1,6 @@
 ---
 name: Feature Request
-about: If you have something you think Consul could improve or add support for.
+about: If you have something you think OpenMiso could improve or add support for.
 
 ---
 

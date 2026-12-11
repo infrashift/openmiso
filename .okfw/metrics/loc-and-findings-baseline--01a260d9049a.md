@@ -31,6 +31,7 @@ Measure at the end of each phase. Add one row to each table.
 | End of Phase 2 | `2c0f52a` | 241,130 | 323,330 | 39,895 | 117,214 | 19 | 3,212 |
 | End of Phase 2b | `15b5d5b` | 242,166 | 324,826 | 40,181 | 117,588 | 19 | 3,237 |
 | End of Phase 2c | `f9fe768` | 243,163 | 327,608 | 40,173 | 118,037 | 19 | 3,293 |
+| End of Phase 3 | `dede128` | 243,191 | 327,145 | 39,964 | 117,184 | 19 | 3,287 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 
@@ -39,6 +40,8 @@ Phase 2 removed the web UI (`ui/`, 28 MB), the v2 resource API and the compatibi
 Phase 2b added 1,036 lines of handwritten Go and 1,496 lines of tests for the 20 CVE fixes. The fixes add checks, limits and settings, so the count goes up. Phase 6 makes the functions shorter.
 
 Phase 2c added 997 lines of handwritten Go and 2,782 lines of tests for the bug fixes of the [bug register](/bugs/bug-register--01a260d90487.md). Each fix has a regression test, and some rows have a guard test for a bug that 1.16.3 does not have.
+
+Phase 3 renamed the project to OpenMiso and moved `envoyextensions`, `troubleshoot` and `proto-public` into the root module. Handwritten Go went up by only 28 lines. The fixes of the test agent and of the RPC metric added lines. Phase 3 removed the duplicate metrics, and that took lines away. The `dist` task is a shell script, so it is in "other text".
 
 Phase 0 added the gate tools (`tools/ratchet`, `tools/missing`, `lib/assert`: +763 lines of handwritten Go). It removed the old `docs/`, `.changelog/` and the HashiCorp workflows (1,019 files).
 

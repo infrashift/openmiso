@@ -1,65 +1,83 @@
-<h1>
-  <img src="./website/public/img/logo.svg" align="left" height="46px" alt="Consul logo"/>
-  <span>Consul</span>
-</h1>
+# OpenMiso
 
-[![License: BUSL-1.1](https://img.shields.io/badge/License-BUSL--1.1-yellow.svg)](LICENSE)
-[![Docker Pulls](https://img.shields.io/docker/pulls/hashicorp/consul.svg)](https://hub.docker.com/r/hashicorp/consul)
-[![Go Report Card](https://goreportcard.com/badge/github.com/infrashift/openmiso)](https://goreportcard.com/report/github.com/infrashift/openmiso)
+[![License: MPL 2.0](https://img.shields.io/badge/License-MPL_2.0-brightgreen.svg)](LICENSE)
 
-Consul is a distributed, highly available, and data center aware solution to connect and configure applications across dynamic, distributed infrastructure.
+OpenMiso is a service discovery and service mesh system for Linux. The
+command is `miso`.
 
-* Website: https://www.consul.io
-* Tutorials: [HashiCorp Learn](https://learn.hashicorp.com/consul)
-* Forum: [Discuss](https://discuss.hashicorp.com/c/consul)
+OpenMiso is a hard fork of HashiCorp Consul 1.16.3 (commit `1123b47`). This
+is the last Consul release under the Mozilla Public License 2.0. OpenMiso
+does not merge changes back from Consul, and it does not use code from a
+later Consul release or from Consul Enterprise. HashiCorp does not support
+or endorse OpenMiso.
 
-Consul provides several key features:
+## Features
 
-* **Multi-Datacenter** - Consul is built to be datacenter aware, and can
-  support any number of regions without complex configuration.
+- **Service discovery**: services register with an agent. Other services
+  find them through DNS (`web.service.miso`) or through the HTTP API.
+- **Health checks**: the agents run health checks. Discovery does not send
+  traffic to a service that fails its checks.
+- **Key/value store**: an HTTP API keeps configuration data and metadata.
+- **Service mesh**: Envoy proxies give mutual TLS between services. The
+  intentions set which service can connect to which service.
+- **Datacenters**: one cluster can have many datacenters, and clusters can
+  connect through cluster peering.
 
-* **Service Mesh** - Consul Service Mesh enables secure service-to-service
-  communication with automatic TLS encryption and identity-based authorization. Applications
-  can use sidecar proxies in a service mesh configuration to establish TLS
-  connections for inbound and outbound connections with Transparent Proxy.
+## Differences from Consul 1.16.3
 
-* **Service Discovery** - Consul makes it simple for services to register
-  themselves and to discover other services via a DNS or HTTP interface.
-  External services such as SaaS providers can be registered as well.
+- The names are new: the `miso` command, the `MISO_*` environment
+  variables, the `X-Miso-*` HTTP headers, the `miso.` metric prefix and the
+  `.miso` DNS domain. The ports are the same.
+- OpenMiso cannot read Consul data and cannot join a Consul cluster.
+- OpenMiso runs only on Linux. It has no web UI and no HCP link.
+- The fork fixes the known Consul CVEs and many Consul bugs.
 
-* **Health Checking** - Health Checking enables Consul to quickly alert
-  operators about any issues in a cluster. The integration with service
-  discovery prevents routing traffic to unhealthy hosts and enables service
-  level circuit breakers.
+[`CHANGELOG.md`](CHANGELOG.md) lists each change.
 
-* **Dynamic App Configuration** - An HTTP API that allows users to store indexed objects, like configuration parameters and application metadata, within Consul.
+## Install
 
-Consul runs on Linux, macOS, FreeBSD, Solaris, and Windows and includes an
-optional [browser based UI](https://demo.consul.io). A commercial version
-called [Consul Enterprise](https://www.consul.io/docs/enterprise) is also
-available.
+Each release has one `tar.gz` archive for `linux/amd64` and one for
+`linux/arm64`, and a `SHA256SUMS` file. Make sure that the checksum is
+correct, then extract the `miso` binary:
 
-**Please note**: We take Consul's security and our users' trust very seriously. If you
-believe you have found a security issue in Consul, please [responsibly disclose](https://www.hashicorp.com/security#vulnerability-reporting)
-by contacting us at security@hashicorp.com.
+```sh
+sha256sum -c --ignore-missing miso_0.1.0_SHA256SUMS
+tar -xzf miso_0.1.0_linux_amd64.tar.gz miso
+./miso version
+```
 
-## Quick Start
+To start one agent for a test, use the dev mode. Do not use the dev mode for
+a live cluster, because it keeps no data on disk:
 
-A few quick start guides are available on the Consul website:
+```sh
+./miso agent -dev
+./miso members
+```
 
-* **Standalone binary install:** https://learn.hashicorp.com/collections/consul/get-started-vms
-* **Minikube install:** https://learn.hashicorp.com/tutorials/consul/kubernetes-minikube
-* **Kind install:** https://learn.hashicorp.com/tutorials/consul/kubernetes-kind
-* **Kubernetes install:** https://learn.hashicorp.com/tutorials/consul/kubernetes-deployment-guide
-* **Deploy HCP Consul:** https://learn.hashicorp.com/tutorials/consul/hcp-gs-deploy 
+For an agent in a live cluster, put the configuration in `/etc/miso.d` and
+the data in `/opt/miso`.
 
-## Documentation
+## Build
 
-Full, comprehensive documentation is available on the Consul website: https://consul.io/docs
+The build needs the pinned tools in `.tools/`. Install them one time:
 
-## Contributing
+```sh
+make tools-install
+make dev        # builds bin/miso
+make verify     # runs the quality gates and the quick tests
+make dist       # builds the release archives in pkg/dist
+```
 
-Thank you for your interest in contributing! Please refer to [CONTRIBUTING.md](https://github.com/hashicorp/consul/blob/main/.github/CONTRIBUTING.md)
-for guidance. For contributions specifically to the browser based UI, please
-refer to the UI's [README.md](https://github.com/hashicorp/consul/blob/main/ui/packages/consul-ui/README.md)
-for guidance.
+`make help` lists all tasks. `zmake` reads the same tasks from the
+`ZMakefile`.
+
+## Project records
+
+The wiki in [`.okfw/`](.okfw/index.md) keeps the decisions (ADRs), the
+roadmap, the CVE register, the bug register and the metrics.
+
+## License
+
+OpenMiso uses the Mozilla Public License 2.0. See [`LICENSE`](LICENSE) and
+[`NOTICE.md`](NOTICE.md). The source files keep the HashiCorp copyright
+lines.

@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: You're experiencing an issue with Consul that is different than the documented behavior.
+about: You're experiencing an issue with OpenMiso that is different than the documented behavior.
 
 ---
 
@@ -25,16 +25,16 @@ Steps to reproduce this issue, eg:
 
 -->
 
-### Consul info for both Client and Server
+### miso info for both Client and Server
 
 
-<!---  Please provide both `consul info` and agent HCL config for both client and servers to help us better diagnose the issue. Take careful steps to remove any sensitive information from config files that include secrets such as Gossip keys. --->
+<!---  Please provide both `miso info` and agent HCL config for both client and servers to help us better diagnose the issue. Take careful steps to remove any sensitive information from config files that include secrets such as Gossip keys. --->
 
 <details>
   <summary>Client info</summary>
 
 ```
-Output from client 'consul info' command here
+Output from client 'miso info' command here
 ```
 
 ```
@@ -47,7 +47,7 @@ Client agent HCL config
   <summary>Server info</summary>
 
 ```
-Output from server 'consul info' command here
+Output from server 'miso info' command here
 ```
 
 ```
