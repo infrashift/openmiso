@@ -147,6 +147,8 @@ change it.
 
 ### Fixed
 
+- The `rpc.server.call` metric records the time of an RPC call that takes
+  less than 1 microsecond. Before, it recorded 0.
 - Two RPC calls can need a new connection to the same server at the same
   time. Then the second call waits for the dial of the first call. Now it
   returns the dial error, for example a TLS error. Before, it returned only

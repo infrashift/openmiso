@@ -313,3 +313,11 @@ func TestGetNetRPCRateLimitingInterceptor(t *testing.T) {
 		require.Equal(t, "rpc: panic serving request", err.Error())
 	})
 }
+
+// TestElapsedMilliseconds checks that a call shorter than 1 microsecond does
+// not record 0. Before, the recorder cut the time to whole microseconds first.
+func TestElapsedMilliseconds(t *testing.T) {
+	require.InDelta(t, 0.0005, elapsedMilliseconds(500*time.Nanosecond), 1e-9)
+	require.InDelta(t, 1.5, elapsedMilliseconds(1500*time.Microsecond), 1e-6)
+	require.Zero(t, elapsedMilliseconds(0))
+}

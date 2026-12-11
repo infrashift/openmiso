@@ -54,8 +54,7 @@ func NewRequestRecorder(logger hclog.Logger, isLeader func() bool, localDC strin
 }
 
 func (r *RequestRecorder) Record(requestName string, rpcType string, start time.Time, request interface{}, respErrored bool) {
-	elapsed := time.Since(start).Microseconds()
-	elapsedMs := float32(elapsed) / 1000
+	elapsedMs := elapsedMilliseconds(time.Since(start))
 	reqType := requestType(request)
 	isLeader := r.getServerLeadership()
 
@@ -75,6 +74,12 @@ func (r *RequestRecorder) Record(requestName string, rpcType string, start time.
 	labelsArr := flattenLabels(labels)
 	r.Logger.Trace(requestLogName, labelsArr...)
 
+}
+
+// elapsedMilliseconds returns d in milliseconds. It keeps the nanoseconds, so a
+// call that takes less than 1 microsecond does not record 0.
+func elapsedMilliseconds(d time.Duration) float32 {
+	return float32(d.Nanoseconds()) / float32(time.Millisecond)
 }
 
 func flattenLabels(labels []metrics.Label) []interface{} {
