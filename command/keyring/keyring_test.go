@@ -10,8 +10,8 @@ import (
 	"github.com/mitchellh/cli"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent"
-	consulapi "github.com/hashicorp/consul/api"
+	"github.com/infrashift/openmiso/agent"
+	consulapi "github.com/infrashift/openmiso/api"
 )
 
 func TestKeyringCommand_noTabs(t *testing.T) {

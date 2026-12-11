@@ -9,8 +9,8 @@ import (
 
 	"github.com/hashicorp/go-memdb"
 
-	"github.com/hashicorp/consul/agent/consul/prepared_query"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/consul/prepared_query"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // preparedQueriesTableSchema returns a new table schema used for storing

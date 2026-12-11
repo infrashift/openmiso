@@ -11,7 +11,7 @@ import (
 	envoy_http_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // TestApplyRequestNormalization_Defaults checks that the zero value turns on

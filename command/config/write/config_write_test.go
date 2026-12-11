@@ -12,10 +12,10 @@ import (
 	"github.com/mitchellh/cli"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/command/config"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/agent"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/config"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestConfigWrite_noTabs(t *testing.T) {

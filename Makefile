@@ -21,7 +21,7 @@ export GOTOOLCHAIN := local
 
 # BINARY is the name of the program. Phase 3 changes it to miso (ADR-0004).
 BINARY := consul
-GO_MODULE := github.com/hashicorp/consul
+GO_MODULE := github.com/infrashift/openmiso
 GIT_COMMIT := $(shell git rev-parse HEAD)
 GIT_DIRTY := $(if $(shell git status --porcelain),+CHANGES)
 BUILD_DATE ?= $(shell TZ=UTC0 git show -s --format=%cd --date=format-local:'%Y-%m-%dT%H:%M:%SZ' HEAD)

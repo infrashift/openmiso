@@ -13,7 +13,7 @@ import (
 
 	"github.com/go-jose/go-jose/v3"
 	"github.com/go-jose/go-jose/v3/jwt"
-	"github.com/hashicorp/consul/api"
+	"github.com/infrashift/openmiso/api"
 )
 
 func ApplyDefaultProxySettings(c *api.Client) (bool, error) {

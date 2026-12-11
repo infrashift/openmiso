@@ -7,9 +7,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hashicorp/consul/proto/private/pbpeering"
-	"github.com/hashicorp/consul/proto/private/pbpeerstream"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/proto/private/pbpeering"
+	"github.com/infrashift/openmiso/proto/private/pbpeerstream"
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 )
 

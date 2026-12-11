@@ -11,10 +11,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/consul/authmethod"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/proto-public/pbacl"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/consul/authmethod"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/proto-public/pbacl"
 )
 
 type Config struct {

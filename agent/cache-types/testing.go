@@ -9,7 +9,7 @@ import (
 
 	testinf "github.com/mitchellh/go-testing-interface"
 
-	"github.com/hashicorp/consul/agent/cache"
+	"github.com/infrashift/openmiso/agent/cache"
 )
 
 // TestRPC returns a mock implementation of the RPC interface.

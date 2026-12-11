@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/proxycfg"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/proxycfg"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // recordingRemoteHealth keeps the last request that it gets.

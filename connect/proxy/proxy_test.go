@@ -15,14 +15,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent"
-	agConnect "github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/connect"
-	"github.com/hashicorp/consul/sdk/freeport"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/agent"
+	agConnect "github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/connect"
+	"github.com/infrashift/openmiso/sdk/freeport"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestProxy_public(t *testing.T) {

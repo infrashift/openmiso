@@ -46,6 +46,10 @@ change it.
 
 ### Changed
 
+- The Go module path is `github.com/infrashift/openmiso`. The API client is
+  `github.com/infrashift/openmiso/api` and the test kit is
+  `github.com/infrashift/openmiso/sdk`. The `envoyextensions`, `troubleshoot`
+  and `proto-public` packages are now in the main module.
 - The `sdk/testutil` test server writes the `tls` block and the
   `initial_management` and `agent_recovery` token names.
 

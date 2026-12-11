@@ -4,7 +4,7 @@
 package intention
 
 import (
-	"github.com/hashicorp/consul/api"
+	"github.com/infrashift/openmiso/api"
 )
 
 // FormatSource returns the namespace/name format for the source. This is

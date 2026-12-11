@@ -10,11 +10,11 @@ import (
 	"github.com/hashicorp/serf/serf"
 	"github.com/stretchr/testify/mock"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/acl/resolver"
-	"github.com/hashicorp/consul/agent/consul"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/lib"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/acl/resolver"
+	"github.com/infrashift/openmiso/agent/consul"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib"
 )
 
 type delegateMock struct {

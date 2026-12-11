@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/cache"
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/cache"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // TODO(rb/intentions): this should move back into the agent endpoint since

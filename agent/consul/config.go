@@ -14,13 +14,13 @@ import (
 	"github.com/hashicorp/serf/serf"
 	"golang.org/x/time/rate"
 
-	"github.com/hashicorp/consul/agent/checks"
-	consulrate "github.com/hashicorp/consul/agent/consul/rate"
-	"github.com/hashicorp/consul/agent/structs"
-	libserf "github.com/hashicorp/consul/lib/serf"
-	"github.com/hashicorp/consul/tlsutil"
-	"github.com/hashicorp/consul/types"
-	"github.com/hashicorp/consul/version"
+	"github.com/infrashift/openmiso/agent/checks"
+	consulrate "github.com/infrashift/openmiso/agent/consul/rate"
+	"github.com/infrashift/openmiso/agent/structs"
+	libserf "github.com/infrashift/openmiso/lib/serf"
+	"github.com/infrashift/openmiso/tlsutil"
+	"github.com/infrashift/openmiso/types"
+	"github.com/infrashift/openmiso/version"
 )
 
 const (

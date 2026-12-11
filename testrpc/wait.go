@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
 
 type rpcFn func(context.Context, string, interface{}, interface{}) error

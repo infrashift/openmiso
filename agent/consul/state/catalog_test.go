@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -22,11 +22,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/lib/stringslice"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/lib/stringslice"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/types"
 )
 
 func makeRandomNodeID(t *testing.T) types.NodeID {

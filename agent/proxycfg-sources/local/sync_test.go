@@ -12,10 +12,10 @@ import (
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/local"
-	"github.com/hashicorp/consul/agent/proxycfg"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/agent/token"
+	"github.com/infrashift/openmiso/agent/local"
+	"github.com/infrashift/openmiso/agent/proxycfg"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/agent/token"
 )
 
 func TestSync(t *testing.T) {

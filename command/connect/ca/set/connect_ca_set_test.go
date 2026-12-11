@@ -13,10 +13,10 @@ import (
 
 	"github.com/mitchellh/cli"
 
-	"github.com/hashicorp/consul/agent"
-	"github.com/hashicorp/consul/agent/connect/ca"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/agent"
+	"github.com/infrashift/openmiso/agent/connect/ca"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestConnectCASetConfigCommand_noTabs(t *testing.T) {

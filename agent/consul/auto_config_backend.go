@@ -9,11 +9,11 @@ import (
 	"net"
 	"time"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/lib"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib"
 )
 
 type autoConfigBackend struct {

@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 )
 
 var enterpriseMetaField = "EnterpriseMeta"

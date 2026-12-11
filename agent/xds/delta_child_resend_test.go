@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/envoyextensions/xdscommon"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 // TestEnsureChildResend_PendingUpdate checks that the server sends the child

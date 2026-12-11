@@ -1,4 +1,4 @@
-module github.com/hashicorp/consul/sdk
+module github.com/infrashift/openmiso/sdk
 
 go 1.19
 

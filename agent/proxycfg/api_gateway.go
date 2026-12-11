@@ -7,11 +7,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/leafcert"
-	"github.com/hashicorp/consul/agent/proxycfg/internal/watch"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/proto/private/pbpeering"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/leafcert"
+	"github.com/infrashift/openmiso/agent/proxycfg/internal/watch"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
 var _ kindHandler = (*handlerAPIGateway)(nil)

@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/proxycfg"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/agent/proxycfg"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestPeerTargetGatewayMode(t *testing.T) {

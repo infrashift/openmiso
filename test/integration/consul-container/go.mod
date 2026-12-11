@@ -1,4 +1,4 @@
-module github.com/hashicorp/consul/test/integration/consul-container
+module github.com/infrashift/openmiso/test/integration/consul-container
 
 go 1.20
 
@@ -8,9 +8,9 @@ require (
 	github.com/docker/docker v24.0.5+incompatible
 	github.com/docker/go-connections v0.4.0
 	github.com/go-jose/go-jose/v3 v3.0.0
-	github.com/hashicorp/consul v0.0.0-00010101000000-000000000000
-	github.com/hashicorp/consul/api v1.25.1
-	github.com/hashicorp/consul/sdk v0.14.1
+	github.com/infrashift/openmiso v0.0.0-00010101000000-000000000000
+	github.com/infrashift/openmiso/api v1.25.1
+	github.com/infrashift/openmiso/sdk v0.14.1
 	github.com/hashicorp/go-cleanhttp v0.5.2
 	github.com/hashicorp/go-multierror v1.1.1
 	github.com/hashicorp/go-uuid v1.0.3
@@ -91,8 +91,8 @@ require (
 )
 
 replace (
-	github.com/hashicorp/consul => ../../..
-	github.com/hashicorp/consul/api => ../../../api
-	github.com/hashicorp/consul/sdk => ../../../sdk
-	github.com/hashicorp/consul/testing/deployer => ../../../testing/deployer
+	github.com/infrashift/openmiso => ../../..
+	github.com/infrashift/openmiso/api => ../../../api
+	github.com/infrashift/openmiso/sdk => ../../../sdk
+	github.com/infrashift/openmiso/testing/deployer => ../../../testing/deployer
 )

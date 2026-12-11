@@ -19,8 +19,8 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 var (

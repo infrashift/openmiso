@@ -7,10 +7,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/hashicorp/consul/agent/consul/authmethod"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/internal/go-sso/oidcauth"
 	"github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/agent/consul/authmethod"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/internal/go-sso/oidcauth"
 )
 
 func init() {

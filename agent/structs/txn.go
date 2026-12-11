@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hashicorp/consul/api"
 	multierror "github.com/hashicorp/go-multierror"
+	"github.com/infrashift/openmiso/api"
 )
 
 // TxnKVOp is used to define a single operation on the KVS inside a

@@ -19,10 +19,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/consul/discoverychain"
-	"github.com/hashicorp/consul/agent/proxycfg"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/consul/discoverychain"
+	"github.com/infrashift/openmiso/agent/proxycfg"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // routesFromSnapshot returns the xDS API representation of the "routes" in the

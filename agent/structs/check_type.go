@@ -8,8 +8,8 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/hashicorp/consul/lib"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/types"
 )
 
 type CheckTypes []*CheckType

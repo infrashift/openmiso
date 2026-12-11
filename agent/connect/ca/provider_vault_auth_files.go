@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/lib/assert"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // maxAuthFileDirs is the maximum number of directories in

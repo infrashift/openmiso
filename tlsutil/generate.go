@@ -20,7 +20,7 @@ import (
 
 	"net/url"
 
-	"github.com/hashicorp/consul/agent/connect"
+	"github.com/infrashift/openmiso/agent/connect"
 )
 
 // GenerateSerialNumber returns random bigint generated with crypto/rand

@@ -14,12 +14,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/testrpc"
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/types"
 )
 
 // MockPreparedQuery is a fake endpoint that we inject into the Consul server

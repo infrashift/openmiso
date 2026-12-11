@@ -11,12 +11,12 @@ import (
 	"github.com/hashicorp/go-memdb"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/cache"
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/leafcert"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/lib/retry"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/agent/cache"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/leafcert"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/retry"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 type fakeStore struct {

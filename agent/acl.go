@@ -9,10 +9,10 @@ import (
 
 	"github.com/hashicorp/serf/serf"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/types"
 )
 
 // aclAccessorID is used to convert an ACLToken's secretID to its accessorID for non-

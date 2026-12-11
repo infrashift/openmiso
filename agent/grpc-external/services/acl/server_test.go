@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
-	"github.com/hashicorp/consul/acl"
-	structs "github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/acl"
+	structs "github.com/infrashift/openmiso/agent/structs"
 )
 
 func generateID(t *testing.T) string {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 	"github.com/stretchr/testify/require"
 )
 

@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/mock"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/mock"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/types"
 	//"github.com/stretchr/testify/require"
 )
 

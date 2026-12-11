@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestLeader_SystemMetadata_CRUD(t *testing.T) {

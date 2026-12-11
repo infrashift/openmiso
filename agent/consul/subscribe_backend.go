@@ -6,10 +6,10 @@ package consul
 import (
 	"google.golang.org/grpc"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/consul/stream"
-	"github.com/hashicorp/consul/agent/grpc-internal/services/subscribe"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/consul/stream"
+	"github.com/infrashift/openmiso/agent/grpc-internal/services/subscribe"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 type subscribeBackend struct {

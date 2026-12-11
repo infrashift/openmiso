@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/cache"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/cache"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 func TestPeeredUpstreams(t *testing.T) {

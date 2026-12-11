@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // Query is a type used to query any single value index that may include an

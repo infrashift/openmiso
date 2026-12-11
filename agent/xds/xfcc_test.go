@@ -11,13 +11,13 @@ import (
 	envoy_http_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/proxycfg"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/agent/xds/testcommon"
-	"github.com/hashicorp/consul/envoyextensions/xdscommon"
-	"github.com/hashicorp/consul/proto/private/pbpeering"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/proxycfg"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/agent/xds/testcommon"
+	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/proto/private/pbpeering"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func xfccTestIntention(t *testing.T, peer string) *structs.Intention {

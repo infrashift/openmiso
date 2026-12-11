@@ -9,7 +9,7 @@ import (
 	"net"
 	"strings"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 func (ac *AutoConfig) autoEncryptInitialCerts(ctx context.Context) (*structs.SignedResponse, error) {

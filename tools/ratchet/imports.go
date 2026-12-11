@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hashicorp/consul/tools/internal/assert"
+	"github.com/infrashift/openmiso/tools/internal/assert"
 )
 
 // maxListEntries is the largest number of entries that a list file, such as

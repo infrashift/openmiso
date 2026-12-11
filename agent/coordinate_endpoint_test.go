@@ -14,10 +14,10 @@ import (
 
 	"github.com/hashicorp/serf/coordinate"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestCoordinate_Disabled_Response(t *testing.T) {

@@ -16,11 +16,11 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/consul/auth"
-	"github.com/hashicorp/consul/agent/grpc-external/testutils"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/proto-public/pbacl"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/consul/auth"
+	"github.com/infrashift/openmiso/agent/grpc-external/testutils"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/proto-public/pbacl"
 )
 
 func TestServer_Logout_Success(t *testing.T) {

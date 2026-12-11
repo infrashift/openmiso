@@ -17,11 +17,11 @@ import (
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 
-	"github.com/hashicorp/consul/agent/consul/rate"
-	"github.com/hashicorp/consul/agent/grpc-middleware/testutil/testservice"
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/agent/pool"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/agent/consul/rate"
+	"github.com/infrashift/openmiso/agent/grpc-middleware/testutil/testservice"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 type testServer struct {

@@ -4,9 +4,9 @@
 package local
 
 import (
-	"github.com/hashicorp/consul/agent/grpc-external/limiter"
-	"github.com/hashicorp/consul/agent/proxycfg"
-	structs "github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/grpc-external/limiter"
+	"github.com/infrashift/openmiso/agent/proxycfg"
+	structs "github.com/infrashift/openmiso/agent/structs"
 )
 
 // ConfigSource wraps a proxycfg.Manager to create watches on services

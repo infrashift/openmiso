@@ -6,13 +6,13 @@ package health
 import (
 	"context"
 
-	"github.com/hashicorp/consul/agent/rpcclient"
+	"github.com/infrashift/openmiso/agent/rpcclient"
 	"google.golang.org/grpc/connectivity"
 
-	"github.com/hashicorp/consul/agent/cache"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/agent/submatview"
-	"github.com/hashicorp/consul/proto/private/pbsubscribe"
+	"github.com/infrashift/openmiso/agent/cache"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/agent/submatview"
+	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
 // Client provides access to service health data.

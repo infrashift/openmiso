@@ -4,9 +4,9 @@
 package pbconnect
 
 import (
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/proto/private/pbcommon"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/proto/private/pbcommon"
 )
 
 func QueryMetaFrom(f structs.QueryMeta) *pbcommon.QueryMeta {

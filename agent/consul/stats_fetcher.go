@@ -12,8 +12,8 @@ import (
 	"github.com/hashicorp/raft"
 	autopilot "github.com/hashicorp/raft-autopilot"
 
-	"github.com/hashicorp/consul/agent/pool"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // StatsFetcher has two functions for autopilot. First, lets us fetch all the

@@ -8,9 +8,9 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/connect"
-	"github.com/hashicorp/consul/lib"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/connect"
+	"github.com/infrashift/openmiso/lib"
 )
 
 // Proxy implements the built-in connect proxy.

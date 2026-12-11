@@ -6,9 +6,9 @@ package state
 import (
 	"fmt"
 
-	"github.com/hashicorp/consul/agent/configentry"
-	"github.com/hashicorp/consul/agent/structs"
 	"github.com/hashicorp/go-memdb"
+	"github.com/infrashift/openmiso/agent/configentry"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // SamenessGroupDefaultIndex is a placeholder for CE. Sameness-groups are enterprise only.

@@ -18,15 +18,15 @@ import (
 	"github.com/hashicorp/serf/serf"
 	"golang.org/x/time/rate"
 
-	"github.com/hashicorp/consul/acl"
-	rpcRate "github.com/hashicorp/consul/agent/consul/rate"
-	"github.com/hashicorp/consul/agent/pool"
-	"github.com/hashicorp/consul/agent/router"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/lib"
-	"github.com/hashicorp/consul/logging"
-	"github.com/hashicorp/consul/tlsutil"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/acl"
+	rpcRate "github.com/infrashift/openmiso/agent/consul/rate"
+	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/agent/router"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
+	"github.com/infrashift/openmiso/tlsutil"
+	"github.com/infrashift/openmiso/types"
 )
 
 var ClientCounters = []prometheus.CounterDefinition{

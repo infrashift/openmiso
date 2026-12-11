@@ -15,9 +15,9 @@ import (
 	"github.com/mitchellh/cli"
 	"github.com/ryanuber/columnize"
 
-	"github.com/hashicorp/consul/acl"
-	consulapi "github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/command/flags"
+	"github.com/infrashift/openmiso/acl"
+	consulapi "github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/flags"
 )
 
 // cmd is a Command implementation that queries a running

@@ -17,11 +17,11 @@ import (
 
 	"github.com/hashicorp/consul-net-rpc/go-msgpack/codec"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/cache"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/cache"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/types"
 )
 
 func TestConfigEntries_ACLs(t *testing.T) {

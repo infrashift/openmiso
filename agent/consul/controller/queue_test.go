@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/consul/agent/consul/controller/queue"
+	"github.com/infrashift/openmiso/agent/consul/controller/queue"
 )
 
 type countingWorkQueue[T queue.ItemType] struct {

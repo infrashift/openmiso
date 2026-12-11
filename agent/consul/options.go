@@ -9,13 +9,13 @@ import (
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
 	"github.com/hashicorp/go-hclog"
 
-	"github.com/hashicorp/consul/agent/consul/stream"
-	"github.com/hashicorp/consul/agent/grpc-external/limiter"
-	"github.com/hashicorp/consul/agent/pool"
-	"github.com/hashicorp/consul/agent/router"
-	"github.com/hashicorp/consul/agent/rpc/middleware"
-	"github.com/hashicorp/consul/agent/token"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/agent/consul/stream"
+	"github.com/infrashift/openmiso/agent/grpc-external/limiter"
+	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/agent/router"
+	"github.com/infrashift/openmiso/agent/rpc/middleware"
+	"github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 type Deps struct {

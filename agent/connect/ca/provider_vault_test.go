@@ -22,10 +22,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
 
 const pkiTestPolicyBase = `
@@ -261,7 +261,7 @@ func TestVaultCAProvider_ConfigureFailureGoroutineLeakCheck(t *testing.T) {
 			sb := strings.Builder{}
 			require.NoError(r, profile.WriteTo(&sb, 2))
 			require.NotContains(r, sb.String(),
-				"created by github.com/hashicorp/consul/agent/connect/ca.(*VaultProvider).Configure",
+				"created by github.com/infrashift/openmiso/agent/connect/ca.(*VaultProvider).Configure",
 				"found renewal goroutine leak")
 			// If this test is failing because you added a new goroutine to
 			// (*VaultProvider).Configure AND that goroutine should persist
@@ -285,7 +285,7 @@ func TestVaultCAProvider_ConfigureFailureGoroutineLeakCheck(t *testing.T) {
 			require.NoError(r, profile.WriteTo(&sb, 2))
 			t.Log(sb.String())
 			require.Contains(r, sb.String(),
-				"created by github.com/hashicorp/consul/agent/connect/ca.(*VaultProvider).Configure",
+				"created by github.com/infrashift/openmiso/agent/connect/ca.(*VaultProvider).Configure",
 				"expected renewal goroutine, got none")
 		})
 	})

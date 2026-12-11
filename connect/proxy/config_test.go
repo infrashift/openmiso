@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/connect"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/agent"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/connect"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
 
 func TestUpstreamResolverFuncFromClient(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"github.com/armon/go-metrics"
 	"github.com/hashicorp/go-memdb"
 
-	"github.com/hashicorp/consul/agent/consul/state"
-	"github.com/hashicorp/consul/lib"
+	"github.com/infrashift/openmiso/agent/consul/state"
+	"github.com/infrashift/openmiso/lib"
 )
 
 // Sentinel errors that must be used with blockingQuery

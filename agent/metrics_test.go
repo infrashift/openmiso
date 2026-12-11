@@ -17,11 +17,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/rpc/middleware"
-	"github.com/hashicorp/consul/lib/retry"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/testrpc"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/agent/rpc/middleware"
+	"github.com/infrashift/openmiso/lib/retry"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/testrpc"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 func skipIfShortTesting(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"github.com/mitchellh/cli"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/agent"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 // TestPolicyDeleteCommand_UnknownName checks that -name with a policy that

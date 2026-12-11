@@ -10,8 +10,8 @@ import (
 
 	"github.com/mitchellh/cli"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/command/flags"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/flags"
 )
 
 func New(ui cli.Ui) *cmd {

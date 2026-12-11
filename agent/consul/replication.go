@@ -14,8 +14,8 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"golang.org/x/time/rate"
 
-	"github.com/hashicorp/consul/lib/retry"
-	"github.com/hashicorp/consul/logging"
+	"github.com/infrashift/openmiso/lib/retry"
+	"github.com/infrashift/openmiso/logging"
 )
 
 var ReplicationGauges = []prometheus.GaugeDefinition{

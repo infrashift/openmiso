@@ -15,8 +15,8 @@ import (
 	"github.com/hashicorp/go-memdb"
 	"github.com/mitchellh/hashstructure"
 
-	"github.com/hashicorp/consul/envoyextensions/xdscommon"
-	"github.com/hashicorp/consul/version"
+	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/version"
 
 	"github.com/hashicorp/go-bexpr"
 	"github.com/hashicorp/serf/coordinate"
@@ -24,18 +24,18 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/consul"
-	"github.com/hashicorp/consul/agent/debug"
-	"github.com/hashicorp/consul/agent/leafcert"
-	"github.com/hashicorp/consul/agent/structs"
-	token_store "github.com/hashicorp/consul/agent/token"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/ipaddr"
-	"github.com/hashicorp/consul/lib"
-	"github.com/hashicorp/consul/logging"
-	"github.com/hashicorp/consul/logging/monitor"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/consul"
+	"github.com/infrashift/openmiso/agent/debug"
+	"github.com/infrashift/openmiso/agent/leafcert"
+	"github.com/infrashift/openmiso/agent/structs"
+	token_store "github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
+	"github.com/infrashift/openmiso/logging/monitor"
+	"github.com/infrashift/openmiso/types"
 )
 
 type Self struct {

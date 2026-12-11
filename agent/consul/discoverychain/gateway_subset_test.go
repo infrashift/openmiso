@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/configentry"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/configentry"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // TestSynthesize_DefaultSubset checks that an API gateway route to a service

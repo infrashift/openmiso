@@ -10,14 +10,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/consul/authmethod/testauth"
-	external "github.com/hashicorp/consul/agent/grpc-external"
-	"github.com/hashicorp/consul/agent/structs"
-	tokenStore "github.com/hashicorp/consul/agent/token"
-	"github.com/hashicorp/consul/proto-public/pbacl"
-	"github.com/hashicorp/consul/proto-public/pbconnectca"
-	"github.com/hashicorp/consul/proto-public/pbserverdiscovery"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
+	external "github.com/infrashift/openmiso/agent/grpc-external"
+	"github.com/infrashift/openmiso/agent/structs"
+	tokenStore "github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/proto-public/pbacl"
+	"github.com/infrashift/openmiso/proto-public/pbconnectca"
+	"github.com/infrashift/openmiso/proto-public/pbserverdiscovery"
 )
 
 func TestGRPCIntegration_ConnectCA_Sign(t *testing.T) {

@@ -11,9 +11,9 @@ import (
 	"github.com/mitchellh/cli"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/agent"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestDeleteCommand_noTabs(t *testing.T) {

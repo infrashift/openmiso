@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 )
 

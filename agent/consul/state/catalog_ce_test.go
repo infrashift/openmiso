@@ -7,9 +7,9 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/types"
 )
 
 func testIndexerTableChecks() map[string]indexerTestCase {

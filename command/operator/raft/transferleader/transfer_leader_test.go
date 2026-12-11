@@ -4,10 +4,11 @@
 package transferleader
 
 import (
-	"github.com/hashicorp/consul/agent"
-	"github.com/mitchellh/cli"
 	"strings"
 	"testing"
+
+	"github.com/infrashift/openmiso/agent"
+	"github.com/mitchellh/cli"
 )
 
 func TestOperatorRaftTransferLeaderCommand_noTabs(t *testing.T) {

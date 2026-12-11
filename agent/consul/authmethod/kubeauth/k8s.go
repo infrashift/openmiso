@@ -20,8 +20,8 @@ import (
 	client_rest "k8s.io/client-go/rest"
 	cert "k8s.io/client-go/util/cert"
 
-	"github.com/hashicorp/consul/agent/consul/authmethod"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/consul/authmethod"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 func init() {

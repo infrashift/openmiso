@@ -100,6 +100,9 @@ linters:
       - ".*\\.generated\\.go$"
       - ".*bindata_assetfs\\.go$"
       - ".*\\.pb\\.go$"
+      # zmake deep-copy writes these files. Its header is not the standard
+      # "Code generated" header, so the strict generated mode does not see it.
+      - ".*\\.deepcopy\\.go$"
     rules:
       - path: _test\.go
         linters:
@@ -117,6 +120,10 @@ formatters:
   enable:
     - gofumpt
     - goimports
+  exclusions:
+    generated: strict
+    paths:
+      - ".*\\.deepcopy\\.go$"
 
 issues:
   max-issues-per-linter: 0

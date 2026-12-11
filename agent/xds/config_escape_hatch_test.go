@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // TestProxyConfig_EscapeHatchKeysNeedMeshWrite checks that each raw JSON field of

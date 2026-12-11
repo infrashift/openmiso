@@ -8,18 +8,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/acl"
-	external "github.com/hashicorp/consul/agent/grpc-external"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/proto/private/pboperator"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/acl"
+	external "github.com/infrashift/openmiso/agent/grpc-external"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/proto/private/pboperator"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/stretchr/testify/require"
 	gogrpc "google.golang.org/grpc"
 
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestOperatorBackend_TransferLeader(t *testing.T) {

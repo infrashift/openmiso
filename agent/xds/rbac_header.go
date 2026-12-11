@@ -6,7 +6,7 @@ package xds
 import (
 	envoy_matcher_v3 "github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // makeHeaderStringMatcher returns the string matcher of a header permission

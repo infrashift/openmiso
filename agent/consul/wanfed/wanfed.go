@@ -14,8 +14,8 @@ import (
 
 	"github.com/hashicorp/memberlist"
 
-	"github.com/hashicorp/consul/agent/pool"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 const (

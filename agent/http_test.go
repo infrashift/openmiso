@@ -30,13 +30,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/http2"
 
-	"github.com/hashicorp/consul/agent/consul"
-	"github.com/hashicorp/consul/agent/structs"
-	tokenStore "github.com/hashicorp/consul/agent/token"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/agent/consul"
+	"github.com/infrashift/openmiso/agent/structs"
+	tokenStore "github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestHTTPServer_UnixSocket(t *testing.T) {

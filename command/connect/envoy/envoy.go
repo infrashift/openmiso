@@ -20,16 +20,16 @@ import (
 	"github.com/mitchellh/mapstructure"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/agent/xds"
-	"github.com/hashicorp/consul/agent/xds/accesslogs"
-	"github.com/hashicorp/consul/api"
-	proxyCmd "github.com/hashicorp/consul/command/connect/proxy"
-	"github.com/hashicorp/consul/command/flags"
-	"github.com/hashicorp/consul/envoyextensions/xdscommon"
-	"github.com/hashicorp/consul/ipaddr"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/agent/xds"
+	"github.com/infrashift/openmiso/agent/xds/accesslogs"
+	"github.com/infrashift/openmiso/api"
+	proxyCmd "github.com/infrashift/openmiso/command/connect/proxy"
+	"github.com/infrashift/openmiso/command/flags"
+	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 func New(ui cli.Ui) *cmd {

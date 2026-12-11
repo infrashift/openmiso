@@ -8,8 +8,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/api"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/api"
 )
 
 // ResourceReference is a reference to a ConfigEntry

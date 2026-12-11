@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/consul/agent"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/agent"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/mitchellh/cli"
 )
 

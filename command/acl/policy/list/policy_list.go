@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hashicorp/consul/command/acl/policy"
-	"github.com/hashicorp/consul/command/flags"
+	"github.com/infrashift/openmiso/command/acl/policy"
+	"github.com/infrashift/openmiso/command/flags"
 	"github.com/mitchellh/cli"
 )
 

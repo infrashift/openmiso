@@ -18,12 +18,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/square/go-jose.v2/jwt"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/consul/authmethod/testauth"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/internal/go-sso/oidcauth/oidcauthtest"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/internal/go-sso/oidcauth/oidcauthtest"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 // NOTE: The tests contained herein are designed to test the HTTP API

@@ -13,7 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 // chunkedBody hides the length of a reader, so that the request has no

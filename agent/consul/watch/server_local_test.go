@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/lib/retry"
 	"github.com/hashicorp/go-memdb"
+	"github.com/infrashift/openmiso/lib/retry"
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )

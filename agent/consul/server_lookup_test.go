@@ -6,8 +6,8 @@ package consul
 import (
 	"testing"
 
-	"github.com/hashicorp/consul/agent/metadata"
 	"github.com/hashicorp/raft"
+	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/stretchr/testify/require"
 )
 

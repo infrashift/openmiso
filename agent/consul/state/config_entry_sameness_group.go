@@ -1,9 +1,9 @@
 package state
 
 import (
-	"github.com/hashicorp/consul/agent/configentry"
-	"github.com/hashicorp/consul/agent/structs"
 	"github.com/hashicorp/go-memdb"
+	"github.com/infrashift/openmiso/agent/configentry"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // GetSamenessGroup returns a SamenessGroupConfigEntry from the state

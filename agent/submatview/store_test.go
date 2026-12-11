@@ -12,13 +12,13 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/cache"
-	"github.com/hashicorp/consul/lib/ttlcache"
-	"github.com/hashicorp/consul/proto/private/pbcommon"
-	"github.com/hashicorp/consul/proto/private/pbservice"
-	"github.com/hashicorp/consul/proto/private/pbsubscribe"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/agent/cache"
+	"github.com/infrashift/openmiso/lib/ttlcache"
+	"github.com/infrashift/openmiso/proto/private/pbcommon"
+	"github.com/infrashift/openmiso/proto/private/pbservice"
+	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
 
 func TestStore_Get(t *testing.T) {

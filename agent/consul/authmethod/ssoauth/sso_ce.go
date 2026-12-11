@@ -6,8 +6,8 @@ package ssoauth
 import (
 	"fmt"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/internal/go-sso/oidcauth"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/internal/go-sso/oidcauth"
 )
 
 func validateType(typ string) error {

@@ -11,10 +11,10 @@ import (
 
 	"github.com/hashicorp/raft"
 
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
-	"github.com/hashicorp/consul/testrpc"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/testrpc"
+	"github.com/infrashift/openmiso/types"
 )
 
 func TestStatsFetcher(t *testing.T) {

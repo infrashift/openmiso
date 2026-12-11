@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/metadata"
+	"github.com/infrashift/openmiso/agent/metadata"
 )
 
 // TestWanFloodAddr checks that an IPv6 address gets brackets.

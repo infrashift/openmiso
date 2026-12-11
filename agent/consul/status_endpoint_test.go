@@ -14,10 +14,10 @@ import (
 	msgpackrpc "github.com/hashicorp/consul-net-rpc/net-rpc-msgpackrpc"
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
 
-	"github.com/hashicorp/consul/agent/pool"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/testrpc"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/testrpc"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 func rpcClient(t *testing.T, s *Server) rpc.ClientCodec {

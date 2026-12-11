@@ -13,9 +13,9 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 
-	"github.com/hashicorp/consul/agent/consul/rate"
-	agentmiddleware "github.com/hashicorp/consul/agent/grpc-middleware"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/agent/consul/rate"
+	agentmiddleware "github.com/infrashift/openmiso/agent/grpc-middleware"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 var (

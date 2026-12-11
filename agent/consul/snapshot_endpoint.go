@@ -20,9 +20,9 @@ import (
 
 	"github.com/hashicorp/consul-net-rpc/go-msgpack/codec"
 
-	"github.com/hashicorp/consul/agent/pool"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/snapshot"
+	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/snapshot"
 )
 
 // dispatchSnapshotRequest takes an incoming request structure with possibly some

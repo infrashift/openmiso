@@ -17,7 +17,7 @@ import (
 	"github.com/hashicorp/go-connlimit"
 	"github.com/hashicorp/go-hclog"
 
-	"github.com/hashicorp/consul/agent/consul/rate"
+	"github.com/infrashift/openmiso/agent/consul/rate"
 )
 
 // readClosed reads until the server closes the connection. It returns nil

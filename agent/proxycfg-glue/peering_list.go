@@ -8,13 +8,13 @@ import (
 
 	"github.com/hashicorp/go-memdb"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/cache"
-	cachetype "github.com/hashicorp/consul/agent/cache-types"
-	"github.com/hashicorp/consul/agent/consul/watch"
-	"github.com/hashicorp/consul/agent/proxycfg"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/proto/private/pbpeering"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/cache"
+	cachetype "github.com/infrashift/openmiso/agent/cache-types"
+	"github.com/infrashift/openmiso/agent/consul/watch"
+	"github.com/infrashift/openmiso/agent/proxycfg"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
 // CachePeeringList satisfies the proxycfg.PeeringList interface by sourcing

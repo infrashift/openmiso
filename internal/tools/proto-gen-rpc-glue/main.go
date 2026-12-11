@@ -127,7 +127,7 @@ func processFile(path string) error {
 import (
 	"time"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // Reference imports to suppress errors if they are not otherwise used.

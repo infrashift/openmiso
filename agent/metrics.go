@@ -11,8 +11,8 @@ import (
 	"github.com/armon/go-metrics/prometheus"
 	"github.com/hashicorp/go-hclog"
 
-	"github.com/hashicorp/consul/agent/consul"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/agent/consul"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 var CertExpirationGauges = []prometheus.GaugeDefinition{

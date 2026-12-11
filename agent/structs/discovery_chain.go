@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/lib"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/lib"
 )
 
 // CompiledDiscoveryChain is the result from taking a set of related config

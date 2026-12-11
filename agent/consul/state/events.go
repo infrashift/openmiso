@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/consul/stream"
-	"github.com/hashicorp/consul/proto/private/pbsubscribe"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/consul/stream"
+	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
 // PBToStreamSubscribeRequest takes a protobuf subscribe request and enterprise

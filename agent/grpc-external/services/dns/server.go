@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	"github.com/hashicorp/consul/proto-public/pbdns"
+	"github.com/infrashift/openmiso/proto-public/pbdns"
 )
 
 type LocalAddr struct {

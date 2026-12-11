@@ -28,17 +28,17 @@ import (
 
 	msgpackrpc "github.com/hashicorp/consul-net-rpc/net-rpc-msgpackrpc"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/blockingquery"
-	"github.com/hashicorp/consul/agent/consul/rate"
-	"github.com/hashicorp/consul/agent/consul/state"
-	"github.com/hashicorp/consul/agent/consul/wanfed"
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/agent/pool"
-	"github.com/hashicorp/consul/agent/rpc/middleware"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/lib"
-	"github.com/hashicorp/consul/logging"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/blockingquery"
+	"github.com/infrashift/openmiso/agent/consul/rate"
+	"github.com/infrashift/openmiso/agent/consul/state"
+	"github.com/infrashift/openmiso/agent/consul/wanfed"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/agent/rpc/middleware"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 )
 
 var RPCCounters = []prometheus.CounterDefinition{

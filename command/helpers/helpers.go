@@ -10,9 +10,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/lib/decode"
 	"github.com/hashicorp/go-multierror"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/lib/decode"
 	"github.com/mitchellh/mapstructure"
 )
 

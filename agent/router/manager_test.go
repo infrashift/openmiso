@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/agent/router"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/agent/router"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 type fauxAddr struct {

@@ -1,7 +1,7 @@
-module github.com/hashicorp/consul/internal/tools/proto-gen-rpc-glue/e2e
+module github.com/infrashift/openmiso/internal/tools/proto-gen-rpc-glue/e2e
 
 go 1.13
 
-replace github.com/hashicorp/consul => ./consul
+replace github.com/infrashift/openmiso => ./consul
 
-require github.com/hashicorp/consul v1.11.4
+require github.com/infrashift/openmiso v1.11.4

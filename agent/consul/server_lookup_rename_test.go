@@ -9,7 +9,7 @@ import (
 	"github.com/hashicorp/raft"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/metadata"
+	"github.com/infrashift/openmiso/agent/metadata"
 )
 
 // TestServerLookup_LateRemoveOfOldName checks a server that joined again with

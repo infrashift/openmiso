@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/testrpc"
 
-	"github.com/hashicorp/consul/agent"
+	"github.com/infrashift/openmiso/agent"
 	"github.com/mitchellh/cli"
 )
 

@@ -10,9 +10,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/command/flags"
-	"github.com/hashicorp/consul/command/intention"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/flags"
+	"github.com/infrashift/openmiso/command/intention"
 	"github.com/mitchellh/cli"
 )
 

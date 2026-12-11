@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 
-	"github.com/hashicorp/consul/api"
+	"github.com/infrashift/openmiso/api"
 
-	libassert "github.com/hashicorp/consul/test/integration/consul-container/libs/assert"
-	libcluster "github.com/hashicorp/consul/test/integration/consul-container/libs/cluster"
-	libservice "github.com/hashicorp/consul/test/integration/consul-container/libs/service"
-	"github.com/hashicorp/consul/test/integration/consul-container/libs/utils"
+	libassert "github.com/infrashift/openmiso/test/integration/consul-container/libs/assert"
+	libcluster "github.com/infrashift/openmiso/test/integration/consul-container/libs/cluster"
+	libservice "github.com/infrashift/openmiso/test/integration/consul-container/libs/service"
+	"github.com/infrashift/openmiso/test/integration/consul-container/libs/utils"
 )
 
 const (

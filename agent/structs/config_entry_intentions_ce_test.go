@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestEnterprise_ServiceIntentionsConfigEntry(t *testing.T) {

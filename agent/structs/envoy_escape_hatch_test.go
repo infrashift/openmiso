@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 )
 
 func TestIsEnvoyEscapeHatchKey(t *testing.T) {

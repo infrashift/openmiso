@@ -5,7 +5,7 @@ package acl
 import (
 	context "context"
 
-	authmethod "github.com/hashicorp/consul/agent/consul/authmethod"
+	authmethod "github.com/infrashift/openmiso/agent/consul/authmethod"
 
 	mock "github.com/stretchr/testify/mock"
 )

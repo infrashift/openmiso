@@ -3,7 +3,7 @@
 
 package auth
 
-import "github.com/hashicorp/consul/agent/structs"
+import "github.com/infrashift/openmiso/agent/structs"
 
 func (w *TokenWriter) enterpriseValidation(token, existing *structs.ACLToken) error {
 	return nil

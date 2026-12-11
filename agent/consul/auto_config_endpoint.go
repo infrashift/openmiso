@@ -10,19 +10,19 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 
 	bexpr "github.com/hashicorp/go-bexpr"
 
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/consul/authmethod/ssoauth"
-	"github.com/hashicorp/consul/agent/dns"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/lib/template"
-	"github.com/hashicorp/consul/proto/private/pbautoconf"
-	"github.com/hashicorp/consul/proto/private/pbconfig"
-	"github.com/hashicorp/consul/proto/private/pbconnect"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/consul/authmethod/ssoauth"
+	"github.com/infrashift/openmiso/agent/dns"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/template"
+	"github.com/infrashift/openmiso/proto/private/pbautoconf"
+	"github.com/infrashift/openmiso/proto/private/pbconfig"
+	"github.com/infrashift/openmiso/proto/private/pbconnect"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 type AutoConfigOptions struct {

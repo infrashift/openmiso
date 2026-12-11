@@ -31,22 +31,21 @@ import (
 	"github.com/hashicorp/consul-net-rpc/go-msgpack/codec"
 	msgpackrpc "github.com/hashicorp/consul-net-rpc/net-rpc-msgpackrpc"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/agent/consul/rate"
-	rpcRate "github.com/hashicorp/consul/agent/consul/rate"
-	"github.com/hashicorp/consul/agent/consul/state"
-	agent_grpc "github.com/hashicorp/consul/agent/grpc-internal"
-	"github.com/hashicorp/consul/agent/pool"
-	"github.com/hashicorp/consul/agent/structs"
-	tokenStore "github.com/hashicorp/consul/agent/token"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/lib"
-	"github.com/hashicorp/consul/proto/private/pbsubscribe"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
-	"github.com/hashicorp/consul/testrpc"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/agent/consul/rate"
+	"github.com/infrashift/openmiso/agent/consul/state"
+	agent_grpc "github.com/infrashift/openmiso/agent/grpc-internal"
+	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/agent/structs"
+	tokenStore "github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/testrpc"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 func TestRPC_NoLeader_Fail(t *testing.T) {
@@ -1292,7 +1291,7 @@ func TestCanRetry(t *testing.T) {
 	config.RPCHoldTimeout = 7 * time.Second
 	retryableMessages := []error{
 		ErrChunkingResubmit,
-		rpcRate.ErrRetryElsewhere,
+		rate.ErrRetryElsewhere,
 	}
 	run := func(t *testing.T, tc testCase) {
 		timeOutValue := tc.timeout

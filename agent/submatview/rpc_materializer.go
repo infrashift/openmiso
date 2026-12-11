@@ -10,7 +10,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/hashicorp/consul/proto/private/pbsubscribe"
+	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
 // RPCMaterializer is a materializer for a streaming cache type

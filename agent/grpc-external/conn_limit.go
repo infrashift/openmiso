@@ -10,7 +10,7 @@ import (
 
 	"github.com/hashicorp/go-connlimit"
 
-	"github.com/hashicorp/consul/lib/assert"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // rejectLogger is the part of the agent logger that LimitListener uses.

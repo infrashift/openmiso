@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/hashicorp/consul/agent/metadata"
 	"net"
 	"reflect"
 	"sync/atomic"
@@ -17,7 +16,8 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"golang.org/x/time/rate"
 
-	"github.com/hashicorp/consul/agent/consul/multilimiter"
+	"github.com/infrashift/openmiso/agent/consul/multilimiter"
+	"github.com/infrashift/openmiso/agent/metadata"
 )
 
 var (
@@ -56,6 +56,7 @@ var modeToName = map[Mode]string{
 	ModeEnforcing:  "enforcing",
 	ModePermissive: "permissive",
 }
+
 var ModeFromName = func() map[string]Mode {
 	vals := map[string]Mode{
 		"": ModeDisabled,
@@ -204,8 +205,8 @@ func isInfRate(cfg multilimiter.LimiterConfig) bool {
 func NewHandlerWithLimiter(
 	cfg HandlerConfig,
 	limiter multilimiter.RateLimiter,
-	logger hclog.Logger) *Handler {
-
+	logger hclog.Logger,
+) *Handler {
 	limiter.UpdateConfig(cfg.GlobalLimitConfig.WriteConfig, globalWrite)
 
 	limiter.UpdateConfig(cfg.GlobalLimitConfig.ReadConfig, globalRead)
@@ -238,7 +239,6 @@ func (h *Handler) Run(ctx context.Context) {
 // Allow returns an error if the given operation is not allowed to proceed
 // because of an exhausted rate-limit.
 func (h *Handler) Allow(op Operation) error {
-
 	if h.serversStatusProvider == nil {
 		h.logger.Error("serversStatusProvider required to be set via Register(). bailing on rate limiter")
 		return nil
@@ -304,7 +304,6 @@ func (h *Handler) UpdateConfig(cfg HandlerConfig) {
 	if !reflect.DeepEqual(existingCfg.GlobalLimitConfig.ReadConfig, cfg.GlobalLimitConfig.ReadConfig) {
 		h.limiter.UpdateConfig(cfg.GlobalLimitConfig.ReadConfig, globalRead)
 	}
-
 }
 
 func (h *Handler) Register(serversStatusProvider ServersStatusProvider) {

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hashicorp/consul/agent/cache"
-	"github.com/hashicorp/consul/lib"
+	"github.com/infrashift/openmiso/agent/cache"
+	"github.com/infrashift/openmiso/lib"
 )
 
 // Notify registers a desire to be updated about changes to a cache result.

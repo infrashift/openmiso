@@ -6,8 +6,8 @@ package extauthz
 import (
 	"testing"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/envoyextensions/extensioncommon"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/envoyextensions/extensioncommon"
 	"github.com/stretchr/testify/require"
 )
 

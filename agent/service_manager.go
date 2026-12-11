@@ -9,10 +9,10 @@ import (
 
 	"golang.org/x/net/context"
 
-	"github.com/hashicorp/consul/agent/cache"
-	cachetype "github.com/hashicorp/consul/agent/cache-types"
-	"github.com/hashicorp/consul/agent/configentry"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/cache"
+	cachetype "github.com/infrashift/openmiso/agent/cache-types"
+	"github.com/infrashift/openmiso/agent/configentry"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // ServiceManager watches changes to central service config for all services

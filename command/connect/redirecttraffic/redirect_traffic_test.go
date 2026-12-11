@@ -10,9 +10,9 @@ import (
 	"github.com/mitchellh/cli"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/sdk/iptables"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/iptables"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestRun_FlagValidation(t *testing.T) {

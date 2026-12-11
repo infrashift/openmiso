@@ -6,7 +6,7 @@ package structs
 import (
 	"fmt"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 	"github.com/mitchellh/go-testing-interface"
 )
 

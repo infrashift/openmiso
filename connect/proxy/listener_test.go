@@ -8,15 +8,15 @@ import (
 	"net"
 	"testing"
 
-	"github.com/hashicorp/consul/connect"
+	"github.com/infrashift/openmiso/connect"
 
 	"github.com/stretchr/testify/require"
 
-	agConnect "github.com/hashicorp/consul/agent/connect"
-	agMetrics "github.com/hashicorp/consul/agent/metrics"
-	"github.com/hashicorp/consul/ipaddr"
-	"github.com/hashicorp/consul/sdk/freeport"
-	"github.com/hashicorp/consul/sdk/testutil"
+	agConnect "github.com/infrashift/openmiso/agent/connect"
+	agMetrics "github.com/infrashift/openmiso/agent/metrics"
+	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/sdk/freeport"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestPublicListener(t *testing.T) {

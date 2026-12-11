@@ -17,14 +17,14 @@ import (
 
 	"github.com/hashicorp/go-uuid"
 
-	"github.com/hashicorp/consul/acl"
-	resolver "github.com/hashicorp/consul/acl/resolver"
-	"github.com/hashicorp/consul/agent/connect"
-	external "github.com/hashicorp/consul/agent/grpc-external"
-	"github.com/hashicorp/consul/agent/grpc-external/testutils"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/proto-public/pbconnectca"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/acl"
+	resolver "github.com/infrashift/openmiso/acl/resolver"
+	"github.com/infrashift/openmiso/agent/connect"
+	external "github.com/infrashift/openmiso/agent/grpc-external"
+	"github.com/infrashift/openmiso/agent/grpc-external/testutils"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/proto-public/pbconnectca"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 const testACLToken = "acl-token"

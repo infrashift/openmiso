@@ -9,8 +9,8 @@ import (
 
 	"github.com/hashicorp/go-uuid"
 
-	"github.com/hashicorp/consul/agent/consul/stream"
-	"github.com/hashicorp/consul/proto/private/pbsubscribe"
+	"github.com/infrashift/openmiso/agent/consul/stream"
+	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
 // streamID is used in logs as a unique identifier for a subscription. The value

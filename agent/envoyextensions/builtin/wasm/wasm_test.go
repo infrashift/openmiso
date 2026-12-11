@@ -24,10 +24,10 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/envoyextensions/extensioncommon"
-	"github.com/hashicorp/consul/proto/private/prototest"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/envoyextensions/extensioncommon"
+	"github.com/infrashift/openmiso/proto/private/prototest"
 )
 
 func TestHttpWasmExtension(t *testing.T) {

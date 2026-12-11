@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/proto/private/pbservice"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/proto/private/pbservice"
 )
 
 // newErrorMaterializer returns a materializer with a view at index 5 and a

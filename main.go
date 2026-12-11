@@ -11,9 +11,9 @@ import (
 
 	mcli "github.com/mitchellh/cli"
 
-	"github.com/hashicorp/consul/command"
-	"github.com/hashicorp/consul/command/cli"
-	"github.com/hashicorp/consul/command/version"
+	"github.com/infrashift/openmiso/command"
+	"github.com/infrashift/openmiso/command/cli"
+	"github.com/infrashift/openmiso/command/version"
 )
 
 func main() {

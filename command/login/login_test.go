@@ -16,14 +16,14 @@ import (
 	"gopkg.in/square/go-jose.v2/jwt"
 
 	"github.com/hashicorp/consul-awsauth/iamauthtest"
-	"github.com/hashicorp/consul/agent"
-	"github.com/hashicorp/consul/agent/consul/authmethod/kubeauth"
-	"github.com/hashicorp/consul/agent/consul/authmethod/testauth"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/command/acl"
-	"github.com/hashicorp/consul/internal/go-sso/oidcauth/oidcauthtest"
-	"github.com/hashicorp/consul/sdk/testutil"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/agent"
+	"github.com/infrashift/openmiso/agent/consul/authmethod/kubeauth"
+	"github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/acl"
+	"github.com/infrashift/openmiso/internal/go-sso/oidcauth/oidcauthtest"
+	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestLoginCommand_noTabs(t *testing.T) {

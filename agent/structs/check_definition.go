@@ -6,11 +6,11 @@ package structs
 import (
 	"time"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/lib"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/types"
 )
 
 // CheckDefinition is used to JSON decode the Check definitions

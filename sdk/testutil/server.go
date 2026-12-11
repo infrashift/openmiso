@@ -37,8 +37,8 @@ import (
 	"github.com/hashicorp/go-version"
 	"github.com/pkg/errors"
 
-	"github.com/hashicorp/consul/sdk/freeport"
-	"github.com/hashicorp/consul/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/sdk/freeport"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
 
 // TestPerformanceConfig configures the performance parameters.

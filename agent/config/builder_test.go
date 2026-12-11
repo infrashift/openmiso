@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/types"
 )
 
 func TestLoad(t *testing.T) {

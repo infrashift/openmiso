@@ -22,14 +22,14 @@ import (
 	"github.com/hashicorp/serf/serf"
 	"golang.org/x/time/rate"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/agent/structs/aclfilter"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/lib"
-	"github.com/hashicorp/consul/logging"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs/aclfilter"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
+	"github.com/infrashift/openmiso/types"
 )
 
 var LeaderSummaries = []prometheus.SummaryDefinition{

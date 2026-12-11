@@ -12,7 +12,7 @@ import (
 	discoverk8s "github.com/hashicorp/go-discover/provider/k8s"
 	"github.com/hashicorp/go-hclog"
 
-	"github.com/hashicorp/consul/lib"
+	"github.com/infrashift/openmiso/lib"
 )
 
 func (a *Agent) retryJoinLAN() {

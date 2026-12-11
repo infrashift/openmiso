@@ -3,7 +3,7 @@
 
 package pbcommon
 
-import "github.com/hashicorp/consul/acl"
+import "github.com/infrashift/openmiso/acl"
 
 var DefaultEnterpriseMeta = &EnterpriseMeta{}
 

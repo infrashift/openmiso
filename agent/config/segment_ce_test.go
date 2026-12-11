@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestSegments(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/agent"
+	"github.com/infrashift/openmiso/agent"
 	"github.com/mitchellh/cli"
 )
 

@@ -15,10 +15,10 @@ import (
 	"github.com/mitchellh/cli"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/sdk/testutil"
 
-	caCreate "github.com/hashicorp/consul/command/tls/ca/create"
+	caCreate "github.com/infrashift/openmiso/command/tls/ca/create"
 )
 
 func TestValidateCommand_noTabs(t *testing.T) {

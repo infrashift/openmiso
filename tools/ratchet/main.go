@@ -36,7 +36,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hashicorp/consul/tools/internal/assert"
+	"github.com/infrashift/openmiso/tools/internal/assert"
 )
 
 // maxDiffLines is the largest number of diff lines that the command reads.

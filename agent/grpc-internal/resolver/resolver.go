@@ -10,8 +10,8 @@ import (
 
 	"google.golang.org/grpc/resolver"
 
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/types"
 )
 
 // ServerResolverBuilder tracks the current server list and keeps any

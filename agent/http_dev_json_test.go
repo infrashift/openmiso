@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/config"
+	"github.com/infrashift/openmiso/agent/config"
 )
 
 // TestHTTPHandlers_MarshalJSON_DevMode checks that a dev agent gives compact

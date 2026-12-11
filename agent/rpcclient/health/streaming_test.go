@@ -8,7 +8,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/hashicorp/consul/proto/private/pbsubscribe"
+	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
 // streamClient is a mock StreamingClient for testing that allows

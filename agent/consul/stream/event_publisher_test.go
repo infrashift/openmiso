@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/proto/private/pbsubscribe"
-	"github.com/hashicorp/consul/sdk/testutil"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 type intTopic int

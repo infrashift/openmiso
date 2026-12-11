@@ -14,13 +14,13 @@ import (
 	"github.com/hashicorp/go-hclog"
 	memdb "github.com/hashicorp/go-memdb"
 
-	"github.com/hashicorp/consul/agent/blockingquery"
-	"github.com/hashicorp/consul/agent/consul/state"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/ipaddr"
-	"github.com/hashicorp/consul/lib/stringslice"
-	"github.com/hashicorp/consul/logging"
+	"github.com/infrashift/openmiso/agent/blockingquery"
+	"github.com/infrashift/openmiso/agent/consul/state"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/lib/stringslice"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // GatewayLocator assists in selecting an appropriate mesh gateway when wan

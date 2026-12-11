@@ -27,7 +27,7 @@ message CheckServiceNode {
 //
 // mog annotation:
 //
-// target=github.com/hashicorp/consul/agent/structs.Node
+// target=github.com/infrashift/openmiso/agent/structs.Node
 // output=node.gen.go
 // name=Structs
 message Node {
@@ -53,7 +53,7 @@ message Node {
 //
 // mog annotation:
 //
-// target=github.com/hashicorp/consul/agent/structs.NodeService
+// target=github.com/infrashift/openmiso/agent/structs.NodeService
 // output=node.gen.go
 // name=Structs
 message NodeService {

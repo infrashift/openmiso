@@ -16,12 +16,12 @@ import (
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/acl/resolver"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/agent/structs/aclfilter"
-	"github.com/hashicorp/consul/agent/token"
-	"github.com/hashicorp/consul/logging"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/acl/resolver"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs/aclfilter"
+	"github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/logging"
 )
 
 var ACLCounters = []prometheus.CounterDefinition{

@@ -9,9 +9,9 @@ import (
 	"math/rand"
 	"strings"
 
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/ipaddr"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/ipaddr"
 )
 
 // Resolver is the interface implemented by a service discovery mechanism to get

@@ -10,7 +10,7 @@ import (
 
 	"github.com/hashicorp/serf/serf"
 
-	"github.com/hashicorp/consul/agent/metadata"
+	"github.com/infrashift/openmiso/agent/metadata"
 )
 
 // CanServersUnderstandProtocol checks to see if all the servers in the given

@@ -6,7 +6,7 @@ package consul
 import (
 	"fmt"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 )
 
 type LANMemberFilter struct {

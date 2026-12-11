@@ -10,9 +10,9 @@ import (
 
 	"github.com/mitchellh/cli"
 
-	"github.com/hashicorp/consul/command/acl"
-	"github.com/hashicorp/consul/command/acl/token"
-	"github.com/hashicorp/consul/command/flags"
+	"github.com/infrashift/openmiso/command/acl"
+	"github.com/infrashift/openmiso/command/acl/token"
+	"github.com/infrashift/openmiso/command/flags"
 )
 
 func New(ui cli.Ui) *cmd {

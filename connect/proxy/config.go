@@ -9,12 +9,12 @@ import (
 
 	"github.com/mitchellh/mapstructure"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/api/watch"
-	"github.com/hashicorp/consul/connect"
-	"github.com/hashicorp/consul/ipaddr"
-	"github.com/hashicorp/consul/lib"
 	"github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/api/watch"
+	"github.com/infrashift/openmiso/connect"
+	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/lib"
 )
 
 // Config is the publicly configurable state for an entire proxy instance. It's

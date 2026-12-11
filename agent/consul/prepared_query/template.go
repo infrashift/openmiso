@@ -13,7 +13,7 @@ import (
 	"github.com/hashicorp/hil/ast"
 	"github.com/mitchellh/copystructure"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // IsTemplate returns true if the given query is a template.

@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/envoyextensions/extensioncommon"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/envoyextensions/extensioncommon"
 )
 
 func TestConstructor(t *testing.T) {

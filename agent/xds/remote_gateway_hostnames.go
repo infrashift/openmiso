@@ -4,8 +4,8 @@
 package xds
 
 import (
-	"github.com/hashicorp/consul/agent/proxycfg"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/proxycfg"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // remoteGatewayHostnameEndpoints returns the mesh gateways of a chain target

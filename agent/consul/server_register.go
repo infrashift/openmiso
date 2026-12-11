@@ -3,7 +3,7 @@
 
 package consul
 
-import "github.com/hashicorp/consul/logging"
+import "github.com/infrashift/openmiso/logging"
 
 func init() {
 	registerEndpoint(func(s *Server) interface{} { return &ACL{s, s.loggers.Named(logging.ACL)} })

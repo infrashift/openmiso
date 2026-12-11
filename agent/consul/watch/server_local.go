@@ -12,7 +12,7 @@ import (
 	"github.com/hashicorp/go-memdb"
 	hashstructure_v2 "github.com/mitchellh/hashstructure/v2"
 
-	"github.com/hashicorp/consul/lib/retry"
+	"github.com/infrashift/openmiso/lib/retry"
 )
 
 var (

@@ -6,7 +6,7 @@ package state
 import (
 	"github.com/hashicorp/go-memdb"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 )
 
 func getCompoundWithTxn(tx ReadTxn, table, index string,

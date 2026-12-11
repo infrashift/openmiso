@@ -9,7 +9,7 @@ import (
 
 	"github.com/mitchellh/cli"
 
-	"github.com/hashicorp/consul/agent"
+	"github.com/infrashift/openmiso/agent"
 )
 
 func TestJoinCommand_noTabs(t *testing.T) {

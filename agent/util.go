@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/types"
 )
 
 func stringHashSHA256(s string) string {

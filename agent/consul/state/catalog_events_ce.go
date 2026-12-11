@@ -6,7 +6,7 @@ package state
 import (
 	"strings"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 func (nst nodeServiceTuple) nodeTuple() nodeTuple {

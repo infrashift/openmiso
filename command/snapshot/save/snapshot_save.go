@@ -14,9 +14,9 @@ import (
 	"github.com/mitchellh/cli"
 	"github.com/rboyer/safeio"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/command/flags"
-	"github.com/hashicorp/consul/snapshot"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/flags"
+	"github.com/infrashift/openmiso/snapshot"
 )
 
 func New(ui cli.Ui) *cmd {

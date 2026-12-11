@@ -1,4 +1,4 @@
-module github.com/hashicorp/consul/tools
+module github.com/infrashift/openmiso/tools
 
 go 1.27
 

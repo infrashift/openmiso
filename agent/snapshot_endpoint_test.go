@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestSnapshot(t *testing.T) {

@@ -6,8 +6,8 @@ package agent
 import (
 	"fmt"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/config"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/config"
 )
 
 type enterpriseDNSConfig struct{}

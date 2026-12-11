@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
 
 // TestHTTPHandlers_AgentMetrics_ClientVersion_Prometheus checks that a client

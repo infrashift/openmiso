@@ -17,12 +17,12 @@ import (
 	"github.com/hashicorp/go-hclog"
 	mcli "github.com/mitchellh/cli"
 
-	"github.com/hashicorp/consul/agent"
-	"github.com/hashicorp/consul/agent/config"
-	"github.com/hashicorp/consul/command/cli"
-	"github.com/hashicorp/consul/command/flags"
-	"github.com/hashicorp/consul/logging"
-	consulversion "github.com/hashicorp/consul/version"
+	"github.com/infrashift/openmiso/agent"
+	"github.com/infrashift/openmiso/agent/config"
+	"github.com/infrashift/openmiso/command/cli"
+	"github.com/infrashift/openmiso/command/flags"
+	"github.com/infrashift/openmiso/logging"
+	consulversion "github.com/infrashift/openmiso/version"
 )
 
 func New(ui cli.Ui) *cmd {

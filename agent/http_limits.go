@@ -8,7 +8,7 @@ import (
 	"math"
 	"net/http"
 
-	"github.com/hashicorp/consul/lib/assert"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // minRequestBodyLimit is the smallest limit for the body of an HTTP request:

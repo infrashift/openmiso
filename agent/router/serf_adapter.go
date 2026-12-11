@@ -7,8 +7,8 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/serf"
 
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/types"
 )
 
 // routerFn selects one of the router operations to map to incoming Serf events.

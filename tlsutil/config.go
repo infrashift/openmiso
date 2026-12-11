@@ -18,9 +18,9 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-multierror"
 
-	"github.com/hashicorp/consul/logging"
-	"github.com/hashicorp/consul/proto/private/pbconfig"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/logging"
+	"github.com/infrashift/openmiso/proto/private/pbconfig"
+	"github.com/infrashift/openmiso/types"
 )
 
 // ALPNWrapper is a function that is used to wrap a non-TLS connection and

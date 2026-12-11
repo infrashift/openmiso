@@ -10,14 +10,14 @@ import (
 
 	"github.com/armon/go-metrics"
 
-	agentmiddleware "github.com/hashicorp/consul/agent/grpc-middleware"
+	agentmiddleware "github.com/infrashift/openmiso/agent/grpc-middleware"
 
 	middleware "github.com/grpc-ecosystem/go-grpc-middleware"
 	recovery "github.com/grpc-ecosystem/go-grpc-middleware/recovery"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
 
-	"github.com/hashicorp/consul/agent/consul/rate"
+	"github.com/infrashift/openmiso/agent/consul/rate"
 )
 
 var (

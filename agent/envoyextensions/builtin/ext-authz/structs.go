@@ -23,9 +23,9 @@ import (
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/api"
-	cmn "github.com/hashicorp/consul/envoyextensions/extensioncommon"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/api"
+	cmn "github.com/infrashift/openmiso/envoyextensions/extensioncommon"
 )
 
 const (

@@ -4,7 +4,7 @@
 package sentinel
 
 import (
-	"github.com/hashicorp/consul/api"
+	"github.com/infrashift/openmiso/api"
 )
 
 // ScopeFn is a callback that provides a sentinel scope. This is a callback

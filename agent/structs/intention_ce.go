@@ -4,7 +4,7 @@
 package structs
 
 import (
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 )
 
 func (ixn *Intention) SourceEnterpriseMeta() *acl.EnterpriseMeta {

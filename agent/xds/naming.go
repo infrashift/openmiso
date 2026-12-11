@@ -6,7 +6,7 @@ package xds
 import (
 	"fmt"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 func CustomizeClusterName(clusterName string, chain *structs.CompiledDiscoveryChain) string {

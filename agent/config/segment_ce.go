@@ -4,7 +4,7 @@
 package config
 
 import (
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 func (b *builder) validateSegments(rt RuntimeConfig) error {

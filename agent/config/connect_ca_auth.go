@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/hashicorp/consul/agent/connect/ca"
+	"github.com/infrashift/openmiso/agent/connect/ca"
 )
 
 // connectCAAuthFileDirs returns connect.ca_auth_file_dirs as clean paths. When

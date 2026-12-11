@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/agent/router"
-	"github.com/hashicorp/consul/lib/assert"
 	"github.com/hashicorp/serf/serf"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/agent/router"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // FloodNotify lets all the waiting Flood goroutines know that some change may

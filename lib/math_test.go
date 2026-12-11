@@ -6,7 +6,7 @@ package lib_test
 import (
 	"testing"
 
-	"github.com/hashicorp/consul/lib"
+	"github.com/infrashift/openmiso/lib"
 )
 
 func TestMathAbsInt(t *testing.T) {

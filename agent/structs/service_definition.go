@@ -8,8 +8,8 @@ import (
 
 	"github.com/hashicorp/go-multierror"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/lib"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/lib"
 )
 
 // ServiceDefinition is used to JSON decode the Service definitions. For

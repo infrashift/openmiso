@@ -4,8 +4,8 @@
 package structs
 
 import (
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/types"
 )
 
 // TODO(acl-move-enterprise-meta) sync this with enterprise

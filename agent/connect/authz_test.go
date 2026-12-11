@@ -4,7 +4,7 @@
 package connect
 
 import (
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/stretchr/testify/assert"
 	"testing"
 )

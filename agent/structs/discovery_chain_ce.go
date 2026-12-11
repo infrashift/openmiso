@@ -4,7 +4,7 @@
 package structs
 
 import (
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 )
 
 func (t *DiscoveryTarget) GetEnterpriseMetadata() *acl.EnterpriseMeta {

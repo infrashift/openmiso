@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/agent"
-	"github.com/hashicorp/consul/agent/connect"
-	"github.com/hashicorp/consul/api"
+	"github.com/infrashift/openmiso/agent"
+	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/api"
 	"github.com/stretchr/testify/require"
 )
 

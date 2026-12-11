@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/agent/config"
-	"github.com/hashicorp/consul/agent/structs"
-	pbconfig "github.com/hashicorp/consul/proto/private/pbconfig"
-	"github.com/hashicorp/consul/proto/private/pbconnect"
+	"github.com/infrashift/openmiso/agent/config"
+	"github.com/infrashift/openmiso/agent/structs"
+	pbconfig "github.com/infrashift/openmiso/proto/private/pbconfig"
+	"github.com/infrashift/openmiso/proto/private/pbconnect"
 )
 
 func stringPointer(s string) *string {

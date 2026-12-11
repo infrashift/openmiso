@@ -4,8 +4,8 @@
 package pbservice
 
 import (
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/proto/private/pbcommon"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/proto/private/pbcommon"
 )
 
 func EnterpriseMetaToStructs(_ *pbcommon.EnterpriseMeta) acl.EnterpriseMeta {

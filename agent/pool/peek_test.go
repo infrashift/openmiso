@@ -15,7 +15,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 func TestPeekForTLS_not_TLS(t *testing.T) {

@@ -6,7 +6,7 @@ package structs
 import (
 	"fmt"
 
-	"github.com/hashicorp/consul/acl"
+	"github.com/infrashift/openmiso/acl"
 )
 
 // GetEnterpriseMeta is used to synthesize the EnterpriseMeta struct from

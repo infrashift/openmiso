@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hashicorp/consul/command/cli"
-	"github.com/hashicorp/consul/command/flags"
-	troubleshoot "github.com/hashicorp/consul/troubleshoot/proxy"
+	"github.com/infrashift/openmiso/command/cli"
+	"github.com/infrashift/openmiso/command/flags"
+	troubleshoot "github.com/infrashift/openmiso/troubleshoot/proxy"
 )
 
 func New(ui cli.Ui) *cmd {

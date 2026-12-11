@@ -12,8 +12,8 @@ import (
 	"google.golang.org/grpc/resolver"
 	"google.golang.org/grpc/serviceconfig"
 
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/types"
 )
 
 func TestServerResolverBuilder(t *testing.T) {

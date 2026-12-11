@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hashicorp/consul/tools/internal/assert"
+	"github.com/infrashift/openmiso/tools/internal/assert"
 )
 
 // writePatch writes the changed lines of each Go file as a unified diff for

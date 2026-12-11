@@ -8,7 +8,7 @@ import (
 
 	"github.com/armon/go-metrics/prometheus"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 var SegmentCESummaries = []prometheus.SummaryDefinition{

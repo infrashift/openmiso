@@ -136,10 +136,10 @@ function postprocess_protobuf_code {
 function generate_mog_code {
     local mog_order
 
-    mog_order="$(go list -tags "${GOTAGS}" -deps ./proto/private/pb... | grep "consul/proto/private")"
+    mog_order="$(go list -tags "${GOTAGS}" -deps ./proto/private/pb... | grep "openmiso/proto/private")"
 
     for FULL_PKG in ${mog_order}; do
-        PKG="${FULL_PKG/#github.com\/hashicorp\/consul\/}"
+        PKG="${FULL_PKG/#github.com\/infrashift\/openmiso\/}"
         status_stage "Generating ${PKG}/*.pb.go into ${PKG}/*.gen.go with mog"
         find "$PKG" -name '*.gen.go' -delete
         if [[ -n "${GOTAGS}" ]]; then

@@ -3,7 +3,7 @@
 
 package testauth
 
-import "github.com/hashicorp/consul/acl"
+import "github.com/infrashift/openmiso/acl"
 
 type enterpriseConfig struct{}
 

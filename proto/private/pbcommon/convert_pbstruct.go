@@ -4,7 +4,7 @@
 package pbcommon
 
 import (
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 

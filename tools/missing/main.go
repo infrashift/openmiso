@@ -22,7 +22,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hashicorp/consul/tools/internal/assert"
+	"github.com/infrashift/openmiso/tools/internal/assert"
 )
 
 const (

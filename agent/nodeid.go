@@ -10,11 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hashicorp/consul/agent/config"
-	"github.com/hashicorp/consul/lib"
-	"github.com/hashicorp/consul/types"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
+	"github.com/infrashift/openmiso/agent/config"
+	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/types"
 	"github.com/shirou/gopsutil/v3/host"
 )
 

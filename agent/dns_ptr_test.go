@@ -9,7 +9,7 @@ import (
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/testrpc"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 // TestDNS_ReverseLookup_NotFound checks that a PTR query with no record gets

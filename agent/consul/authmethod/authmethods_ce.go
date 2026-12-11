@@ -6,7 +6,7 @@ package authmethod
 import (
 	"sync"
 
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 type syncCache struct {

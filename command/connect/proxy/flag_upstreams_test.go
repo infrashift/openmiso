@@ -7,7 +7,7 @@ import (
 	"flag"
 	"testing"
 
-	"github.com/hashicorp/consul/connect/proxy"
+	"github.com/infrashift/openmiso/connect/proxy"
 	"github.com/stretchr/testify/require"
 )
 

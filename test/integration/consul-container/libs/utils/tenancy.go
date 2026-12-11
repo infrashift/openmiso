@@ -1,6 +1,6 @@
 package utils
 
-import "github.com/hashicorp/consul/api"
+import "github.com/infrashift/openmiso/api"
 
 func PartitionOrDefault(name string) string {
 	if name == "" {

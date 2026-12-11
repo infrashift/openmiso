@@ -15,12 +15,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/command/flags"
-	proxyImpl "github.com/hashicorp/consul/connect/proxy"
 	"github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/flags"
+	proxyImpl "github.com/infrashift/openmiso/connect/proxy"
 
-	"github.com/hashicorp/consul/logging"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/mitchellh/cli"
 )
 

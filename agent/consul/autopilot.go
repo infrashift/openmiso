@@ -13,11 +13,11 @@ import (
 	autopilot "github.com/hashicorp/raft-autopilot"
 	"github.com/hashicorp/serf/serf"
 
-	"github.com/hashicorp/consul/agent/consul/autopilotevents"
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/logging"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/consul/autopilotevents"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
+	"github.com/infrashift/openmiso/types"
 )
 
 var AutopilotGauges = []prometheus.GaugeDefinition{

@@ -2,7 +2,7 @@
 
 package pboperator
 
-import "github.com/hashicorp/consul/api"
+import "github.com/infrashift/openmiso/api"
 
 func TransferLeaderResponseToAPI(s *TransferLeaderResponse, t *api.TransferLeaderResponse) {
 	if s == nil {

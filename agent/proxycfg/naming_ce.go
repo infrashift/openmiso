@@ -4,8 +4,8 @@
 package proxycfg
 
 import (
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 func UpstreamIDString(typ, dc, name string, _ *acl.EnterpriseMeta, peerName string) string {

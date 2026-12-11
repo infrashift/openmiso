@@ -3,7 +3,7 @@ package gateways
 import (
 	"testing"
 
-	"github.com/hashicorp/consul/api"
+	"github.com/infrashift/openmiso/api"
 )
 
 func getOrCreateNamespace(_ *testing.T, _ *api.Client) string {

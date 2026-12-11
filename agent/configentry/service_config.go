@@ -4,7 +4,7 @@
 package configentry
 
 import (
-	"github.com/hashicorp/consul/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // ResolvedServiceConfigSet is a wrapped set of raw cross-referenced config

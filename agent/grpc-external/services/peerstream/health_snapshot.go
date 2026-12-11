@@ -4,8 +4,8 @@
 package peerstream
 
 import (
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/types"
 )
 
 // healthSnapshot represents a normalized view of a set of CheckServiceNodes

@@ -10,7 +10,7 @@ import (
 	envoy_route_v3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
 	envoy_matcher_v3 "github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3"
 
-	"github.com/hashicorp/consul/lib/assert"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // applyPrefixRewrite sets the path rewrite of a route action.

@@ -6,8 +6,8 @@ package structs
 import (
 	"strings"
 
-	"github.com/hashicorp/consul/acl"
-	"github.com/hashicorp/consul/lib/assert"
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // IsEnvoyEscapeHatchKey tells if a proxy config key sets raw Envoy

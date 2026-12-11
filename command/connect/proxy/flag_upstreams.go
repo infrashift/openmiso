@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/connect/proxy"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/connect/proxy"
 )
 
 // FlagUpstreams implements the flag.Value interface and allows specifying

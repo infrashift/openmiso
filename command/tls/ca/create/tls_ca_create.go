@@ -9,10 +9,10 @@ import (
 
 	"github.com/mitchellh/cli"
 
-	"github.com/hashicorp/consul/command/flags"
-	"github.com/hashicorp/consul/command/tls"
-	"github.com/hashicorp/consul/lib/file"
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/command/flags"
+	"github.com/infrashift/openmiso/command/tls"
+	"github.com/infrashift/openmiso/lib/file"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 func New(ui cli.Ui) *cmd {

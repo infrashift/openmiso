@@ -9,10 +9,10 @@ import (
 
 	gresolver "google.golang.org/grpc/resolver"
 
-	"github.com/hashicorp/consul/agent/grpc-internal/balancer"
-	"github.com/hashicorp/consul/agent/grpc-internal/resolver"
-	"github.com/hashicorp/consul/agent/metadata"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/grpc-internal/balancer"
+	"github.com/infrashift/openmiso/agent/grpc-internal/resolver"
+	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/types"
 )
 
 // NewTracker returns an implementation of the router.ServerTracker interface

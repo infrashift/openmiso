@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hashicorp/consul/proto/private/pbcommon"
+	"github.com/infrashift/openmiso/proto/private/pbcommon"
 
 	"google.golang.org/grpc"
 
-	"github.com/hashicorp/consul/proto/private/pbservice"
-	"github.com/hashicorp/consul/proto/private/pbsubscribe"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/proto/private/pbservice"
+	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
+	"github.com/infrashift/openmiso/types"
 )
 
 // TestStreamingClient is a mock StreamingClient for testing that allows

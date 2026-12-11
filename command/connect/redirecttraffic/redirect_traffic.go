@@ -9,9 +9,9 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/hashicorp/consul/api"
-	"github.com/hashicorp/consul/command/flags"
-	"github.com/hashicorp/consul/sdk/iptables"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/flags"
+	"github.com/infrashift/openmiso/sdk/iptables"
 	"github.com/mitchellh/cli"
 	"github.com/mitchellh/mapstructure"
 )

@@ -15,7 +15,7 @@ import (
 	"github.com/hashicorp/yamux"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul/tlsutil"
+	"github.com/infrashift/openmiso/tlsutil"
 )
 
 // serveMux accepts connections, reads the multiplex byte, and keeps a yamux

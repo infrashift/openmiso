@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hashicorp/consul/agent/metadata"
 	"github.com/hashicorp/raft"
+	"github.com/infrashift/openmiso/agent/metadata"
 )
 
 // ServerLookup encapsulates looking up servers by id and address

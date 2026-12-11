@@ -4,12 +4,12 @@
 package autoconf
 
 import (
-	"github.com/hashicorp/consul/agent/config"
-	"github.com/hashicorp/consul/agent/structs"
-	"github.com/hashicorp/consul/proto/private/pbautoconf"
-	"github.com/hashicorp/consul/proto/private/pbconfig"
-	"github.com/hashicorp/consul/proto/private/pbconnect"
-	"github.com/hashicorp/consul/types"
+	"github.com/infrashift/openmiso/agent/config"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/proto/private/pbautoconf"
+	"github.com/infrashift/openmiso/proto/private/pbconfig"
+	"github.com/infrashift/openmiso/proto/private/pbconnect"
+	"github.com/infrashift/openmiso/types"
 )
 
 // translateAgentConfig is meant to take in a proto/pbconfig.Config type

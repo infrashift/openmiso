@@ -21,9 +21,9 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/hashicorp/consul/api"
+	"github.com/infrashift/openmiso/api"
 
-	"github.com/hashicorp/consul/test/integration/consul-container/libs/utils"
+	"github.com/infrashift/openmiso/test/integration/consul-container/libs/utils"
 )
 
 const bootLogLine = "Consul agent running"
