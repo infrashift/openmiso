@@ -1149,6 +1149,12 @@ func (s *Store) AssignManualServiceVIPs(idx uint64, psn structs.PeeredServiceNam
 	}
 
 	newEntry := entry.(ServiceVirtualIP)
+	// Do not write when nothing changes. Before, an update with the same
+	// addresses increased the Raft indexes, and each query that waits on
+	// them returned a new answer.
+	if len(modifiedEntries) == 0 && sameIPSet(newEntry.ManualIPs, ips) {
+		return true, nil, nil
+	}
 	newEntry.ManualIPs = ips
 	newEntry.ModifyIndex = idx
 
@@ -1163,6 +1169,23 @@ func (s *Store) AssignManualServiceVIPs(idx uint64, psn structs.PeeredServiceNam
 	}
 
 	return true, maps.SliceOfKeys(modifiedEntries), nil
+}
+
+// sameIPSet returns true when a and b have the same addresses. It ignores the
+// order and repeated addresses.
+func sameIPSet(a, b []string) bool {
+	setA := make(map[string]struct{}, len(a))
+	for _, ip := range a {
+		setA[ip] = struct{}{}
+	}
+	setB := make(map[string]struct{}, len(b))
+	for _, ip := range b {
+		if _, ok := setA[ip]; !ok {
+			return false
+		}
+		setB[ip] = struct{}{}
+	}
+	return len(setA) == len(setB)
 }
 
 func updateVirtualIPMaxIndexes(txn WriteTxn, idx uint64, partition, peerName string) error {

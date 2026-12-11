@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- A manual virtual IP update with the same addresses no longer increases the
+  Raft indexes of the record and the table. Before, each such update caused a
+  new answer to each query that waits on those indexes.
 - A transparent proxy starts one health watch for each imported peered
   service, and stops it when the service goes away. Before, each update of the
   imported services started one more watch for each service, and no watch
