@@ -147,16 +147,16 @@ func (c *cmd) init() {
 
 	c.flags.StringVar(&c.grpcAddr, "grpc-addr", os.Getenv(api.GRPCAddrEnvName),
 		"Set the agent's gRPC address and port (in http(s)://host:port format). "+
-			"Alternatively, you can specify CONSUL_GRPC_ADDR in ENV.")
+			"Alternatively, you can specify MISO_GRPC_ADDR in ENV.")
 
 	c.flags.StringVar(&c.grpcCAFile, "grpc-ca-file", os.Getenv(api.GRPCCAFileEnvName),
 		"Path to a CA file to use for TLS when communicating with the Consul agent through xDS. This "+
-			"can also be specified via the CONSUL_GRPC_CACERT environment variable.")
+			"can also be specified via the MISO_GRPC_CACERT environment variable.")
 
 	c.flags.StringVar(&c.grpcCAPath, "grpc-ca-path", os.Getenv(api.GRPCCAPathEnvName),
 		"Path to a directory of CA certificates to use for TLS when communicating "+
 			"with the Consul agent through xDS. This can also be specified via the "+
-			"CONSUL_GRPC_CAPATH environment variable.")
+			"MISO_GRPC_CAPATH environment variable.")
 
 	// Deprecated, no longer needed, keeping it around to not break back compat
 	c.flags.StringVar(&c.envoyVersion, "envoy-version", defaultEnvoyVersion,
@@ -997,7 +997,7 @@ Usage: miso connect envoy [options] [-- pass-through options]
   arguments using -bootstrap.
 
   The proxy requires service:write permissions for the service it represents.
-  The token may be passed via the CLI or the CONSUL_HTTP_TOKEN environment
+  The token may be passed via the CLI or the MISO_HTTP_TOKEN environment
   variable.
 
   The example below shows how to start a local proxy as a sidecar to a "web"

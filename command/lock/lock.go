@@ -359,7 +359,7 @@ func (c *cmd) startChild(args []string, passStdin, shell bool) error {
 
 	// Setup the command streams
 	cmd.Env = append(os.Environ(),
-		"CONSUL_LOCK_HELD=true",
+		"MISO_LOCK_HELD=true",
 	)
 	if passStdin {
 		if c.verbose {

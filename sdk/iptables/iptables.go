@@ -11,19 +11,19 @@ import (
 
 const (
 	// ProxyInboundChain is the chain to intercept inbound traffic.
-	ProxyInboundChain = "CONSUL_PROXY_INBOUND"
+	ProxyInboundChain = "MISO_PROXY_INBOUND"
 
 	// ProxyInboundRedirectChain is the chain to redirect inbound traffic to the proxy.
-	ProxyInboundRedirectChain = "CONSUL_PROXY_IN_REDIRECT"
+	ProxyInboundRedirectChain = "MISO_PROXY_IN_REDIRECT"
 
 	// ProxyOutputChain is the chain to intercept outbound traffic.
-	ProxyOutputChain = "CONSUL_PROXY_OUTPUT"
+	ProxyOutputChain = "MISO_PROXY_OUTPUT"
 
 	// ProxyOutputRedirectChain is the chain to redirect outbound traffic to the proxy
-	ProxyOutputRedirectChain = "CONSUL_PROXY_REDIRECT"
+	ProxyOutputRedirectChain = "MISO_PROXY_REDIRECT"
 
 	// DNSChain is the chain to redirect outbound DNS traffic to Consul DNS.
-	DNSChain = "CONSUL_DNS_REDIRECT"
+	DNSChain = "MISO_DNS_REDIRECT"
 
 	DefaultTProxyOutboundPort = 15001
 )

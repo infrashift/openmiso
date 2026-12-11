@@ -222,7 +222,7 @@ func (c *cmd) Run(args []string) int {
 				goto ERR
 			}
 			cmd.Env = append(os.Environ(),
-				"CONSUL_INDEX="+strconv.FormatUint(idx, 10),
+				"MISO_INDEX="+strconv.FormatUint(idx, 10),
 			)
 
 			// Encode the input

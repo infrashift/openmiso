@@ -46,6 +46,10 @@ change it.
 
 ### Changed
 
+- The environment variables start with `MISO_` in place of `CONSUL_`, for
+  example `MISO_HTTP_ADDR`, `MISO_HTTP_TOKEN` and `MISO_GRPC_ADDR`. The
+  iptables chains of the transparent proxy are `MISO_PROXY_*` and
+  `MISO_DNS_REDIRECT`.
 - The HTTP headers start with `X-Miso-` in place of `X-Consul-`, for example
   `X-Miso-Token` and `X-Miso-Index`. The gRPC metadata key of the token is
   `x-miso-token`, and the AWS IAM login headers are `X-Miso-IAM-*`.

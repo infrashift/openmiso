@@ -60,7 +60,7 @@ func makeWatchHandler(logger hclog.Logger, handler interface{}) watch.HandlerFun
 		}
 
 		cmd.Env = append(os.Environ(),
-			"CONSUL_INDEX="+strconv.FormatUint(idx, 10),
+			"MISO_INDEX="+strconv.FormatUint(idx, 10),
 		)
 
 		// Collect the output

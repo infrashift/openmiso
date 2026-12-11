@@ -341,7 +341,7 @@ func TestGenerateConfig(t *testing.T) {
 			Name:  "token-env",
 			Flags: []string{"-proxy-id", "test-proxy"},
 			Env: []string{
-				"CONSUL_HTTP_TOKEN=c9a52720-bf6c-4aa6-b8bc-66881a5ade95",
+				"MISO_HTTP_TOKEN=c9a52720-bf6c-4aa6-b8bc-66881a5ade95",
 			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
@@ -391,7 +391,7 @@ func TestGenerateConfig(t *testing.T) {
 			Name:  "token-file-env",
 			Flags: []string{"-proxy-id", "test-proxy"},
 			Env: []string{
-				"CONSUL_HTTP_TOKEN_FILE=@@TEMPDIR@@token.txt",
+				"MISO_HTTP_TOKEN_FILE=@@TEMPDIR@@token.txt",
 			},
 			Files: map[string]string{
 				"token.txt": "c9a52720-bf6c-4aa6-b8bc-66881a5ade95",
@@ -442,7 +442,7 @@ func TestGenerateConfig(t *testing.T) {
 			Name:  "grpc-addr-env",
 			Flags: []string{"-proxy-id", "test-proxy"},
 			Env: []string{
-				"CONSUL_GRPC_ADDR=localhost:9999",
+				"MISO_GRPC_ADDR=localhost:9999",
 			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
@@ -612,7 +612,7 @@ func TestGenerateConfig(t *testing.T) {
 			Name:      "existing-ca-file",
 			TLSServer: true,
 			Flags:     []string{"-proxy-id", "test-proxy", "-grpc-ca-file", "../../../test/ca/root.cer"},
-			Env:       []string{"CONSUL_GRPC_ADDR=https://127.0.0.1:8502"},
+			Env:       []string{"MISO_GRPC_ADDR=https://127.0.0.1:8502"},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
@@ -644,7 +644,7 @@ func TestGenerateConfig(t *testing.T) {
 			Name:      "existing-ca-path",
 			TLSServer: true,
 			Flags:     []string{"-proxy-id", "test-proxy", "-grpc-ca-path", "../../../test/ca_path/"},
-			Env:       []string{"CONSUL_GRPC_ADDR=https://127.0.0.1:8502"},
+			Env:       []string{"MISO_GRPC_ADDR=https://127.0.0.1:8502"},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
@@ -877,9 +877,9 @@ func TestGenerateConfig(t *testing.T) {
 			},
 		},
 		{
-			Name:  "CONSUL_HTTP_ADDR-with-https-scheme-does-not-affect-grpc-tls",
+			Name:  "MISO_HTTP_ADDR-with-https-scheme-does-not-affect-grpc-tls",
 			Flags: []string{"-proxy-id", "test-proxy", "-ca-file", "../../../test/ca/root.cer"},
-			Env:   []string{"CONSUL_HTTP_ADDR=https://127.0.0.1:8500"},
+			Env:   []string{"MISO_HTTP_ADDR=https://127.0.0.1:8500"},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
@@ -902,9 +902,9 @@ func TestGenerateConfig(t *testing.T) {
 			},
 		},
 		{
-			Name:  "CONSUL_GRPC_ADDR-with-https-scheme-enables-tls",
+			Name:  "MISO_GRPC_ADDR-with-https-scheme-enables-tls",
 			Flags: []string{"-proxy-id", "test-proxy", "-ca-file", "../../../test/ca/root.cer"},
-			Env:   []string{"CONSUL_GRPC_ADDR=https://127.0.0.1:8502"},
+			Env:   []string{"MISO_GRPC_ADDR=https://127.0.0.1:8502"},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
@@ -928,11 +928,11 @@ func TestGenerateConfig(t *testing.T) {
 			},
 		},
 		{
-			Name:  "both-CONSUL_HTTP_ADDR-TLS-and-CONSUL_GRPC_ADDR-PLAIN-is-plain",
+			Name:  "both-MISO_HTTP_ADDR-TLS-and-MISO_GRPC_ADDR-PLAIN-is-plain",
 			Flags: []string{"-proxy-id", "test-proxy", "-ca-file", "../../../test/ca/root.cer"},
 			Env: []string{
-				"CONSUL_HTTP_ADDR=https://127.0.0.1:8500",
-				"CONSUL_GRPC_ADDR=http://127.0.0.1:8502",
+				"MISO_HTTP_ADDR=https://127.0.0.1:8500",
+				"MISO_GRPC_ADDR=http://127.0.0.1:8502",
 			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
@@ -956,11 +956,11 @@ func TestGenerateConfig(t *testing.T) {
 			},
 		},
 		{
-			Name:  "both-CONSUL_HTTP_ADDR-PLAIN-and-CONSUL_GRPC_ADDR-TLS-is-tls",
+			Name:  "both-MISO_HTTP_ADDR-PLAIN-and-MISO_GRPC_ADDR-TLS-is-tls",
 			Flags: []string{"-proxy-id", "test-proxy", "-ca-file", "../../../test/ca/root.cer"},
 			Env: []string{
-				"CONSUL_HTTP_ADDR=http://127.0.0.1:8500",
-				"CONSUL_GRPC_ADDR=https://127.0.0.1:8502",
+				"MISO_HTTP_ADDR=http://127.0.0.1:8500",
+				"MISO_GRPC_ADDR=https://127.0.0.1:8502",
 			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",

@@ -1133,17 +1133,17 @@ func TestAPI_GenerateEnv(t *testing.T) {
 	}
 
 	expected := []string{
-		"CONSUL_HTTP_ADDR=127.0.0.1:8500",
-		"CONSUL_HTTP_TOKEN=test",
-		"CONSUL_HTTP_TOKEN_FILE=test.file",
-		"CONSUL_HTTP_SSL=false",
-		"CONSUL_CACERT=",
-		"CONSUL_CAPATH=",
-		"CONSUL_CLIENT_CERT=",
-		"CONSUL_CLIENT_KEY=",
-		"CONSUL_TLS_SERVER_NAME=",
-		"CONSUL_HTTP_SSL_VERIFY=false",
-		"CONSUL_HTTP_AUTH=",
+		"MISO_HTTP_ADDR=127.0.0.1:8500",
+		"MISO_HTTP_TOKEN=test",
+		"MISO_HTTP_TOKEN_FILE=test.file",
+		"MISO_HTTP_SSL=false",
+		"MISO_CACERT=",
+		"MISO_CAPATH=",
+		"MISO_CLIENT_CERT=",
+		"MISO_CLIENT_KEY=",
+		"MISO_TLS_SERVER_NAME=",
+		"MISO_HTTP_SSL_VERIFY=false",
+		"MISO_HTTP_AUTH=",
 	}
 
 	require.Equal(t, expected, c.GenerateEnv())
@@ -1172,17 +1172,17 @@ func TestAPI_GenerateEnvHTTPS(t *testing.T) {
 	}
 
 	expected := []string{
-		"CONSUL_HTTP_ADDR=127.0.0.1:8500",
-		"CONSUL_HTTP_TOKEN=test",
-		"CONSUL_HTTP_TOKEN_FILE=test.file",
-		"CONSUL_HTTP_SSL=true",
-		"CONSUL_CACERT=/var/consul/ca.crt",
-		"CONSUL_CAPATH=/var/consul/ca.dir",
-		"CONSUL_CLIENT_CERT=/var/consul/server.crt",
-		"CONSUL_CLIENT_KEY=/var/consul/ssl/server.key",
-		"CONSUL_TLS_SERVER_NAME=127.0.0.1:8500",
-		"CONSUL_HTTP_SSL_VERIFY=true",
-		"CONSUL_HTTP_AUTH=user:password",
+		"MISO_HTTP_ADDR=127.0.0.1:8500",
+		"MISO_HTTP_TOKEN=test",
+		"MISO_HTTP_TOKEN_FILE=test.file",
+		"MISO_HTTP_SSL=true",
+		"MISO_CACERT=/var/consul/ca.crt",
+		"MISO_CAPATH=/var/consul/ca.dir",
+		"MISO_CLIENT_CERT=/var/consul/server.crt",
+		"MISO_CLIENT_KEY=/var/consul/ssl/server.key",
+		"MISO_TLS_SERVER_NAME=127.0.0.1:8500",
+		"MISO_HTTP_SSL_VERIFY=true",
+		"MISO_HTTP_AUTH=user:password",
 	}
 
 	require.Equal(t, expected, c.GenerateEnv())

@@ -4548,7 +4548,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 					}
 				}
 			}`},
-		expectedErr: "One of auto_config.intro_token, auto_config.intro_token_file or the CONSUL_INTRO_TOKEN environment variable must be set to enable auto_config",
+		expectedErr: "auto_config needs auto_config.intro_token, auto_config.intro_token_file or the MISO_INTRO_TOKEN environment variable",
 	})
 
 	run(t, testCase{

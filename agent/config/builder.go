@@ -2263,9 +2263,9 @@ func (b *builder) autoConfigVal(raw AutoConfigRaw, agentPartition string) AutoCo
 	val.IntroToken = stringVal(raw.IntroToken)
 
 	// default the IntroToken to the env variable if specified.
-	if envToken := os.Getenv("CONSUL_INTRO_TOKEN"); envToken != "" {
+	if envToken := os.Getenv("MISO_INTRO_TOKEN"); envToken != "" {
 		if val.IntroToken != "" {
-			b.warn("Both auto_config.intro_token and the CONSUL_INTRO_TOKEN environment variable are set. Using the value from the environment variable")
+			b.warn("Both auto_config.intro_token and the MISO_INTRO_TOKEN environment variable are set. Using the value from the environment variable")
 		}
 
 		val.IntroToken = envToken
@@ -2353,7 +2353,7 @@ func (b *builder) validateAutoConfig(rt RuntimeConfig) error {
 	if autoconf.IntroToken != "" && autoconf.IntroTokenFile != "" {
 		b.warn("Both an intro token and intro token file are set. The intro token will be used instead of the file")
 	} else if autoconf.IntroToken == "" && autoconf.IntroTokenFile == "" {
-		return fmt.Errorf("One of auto_config.intro_token, auto_config.intro_token_file or the CONSUL_INTRO_TOKEN environment variable must be set to enable auto_config")
+		return fmt.Errorf("auto_config needs auto_config.intro_token, auto_config.intro_token_file or the MISO_INTRO_TOKEN environment variable")
 	}
 
 	if len(autoconf.ServerAddresses) == 0 {

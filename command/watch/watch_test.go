@@ -63,8 +63,8 @@ func TestWatchCommand_loadToken(t *testing.T) {
 	require.NoError(t, os.WriteFile(fullname, []byte(testToken), 0600))
 
 	resetEnv := func() {
-		os.Unsetenv("CONSUL_HTTP_TOKEN")
-		os.Unsetenv("CONSUL_HTTP_TOKEN_FILE")
+		require.NoError(t, os.Unsetenv("MISO_HTTP_TOKEN"))
+		require.NoError(t, os.Unsetenv("MISO_HTTP_TOKEN_FILE"))
 	}
 
 	t.Run("token arg", func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestWatchCommand_loadToken(t *testing.T) {
 			"-http-addr=" + a.HTTPAddr(),
 			"-type=nodes",
 		}
-		os.Setenv("CONSUL_HTTP_TOKEN", testToken)
+		require.NoError(t, os.Setenv("MISO_HTTP_TOKEN", testToken))
 
 		require.NoError(t, c.flags.Parse(args))
 
@@ -134,7 +134,7 @@ func TestWatchCommand_loadToken(t *testing.T) {
 			"-http-addr=" + a.HTTPAddr(),
 			"-type=nodes",
 		}
-		os.Setenv("CONSUL_HTTP_TOKEN_FILE", fullname)
+		require.NoError(t, os.Setenv("MISO_HTTP_TOKEN_FILE", fullname))
 
 		require.NoError(t, c.flags.Parse(args))
 

@@ -20,7 +20,7 @@ import (
 func TestMakeWatchHandler(t *testing.T) {
 	defer os.Remove("handler_out")
 	defer os.Remove("handler_index_out")
-	script := "bash -c 'echo $CONSUL_INDEX >> handler_index_out && cat >> handler_out'"
+	script := "bash -c 'echo $MISO_INDEX >> handler_index_out && cat >> handler_out'"
 	handler := makeWatchHandler(testutil.Logger(t), script)
 	handler(100, []string{"foo", "bar", "baz"})
 	raw, err := os.ReadFile("handler_out")

@@ -16,8 +16,8 @@ type apiHandler struct{}
 
 func (apiHandler) ServeHTTP(http.ResponseWriter, *http.Request) {}
 
-// Note: this assumes a suitable Consul ACL token with 'service:write' for
-// service 'web' is set in CONSUL_HTTP_TOKEN ENV var.
+// Note: the MISO_HTTP_TOKEN environment variable must hold an ACL token with
+// 'service:write' for the service 'web'.
 func ExampleService_ServerTLSConfig_hTTP() {
 	client, _ := api.NewClient(api.DefaultConfig())
 	svc, _ := NewService("web", client)
@@ -33,8 +33,8 @@ func ExampleService_ServerTLSConfig_hTTP() {
 
 func acceptLoop(l net.Listener) {}
 
-// Note: this assumes a suitable Consul ACL token with 'service:write' for
-// service 'web' is set in CONSUL_HTTP_TOKEN ENV var.
+// Note: the MISO_HTTP_TOKEN environment variable must hold an ACL token with
+// 'service:write' for the service 'web'.
 func ExampleService_ServerTLSConfig_tLS() {
 	client, _ := api.NewClient(api.DefaultConfig())
 	svc, _ := NewService("web", client)
@@ -44,8 +44,8 @@ func ExampleService_ServerTLSConfig_tLS() {
 
 func handleResponse(r *http.Response) {}
 
-// Note: this assumes a suitable Consul ACL token with 'service:write' for
-// service 'web' is set in CONSUL_HTTP_TOKEN ENV var.
+// Note: the MISO_HTTP_TOKEN environment variable must hold an ACL token with
+// 'service:write' for the service 'web'.
 func ExampleService_HTTPClient() {
 	client, _ := api.NewClient(api.DefaultConfig())
 	svc, _ := NewService("web", client)

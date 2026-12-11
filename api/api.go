@@ -27,69 +27,69 @@ import (
 const (
 	// HTTPAddrEnvName defines an environment variable name which sets
 	// the HTTP address if there is no -http-addr specified.
-	HTTPAddrEnvName = "CONSUL_HTTP_ADDR"
+	HTTPAddrEnvName = "MISO_HTTP_ADDR"
 
 	// HTTPTokenEnvName defines an environment variable name which sets
 	// the HTTP token.
-	HTTPTokenEnvName = "CONSUL_HTTP_TOKEN"
+	HTTPTokenEnvName = "MISO_HTTP_TOKEN"
 
 	// HTTPTokenFileEnvName defines an environment variable name which sets
 	// the HTTP token file.
-	HTTPTokenFileEnvName = "CONSUL_HTTP_TOKEN_FILE"
+	HTTPTokenFileEnvName = "MISO_HTTP_TOKEN_FILE"
 
 	// HTTPAuthEnvName defines an environment variable name which sets
 	// the HTTP authentication header.
-	HTTPAuthEnvName = "CONSUL_HTTP_AUTH"
+	HTTPAuthEnvName = "MISO_HTTP_AUTH"
 
 	// HTTPSSLEnvName defines an environment variable name which sets
 	// whether or not to use HTTPS.
-	HTTPSSLEnvName = "CONSUL_HTTP_SSL"
+	HTTPSSLEnvName = "MISO_HTTP_SSL"
 
 	// HTTPCAFile defines an environment variable name which sets the
 	// CA file to use for talking to Consul over TLS.
-	HTTPCAFile = "CONSUL_CACERT"
+	HTTPCAFile = "MISO_CACERT"
 
 	// HTTPCAPath defines an environment variable name which sets the
 	// path to a directory of CA certs to use for talking to Consul over TLS.
-	HTTPCAPath = "CONSUL_CAPATH"
+	HTTPCAPath = "MISO_CAPATH"
 
 	// HTTPClientCert defines an environment variable name which sets the
 	// client cert file to use for talking to Consul over TLS.
-	HTTPClientCert = "CONSUL_CLIENT_CERT"
+	HTTPClientCert = "MISO_CLIENT_CERT"
 
 	// HTTPClientKey defines an environment variable name which sets the
 	// client key file to use for talking to Consul over TLS.
-	HTTPClientKey = "CONSUL_CLIENT_KEY"
+	HTTPClientKey = "MISO_CLIENT_KEY"
 
 	// HTTPTLSServerName defines an environment variable name which sets the
 	// server name to use as the SNI host when connecting via TLS
-	HTTPTLSServerName = "CONSUL_TLS_SERVER_NAME"
+	HTTPTLSServerName = "MISO_TLS_SERVER_NAME"
 
 	// HTTPSSLVerifyEnvName defines an environment variable name which sets
 	// whether or not to disable certificate checking.
-	HTTPSSLVerifyEnvName = "CONSUL_HTTP_SSL_VERIFY"
+	HTTPSSLVerifyEnvName = "MISO_HTTP_SSL_VERIFY"
 
 	// GRPCAddrEnvName defines an environment variable name which sets the gRPC
 	// address for consul connect envoy. Note this isn't actually used by the api
 	// client in this package but is defined here for consistency with all the
 	// other ENV names we use.
-	GRPCAddrEnvName = "CONSUL_GRPC_ADDR"
+	GRPCAddrEnvName = "MISO_GRPC_ADDR"
 
 	// GRPCCAFileEnvName defines an environment variable name which sets the
 	// CA file to use for talking to Consul gRPC over TLS.
-	GRPCCAFileEnvName = "CONSUL_GRPC_CACERT"
+	GRPCCAFileEnvName = "MISO_GRPC_CACERT"
 
 	// GRPCCAPathEnvName defines an environment variable name which sets the
 	// path to a directory of CA certs to use for talking to Consul gRPC over TLS.
-	GRPCCAPathEnvName = "CONSUL_GRPC_CAPATH"
+	GRPCCAPathEnvName = "MISO_GRPC_CAPATH"
 
 	// HTTPNamespaceEnvVar defines an environment variable name which sets
 	// the HTTP Namespace to be used by default. This can still be overridden.
-	HTTPNamespaceEnvName = "CONSUL_NAMESPACE"
+	HTTPNamespaceEnvName = "MISO_NAMESPACE"
 
 	// HTTPPartitionEnvName defines an environment variable name which sets
 	// the HTTP Partition to be used by default. This can still be overridden.
-	HTTPPartitionEnvName = "CONSUL_PARTITION"
+	HTTPPartitionEnvName = "MISO_PARTITION"
 
 	// QueryBackendStreaming Query backend of type streaming
 	QueryBackendStreaming = "streaming"
@@ -760,8 +760,8 @@ func NewClient(config *Config) (*Client, error) {
 	// The precedence of ACL token should be:
 	// 1. -token-file cli option
 	// 2. -token cli option
-	// 3. CONSUL_HTTP_TOKEN_FILE environment variable
-	// 4. CONSUL_HTTP_TOKEN environment variable
+	// 3. MISO_HTTP_TOKEN_FILE environment variable
+	// 4. MISO_HTTP_TOKEN environment variable
 	if config.TokenFile != "" && config.TokenFile != defConfig.TokenFile {
 		data, err := os.ReadFile(config.TokenFile)
 		if err != nil {
