@@ -330,6 +330,13 @@ func (c *CAManager) Start(ctx context.Context) {
 	}
 }
 
+// stopCAProvider stops the goroutines of a provider, if it has some.
+func stopCAProvider(provider ca.Provider) {
+	if needsStop, ok := provider.(ca.NeedsStop); ok {
+		needsStop.Stop()
+	}
+}
+
 func (c *CAManager) Stop() {
 	c.leaderRoutineManager.Stop(secondaryCARootWatchRoutineName)
 	c.leaderRoutineManager.Stop(intermediateCertRenewWatchRoutineName)
@@ -392,15 +399,25 @@ func (c *CAManager) Initialize() (reterr error) {
 		return err
 	}
 
+	// provider is the provider that this call makes. A failed call must stop
+	// it, because Configure can start goroutines, such as the token renewal of
+	// the Vault provider. The next try makes a new provider. The provider stays
+	// set, because a CA config update calls Cleanup on the old provider.
+	var provider ca.Provider
 	defer func() {
 		// Using named return values in deferred funcs isnt too common in our code
 		// but it is first class Go functionality. The error erturned from the
 		// main func will be available by its given name within deferred functions.
 		// See: https://blog.golang.org/defer-panic-and-recover
-		if reterr == nil {
-			c.setState(caStateInitialized, false)
-		} else {
-			c.setState(caStateUninitialized, false)
+		next := caStateInitialized
+		if reterr != nil {
+			next = caStateUninitialized
+			if provider != nil {
+				stopCAProvider(provider)
+			}
+		}
+		if _, stateErr := c.setState(next, false); stateErr != nil {
+			c.logger.Error("failed to set the CA state", "state", next, "error", stateErr)
 		}
 	}()
 
@@ -409,7 +426,7 @@ func (c *CAManager) Initialize() (reterr error) {
 	if err != nil {
 		return err
 	}
-	provider, err := c.newProvider(conf)
+	provider, err = c.newProvider(conf)
 	if err != nil {
 		return err
 	}

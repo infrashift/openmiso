@@ -99,7 +99,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.15.11: The receive goroutine of a delta xDS stream can block forever | `agent/xds/delta.go` | 4 | fixed | closed: Phase 2c, `TestRecvDeltaRequests_Done` |
 | Changelog 1.15.11: A fetch error in the catalog config source can block each later `Watch` | `agent/proxycfg-sources/catalog` | 4 | fixed | closed: Phase 2c, `TestConfigSource_LaterFetchError` |
 | Changelog 1.15.8: `acl policy delete -name` panics for a policy that does not exist | `command/acl` | 4 | fixed | closed: Phase 2c, `TestPolicyDeleteCommand_UnknownName` |
-| Changelog 1.17.1: When the CA setup fails after `Configure`, the renewal goroutine of the Vault provider leaks | `agent/consul/leader_connect_ca.go` | 4 | to fix | open |
+| Changelog 1.17.1: When the CA setup fails after `Configure`, the renewal goroutine of the Vault provider leaks | `agent/consul/leader_connect_ca.go` | 4 | fixed | closed: Phase 2c, `TestCAManager_Initialize_StopsProviderOnError` |
 | Changelog 1.18.6: A manual virtual IP update with the same IP addresses increases the modify indexes | `agent/consul/state/catalog.go` | 5 | to fix | open |
 | Changelog 1.15.11: Dataplane xDS sessions do not use streaming for the health queries of a remote datacenter | `agent/proxycfg-glue` | 5 | to fix | open |
 | Changelog 1.15.10: The xDS capacity controller can block autopilot for up to one minute | `agent/consul/xdscapacity` | 5 | to fix | open |

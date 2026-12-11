@@ -98,6 +98,8 @@ change it.
 
 ### Fixed
 
+- A failed CA setup stops its CA provider. Before, each retry of the setup
+  with the Vault provider left one more token renewal goroutine.
 - A server can join again with a new node name. A late serf event for the old
   name no longer removes the server from the Raft address lookup. Before, the
   event could remove the live leader.
