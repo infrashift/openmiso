@@ -58,8 +58,8 @@ func (c *cmd) init() {
 
 	c.flags.StringVar(&c.nodeName, "node-name", "",
 		"The node name where the proxy service is registered. It requires proxy-id to be specified. This is needed if running in an environment without client agents.")
-	c.flags.StringVar(&c.consulDNSIP, "consul-dns-ip", "", "IP used to reach Consul DNS. If provided, DNS queries will be redirected to Consul.")
-	c.flags.IntVar(&c.consulDNSPort, "consul-dns-port", 0, "Port used to reach Consul DNS. If provided, DNS queries will be redirected to Consul.")
+	c.flags.StringVar(&c.consulDNSIP, "miso-dns-ip", "", "The IP address of the OpenMiso DNS server. When you give it, the rules send the DNS queries to OpenMiso.")
+	c.flags.IntVar(&c.consulDNSPort, "miso-dns-port", 0, "The port of the OpenMiso DNS server. When you give it, the rules send the DNS queries to OpenMiso.")
 	c.flags.StringVar(&c.proxyUID, "proxy-uid", "", "The user ID of the proxy to exclude from traffic redirection.")
 	c.flags.StringVar(&c.proxyID, "proxy-id", "", "The service ID of the proxy service registered with Consul.")
 	c.flags.IntVar(&c.proxyInboundPort, "proxy-inbound-port", 0, "The inbound port that the proxy is listening on.")

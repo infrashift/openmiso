@@ -509,7 +509,7 @@ func (c *cmd) captureLogs(ctx context.Context) error {
 	}
 
 	// Create the log file for writing
-	f, err := os.Create(filepath.Join(c.output, "consul.log"))
+	f, err := os.Create(filepath.Join(c.output, "miso.log"))
 	if err != nil {
 		return err
 	}

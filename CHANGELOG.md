@@ -66,6 +66,13 @@ change it.
 - The source type of an intention is `miso` in place of `consul`.
 - The Envoy dynamic metadata namespace of the client certificate fields
   and the default ext-authz metadata context namespace are `miso`.
+- The syslog tag is `miso`, and the default log file name is `miso.log`.
+  `miso debug` writes the log to `miso.log` in the capture.
+- The `connect redirect-traffic` flags `-consul-dns-ip` and
+  `-consul-dns-port` are `-miso-dns-ip` and `-miso-dns-port`.
+- The AWS PCA provider tags the CA with `miso_datacenter` in place of
+  `consul_datacenter`. The logger of the `api` client is `miso-api`, and the
+  scheme of the internal gRPC targets is `miso://`.
 - The protobuf packages are `openmiso.*` in place of `hashicorp.consul.*`,
   so the gRPC method paths change, for example
   `/openmiso.dataplane.DataplaneService/GetSupportedDataplaneFeatures`. The

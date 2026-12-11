@@ -455,7 +455,7 @@ func DefaultNonPooledConfig() *Config {
 func defaultConfig(logger hclog.Logger, transportFn func() *http.Transport) *Config {
 	if logger == nil {
 		logger = hclog.New(&hclog.LoggerOptions{
-			Name: "consul-api",
+			Name: "miso-api",
 		})
 	}
 

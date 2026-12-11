@@ -31,8 +31,11 @@ func (r *registry) Build(target resolver.Target, cc resolver.ClientConn, opts re
 	return res.Build(target, cc, opts)
 }
 
+// Scheme is the URL scheme of the gRPC targets of the servers.
+const Scheme = "miso"
+
 func (r *registry) Scheme() string {
-	return "consul"
+	return Scheme
 }
 
 var _ resolver.Builder = (*registry)(nil)

@@ -27,7 +27,7 @@
 //
 // Quick primer on how gRPC's different components work together:
 //
-//   - Targets (e.g. consul://.../server.dc1) represent endpoints/collections of
+//   - Targets (e.g. miso://.../server.dc1) represent endpoints/collections of
 //     hosts. They're what you pass as the first argument to grpc.Dial.
 //
 //   - ClientConns represent logical connections to targets. Each ClientConn may

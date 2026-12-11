@@ -17,6 +17,7 @@ import (
 	"github.com/armon/go-metrics"
 
 	"github.com/infrashift/openmiso/agent/grpc-internal/balancer"
+	"github.com/infrashift/openmiso/agent/grpc-internal/resolver"
 	agentmiddleware "github.com/infrashift/openmiso/agent/grpc-middleware"
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/agent/pool"
@@ -234,7 +235,7 @@ func (c *ClientConnPool) dial(datacenter string, serverType string) (*grpc.Clien
 	c.connsLock.Lock()
 	defer c.connsLock.Unlock()
 
-	target := fmt.Sprintf("consul://%s/%s.%s", c.servers.Authority(), serverType, datacenter)
+	target := fmt.Sprintf("%s://%s/%s.%s", resolver.Scheme, c.servers.Authority(), serverType, datacenter)
 	if conn, ok := c.conns[target]; ok {
 		return conn, nil
 	}

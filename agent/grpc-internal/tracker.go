@@ -40,7 +40,7 @@ func (t *Tracker) NewRebalancer(dc string) func() {
 	return func() {
 		t.bb.Rebalance(gresolver.Target{
 			URL: url.URL{
-				Scheme: "consul",
+				Scheme: resolver.Scheme,
 				Host:   t.rb.Authority(),
 				Path:   fmt.Sprintf("server.%s", dc),
 			},

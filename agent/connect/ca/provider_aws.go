@@ -303,7 +303,7 @@ func (a *AWSProvider) createPCA() error {
 		IdempotencyToken: aws.String(uid),
 		Tags: []*acmpca.Tag{
 			{Key: aws.String("consul_cluster_id"), Value: aws.String(a.clusterID)},
-			{Key: aws.String("consul_datacenter"), Value: aws.String(a.datacenter)},
+			{Key: aws.String("miso_datacenter"), Value: aws.String(a.datacenter)},
 		},
 	}
 
