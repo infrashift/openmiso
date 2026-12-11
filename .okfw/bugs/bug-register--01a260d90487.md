@@ -90,7 +90,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.15.8: Proxies with many upstreams lose endpoints, because EDS uses the Envoy initial fetch timeout. No setting changes it | `agent/xds/clusters.go` | 3 | fixed | closed: Phase 2c, `TestClustersFromSnapshot_XDSFetchTimeout` |
 | Changelog 1.15.8: The delta xDS server does not send a child resource again after its parent changes, if the child has a pending update | `agent/xds/delta.go` | 3 | fixed | closed: Phase 2c, `TestEnsureChildResend_PendingUpdate` |
 | Changelog 1.17.0: The TLS of a check sets `ServerName` to the node name, not to the host of the check | `tlsutil/config.go` | 3 | fixed | closed: Phase 2c, `TestConfigurator_OutgoingTLSConfigForCheck` |
-| Changelog 1.21.19: Data race: the API gateway controller adds to a `WatchSet` after it gives the set to a trigger | `agent/consul/gateways` | 4 | to fix | open |
+| Changelog 1.21.19: Data race: the API gateway controller adds to a `WatchSet` after it gives the set to a trigger | `agent/consul/gateways` | 4 | fixed | closed: Phase 2c, `TestReconcileRoute_TriggerAfterAllReads` (fails with `go test -race` before the fix) |
 | Changelog 1.21.19: The watches of a proxy state keep running after the state stops with an error | `agent/proxycfg/state.go` | 4 | to fix | open |
 | Changelog 1.21.19: A transparent proxy starts a new health watch for each imported peered service at each update, and does not stop the old watches | `agent/proxycfg/connect_proxy.go` | 4 | to fix | open |
 | Changelog 2.0.4: The Envoy of an API gateway can crash at start: the aggregate failover cluster comes before its endpoints. Confirm the bug first | `agent/xds/clusters.go` | 4 | to fix | open |

@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- The API gateway controller no longer has a data race on the watch set of a
+  route with more than one service. The race could stop the server with a
+  concurrent map access error.
 - A failed CA setup stops its CA provider. Before, each retry of the setup
   with the Vault provider left one more token renewal goroutine.
 - A server can join again with a new node name. A late serf event for the old

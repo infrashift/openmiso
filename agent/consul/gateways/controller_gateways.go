@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
@@ -420,18 +419,12 @@ func (r *apiGatewayReconciler) reconcileRoute(_ context.Context, req controller.
 		return nil
 	}
 
-	var triggerOnce sync.Once
 	for _, service := range route.GetServiceNames() {
 		_, chainSet, err := store.ReadDiscoveryChainConfigEntries(ws, service.Name, pointerTo(service.EnterpriseMeta))
 		if err != nil {
 			logger.Warn("error reading discovery chain", "error", err)
 			return err
 		}
-
-		// trigger a watch since we now need to check when the discovery chain gets updated
-		triggerOnce.Do(func() {
-			r.controller.AddTrigger(req, ws.WatchCtx)
-		})
 
 		// make sure that we can actually compile a discovery chain based on this route
 		// the main check is to make sure that all of the protocols align
@@ -461,6 +454,11 @@ func (r *apiGatewayReconciler) reconcileRoute(_ context.Context, req controller.
 	// we'll do it here too just in case
 	if len(route.GetServiceNames()) == 0 {
 		updater.SetCondition(routeNoUpstreams())
+	} else {
+		// Watch the discovery chains for changes. Start the trigger only after
+		// the loop reads all chains, because the trigger reads ws. Before, the
+		// loop added to ws while the trigger read it.
+		r.controller.AddTrigger(req, ws.WatchCtx)
 	}
 
 	// the route is valid, attempt to bind it to all gateways
