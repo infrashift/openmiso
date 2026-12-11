@@ -57,7 +57,7 @@ func TestValidateExtensions(t *testing.T) {
 				MisoVersion: "bad",
 			}},
 			expectErrs: []string{
-				"invalid EnvoyExtensions[0].MisoVersion: Malformed constraint: bad",
+				"invalid EnvoyExtensions[0].MisoVersion: malformed constraint: bad",
 			},
 		},
 		"invalid envoy version constraint": {
@@ -69,7 +69,7 @@ func TestValidateExtensions(t *testing.T) {
 				EnvoyVersion: "bad",
 			}},
 			expectErrs: []string{
-				"invalid EnvoyExtensions[0].EnvoyVersion: Malformed constraint: bad",
+				"invalid EnvoyExtensions[0].EnvoyVersion: malformed constraint: bad",
 			},
 		},
 	}

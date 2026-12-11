@@ -6,7 +6,9 @@ package xds
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,8 +16,6 @@ import (
 	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_route_v3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
 	envoy_matcher_v3 "github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3"
-	"golang.org/x/exp/maps"
-	"golang.org/x/exp/slices"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -438,8 +438,7 @@ func (s *ResourceGenerator) routesForAPIGateway(cfgSnap *proxycfg.ConfigSnapshot
 
 	// Build up the routes in a deterministic way
 	readyListeners := getReadyListeners(cfgSnap)
-	listenerNames := maps.Keys(readyListeners)
-	sort.Strings(listenerNames)
+	listenerNames := slices.Sorted(maps.Keys(readyListeners))
 
 	for _, listenerName := range listenerNames {
 		readyListener, ok := readyListeners[listenerName]
@@ -462,7 +461,7 @@ func (s *ResourceGenerator) routesForAPIGateway(cfgSnap *proxycfg.ConfigSnapshot
 
 		// Consolidate all routes for this listener into the minimum possible set based on hostname matching.
 		allRoutesForListener := []*structs.HTTPRouteConfigEntry{}
-		for _, routeRef := range maps.Keys(readyListener.routeReferences) {
+		for routeRef := range readyListener.routeReferences {
 			route, ok := cfgSnap.APIGateway.HTTPRoutes.Get(routeRef)
 			if !ok {
 				return nil, fmt.Errorf("missing route for route routeRef %s:%s", routeRef.Name, routeRef.Kind)
@@ -493,7 +492,7 @@ func (s *ResourceGenerator) routesForAPIGateway(cfgSnap *proxycfg.ConfigSnapshot
 
 		if len(listenerRoute.VirtualHosts) > 0 {
 			// Build up the virtual hosts in a deterministic way
-			slices.SortStableFunc(listenerRoute.VirtualHosts, func(a, b *envoy_route_v3.VirtualHost) bool { return a.Name < b.Name })
+			slices.SortStableFunc(listenerRoute.VirtualHosts, func(a, b *envoy_route_v3.VirtualHost) int { return strings.Compare(a.Name, b.Name) })
 			result = append(result, listenerRoute)
 		}
 	}

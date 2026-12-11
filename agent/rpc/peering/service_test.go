@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/tcpproxy"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
+	"github.com/inetaf/tcpproxy"
 	"github.com/stretchr/testify/require"
 	gogrpc "google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -617,7 +617,6 @@ func TestPeeringService_Establish_ThroughMeshGateway(t *testing.T) {
 			},
 		}
 		proxy.AddSNIRoute(gatewayAddr, "server.dc1.peering.11111111-2222-3333-4444-555555555555.miso", target)
-		proxy.AddStopACMESearch(gatewayAddr)
 
 		require.NoError(t, proxy.Start())
 		t.Cleanup(func() {

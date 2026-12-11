@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"golang.org/x/exp/slices"
+	"slices"
 )
 
 // ResourceReference is a reference to a ConfigEntry

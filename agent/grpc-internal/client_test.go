@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/tcpproxy"
 	"github.com/hashicorp/go-hclog"
+	"github.com/inetaf/tcpproxy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -82,7 +82,6 @@ func TestNewDialer_WithALPNWrapper(t *testing.T) {
 	var p tcpproxy.Proxy
 	gwAddr := ipaddr.FormatAddressPort("127.0.0.1", freeport.GetOne(t))
 	p.AddRoute(gwAddr, tcpproxy.To(lis2.Addr().String()))
-	p.AddStopACMESearch(gwAddr)
 	require.NoError(t, p.Start())
 	defer func() {
 		p.Close()
@@ -223,7 +222,6 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler_viaMeshGateway(t *testing.T)
 	// Send all of the traffic to dc1's server
 	var p tcpproxy.Proxy
 	p.AddRoute(gwAddr, tcpproxy.To(srv.addr.String()))
-	p.AddStopACMESearch(gwAddr)
 	require.NoError(t, p.Start())
 	defer func() {
 		p.Close()

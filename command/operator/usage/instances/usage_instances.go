@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -135,7 +137,9 @@ func formatNodesCounts(usageStats map[string]api.ServiceUsage) (string, error) {
 
 	fmt.Fprint(tw, "\t\n")
 
-	for dc, usage := range usageStats {
+	// Print the datacenters in name order. The order of a map is random.
+	for _, dc := range slices.Sorted(maps.Keys(usageStats)) {
+		usage := usageStats[dc]
 		nodesTotal += usage.Nodes
 		fmt.Fprintf(tw, "%s\t%d\n", dc, usage.Nodes)
 	}

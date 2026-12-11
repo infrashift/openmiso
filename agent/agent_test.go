@@ -31,10 +31,10 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/google/tcpproxy"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/coordinate"
 	"github.com/hashicorp/serf/serf"
+	"github.com/inetaf/tcpproxy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
@@ -5070,7 +5070,6 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 	p.AddSNIRoute(gwAddr, "server.dc2.miso", tcpproxy.To(rpcAddr2))
 	p.AddSNIRoute(gwAddr, "bonnie.server.dc3.miso", tcpproxy.To(rpcAddr3))
 	p.AddSNIRoute(gwAddr, "server.dc3.miso", tcpproxy.To(rpcAddr3))
-	p.AddStopACMESearch(gwAddr)
 	require.NoError(t, p.Start())
 	defer func() {
 		p.Close()

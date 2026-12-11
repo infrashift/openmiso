@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/tcpproxy"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-uuid"
 	"github.com/hashicorp/memberlist"
 	"github.com/hashicorp/raft"
+	"github.com/inetaf/tcpproxy"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
@@ -837,7 +837,6 @@ func TestServer_JoinWAN_viaMeshGateway(t *testing.T) {
 	p.AddSNIRoute(gwAddr, "bob.server.dc1.miso", tcpproxy.To(s1.config.RPCAddr.String()))
 	p.AddSNIRoute(gwAddr, "betty.server.dc2.miso", tcpproxy.To(s2.config.RPCAddr.String()))
 	p.AddSNIRoute(gwAddr, "bonnie.server.dc3.miso", tcpproxy.To(s3.config.RPCAddr.String()))
-	p.AddStopACMESearch(gwAddr)
 	require.NoError(t, p.Start())
 	defer func() {
 		p.Close()

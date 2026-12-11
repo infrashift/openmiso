@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/tcpproxy"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
+	"github.com/inetaf/tcpproxy"
 	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -2113,7 +2113,6 @@ func Test_Leader_PeeringSync_PeerThroughMeshGateways_Success(t *testing.T) {
 		},
 	}
 	proxy.AddSNIRoute(gatewayAddr, "server.dc1.peering.11111111-2222-3333-4444-555555555555.miso", target)
-	proxy.AddStopACMESearch(gatewayAddr)
 
 	require.NoError(t, proxy.Start())
 	t.Cleanup(func() {

@@ -38,10 +38,13 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 - Phase 5 removes the `hcl:` struct tags. The HCL decoder of the ACL policy rules still reads the tags in `acl/policy.go`.
 - Phase 5 removes the `HookTranslateKeys` key aliases of the config entries. The CUE schema of the config entries accepts one name for each field.
 - Done in Phase 3: the code has no Consul version check. The Envoy extension constraint `MisoVersion` checks the OpenMiso version. The checks in `command/connect/envoy/envoy.go` compare Envoy versions only, and Phase 2 removed the check in `sdk/testutil/server.go`.
-- Phase 4 closes the two Upgrade rows of the CVE register. CVE-2026-87106 needs a msgpack decoder that limits each length before it allocates (consul-net-rpc on go-msgpack/v2). CVE-2026-14362 needs memberlist 0.6.0.
-- Phase 4 upgrades the code generators of [ADR-0005](/decisions/adr-0005-build-system-and-quality-gates--01a260d90434.md) with the protobuf and gRPC modules.
+- Done in Phase 4: Phase 4 closes the two Upgrade rows of the CVE register. go-msgpack v2 replaces the codec of consul-net-rpc for CVE-2026-87106 ([ADR-0022](/decisions/adr-0022-go-msgpack-v2-replaces-the-codec-of-consul-net-rpc--01a2655dc6e1.md)). memberlist 0.7.0 closes CVE-2026-14362. `VULN_STRICT=1 zmake vuln` passes.
+- Done in Phase 4: Phase 4 upgrades the code generators of [ADR-0005](/decisions/adr-0005-build-system-and-quality-gates--01a260d90434.md) with the protobuf and gRPC modules.
+- Phase 6 upgrades `hashicorp/go-bexpr` from 0.1.2. Version 0.1.17 removes `CreateEvaluatorForType` and the field configurations, and the filter expressions can give different results. Do it with tests for each filter field.
+- `NYTimes/gziphandler` stays at 1.0.1. Version 1.1.1 holds back the stream of `/v1/agent/monitor` until it has enough data to compress, so `miso monitor` and `miso debug` get no log lines. Phase 6 replaces the module with a handler that flushes each write.
+- Phase 4 replaces the archived `mitchellh` modules. `go-testing-interface` 1.14.1 adds `Parallel` to its `T` interface, so `testing.B` and `testing.TB` do not agree with it. The standard `testing.TB` replaces it in 34 files.
 - Phase 4 fixes the AWS auth URL in the [bug register](/bugs/bug-register--01a260d90487.md). The `consul-awsauth` module adds a second `/` to an endpoint that ends in `/`. Use a later module, or fork the module of the pinned version into this tree.
-- Phase 4 replaces go-syslog with the standard `log/syslog` package ([ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md)). Only `logging/logger.go` and `logging/syslog.go` use it.
+- Done in Phase 4: the standard `log/syslog` package replaces go-syslog ([ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md)).
 - Phase 4 confirms the cold-start crash of the API gateway Envoy in the [bug register](/bugs/bug-register--01a260d90487.md) with the new Envoy versions. Upstream says that the crash occurs when an aggregate failover cluster comes before the endpoints of its members.
 - Phase 7 writes the automated upgrades of autopilot again. Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it.
 

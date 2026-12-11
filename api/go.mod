@@ -15,7 +15,6 @@ require (
 	github.com/infrashift/openmiso/sdk v0.14.1
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/stretchr/testify v1.12.1
-	golang.org/x/exp v0.0.0-20230321023759-10a507213a29
 )
 
 require (

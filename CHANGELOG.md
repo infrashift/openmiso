@@ -58,6 +58,13 @@ change it.
   hatches can decode each type of the Envoy API module 1.40, the contrib
   module 1.36 and the rate limit module. These modules do not have the
   trace service types, the squash filter or the generic proxy filter.
+- OpenMiso uses prometheus client_golang 1.25.0, miekg/dns 1.1.74,
+  fsnotify 1.10.1, gopsutil 3.24.5, go-version 1.9.0, bbolt 1.5.1, go-jose
+  2.6.0 and x/oauth2 0.38.0. Other small modules also have new versions. The
+  code uses the standard `slices` and `maps` packages in place of
+  `golang.org/x/exp`.
+- An Envoy extension with a bad version constraint gives the error
+  `malformed constraint`, in lower case, from go-version 1.9.0.
 - The internal gRPC client retries a failed connection to a server for the
   methods that have a retry policy, for example `Subscribe`. Such a call can wait for about 12 seconds before it fails, if its
   deadline permits it. Before, the call failed at once. grpc 1.86 applies
@@ -182,6 +189,8 @@ change it.
 
 ### Fixed
 
+- `miso operator usage instances` prints the datacenters in name order.
+  Before, the order changed from run to run.
 - The test server of the `sdk` module waits for the HTTP API of the agent
   for `ReadyTimeout`, 10 seconds by default. It returns at the first answer.
   Before, it waited 2 seconds in all cases. It gave an error when the agent
