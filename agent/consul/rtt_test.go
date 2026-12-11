@@ -14,8 +14,8 @@ import (
 	"github.com/infrashift/openmiso/lib"
 	"github.com/infrashift/openmiso/testrpc"
 
-	"github.com/hashicorp/consul-net-rpc/net-rpc-msgpackrpc"
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
+	"github.com/infrashift/openmiso/internal/msgpackrpc"
 )
 
 // verifyNodeSort makes sure the order of the nodes in the slice is the same as

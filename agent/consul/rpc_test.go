@@ -28,8 +28,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
-	"github.com/hashicorp/consul-net-rpc/go-msgpack/codec"
-	msgpackrpc "github.com/hashicorp/consul-net-rpc/net-rpc-msgpackrpc"
+	"github.com/hashicorp/go-msgpack/v2/codec"
+	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/connect"

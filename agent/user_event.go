@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/hashicorp/consul-net-rpc/go-msgpack/codec"
+	"github.com/hashicorp/go-msgpack/v2/codec"
 	"github.com/hashicorp/go-uuid"
 
 	"github.com/infrashift/openmiso/agent/structs"
@@ -290,10 +290,16 @@ func (a *Agent) LastUserEvent() *UserEvent {
 }
 
 // msgpackHandleUserEvent is a shared handle for encoding/decoding of
-// messages for user events
-var msgpackHandleUserEvent = &codec.MsgpackHandle{
-	RawToString: true,
-	WriteExt:    true,
+// messages for user events.
+// semscope: allow(NASA-P10-06) the handle keeps the cache of the encode and decode function of each type, so all encoders and decoders share it
+var msgpackHandleUserEvent = newUserEventHandle() //nolint:gochecknoglobals // shared cache of the type functions
+
+// newUserEventHandle gives the msgpack handle for user events. It writes the
+// extensions of the codec.
+func newUserEventHandle() *codec.MsgpackHandle {
+	h := structs.NewMsgpackHandle(nil)
+	h.WriteExt = true
+	return h
 }
 
 // decodeMsgPackUserEvent is used to decode a MsgPack encoded object

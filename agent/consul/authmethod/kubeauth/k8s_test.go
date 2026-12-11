@@ -8,7 +8,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hashicorp/consul-net-rpc/go-msgpack/codec"
+	"github.com/hashicorp/go-msgpack/v2/codec"
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -38,8 +38,8 @@ func TestStructs_ACLAuthMethod_Kubernetes_MsgpackEncodeDecode(t *testing.T) {
 	}
 
 	var (
-		// This is the common configuration pre-1.7.0
-		handle1 = structs.TestingOldPre1dot7MsgpackHandle
+		// This handle uses the default map type of the codec.
+		handle1 = structs.NewMsgpackHandle(nil)
 		// This is the common configuration post-1.7.0
 		handle2 = structs.MsgpackHandle
 	)

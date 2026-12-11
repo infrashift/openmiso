@@ -54,6 +54,23 @@ func TestEncodeDecode(t *testing.T) {
 	}
 }
 
+// TestEncodeDecode_KeepsJSONSkippedFields makes sure that the msgpack handle
+// ignores json tags. The CA cluster ID has the tag json:"-". If the Raft entry
+// loses this field, the CA does not start.
+func TestEncodeDecode_KeepsJSONSkippedFields(t *testing.T) {
+	arg := &CARequest{
+		Op:     CAOpSetConfig,
+		Config: &CAConfiguration{ClusterID: "cluster-1", Provider: "miso"},
+	}
+	buf, err := Encode(ConnectCARequestType, arg)
+	require.NoError(t, err)
+
+	var out CARequest
+	require.NoError(t, Decode(buf[1:], &out))
+	require.NotNil(t, out.Config)
+	require.Equal(t, "cluster-1", out.Config.ClusterID)
+}
+
 func TestStructs_Implements(t *testing.T) {
 	var (
 		_ RPCInfo          = &RegisterRequest{}

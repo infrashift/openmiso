@@ -8,20 +8,17 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/hashicorp/consul-net-rpc/go-msgpack/codec"
+	"github.com/hashicorp/go-msgpack/v2/codec"
 	"github.com/stretchr/testify/require"
 )
-
-// TestingOldPre1dot7MsgpackHandle is the common configuration pre-1.7.0
-var TestingOldPre1dot7MsgpackHandle = &codec.MsgpackHandle{}
 
 // TestMsgpackEncodeDecode is a test helper to easily write a test to verify
 // msgpack encoding and decoding using two handles is identical.
 func TestMsgpackEncodeDecode(t *testing.T, in interface{}, requireEncoderEquality bool) {
 	t.Helper()
 	var (
-		// This is the common configuration pre-1.7.0
-		handle1 = TestingOldPre1dot7MsgpackHandle
+		// This handle uses the default map type of the codec.
+		handle1 = NewMsgpackHandle(nil)
 		// This is the common configuration post-1.7.0
 		handle2 = MsgpackHandle
 	)

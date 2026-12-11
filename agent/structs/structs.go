@@ -24,7 +24,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/hashicorp/consul-net-rpc/go-msgpack/codec"
+	"github.com/hashicorp/go-msgpack/v2/codec"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/cache"
@@ -2911,14 +2911,24 @@ func (r *TombstoneRequest) RequestDatacenter() string {
 	return r.Datacenter
 }
 
-// MsgpackHandle is a shared handle for encoding/decoding msgpack payloads
-var MsgpackHandle = &codec.MsgpackHandle{
-	RawToString: true,
-	BasicHandle: codec.BasicHandle{
-		DecodeOptions: codec.DecodeOptions{
-			MapType: reflect.TypeOf(map[string]interface{}{}),
-		},
-	},
+// MsgpackHandle is the shared handle for the msgpack encoding of RPC messages,
+// Raft log entries and snapshots.
+// semscope: allow(NASA-P10-06) the handle keeps the cache of the encode and decode function of each type, so all encoders and decoders share it
+var MsgpackHandle = NewMsgpackHandle(reflect.TypeOf(map[string]interface{}{})) //nolint:gochecknoglobals // shared cache of the type functions
+
+// NewMsgpackHandle gives a msgpack handle with the settings of OpenMiso. A
+// nil mapType keeps the default map type of the codec.
+//   - The handle reads only the codec struct tag. A json tag such as json:"-"
+//     must not remove a field from a Raft entry.
+//   - A positive integer in a map[string]any comes back as a uint64.
+func NewMsgpackHandle(mapType reflect.Type) *codec.MsgpackHandle {
+	h := &codec.MsgpackHandle{PositiveIntUnsigned: true}
+	h.TypeInfos = codec.NewTypeInfos([]string{"codec"})
+	h.RawToString = true
+	if mapType != nil {
+		h.MapType = mapType
+	}
+	return h
 }
 
 // Decode is used to decode a MsgPack encoded object

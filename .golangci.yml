@@ -94,6 +94,14 @@ linters:
               desc: "unsafe is not allowed (NASA P10 rule 9)"
             - pkg: github.com/pkg/errors
               desc: "use the standard errors package"
+            - pkg: github.com/hashicorp/consul-net-rpc/go-msgpack
+              desc: "use github.com/hashicorp/go-msgpack/v2 (CVE-2026-87106)"
+            - pkg: github.com/hashicorp/consul-net-rpc/net-rpc-msgpackrpc
+              desc: "use internal/msgpackrpc (CVE-2026-87106)"
+            - pkg: github.com/hashicorp/go-syslog
+              desc: "use the standard log/syslog package (ADR-0021)"
+            - pkg: github.com/coredns/coredns
+              desc: "the DNS server does not need coredns"
   exclusions:
     generated: strict
     paths:

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	msgpackrpc "github.com/hashicorp/consul-net-rpc/net-rpc-msgpackrpc"
 	"github.com/hashicorp/go-uuid"
+	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
 	"github.com/stretchr/testify/require"
 	"gotest.tools/v3/assert"
 

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	msgpackrpc "github.com/hashicorp/consul-net-rpc/net-rpc-msgpackrpc"
 	"github.com/hashicorp/go-uuid"
 	"github.com/infrashift/openmiso/agent/structs"
+	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
 )

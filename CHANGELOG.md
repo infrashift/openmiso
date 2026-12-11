@@ -289,6 +289,11 @@ change it.
 
 ### Security
 
+- CVE-2026-87106: the RPC server does not allocate the length that a
+  message gives before the data arrives. The go-msgpack v2 codec replaces
+  the codec of consul-net-rpc. The servers of a cluster must all run this
+  version, because the encoding changed. A time that the HTTP API gets from a
+  server is now in UTC.
 - The HTTP API sets `Content-Type: text/plain; charset=utf-8` and
   `X-Content-Type-Options: nosniff` on each response that does not set a
   type. An error message that repeats the input cannot become HTML

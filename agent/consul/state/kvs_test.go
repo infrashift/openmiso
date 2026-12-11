@@ -173,6 +173,18 @@ func TestStateStore_GC(t *testing.T) {
 	}
 }
 
+// TestStateStore_KVSSet_EmptyValueIsNil checks that the store keeps an empty
+// value as nil. The HTTP API then gives null for the value, as before the
+// change to the go-msgpack v2 codec.
+func TestStateStore_KVSSet_EmptyValueIsNil(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.KVSSet(1, &structs.DirEntry{Key: "foo", Value: []byte{}}))
+	_, out, err := s.KVSGet(nil, "foo", nil)
+	require.NoError(t, err)
+	require.NotNil(t, out)
+	require.Nil(t, out.Value)
+}
+
 func TestStateStore_KVSSet_KVSGet(t *testing.T) {
 	s := testStateStore(t)
 

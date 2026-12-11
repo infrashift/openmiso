@@ -25,4 +25,5 @@
 * [ADR-0019: Inbound proxies do not forward the XFCC elements of the client](adr-0019-inbound-proxies-do-not-forward-the-xfcc-elements-of-the-client--01a2620c0437.md) - The local service gets only the XFCC element of the real connection.
 * [ADR-0020: Envoy escape hatches and extensions need mesh write](adr-0020-envoy-escape-hatches-and-extensions-need-mesh-write--01a262193822.md) - A proxy config with raw Envoy JSON or an Envoy extension needs mesh:write.
 * [ADR-0021: log/slog replaces go-hclog](adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) - The standard log/slog and log/syslog packages replace go-hclog and go-syslog, one package at a time in Phase 6b.
+* [ADR-0022: go-msgpack v2 replaces the codec of consul-net-rpc](adr-0022-go-msgpack-v2-replaces-the-codec-of-consul-net-rpc--01a2655dc6e1.md) - The go-msgpack v2 codec and the internal msgpackrpc package replace the codec of consul-net-rpc, to fix CVE-2026-87106.
 

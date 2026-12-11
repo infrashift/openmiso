@@ -139,6 +139,12 @@ func kvsSetTxn(tx WriteTxn, idx uint64, entry *structs.DirEntry, updateSession b
 	}
 	existing, _ := existingNode.(*structs.DirEntry)
 
+	// The API gives null for a key with an empty value. The RPC codec gives
+	// a zero-length value as an empty slice, so the store keeps nil.
+	if len(entry.Value) == 0 {
+		entry.Value = nil
+	}
+
 	// Set the CreateIndex.
 	if existing != nil {
 		entry.CreateIndex = existing.CreateIndex

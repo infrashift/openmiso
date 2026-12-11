@@ -11,8 +11,8 @@ import (
 	uuid "github.com/hashicorp/go-uuid"
 	"github.com/stretchr/testify/require"
 
-	msgpackrpc "github.com/hashicorp/consul-net-rpc/net-rpc-msgpackrpc"
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
+	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"

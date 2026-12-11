@@ -12,7 +12,7 @@ import (
 	"github.com/hashicorp/go-raftchunking"
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/consul-net-rpc/go-msgpack/codec"
+	"github.com/hashicorp/go-msgpack/v2/codec"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/consul/state"
@@ -697,8 +697,8 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	require.NotNil(t, rtoken)
 	// the state store function will add on the Hash if its empty
 	require.NotEmpty(t, rtoken.Hash)
-	token.CreateTime = token.CreateTime.Round(0)
-	rtoken.CreateTime = rtoken.CreateTime.Round(0)
+	token.CreateTime = token.CreateTime.Round(0).UTC()
+	rtoken.CreateTime = rtoken.CreateTime.Round(0).UTC()
 
 	// note that this can work because the state store will add the Hash to the token before
 	// storing. That token just happens to be a pointer to the one in this function so it
@@ -712,8 +712,8 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	require.NotEmpty(t, rtoken.Hash)
 	// nil the Hash so we can compare them
 	rtoken.Hash = nil
-	token2.CreateTime = token2.CreateTime.Round(0)
-	rtoken.CreateTime = rtoken.CreateTime.Round(0)
+	token2.CreateTime = token2.CreateTime.Round(0).UTC()
+	rtoken.CreateTime = rtoken.CreateTime.Round(0).UTC()
 	require.Equal(t, token2, rtoken)
 
 	// Verify the acl-token-bootstrap index was restored

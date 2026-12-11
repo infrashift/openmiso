@@ -25,7 +25,7 @@ description: "How semscope and golangci-lint apply each NASA Power of 10 rule to
 | 03 no dynamic allocation | Warning. Go has a garbage collector. | Preallocate, use bounded channels |
 | 04 functions of 60 lines or less | Error | `funlen`, `gocognit`, `nestif` |
 | 05 two assertions in each function (average) | Error | No `panic` in request paths |
-| 06 smallest scope | Error | `gochecknoglobals` |
+| 06 smallest scope | Error. A codec handle that keeps a cache for each type can be a package variable, with a comment that gives the reason: `// semscope: allow(NASA-P10-06) <reason>` on the line above the variable. | `gochecknoglobals` |
 | 07 check return values | Error | `errcheck`, `forcetypeassert` |
 | 08 limited preprocessor | Error. Linux only. | `depguard` for `unsafe` and cgo |
 | 09 pointer indirection | Error. Depth 1. | — |
