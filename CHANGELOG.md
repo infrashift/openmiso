@@ -98,6 +98,8 @@ change it.
 
 ### Fixed
 
+- A dev agent gives compact JSON in HTTP responses, the same as other agents.
+  Use the `pretty` query parameter to get indented JSON.
 - The xDS capacity controller no longer stops autopilot. Before, an error in
   the count of the proxies could make the autopilot update of the server count
   wait for up to one minute.

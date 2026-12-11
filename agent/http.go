@@ -561,9 +561,11 @@ func (s *HTTPHandlers) wrap(handler endpoint, methods []string) http.HandlerFunc
 }
 
 // marshalJSON marshals the object into JSON, respecting the user's pretty-ness
-// configuration.
+// configuration. Only the pretty query parameter gives indented JSON. Before,
+// dev mode also gave it, so a dev agent did not return the same body as other
+// agents.
 func (s *HTTPHandlers) marshalJSON(req *http.Request, obj interface{}) ([]byte, error) {
-	if _, ok := req.URL.Query()["pretty"]; ok || s.agent.config.DevMode {
+	if _, ok := req.URL.Query()["pretty"]; ok {
 		buf, err := json.MarshalIndent(obj, "", "    ")
 		if err != nil {
 			return nil, err
