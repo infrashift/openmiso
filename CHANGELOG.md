@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- The xDS capacity controller no longer stops autopilot. Before, an error in
+  the count of the proxies could make the autopilot update of the server count
+  wait for up to one minute.
 - The health watches of dataplane proxies for another datacenter use the
   event stream when `use_streaming_backend` is on. Before, they always used
   long-poll queries.

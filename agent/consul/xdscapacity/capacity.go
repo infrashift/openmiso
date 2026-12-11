@@ -6,6 +6,7 @@ package xdscapacity
 import (
 	"context"
 	"math"
+	"sync/atomic"
 	"time"
 
 	"github.com/armon/go-metrics"
@@ -45,8 +46,10 @@ const errorMargin = 0.1
 type Controller struct {
 	cfg Config
 
-	serverCh chan uint32
-	doneCh   chan struct{}
+	// numServers is the last count from SetServerCount. serverCh has a
+	// buffer of one, and tells Run to read numServers again.
+	numServers atomic.Uint32
+	serverCh   chan struct{}
 
 	prevMaxSessions uint32
 	prevRateLimit   rate.Limit
@@ -72,15 +75,13 @@ type SessionLimiter interface {
 func NewController(cfg Config) *Controller {
 	return &Controller{
 		cfg:      cfg,
-		serverCh: make(chan uint32),
-		doneCh:   make(chan struct{}),
+		serverCh: make(chan struct{}, 1),
 	}
 }
 
 // Run the control-loop until the given context is canceled or reaches its
 // deadline.
 func (c *Controller) Run(ctx context.Context) {
-	defer close(c.doneCh)
 
 	watchCh, numProxies, err := c.countProxies(ctx)
 	if err != nil {
@@ -88,10 +89,11 @@ func (c *Controller) Run(ctx context.Context) {
 	}
 
 	var numServers uint32
+	// semscope: allow(NASA-P10-02) the control loop runs until ctx ends or a count of the proxies fails
 	for {
 		select {
-		case s := <-c.serverCh:
-			numServers = s
+		case <-c.serverCh:
+			numServers = c.numServers.Load()
 			c.updateMaxSessions(numServers, numProxies)
 		case <-watchCh:
 			watchCh, numProxies, err = c.countProxies(ctx)
@@ -108,10 +110,16 @@ func (c *Controller) Run(ctx context.Context) {
 
 // SetServerCount updates the number of healthy servers that is used when
 // determining capacity. It is called by the autopilot delegate.
+//
+// SetServerCount does not wait for Run. Before, it waited until Run received
+// the count, and Run does not receive while it waits to count the proxies
+// again after an error. That blocked autopilot for up to one minute.
 func (c *Controller) SetServerCount(count uint32) {
+	c.numServers.Store(count)
 	select {
-	case c.serverCh <- count:
-	case <-c.doneCh:
+	case c.serverCh <- struct{}{}:
+	default:
+		// A signal is already in the buffer. Run reads the last count.
 	}
 }
 
