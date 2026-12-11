@@ -69,7 +69,7 @@ func TestIsConsulServer(t *testing.T) {
 			Addr: net.IP([]byte{127, 0, 0, 1}),
 			Port: 5454,
 			Tags: map[string]string{
-				"role":          "consul",
+				"role":          "miso",
 				"id":            "asdf",
 				"dc":            "east-aws",
 				"port":          "10000",

@@ -837,7 +837,7 @@ var testRegisterRules = `
  	policy = "write"
  }
 
- service "consul" {
+ service "miso" {
  	policy = "write"
  }
  `
@@ -1121,7 +1121,7 @@ func TestAgentAntiEntropy_ConfigFileRegistrationToken(t *testing.T) {
 
 	assert.Len(t, services.NodeServices.Services, 3)
 	assert.Contains(t, services.NodeServices.Services, "api")
-	assert.Contains(t, services.NodeServices.Services, "consul")
+	assert.Contains(t, services.NodeServices.Services, "miso")
 	assert.Contains(t, services.NodeServices.Services, "web")
 	// No token with permission to register the "db" service.
 	assert.NotContains(t, services.NodeServices.Services, "db")

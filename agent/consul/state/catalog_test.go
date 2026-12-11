@@ -4849,7 +4849,7 @@ func TestStateStore_NodeInfo_NodeDump(t *testing.T) {
 	testRegisterService(t, s, 4, "node2", "service1")
 	testRegisterService(t, s, 5, "node2", "service2")
 	// Register consul service with meta 'version' for node1
-	testRegisterServiceWithMeta(t, s, 10, "node1", "consul", map[string]string{"version": "1.17.0"})
+	testRegisterServiceWithMeta(t, s, 10, "node1", "miso", map[string]string{"version": "1.17.0"})
 
 	// Register service-level checks
 	testRegisterCheck(t, s, 6, "node1", "service1", "check1", api.HealthPassing)
@@ -4900,8 +4900,8 @@ func TestStateStore_NodeInfo_NodeDump(t *testing.T) {
 			},
 			Services: []*structs.NodeService{
 				{
-					ID:      "consul",
-					Service: "consul",
+					ID:      "miso",
+					Service: "miso",
 					Address: "1.1.1.1",
 					Meta:    map[string]string{"version": "1.17.0"},
 					Port:    1111,
@@ -4939,7 +4939,7 @@ func TestStateStore_NodeInfo_NodeDump(t *testing.T) {
 					EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition(),
 				},
 			},
-			Meta: map[string]string{"consul-version": "1.17.0"},
+			Meta: map[string]string{"miso-version": "1.17.0"},
 		},
 		&structs.NodeInfo{
 			Node:      "node2",
@@ -5140,8 +5140,8 @@ func TestStateStore_GatewayServices_Terminating(t *testing.T) {
 	// Typical services and some consul services spread across two nodes
 	assert.Nil(t, s.EnsureService(13, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: nil, Address: "", Port: 5000}))
 	assert.Nil(t, s.EnsureService(15, "bar", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Port: 5000}))
-	assert.Nil(t, s.EnsureService(16, "bar", &structs.NodeService{ID: "consul", Service: "consul", Tags: nil}))
-	assert.Nil(t, s.EnsureService(17, "bar", &structs.NodeService{ID: "consul", Service: "consul", Tags: nil}))
+	assert.Nil(t, s.EnsureService(16, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
+	assert.Nil(t, s.EnsureService(17, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
 
 	// Add ingress gateway and a connect proxy, neither should get picked up by terminating gateway
 	ingressNS := &structs.NodeService{
@@ -5566,8 +5566,8 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 	// Typical services and some consul services spread across two nodes
 	assert.Nil(t, s.EnsureService(13, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: nil, Address: "", Port: 5000}))
 	assert.Nil(t, s.EnsureService(15, "bar", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Port: 5000}))
-	assert.Nil(t, s.EnsureService(16, "bar", &structs.NodeService{ID: "consul", Service: "consul", Tags: nil}))
-	assert.Nil(t, s.EnsureService(17, "bar", &structs.NodeService{ID: "consul", Service: "consul", Tags: nil}))
+	assert.Nil(t, s.EnsureService(16, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
+	assert.Nil(t, s.EnsureService(17, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
 
 	// Add ingress gateway and a connect proxy, neither should get picked up by terminating gateway
 	ingressNS := &structs.NodeService{
@@ -6587,7 +6587,7 @@ func TestStateStore_GatewayServices_WildcardAssociation(t *testing.T) {
 		require.NoError(t, err)
 
 		require.Nil(t, s.EnsureService(20, "node1",
-			&structs.NodeService{ID: "consul", Service: "consul", Tags: nil},
+			&structs.NodeService{ID: "miso", Service: "miso", Tags: nil},
 		))
 		require.False(t, watchFired(ws))
 		idx, results, err := s.GatewayServices(ws, "wildcardIngress", nil)
@@ -6966,8 +6966,8 @@ func TestStateStore_DumpGatewayServices(t *testing.T) {
 	// Typical services and some consul services spread across two nodes
 	assert.Nil(t, s.EnsureService(13, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: nil, Address: "", Port: 5000}))
 	assert.Nil(t, s.EnsureService(15, "bar", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Port: 5000}))
-	assert.Nil(t, s.EnsureService(16, "bar", &structs.NodeService{ID: "consul", Service: "consul", Tags: nil}))
-	assert.Nil(t, s.EnsureService(17, "bar", &structs.NodeService{ID: "consul", Service: "consul", Tags: nil}))
+	assert.Nil(t, s.EnsureService(16, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
+	assert.Nil(t, s.EnsureService(17, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
 
 	ingressNS := &structs.NodeService{
 		Kind:    structs.ServiceKindIngressGateway,

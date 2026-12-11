@@ -24,7 +24,7 @@ func testGRPCStreamingWorking(t *testing.T, config string) {
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
-	req, _ := http.NewRequest("GET", "/v1/health/service/consul?index=3", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/service/miso?index=3", http.NoBody)
 	resp := httptest.NewRecorder()
 	_, err := a.srv.HealthServiceNodes(resp, req)
 	if err != nil {

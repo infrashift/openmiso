@@ -1721,7 +1721,7 @@ func (s *Server) Stats() map[string]map[string]string {
 	}
 	numKnownDCs := len(s.router.GetDatacenters())
 	stats := map[string]map[string]string{
-		"consul": {
+		statsSection: {
 			"server":            "true",
 			"leader":            fmt.Sprintf("%v", s.IsLeader()),
 			"leader_addr":       string(s.raft.Leader()),
@@ -1734,9 +1734,9 @@ func (s *Server) Stats() map[string]map[string]string {
 	}
 
 	if s.config.ACLsEnabled {
-		stats["consul"]["acl"] = "enabled"
+		stats[statsSection]["acl"] = statsACLEnabled
 	} else {
-		stats["consul"]["acl"] = "disabled"
+		stats[statsSection]["acl"] = statsACLDisabled
 	}
 
 	if s.serfWAN != nil {

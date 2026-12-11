@@ -18,7 +18,7 @@ func floodTestMember(name, dc string, status serf.MemberStatus) serf.Member {
 		Port:   8302,
 		Status: status,
 		Tags: map[string]string{
-			"role":  "consul",
+			"role":  "miso",
 			"dc":    dc,
 			"port":  "8300",
 			"build": "1.16.3:1123b47",

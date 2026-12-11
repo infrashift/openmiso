@@ -52,7 +52,7 @@ func TestUtil_CanServersUnderstandProtocol(t *testing.T) {
 	// Add a server member.
 	members = append(members, serf.Member{
 		Tags: map[string]string{
-			"role":    "consul",
+			"role":    "miso",
 			"vsn_min": fmt.Sprintf("%d", ProtocolVersionMin),
 			"vsn_max": fmt.Sprintf("%d", ProtocolVersionMax),
 		},
@@ -83,7 +83,7 @@ func TestUtil_CanServersUnderstandProtocol(t *testing.T) {
 	// Add an older server.
 	members = append(members, serf.Member{
 		Tags: map[string]string{
-			"role":    "consul",
+			"role":    "miso",
 			"vsn_min": fmt.Sprintf("%d", ProtocolVersionMin),
 			"vsn_max": fmt.Sprintf("%d", ProtocolVersionMax-1),
 		},

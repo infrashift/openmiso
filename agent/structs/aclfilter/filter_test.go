@@ -652,7 +652,7 @@ func TestACL_filterServices(t *testing.T) {
 	services := structs.Services{
 		"service1": []string{},
 		"service2": []string{},
-		"consul":   []string{},
+		"miso":     []string{},
 	}
 
 	// Try permissive filtering.

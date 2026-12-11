@@ -873,7 +873,7 @@ func ensureServiceTxn(tx WriteTxn, idx uint64, node string, preserveIndexes bool
 
 	if svc.PeerName == "" {
 		// Do not associate non-typical services with gateways or consul services
-		if svc.Kind == structs.ServiceKindTypical && svc.Service != "consul" {
+		if svc.Kind == structs.ServiceKindTypical && svc.Service != structs.ConsulServiceName {
 			// Check if this service is covered by a gateway's wildcard specifier, we force the service kind to a gateway-service here as that take precedence
 			sn := structs.NewServiceName(svc.Service, &svc.EnterpriseMeta)
 			if err = checkGatewayWildcardsAndUpdate(tx, idx, &sn, svc, structs.GatewayServiceKindService); err != nil {
@@ -3487,7 +3487,7 @@ func parseNodes(tx ReadTxn, ws memdb.WatchSet, idx uint64,
 		for service := services.Next(); service != nil; service = services.Next() {
 			ns := service.(*structs.ServiceNode).ToNodeService()
 			// If version isn't defined in node meta, set it from the Consul service meta
-			if _, ok := dump.Meta[structs.MetaConsulVersion]; !ok && ns.ID == "consul" && ns.Meta["version"] != "" {
+			if _, ok := dump.Meta[structs.MetaConsulVersion]; !ok && ns.ID == structs.ConsulServiceID && ns.Meta["version"] != "" {
 				if dump.Meta == nil {
 					dump.Meta = make(map[string]string)
 				}
@@ -3839,7 +3839,7 @@ func updateGatewayNamespace(tx WriteTxn, idx uint64, service *structs.GatewaySer
 		sn := svc.(*structs.ServiceNode)
 
 		// Only associate non-consul services with gateways
-		if sn.ServiceName == "consul" {
+		if sn.ServiceName == structs.ConsulServiceName {
 			continue
 		}
 

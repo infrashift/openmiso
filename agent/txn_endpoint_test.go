@@ -785,7 +785,7 @@ func TestTxnEndpoint_NodeService(t *testing.T) {
 						LocalServicePort:       4444,
 					},
 					TaggedAddresses: map[string]structs.ServiceAddress{
-						"consul-virtual": {
+						"miso-virtual": {
 							Address: "240.0.0.1",
 							Port:    20000,
 						},

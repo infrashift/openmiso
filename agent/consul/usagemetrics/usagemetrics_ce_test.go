@@ -297,12 +297,12 @@ var baseCases = map[string]testCase{
 			return []serf.Member{
 				{
 					Name:   "foo",
-					Tags:   map[string]string{"role": "consul"},
+					Tags:   map[string]string{"role": "miso"},
 					Status: serf.StatusAlive,
 				},
 				{
 					Name:   "bar",
-					Tags:   map[string]string{"role": "consul"},
+					Tags:   map[string]string{"role": "miso"},
 					Status: serf.StatusAlive,
 				},
 			}
@@ -626,12 +626,12 @@ func TestUsageReporter_emitPeeringUsage_CE(t *testing.T) {
 		return []serf.Member{
 			{
 				Name:   "foo",
-				Tags:   map[string]string{"role": "consul"},
+				Tags:   map[string]string{"role": "miso"},
 				Status: serf.StatusAlive,
 			},
 			{
 				Name:   "bar",
-				Tags:   map[string]string{"role": "consul"},
+				Tags:   map[string]string{"role": "miso"},
 				Status: serf.StatusAlive,
 			},
 		}
@@ -718,8 +718,8 @@ func TestUsageReporter_emitServiceUsage_CE(t *testing.T) {
 		// Typical services and some consul services spread across two nodes
 		require.NoError(t, s.EnsureService(5, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: nil, Address: "", Port: 5000}))
 		require.NoError(t, s.EnsureService(6, "bar", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Port: 5000}))
-		require.NoError(t, s.EnsureService(7, "foo", &structs.NodeService{ID: "consul", Service: "consul", Tags: nil}))
-		require.NoError(t, s.EnsureService(8, "bar", &structs.NodeService{ID: "consul", Service: "consul", Tags: nil}))
+		require.NoError(t, s.EnsureService(7, "foo", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
+		require.NoError(t, s.EnsureService(8, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
 		require.NoError(t, s.EnsureService(9, "foo", &structs.NodeService{ID: "db-connect-proxy", Service: "db-connect-proxy", Tags: nil, Address: "", Port: 5000, Kind: structs.ServiceKindConnectProxy}))
 		require.NoError(t, s.EnsureRegistration(10, structs.TestRegisterIngressGateway(t)))
 		require.NoError(t, s.EnsureService(11, "foo", mgw))

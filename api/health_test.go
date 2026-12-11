@@ -320,7 +320,7 @@ func TestAPI_HealthService(t *testing.T) {
 	health := c.Health()
 	retry.Run(t, func(r *retry.R) {
 		// consul service should always exist...
-		checks, meta, err := health.Service("consul", "", true, nil)
+		checks, meta, err := health.Service("miso", "", true, nil)
 		if err != nil {
 			r.Fatal(err)
 		}
@@ -437,7 +437,7 @@ func TestAPI_HealthService_NodeMetaFilter(t *testing.T) {
 	health := c.Health()
 	retry.Run(t, func(r *retry.R) {
 		// consul service should always exist...
-		checks, meta, err := health.Service("consul", "", true, &QueryOptions{NodeMeta: meta})
+		checks, meta, err := health.Service("miso", "", true, &QueryOptions{NodeMeta: meta})
 		require.NoError(r, err)
 		require.NotEqual(r, meta.LastIndex, 0)
 		require.NotEqual(r, len(checks), 0)

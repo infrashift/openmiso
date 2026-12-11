@@ -412,7 +412,7 @@ func Test_MergeServiceConfig_peeredCentralDefaultsMerging(t *testing.T) {
 					Service: "static-client-sidecar-proxy",
 					Address: "10.61.57.9",
 					TaggedAddresses: map[string]structs.ServiceAddress{
-						"consul-virtual": {
+						"miso-virtual": {
 							Address: "240.0.0.2",
 							Port:    20000,
 						},
@@ -442,7 +442,7 @@ func Test_MergeServiceConfig_peeredCentralDefaultsMerging(t *testing.T) {
 					Service: "static-client-sidecar-proxy",
 					Address: "10.61.57.9",
 					TaggedAddresses: map[string]structs.ServiceAddress{
-						"consul-virtual": {
+						"miso-virtual": {
 							Address: "240.0.0.2",
 							Port:    20000,
 						},

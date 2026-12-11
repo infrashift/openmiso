@@ -66,7 +66,7 @@ func TestCatalogListServicesCommand(t *testing.T) {
 			t.Fatalf("bad exit code %d: %s", code, ui.ErrorWriter.String())
 		}
 		output := ui.OutputWriter.String()
-		if expected := "consul\ntesting\n"; output != expected {
+		if expected := "miso\ntesting\n"; output != expected {
 			t.Errorf("expected %q to be %q", output, expected)
 		}
 	})
@@ -117,7 +117,7 @@ func TestCatalogListServicesCommand(t *testing.T) {
 			t.Fatalf("bad exit code %d: %s", code, ui.ErrorWriter.String())
 		}
 		output := ui.OutputWriter.String()
-		if expected := "consul\ntesting\n"; !strings.Contains(output, expected) {
+		if expected := "miso\ntesting\n"; !strings.Contains(output, expected) {
 			t.Errorf("expected %q to contain %q", output, expected)
 		}
 	})

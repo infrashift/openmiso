@@ -64,8 +64,8 @@ func TestAPI_CatalogNodes(t *testing.T) {
 				"wan_ipv4": "127.0.0.1",
 			},
 			Meta: map[string]string{
-				"consul-network-segment": "",
-				"consul-version":         s.Config.Version,
+				"miso-network-segment": "",
+				"miso-version":         s.Config.Version,
 			},
 		}
 		require.Equal(r, want, got)
@@ -295,7 +295,7 @@ func TestAPI_CatalogService(t *testing.T) {
 	catalog := c.Catalog()
 
 	retry.Run(t, func(r *retry.R) {
-		services, meta, err := catalog.Service("consul", "", nil)
+		services, meta, err := catalog.Service("miso", "", nil)
 		if err != nil {
 			r.Fatal(err)
 		}
@@ -363,7 +363,7 @@ func TestAPI_CatalogServiceCached(t *testing.T) {
 	}
 
 	retry.Run(t, func(r *retry.R) {
-		services, meta, err := catalog.Service("consul", "", q)
+		services, meta, err := catalog.Service("miso", "", q)
 		if err != nil {
 			r.Fatal(err)
 		}
@@ -382,7 +382,7 @@ func TestAPI_CatalogServiceCached(t *testing.T) {
 	})
 
 	// Got success, next hit must be cache hit
-	_, meta, err := catalog.Service("consul", "", q)
+	_, meta, err := catalog.Service("miso", "", q)
 	require.NoError(t, err)
 	require.True(t, meta.CacheHit)
 	require.Equal(t, time.Duration(0), meta.CacheAge)
@@ -478,7 +478,7 @@ func TestAPI_CatalogService_NodeMetaFilter(t *testing.T) {
 
 	catalog := c.Catalog()
 	retry.Run(t, func(r *retry.R) {
-		services, meta, err := catalog.Service("consul", "", &QueryOptions{NodeMeta: meta})
+		services, meta, err := catalog.Service("miso", "", &QueryOptions{NodeMeta: meta})
 		if err != nil {
 			r.Fatal(err)
 		}

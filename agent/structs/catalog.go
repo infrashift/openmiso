@@ -21,8 +21,9 @@ const (
 const (
 	// These are used to manage the "consul" service that's attached to every
 	// Consul server node in the catalog.
-	ConsulServiceID   = "consul"
-	ConsulServiceName = "consul"
+	ConsulServiceID = "miso"
+	// ConsulServiceName is the catalog name of the service of each server.
+	ConsulServiceName = "miso"
 )
 
 type CatalogContents struct {

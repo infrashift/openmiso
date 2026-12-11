@@ -917,7 +917,7 @@ func (s *Server) reconcileReaped(known map[string]struct{}, nodeEntMeta *acl.Ent
 
 		// Create the appropriate tags if this was a server node
 		if serverPort > 0 {
-			member.Tags["role"] = "consul"
+			member.Tags["role"] = metadata.ServerRole
 			member.Tags["port"] = strconv.FormatUint(uint64(serverPort), 10)
 			member.Tags["id"] = serverID
 			member.Addr = net.ParseIP(serverAddr)

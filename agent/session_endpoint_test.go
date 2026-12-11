@@ -85,7 +85,7 @@ func TestSessionCreate(t *testing.T) {
 			CheckID:   "consul",
 			Node:      a.Config.NodeName,
 			Name:      "consul",
-			ServiceID: "consul",
+			ServiceID: "miso",
 			Status:    api.HealthPassing,
 		},
 	}
@@ -147,7 +147,7 @@ func TestSessionCreate_NodeChecks(t *testing.T) {
 			CheckID:   "consul",
 			Node:      a.Config.NodeName,
 			Name:      "consul",
-			ServiceID: "consul",
+			ServiceID: "miso",
 			Status:    api.HealthPassing,
 		},
 	}
@@ -211,7 +211,7 @@ func TestSessionCreate_Delete(t *testing.T) {
 			CheckID:   "consul",
 			Node:      a.Config.NodeName,
 			Name:      "consul",
-			ServiceID: "consul",
+			ServiceID: "miso",
 			Status:    api.HealthPassing,
 		},
 	}

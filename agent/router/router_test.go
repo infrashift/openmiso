@@ -62,7 +62,7 @@ func (m *mockCluster) AddMember(dc string, name string, coord *coordinate.Coordi
 		Port: 8300,
 		Tags: map[string]string{
 			"dc":    dc,
-			"role":  "consul",
+			"role":  "miso",
 			"port":  "8300",
 			"build": "0.8.0",
 			"vsn":   "3",
@@ -518,7 +518,7 @@ func TestRouter_FindLANServer(t *testing.T) {
 	r := testRouter(t, "dc0")
 
 	lan := newMockCluster("node4.dc0")
-	lan.AddLANMember("dc0", "node0", "consul", lib.GenerateCoordinate(10*time.Millisecond))
+	lan.AddLANMember("dc0", "node0", "miso", lib.GenerateCoordinate(10*time.Millisecond))
 	lan.AddLANMember("dc0", "node1", "", lib.GenerateCoordinate(20*time.Millisecond))
 	lan.AddLANMember("dc0", "node2", "", lib.GenerateCoordinate(21*time.Millisecond))
 

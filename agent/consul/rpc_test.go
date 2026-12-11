@@ -1256,7 +1256,7 @@ func TestRPC_LocalTokenStrippedOnForward_GRPC(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, event)
 
-		// So now that we can read data, we should get a snapshot with just instances of the "consul" service.
+		// The data is readable now. The snapshot must contain only instances of the "miso" service.
 		require.NoError(t, err)
 
 		require.IsType(t, &pbsubscribe.Event_ServiceHealth{}, event.Payload)

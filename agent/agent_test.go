@@ -5314,7 +5314,7 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 					require.Equal(t, names[dstDC], node.Node)
 				})
 				t.Run("streaming-grpc", func(t *testing.T) {
-					req, err := http.NewRequest("GET", "/v1/health/service/consul?cached&dc="+dstDC, nil)
+					req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/health/service/miso?cached&dc="+dstDC, http.NoBody)
 					require.NoError(t, err)
 
 					resp := httptest.NewRecorder()

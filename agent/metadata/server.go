@@ -70,12 +70,15 @@ func (s *Server) String() string {
 	return fmt.Sprintf("%s (Addr: %s/%s) (DC: %s)", s.Name, networkStr, addrStr, s.Datacenter)
 }
 
+// ServerRole is the value of the serf "role" tag of a server.
+const ServerRole = "miso"
+
 var versionFormat = regexp.MustCompile(`\d+\.\d+\.\d+`)
 
 // IsConsulServer returns true if a serf member is a consul server
 // agent. Returns a bool and a pointer to the Server.
 func IsConsulServer(m serf.Member) (bool, *Server) {
-	if m.Tags["role"] != "consul" {
+	if m.Tags["role"] != ServerRole {
 		return false, nil
 	}
 

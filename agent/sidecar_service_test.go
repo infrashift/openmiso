@@ -243,7 +243,7 @@ func TestAgent_sidecarServiceFromNodeService(t *testing.T) {
 				Connect: &structs.ServiceConnect{
 					SidecarService: &structs.ServiceDefinition{
 						Meta: map[string]string{
-							"consul-reserved-key-should-be-rejected": "true",
+							"miso-reserved-key-should-be-rejected": "true",
 						},
 					},
 				},

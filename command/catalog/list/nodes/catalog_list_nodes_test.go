@@ -141,7 +141,7 @@ func TestCatalogListNodesCommand(t *testing.T) {
 		c := New(ui)
 		args := []string{
 			"-http-addr=" + a.HTTPAddr(),
-			"-service", "consul",
+			"-service", "miso",
 		}
 		code := c.Run(args)
 		if code != 0 {

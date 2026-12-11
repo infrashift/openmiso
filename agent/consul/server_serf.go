@@ -97,7 +97,7 @@ func (s *Server) setupSerfConfig(opts setupSerfOptions) (*serf.Config, error) {
 			}
 		}
 	}
-	conf.Tags["role"] = "consul"
+	conf.Tags["role"] = metadata.ServerRole
 	conf.Tags["dc"] = s.config.Datacenter
 	conf.Tags["segment"] = opts.Segment
 	conf.Tags["id"] = string(s.config.NodeID)

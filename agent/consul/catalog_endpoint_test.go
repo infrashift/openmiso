@@ -236,8 +236,8 @@ node "foo" {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Try the former special case for the "consul" service.
-	argR.Service.Service = "consul"
+	// Try the former special case for the "miso" service.
+	argR.Service.Service = "miso"
 	err = msgpackrpc.CallWithCodec(codec, "Catalog.Register", &argR, &outR)
 	if !acl.IsErrPermissionDenied(err) {
 		t.Fatalf("err: %v", err)
@@ -1431,7 +1431,7 @@ func TestCatalog_ListServices(t *testing.T) {
 		}
 	}
 	// Consul service should auto-register
-	if _, ok := out.Services["consul"]; !ok {
+	if _, ok := out.Services["miso"]; !ok {
 		t.Fatalf("bad: %v", out)
 	}
 	if len(out.Services["db"]) != 1 {
@@ -3012,7 +3012,7 @@ func TestCatalog_NodeServices_ACL(t *testing.T) {
 	token := func(policy string) string {
 		rules := fmt.Sprintf(`
 				node "%s" { policy = "%s" }
-				service "consul" { policy = "%s" }
+				service "miso" { policy = "%s" }
 			`,
 			s1.config.NodeName,
 			policy,

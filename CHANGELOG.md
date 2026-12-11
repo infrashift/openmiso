@@ -52,6 +52,14 @@ change it.
 - The Connect trust domain is `<cluster-id>.miso`, so the SPIFFE IDs start
   with `spiffe://<cluster-id>.miso/`. The common names of the Connect CA
   certificates end with `.miso`.
+- The servers register in the catalog as the service `miso`, so the DNS
+  name of the servers is `miso.service.miso`. The serf role tag of a server
+  is `miso`.
+- The reserved prefix of node and service metadata keys is `miso-`. The
+  agent writes `miso-version`, `miso-network-segment` and
+  `miso-wan-federation`. The tagged address of a virtual IP is
+  `miso-virtual`.
+- The stats section of `/v1/agent/self` and of `miso info` is `miso`.
 - The protobuf packages are `openmiso.*` in place of `hashicorp.consul.*`,
   so the gRPC method paths change, for example
   `/openmiso.dataplane.DataplaneService/GetSupportedDataplaneFeatures`. The

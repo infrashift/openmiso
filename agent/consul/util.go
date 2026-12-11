@@ -19,7 +19,7 @@ import (
 func CanServersUnderstandProtocol(members []serf.Member, version uint8) (bool, error) {
 	numServers, numWhoGrok := 0, 0
 	for _, m := range members {
-		if m.Tags["role"] != "consul" {
+		if m.Tags["role"] != metadata.ServerRole {
 			continue
 		}
 		numServers++

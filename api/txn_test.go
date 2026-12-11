@@ -362,8 +362,8 @@ func TestAPI_ClientTxn(t *testing.T) {
 						"wan_ipv4": s.Config.Bind,
 					},
 					Meta: map[string]string{
-						"consul-network-segment": "",
-						"consul-version":         s.Config.Version,
+						"miso-network-segment": "",
+						"miso-version":         s.Config.Version,
 					},
 					CreateIndex: ret.Results[1].Node.CreateIndex,
 					ModifyIndex: ret.Results[1].Node.ModifyIndex,

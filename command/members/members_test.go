@@ -214,9 +214,9 @@ func TestSortByMemberNamePartitionAndSegment(t *testing.T) {
 		// NOTE: This should be sorted for assertions.
 		return []*consulapi.AgentMember{
 			// servers
-			{Name: "p-betty", Tags: map[string]string{"role": "consul"}},
-			{Name: "q-bob", Tags: map[string]string{"role": "consul"}},
-			{Name: "r-bonnie", Tags: map[string]string{"role": "consul"}},
+			{Name: "p-betty", Tags: map[string]string{"role": "miso"}},
+			{Name: "q-bob", Tags: map[string]string{"role": "miso"}},
+			{Name: "r-bonnie", Tags: map[string]string{"role": "miso"}},
 			// default clients
 			{Name: "m-betty", Tags: map[string]string{}},
 			{Name: "n-bob", Tags: map[string]string{}},

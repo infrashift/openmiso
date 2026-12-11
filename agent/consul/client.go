@@ -56,6 +56,13 @@ const (
 	serfEventBacklogWarning = 200
 )
 
+// The section name and the ACL values of the agent stats.
+const (
+	statsSection     = "miso"
+	statsACLEnabled  = "enabled"
+	statsACLDisabled = "disabled"
+)
+
 // Client is Consul client which uses RPC to communicate with the
 // services for service discovery, health checking, and DC forwarding.
 type Client struct {
@@ -395,7 +402,7 @@ func (c *Client) Stats() map[string]map[string]string {
 		return strconv.FormatUint(v, 10)
 	}
 	stats := map[string]map[string]string{
-		"consul": {
+		statsSection: {
 			"server":        "false",
 			"known_servers": toString(uint64(numServers)),
 		},
@@ -404,9 +411,9 @@ func (c *Client) Stats() map[string]map[string]string {
 	}
 
 	if c.config.ACLsEnabled {
-		stats["consul"]["acl"] = "enabled"
+		stats[statsSection]["acl"] = statsACLEnabled
 	} else {
-		stats["consul"]["acl"] = "disabled"
+		stats[statsSection]["acl"] = statsACLDisabled
 	}
 
 	return stats

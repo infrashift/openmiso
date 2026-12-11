@@ -37,7 +37,7 @@ func (u *UsageMetricsReporter) emitMemberUsage(members []serf.Member) {
 		switch m.Tags["role"] {
 		case "node":
 			clients++
-		case "consul":
+		case "miso":
 			servers++
 		}
 	}

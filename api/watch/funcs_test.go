@@ -364,13 +364,13 @@ func TestServicesWatch(t *testing.T) {
 	{
 		v := wakeups[0]
 		require.Len(t, v, 1)
-		_, ok := v["consul"]
+		_, ok := v["miso"]
 		require.True(t, ok)
 	}
 	{
 		v := wakeups[1]
 		require.Len(t, v, 2)
-		_, ok := v["consul"]
+		_, ok := v["miso"]
 		require.True(t, ok)
 		_, ok = v["foo"]
 		require.True(t, ok)

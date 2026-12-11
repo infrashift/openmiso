@@ -103,7 +103,7 @@ func TestLeader_RegisterMember(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if _, ok := services.Services["consul"]; !ok {
+	if _, ok := services.Services["miso"]; !ok {
 		t.Fatalf("consul service not registered: %v", services)
 	}
 }
@@ -410,12 +410,12 @@ func TestLeader_CheckServersMeta(t *testing.T) {
 	state := s1.fsm.State()
 
 	consulService := &structs.NodeService{
-		ID:      "consul",
-		Service: "consul",
+		ID:      "miso",
+		Service: "miso",
 	}
 	// s3 should be registered
 	retry.Run(t, func(r *retry.R) {
-		_, service, err := state.NodeService(nil, s3.config.NodeName, "consul", &consulService.EnterpriseMeta, "")
+		_, service, err := state.NodeService(nil, s3.config.NodeName, "miso", &consulService.EnterpriseMeta, "")
 		if err != nil {
 			r.Fatalf("err: %v", err)
 		}
@@ -451,7 +451,7 @@ func TestLeader_CheckServersMeta(t *testing.T) {
 		if err != nil {
 			r.Fatalf("Unexpected error :%v", err)
 		}
-		_, service, err := state.NodeService(nil, s3.config.NodeName, "consul", &consulService.EnterpriseMeta, "")
+		_, service, err := state.NodeService(nil, s3.config.NodeName, "miso", &consulService.EnterpriseMeta, "")
 		if err != nil {
 			r.Fatalf("err: %v", err)
 		}

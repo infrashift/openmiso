@@ -212,7 +212,7 @@ func TestDNS_EmptyAltDomain(t *testing.T) {
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
-	m.SetQuestion("consul.service.", dns.TypeA)
+	m.SetQuestion("miso.service.", dns.TypeA)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -6650,7 +6650,7 @@ func TestDNS_NonExistentDC_Server(t *testing.T) {
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
-	m.SetQuestion("consul.service.dc2.miso.", dns.TypeANY)
+	m.SetQuestion("miso.service.dc2.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -6691,7 +6691,7 @@ func TestDNS_NonExistentDC_RPC(t *testing.T) {
 	testrpc.WaitForTestAgent(t, c.RPC, "dc1")
 
 	m := new(dns.Msg)
-	m.SetQuestion("consul.service.dc2.miso.", dns.TypeANY)
+	m.SetQuestion("miso.service.dc2.miso.", dns.TypeANY)
 
 	d := new(dns.Client)
 	in, _, err := d.Exchange(m, c.DNSAddr())

@@ -432,7 +432,7 @@ func (c *cmd) createSessionLocal() (string, error) {
 func (c *cmd) createSessionForeign() (string, error) {
 	// Look for a remote node to bind to
 	health := c.apiclient.Health()
-	services, _, err := health.Service("consul", "", true, nil)
+	services, _, err := health.Service("miso", "", true, nil)
 	if err != nil {
 		return "", fmt.Errorf("Failed to find Consul server in remote datacenter: %v", err)
 	}

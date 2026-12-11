@@ -260,7 +260,7 @@ type testMember struct {
 
 func (tm testMember) role() string {
 	if tm.server {
-		return "consul"
+		return "miso"
 	}
 	return "node"
 }

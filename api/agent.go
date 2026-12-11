@@ -153,7 +153,7 @@ const (
 
 	// MemberTagValueRoleServer is the value of the MemberTagKeyRole used to indicate
 	// that the member represents a Consul server.
-	MemberTagValueRoleServer = "consul"
+	MemberTagValueRoleServer = "miso"
 
 	// MemberTagValueRoleClient is the value of the MemberTagKeyRole used to indicate
 	// that the member represents a Consul client.

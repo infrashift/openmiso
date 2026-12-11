@@ -2744,7 +2744,7 @@ func TestInternal_CatalogOverview(t *testing.T) {
 			},
 			Services: []structs.HealthSummary{
 				{
-					Name:           "consul",
+					Name:           "miso",
 					Total:          1,
 					Passing:        1,
 					EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition(),
@@ -2968,8 +2968,8 @@ func TestInternal_ServiceGatewayService_Terminating(t *testing.T) {
 				ID:      "terminating-gateway-01",
 				Service: "terminating-gateway",
 				TaggedAddresses: map[string]structs.ServiceAddress{
-					"consul-virtual:" + db.CompoundServiceName().String():    {Address: "240.0.0.1"},
-					"consul-virtual:" + redis.CompoundServiceName().String(): {Address: "240.0.0.2"},
+					"miso-virtual:" + db.CompoundServiceName().String():    {Address: "240.0.0.1"},
+					"miso-virtual:" + redis.CompoundServiceName().String(): {Address: "240.0.0.2"},
 				},
 				Weights:        &structs.Weights{Passing: 1, Warning: 1},
 				Port:           443,
@@ -3287,7 +3287,7 @@ func TestInternal_ServiceGatewayService_Terminating_Destination(t *testing.T) {
 				Meta:           map[string]string{},
 				EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition(),
 				TaggedAddresses: map[string]structs.ServiceAddress{
-					"consul-virtual:" + google.CompoundServiceName().String(): {Address: "240.0.0.1"},
+					"miso-virtual:" + google.CompoundServiceName().String(): {Address: "240.0.0.1"},
 				},
 				RaftIndex: structs.RaftIndex{},
 				Address:   "",

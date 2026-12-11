@@ -350,7 +350,7 @@ func TestHealthServiceChecks(t *testing.T) {
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
-	req, _ := http.NewRequest("GET", "/v1/health/checks/consul?dc=dc1", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/checks/miso?dc=dc1", http.NoBody)
 	resp := httptest.NewRecorder()
 	obj, err := a.srv.HealthServiceChecks(resp, req)
 	if err != nil {
@@ -372,7 +372,7 @@ func TestHealthServiceChecks(t *testing.T) {
 		Check: &structs.HealthCheck{
 			Node:      a.Config.NodeName,
 			Name:      "consul check",
-			ServiceID: "consul",
+			ServiceID: "miso",
 			Type:      "grpc",
 		},
 	}
@@ -382,7 +382,7 @@ func TestHealthServiceChecks(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	req, _ = http.NewRequest("GET", "/v1/health/checks/consul?dc=dc1", nil)
+	req = httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/checks/miso?dc=dc1", http.NoBody)
 	resp = httptest.NewRecorder()
 	obj, err = a.srv.HealthServiceChecks(resp, req)
 	if err != nil {
@@ -410,7 +410,7 @@ func TestHealthServiceChecks_NodeMetaFilter(t *testing.T) {
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
-	req, _ := http.NewRequest("GET", "/v1/health/checks/consul?dc=dc1&node-meta=somekey:somevalue", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/checks/miso?dc=dc1&node-meta=somekey:somevalue", http.NoBody)
 	resp := httptest.NewRecorder()
 	obj, err := a.srv.HealthServiceChecks(resp, req)
 	if err != nil {
@@ -433,7 +433,7 @@ func TestHealthServiceChecks_NodeMetaFilter(t *testing.T) {
 		Check: &structs.HealthCheck{
 			Node:      a.Config.NodeName,
 			Name:      "consul check",
-			ServiceID: "consul",
+			ServiceID: "miso",
 		},
 	}
 
@@ -442,7 +442,7 @@ func TestHealthServiceChecks_NodeMetaFilter(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	req, _ = http.NewRequest("GET", "/v1/health/checks/consul?dc=dc1&node-meta=somekey:somevalue", nil)
+	req = httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/checks/miso?dc=dc1&node-meta=somekey:somevalue", http.NoBody)
 	resp = httptest.NewRecorder()
 	obj, err = a.srv.HealthServiceChecks(resp, req)
 	if err != nil {
@@ -467,7 +467,7 @@ func TestHealthServiceChecks_Filtering(t *testing.T) {
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
-	req, _ := http.NewRequest("GET", "/v1/health/checks/consul?dc=dc1&node-meta=somekey:somevalue", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/checks/miso?dc=dc1&node-meta=somekey:somevalue", http.NoBody)
 	resp := httptest.NewRecorder()
 	obj, err := a.srv.HealthServiceChecks(resp, req)
 	require.NoError(t, err)
@@ -485,7 +485,7 @@ func TestHealthServiceChecks_Filtering(t *testing.T) {
 		Check: &structs.HealthCheck{
 			Node:      a.Config.NodeName,
 			Name:      "consul check",
-			ServiceID: "consul",
+			ServiceID: "miso",
 		},
 		SkipNodeUpdate: true,
 	}
@@ -500,18 +500,18 @@ func TestHealthServiceChecks_Filtering(t *testing.T) {
 		Address:    "127.0.0.2",
 		NodeMeta:   map[string]string{"somekey": "somevalue"},
 		Service: &structs.NodeService{
-			ID:      "consul",
-			Service: "consul",
+			ID:      "miso",
+			Service: "miso",
 		},
 		Check: &structs.HealthCheck{
 			Node:      "test-health-node",
 			Name:      "consul check",
-			ServiceID: "consul",
+			ServiceID: "miso",
 		},
 	}
 	require.NoError(t, a.RPC(context.Background(), "Catalog.Register", args, &out))
 
-	req, _ = http.NewRequest("GET", "/v1/health/checks/consul?dc=dc1&filter="+url.QueryEscape("Node == `test-health-node`"), nil)
+	req = httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/checks/miso?dc=dc1&filter="+url.QueryEscape("Node == `test-health-node`"), http.NoBody)
 	resp = httptest.NewRecorder()
 	obj, err = a.srv.HealthServiceChecks(resp, req)
 	require.NoError(t, err)
@@ -620,7 +620,7 @@ func TestHealthServiceNodes(t *testing.T) {
 	testingPeerNames := []string{"", "my-peer"}
 
 	for _, peerName := range testingPeerNames {
-		req, err := http.NewRequest("GET", "/v1/health/service/consul?dc=dc1"+peerQuerySuffix(peerName), nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/health/service/miso?dc=dc1"+peerQuerySuffix(peerName), http.NoBody)
 		require.NoError(t, err)
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.HealthServiceNodes(resp, req)
@@ -1225,7 +1225,7 @@ func TestHealthServiceNodes_Filter(t *testing.T) {
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
-	req, _ := http.NewRequest("GET", "/v1/health/service/consul?dc=dc1&filter="+url.QueryEscape("Node.Node == `test-health-node`"), nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/service/miso?dc=dc1&filter="+url.QueryEscape("Node.Node == `test-health-node`"), http.NoBody)
 	resp := httptest.NewRecorder()
 	obj, err := a.srv.HealthServiceNodes(resp, req)
 	require.NoError(t, err)
@@ -1243,7 +1243,7 @@ func TestHealthServiceNodes_Filter(t *testing.T) {
 		Check: &structs.HealthCheck{
 			Node:      a.Config.NodeName,
 			Name:      "consul check",
-			ServiceID: "consul",
+			ServiceID: "miso",
 		},
 	}
 
@@ -1257,18 +1257,18 @@ func TestHealthServiceNodes_Filter(t *testing.T) {
 		Address:    "127.0.0.2",
 		NodeMeta:   map[string]string{"somekey": "somevalue"},
 		Service: &structs.NodeService{
-			ID:      "consul",
-			Service: "consul",
+			ID:      "miso",
+			Service: "miso",
 		},
 		Check: &structs.HealthCheck{
 			Node:      "test-health-node",
 			Name:      "consul check",
-			ServiceID: "consul",
+			ServiceID: "miso",
 		},
 	}
 	require.NoError(t, a.RPC(context.Background(), "Catalog.Register", args, &out))
 
-	req, _ = http.NewRequest("GET", "/v1/health/service/consul?dc=dc1&filter="+url.QueryEscape("Node.Node == `test-health-node`"), nil)
+	req = httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/service/miso?dc=dc1&filter="+url.QueryEscape("Node.Node == `test-health-node`"), http.NoBody)
 	resp = httptest.NewRecorder()
 	obj, err = a.srv.HealthServiceNodes(resp, req)
 	require.NoError(t, err)
@@ -1382,7 +1382,7 @@ func TestHealthServiceNodes_PassingFilter(t *testing.T) {
 		Check: &structs.HealthCheck{
 			Node:      a.Config.NodeName,
 			Name:      "consul check",
-			ServiceID: "consul",
+			ServiceID: "miso",
 			Status:    api.HealthCritical,
 		},
 	}
@@ -1395,7 +1395,7 @@ func TestHealthServiceNodes_PassingFilter(t *testing.T) {
 	})
 
 	t.Run("bc_no_query_value", func(t *testing.T) {
-		req, _ := http.NewRequest("GET", "/v1/health/service/consul?passing", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/service/miso?passing", http.NoBody)
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.HealthServiceNodes(resp, req)
 		if err != nil {
@@ -1412,7 +1412,7 @@ func TestHealthServiceNodes_PassingFilter(t *testing.T) {
 	})
 
 	t.Run("passing_true", func(t *testing.T) {
-		req, _ := http.NewRequest("GET", "/v1/health/service/consul?passing=true", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/service/miso?passing=true", http.NoBody)
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.HealthServiceNodes(resp, req)
 		if err != nil {
@@ -1429,7 +1429,7 @@ func TestHealthServiceNodes_PassingFilter(t *testing.T) {
 	})
 
 	t.Run("passing_false", func(t *testing.T) {
-		req, _ := http.NewRequest("GET", "/v1/health/service/consul?passing=false", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/service/miso?passing=false", http.NoBody)
 		resp := httptest.NewRecorder()
 		obj, err := a.srv.HealthServiceNodes(resp, req)
 		if err != nil {
@@ -1447,7 +1447,7 @@ func TestHealthServiceNodes_PassingFilter(t *testing.T) {
 	})
 
 	t.Run("passing_bad", func(t *testing.T) {
-		req, _ := http.NewRequest("GET", "/v1/health/service/consul?passing=nope-nope-nope", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/service/miso?passing=nope-nope-nope", http.NoBody)
 		resp := httptest.NewRecorder()
 		_, err := a.srv.HealthServiceNodes(resp, req)
 		require.True(t, isHTTPBadRequest(err), fmt.Sprintf("Expected bad request HTTP error but got %v", err))
@@ -1467,7 +1467,7 @@ func TestHealthServiceNodes_CheckType(t *testing.T) {
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
-	req, _ := http.NewRequest("GET", "/v1/health/service/consul?dc=dc1", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/service/miso?dc=dc1", http.NoBody)
 	resp := httptest.NewRecorder()
 	obj, err := a.srv.HealthServiceNodes(resp, req)
 	require.NoError(t, err)
@@ -1487,7 +1487,7 @@ func TestHealthServiceNodes_CheckType(t *testing.T) {
 		Check: &structs.HealthCheck{
 			Node:      a.Config.NodeName,
 			Name:      "consul check",
-			ServiceID: "consul",
+			ServiceID: "miso",
 			Type:      "grpc",
 		},
 	}
@@ -1495,7 +1495,7 @@ func TestHealthServiceNodes_CheckType(t *testing.T) {
 	var out struct{}
 	require.NoError(t, a.RPC(context.Background(), "Catalog.Register", args, &out))
 
-	req, _ = http.NewRequest("GET", "/v1/health/service/consul?dc=dc1", nil)
+	req = httptest.NewRequestWithContext(t.Context(), "GET", "/v1/health/service/miso?dc=dc1", http.NoBody)
 	resp = httptest.NewRecorder()
 	obj, err = a.srv.HealthServiceNodes(resp, req)
 	require.NoError(t, err)
