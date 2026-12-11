@@ -213,7 +213,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler_viaMeshGateway(t *testing.T)
 			VerifyOutgoing:       true,
 			VerifyServerHostname: true,
 		},
-		Domain:   "consul",
+		Domain:   "miso",
 		NodeName: "bob",
 	}, hclog.New(nil))
 	require.NoError(t, err)
@@ -243,7 +243,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler_viaMeshGateway(t *testing.T)
 			VerifyOutgoing:       true,
 			VerifyServerHostname: true,
 		},
-		Domain:   "consul",
+		Domain:   "miso",
 		NodeName: "betty",
 	}, hclog.New(nil))
 	require.NoError(t, err)

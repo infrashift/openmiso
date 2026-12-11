@@ -3,15 +3,15 @@
   "resources":  [
     {
       "@type":  "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name":  "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName":  "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name":  "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName":  "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "clusterType":  {
         "name":  "envoy.clusters.aggregate",
         "typedConfig":  {
           "@type":  "type.googleapis.com/envoy.extensions.clusters.aggregate.v3.ClusterConfig",
           "clusters":  [
-            "failover-target~0~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-            "failover-target~1~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+            "failover-target~0~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+            "failover-target~1~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
           ]
         }
       },
@@ -21,8 +21,8 @@
     },
     {
       "@type":  "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name":  "failover-target~0~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName":  "failover-target~0~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name":  "failover-target~0~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName":  "failover-target~0~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type":  "EDS",
       "edsClusterConfig":  {
         "edsConfig":  {
@@ -58,19 +58,19 @@
               },
               "matchSubjectAltNames":  [
                 {
-                  "exact":  "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/db"
+                  "exact":  "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/db"
                 }
               ]
             }
           },
-          "sni":  "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni":  "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     },
     {
       "@type":  "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name":  "failover-target~1~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName":  "failover-target~1~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name":  "failover-target~1~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName":  "failover-target~1~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type":  "EDS",
       "edsClusterConfig":  {
         "edsConfig":  {
@@ -106,12 +106,12 @@
               },
               "matchSubjectAltNames":  [
                 {
-                  "exact":  "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc2/svc/db"
+                  "exact":  "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc2/svc/db"
                 }
               ]
             }
           },
-          "sni":  "db.default.dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni":  "db.default.dc2.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     }

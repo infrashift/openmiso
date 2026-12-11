@@ -98,7 +98,7 @@ func TestAutoEncryptSign(t *testing.T) {
 
 			cfg := test.Config
 			cfg.AutoTLS = true
-			cfg.Domain = "consul"
+			cfg.Domain = "miso"
 			codec, err := insecureRPCClient(s, cfg)
 			if test.ConnError {
 				require.Error(t, err, info)
@@ -186,7 +186,7 @@ func TestAutoEncryptSign_MismatchedDC(t *testing.T) {
 
 	cfg := tlsutil.Config{
 		AutoTLS: true,
-		Domain:  "consul",
+		Domain:  "miso",
 	}
 	codec, err := insecureRPCClient(s, cfg)
 	require.NoError(t, err)

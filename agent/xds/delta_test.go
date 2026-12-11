@@ -109,7 +109,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 				makeTestEndpoints(t, snap, "tcp:geo-cache"),
 			),
 			ResourceNamesSubscribe: []string{
-				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 				// "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
 				//
 				// Include "fake-endpoints" here to test subscribing to an unknown
@@ -165,7 +165,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 		// fresh copy.
 		envoy.SendDeltaReq(t, xdscommon.EndpointType, &envoy_discovery_v3.DeltaDiscoveryRequest{
 			ResourceNamesSubscribe: []string{
-				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
+				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
 			},
 		})
 
@@ -193,7 +193,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 	testutil.RunStep(t, "avoid sending config for unsubscribed resource", func(t *testing.T) {
 		envoy.SendDeltaReq(t, xdscommon.EndpointType, &envoy_discovery_v3.DeltaDiscoveryRequest{
 			ResourceNamesUnsubscribe: []string{
-				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 			},
 		})
 
@@ -219,7 +219,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 		// When Envoy re-subscribes to db we send the endpoints for it.
 		envoy.SendDeltaReq(t, xdscommon.EndpointType, &envoy_discovery_v3.DeltaDiscoveryRequest{
 			ResourceNamesSubscribe: []string{
-				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 			},
 		})
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
@@ -303,8 +303,8 @@ func TestServer_DeltaAggregatedResources_v3_NackLoop(t *testing.T) {
 		// Envoy then tries to discover endpoints for those clusters.
 		envoy.SendDeltaReq(t, xdscommon.EndpointType, &envoy_discovery_v3.DeltaDiscoveryRequest{
 			ResourceNamesSubscribe: []string{
-				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
+				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
 			},
 		})
 
@@ -429,8 +429,8 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 		// Envoy then tries to discover endpoints for those clusters.
 		envoy.SendDeltaReq(t, xdscommon.EndpointType, &envoy_discovery_v3.DeltaDiscoveryRequest{
 			ResourceNamesSubscribe: []string{
-				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
+				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
 			},
 		})
 
@@ -597,8 +597,8 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 		// Envoy then tries to discover endpoints for those clusters.
 		envoy.SendDeltaReq(t, xdscommon.EndpointType, &envoy_discovery_v3.DeltaDiscoveryRequest{
 			ResourceNamesSubscribe: []string{
-				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
+				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
 			},
 		})
 
@@ -726,8 +726,8 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 		// Envoy then tries to discover endpoints for those clusters.
 		envoy.SendDeltaReq(t, xdscommon.EndpointType, &envoy_discovery_v3.DeltaDiscoveryRequest{
 			ResourceNamesSubscribe: []string{
-				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
+				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
 			},
 		})
 
@@ -869,8 +869,8 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 		// Envoy then tries to discover endpoints for those clusters.
 		envoy.SendDeltaReq(t, xdscommon.EndpointType, &envoy_discovery_v3.DeltaDiscoveryRequest{
 			ResourceNamesSubscribe: []string{
-				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
+				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+				"geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
 			},
 		})
 

@@ -9,7 +9,7 @@ import (
 
 // TestSpiffeIDService returns a SPIFFE ID representing a service.
 func TestSpiffeIDService(t testing.T, service string) *SpiffeIDService {
-	return TestSpiffeIDServiceWithHost(t, service, TestClusterID+".consul")
+	return TestSpiffeIDServiceWithHost(t, service, TestClusterID+".miso")
 }
 
 // TestSpiffeIDServiceWithHost returns a SPIFFE ID representing a service with

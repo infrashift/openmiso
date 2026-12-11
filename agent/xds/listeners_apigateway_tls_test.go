@@ -26,7 +26,7 @@ func apiGatewayTLSSnapshot(t *testing.T, protocol structs.APIGatewayListenerProt
 
 	service := structs.NewServiceName("service", nil)
 	serviceUID := proxycfg.NewUpstreamIDFromServiceName(service)
-	serviceChain := discoverychain.TestCompileConfigEntries(t, "service", "default", "default", "dc1", connect.TestClusterID+".consul", nil, nil)
+	serviceChain := discoverychain.TestCompileConfigEntries(t, "service", "default", "default", "dc1", connect.TestClusterID+".miso", nil, nil)
 	certRef := structs.ResourceReference{Kind: structs.InlineCertificate, Name: "certificate"}
 	parents := []structs.ResourceReference{{Kind: structs.APIGateway, Name: "api-gateway"}}
 

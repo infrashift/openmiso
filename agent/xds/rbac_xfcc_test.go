@@ -20,7 +20,7 @@ func TestXFCCPrincipal_FieldsAfterURI(t *testing.T) {
 	src := rbacService{
 		ServiceName:       structs.NewServiceName("web", nil),
 		Peer:              "peer-a",
-		TrustDomain:       "peer.consul",
+		TrustDomain:       "peer.miso",
 		ExportedPartition: "default",
 	}
 	principal := xfccPrincipal(src)
@@ -28,15 +28,15 @@ func TestXFCCPrincipal_FieldsAfterURI(t *testing.T) {
 	require.NotEmpty(t, pattern)
 	re := regexp.MustCompile(pattern)
 
-	const gw = `By=spiffe://local.consul/gateway/mesh/dc/dc1;Hash=abc;Subject="";`
-	const web = `URI=spiffe://peer.consul/ns/default/dc/dc2/svc/web`
+	const gw = `By=spiffe://local.miso/gateway/mesh/dc/dc1;Hash=abc;Subject="";`
+	const web = `URI=spiffe://peer.miso/ns/default/dc/dc2/svc/web`
 	cases := map[string]bool{
 		gw + web:                             true,
 		gw + web + `;DNS=web.example`:        true,
 		gw + web + `;DNS=a;DNS=b,By=x;URI=y`: true,
 		gw + web + `,By=x;URI=y`:             true,
 		gw + web + `x;DNS=web.example`:       false,
-		gw + `URI=spiffe://peer.consul/ns/default/dc/dc2/svc/api,By=x;` + web: false,
+		gw + `URI=spiffe://peer.miso/ns/default/dc/dc2/svc/api,By=x;` + web: false,
 	}
 	for header, want := range cases {
 		require.Equal(t, want, re.MatchString(header), header)

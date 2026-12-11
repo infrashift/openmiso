@@ -132,7 +132,7 @@ type Config struct {
 	// provide matches the certificate
 	ServerName string
 
-	// Domain is the Consul TLD being used. Defaults to "consul."
+	// Domain is the DNS domain of the cluster. The default is "miso."
 	Domain string
 
 	// EnableAgentTLSForChecks is used to apply the agent's TLS settings in

@@ -72,11 +72,10 @@ func (id SpiffeIDSigning) CanSign(cu CertURI) bool {
 // domain) representation of the given CA config. If config is nil this function
 // will panic.
 //
-// NOTE(banks): we intentionally fix the tld `.consul` for now rather than tie
-// this to the `domain` config used for DNS because changing DNS domain can't
-// break all certificate validation. That does mean that DNS prefix might not
-// match the identity URIs and so the trust domain might not actually resolve
-// which we would like but don't actually need.
+// NOTE: the top-level domain is always `.miso`. It does not come from the DNS
+// `domain` setting, because a change of the DNS domain must not make the
+// certificates incorrect. So the trust domain can be different from the DNS
+// names, and DNS cannot always resolve it. Certificates do not need that.
 func SpiffeIDSigningForCluster(clusterID string) *SpiffeIDSigning {
-	return &SpiffeIDSigning{ClusterID: clusterID, Domain: "consul"}
+	return &SpiffeIDSigning{ClusterID: clusterID, Domain: "miso"}
 }

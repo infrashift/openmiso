@@ -19,11 +19,11 @@
                 "weightedClusters": {
                   "clusters": [
                     {
-                      "name": "exported~alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                      "name": "exported~alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                       "weight": 6000
                     },
                     {
-                      "name": "exported~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                      "name": "exported~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                       "weight": 4000
                     }
                   ],
@@ -36,7 +36,7 @@
                 "prefix": "/api"
               },
               "route": {
-                "cluster": "exported~v2.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "exported~v2.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             },
             {
@@ -44,7 +44,7 @@
                 "prefix": "/"
               },
               "route": {
-                "cluster": "exported~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "exported~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]

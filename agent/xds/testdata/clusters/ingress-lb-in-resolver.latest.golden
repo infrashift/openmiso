@@ -3,8 +3,8 @@
   "resources": [
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -55,19 +55,19 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/db"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/db"
                 }
               ]
             }
           },
-          "sni": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "something-else.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName": "something-else.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "something-else.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName": "something-else.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -113,12 +113,12 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/something-else"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/something-else"
                 }
               ]
             }
           },
-          "sni": "something-else.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni": "something-else.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     }

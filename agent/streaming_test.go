@@ -129,7 +129,7 @@ func TestGRPCWithTLSConfigs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 			cfg := `data_dir = "` + dataDir + `"
-					domain = "consul"
+					domain = "miso"
 					node_name = "my-fancy-server"
 					datacenter = "dc1"
 					primary_datacenter = "dc1"

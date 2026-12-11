@@ -41,7 +41,7 @@ func Test_verifyServerCertMatchesURI(t *testing.T) {
 			// validity is enforced with x509 name constraints where needed.
 			name:     "different trust-domain allowed",
 			certs:    TestPeerCertificates(t, "web", ca1),
-			expected: connect.TestSpiffeIDServiceWithHost(t, "web", "other.consul"),
+			expected: connect.TestSpiffeIDServiceWithHost(t, "web", "other.miso"),
 			wantErr:  false,
 		},
 		{

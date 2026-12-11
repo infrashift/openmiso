@@ -49,7 +49,7 @@ func TestLeader_PeeringSync_Lifecycle_ClientDeletion(t *testing.T) {
 	_, acceptor := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "acceptor"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.GRPCTLSPort = freeport.GetOne(t)
 		c.CAConfig = &structs.CAConfiguration{
 			ClusterID: connect.TestClusterID,
@@ -175,7 +175,7 @@ func TestLeader_PeeringSync_Lifecycle_UnexportWhileDown(t *testing.T) {
 	_, acceptor := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "acceptor"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.GRPCTLSPort = freeport.GetOne(t)
 		c.CAConfig = &structs.CAConfiguration{
 			ClusterID: connect.TestClusterID,
@@ -336,7 +336,7 @@ func TestLeader_PeeringSync_Lifecycle_UnexportWhileDown(t *testing.T) {
 	_, dialerRestart := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "dialer"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.GRPCPort = dialingServerPort
 		c.DataDir = dialer.config.DataDir
 		c.NodeID = dialer.config.NodeID
@@ -365,7 +365,7 @@ func TestLeader_PeeringSync_Lifecycle_ServerDeletion(t *testing.T) {
 	_, acceptor := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "acceptor"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.GRPCTLSPort = freeport.GetOne(t)
 		c.CAConfig = &structs.CAConfiguration{
 			ClusterID: connect.TestClusterID,
@@ -506,7 +506,7 @@ func TestLeader_PeeringSync_FailsForTLSError(t *testing.T) {
 	t.Run("server-name-validation", func(t *testing.T) {
 		testLeader_PeeringSync_failsForTLSError(t, func(token *structs.PeeringToken) {
 			token.ServerName = "wrong.name"
-		}, `transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate is valid for server.dc1.peering.11111111-2222-3333-4444-555555555555.consul, not wrong.name`)
+		}, `transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate is valid for server.dc1.peering.11111111-2222-3333-4444-555555555555.miso, not wrong.name`)
 	})
 	t.Run("bad-ca-roots", func(t *testing.T) {
 		wrongRoot, err := os.ReadFile("../../test/client_certs/rootca.crt")
@@ -525,7 +525,7 @@ func testLeader_PeeringSync_failsForTLSError(t *testing.T, tokenMutateFn func(to
 	_, s1 := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "bob"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.GRPCTLSPort = freeport.GetOne(t)
 		c.CAConfig = &structs.CAConfiguration{
 			ClusterID: connect.TestClusterID,
@@ -620,7 +620,7 @@ func TestLeader_Peering_DeferredDeletion(t *testing.T) {
 	_, s1 := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "s1.dc1"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.GRPCTLSPort = freeport.GetOne(t)
 	})
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
@@ -698,7 +698,7 @@ func TestLeader_Peering_RemoteInfo(t *testing.T) {
 	_, acceptingServer := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "accepting-server"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.PeeringEnabled = true
 		c.GRPCTLSPort = freeport.GetOne(t)
 		c.CAConfig = &structs.CAConfiguration{
@@ -932,7 +932,7 @@ func TestLeader_Peering_DialerReestablishesConnectionOnError(t *testing.T) {
 	_, acceptingServerRestart := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "acceptingServer.dc1"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.DataDir = acceptingServer.config.DataDir
 		c.NodeID = acceptingServer.config.NodeID
 		c.GRPCTLSPort = acceptingServerPort
@@ -1517,7 +1517,7 @@ func TestLeader_Peering_NoDeletionWhenPeeringDisabled(t *testing.T) {
 	_, s1 := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "s1.dc1"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.PeeringEnabled = false
 	})
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
@@ -1574,7 +1574,7 @@ func TestLeader_Peering_NoEstablishmentWhenPeeringDisabled(t *testing.T) {
 	_, s1 := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "s1.dc1"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.PeeringEnabled = false
 	})
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
@@ -1794,7 +1794,7 @@ func Test_Leader_PeeringSync_ServerAddressUpdates(t *testing.T) {
 	_, acceptor := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "acceptor"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.GRPCTLSPort = freeport.GetOne(t)
 		c.CAConfig = &structs.CAConfiguration{
 			ClusterID: connect.TestClusterID,
@@ -1936,7 +1936,7 @@ func Test_Leader_PeeringSync_PeerThroughMeshGateways_ServerFallBack(t *testing.T
 	_, acceptor := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "acceptor"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.GRPCTLSPort = freeport.GetOne(t)
 		c.CAConfig = &structs.CAConfiguration{
 			ClusterID: connect.TestClusterID,
@@ -2040,7 +2040,7 @@ func Test_Leader_PeeringSync_PeerThroughMeshGateways_Success(t *testing.T) {
 	_, acceptor := testServerWithConfig(t, func(c *Config) {
 		c.NodeName = "acceptor"
 		c.Datacenter = "dc1"
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.GRPCTLSPort = freeport.GetOne(t)
 		c.CAConfig = &structs.CAConfiguration{
 			ClusterID: connect.TestClusterID,
@@ -2112,7 +2112,7 @@ func Test_Leader_PeeringSync_PeerThroughMeshGateways_Success(t *testing.T) {
 			Addr: fmt.Sprintf("127.0.0.1:%d", acceptor.config.GRPCTLSPort),
 		},
 	}
-	proxy.AddSNIRoute(gatewayAddr, "server.dc1.peering.11111111-2222-3333-4444-555555555555.consul", target)
+	proxy.AddSNIRoute(gatewayAddr, "server.dc1.peering.11111111-2222-3333-4444-555555555555.miso", target)
 	proxy.AddStopACMESearch(gatewayAddr)
 
 	require.NoError(t, proxy.Start())

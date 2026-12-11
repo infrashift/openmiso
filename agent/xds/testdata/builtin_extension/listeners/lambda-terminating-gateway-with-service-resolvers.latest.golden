@@ -14,7 +14,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -31,7 +31,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "upstream.api.default.default.dc1",
-                "cluster": "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ],
@@ -64,7 +64,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -81,7 +81,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "upstream.cache.default.default.dc1",
-                "cluster": "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ],
@@ -114,7 +114,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "canary1.web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "canary1.web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -128,7 +128,7 @@
                     "ads": {},
                     "resourceApiVersion": "V3"
                   },
-                  "routeConfigName": "canary1.web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+                  "routeConfigName": "canary1.web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
                 },
                 "httpFilters": [
                   {
@@ -205,7 +205,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "canary2.web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "canary2.web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -219,7 +219,7 @@
                     "ads": {},
                     "resourceApiVersion": "V3"
                   },
-                  "routeConfigName": "canary2.web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+                  "routeConfigName": "canary2.web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
                 },
                 "httpFilters": [
                   {
@@ -296,7 +296,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -313,7 +313,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "upstream.db.default.default.dc1",
-                "cluster": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ],
@@ -346,7 +346,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -360,7 +360,7 @@
                     "ads": {},
                     "resourceApiVersion": "V3"
                   },
-                  "routeConfigName": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+                  "routeConfigName": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
                 },
                 "httpFilters": [
                   {

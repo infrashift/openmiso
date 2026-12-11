@@ -197,17 +197,17 @@ func ConsulResolverFromAddrFunc(client *api.Client) func(addr string) (Resolver,
 		// Http clients might provide hostname and port
 		host := strings.ToLower(stripPort(addr))
 
-		// For now we force use of `.consul` TLD regardless of the configured domain
+		// For now we force use of `.miso` TLD regardless of the configured domain
 		// on the cluster. That's because we don't know that domain here and it
 		// would be really complicated to discover it inline here. We do however
 		// need to be able to distinguish a hostname with the optional datacenter
 		// segment which we can't do unambiguously if we allow arbitrary trailing
 		// domains.
-		domain := ".consul"
+		domain := ".miso"
 		if !strings.HasSuffix(host, domain) {
-			return nil, fmt.Errorf("invalid Consul DNS domain: note Connect SDK " +
-				"currently requires use of .consul domain even if cluster is " +
-				"configured with a different domain.")
+			return nil, fmt.Errorf("invalid DNS domain: the Connect SDK " +
+				"requires the .miso domain, also when the cluster has a " +
+				"different domain")
 		}
 
 		// Remove the domain suffix

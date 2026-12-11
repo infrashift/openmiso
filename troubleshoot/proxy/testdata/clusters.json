@@ -136,7 +136,7 @@
       "observability_name": "local_app"
     },
     {
-      "name": "backend.default.dc1.internal.7838b4bd-58b3-8117-3df1-60584910541b.consul",
+      "name": "backend.default.dc1.internal.7838b4bd-58b3-8117-3df1-60584910541b.miso",
       "added_via_api": true,
       "host_statuses": [
         {
@@ -202,10 +202,10 @@
           }
         ]
       },
-      "observability_name": "backend.default.dc1.internal.7838b4bd-58b3-8117-3df1-60584910541b.consul"
+      "observability_name": "backend.default.dc1.internal.7838b4bd-58b3-8117-3df1-60584910541b.miso"
     },
     {
-      "name": "backend2.default.dc1.internal.7838b4bd-58b3-8117-3df1-60584910541b.consul",
+      "name": "backend2.default.dc1.internal.7838b4bd-58b3-8117-3df1-60584910541b.miso",
       "added_via_api": true,
       "host_statuses": [
         {
@@ -271,7 +271,7 @@
           }
         ]
       },
-      "observability_name": "backend2.default.dc1.internal.7838b4bd-58b3-8117-3df1-60584910541b.consul"
+      "observability_name": "backend2.default.dc1.internal.7838b4bd-58b3-8117-3df1-60584910541b.miso"
     }
   ]
 }

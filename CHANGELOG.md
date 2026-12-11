@@ -46,6 +46,17 @@ change it.
 
 ### Changed
 
+- The default DNS domain is `miso.`, so the DNS names end with `.miso`, for
+  example `web.service.miso` and `node1.node.dc1.miso`. The server names in
+  TLS certificates are `server.<datacenter>.miso`.
+- The Connect trust domain is `<cluster-id>.miso`, so the SPIFFE IDs start
+  with `spiffe://<cluster-id>.miso/`. The common names of the Connect CA
+  certificates end with `.miso`.
+- The Envoy stats tags start with `miso.` in place of `consul.`, for example
+  `miso.destination.service` and `miso.upstream.datacenter`.
+- The `tls ca create` and `tls cert create` commands use the domain `miso`
+  by default. They write `miso-agent-ca.pem` and file names such as
+  `dc1-server-miso-0.pem`.
 - The default `telemetry.metrics_prefix` is `miso`, so the metric names
   start with `miso.` (Prometheus: `miso_`). The Circonus app name is `miso`.
 - The environment variables start with `MISO_` in place of `CONSUL_`, for

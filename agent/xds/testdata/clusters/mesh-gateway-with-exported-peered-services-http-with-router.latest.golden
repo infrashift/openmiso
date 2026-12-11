@@ -3,7 +3,7 @@
   "resources": [
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -20,7 +20,7 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -37,8 +37,8 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "exported~alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName": "exported~alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "exported~alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName": "exported~alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -84,19 +84,19 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/alt"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/alt"
                 }
               ]
             }
           },
-          "sni": "alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni": "alt.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "exported~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName": "exported~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "exported~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName": "exported~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -142,19 +142,19 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/db"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/db"
                 }
               ]
             }
           },
-          "sni": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "exported~v2.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName": "exported~v2.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "exported~v2.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName": "exported~v2.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -200,12 +200,12 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/api"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/api"
                 }
               ]
             }
           },
-          "sni": "v2.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni": "v2.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     }

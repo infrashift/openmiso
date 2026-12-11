@@ -121,7 +121,7 @@ func TestCompile(t *testing.T) {
 				EvaluateInNamespace:   "default",
 				EvaluateInPartition:   "default",
 				EvaluateInDatacenter:  "dc1",
-				EvaluateInTrustDomain: "trustdomain.consul",
+				EvaluateInTrustDomain: "trustdomain.miso",
 				Entries:               tc.entries,
 			}
 			if tc.setup != nil {
@@ -3298,7 +3298,7 @@ func newTarget(opts structs.DiscoveryTargetOpts, modFn func(t *structs.Discovery
 		opts.Datacenter = "dc1"
 	}
 	t := structs.NewDiscoveryTarget(opts)
-	t.SNI = connect.TargetSNI(t, "trustdomain.consul")
+	t.SNI = connect.TargetSNI(t, "trustdomain.miso")
 	t.Name = t.SNI
 	t.ConnectTimeout = 5 * time.Second // default
 	t.PrioritizeByLocality = opts.PrioritizeByLocality

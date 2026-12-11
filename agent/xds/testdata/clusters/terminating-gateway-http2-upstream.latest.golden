@@ -3,11 +3,11 @@
   "resources": [
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "LOGICAL_DNS",
       "connectTimeout": "5s",
       "loadAssignment": {
-        "clusterName": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+        "clusterName": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
         "endpoints": [
           {
             "lbEndpoints": [

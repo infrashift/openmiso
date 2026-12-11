@@ -671,7 +671,7 @@ func TestRPC_PreventsTLSNesting(t *testing.T) {
 				c.TLSConfig.InternalRPC.VerifyServerHostname = true
 				c.TLSConfig.InternalRPC.VerifyOutgoing = true
 				c.TLSConfig.InternalRPC.VerifyIncoming = false // saves us getting client cert setup
-				c.TLSConfig.Domain = "consul"
+				c.TLSConfig.Domain = "miso"
 			})
 			defer os.RemoveAll(dir1)
 			defer s1.Shutdown()
@@ -829,7 +829,7 @@ func TestRPC_RPCMaxConnsPerClient(t *testing.T) {
 					c.TLSConfig.InternalRPC.VerifyServerHostname = true
 					c.TLSConfig.InternalRPC.VerifyOutgoing = true
 					c.TLSConfig.InternalRPC.VerifyIncoming = false // saves us getting client cert setup
-					c.TLSConfig.Domain = "consul"
+					c.TLSConfig.Domain = "miso"
 				}
 			})
 			defer os.RemoveAll(dir1)
@@ -1400,7 +1400,7 @@ func (r isReadRequest) HasTimedOut(_ time.Time, _, _, _ time.Duration) (bool, er
 }
 
 func TestRPC_AuthorizeRaftRPC(t *testing.T) {
-	caPEM, caPK, err := tlsutil.GenerateCA(tlsutil.CAOpts{Days: 5, Domain: "consul"})
+	caPEM, caPK, err := tlsutil.GenerateCA(tlsutil.CAOpts{Days: 5, Domain: "miso"})
 	require.NoError(t, err)
 
 	caSigner, err := tlsutil.ParseSigner(caPK)
@@ -1438,16 +1438,16 @@ func TestRPC_AuthorizeRaftRPC(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	newCert(t, caPEM, caPK, "srv1", "server.dc1.consul")
+	newCert(t, caPEM, caPK, "srv1", "server.dc1.miso")
 
 	_, connectCApk, err := connect.GeneratePrivateKey()
 	require.NoError(t, err)
 
 	_, srv := testServerWithConfig(t, func(c *Config) {
-		c.TLSConfig.Domain = "consul." // consul. is the default value in agent/config
+		c.TLSConfig.Domain = "miso." // miso. is the default value in agent/config
 		c.TLSConfig.InternalRPC.CAFile = filepath.Join(dir, "ca.pem")
-		c.TLSConfig.InternalRPC.CertFile = filepath.Join(dir, "srv1-server.dc1.consul.pem")
-		c.TLSConfig.InternalRPC.KeyFile = filepath.Join(dir, "srv1-server.dc1.consul.key")
+		c.TLSConfig.InternalRPC.CertFile = filepath.Join(dir, "srv1-server.dc1.miso.pem")
+		c.TLSConfig.InternalRPC.KeyFile = filepath.Join(dir, "srv1-server.dc1.miso.key")
 		c.TLSConfig.InternalRPC.VerifyIncoming = true
 		c.TLSConfig.InternalRPC.VerifyServerHostname = true
 		// Enable Auto-Encrypt so that Connect CA roots are added to the
@@ -1545,7 +1545,7 @@ func TestRPC_AuthorizeRaftRPC(t *testing.T) {
 				CertFile:             certPath + ".pem",
 				KeyFile:              certPath + ".key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		}
 		c, err := tlsutil.NewConfigurator(cfg, hclog.New(nil))
 		require.NoError(t, err)
@@ -1563,52 +1563,52 @@ func TestRPC_AuthorizeRaftRPC(t *testing.T) {
 	var testCases = []testCase{
 		{
 			name:        "TLS byte with client cert",
-			setupCert:   setupAgentTLSCert("client.dc1.consul"),
+			setupCert:   setupAgentTLSCert("client.dc1.miso"),
 			conn:        useTLSByte,
 			expectError: true,
 		},
 		{
 			name:        "TLS byte with server cert in different DC",
-			setupCert:   setupAgentTLSCert("server.dc2.consul"),
+			setupCert:   setupAgentTLSCert("server.dc2.miso"),
 			conn:        useTLSByte,
 			expectError: true,
 		},
 		{
 			name:      "TLS byte with server cert in same DC",
-			setupCert: setupAgentTLSCert("server.dc1.consul"),
+			setupCert: setupAgentTLSCert("server.dc1.miso"),
 			conn:      useTLSByte,
 		},
 		{
 			name:      "TLS byte with server cert in same DC and with unknown intermediate",
-			setupCert: setupAgentTLSCertWithIntermediate("server.dc1.consul"),
+			setupCert: setupAgentTLSCertWithIntermediate("server.dc1.miso"),
 			conn:      useTLSByte,
 		},
 		{
 			name:        "TLS byte with ConnectCA leaf cert",
-			setupCert:   setupConnectCACert("server.dc1.consul"),
+			setupCert:   setupConnectCACert("server.dc1.miso"),
 			conn:        useTLSByte,
 			expectError: true,
 		},
 		{
 			name:        "native TLS with client cert",
-			setupCert:   setupAgentTLSCert("client.dc1.consul"),
+			setupCert:   setupAgentTLSCert("client.dc1.miso"),
 			conn:        useNativeTLS,
 			expectError: true,
 		},
 		{
 			name:        "native TLS with server cert in different DC",
-			setupCert:   setupAgentTLSCert("server.dc2.consul"),
+			setupCert:   setupAgentTLSCert("server.dc2.miso"),
 			conn:        useNativeTLS,
 			expectError: true,
 		},
 		{
 			name:      "native TLS with server cert in same DC",
-			setupCert: setupAgentTLSCert("server.dc1.consul"),
+			setupCert: setupAgentTLSCert("server.dc1.miso"),
 			conn:      useNativeTLS,
 		},
 		{
 			name:        "native TLS with ConnectCA leaf cert",
-			setupCert:   setupConnectCACert("server.dc1.consul"),
+			setupCert:   setupConnectCACert("server.dc1.miso"),
 			conn:        useNativeTLS,
 			expectError: true,
 		},

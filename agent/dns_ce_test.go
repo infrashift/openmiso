@@ -71,11 +71,11 @@ func TestDNS_CE_PeeredServices(t *testing.T) {
 
 	t.Run("srv-with-addr-reply", func(t *testing.T) {
 		require.NoError(t, a.RPC(context.Background(), "Catalog.Register", makeReq(), &struct{}{}))
-		q := dnsQuery(t, "web-proxy.service.peer1.peer.consul.", dns.TypeSRV)
+		q := dnsQuery(t, "web-proxy.service.peer1.peer.miso.", dns.TypeSRV)
 		require.Len(t, q.Answer, 1)
 		require.Len(t, q.Extra, 1)
 
-		addr := "c7000001.addr.consul."
+		addr := "c7000001.addr.miso."
 		assertSRVRec(t, q.Answer[0], addr, 12345)
 		assertARec(t, q.Extra[0], addr, "199.0.0.1")
 
@@ -91,11 +91,11 @@ func TestDNS_CE_PeeredServices(t *testing.T) {
 		// Clear service address to trigger node response
 		req.Service.Address = ""
 		require.NoError(t, a.RPC(context.Background(), "Catalog.Register", req, &struct{}{}))
-		q := dnsQuery(t, "web-proxy.service.peer1.peer.consul.", dns.TypeSRV)
+		q := dnsQuery(t, "web-proxy.service.peer1.peer.miso.", dns.TypeSRV)
 		require.Len(t, q.Answer, 1)
 		require.Len(t, q.Extra, 1)
 
-		nodeName := "peernode1.node.peer1.peer.consul."
+		nodeName := "peernode1.node.peer1.peer.miso."
 		assertSRVRec(t, q.Answer[0], nodeName, 12345)
 		assertARec(t, q.Extra[0], nodeName, "198.18.1.1")
 
@@ -112,7 +112,7 @@ func TestDNS_CE_PeeredServices(t *testing.T) {
 		req.Address = "localhost"
 		req.Service.Address = ""
 		require.NoError(t, a.RPC(context.Background(), "Catalog.Register", req, &struct{}{}))
-		q := dnsQuery(t, "web-proxy.service.peer1.peer.consul.", dns.TypeSRV)
+		q := dnsQuery(t, "web-proxy.service.peer1.peer.miso.", dns.TypeSRV)
 		require.Len(t, q.Answer, 1)
 		require.Len(t, q.Extra, 0)
 		assertSRVRec(t, q.Answer[0], "localhost.", 12345)
@@ -120,9 +120,9 @@ func TestDNS_CE_PeeredServices(t *testing.T) {
 
 	t.Run("a-reply", func(t *testing.T) {
 		require.NoError(t, a.RPC(context.Background(), "Catalog.Register", makeReq(), &struct{}{}))
-		q := dnsQuery(t, "web-proxy.service.peer1.peer.consul.", dns.TypeA)
+		q := dnsQuery(t, "web-proxy.service.peer1.peer.miso.", dns.TypeA)
 		require.Len(t, q.Answer, 1)
 		require.Len(t, q.Extra, 0)
-		assertARec(t, q.Answer[0], "web-proxy.service.peer1.peer.consul.", "199.0.0.1")
+		assertARec(t, q.Answer[0], "web-proxy.service.peer1.peer.miso.", "199.0.0.1")
 	})
 }

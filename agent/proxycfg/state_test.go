@@ -484,7 +484,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 	extApiUID.Peer = "peer-a"
 	extDBUID.Peer = "peer-a"
 
-	const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.consul"
+	const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.miso"
 
 	rootWatchEvent := func() UpdateEvent {
 		return UpdateEvent{
@@ -684,7 +684,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				{
 					CorrelationID: fmt.Sprintf("discovery-chain:%s", apiUID.String()),
 					Result: &structs.DiscoveryChainResponse{
-						Chain: discoverychain.TestCompileConfigEntries(t, "api", "default", "default", "dc1", "trustdomain.consul",
+						Chain: discoverychain.TestCompileConfigEntries(t, "api", "default", "default", "dc1", "trustdomain.miso",
 							func(req *discoverychain.CompileRequest) {
 								req.OverrideMeshGateway.Mode = meshGatewayProxyConfigValue
 							}, nil),
@@ -694,7 +694,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				{
 					CorrelationID: fmt.Sprintf("discovery-chain:%s-failover-remote?dc=dc2", apiUID.String()),
 					Result: &structs.DiscoveryChainResponse{
-						Chain: discoverychain.TestCompileConfigEntries(t, "api-failover-remote", "default", "default", "dc2", "trustdomain.consul",
+						Chain: discoverychain.TestCompileConfigEntries(t, "api-failover-remote", "default", "default", "dc2", "trustdomain.miso",
 							func(req *discoverychain.CompileRequest) {
 								req.OverrideMeshGateway.Mode = structs.MeshGatewayModeRemote
 							}, nil),
@@ -704,7 +704,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				{
 					CorrelationID: fmt.Sprintf("discovery-chain:%s-failover-local?dc=dc2", apiUID.String()),
 					Result: &structs.DiscoveryChainResponse{
-						Chain: discoverychain.TestCompileConfigEntries(t, "api-failover-local", "default", "default", "dc2", "trustdomain.consul",
+						Chain: discoverychain.TestCompileConfigEntries(t, "api-failover-local", "default", "default", "dc2", "trustdomain.miso",
 							func(req *discoverychain.CompileRequest) {
 								req.OverrideMeshGateway.Mode = structs.MeshGatewayModeLocal
 							}, nil),
@@ -714,7 +714,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				{
 					CorrelationID: fmt.Sprintf("discovery-chain:%s-failover-direct?dc=dc2", apiUID.String()),
 					Result: &structs.DiscoveryChainResponse{
-						Chain: discoverychain.TestCompileConfigEntries(t, "api-failover-direct", "default", "default", "dc2", "trustdomain.consul",
+						Chain: discoverychain.TestCompileConfigEntries(t, "api-failover-direct", "default", "default", "dc2", "trustdomain.miso",
 							func(req *discoverychain.CompileRequest) {
 								req.OverrideMeshGateway.Mode = structs.MeshGatewayModeNone
 							}, nil),
@@ -724,7 +724,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				{
 					CorrelationID: fmt.Sprintf("discovery-chain:%s-dc2", apiUID.String()),
 					Result: &structs.DiscoveryChainResponse{
-						Chain: discoverychain.TestCompileConfigEntries(t, "api-dc2", "default", "default", "dc1", "trustdomain.consul",
+						Chain: discoverychain.TestCompileConfigEntries(t, "api-dc2", "default", "default", "dc1", "trustdomain.miso",
 							func(req *discoverychain.CompileRequest) {
 								req.OverrideMeshGateway.Mode = meshGatewayProxyConfigValue
 							}, discoChainSetWithEntries(&structs.ServiceResolverConfigEntry{
@@ -741,7 +741,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				{
 					CorrelationID: fmt.Sprintf("discovery-chain:%s-failover-to-peer", apiUID.String()),
 					Result: &structs.DiscoveryChainResponse{
-						Chain: discoverychain.TestCompileConfigEntries(t, "api-failover-to-peer", "default", "default", "dc1", "trustdomain.consul",
+						Chain: discoverychain.TestCompileConfigEntries(t, "api-failover-to-peer", "default", "default", "dc1", "trustdomain.miso",
 							func(req *discoverychain.CompileRequest) {
 								req.OverrideMeshGateway.Mode = meshGatewayProxyConfigValue
 							}, discoChainSetWithEntries(&structs.ServiceResolverConfigEntry{
@@ -1516,7 +1516,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						{
 							CorrelationID: "discovery-chain:" + apiUID.String(),
 							Result: &structs.DiscoveryChainResponse{
-								Chain: discoverychain.TestCompileConfigEntries(t, "api", "default", "default", "dc1", "trustdomain.consul", nil, nil),
+								Chain: discoverychain.TestCompileConfigEntries(t, "api", "default", "default", "dc1", "trustdomain.miso", nil, nil),
 							},
 							Err: nil,
 						},
@@ -1631,10 +1631,10 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					requiredWatches: map[string]verifyWatchRequest{
 						leafWatchID: genVerifyLeafWatchWithDNSSANs("ingress-gateway", "dc1", []string{
 							"test.example.com",
-							"*.ingress.consul.",
-							"*.ingress.dc1.consul.",
-							"*.ingress.alt.consul.",
-							"*.ingress.dc1.alt.consul.",
+							"*.ingress.miso.",
+							"*.ingress.dc1.miso.",
+							"*.ingress.alt.miso.",
+							"*.ingress.dc1.alt.miso.",
 						}),
 					},
 					events: []UpdateEvent{
@@ -1724,10 +1724,10 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						// of listeners have TLS enabled.
 						leafWatchID: genVerifyLeafWatchWithDNSSANs("ingress-gateway", "dc1", []string{
 							"test.example.com",
-							"*.ingress.consul.",
-							"*.ingress.dc1.consul.",
-							"*.ingress.alt.consul.",
-							"*.ingress.dc1.alt.consul.",
+							"*.ingress.miso.",
+							"*.ingress.dc1.miso.",
+							"*.ingress.alt.miso.",
+							"*.ingress.dc1.alt.miso.",
 						}),
 					},
 					events: []UpdateEvent{
@@ -2396,7 +2396,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 							CorrelationID: "discovery-chain:" + dbUID.String(),
 							Result: &structs.DiscoveryChainResponse{
 								Chain: discoverychain.TestCompileConfigEntries(
-									t, "db", "default", "default", "dc1", "trustdomain.consul", nil,
+									t, "db", "default", "default", "dc1", "trustdomain.miso", nil,
 									discoChainSetWithEntries(&structs.ServiceConfigEntry{
 										Kind: structs.ServiceDefaults,
 										Name: "db",
@@ -2576,7 +2576,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						{
 							CorrelationID: "discovery-chain:" + dbUID.String(),
 							Result: &structs.DiscoveryChainResponse{
-								Chain: discoverychain.TestCompileConfigEntries(t, "db", "default", "default", "dc1", "trustdomain.consul", nil,
+								Chain: discoverychain.TestCompileConfigEntries(t, "db", "default", "default", "dc1", "trustdomain.miso", nil,
 									discoChainSetWithEntries(&structs.ServiceResolverConfigEntry{
 										Kind: structs.ServiceResolver,
 										Name: "db",
@@ -3105,7 +3105,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						{
 							CorrelationID: "discovery-chain:" + upstreamIDForDC2(dbUID).String(),
 							Result: &structs.DiscoveryChainResponse{
-								Chain: discoverychain.TestCompileConfigEntries(t, "db", "default", "default", "dc2", "trustdomain.consul",
+								Chain: discoverychain.TestCompileConfigEntries(t, "db", "default", "default", "dc2", "trustdomain.miso",
 									func(req *discoverychain.CompileRequest) {
 										req.OverrideMeshGateway.Mode = structs.MeshGatewayModeLocal
 									}, nil),
@@ -3552,7 +3552,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						{
 							CorrelationID: fmt.Sprintf("discovery-chain:%s", apiUID.String()),
 							Result: &structs.DiscoveryChainResponse{
-								Chain: discoverychain.TestCompileConfigEntries(t, "api", "default", "default", "dc1", "trustdomain.consul", nil, nil),
+								Chain: discoverychain.TestCompileConfigEntries(t, "api", "default", "default", "dc1", "trustdomain.miso", nil, nil),
 							},
 							Err: nil,
 						},
@@ -3700,7 +3700,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						{
 							CorrelationID: fmt.Sprintf("discovery-chain:%s", telemetryCollectorUID.String()),
 							Result: &structs.DiscoveryChainResponse{
-								Chain: discoverychain.TestCompileConfigEntries(t, telemetryCollector.Name, "default", "default", "dc1", "trustdomain.consul", nil, nil),
+								Chain: discoverychain.TestCompileConfigEntries(t, telemetryCollector.Name, "default", "default", "dc1", "trustdomain.miso", nil, nil),
 							},
 							Err: nil,
 						},
@@ -3808,8 +3808,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					Datacenter: tc.sourceDC,
 				},
 				dnsConfig: DNSConfig{
-					Domain:    "consul.",
-					AltDomain: "alt.consul.",
+					Domain:    "miso.",
+					AltDomain: "alt.miso.",
 				},
 			}
 			wr := recordWatches(&sc)

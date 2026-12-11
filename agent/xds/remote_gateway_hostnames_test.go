@@ -47,7 +47,7 @@ func TestRemoteGatewayHostnames(t *testing.T) {
 	g.ProxyFeatures = sf
 
 	// The resolver of db fails over to dc2. The second failover target is dc2.
-	const dc2Cluster = "failover-target~1~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+	const dc2Cluster = "failover-target~1~db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
 
 	clusters, err := g.clustersFromSnapshot(snap)
 	require.NoError(t, err)

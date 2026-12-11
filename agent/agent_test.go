@@ -1019,7 +1019,7 @@ func TestAgent_AddServiceWithTCPTLSCheck(t *testing.T) {
 	chkType := &structs.CheckType{
 		TCP:           addr,
 		TCPUseTLS:     true,
-		TLSServerName: "server.dc1.consul",
+		TLSServerName: "server.dc1.miso",
 		Interval:      5 * time.Second,
 	}
 	err := a.AddCheck(check, chkType, false, "", ConfigSourceLocal)
@@ -5028,7 +5028,7 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 	secondaryRPCPorts := freeport.GetN(t, 2)
 
 	a1 := StartTestAgent(t, TestAgent{Name: "bob", HCL: `
-		domain = "consul"
+		domain = "miso"
 		node_name = "bob"
 		datacenter = "dc1"
 		primary_datacenter = "dc1"
@@ -5064,12 +5064,12 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 		rpcAddr3 = ipaddr.FormatAddressPort("127.0.0.1", secondaryRPCPorts[1])
 	)
 	var p tcpproxy.Proxy
-	p.AddSNIRoute(gwAddr, "bob.server.dc1.consul", tcpproxy.To(rpcAddr1))
-	p.AddSNIRoute(gwAddr, "server.dc1.consul", tcpproxy.To(rpcAddr1))
-	p.AddSNIRoute(gwAddr, "betty.server.dc2.consul", tcpproxy.To(rpcAddr2))
-	p.AddSNIRoute(gwAddr, "server.dc2.consul", tcpproxy.To(rpcAddr2))
-	p.AddSNIRoute(gwAddr, "bonnie.server.dc3.consul", tcpproxy.To(rpcAddr3))
-	p.AddSNIRoute(gwAddr, "server.dc3.consul", tcpproxy.To(rpcAddr3))
+	p.AddSNIRoute(gwAddr, "bob.server.dc1.miso", tcpproxy.To(rpcAddr1))
+	p.AddSNIRoute(gwAddr, "server.dc1.miso", tcpproxy.To(rpcAddr1))
+	p.AddSNIRoute(gwAddr, "betty.server.dc2.miso", tcpproxy.To(rpcAddr2))
+	p.AddSNIRoute(gwAddr, "server.dc2.miso", tcpproxy.To(rpcAddr2))
+	p.AddSNIRoute(gwAddr, "bonnie.server.dc3.miso", tcpproxy.To(rpcAddr3))
+	p.AddSNIRoute(gwAddr, "server.dc3.miso", tcpproxy.To(rpcAddr3))
 	p.AddStopACMESearch(gwAddr)
 	require.NoError(t, p.Start())
 	defer func() {
@@ -5077,9 +5077,9 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 		p.Wait()
 	}()
 
-	t.Logf("routing %s => %s", "{bob.,}server.dc1.consul", rpcAddr1)
-	t.Logf("routing %s => %s", "{betty.,}server.dc2.consul", rpcAddr2)
-	t.Logf("routing %s => %s", "{bonnie.,}server.dc3.consul", rpcAddr3)
+	t.Logf("routing %s => %s", "{bob.,}server.dc1.miso", rpcAddr1)
+	t.Logf("routing %s => %s", "{betty.,}server.dc2.miso", rpcAddr2)
+	t.Logf("routing %s => %s", "{bonnie.,}server.dc3.miso", rpcAddr3)
 
 	// Register this into the agent in dc1.
 	{
@@ -5122,7 +5122,7 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 	})
 
 	a2 := StartTestAgent(t, TestAgent{Name: "betty", HCL: `
-		domain = "consul"
+		domain = "miso"
 		node_name = "betty"
 		datacenter = "dc2"
 		primary_datacenter = "dc1"
@@ -5157,7 +5157,7 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 	testrpc.WaitForTestAgent(t, a2.RPC, "dc2")
 
 	a3 := StartTestAgent(t, TestAgent{Name: "bonnie", HCL: `
-		domain = "consul"
+		domain = "miso"
 		node_name = "bonnie"
 		datacenter = "dc3"
 		primary_datacenter = "dc1"
@@ -5349,7 +5349,7 @@ func TestAutoConfig_Integration(t *testing.T) {
 	cfgDir := testutil.TempDir(t, "auto-config")
 
 	// write some test TLS certificates out to the cfg dir
-	cert, key, cacert, err := testTLSCertificates("server.dc1.consul")
+	cert, key, cacert, err := testTLSCertificates("server.dc1.miso")
 	require.NoError(t, err)
 
 	certFile := filepath.Join(cfgDir, "cert.pem")
@@ -5527,7 +5527,7 @@ func TestAgent_AutoEncrypt(t *testing.T) {
 	cfgDir := testutil.TempDir(t, "auto-encrypt")
 
 	// write some test TLS certificates out to the cfg dir
-	cert, key, cacert, err := testTLSCertificates("server.dc1.consul")
+	cert, key, cacert, err := testTLSCertificates("server.dc1.miso")
 	require.NoError(t, err)
 
 	certFile := filepath.Join(cfgDir, "cert.pem")
@@ -5597,7 +5597,7 @@ func TestAgent_AutoEncrypt(t *testing.T) {
 	require.NotNil(t, aeCert)
 
 	id := connect.SpiffeIDAgent{
-		Host:       connect.TestClusterID + ".consul",
+		Host:       connect.TestClusterID + ".miso",
 		Datacenter: "dc1",
 		Agent:      "test-client",
 	}
@@ -5731,7 +5731,7 @@ func TestAgent_AutoReloadDoReload_WhenCertAndKeyUpdated(t *testing.T) {
 	certsDir := testutil.TempDir(t, "auto-config")
 
 	// write some test TLS certificates out to the cfg dir
-	serverName := "server.dc1.consul"
+	serverName := "server.dc1.miso"
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
@@ -5821,7 +5821,7 @@ func TestAgent_AutoReloadDoNotReload_WhenCaUpdated(t *testing.T) {
 	certsDir := testutil.TempDir(t, "auto-config")
 
 	// write some test TLS certificates out to the cfg dir
-	serverName := "server.dc1.consul"
+	serverName := "server.dc1.miso"
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
@@ -5904,7 +5904,7 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 	certsDir := testutil.TempDir(t, "auto-config")
 
 	// write some test TLS certificates out to the cfg dir
-	serverName := "server.dc1.consul"
+	serverName := "server.dc1.miso"
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
@@ -6031,7 +6031,7 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 	certsDir := testutil.TempDir(t, "auto-config")
 
 	// write some test TLS certificates out to the cfg dir
-	serverName := "server.dc1.consul"
+	serverName := "server.dc1.miso"
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
@@ -6189,7 +6189,7 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 	certsDir := testutil.TempDir(t, "auto-config")
 
 	// write some test TLS certificates out to the cfg dir
-	serverName := "server.dc1.consul"
+	serverName := "server.dc1.miso"
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
@@ -6392,7 +6392,7 @@ func TestAgent_ServerCertificate(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	const expectURI = "spiffe://11111111-2222-3333-4444-555555555555.consul/agent/server/dc/dc1"
+	const expectURI = "spiffe://11111111-2222-3333-4444-555555555555.miso/agent/server/dc/dc1"
 
 	// Leader should acquire a sever cert after bootstrapping.
 	a1 := NewTestAgent(t, `

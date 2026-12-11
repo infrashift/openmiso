@@ -70,7 +70,7 @@ func TestDiscoveryChainEndpoint_Get(t *testing.T) {
 			opts.Datacenter = "dc1"
 		}
 		t := structs.NewDiscoveryTarget(opts)
-		t.SNI = connect.TargetSNI(t, connect.TestClusterID+".consul")
+		t.SNI = connect.TargetSNI(t, connect.TestClusterID+".miso")
 		t.Name = t.SNI
 		t.ConnectTimeout = 5 * time.Second // default
 		return t

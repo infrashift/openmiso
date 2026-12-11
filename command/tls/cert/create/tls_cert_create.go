@@ -52,7 +52,7 @@ func (c *cmd) init() {
 	c.flags.BoolVar(&c.cli, "cli", false, "Generate cli certificate.")
 	c.flags.IntVar(&c.days, "days", 365, "Provide number of days the certificate is valid for from now on. Defaults to 1 year.")
 	c.flags.StringVar(&c.dc, "dc", "dc1", "Provide the datacenter. Matters only for -server certificates. Defaults to dc1.")
-	c.flags.StringVar(&c.domain, "domain", "consul", "Provide the domain. Matters only for -server certificates.")
+	c.flags.StringVar(&c.domain, "domain", "miso", "Provide the domain. Matters only for -server certificates.")
 	c.flags.Var(&c.dnsnames, "additional-dnsname", "Provide an additional dnsname for Subject Alternative Names. "+
 		"localhost is always included. This flag may be provided multiple times.")
 	c.flags.Var(&c.ipaddresses, "additional-ipaddress", "Provide an additional ipaddress for Subject Alternative Names. "+
@@ -227,11 +227,11 @@ Usage: miso tls cert create [options]
       server and access all state in the cluster including root keys
       and all ACL tokens. Do not distribute them to production hosts
       that are not server nodes. Store them as securely as CA keys.
-  ==> Using consul-agent-ca.pem and consul-agent-ca-key.pem
-  ==> Saved dc1-server-consul-0.pem
-  ==> Saved dc1-server-consul-0-key.pem
+  ==> Using miso-agent-ca.pem and miso-agent-ca-key.pem
+  ==> Saved dc1-server-miso-0.pem
+  ==> Saved dc1-server-miso-0-key.pem
   $ miso tls cert create -client
-  ==> Using consul-agent-ca.pem and consul-agent-ca-key.pem
-  ==> Saved dc1-client-consul-0.pem
-  ==> Saved dc1-client-consul-0-key.pem
+  ==> Using miso-agent-ca.pem and miso-agent-ca-key.pem
+  ==> Saved dc1-client-miso-0.pem
+  ==> Saved dc1-client-miso-0-key.pem
 `

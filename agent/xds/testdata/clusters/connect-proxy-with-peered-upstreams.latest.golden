@@ -28,11 +28,11 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "payments.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.consul",
+      "name": "payments.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.miso",
       "type": "LOGICAL_DNS",
       "connectTimeout": "5s",
       "loadAssignment": {
-        "clusterName": "payments.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.consul",
+        "clusterName": "payments.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.miso",
         "endpoints": [
           {
             "lbEndpoints": [
@@ -89,18 +89,18 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://1c053652-8512-4373-90cf-5a7f6263a994.consul/ns/default/dc/cloud-dc/svc/payments"
+                  "exact": "spiffe://1c053652-8512-4373-90cf-5a7f6263a994.miso/ns/default/dc/cloud-dc/svc/payments"
                 }
               ]
             }
           },
-          "sni": "payments.default.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.consul"
+          "sni": "payments.default.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.miso"
         }
       }
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "refunds.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.consul",
+      "name": "refunds.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -146,12 +146,12 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://1c053652-8512-4373-90cf-5a7f6263a994.consul/ns/default/dc/cloud-dc/svc/refunds"
+                  "exact": "spiffe://1c053652-8512-4373-90cf-5a7f6263a994.miso/ns/default/dc/cloud-dc/svc/refunds"
                 }
               ]
             }
           },
-          "sni": "refunds.default.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.consul"
+          "sni": "refunds.default.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.miso"
         }
       }
     }

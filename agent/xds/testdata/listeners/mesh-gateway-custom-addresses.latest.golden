@@ -14,7 +14,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc2.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -23,7 +23,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.bar.dc2",
-                "cluster": "dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc2.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -31,7 +31,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc4.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc4.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -40,7 +40,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.bar.dc4",
-                "cluster": "dc4.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc4.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -48,7 +48,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc6.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc6.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -57,7 +57,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.bar.dc6",
-                "cluster": "dc6.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc6.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -103,7 +103,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc2.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -112,7 +112,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.baz.dc2",
-                "cluster": "dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc2.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -120,7 +120,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc4.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc4.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -129,7 +129,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.baz.dc4",
-                "cluster": "dc4.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc4.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -137,7 +137,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc6.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc6.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -146,7 +146,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.baz.dc6",
-                "cluster": "dc6.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc6.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -192,7 +192,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc2.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -201,7 +201,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.default.dc2",
-                "cluster": "dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc2.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -209,7 +209,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc4.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc4.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -218,7 +218,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.default.dc4",
-                "cluster": "dc4.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc4.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -226,7 +226,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc6.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc6.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -235,7 +235,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.default.dc6",
-                "cluster": "dc6.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc6.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -281,7 +281,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc2.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -290,7 +290,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.foo.dc2",
-                "cluster": "dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc2.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -298,7 +298,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc4.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc4.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -307,7 +307,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.foo.dc4",
-                "cluster": "dc4.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc4.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -315,7 +315,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "*.dc6.internal.11111111-2222-3333-4444-555555555555.consul"
+              "*.dc6.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -324,7 +324,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "mesh_gateway_remote.foo.dc6",
-                "cluster": "dc6.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "dc6.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]

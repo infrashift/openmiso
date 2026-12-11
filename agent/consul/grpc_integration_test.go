@@ -53,7 +53,7 @@ func TestGRPCIntegration_ConnectCA_Sign(t *testing.T) {
 	client := pbconnectca.NewConnectCAServiceClient(conn)
 
 	csr, _ := connect.TestCSR(t, &connect.SpiffeIDService{
-		Host:       connect.TestClusterID + ".consul",
+		Host:       connect.TestClusterID + ".miso",
 		Namespace:  "default",
 		Datacenter: "dc1",
 		Service:    "foo",

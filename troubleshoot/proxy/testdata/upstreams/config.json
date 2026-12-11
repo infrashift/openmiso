@@ -36,7 +36,7 @@
                                             "typed_config": {
                                                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                                                 "stat_prefix": "upstream.foo.default.default.dc1",
-                                                "cluster": "passthrough~foo.default.dc1.internal.dc1.consul"
+                                                "cluster": "passthrough~foo.default.dc1.internal.dc1.miso"
                                             }
                                         }
                                     ]
@@ -74,7 +74,7 @@
                                                                         "prefix": "/"
                                                                     },
                                                                     "route": {
-                                                                        "cluster": "foo.default.dc1.internal.dc1.consul"
+                                                                        "cluster": "foo.default.dc1.internal.dc1.miso"
                                                                     }
                                                                 }
                                                             ]
@@ -167,11 +167,11 @@
                                             "weighted_clusters": {
                                                 "clusters": [
                                                     {
-                                                        "name": "backend.default.dc1.internal.domain.consul",
+                                                        "name": "backend.default.dc1.internal.domain.miso",
                                                         "weight": 5000
                                                     },
                                                     {
-                                                        "name": "backend2.default.dc1.internal.domain.consul",
+                                                        "name": "backend2.default.dc1.internal.domain.miso",
                                                         "weight": 5000
                                                     }
                                                 ],

@@ -4985,7 +4985,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			rt.HTTPSPort = 4321
 			rt.HTTPSAddrs = []net.Addr{tcpAddr("127.0.0.1:4321")}
 
-			rt.TLS.Domain = "consul."
+			rt.TLS.Domain = "miso."
 			rt.TLS.NodeName = "thehostname"
 
 			rt.TLS.InternalRPC.CAFile = "internal_rpc_ca_file"
@@ -5033,7 +5033,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 
-			rt.TLS.Domain = "consul."
+			rt.TLS.Domain = "miso."
 			rt.TLS.NodeName = "thehostname"
 
 			rt.TLS.InternalRPC.VerifyServerHostname = true
@@ -5059,7 +5059,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
-			rt.TLS.Domain = "consul."
+			rt.TLS.Domain = "miso."
 			rt.TLS.NodeName = "thehostname"
 			rt.TLS.GRPC.UseAutoCert = false
 		},
@@ -5080,7 +5080,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
-			rt.TLS.Domain = "consul."
+			rt.TLS.Domain = "miso."
 			rt.TLS.NodeName = "thehostname"
 			rt.TLS.GRPC.UseAutoCert = false
 		},
@@ -5098,7 +5098,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
-			rt.TLS.Domain = "consul."
+			rt.TLS.Domain = "miso."
 			rt.TLS.NodeName = "thehostname"
 			rt.TLS.GRPC.UseAutoCert = false
 		},
@@ -5126,7 +5126,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
-			rt.TLS.Domain = "consul."
+			rt.TLS.Domain = "miso."
 			rt.TLS.NodeName = "thehostname"
 			rt.TLS.GRPC.UseAutoCert = true
 		},
@@ -5154,7 +5154,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
-			rt.TLS.Domain = "consul."
+			rt.TLS.Domain = "miso."
 			rt.TLS.NodeName = "thehostname"
 			rt.TLS.GRPC.UseAutoCert = false
 		},

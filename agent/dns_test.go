@@ -187,7 +187,7 @@ func TestDNS_Over_TCP(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("foo.node.dc1.consul.", dns.TypeANY)
+	m.SetQuestion("foo.node.dc1.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	c.Net = "tcp"
@@ -249,7 +249,7 @@ func TestDNS_NodeLookup(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("foo.node.consul.", dns.TypeANY)
+	m.SetQuestion("foo.node.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -270,7 +270,7 @@ func TestDNS_NodeLookup(t *testing.T) {
 	// Re-do the query, but only for an A RR
 
 	m = new(dns.Msg)
-	m.SetQuestion("foo.node.consul.", dns.TypeA)
+	m.SetQuestion("foo.node.miso.", dns.TypeA)
 
 	c = new(dns.Client)
 	in, _, err = c.Exchange(m, a.DNSAddr())
@@ -290,7 +290,7 @@ func TestDNS_NodeLookup(t *testing.T) {
 
 	// Re-do the query, but specify the DC
 	m = new(dns.Msg)
-	m.SetQuestion("foo.node.dc1.consul.", dns.TypeANY)
+	m.SetQuestion("foo.node.dc1.miso.", dns.TypeANY)
 
 	c = new(dns.Client)
 	in, _, err = c.Exchange(m, a.DNSAddr())
@@ -308,7 +308,7 @@ func TestDNS_NodeLookup(t *testing.T) {
 
 	// lookup a non-existing node, we should receive a SOA
 	m = new(dns.Msg)
-	m.SetQuestion("nofoo.node.dc1.consul.", dns.TypeANY)
+	m.SetQuestion("nofoo.node.dc1.miso.", dns.TypeANY)
 
 	c = new(dns.Client)
 	in, _, err = c.Exchange(m, a.DNSAddr())
@@ -342,7 +342,7 @@ func TestDNS_CaseInsensitiveNodeLookup(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("fOO.node.dc1.consul.", dns.TypeANY)
+	m.SetQuestion("fOO.node.dc1.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -378,7 +378,7 @@ func TestDNS_NodeLookup_PeriodName(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("foo.bar.node.consul.", dns.TypeANY)
+	m.SetQuestion("foo.bar.node.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -422,7 +422,7 @@ func TestDNS_NodeLookup_AAAA(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("bar.node.consul.", dns.TypeAAAA)
+	m.SetQuestion("bar.node.miso.", dns.TypeAAAA)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -551,7 +551,7 @@ func TestDNS_NodeLookup_CNAME(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("google.node.consul.", dns.TypeANY)
+	m.SetQuestion("google.node.miso.", dns.TypeANY)
 	m.SetEdns0(8192, true)
 
 	c := new(dns.Client)
@@ -562,7 +562,7 @@ func TestDNS_NodeLookup_CNAME(t *testing.T) {
 
 	wantAnswer := []dns.RR{
 		&dns.CNAME{
-			Hdr:    dns.RR_Header{Name: "google.node.consul.", Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: 0, Rdlength: 0x10},
+			Hdr:    dns.RR_Header{Name: "google.node.miso.", Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: 0, Rdlength: 0x10},
 			Target: "www.google.com.",
 		},
 		&dns.CNAME{
@@ -606,7 +606,7 @@ func TestDNS_NodeLookup_TXT(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("google.node.consul.", dns.TypeTXT)
+	m.SetQuestion("google.node.miso.", dns.TypeTXT)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -656,7 +656,7 @@ func TestDNS_NodeLookup_TXT_DontSuppress(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("google.node.consul.", dns.TypeTXT)
+	m.SetQuestion("google.node.miso.", dns.TypeTXT)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -705,7 +705,7 @@ func TestDNS_NodeLookup_ANY(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("bar.node.consul.", dns.TypeANY)
+	m.SetQuestion("bar.node.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -715,11 +715,11 @@ func TestDNS_NodeLookup_ANY(t *testing.T) {
 
 	wantAnswer := []dns.RR{
 		&dns.A{
-			Hdr: dns.RR_Header{Name: "bar.node.consul.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
+			Hdr: dns.RR_Header{Name: "bar.node.miso.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
 			A:   []byte{0x7f, 0x0, 0x0, 0x1}, // 127.0.0.1
 		},
 		&dns.TXT{
-			Hdr: dns.RR_Header{Name: "bar.node.consul.", Rrtype: dns.TypeTXT, Class: dns.ClassINET, Rdlength: 0xa},
+			Hdr: dns.RR_Header{Name: "bar.node.miso.", Rrtype: dns.TypeTXT, Class: dns.ClassINET, Rdlength: 0xa},
 			Txt: []string{"key=value"},
 		},
 	}
@@ -750,7 +750,7 @@ func TestDNS_NodeLookup_ANY_DontSuppressTXT(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("bar.node.consul.", dns.TypeANY)
+	m.SetQuestion("bar.node.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -760,11 +760,11 @@ func TestDNS_NodeLookup_ANY_DontSuppressTXT(t *testing.T) {
 
 	wantAnswer := []dns.RR{
 		&dns.A{
-			Hdr: dns.RR_Header{Name: "bar.node.consul.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
+			Hdr: dns.RR_Header{Name: "bar.node.miso.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
 			A:   []byte{0x7f, 0x0, 0x0, 0x1}, // 127.0.0.1
 		},
 		&dns.TXT{
-			Hdr: dns.RR_Header{Name: "bar.node.consul.", Rrtype: dns.TypeTXT, Class: dns.ClassINET, Rdlength: 0xa},
+			Hdr: dns.RR_Header{Name: "bar.node.miso.", Rrtype: dns.TypeTXT, Class: dns.ClassINET, Rdlength: 0xa},
 			Txt: []string{"key=value"},
 		},
 	}
@@ -793,7 +793,7 @@ func TestDNS_NodeLookup_A_SuppressTXT(t *testing.T) {
 	require.NoError(t, a.RPC(context.Background(), "Catalog.Register", args, &out))
 
 	m := new(dns.Msg)
-	m.SetQuestion("bar.node.consul.", dns.TypeA)
+	m.SetQuestion("bar.node.miso.", dns.TypeA)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -801,7 +801,7 @@ func TestDNS_NodeLookup_A_SuppressTXT(t *testing.T) {
 
 	wantAnswer := []dns.RR{
 		&dns.A{
-			Hdr: dns.RR_Header{Name: "bar.node.consul.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
+			Hdr: dns.RR_Header{Name: "bar.node.miso.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
 			A:   []byte{0x7f, 0x0, 0x0, 0x1}, // 127.0.0.1
 		},
 	}
@@ -835,7 +835,7 @@ func TestDNS_EDNS0(t *testing.T) {
 
 	m := new(dns.Msg)
 	m.SetEdns0(12345, true)
-	m.SetQuestion("foo.node.dc1.consul.", dns.TypeANY)
+	m.SetQuestion("foo.node.dc1.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -905,9 +905,9 @@ func TestDNS_EDNS0_ECS(t *testing.T) {
 		SourceNetmask uint8
 		ExpectedScope uint8
 	}{
-		{"global", "db.service.consul.", "198.18.0.1", 32, 0},
-		{"query", "test.query.consul.", "198.18.0.1", 32, 32},
-		{"query-subnet", "test.query.consul.", "198.18.0.0", 21, 21},
+		{"global", "db.service.miso.", "198.18.0.1", 32, 0},
+		{"query", "test.query.miso.", "198.18.0.1", 32, 32},
+		{"query-subnet", "test.query.miso.", "198.18.0.0", 21, 21},
 	}
 
 	for _, tc := range cases {
@@ -989,7 +989,7 @@ func TestDNS_ReverseLookup(t *testing.T) {
 	if !ok {
 		t.Fatalf("Bad: %#v", in.Answer[0])
 	}
-	if ptrRec.Ptr != "foo2.node.dc1.consul." {
+	if ptrRec.Ptr != "foo2.node.dc1.miso." {
 		t.Fatalf("Bad: %#v", ptrRec)
 	}
 }
@@ -1079,7 +1079,7 @@ func TestDNS_ReverseLookup_IPV6(t *testing.T) {
 	if !ok {
 		t.Fatalf("Bad: %#v", in.Answer[0])
 	}
-	if ptrRec.Ptr != "bar.node.dc1.consul." {
+	if ptrRec.Ptr != "bar.node.dc1.miso." {
 		t.Fatalf("Bad: %#v", ptrRec)
 	}
 }
@@ -1131,7 +1131,7 @@ func TestDNS_ServiceReverseLookup(t *testing.T) {
 	if !ok {
 		t.Fatalf("Bad: %#v", in.Answer[0])
 	}
-	if ptrRec.Ptr != serviceCanonicalDNSName("db", "service", "dc1", "consul", nil)+"." {
+	if ptrRec.Ptr != serviceCanonicalDNSName("db", "service", "dc1", "miso", nil)+"." {
 		t.Fatalf("Bad: %#v", ptrRec)
 	}
 }
@@ -1183,7 +1183,7 @@ func TestDNS_ServiceReverseLookup_IPV6(t *testing.T) {
 	if !ok {
 		t.Fatalf("Bad: %#v", in.Answer[0])
 	}
-	if ptrRec.Ptr != serviceCanonicalDNSName("db", "service", "dc1", "consul", nil)+"." {
+	if ptrRec.Ptr != serviceCanonicalDNSName("db", "service", "dc1", "miso", nil)+"." {
 		t.Fatalf("Bad: %#v", ptrRec)
 	}
 }
@@ -1255,7 +1255,7 @@ func TestDNS_SOA_Settings(t *testing.T) {
 
 		// lookup a non-existing node, we should receive a SOA
 		m := new(dns.Msg)
-		m.SetQuestion("nofoo.node.dc1.consul.", dns.TypeANY)
+		m.SetQuestion("nofoo.node.dc1.miso.", dns.TypeANY)
 
 		c := new(dns.Client)
 		in, _, err := c.Exchange(m, a.DNSAddr())
@@ -1326,7 +1326,7 @@ func TestDNS_ServiceReverseLookupNodeAddress(t *testing.T) {
 	if !ok {
 		t.Fatalf("Bad: %#v", in.Answer[0])
 	}
-	if ptrRec.Ptr != "foo.node.dc1.consul." {
+	if ptrRec.Ptr != "foo.node.dc1.miso." {
 		t.Fatalf("Bad: %#v", ptrRec)
 	}
 }
@@ -1350,7 +1350,7 @@ func TestDNS_ServiceLookupNoMultiCNAME(t *testing.T) {
 			Service: &structs.NodeService{
 				Service: "db",
 				Port:    12345,
-				Address: "foo.node.consul",
+				Address: "foo.node.miso",
 			},
 		}
 
@@ -1367,7 +1367,7 @@ func TestDNS_ServiceLookupNoMultiCNAME(t *testing.T) {
 			Service: &structs.NodeService{
 				Service: "db",
 				Port:    12345,
-				Address: "bar.node.consul",
+				Address: "bar.node.miso",
 			},
 		}
 
@@ -1378,7 +1378,7 @@ func TestDNS_ServiceLookupNoMultiCNAME(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("db.service.consul.", dns.TypeANY)
+	m.SetQuestion("db.service.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -1426,7 +1426,7 @@ func TestDNS_ServiceLookupPreferNoCNAME(t *testing.T) {
 			Service: &structs.NodeService{
 				Service: "db",
 				Port:    12345,
-				Address: "bar.node.consul",
+				Address: "bar.node.miso",
 			},
 		}
 
@@ -1437,7 +1437,7 @@ func TestDNS_ServiceLookupPreferNoCNAME(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("db.service.consul.", dns.TypeANY)
+	m.SetQuestion("db.service.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -1448,7 +1448,7 @@ func TestDNS_ServiceLookupPreferNoCNAME(t *testing.T) {
 	aRec, ok := in.Answer[0].(*dns.A)
 	require.Truef(t, ok, "Not an A RR")
 
-	require.Equal(t, "db.service.consul.", aRec.Hdr.Name)
+	require.Equal(t, "db.service.miso.", aRec.Hdr.Name)
 	require.Equal(t, "198.18.0.1", aRec.A.String())
 }
 
@@ -1488,7 +1488,7 @@ func TestDNS_ServiceLookupMultiAddrNoCNAME(t *testing.T) {
 			Service: &structs.NodeService{
 				Service: "db",
 				Port:    12345,
-				Address: "bar.node.consul",
+				Address: "bar.node.miso",
 			},
 		}
 
@@ -1518,7 +1518,7 @@ func TestDNS_ServiceLookupMultiAddrNoCNAME(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("db.service.consul.", dns.TypeANY)
+	m.SetQuestion("db.service.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -1579,8 +1579,8 @@ func TestDNS_ServiceLookup(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
+		"db.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -1603,7 +1603,7 @@ func TestDNS_ServiceLookup(t *testing.T) {
 		if srvRec.Port != 12345 {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
-		if srvRec.Target != "foo.node.dc1.consul." {
+		if srvRec.Target != "foo.node.dc1.miso." {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
 		if srvRec.Hdr.Ttl != 0 {
@@ -1614,7 +1614,7 @@ func TestDNS_ServiceLookup(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
-		if aRec.Hdr.Name != "foo.node.dc1.consul." {
+		if aRec.Hdr.Name != "foo.node.dc1.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 		if aRec.A.String() != "127.0.0.1" {
@@ -1627,8 +1627,8 @@ func TestDNS_ServiceLookup(t *testing.T) {
 
 	// Lookup a non-existing service/query, we should receive an SOA.
 	questions = []string{
-		"nodb.service.consul.",
-		"nope.query.consul.",
+		"nodb.service.miso.",
+		"nope.query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -1677,7 +1677,7 @@ func TestDNS_ServiceLookupWithInternalServiceAddress(t *testing.T) {
 		Address:    "127.0.0.1",
 		Service: &structs.NodeService{
 			Service: "db",
-			Address: "db.service.consul",
+			Address: "db.service.miso",
 			Port:    12345,
 		},
 	}
@@ -1689,7 +1689,7 @@ func TestDNS_ServiceLookupWithInternalServiceAddress(t *testing.T) {
 
 	// Looking up the service should not trigger a loop
 	m := new(dns.Msg)
-	m.SetQuestion("db.service.consul.", dns.TypeSRV)
+	m.SetQuestion("db.service.miso.", dns.TypeSRV)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -1699,17 +1699,17 @@ func TestDNS_ServiceLookupWithInternalServiceAddress(t *testing.T) {
 
 	wantAnswer := []dns.RR{
 		&dns.SRV{
-			Hdr:      dns.RR_Header{Name: "db.service.consul.", Rrtype: 0x21, Class: 0x1, Rdlength: 0x1b},
+			Hdr:      dns.RR_Header{Name: "db.service.miso.", Rrtype: 0x21, Class: 0x1, Rdlength: 0x19},
 			Priority: 0x1,
 			Weight:   0x1,
 			Port:     12345,
-			Target:   "foo.node.dc1.consul.",
+			Target:   "foo.node.dc1.miso.",
 		},
 	}
 	require.Equal(t, wantAnswer, in.Answer, "answer")
 	wantExtra := []dns.RR{
 		&dns.A{
-			Hdr: dns.RR_Header{Name: "foo.node.dc1.consul.", Rrtype: 0x1, Class: 0x1, Rdlength: 0x4},
+			Hdr: dns.RR_Header{Name: "foo.node.dc1.miso.", Rrtype: 0x1, Class: 0x1, Rdlength: 0x4},
 			A:   []byte{0x7f, 0x0, 0x0, 0x1}, // 127.0.0.1
 		},
 	}
@@ -1740,7 +1740,7 @@ func TestDNS_ConnectServiceLookup(t *testing.T) {
 
 	// Look up the service
 	questions := []string{
-		"db.connect.consul.",
+		"db.connect.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -1754,12 +1754,12 @@ func TestDNS_ConnectServiceLookup(t *testing.T) {
 		srvRec, ok := in.Answer[0].(*dns.SRV)
 		require.True(t, ok)
 		require.Equal(t, uint16(12345), srvRec.Port)
-		require.Equal(t, "foo.node.dc1.consul.", srvRec.Target)
+		require.Equal(t, "foo.node.dc1.miso.", srvRec.Target)
 		require.Equal(t, uint32(0), srvRec.Hdr.Ttl)
 
 		cnameRec, ok := in.Extra[0].(*dns.A)
 		require.True(t, ok)
-		require.Equal(t, "foo.node.dc1.consul.", cnameRec.Hdr.Name)
+		require.Equal(t, "foo.node.dc1.miso.", cnameRec.Hdr.Name)
 		require.Equal(t, uint32(0), srvRec.Hdr.Ttl)
 		require.Equal(t, "127.0.0.55", cnameRec.A.String())
 	}
@@ -1827,7 +1827,7 @@ func TestDNS_VirtualIPLookup(t *testing.T) {
 					},
 				},
 			},
-			question: "db.virtual.consul.",
+			question: "db.virtual.miso.",
 			expect:   "240.0.0.1",
 		},
 		{
@@ -1847,7 +1847,7 @@ func TestDNS_VirtualIPLookup(t *testing.T) {
 					},
 				},
 			},
-			question: "db.virtual.frontend.consul.",
+			question: "db.virtual.frontend.miso.",
 			expect:   "240.0.0.2",
 		},
 	}
@@ -1942,10 +1942,10 @@ func TestDNS_IngressServiceLookup(t *testing.T) {
 
 	// Look up the service
 	questions := []string{
-		"api.ingress.consul.",
-		"api.ingress.dc1.consul.",
-		"db.ingress.consul.",
-		"db.ingress.dc1.consul.",
+		"api.ingress.miso.",
+		"api.ingress.dc1.miso.",
+		"db.ingress.miso.",
+		"db.ingress.dc1.miso.",
 	}
 	for _, question := range questions {
 		t.Run(question, func(t *testing.T) {
@@ -1996,7 +1996,7 @@ func TestDNS_ExternalServiceLookup(t *testing.T) {
 
 	// Look up the service
 	questions := []string{
-		"db.service.consul.",
+		"db.service.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -2036,7 +2036,7 @@ func TestDNS_InifiniteRecursion(t *testing.T) {
 	// This test should not create an infinite recursion
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "CONSUL."
+		domain = "MISO."
 		node_name = "test node"
 	`)
 	defer a.Shutdown()
@@ -2047,11 +2047,11 @@ func TestDNS_InifiniteRecursion(t *testing.T) {
 		args := &structs.RegisterRequest{
 			Datacenter: "dc1",
 			Node:       "web",
-			Address:    "web.service.consul.",
+			Address:    "web.service.miso.",
 			Service: &structs.NodeService{
 				Service: "web",
 				Port:    12345,
-				Address: "web.service.consul.",
+				Address: "web.service.miso.",
 			},
 		}
 
@@ -2063,7 +2063,7 @@ func TestDNS_InifiniteRecursion(t *testing.T) {
 
 	// Look up the service directly
 	questions := []string{
-		"web.service.consul.",
+		"web.service.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -2081,7 +2081,7 @@ func TestDNS_InifiniteRecursion(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Answer[0])
 		}
-		if aRec.Target != "web.service.consul." {
+		if aRec.Target != "web.service.miso." {
 			t.Fatalf("Bad: %#v, target:=%s", aRec, aRec.Target)
 		}
 	}
@@ -2094,7 +2094,7 @@ func TestDNS_ExternalServiceToConsulCNAMELookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "CONSUL."
+		domain = "MISO."
 		node_name = "test node"
 	`)
 	defer a.Shutdown()
@@ -2123,7 +2123,7 @@ func TestDNS_ExternalServiceToConsulCNAMELookup(t *testing.T) {
 		args := &structs.RegisterRequest{
 			Datacenter: "dc1",
 			Node:       "alias",
-			Address:    "web.service.consul",
+			Address:    "web.service.miso",
 			Service: &structs.NodeService{
 				Service: "alias",
 				Port:    12345,
@@ -2138,8 +2138,8 @@ func TestDNS_ExternalServiceToConsulCNAMELookup(t *testing.T) {
 
 	// Look up the service directly
 	questions := []string{
-		"alias.service.consul.",
-		"alias.service.CoNsUl.",
+		"alias.service.miso.",
+		"alias.service.MiSo.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -2162,7 +2162,7 @@ func TestDNS_ExternalServiceToConsulCNAMELookup(t *testing.T) {
 		if srvRec.Port != 12345 {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
-		if srvRec.Target != "web.service.consul." {
+		if srvRec.Target != "web.service.miso." {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
 		if srvRec.Hdr.Ttl != 0 {
@@ -2177,7 +2177,7 @@ func TestDNS_ExternalServiceToConsulCNAMELookup(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
-		if aRec.Hdr.Name != "web.service.consul." {
+		if aRec.Hdr.Name != "web.service.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 		if aRec.A.String() != "127.0.0.1" {
@@ -2197,14 +2197,14 @@ func TestDNS_NSRecords(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "CONSUL."
+		domain = "MISO."
 		node_name = "server1"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
-	m.SetQuestion("something.node.consul.", dns.TypeNS)
+	m.SetQuestion("something.node.miso.", dns.TypeNS)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -2214,14 +2214,14 @@ func TestDNS_NSRecords(t *testing.T) {
 
 	wantAnswer := []dns.RR{
 		&dns.NS{
-			Hdr: dns.RR_Header{Name: "consul.", Rrtype: dns.TypeNS, Class: dns.ClassINET, Ttl: 0, Rdlength: 0x13},
-			Ns:  "server1.node.dc1.consul.",
+			Hdr: dns.RR_Header{Name: "miso.", Rrtype: dns.TypeNS, Class: dns.ClassINET, Ttl: 0, Rdlength: 0x13},
+			Ns:  "server1.node.dc1.miso.",
 		},
 	}
 	require.Equal(t, wantAnswer, in.Answer, "answer")
 	wantExtra := []dns.RR{
 		&dns.A{
-			Hdr: dns.RR_Header{Name: "server1.node.dc1.consul.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4, Ttl: 0},
+			Hdr: dns.RR_Header{Name: "server1.node.dc1.miso.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4, Ttl: 0},
 			A:   net.ParseIP("127.0.0.1").To4(),
 		},
 	}
@@ -2236,7 +2236,7 @@ func TestDNS_AltDomain_NSRecords(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "CONSUL."
+		domain = "MISO."
 		node_name = "server1"
 		alt_domain = "test-domain."
 	`)
@@ -2248,7 +2248,7 @@ func TestDNS_AltDomain_NSRecords(t *testing.T) {
 		domain     string
 		wantDomain string
 	}{
-		{"something.node.consul.", "consul.", "server1.node.dc1.consul."},
+		{"something.node.miso.", "miso.", "server1.node.dc1.miso."},
 		{"something.node.test-domain.", "test-domain.", "server1.node.dc1.test-domain."},
 	}
 
@@ -2288,7 +2288,7 @@ func TestDNS_NSRecords_IPV6(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
- 		domain = "CONSUL."
+ 		domain = "MISO."
  		node_name = "server1"
  		advertise_addr = "::1"
  	`)
@@ -2296,7 +2296,7 @@ func TestDNS_NSRecords_IPV6(t *testing.T) {
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
-	m.SetQuestion("server1.node.dc1.consul.", dns.TypeNS)
+	m.SetQuestion("server1.node.dc1.miso.", dns.TypeNS)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -2306,14 +2306,14 @@ func TestDNS_NSRecords_IPV6(t *testing.T) {
 
 	wantAnswer := []dns.RR{
 		&dns.NS{
-			Hdr: dns.RR_Header{Name: "consul.", Rrtype: dns.TypeNS, Class: dns.ClassINET, Ttl: 0, Rdlength: 0x2},
-			Ns:  "server1.node.dc1.consul.",
+			Hdr: dns.RR_Header{Name: "miso.", Rrtype: dns.TypeNS, Class: dns.ClassINET, Ttl: 0, Rdlength: 0x2},
+			Ns:  "server1.node.dc1.miso.",
 		},
 	}
 	require.Equal(t, wantAnswer, in.Answer, "answer")
 	wantExtra := []dns.RR{
 		&dns.AAAA{
-			Hdr:  dns.RR_Header{Name: "server1.node.dc1.consul.", Rrtype: dns.TypeAAAA, Class: dns.ClassINET, Rdlength: 0x10, Ttl: 0},
+			Hdr:  dns.RR_Header{Name: "server1.node.dc1.miso.", Rrtype: dns.TypeAAAA, Class: dns.ClassINET, Rdlength: 0x10, Ttl: 0},
 			AAAA: net.ParseIP("::1"),
 		},
 	}
@@ -2329,7 +2329,7 @@ func TestDNS_AltDomain_NSRecords_IPV6(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "CONSUL."
+		domain = "MISO."
 		node_name = "server1"
 		advertise_addr = "::1"
 		alt_domain = "test-domain."
@@ -2342,7 +2342,7 @@ func TestDNS_AltDomain_NSRecords_IPV6(t *testing.T) {
 		domain     string
 		wantDomain string
 	}{
-		{"server1.node.dc1.consul.", "consul.", "server1.node.dc1.consul."},
+		{"server1.node.dc1.miso.", "miso.", "server1.node.dc1.miso."},
 		{"server1.node.dc1.test-domain.", "test-domain.", "server1.node.dc1.test-domain."},
 	}
 
@@ -2410,7 +2410,7 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 		args := &structs.RegisterRequest{
 			Datacenter: "dc1",
 			Node:       "alias",
-			Address:    "web.service.consul",
+			Address:    "web.service.miso",
 			Service: &structs.NodeService{
 				Service: "alias",
 				Port:    12345,
@@ -2428,7 +2428,7 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 		args := &structs.RegisterRequest{
 			Datacenter: "dc1",
 			Node:       "alias2",
-			Address:    "alias.service.consul",
+			Address:    "alias.service.miso",
 			Service: &structs.NodeService{
 				Service: "alias2",
 				Port:    12345,
@@ -2443,7 +2443,7 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 
 	// Look up the service directly
 	questions := []string{
-		"alias2.service.consul.",
+		"alias2.service.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -2466,7 +2466,7 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 		if srvRec.Port != 12345 {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
-		if srvRec.Target != "alias.service.consul." {
+		if srvRec.Target != "alias.service.miso." {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
 		if srvRec.Hdr.Ttl != 0 {
@@ -2480,10 +2480,10 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
-		if cnameRec.Hdr.Name != "alias.service.consul." {
+		if cnameRec.Hdr.Name != "alias.service.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
-		if cnameRec.Target != "web.service.consul." {
+		if cnameRec.Target != "web.service.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 		if cnameRec.Hdr.Ttl != 0 {
@@ -2494,7 +2494,7 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[1])
 		}
-		if aRec.Hdr.Name != "web.service.consul." {
+		if aRec.Hdr.Name != "web.service.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[1])
 		}
 		if aRec.A.String() != "127.0.0.1" {
@@ -2556,8 +2556,8 @@ func TestDNS_ServiceLookup_ServiceAddress_A(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
+		"db.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -2580,7 +2580,7 @@ func TestDNS_ServiceLookup_ServiceAddress_A(t *testing.T) {
 		if srvRec.Port != 12345 {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
-		if srvRec.Target != "7f000002.addr.dc1.consul." {
+		if srvRec.Target != "7f000002.addr.dc1.miso." {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
 		if srvRec.Hdr.Ttl != 0 {
@@ -2591,7 +2591,7 @@ func TestDNS_ServiceLookup_ServiceAddress_A(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
-		if aRec.Hdr.Name != "7f000002.addr.dc1.consul." {
+		if aRec.Hdr.Name != "7f000002.addr.dc1.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 		if aRec.A.String() != "127.0.0.2" {
@@ -2658,8 +2658,8 @@ func TestDNS_AltDomain_ServiceLookup_ServiceAddress_A(t *testing.T) {
 		ask        string
 		wantDomain string
 	}{
-		{"db.service.consul.", "consul."},
-		{id + ".query.consul.", "consul."},
+		{"db.service.miso.", "miso."},
+		{id + ".query.miso.", "miso."},
 		{"db.service.test-domain.", "test-domain."},
 		{id + ".query.test-domain.", "test-domain."},
 	}
@@ -2770,11 +2770,11 @@ func TestDNS_ServiceLookup_ServiceAddress_SRV(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
-		preparedQueryName + ".query.consul.",
-		fmt.Sprintf("_%s._tcp.query.consul.", id),
-		fmt.Sprintf("_%s._tcp.query.consul.", preparedQueryName),
+		"db.service.miso.",
+		id + ".query.miso.",
+		preparedQueryName + ".query.miso.",
+		fmt.Sprintf("_%s._tcp.query.miso.", id),
+		fmt.Sprintf("_%s._tcp.query.miso.", preparedQueryName),
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -2874,8 +2874,8 @@ func TestDNS_ServiceLookup_ServiceAddressIPV6(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
+		"db.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -2898,7 +2898,7 @@ func TestDNS_ServiceLookup_ServiceAddressIPV6(t *testing.T) {
 		if srvRec.Port != 12345 {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
-		if srvRec.Target != "2607002040050808000000000000200e.addr.dc1.consul." {
+		if srvRec.Target != "2607002040050808000000000000200e.addr.dc1.miso." {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
 		if srvRec.Hdr.Ttl != 0 {
@@ -2909,7 +2909,7 @@ func TestDNS_ServiceLookup_ServiceAddressIPV6(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
-		if aRec.Hdr.Name != "2607002040050808000000000000200e.addr.dc1.consul." {
+		if aRec.Hdr.Name != "2607002040050808000000000000200e.addr.dc1.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 		if aRec.AAAA.String() != "2607:20:4005:808::200e" {
@@ -2976,9 +2976,9 @@ func TestDNS_AltDomain_ServiceLookup_ServiceAddressIPV6(t *testing.T) {
 		ask  string
 		want string
 	}{
-		{"db.service.consul.", "2607002040050808000000000000200e.addr.dc1.consul."},
+		{"db.service.miso.", "2607002040050808000000000000200e.addr.dc1.miso."},
 		{"db.service.test-domain.", "2607002040050808000000000000200e.addr.dc1.test-domain."},
-		{id + ".query.consul.", "2607002040050808000000000000200e.addr.dc1.consul."},
+		{id + ".query.miso.", "2607002040050808000000000000200e.addr.dc1.miso."},
 		{id + ".query.test-domain.", "2607002040050808000000000000200e.addr.dc1.test-domain."},
 	}
 	for _, question := range questions {
@@ -3085,7 +3085,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			dnsAddr:         a1.config.DNSAddrs[0].String(),
 			expectedPort:    8080,
 			expectedAddress: "127.0.0.1",
-			expectedARRName: "foo.node.dc2.consul.",
+			expectedARRName: "foo.node.dc2.miso.",
 		},
 		"node-wan-from-dc1": {
 			dnsAddr: a1.config.DNSAddrs[0].String(),
@@ -3094,7 +3094,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			},
 			expectedPort:    8080,
 			expectedAddress: "127.0.0.2",
-			expectedARRName: "7f000002.addr.dc2.consul.",
+			expectedARRName: "7f000002.addr.dc2.miso.",
 		},
 		"service-addr-from-dc1": {
 			dnsAddr: a1.config.DNSAddrs[0].String(),
@@ -3104,7 +3104,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			serviceAddress:  "10.0.1.1",
 			expectedPort:    8080,
 			expectedAddress: "10.0.1.1",
-			expectedARRName: "0a000101.addr.dc2.consul.",
+			expectedARRName: "0a000101.addr.dc2.miso.",
 		},
 		"service-wan-from-dc1": {
 			dnsAddr: a1.config.DNSAddrs[0].String(),
@@ -3120,13 +3120,13 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			},
 			expectedPort:    80,
 			expectedAddress: "198.18.0.1",
-			expectedARRName: "c6120001.addr.dc2.consul.",
+			expectedARRName: "c6120001.addr.dc2.miso.",
 		},
 		"node-addr-from-dc2": {
 			dnsAddr:         a2.config.DNSAddrs[0].String(),
 			expectedPort:    8080,
 			expectedAddress: "127.0.0.1",
-			expectedARRName: "foo.node.dc2.consul.",
+			expectedARRName: "foo.node.dc2.miso.",
 		},
 		"node-wan-from-dc2": {
 			dnsAddr: a2.config.DNSAddrs[0].String(),
@@ -3135,7 +3135,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			},
 			expectedPort:    8080,
 			expectedAddress: "127.0.0.1",
-			expectedARRName: "foo.node.dc2.consul.",
+			expectedARRName: "foo.node.dc2.miso.",
 		},
 		"service-addr-from-dc2": {
 			dnsAddr: a2.config.DNSAddrs[0].String(),
@@ -3145,7 +3145,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			serviceAddress:  "10.0.1.1",
 			expectedPort:    8080,
 			expectedAddress: "10.0.1.1",
-			expectedARRName: "0a000101.addr.dc2.consul.",
+			expectedARRName: "0a000101.addr.dc2.miso.",
 		},
 		"service-wan-from-dc2": {
 			dnsAddr: a2.config.DNSAddrs[0].String(),
@@ -3161,7 +3161,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			},
 			expectedPort:    8080,
 			expectedAddress: "10.0.1.1",
-			expectedARRName: "0a000101.addr.dc2.consul.",
+			expectedARRName: "0a000101.addr.dc2.miso.",
 		},
 	}
 
@@ -3192,8 +3192,8 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 
 			// Look up the SRV record via service and prepared query.
 			questions := []string{
-				"db.service.dc2.consul.",
-				id + ".query.dc2.consul.",
+				"db.service.dc2.miso.",
+				id + ".query.dc2.miso.",
 			}
 			for _, question := range questions {
 				m := new(dns.Msg)
@@ -3348,8 +3348,8 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 
 			// Look up the SRV record via service and prepared query.
 			questions := []string{
-				"db.service.consul.",
-				id + ".query.consul.",
+				"db.service.miso.",
+				id + ".query.miso.",
 			}
 			for _, question := range questions {
 				m := new(dns.Msg)
@@ -3391,7 +3391,7 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 
 			// Look up node
 			m := new(dns.Msg)
-			m.SetQuestion("foo.node.consul.", dns.TypeA)
+			m.SetQuestion("foo.node.miso.", dns.TypeA)
 
 			c := new(dns.Client)
 			addr := a.config.DNSAddrs[0].String()
@@ -3402,14 +3402,14 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 				require.Len(t, in.Answer, 1)
 				aRec, ok := in.Answer[0].(*dns.A)
 				require.True(t, ok, "Bad: %#v", in.Answer[0])
-				require.Equal(t, "foo.node.consul.", aRec.Hdr.Name)
+				require.Equal(t, "foo.node.miso.", aRec.Hdr.Name)
 				require.Equal(t, tc.expectedNodeIPv4Address, aRec.A.String())
 			} else {
 				require.Len(t, in.Answer, 0)
 			}
 
 			m = new(dns.Msg)
-			m.SetQuestion("foo.node.consul.", dns.TypeAAAA)
+			m.SetQuestion("foo.node.miso.", dns.TypeAAAA)
 
 			c = new(dns.Client)
 			addr = a.config.DNSAddrs[0].String()
@@ -3420,7 +3420,7 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 				require.Len(t, in.Answer, 1)
 				aRec, ok := in.Answer[0].(*dns.AAAA)
 				require.True(t, ok, "Bad: %#v", in.Answer[0])
-				require.Equal(t, "foo.node.consul.", aRec.Hdr.Name)
+				require.Equal(t, "foo.node.miso.", aRec.Hdr.Name)
 				require.Equal(t, tc.expectedNodeIPv6Address, aRec.AAAA.String())
 			} else {
 				require.Len(t, in.Answer, 0)
@@ -3495,16 +3495,16 @@ func TestDNS_CaseInsensitiveServiceLookup(t *testing.T) {
 
 			// Try some variations to make sure case doesn't matter.
 			questions := []string{
-				"primary.Db.service.consul.",
-				"primary.db.service.consul.",
-				"pRIMARY.dB.service.consul.",
-				"PRIMARY.dB.service.consul.",
-				"db.service.consul.",
-				"DB.service.consul.",
-				"Db.service.consul.",
-				"somequery.query.consul.",
-				"SomeQuery.query.consul.",
-				"SOMEQUERY.query.consul.",
+				"primary.Db.service.miso.",
+				"primary.db.service.miso.",
+				"pRIMARY.dB.service.miso.",
+				"PRIMARY.dB.service.miso.",
+				"db.service.miso.",
+				"DB.service.miso.",
+				"Db.service.miso.",
+				"somequery.query.miso.",
+				"SomeQuery.query.miso.",
+				"SOMEQUERY.query.miso.",
 			}
 
 			for _, question := range questions {
@@ -3555,7 +3555,7 @@ func TestDNS_ServiceLookup_TagPeriod(t *testing.T) {
 	}
 
 	m1 := new(dns.Msg)
-	m1.SetQuestion("v1.primary2.db.service.consul.", dns.TypeSRV)
+	m1.SetQuestion("v1.primary2.db.service.miso.", dns.TypeSRV)
 
 	c1 := new(dns.Client)
 	in, _, err := c1.Exchange(m1, a.DNSAddr())
@@ -3568,7 +3568,7 @@ func TestDNS_ServiceLookup_TagPeriod(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("v1.primary.db.service.consul.", dns.TypeSRV)
+	m.SetQuestion("v1.primary.db.service.miso.", dns.TypeSRV)
 
 	c := new(dns.Client)
 	in, _, err = c.Exchange(m, a.DNSAddr())
@@ -3587,7 +3587,7 @@ func TestDNS_ServiceLookup_TagPeriod(t *testing.T) {
 	if srvRec.Port != 12345 {
 		t.Fatalf("Bad: %#v", srvRec)
 	}
-	if srvRec.Target != "foo.node.dc1.consul." {
+	if srvRec.Target != "foo.node.dc1.miso." {
 		t.Fatalf("Bad: %#v", srvRec)
 	}
 
@@ -3595,7 +3595,7 @@ func TestDNS_ServiceLookup_TagPeriod(t *testing.T) {
 	if !ok {
 		t.Fatalf("Bad: %#v", in.Extra[0])
 	}
-	if aRec.Hdr.Name != "foo.node.dc1.consul." {
+	if aRec.Hdr.Name != "foo.node.dc1.miso." {
 		t.Fatalf("Bad: %#v", in.Extra[0])
 	}
 	if aRec.A.String() != "127.0.0.1" {
@@ -3698,7 +3698,7 @@ func TestDNS_PreparedQueryNearIPEDNS(t *testing.T) {
 	}
 	retry.Run(t, func(r *retry.R) {
 		m := new(dns.Msg)
-		m.SetQuestion("some.query.we.like.query.consul.", dns.TypeA)
+		m.SetQuestion("some.query.we.like.query.miso.", dns.TypeA)
 		m.SetEdns0(4096, false)
 		o := new(dns.OPT)
 		o.Hdr.Name = "."
@@ -3830,7 +3830,7 @@ func TestDNS_PreparedQueryNearIP(t *testing.T) {
 
 	retry.Run(t, func(r *retry.R) {
 		m := new(dns.Msg)
-		m.SetQuestion("some.query.we.like.query.consul.", dns.TypeA)
+		m.SetQuestion("some.query.we.like.query.miso.", dns.TypeA)
 
 		c := new(dns.Client)
 		in, _, err := c.Exchange(m, a.DNSAddr())
@@ -3902,7 +3902,7 @@ func TestDNS_ServiceLookup_PreparedQueryNamePeriod(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("some.query.we.like.query.consul.", dns.TypeSRV)
+	m.SetQuestion("some.query.we.like.query.miso.", dns.TypeSRV)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -3921,7 +3921,7 @@ func TestDNS_ServiceLookup_PreparedQueryNamePeriod(t *testing.T) {
 	if srvRec.Port != 12345 {
 		t.Fatalf("Bad: %#v", srvRec)
 	}
-	if srvRec.Target != "foo.node.dc1.consul." {
+	if srvRec.Target != "foo.node.dc1.miso." {
 		t.Fatalf("Bad: %#v", srvRec)
 	}
 
@@ -3929,7 +3929,7 @@ func TestDNS_ServiceLookup_PreparedQueryNamePeriod(t *testing.T) {
 	if !ok {
 		t.Fatalf("Bad: %#v", in.Extra[0])
 	}
-	if aRec.Hdr.Name != "foo.node.dc1.consul." {
+	if aRec.Hdr.Name != "foo.node.dc1.miso." {
 		t.Fatalf("Bad: %#v", in.Extra[0])
 	}
 	if aRec.A.String() != "127.0.0.1" {
@@ -4017,8 +4017,8 @@ func TestDNS_ServiceLookup_Dedup(t *testing.T) {
 	// Look up the service directly and via prepared query, make sure only
 	// one IP is returned.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
+		"db.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -4124,8 +4124,8 @@ func TestDNS_ServiceLookup_Dedup_SRV(t *testing.T) {
 	// Look up the service directly and via prepared query, make sure only
 	// one IP is returned and two unique ports are returned.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
+		"db.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -4148,7 +4148,7 @@ func TestDNS_ServiceLookup_Dedup_SRV(t *testing.T) {
 		if srvRec.Port != 12345 && srvRec.Port != 12346 {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
-		if srvRec.Target != "foo.node.dc1.consul." {
+		if srvRec.Target != "foo.node.dc1.miso." {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
 
@@ -4162,7 +4162,7 @@ func TestDNS_ServiceLookup_Dedup_SRV(t *testing.T) {
 		if srvRec.Port == in.Answer[0].(*dns.SRV).Port {
 			t.Fatalf("should be a different port")
 		}
-		if srvRec.Target != "foo.node.dc1.consul." {
+		if srvRec.Target != "foo.node.dc1.miso." {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
 
@@ -4170,7 +4170,7 @@ func TestDNS_ServiceLookup_Dedup_SRV(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
-		if aRec.Hdr.Name != "foo.node.dc1.consul." {
+		if aRec.Hdr.Name != "foo.node.dc1.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 		if aRec.A.String() != "127.0.0.1" {
@@ -4435,8 +4435,8 @@ func TestDNS_ServiceLookup_FilterCritical(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
+		"db.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -4561,8 +4561,8 @@ func TestDNS_ServiceLookup_OnlyFailing(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
+		"db.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -4687,8 +4687,8 @@ func TestDNS_ServiceLookup_OnlyPassing(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
+		"db.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -4720,7 +4720,7 @@ func TestDNS_ServiceLookup_OnlyPassing(t *testing.T) {
 
 	// only_passing is now false. we should now get two nodes
 	m := new(dns.Msg)
-	m.SetQuestion("db.service.consul.", dns.TypeANY)
+	m.SetQuestion("db.service.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -4781,8 +4781,8 @@ func TestDNS_ServiceLookup_Randomize(t *testing.T) {
 	// Look up the service directly and via prepared query. Ensure the
 	// response is randomized each time.
 	questions := []string{
-		"web.service.consul.",
-		id + ".query.consul.",
+		"web.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		uniques := map[string]struct{}{}
@@ -4831,11 +4831,11 @@ func TestBinarySearch(t *testing.T) {
 	t.Parallel()
 	msgSrc := new(dns.Msg)
 	msgSrc.Compress = true
-	msgSrc.SetQuestion("redis.service.consul.", dns.TypeSRV)
+	msgSrc.SetQuestion("redis.service.miso.", dns.TypeSRV)
 
 	for i := 0; i < 5000; i++ {
-		target := fmt.Sprintf("host-redis-%d-%d.test.acme.com.node.dc1.consul.", i/256, i%256)
-		msgSrc.Answer = append(msgSrc.Answer, &dns.SRV{Hdr: dns.RR_Header{Name: "redis.service.consul.", Class: 1, Rrtype: dns.TypeSRV, Ttl: 0x3c}, Port: 0x4c57, Target: target})
+		target := fmt.Sprintf("host-redis-%d-%d.test.acme.com.node.dc1.miso.", i/256, i%256)
+		msgSrc.Answer = append(msgSrc.Answer, &dns.SRV{Hdr: dns.RR_Header{Name: "redis.service.miso.", Class: 1, Rrtype: dns.TypeSRV, Ttl: 0x3c}, Port: 0x4c57, Target: target})
 		msgSrc.Extra = append(msgSrc.Extra, &dns.CNAME{Hdr: dns.RR_Header{Name: target, Class: 1, Rrtype: dns.TypeCNAME, Ttl: 0x3c}, Target: fmt.Sprintf("fx.168.%d.%d.", i/256, i%256)})
 	}
 	for _, compress := range []bool{true, false} {
@@ -4843,7 +4843,7 @@ func TestBinarySearch(t *testing.T) {
 			t.Run(fmt.Sprintf("binarySearch %d", maxSize), func(t *testing.T) {
 				msg := new(dns.Msg)
 				msgSrc.Compress = compress
-				msgSrc.SetQuestion("redis.service.consul.", dns.TypeSRV)
+				msgSrc.SetQuestion("redis.service.miso.", dns.TypeSRV)
 				msg.Answer = msgSrc.Answer
 				msg.Extra = msgSrc.Extra
 				msg.Ns = msgSrc.Ns
@@ -4928,8 +4928,8 @@ func TestDNS_TCP_and_UDP_Truncate(t *testing.T) {
 		// Look up the service directly and via prepared query. Ensure the
 		// response is truncated each time.
 		questions := []string{
-			fmt.Sprintf("%s.service.consul.", service),
-			id + ".query.consul.",
+			fmt.Sprintf("%s.service.miso.", service),
+			id + ".query.miso.",
 		}
 		protocols := []string{
 			"tcp",
@@ -5035,8 +5035,8 @@ func TestDNS_ServiceLookup_Truncate(t *testing.T) {
 	// Look up the service directly and via prepared query. Ensure the
 	// response is truncated each time.
 	questions := []string{
-		"web.service.consul.",
-		id + ".query.consul.",
+		"web.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -5111,8 +5111,8 @@ func TestDNS_ServiceLookup_LargeResponses(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"_" + longServiceName + "._primary.service.consul.",
-		longServiceName + ".query.consul.",
+		"_" + longServiceName + "._primary.service.miso.",
+		longServiceName + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -5217,9 +5217,9 @@ func testDNSServiceLookupResponseLimits(t *testing.T, answerLimit int, qType uin
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"api-tier.service.consul.",
-		"api-tier.query.consul.",
-		id + ".query.consul.",
+		"api-tier.service.miso.",
+		"api-tier.query.miso.",
+		id + ".query.miso.",
 	}
 	for idx, question := range questions {
 		m := new(dns.Msg)
@@ -5309,9 +5309,9 @@ func checkDNSService(
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"api-tier.service.consul.",
-		"api-tier.query.consul.",
-		id + ".query.consul.",
+		"api-tier.service.miso.",
+		"api-tier.query.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		question := question
@@ -5553,8 +5553,8 @@ func TestDNS_ServiceLookup_CNAME(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"search.service.consul.",
-		id + ".query.consul.",
+		"search.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -5655,8 +5655,8 @@ func TestDNS_ServiceLookup_ServiceAddress_CNAME(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"search.service.consul.",
-		id + ".query.consul.",
+		"search.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -5736,7 +5736,7 @@ func TestDNS_NodeLookup_TTL(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("foo.node.consul.", dns.TypeANY)
+	m.SetQuestion("foo.node.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -5771,7 +5771,7 @@ func TestDNS_NodeLookup_TTL(t *testing.T) {
 
 	// Check an IPv6 record
 	m = new(dns.Msg)
-	m.SetQuestion("bar.node.consul.", dns.TypeANY)
+	m.SetQuestion("bar.node.miso.", dns.TypeANY)
 
 	in, _, err = c.Exchange(m, a.DNSAddr())
 	if err != nil {
@@ -5804,7 +5804,7 @@ func TestDNS_NodeLookup_TTL(t *testing.T) {
 	}
 
 	m = new(dns.Msg)
-	m.SetQuestion("google.node.consul.", dns.TypeANY)
+	m.SetQuestion("google.node.miso.", dns.TypeANY)
 
 	in, _, err = c.Exchange(m, a.DNSAddr())
 	if err != nil {
@@ -5901,13 +5901,13 @@ func TestDNS_ServiceLookup_TTL(t *testing.T) {
 		})
 	}
 	// Should have its exact TTL
-	expectResult("db.service.consul.", 10)
+	expectResult("db.service.miso.", 10)
 	// Should match db*
-	expectResult("dblb.service.consul.", 66)
+	expectResult("dblb.service.miso.", 66)
 	// Should match d*
-	expectResult("dk.service.consul.", 42)
+	expectResult("dk.service.miso.", 42)
 	// Should match *
-	expectResult("api.service.consul.", 5)
+	expectResult("api.service.miso.", 5)
 }
 
 func TestDNS_PreparedQuery_TTL(t *testing.T) {
@@ -6021,17 +6021,17 @@ func TestDNS_PreparedQuery_TTL(t *testing.T) {
 	}
 
 	// Should have its exact TTL
-	expectResult("db.query.consul.", 10)
-	expectResult("db-ttl.query.consul.", 18)
+	expectResult("db.query.miso.", 10)
+	expectResult("db-ttl.query.miso.", 18)
 	// Should match db*
-	expectResult("dblb.query.consul.", 66)
-	expectResult("dblb-ttl.query.consul.", 18)
+	expectResult("dblb.query.miso.", 66)
+	expectResult("dblb-ttl.query.miso.", 18)
 	// Should match d*
-	expectResult("dk.query.consul.", 42)
-	expectResult("dk-ttl.query.consul.", 18)
+	expectResult("dk.query.miso.", 42)
+	expectResult("dk-ttl.query.miso.", 18)
 	// Should be the default value
-	expectResult("api.query.consul.", 5)
-	expectResult("api-ttl.query.consul.", 18)
+	expectResult("api.query.miso.", 5)
+	expectResult("api-ttl.query.miso.", 18)
 }
 
 func TestDNS_PreparedQuery_Failover(t *testing.T) {
@@ -6111,7 +6111,7 @@ func TestDNS_PreparedQuery_Failover(t *testing.T) {
 
 	// Look up the SRV record via the query.
 	m := new(dns.Msg)
-	m.SetQuestion("my-query.query.consul.", dns.TypeSRV)
+	m.SetQuestion("my-query.query.miso.", dns.TypeSRV)
 
 	c := new(dns.Client)
 	clAddr := a1.config.DNSAddrs[0]
@@ -6125,14 +6125,14 @@ func TestDNS_PreparedQuery_Failover(t *testing.T) {
 	if len(in.Answer) != 1 {
 		t.Fatalf("Bad: %#v", in)
 	}
-	if in.Answer[0].Header().Name != "my-query.query.consul." {
+	if in.Answer[0].Header().Name != "my-query.query.miso." {
 		t.Fatalf("Bad: %#v", in.Answer[0])
 	}
 	srv, ok := in.Answer[0].(*dns.SRV)
 	if !ok {
 		t.Fatalf("Bad: %#v", in.Answer[0])
 	}
-	if srv.Target != "7f000002.addr.dc2.consul." {
+	if srv.Target != "7f000002.addr.dc2.miso." {
 		t.Fatalf("Bad: %#v", in.Answer[0])
 	}
 
@@ -6140,7 +6140,7 @@ func TestDNS_PreparedQuery_Failover(t *testing.T) {
 	if !ok {
 		t.Fatalf("Bad: %#v", in.Extra[0])
 	}
-	if a.Hdr.Name != "7f000002.addr.dc2.consul." {
+	if a.Hdr.Name != "7f000002.addr.dc2.miso." {
 		t.Fatalf("Bad: %#v", in.Extra[0])
 	}
 	if a.A.String() != "127.0.0.2" {
@@ -6176,10 +6176,10 @@ func TestDNS_ServiceLookup_SRV_RFC(t *testing.T) {
 	}
 
 	questions := []string{
-		"_db._primary.service.dc1.consul.",
-		"_db._primary.service.consul.",
-		"_db._primary.dc1.consul.",
-		"_db._primary.consul.",
+		"_db._primary.service.dc1.miso.",
+		"_db._primary.service.miso.",
+		"_db._primary.dc1.miso.",
+		"_db._primary.miso.",
 	}
 
 	for _, question := range questions {
@@ -6203,7 +6203,7 @@ func TestDNS_ServiceLookup_SRV_RFC(t *testing.T) {
 		if srvRec.Port != 12345 {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
-		if srvRec.Target != "foo.node.dc1.consul." {
+		if srvRec.Target != "foo.node.dc1.miso." {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
 		if srvRec.Hdr.Ttl != 0 {
@@ -6214,7 +6214,7 @@ func TestDNS_ServiceLookup_SRV_RFC(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
-		if aRec.Hdr.Name != "foo.node.dc1.consul." {
+		if aRec.Hdr.Name != "foo.node.dc1.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 		if aRec.A.String() != "127.0.0.1" {
@@ -6255,10 +6255,10 @@ func TestDNS_ServiceLookup_SRV_RFC_TCP_Default(t *testing.T) {
 	}
 
 	questions := []string{
-		"_db._tcp.service.dc1.consul.",
-		"_db._tcp.service.consul.",
-		"_db._tcp.dc1.consul.",
-		"_db._tcp.consul.",
+		"_db._tcp.service.dc1.miso.",
+		"_db._tcp.service.miso.",
+		"_db._tcp.dc1.miso.",
+		"_db._tcp.miso.",
 	}
 
 	for _, question := range questions {
@@ -6282,7 +6282,7 @@ func TestDNS_ServiceLookup_SRV_RFC_TCP_Default(t *testing.T) {
 		if srvRec.Port != 12345 {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
-		if srvRec.Target != "foo.node.dc1.consul." {
+		if srvRec.Target != "foo.node.dc1.miso." {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
 		if srvRec.Hdr.Ttl != 0 {
@@ -6293,7 +6293,7 @@ func TestDNS_ServiceLookup_SRV_RFC_TCP_Default(t *testing.T) {
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
-		if aRec.Hdr.Name != "foo.node.dc1.consul." {
+		if aRec.Hdr.Name != "foo.node.dc1.miso." {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 		if aRec.A.String() != "127.0.0.1" {
@@ -6357,7 +6357,7 @@ func TestDNS_ServiceLookup_FilterACL(t *testing.T) {
 			// Set up the DNS query
 			c := new(dns.Client)
 			m := new(dns.Msg)
-			m.SetQuestion("foo.service.consul.", dns.TypeA)
+			m.SetQuestion("foo.service.miso.", dns.TypeA)
 
 			in, _, err := c.Exchange(m, a.DNSAddr())
 			if err != nil {
@@ -6398,7 +6398,7 @@ func TestDNS_ServiceLookup_MetaTXT(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("db.service.consul.", dns.TypeSRV)
+	m.SetQuestion("db.service.miso.", dns.TypeSRV)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -6408,11 +6408,11 @@ func TestDNS_ServiceLookup_MetaTXT(t *testing.T) {
 
 	wantAdditional := []dns.RR{
 		&dns.A{
-			Hdr: dns.RR_Header{Name: "bar.node.dc1.consul.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
+			Hdr: dns.RR_Header{Name: "bar.node.dc1.miso.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
 			A:   []byte{0x7f, 0x0, 0x0, 0x1}, // 127.0.0.1
 		},
 		&dns.TXT{
-			Hdr: dns.RR_Header{Name: "bar.node.dc1.consul.", Rrtype: dns.TypeTXT, Class: dns.ClassINET, Rdlength: 0xa},
+			Hdr: dns.RR_Header{Name: "bar.node.dc1.miso.", Rrtype: dns.TypeTXT, Class: dns.ClassINET, Rdlength: 0xa},
 			Txt: []string{"key=value"},
 		},
 	}
@@ -6449,7 +6449,7 @@ func TestDNS_ServiceLookup_SuppressTXT(t *testing.T) {
 	}
 
 	m := new(dns.Msg)
-	m.SetQuestion("db.service.consul.", dns.TypeSRV)
+	m.SetQuestion("db.service.miso.", dns.TypeSRV)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -6459,7 +6459,7 @@ func TestDNS_ServiceLookup_SuppressTXT(t *testing.T) {
 
 	wantAdditional := []dns.RR{
 		&dns.A{
-			Hdr: dns.RR_Header{Name: "bar.node.dc1.consul.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
+			Hdr: dns.RR_Header{Name: "bar.node.dc1.miso.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
 			A:   []byte{0x7f, 0x0, 0x0, 0x1}, // 127.0.0.1
 		},
 	}
@@ -6478,7 +6478,7 @@ func TestDNS_AddressLookup(t *testing.T) {
 
 	// Look up the addresses
 	cases := map[string]string{
-		"7f000001.addr.dc1.consul.": "127.0.0.1",
+		"7f000001.addr.dc1.miso.": "127.0.0.1",
 	}
 	for question, answer := range cases {
 		m := new(dns.Msg)
@@ -6512,7 +6512,7 @@ func TestDNS_AddressLookupANY(t *testing.T) {
 
 	// Look up the addresses
 	cases := map[string]string{
-		"7f000001.addr.dc1.consul.": "127.0.0.1",
+		"7f000001.addr.dc1.miso.": "127.0.0.1",
 	}
 	for question, answer := range cases {
 		m := new(dns.Msg)
@@ -6544,7 +6544,7 @@ func TestDNS_AddressLookupInvalidType(t *testing.T) {
 
 	// Look up the addresses
 	cases := map[string]string{
-		"7f000001.addr.dc1.consul.": "",
+		"7f000001.addr.dc1.miso.": "",
 	}
 	for question := range cases {
 		m := new(dns.Msg)
@@ -6572,8 +6572,8 @@ func TestDNS_AddressLookupIPV6(t *testing.T) {
 
 	// Look up the addresses
 	cases := map[string]string{
-		"2607002040050808000000000000200e.addr.consul.": "2607:20:4005:808::200e",
-		"2607112040051808ffffffffffff200e.addr.consul.": "2607:1120:4005:1808:ffff:ffff:ffff:200e",
+		"2607002040050808000000000000200e.addr.miso.": "2607:20:4005:808::200e",
+		"2607112040051808ffffffffffff200e.addr.miso.": "2607:1120:4005:1808:ffff:ffff:ffff:200e",
 	}
 	for question, answer := range cases {
 		m := new(dns.Msg)
@@ -6617,8 +6617,8 @@ func TestDNS_AddressLookupIPV6InvalidType(t *testing.T) {
 
 	// Look up the addresses
 	cases := map[string]string{
-		"2607002040050808000000000000200e.addr.consul.": "2607:20:4005:808::200e",
-		"2607112040051808ffffffffffff200e.addr.consul.": "2607:1120:4005:1808:ffff:ffff:ffff:200e",
+		"2607002040050808000000000000200e.addr.miso.": "2607:20:4005:808::200e",
+		"2607112040051808ffffffffffff200e.addr.miso.": "2607:1120:4005:1808:ffff:ffff:ffff:200e",
 	}
 	for question := range cases {
 		m := new(dns.Msg)
@@ -6650,7 +6650,7 @@ func TestDNS_NonExistentDC_Server(t *testing.T) {
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
-	m.SetQuestion("consul.service.dc2.consul.", dns.TypeANY)
+	m.SetQuestion("consul.service.dc2.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -6691,7 +6691,7 @@ func TestDNS_NonExistentDC_RPC(t *testing.T) {
 	testrpc.WaitForTestAgent(t, c.RPC, "dc1")
 
 	m := new(dns.Msg)
-	m.SetQuestion("consul.service.dc2.consul.", dns.TypeANY)
+	m.SetQuestion("consul.service.dc2.miso.", dns.TypeANY)
 
 	d := new(dns.Client)
 	in, _, err := d.Exchange(m, c.DNSAddr())
@@ -6716,7 +6716,7 @@ func TestDNS_NonExistingLookup(t *testing.T) {
 
 	// lookup a non-existing node, we should receive a SOA
 	m := new(dns.Msg)
-	m.SetQuestion("nonexisting.consul.", dns.TypeANY)
+	m.SetQuestion("nonexisting.miso.", dns.TypeANY)
 
 	c := new(dns.Client)
 	in, _, err := c.Exchange(m, a.DNSAddr())
@@ -6816,8 +6816,8 @@ func TestDNS_NonExistingLookupEmptyAorAAAA(t *testing.T) {
 	// Check for ipv6 records on ipv4-only service directly and via the
 	// prepared query.
 	questions := []string{
-		"webv4.service.consul.",
-		"webv4.query.consul.",
+		"webv4.service.miso.",
+		"webv4.query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -6844,8 +6844,8 @@ func TestDNS_NonExistingLookupEmptyAorAAAA(t *testing.T) {
 	// Check for ipv4 records on ipv6-only service directly and via the
 	// prepared query.
 	questions = []string{
-		"webv6.service.consul.",
-		"webv6.query.consul.",
+		"webv6.service.miso.",
+		"webv6.query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -6913,9 +6913,9 @@ func TestDNS_AltDomains_Service(t *testing.T) {
 		ask        string
 		wantDomain string
 	}{
-		{"db.service.consul.", "test-node.node.dc1.consul."},
+		{"db.service.miso.", "test-node.node.dc1.miso."},
 		{"db.service.test-domain.", "test-node.node.dc1.test-domain."},
-		{"db.service.dc1.consul.", "test-node.node.dc1.consul."},
+		{"db.service.dc1.miso.", "test-node.node.dc1.miso."},
 		{"db.service.dc1.test-domain.", "test-node.node.dc1.test-domain."},
 	}
 
@@ -6987,7 +6987,7 @@ func TestDNS_AltDomains_SOA(t *testing.T) {
 		ask         string
 		want_domain string
 	}{
-		{"test-node.node.consul.", "consul."},
+		{"test-node.node.miso.", "miso."},
 		{"test-node.node.test-domain.", "test-domain."},
 	}
 
@@ -7030,16 +7030,16 @@ func TestDNS_AltDomains_Overlap(t *testing.T) {
 	t.Parallel()
 	a := NewTestAgent(t, `
 		node_name = "test-node"
-		alt_domain = "test.consul."
+		alt_domain = "test.miso."
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	questions := []string{
-		"test-node.node.consul.",
-		"test-node.node.test.consul.",
-		"test-node.node.dc1.consul.",
-		"test-node.node.dc1.test.consul.",
+		"test-node.node.miso.",
+		"test-node.node.test.miso.",
+		"test-node.node.dc1.miso.",
+		"test-node.node.dc1.test.miso.",
 	}
 
 	for _, question := range questions {
@@ -7078,14 +7078,14 @@ func TestDNS_AltDomain_DCName_Overlap(t *testing.T) {
 	a := NewTestAgent(t, `
 		datacenter = "dc-test"
 		node_name = "test-node"
-		alt_domain = "test.consul."
+		alt_domain = "test.miso."
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc-test")
 
 	questions := []string{
-		"test-node.node.dc-test.consul.",
-		"test-node.node.dc-test.test.consul.",
+		"test-node.node.dc-test.miso.",
+		"test-node.node.dc-test.test.miso.",
 	}
 
 	for _, question := range questions {
@@ -7137,7 +7137,7 @@ func TestDNS_PreparedQuery_AllowStale(t *testing.T) {
 	// the query doesn't exist.
 	{
 		m := new(dns.Msg)
-		m.SetQuestion("nope.query.consul.", dns.TypeSRV)
+		m.SetQuestion("nope.query.miso.", dns.TypeSRV)
 
 		c := new(dns.Client)
 		in, _, err := c.Exchange(m, a.DNSAddr())
@@ -7173,13 +7173,13 @@ func TestDNS_InvalidQueries(t *testing.T) {
 	// Try invalid forms of queries that should hit the special invalid case
 	// of our query parser.
 	questions := []string{
-		"consul.",
-		"node.consul.",
-		"service.consul.",
-		"query.consul.",
-		"foo.node.dc1.extra.more.consul.",
-		"foo.service.dc1.extra.more.consul.",
-		"foo.query.dc1.extra.more.consul.",
+		"miso.",
+		"node.miso.",
+		"service.miso.",
+		"query.miso.",
+		"foo.node.dc1.extra.more.miso.",
+		"foo.service.dc1.extra.more.miso.",
+		"foo.query.dc1.extra.more.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -7234,7 +7234,7 @@ func TestDNS_PreparedQuery_AgentSource(t *testing.T) {
 
 	{
 		m := new(dns.Msg)
-		m.SetQuestion("foo.query.consul.", dns.TypeSRV)
+		m.SetQuestion("foo.query.miso.", dns.TypeSRV)
 
 		c := new(dns.Client)
 		if _, _, err := c.Exchange(m, a.DNSAddr()); err != nil {
@@ -7278,7 +7278,7 @@ func TestDNS_EDNS_Truncate_AgentSource(t *testing.T) {
 	}
 
 	req := new(dns.Msg)
-	req.SetQuestion("foo.query.consul.", dns.TypeSRV)
+	req.SetQuestion("foo.query.miso.", dns.TypeSRV)
 	req.SetEdns0(2048, true)
 	req.Compress = false
 
@@ -7295,17 +7295,17 @@ func TestDNS_trimUDPResponse_NoTrim(t *testing.T) {
 		Answer: []dns.RR{
 			&dns.SRV{
 				Hdr: dns.RR_Header{
-					Name:   "redis-cache-redis.service.consul.",
+					Name:   "redis-cache-redis.service.miso.",
 					Rrtype: dns.TypeSRV,
 					Class:  dns.ClassINET,
 				},
-				Target: "ip-10-0-1-185.node.dc1.consul.",
+				Target: "ip-10-0-1-185.node.dc1.miso.",
 			},
 		},
 		Extra: []dns.RR{
 			&dns.A{
 				Hdr: dns.RR_Header{
-					Name:   "ip-10-0-1-185.node.dc1.consul.",
+					Name:   "ip-10-0-1-185.node.dc1.miso.",
 					Rrtype: dns.TypeA,
 					Class:  dns.ClassINET,
 				},
@@ -7323,17 +7323,17 @@ func TestDNS_trimUDPResponse_NoTrim(t *testing.T) {
 		Answer: []dns.RR{
 			&dns.SRV{
 				Hdr: dns.RR_Header{
-					Name:   "redis-cache-redis.service.consul.",
+					Name:   "redis-cache-redis.service.miso.",
 					Rrtype: dns.TypeSRV,
 					Class:  dns.ClassINET,
 				},
-				Target: "ip-10-0-1-185.node.dc1.consul.",
+				Target: "ip-10-0-1-185.node.dc1.miso.",
 			},
 		},
 		Extra: []dns.RR{
 			&dns.A{
 				Hdr: dns.RR_Header{
-					Name:   "ip-10-0-1-185.node.dc1.consul.",
+					Name:   "ip-10-0-1-185.node.dc1.miso.",
 					Rrtype: dns.TypeA,
 					Class:  dns.ClassINET,
 				},
@@ -7352,10 +7352,10 @@ func TestDNS_trimUDPResponse_TrimLimit(t *testing.T) {
 
 	req, resp, expected := &dns.Msg{}, &dns.Msg{}, &dns.Msg{}
 	for i := 0; i < cfg.DNSUDPAnswerLimit+1; i++ {
-		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.consul.", 185+i)
+		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.miso.", 185+i)
 		srv := &dns.SRV{
 			Hdr: dns.RR_Header{
-				Name:   "redis-cache-redis.service.consul.",
+				Name:   "redis-cache-redis.service.miso.",
 				Rrtype: dns.TypeSRV,
 				Class:  dns.ClassINET,
 			},
@@ -7392,10 +7392,10 @@ func TestDNS_trimUDPResponse_TrimLimitWithNS(t *testing.T) {
 
 	req, resp, expected := &dns.Msg{}, &dns.Msg{}, &dns.Msg{}
 	for i := 0; i < cfg.DNSUDPAnswerLimit+1; i++ {
-		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.consul.", 185+i)
+		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.miso.", 185+i)
 		srv := &dns.SRV{
 			Hdr: dns.RR_Header{
-				Name:   "redis-cache-redis.service.consul.",
+				Name:   "redis-cache-redis.service.miso.",
 				Rrtype: dns.TypeSRV,
 				Class:  dns.ClassINET,
 			},
@@ -7440,10 +7440,10 @@ func TestDNS_trimTCPResponse_TrimLimitWithNS(t *testing.T) {
 
 	req, resp, expected := &dns.Msg{}, &dns.Msg{}, &dns.Msg{}
 	for i := 0; i < 5000; i++ {
-		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.consul.", 185+i)
+		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.miso.", 185+i)
 		srv := &dns.SRV{
 			Hdr: dns.RR_Header{
-				Name:   "redis-cache-redis.service.consul.",
+				Name:   "redis-cache-redis.service.miso.",
 				Rrtype: dns.TypeSRV,
 				Class:  dns.ClassINET,
 			},
@@ -7497,10 +7497,10 @@ func TestDNS_trimUDPResponse_TrimSize(t *testing.T) {
 
 	req, resp := &dns.Msg{}, &dns.Msg{}
 	for i := 0; i < 100; i++ {
-		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.consul.", 185+i)
+		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.miso.", 185+i)
 		srv := &dns.SRV{
 			Hdr: dns.RR_Header{
-				Name:   "redis-cache-redis.service.consul.",
+				Name:   "redis-cache-redis.service.miso.",
 				Rrtype: dns.TypeSRV,
 				Class:  dns.ClassINET,
 			},
@@ -7551,10 +7551,10 @@ func TestDNS_trimUDPResponse_TrimSizeEDNS(t *testing.T) {
 	req, resp := &dns.Msg{}, &dns.Msg{}
 
 	for i := 0; i < 100; i++ {
-		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.consul.", 150+i)
+		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.miso.", 150+i)
 		srv := &dns.SRV{
 			Hdr: dns.RR_Header{
-				Name:   "redis-cache-redis.service.consul.",
+				Name:   "redis-cache-redis.service.miso.",
 				Rrtype: dns.TypeSRV,
 				Class:  dns.ClassINET,
 			},
@@ -7630,10 +7630,10 @@ func TestDNS_trimUDPResponse_TrimSizeMaxSize(t *testing.T) {
 	resp := &dns.Msg{}
 
 	for i := 0; i < 600; i++ {
-		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.consul.", 150+i)
+		target := fmt.Sprintf("ip-10-0-1-%d.node.dc1.miso.", 150+i)
 		srv := &dns.SRV{
 			Hdr: dns.RR_Header{
-				Name:   "redis-cache-redis.service.consul.",
+				Name:   "redis-cache-redis.service.miso.",
 				Rrtype: dns.TypeSRV,
 				Class:  dns.ClassINET,
 			},
@@ -7680,27 +7680,27 @@ func TestDNS_syncExtra(t *testing.T) {
 			// records should get deduplicated.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
-					Name:   "redis-cache-redis.service.consul.",
+					Name:   "redis-cache-redis.service.miso.",
 					Rrtype: dns.TypeSRV,
 					Class:  dns.ClassINET,
 				},
 				Port:   1001,
-				Target: "ip-10-0-1-185.node.dc1.consul.",
+				Target: "ip-10-0-1-185.node.dc1.miso.",
 			},
 			&dns.SRV{
 				Hdr: dns.RR_Header{
-					Name:   "redis-cache-redis.service.consul.",
+					Name:   "redis-cache-redis.service.miso.",
 					Rrtype: dns.TypeSRV,
 					Class:  dns.ClassINET,
 				},
 				Port:   1002,
-				Target: "ip-10-0-1-185.node.dc1.consul.",
+				Target: "ip-10-0-1-185.node.dc1.miso.",
 			},
 			// This one isn't in the Consul domain so it will get a
 			// CNAME and then an A record from the recursor.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
-					Name:   "redis-cache-redis.service.consul.",
+					Name:   "redis-cache-redis.service.miso.",
 					Rrtype: dns.TypeSRV,
 					Class:  dns.ClassINET,
 				},
@@ -7713,7 +7713,7 @@ func TestDNS_syncExtra(t *testing.T) {
 			// in a case-insensitive way.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
-					Name:   "redis-cache-redis.service.consul.",
+					Name:   "redis-cache-redis.service.miso.",
 					Rrtype: dns.TypeSRV,
 					Class:  dns.ClassINET,
 				},
@@ -7724,7 +7724,7 @@ func TestDNS_syncExtra(t *testing.T) {
 			// make sure we don't crash.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
-					Name:   "redis-cache-redis.service.consul.",
+					Name:   "redis-cache-redis.service.miso.",
 					Rrtype: dns.TypeSRV,
 					Class:  dns.ClassINET,
 				},
@@ -7734,7 +7734,7 @@ func TestDNS_syncExtra(t *testing.T) {
 			// This is also a CNAME, but it won't have another record.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
-					Name:   "redis-cache-redis.service.consul.",
+					Name:   "redis-cache-redis.service.miso.",
 					Rrtype: dns.TypeSRV,
 					Class:  dns.ClassINET,
 				},
@@ -7746,7 +7746,7 @@ func TestDNS_syncExtra(t *testing.T) {
 			// These should get deduplicated.
 			&dns.A{
 				Hdr: dns.RR_Header{
-					Name:   "ip-10-0-1-185.node.dc1.consul.",
+					Name:   "ip-10-0-1-185.node.dc1.miso.",
 					Rrtype: dns.TypeA,
 					Class:  dns.ClassINET,
 				},
@@ -7754,7 +7754,7 @@ func TestDNS_syncExtra(t *testing.T) {
 			},
 			&dns.A{
 				Hdr: dns.RR_Header{
-					Name:   "ip-10-0-1-185.node.dc1.consul.",
+					Name:   "ip-10-0-1-185.node.dc1.miso.",
 					Rrtype: dns.TypeA,
 					Class:  dns.ClassINET,
 				},
@@ -7800,7 +7800,7 @@ func TestDNS_syncExtra(t *testing.T) {
 			// dropped.
 			&dns.A{
 				Hdr: dns.RR_Header{
-					Name:   "ip-10-0-1-186.node.dc1.consul.",
+					Name:   "ip-10-0-1-186.node.dc1.miso.",
 					Rrtype: dns.TypeA,
 					Class:  dns.ClassINET,
 				},
@@ -7835,7 +7835,7 @@ func TestDNS_syncExtra(t *testing.T) {
 		Extra: []dns.RR{
 			&dns.A{
 				Hdr: dns.RR_Header{
-					Name:   "ip-10-0-1-185.node.dc1.consul.",
+					Name:   "ip-10-0-1-185.node.dc1.miso.",
 					Rrtype: dns.TypeA,
 					Class:  dns.ClassINET,
 				},
@@ -7964,8 +7964,8 @@ func TestDNS_Compression_Query(t *testing.T) {
 
 	// Look up the service directly and via prepared query.
 	questions := []string{
-		"db.service.consul.",
-		id + ".query.consul.",
+		"db.service.miso.",
+		id + ".query.miso.",
 	}
 	for _, question := range questions {
 		m := new(dns.Msg)
@@ -8281,7 +8281,7 @@ func TestDNS_ReloadConfig_DuringQuery(t *testing.T) {
 
 	{
 		m := new(dns.Msg)
-		m.SetQuestion("nope.query.consul.", dns.TypeA)
+		m.SetQuestion("nope.query.miso.", dns.TypeA)
 
 		timeout := time.NewTimer(time.Second)
 		res := make(chan *dns.Msg)

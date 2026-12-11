@@ -40,13 +40,13 @@ Usage: miso tls cert <subcommand> [options]
 
     $ miso tls cert create -server
     ==> saved dc1-server-consul.pem
-    ==> saved dc1-server-consul-key.pem
+    ==> saved dc1-server-miso-key.pem
 
   Create a certificate with your own CA:
 
     $ miso tls cert create -server -ca my-ca.pem -key my-ca-key.pem
     ==> saved dc1-server-consul.pem
-    ==> saved dc1-server-consul-key.pem
+    ==> saved dc1-server-miso-key.pem
 
   For more examples, ask for subcommand help or view the documentation.
 `

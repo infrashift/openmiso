@@ -40,7 +40,7 @@ func (c *cmd) init() {
 	c.flags.BoolVar(&c.constraint, "name-constraint", false, "Enables X.509 name constraints for the CA. "+
 		"If used, the CA only signs certificates for localhost and the domains specified by -domain and -additional-name-constraint. "+
 		"If Consul's UI is served over HTTPS in your deployment, add its DNS name with -additional-constraint. Defaults to false.")
-	c.flags.StringVar(&c.domain, "domain", "consul", "The DNS domain of the Consul cluster that agents are configured with. "+
+	c.flags.StringVar(&c.domain, "domain", "miso", "The DNS domain of the Consul cluster that agents are configured with. "+
 		"Defaults to consul. Only used when -name-constraint is set. "+
 		"Additional domains can be passed with -additional-name-constraint.")
 	c.flags.StringVar(&c.clusterID, "cluster-id", "", "ID of the Consul cluster. Sets the CA's URI with the SPIFFEID composed of the cluster ID and domain  (specified by -domain or 'consul' by default).")
@@ -112,6 +112,6 @@ Usage: miso tls ca create [options]
   Create a new consul CA:
 
   $ miso tls ca create
-  ==> saved consul-agent-ca.pem
-  ==> saved consul-agent-ca-key.pem
+  ==> saved miso-agent-ca.pem
+  ==> saved miso-agent-ca-key.pem
 `

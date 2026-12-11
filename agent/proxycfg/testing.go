@@ -32,7 +32,7 @@ func TestPeerTrustBundles(t testing.T) *pbpeering.TrustBundleListByServiceRespon
 		Bundles: []*pbpeering.PeeringTrustBundle{
 			{
 				PeerName:    "peer-a",
-				TrustDomain: "1c053652-8512-4373-90cf-5a7f6263a994.consul",
+				TrustDomain: "1c053652-8512-4373-90cf-5a7f6263a994.miso",
 				RootPEMs: []string{`-----BEGIN CERTIFICATE-----
 MIICczCCAdwCCQC3BLnEmLCrSjANBgkqhkiG9w0BAQsFADB+MQswCQYDVQQGEwJV
 UzELMAkGA1UECAwCQVoxEjAQBgNVBAcMCUZsYWdzdGFmZjEMMAoGA1UECgwDRm9v
@@ -52,7 +52,7 @@ ZAuKN1aoKA==
 			},
 			{
 				PeerName:    "peer-b",
-				TrustDomain: "d89ac423-e95a-475d-94f2-1c557c57bf31.consul",
+				TrustDomain: "d89ac423-e95a-475d-94f2-1c557c57bf31.miso",
 				RootPEMs: []string{`-----BEGIN CERTIFICATE-----
 MIICcTCCAdoCCQDyGxC08cD0BDANBgkqhkiG9w0BAQsFADB9MQswCQYDVQQGEwJV
 UzELMAkGA1UECAwCQ0ExETAPBgNVBAcMCENhcmxzYmFkMQwwCgYDVQQKDANGb28x
@@ -82,7 +82,7 @@ func TestCerts(t testing.T) (*structs.IndexedCARoots, *structs.IssuedCert) {
 	ca := connect.TestCA(t, nil)
 	roots := &structs.IndexedCARoots{
 		ActiveRootID: ca.ID,
-		TrustDomain:  fmt.Sprintf("%s.consul", connect.TestClusterID),
+		TrustDomain:  fmt.Sprintf("%s.miso", connect.TestClusterID),
 		Roots:        []*structs.CARoot{ca},
 	}
 	return roots, TestLeafForCA(t, ca)
@@ -115,7 +115,7 @@ func TestCertsForMeshGateway(t testing.T) (*structs.IndexedCARoots, *structs.Iss
 	ca := connect.TestCA(t, nil)
 	roots := &structs.IndexedCARoots{
 		ActiveRootID: ca.ID,
-		TrustDomain:  fmt.Sprintf("%s.consul", connect.TestClusterID),
+		TrustDomain:  fmt.Sprintf("%s.miso", connect.TestClusterID),
 		Roots:        []*structs.CARoot{ca},
 	}
 	return roots, TestMeshGatewayLeafForCA(t, ca)
@@ -761,7 +761,7 @@ func testConfigSnapshotFixture(
 			ExportedPeeredServices:          &noopDataSource[*structs.DCSpecificRequest]{},
 		},
 		dnsConfig: DNSConfig{ // TODO: make configurable
-			Domain:    "consul",
+			Domain:    "miso",
 			AltDomain: "",
 		},
 		serverSNIFn:           serverSNIFn,

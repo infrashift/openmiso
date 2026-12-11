@@ -1429,7 +1429,7 @@ func testCompileDiscoveryChain(
 		EvaluateInNamespace:   entMeta.NamespaceOrDefault(),
 		EvaluateInPartition:   entMeta.PartitionOrDefault(),
 		EvaluateInDatacenter:  "dc1",
-		EvaluateInTrustDomain: "b6fc9da3-03d4-4b5a-9134-c045e9b20152.consul",
+		EvaluateInTrustDomain: "b6fc9da3-03d4-4b5a-9134-c045e9b20152.miso",
 		Entries:               speculativeEntries,
 	}
 	chain, err := discoverychain.Compile(req)
@@ -2163,8 +2163,10 @@ func protocolForService(
 	return maxIdx, chain.Protocol, nil
 }
 
-const dummyTrustDomain = "b6fc9da3-03d4-4b5a-9134-c045e9b20152.consul"
-const dummyPeerTrustDomain = "4945bd44-b427-4cf5-b19a-5f54b195bf6e.consul"
+const (
+	dummyTrustDomain     = "b6fc9da3-03d4-4b5a-9134-c045e9b20152.miso"
+	dummyPeerTrustDomain = "4945bd44-b427-4cf5-b19a-5f54b195bf6e.miso"
+)
 
 func newConfigEntryQuery(c structs.ConfigEntry) configentry.KindName {
 	return configentry.NewKindName(c.GetKind(), c.GetName(), c.GetEnterpriseMeta())

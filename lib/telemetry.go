@@ -187,7 +187,7 @@ type TelemetryConfig struct {
 	BlockedPrefixes []string `json:"blocked_prefixes,omitempty" mapstructure:"blocked_prefixes"`
 
 	// MetricsPrefix is the prefix used to write stats values to.
-	// Default: "consul."
+	// Default: "miso."
 	//
 	// hcl: telemetry { metrics_prefix = string }
 	MetricsPrefix string `json:"metrics_prefix,omitempty" mapstructure:"metrics_prefix"`

@@ -43,7 +43,7 @@ func DefaultSource() Source {
 		disable_coordinates = false
 		disable_host_node_id = true
 		disable_remote_exec = true
-		domain = "consul."
+		domain = "miso."
 		enable_central_service_config = true
 		encrypt_verify_incoming = true
 		encrypt_verify_outgoing = true

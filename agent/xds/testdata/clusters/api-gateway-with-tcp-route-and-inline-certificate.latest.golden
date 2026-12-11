@@ -3,8 +3,8 @@
   "resources": [
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "service.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName": "service.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "service.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName": "service.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -40,12 +40,12 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/service"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/service"
                 }
               ]
             }
           },
-          "sni": "service.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni": "service.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     }

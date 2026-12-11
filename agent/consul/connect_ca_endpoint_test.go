@@ -77,7 +77,7 @@ func TestConnectCARoots(t *testing.T) {
 		assert.Equal(t, "", r.SigningCert)
 		assert.Equal(t, "", r.SigningKey)
 	}
-	assert.Equal(t, fmt.Sprintf("%s.consul", caCfg.ClusterID), reply.TrustDomain)
+	assert.Equal(t, fmt.Sprintf("%s.miso", caCfg.ClusterID), reply.TrustDomain)
 }
 
 func TestConnectCAConfig_GetSet(t *testing.T) {
@@ -768,8 +768,8 @@ func TestConnectCAConfig_UpdateSecondary(t *testing.T) {
 	// Verify that new leaf certs get the new intermediate bundled
 	{
 		// Generate a CSR and request signing
-		spiffeId := connect.TestSpiffeIDServiceWithHostDC(t, "web", connect.TestClusterID+".consul", "secondary")
-		csr, _ := connect.TestCSR(t, spiffeId)
+		spiffeID := connect.TestSpiffeIDServiceWithHostDC(t, "web", connect.TestClusterID+".miso", "secondary")
+		csr, _ := connect.TestCSR(t, spiffeID)
 		args := &structs.CASignRequest{
 			Datacenter: "secondary",
 			CSR:        csr,
@@ -796,7 +796,7 @@ func TestConnectCAConfig_UpdateSecondary(t *testing.T) {
 
 		// Verify other fields
 		assert.Equal(t, "web", reply.Service)
-		assert.Equal(t, spiffeId.URI().String(), reply.ServiceURI)
+		assert.Equal(t, spiffeID.URI().String(), reply.ServiceURI)
 	}
 
 	// Update a minor field in the config that doesn't trigger an intermediate refresh.
@@ -1131,7 +1131,7 @@ func TestConnectCASignValidation(t *testing.T) {
 		{
 			name: "different cluster",
 			id: &connect.SpiffeIDService{
-				Host:       "55555555-4444-3333-2222-111111111111.consul",
+				Host:       "55555555-4444-3333-2222-111111111111.miso",
 				Namespace:  testWebID.Namespace,
 				Datacenter: testWebID.Datacenter,
 				Service:    testWebID.Service,

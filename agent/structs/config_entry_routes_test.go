@@ -190,9 +190,9 @@ func TestHTTPRoute(t *testing.T) {
 				Parents: []ResourceReference{{
 					Name: "gateway",
 				}},
-				Hostnames: []string{"*.consul.example"},
+				Hostnames: []string{"*.miso.example"},
 			},
-			validateErr: "host \"*.consul.example\" must not be a wildcard",
+			validateErr: "host \"*.miso.example\" must not be a wildcard",
 		},
 		"valid dns hostname": {
 			entry: &HTTPRouteConfigEntry{

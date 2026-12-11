@@ -386,24 +386,24 @@ func makeTestResource(t *testing.T, raw interface{}) *envoy_discovery_v3.Resourc
 
 func makeTestCluster(t *testing.T, snap *proxycfg.ConfigSnapshot, fixtureName string) *envoy_cluster_v3.Cluster {
 	var (
-		dbSNI = "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+		dbSNI = "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
 		dbURI = connect.SpiffeIDService{
-			Host:       "11111111-2222-3333-4444-555555555555.consul",
+			Host:       "11111111-2222-3333-4444-555555555555.miso",
 			Namespace:  "default",
 			Datacenter: "dc1",
 			Service:    "db",
 		}.URI().String()
 
-		geocacheSNI  = "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul"
+		geocacheSNI  = "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso"
 		geocacheURIs = []string{
 			connect.SpiffeIDService{
-				Host:       "11111111-2222-3333-4444-555555555555.consul",
+				Host:       "11111111-2222-3333-4444-555555555555.miso",
 				Namespace:  "default",
 				Datacenter: "dc1",
 				Service:    "geo-cache-target",
 			}.URI().String(),
 			connect.SpiffeIDService{
-				Host:       "11111111-2222-3333-4444-555555555555.consul",
+				Host:       "11111111-2222-3333-4444-555555555555.miso",
 				Namespace:  "default",
 				Datacenter: "dc2",
 				Service:    "geo-cache-target",
@@ -540,7 +540,7 @@ func makeTestEndpoints(t *testing.T, _ *proxycfg.ConfigSnapshot, fixtureName str
 	switch fixtureName {
 	case "tcp:db":
 		return &envoy_endpoint_v3.ClusterLoadAssignment{
-			ClusterName: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+			ClusterName: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{
 				{
 					LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{
@@ -552,7 +552,7 @@ func makeTestEndpoints(t *testing.T, _ *proxycfg.ConfigSnapshot, fixtureName str
 		}
 	case "tcp:db[0]":
 		return &envoy_endpoint_v3.ClusterLoadAssignment{
-			ClusterName: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+			ClusterName: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{
 				{
 					LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{
@@ -563,7 +563,7 @@ func makeTestEndpoints(t *testing.T, _ *proxycfg.ConfigSnapshot, fixtureName str
 		}
 	case "http2:db", "http:db":
 		return &envoy_endpoint_v3.ClusterLoadAssignment{
-			ClusterName: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+			ClusterName: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{
 				{
 					LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{
@@ -575,7 +575,7 @@ func makeTestEndpoints(t *testing.T, _ *proxycfg.ConfigSnapshot, fixtureName str
 		}
 	case "tcp:geo-cache":
 		return &envoy_endpoint_v3.ClusterLoadAssignment{
-			ClusterName: "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
+			ClusterName: "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
 			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{
 				{
 					LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{
@@ -650,7 +650,7 @@ func makeTestListener(t *testing.T, snap *proxycfg.ConfigSnapshot, fixtureName s
 					Filters: []*envoy_listener_v3.Filter{
 						xdsNewFilter(t, "envoy.filters.network.tcp_proxy", &envoy_tcp_proxy_v3.TcpProxy{
 							ClusterSpecifier: &envoy_tcp_proxy_v3.TcpProxy_Cluster{
-								Cluster: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+								Cluster: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 							},
 							StatPrefix: "upstream.db.default.default.dc1",
 						}),
@@ -758,7 +758,7 @@ func makeTestListener(t *testing.T, snap *proxycfg.ConfigSnapshot, fixtureName s
 					Filters: []*envoy_listener_v3.Filter{
 						xdsNewFilter(t, "envoy.filters.network.tcp_proxy", &envoy_tcp_proxy_v3.TcpProxy{
 							ClusterSpecifier: &envoy_tcp_proxy_v3.TcpProxy_Cluster{
-								Cluster: "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
+								Cluster: "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
 							},
 							StatPrefix: "upstream.prepared_query_geo-cache",
 						}),
@@ -792,7 +792,7 @@ func makeTestRoute(t *testing.T, fixtureName string) *envoy_route_v3.RouteConfig
 							Action: &envoy_route_v3.Route_Route{
 								Route: &envoy_route_v3.RouteAction{
 									ClusterSpecifier: &envoy_route_v3.RouteAction_Cluster{
-										Cluster: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+										Cluster: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 									},
 								},
 							},
@@ -818,7 +818,7 @@ func makeTestRoute(t *testing.T, fixtureName string) *envoy_route_v3.RouteConfig
 							Action: &envoy_route_v3.Route_Route{
 								Route: &envoy_route_v3.RouteAction{
 									ClusterSpecifier: &envoy_route_v3.RouteAction_Cluster{
-										Cluster: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+										Cluster: "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 									},
 								},
 							},

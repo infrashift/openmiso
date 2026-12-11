@@ -39,8 +39,8 @@ Usage: miso tls ca <subcommand> [options]
   Create a CA
 
     $ miso tls ca create
-    ==> saved consul-agent-ca.pem
-    ==> saved consul-agent-ca-key.pem
+    ==> saved miso-agent-ca.pem
+    ==> saved miso-agent-ca-key.pem
 
   For more examples, ask for subcommand help or view the documentation.
 `

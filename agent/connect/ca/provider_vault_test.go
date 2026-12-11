@@ -451,7 +451,7 @@ func TestVaultCAProvider_Bootstrap(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, parsed.IsCA)
 		require.Len(t, parsed.URIs, 1)
-		require.Equal(t, fmt.Sprintf("spiffe://%s.consul", provider.clusterID), parsed.URIs[0].String())
+		require.Equal(t, fmt.Sprintf("spiffe://%s.miso", provider.clusterID), parsed.URIs[0].String())
 
 		// test that the root cert ttl as applied
 		if tc.rootCaCreation {

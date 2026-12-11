@@ -37,7 +37,7 @@ func TestSynthesize_DefaultSubset(t *testing.T) {
 				}},
 			})
 		}
-		return TestCompileConfigEntries(t, "web", "default", "default", "dc1", "trustdomain.consul", nil, set)
+		return TestCompileConfigEntries(t, "web", "default", "default", "dc1", "trustdomain.miso", nil, set)
 	}
 
 	for name, withRouter := range map[string]bool{"resolver only": false, "with router": true} {
@@ -46,7 +46,7 @@ func TestSynthesize_DefaultSubset(t *testing.T) {
 			t.Parallel()
 
 			gw := &structs.APIGatewayConfigEntry{Kind: structs.APIGateway, Name: "gateway"}
-			s := NewGatewayChainSynthesizer("dc1", "trustdomain.consul", "suffix", gw)
+			s := NewGatewayChainSynthesizer("dc1", "trustdomain.miso", "suffix", gw)
 			s.AddHTTPRoute(structs.HTTPRouteConfigEntry{
 				Kind:  structs.HTTPRoute,
 				Name:  "route",

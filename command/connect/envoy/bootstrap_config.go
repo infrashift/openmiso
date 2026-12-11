@@ -196,7 +196,6 @@ func (c *BootstrapConfig) GenerateJSON(args *BootstrapTplArgs, omitDeprecatedTag
 // ConfigureArgs takes the basic template arguments generated from the command
 // arguments and environment and modifies them according to the BootstrapConfig.
 func (c *BootstrapConfig) ConfigureArgs(args *BootstrapTplArgs, omitDeprecatedTags bool) error {
-
 	// Attempt to setup sink(s) from high-level config. Note the args are passed
 	// by ref and modified in place.
 	if err := c.generateStatsSinks(args); err != nil {
@@ -378,49 +377,71 @@ func resourceTagSpecifiers(omitDeprecatedTags bool) ([]string, error) {
 		// - cluster.passthrough~pong.default.partA.dc2.internal-v1.e5b08d03-bfc3-c870-1833-baddb116e648.consul.bind_errors: 0
 		// (peered)
 		// - cluster.pong.default.cloudpeer.external.e5b08d03-bfc3-c870-1833-baddb116e648.consul.bind_errors: 0
-		{"consul.destination.custom_hash",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:(%s)~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.custom_hash",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:(%s)~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.service_subset",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:(%s)\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.service_subset",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:(%s)\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.service",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?(%s)\.%s\.(?:%s\.)?%s\.%s\.%s\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.service",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?(%s)\.%s\.(?:%s\.)?%s\.%s\.%s\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.namespace",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.(%s)\.(?:%s\.)?%s\.%s\.%s\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.namespace",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.(%s)\.(?:%s\.)?%s\.%s\.%s\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.partition",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.%s\.(?:(%s)\.)?%s\.internal[^.]*\.%s\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.partition",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.%s\.(?:(%s)\.)?%s\.internal[^.]*\.%s\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.datacenter",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?(%s)\.internal[^.]*\.%s\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.datacenter",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?(%s)\.internal[^.]*\.%s\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.peer",
-			fmt.Sprintf(`^cluster\.(%s\.(?:%s\.)?(%s)\.external\.%s\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.peer",
+			fmt.Sprintf(`^cluster\.(%s\.(?:%s\.)?(%s)\.external\.%s\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.routing_type",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.(%s)\.%s\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.routing_type",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.(%s)\.%s\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.trust_domain",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.(%s)\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.trust_domain",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.(%s)\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.target",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?(((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s)\.%s\.%s\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.target",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?(((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s)\.%s\.%s\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.destination.full_target",
-			fmt.Sprintf(`^cluster\.(?:passthrough~)?(((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s)\.consul\.)`,
-				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+		{
+			"miso.destination.full_target",
+			fmt.Sprintf(`^cluster\.(?:passthrough~)?(((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s)\.miso\.)`,
+				reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+		},
 
 		// Upstream listener metrics are prefixed by consul.upstream
 		//
@@ -436,66 +457,94 @@ func resourceTagSpecifiers(omitDeprecatedTags bool) ([]string, error) {
 		//
 		// Examples:
 		// - http.upstream_peered.web.frontend.cloudpeer.downstream_cx_total: 0
-		{"consul.upstream.service",
+		{
+			"miso.upstream.service",
 			fmt.Sprintf(`^(?:tcp|http)\.upstream(?:_peered)?\.((%s)(?:\.%s)?(?:\.%s)?\.%s\.)`,
-				reSegment, reSegment, reSegment, reSegment)},
+				reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.upstream.datacenter",
+		{
+			"miso.upstream.datacenter",
 			fmt.Sprintf(`^(?:tcp|http)\.upstream\.(%s(?:\.%s)?(?:\.%s)?\.(%s)\.)`,
-				reSegment, reSegment, reSegment, reSegment)},
+				reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.upstream.peer",
+		{
+			"miso.upstream.peer",
 			fmt.Sprintf(`^(?:tcp|http)\.upstream_peered\.(%s(?:\.%s)?\.(%s)\.)`,
-				reSegment, reSegment, reSegment)},
+				reSegment, reSegment, reSegment),
+		},
 
-		{"consul.upstream.namespace",
+		{
+			"miso.upstream.namespace",
 			fmt.Sprintf(`^(?:tcp|http)\.upstream(?:_peered)?\.(%s(?:\.(%s))?(?:\.%s)?\.%s\.)`,
-				reSegment, reSegment, reSegment, reSegment)},
+				reSegment, reSegment, reSegment, reSegment),
+		},
 
-		{"consul.upstream.partition",
+		{
+			"miso.upstream.partition",
 			fmt.Sprintf(`^(?:tcp|http)\.upstream\.(%s(?:\.%s)?(?:\.(%s))?\.%s\.)`,
-				reSegment, reSegment, reSegment, reSegment)},
+				reSegment, reSegment, reSegment, reSegment),
+		},
 	}
 
 	// These tags were deprecated in Consul 1.9.0
 	// We are leaving them enabled by default for backwards compatibility
 	if !omitDeprecatedTags {
 		deprecatedRules := [][]string{
-			{"consul.custom_hash",
-				fmt.Sprintf(`^cluster\.((?:(%s)~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s\.consul\.)`,
-					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+			{
+				"miso.custom_hash",
+				fmt.Sprintf(`^cluster\.((?:(%s)~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s\.miso\.)`,
+					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+			},
 
-			{"consul.service_subset",
-				fmt.Sprintf(`^cluster\.((?:%s~)?(?:(%s)\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s\.consul\.)`,
-					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+			{
+				"miso.service_subset",
+				fmt.Sprintf(`^cluster\.((?:%s~)?(?:(%s)\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s\.miso\.)`,
+					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+			},
 
-			{"consul.service",
-				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?(%s)\.%s\.(?:%s\.)?%s\.%s\.%s\.consul\.)`,
-					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+			{
+				"miso.service",
+				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?(%s)\.%s\.(?:%s\.)?%s\.%s\.%s\.miso\.)`,
+					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+			},
 
-			{"consul.namespace",
-				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?%s\.(%s)\.(?:%s\.)?%s\.%s\.%s\.consul\.)`,
-					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+			{
+				"miso.namespace",
+				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?%s\.(%s)\.(?:%s\.)?%s\.%s\.%s\.miso\.)`,
+					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+			},
 
-			{"consul.datacenter",
-				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?(%s)\.internal[^.]*\.%s\.consul\.)`,
-					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+			{
+				"miso.datacenter",
+				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?(%s)\.internal[^.]*\.%s\.miso\.)`,
+					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+			},
 
-			{"consul.routing_type",
-				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.(%s)\.%s\.consul\.)`,
-					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+			{
+				"miso.routing_type",
+				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.(%s)\.%s\.miso\.)`,
+					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+			},
 
-			{"consul.trust_domain",
-				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.(%s)\.consul\.)`,
-					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+			{
+				"miso.trust_domain",
+				fmt.Sprintf(`^cluster\.((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.(%s)\.miso\.)`,
+					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+			},
 
-			{"consul.target",
-				fmt.Sprintf(`^cluster\.(((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s)\.%s\.%s\.consul\.)`,
-					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+			{
+				"miso.target",
+				fmt.Sprintf(`^cluster\.(((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s)\.%s\.%s\.miso\.)`,
+					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+			},
 
-			{"consul.full_target",
-				fmt.Sprintf(`^cluster\.(((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s)\.consul\.)`,
-					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment)},
+			{
+				"miso.full_target",
+				fmt.Sprintf(`^cluster\.(((?:%s~)?(?:%s\.)?%s\.%s\.(?:%s\.)?%s\.%s\.%s)\.miso\.)`,
+					reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment, reSegment),
+			},
 		}
 		rules = append(rules, deprecatedRules...)
 	}
@@ -585,19 +634,19 @@ func generateStatsTags(args *BootstrapTplArgs, initialTags []string, omitDepreca
 			val:  args.ProxyCluster,
 		},
 		{
-			name: "consul.source.service",
+			name: "miso.source.service",
 			val:  args.ProxySourceService,
 		},
 		{
-			name: "consul.source.namespace",
+			name: "miso.source.namespace",
 			val:  ns,
 		},
 		{
-			name: "consul.source.partition",
+			name: "miso.source.partition",
 			val:  ap,
 		},
 		{
-			name: "consul.source.datacenter",
+			name: "miso.source.datacenter",
 			val:  args.Datacenter,
 		},
 	}

@@ -13,7 +13,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -29,7 +29,7 @@
               "name": "envoy.filters.network.tcp_proxy",
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
-                "cluster": "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                "cluster": "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                 "statPrefix": "upstream.api.default.default.dc1"
               }
             }
@@ -63,7 +63,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -79,7 +79,7 @@
               "name": "envoy.filters.network.tcp_proxy",
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
-                "cluster": "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                "cluster": "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                 "statPrefix": "upstream.cache.default.default.dc1"
               }
             }
@@ -113,7 +113,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -129,7 +129,7 @@
               "name": "envoy.filters.network.tcp_proxy",
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
-                "cluster": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                "cluster": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                 "statPrefix": "upstream.db.default.default.dc1"
               }
             }
@@ -163,7 +163,7 @@
         {
           "filterChainMatch": {
             "serverNames": [
-              "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+              "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
             ]
           },
           "filters": [
@@ -201,7 +201,7 @@
               "name": "envoy.filters.network.tcp_proxy",
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
-                "cluster": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                "cluster": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                 "statPrefix": "upstream.web.default.default.dc1"
               }
             }
@@ -229,7 +229,7 @@
                       "@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.SPIFFECertValidatorConfig",
                       "trustDomains": [
                         {
-                          "name": "11111111-2222-3333-4444-555555555555.consul",
+                          "name": "11111111-2222-3333-4444-555555555555.miso",
                           "trustBundle": {
                             "inlineString": "-----BEGIN CERTIFICATE-----\nMIICXDCCAgKgAwIBAgIICpZq70Z9LyUwCgYIKoZIzj0EAwIwFDESMBAGA1UEAxMJ\nVGVzdCBDQSAyMB4XDTE5MDMyMjEzNTgyNloXDTI5MDMyMjEzNTgyNlowFDESMBAG\nA1UEAxMJVGVzdCBDQSAyMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIhywH1gx\nAsMwuF3ukAI5YL2jFxH6Usnma1HFSfVyxbXX1/uoZEYrj8yCAtdU2yoHETyd+Zx2\nThhRLP79pYegCaOCATwwggE4MA4GA1UdDwEB/wQEAwIBhjAPBgNVHRMBAf8EBTAD\nAQH/MGgGA1UdDgRhBF9kMToxMToxMTphYzoyYTpiYTo5NzpiMjozZjphYzo3Yjpi\nZDpkYTpiZTpiMTo4YTpmYzo5YTpiYTpiNTpiYzo4MzplNzo1ZTo0MTo2ZjpmMjo3\nMzo5NTo1ODowYzpkYjBqBgNVHSMEYzBhgF9kMToxMToxMTphYzoyYTpiYTo5Nzpi\nMjozZjphYzo3YjpiZDpkYTpiZTpiMTo4YTpmYzo5YTpiYTpiNTpiYzo4MzplNzo1\nZTo0MTo2ZjpmMjo3Mzo5NTo1ODowYzpkYjA/BgNVHREEODA2hjRzcGlmZmU6Ly8x\nMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUuY29uc3VsMAoGCCqG\nSM49BAMCA0gAMEUCICOY0i246rQHJt8o8Oya0D5PLL1FnmsQmQqIGCi31RwnAiEA\noR5f6Ku+cig2Il8T8LJujOp2/2A72QcHZA57B13y+8o=\n-----END CERTIFICATE-----\n"
                           }

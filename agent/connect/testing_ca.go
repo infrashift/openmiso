@@ -28,7 +28,9 @@ import (
 //
 // NOTE: this is duplicated in the api package as testClusterID
 const TestClusterID = "11111111-2222-3333-4444-555555555555"
-const TestTrustDomain = TestClusterID + ".consul"
+
+// TestTrustDomain is the trust domain of the test cluster.
+const TestTrustDomain = TestClusterID + ".miso"
 
 // testCACounter is just an atomically incremented counter for creating
 // unique names for the CA certs.
@@ -80,7 +82,7 @@ func testCA(t testing.T, xc *structs.CARoot, keyType string, keyBits int, ttl ti
 	}
 
 	// The URI (SPIFFE compatible) for the cert
-	id := &SpiffeIDSigning{ClusterID: TestClusterID, Domain: "consul"}
+	id := &SpiffeIDSigning{ClusterID: TestClusterID, Domain: "miso"}
 
 	// Create the CA cert
 	now := time.Now()
@@ -262,7 +264,7 @@ func testLeafWithID(t testing.T, spiffeId CertURI, dnsSAN string, root *structs.
 func TestAgentLeaf(t testing.T, node string, datacenter string, root *structs.CARoot, expiration time.Duration) (string, string, error) {
 	// Build the SPIFFE ID
 	spiffeId := &SpiffeIDAgent{
-		Host:       fmt.Sprintf("%s.consul", TestClusterID),
+		Host:       fmt.Sprintf("%s.miso", TestClusterID),
 		Datacenter: datacenter,
 		Agent:      node,
 	}
@@ -273,7 +275,7 @@ func TestAgentLeaf(t testing.T, node string, datacenter string, root *structs.CA
 func testLeaf(t testing.T, service string, namespace string, root *structs.CARoot, keyType string, keyBits int) (string, string, error) {
 	// Build the SPIFFE ID
 	spiffeId := &SpiffeIDService{
-		Host:       fmt.Sprintf("%s.consul", TestClusterID),
+		Host:       fmt.Sprintf("%s.miso", TestClusterID),
 		Namespace:  namespace,
 		Datacenter: "dc1",
 		Service:    service,
@@ -304,7 +306,7 @@ func TestLeafWithNamespace(t testing.T, service, namespace string, root *structs
 func TestMeshGatewayLeaf(t testing.T, partition string, root *structs.CARoot) (string, string) {
 	// Build the SPIFFE ID
 	spiffeId := &SpiffeIDMeshGateway{
-		Host:       fmt.Sprintf("%s.consul", TestClusterID),
+		Host:       fmt.Sprintf("%s.miso", TestClusterID),
 		Partition:  acl.PartitionOrDefault(partition),
 		Datacenter: "dc1",
 	}
@@ -321,7 +323,7 @@ func TestServerLeaf(t testing.T, dc string, root *structs.CARoot) (string, strin
 
 	spiffeID := &SpiffeIDServer{
 		Datacenter: dc,
-		Host:       fmt.Sprintf("%s.consul", TestClusterID),
+		Host:       fmt.Sprintf("%s.miso", TestClusterID),
 	}
 	san := PeeringServerSAN(dc, TestTrustDomain)
 

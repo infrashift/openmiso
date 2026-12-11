@@ -195,7 +195,7 @@ func (c *cmd) init() {
 
 	c.flags.BoolVar(&c.omitDeprecatedTags, "omit-deprecated-tags", false,
 		"In Consul 1.9.0 the format of metric tags for Envoy clusters was updated from consul.[service|dc|...] to "+
-			"consul.destination.[service|dc|...]. The old tags were preserved for backward compatibility,"+
+			"miso.destination.[service|dc|...]. The old tags were preserved for backward compatibility,"+
 			"but can be disabled with this flag.")
 
 	c.flags.StringVar(&c.prometheusBackendPort, "prometheus-backend-port", "",

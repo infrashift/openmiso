@@ -12,22 +12,22 @@ import (
 func TestSpiffeIDAgentURI(t *testing.T) {
 	t.Run("default partition", func(t *testing.T) {
 		agent := &SpiffeIDAgent{
-			Host:       "1234.consul",
+			Host:       "1234.miso",
 			Datacenter: "dc1",
 			Agent:      "123",
 		}
 
-		require.Equal(t, "spiffe://1234.consul/agent/client/dc/dc1/id/123", agent.URI().String())
+		require.Equal(t, "spiffe://1234.miso/agent/client/dc/dc1/id/123", agent.URI().String())
 	})
 
 	t.Run("partitions are ignored", func(t *testing.T) {
 		agent := &SpiffeIDAgent{
-			Host:       "1234.consul",
+			Host:       "1234.miso",
 			Partition:  "foobar",
 			Datacenter: "dc1",
 			Agent:      "123",
 		}
 
-		require.Equal(t, "spiffe://1234.consul/agent/client/dc/dc1/id/123", agent.URI().String())
+		require.Equal(t, "spiffe://1234.miso/agent/client/dc/dc1/id/123", agent.URI().String())
 	})
 }

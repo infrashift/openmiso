@@ -3,11 +3,11 @@
   "resources": [
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "alt.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "alt.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "LOGICAL_DNS",
       "connectTimeout": "5s",
       "loadAssignment": {
-        "clusterName": "alt.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+        "clusterName": "alt.api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
         "endpoints": [
           {
             "lbEndpoints": [
@@ -61,11 +61,11 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "LOGICAL_DNS",
       "connectTimeout": "5s",
       "loadAssignment": {
-        "clusterName": "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+        "clusterName": "api.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
         "endpoints": [
           {
             "lbEndpoints": [
@@ -119,11 +119,11 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "LOGICAL_DNS",
       "connectTimeout": "5s",
       "loadAssignment": {
-        "clusterName": "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+        "clusterName": "cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
         "endpoints": [
           {
             "lbEndpoints": [
@@ -151,11 +151,11 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "LOGICAL_DNS",
       "connectTimeout": "5s",
       "loadAssignment": {
-        "clusterName": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+        "clusterName": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
         "endpoints": [
           {
             "lbEndpoints": [
@@ -183,11 +183,11 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "prod.cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "prod.cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "LOGICAL_DNS",
       "connectTimeout": "5s",
       "loadAssignment": {
-        "clusterName": "prod.cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+        "clusterName": "prod.cache.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
         "endpoints": [
           {
             "lbEndpoints": [
@@ -215,7 +215,7 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "web.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {

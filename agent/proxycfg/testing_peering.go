@@ -27,7 +27,7 @@ func TestConfigSnapshotPeering(t testing.T) *ConfigSnapshot {
 		refundsUID = NewUpstreamID(&refundsUpstream)
 	)
 
-	const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.consul"
+	const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.miso"
 
 	return TestConfigSnapshot(t, func(ns *structs.NodeService) {
 		ns.Proxy.Upstreams = structs.Upstreams{
@@ -143,7 +143,7 @@ func TestConfigSnapshotPeeringTProxy(t testing.T) *ConfigSnapshot {
 		}
 	)
 
-	const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.consul"
+	const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.miso"
 
 	return TestConfigSnapshot(t, func(ns *structs.NodeService) {
 		ns.Proxy.Mode = structs.ProxyModeTransparent
@@ -272,7 +272,7 @@ func TestConfigSnapshotPeeringLocalMeshGateway(t testing.T) *ConfigSnapshot {
 		refundsUID = NewUpstreamID(&refundsUpstream)
 	)
 
-	const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.consul"
+	const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.miso"
 
 	return TestConfigSnapshot(t, func(ns *structs.NodeService) {
 		ns.Proxy.Upstreams = structs.Upstreams{

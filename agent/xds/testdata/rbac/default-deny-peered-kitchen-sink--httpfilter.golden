@@ -18,7 +18,7 @@
                     "googleRe2": {
 
                     },
-                    "regex": "^spiffe://test\\.consul/ns/default/dc/[^/]+/svc/web$"
+                    "regex": "^spiffe://test\\.miso/ns/default/dc/[^/]+/svc/web$"
                   }
                 }
               }
@@ -33,7 +33,7 @@
                           "googleRe2": {
 
                           },
-                          "regex": "^spiffe://test\\.consul/gateway/mesh/dc/[^/]+$"
+                          "regex": "^spiffe://test\\.miso/gateway/mesh/dc/[^/]+$"
                         }
                       }
                     }

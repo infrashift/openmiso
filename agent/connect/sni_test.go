@@ -12,13 +12,13 @@ import (
 )
 
 const (
-	testTrustDomain1 = "5fcd4b81-a2ca-405a-ac62-0fac602c1949.consul"
-	testTrustDomain2 = "d2e1a32e-5733-47f2-a9dd-6cf271aab5b7.consul"
+	testTrustDomain1 = "5fcd4b81-a2ca-405a-ac62-0fac602c1949.miso"
+	testTrustDomain2 = "d2e1a32e-5733-47f2-a9dd-6cf271aab5b7.miso"
 
-	testTrustDomainSuffix1         = internal + ".5fcd4b81-a2ca-405a-ac62-0fac602c1949.consul"
-	testTrustDomainSuffix1WithPart = internalVersion + ".5fcd4b81-a2ca-405a-ac62-0fac602c1949.consul"
-	testTrustDomainSuffix2         = internal + ".d2e1a32e-5733-47f2-a9dd-6cf271aab5b7.consul"
-	testTrustDomainSuffix2WithPart = internalVersion + ".d2e1a32e-5733-47f2-a9dd-6cf271aab5b7.consul"
+	testTrustDomainSuffix1         = internal + ".5fcd4b81-a2ca-405a-ac62-0fac602c1949.miso"
+	testTrustDomainSuffix1WithPart = internalVersion + ".5fcd4b81-a2ca-405a-ac62-0fac602c1949.miso"
+	testTrustDomainSuffix2         = internal + ".d2e1a32e-5733-47f2-a9dd-6cf271aab5b7.miso"
+	testTrustDomainSuffix2WithPart = internalVersion + ".d2e1a32e-5733-47f2-a9dd-6cf271aab5b7.miso"
 )
 
 func TestUpstreamSNI(t *testing.T) {

@@ -339,7 +339,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 				CertFile: "../test/hostname/Alice.crt",
 				KeyFile:  "../test/hostname/Alice.key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		})
 		wrap := clientCfg.OutgoingALPNRPCWrapper()
 
@@ -375,7 +375,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 				CertFile: "../test/hostname/Alice.crt",
 				KeyFile:  "../test/hostname/Alice.key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		})
 		wrap := clientCfg.OutgoingALPNRPCWrapper()
 
@@ -385,7 +385,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 	})
 
 	t.Run("no node name in SAN", func(t *testing.T) {
-		// Note: Alice.crt has server.dc1.consul as its SAN (as apposed to alice.server.dc1.consul).
+		// Note: the SAN of Alice.crt is server.dc1.miso, not alice.server.dc1.miso.
 		serverCfg := makeConfigurator(t, Config{
 			InternalRPC: ProtocolConfig{
 				CAFile:   "../test/hostname/CertAuth.crt",
@@ -405,7 +405,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 				CertFile: "../test/hostname/Bob.crt",
 				KeyFile:  "../test/hostname/Bob.key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		})
 		wrap := clientCfg.OutgoingALPNRPCWrapper()
 
@@ -461,7 +461,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 				CertFile: "../test/hostname/Bob.crt",
 				KeyFile:  "../test/hostname/Bob.key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		})
 		wrap := clientCfg.OutgoingALPNRPCWrapper()
 
@@ -690,7 +690,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 				CertFile:             "../test/client_certs/client.crt",
 				KeyFile:              "../test/client_certs/client.key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		})
 
 		wrap := clientCfg.OutgoingRPCWrapper()
@@ -702,7 +702,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		err = tlsClient.(*tls.Conn).Handshake()
 		require.Error(t, err)
-		require.Regexp(t, `certificate is valid for ([a-z].+) not server.dc1.consul`, err.Error())
+		require.Regexp(t, `certificate is valid for ([a-z].+) not server.dc1.miso`, err.Error())
 	})
 
 	t.Run("VerifyServerHostname = true and incorrect DC name", func(t *testing.T) {
@@ -727,7 +727,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 				CertFile:             "../test/client_certs/client.crt",
 				KeyFile:              "../test/client_certs/client.key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		})
 
 		wrap := clientCfg.OutgoingRPCWrapper()
@@ -739,7 +739,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		err = tlsClient.(*tls.Conn).Handshake()
 		require.Error(t, err)
-		require.Regexp(t, `certificate is valid for ([a-z].+) not server.dc2.consul`, err.Error())
+		require.Regexp(t, `certificate is valid for ([a-z].+) not server.dc2.miso`, err.Error())
 	})
 
 	t.Run("VerifyServerHostname = false", func(t *testing.T) {
@@ -804,7 +804,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 				CertFile:             "../test/hostname/Bob.crt",
 				KeyFile:              "../test/hostname/Bob.key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		})
 
 		bettyCert := loadFile(t, "../test/hostname/Betty.crt")
@@ -852,7 +852,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 				CertFile:             "../test/hostname/Bob.crt",
 				KeyFile:              "../test/hostname/Bob.key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		})
 
 		wrap := clientCfg.OutgoingRPCWrapper()
@@ -885,7 +885,7 @@ func TestConfigurator_outgoingWrapperALPN_serverHasNoNodeNameInSAN(t *testing.T)
 			VerifyOutgoing:       false, // doesn't matter
 			VerifyServerHostname: false, // doesn't matter
 		},
-		Domain: "consul",
+		Domain: "miso",
 	}
 
 	client, errc := startALPNRPCTLSServer(t, &srvConfig, []string{"foo", "bar"})
@@ -901,7 +901,7 @@ func TestConfigurator_outgoingWrapperALPN_serverHasNoNodeNameInSAN(t *testing.T)
 			VerifyOutgoing:       false, // doesn't matter
 			VerifyServerHostname: false, // doesn't matter
 		},
-		Domain: "consul",
+		Domain: "miso",
 	}
 
 	c, err := NewConfigurator(config, nil)
@@ -1216,7 +1216,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 	// use the procedure in test/CA-GENERATION.md
 	t.Run("no ca", func(t *testing.T) {
 		config := Config{
-			Domain: "consul",
+			Domain: "miso",
 		}
 		c, err := NewConfigurator(config, nil)
 		require.NoError(t, err)
@@ -1229,7 +1229,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 			InternalRPC: ProtocolConfig{
 				CAFile: "../test/hostname/CertAuth.crt",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		}
 		c, err := NewConfigurator(config, nil)
 		require.NoError(t, err)
@@ -1244,7 +1244,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 				CertFile: "../test/hostname/Bob.crt",
 				KeyFile:  "../test/hostname/Bob.key",
 			},
-			Domain: "consul",
+			Domain: "miso",
 		}
 		c, err := NewConfigurator(config, nil)
 		require.NoError(t, err)
@@ -1254,7 +1254,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 
 	t.Run("autoencrypt ca and no autoencrypt keys", func(t *testing.T) {
 		config := Config{
-			Domain: "consul",
+			Domain: "miso",
 		}
 		c, err := NewConfigurator(config, nil)
 		require.NoError(t, err)
@@ -1267,7 +1267,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 
 	t.Run("autoencrypt ca and autoencrypt key", func(t *testing.T) {
 		config := Config{
-			Domain: "consul",
+			Domain: "miso",
 		}
 		c, err := NewConfigurator(config, nil)
 		require.NoError(t, err)
@@ -1284,7 +1284,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 
 func TestConfigurator_UpdateAutoTLSCA_DoesNotPanic(t *testing.T) {
 	config := Config{
-		Domain: "consul",
+		Domain: "miso",
 	}
 	c, err := NewConfigurator(config, hclog.New(nil))
 	require.NoError(t, err)
@@ -1491,7 +1491,7 @@ func TestConfigurator_AutoEncryptCert(t *testing.T) {
 }
 
 func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
-	caPEM, caPK, err := GenerateCA(CAOpts{Days: 5, Domain: "consul"})
+	caPEM, caPK, err := GenerateCA(CAOpts{Days: 5, Domain: "miso"})
 	require.NoError(t, err)
 
 	dir := testutil.TempDir(t, "ca")
@@ -1523,7 +1523,7 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 			CertFile:             certFile,
 			KeyFile:              keyFile,
 		},
-		Domain: "consul",
+		Domain: "miso",
 	}
 	c := makeConfigurator(t, cfg)
 
@@ -1534,7 +1534,7 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 		pem, _, err := GenerateCert(CertOpts{
 			Signer:      signer,
 			CA:          caPEM,
-			Name:        "server.dc1.consul",
+			Name:        "server.dc1.miso",
 			Days:        5,
 			DNSNames:    []string{"this-name-is-wrong", "localhost"},
 			ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
@@ -1548,35 +1548,35 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 			},
 		}
 		err = c.AuthorizeServerConn("dc1", s)
-		testutil.RequireErrorContains(t, err, "is valid for this-name-is-wrong, localhost, not server.dc1.consul")
+		testutil.RequireErrorContains(t, err, "is valid for this-name-is-wrong, localhost, not server.dc1.miso")
 	})
 
 	t.Run("wrong CA", func(t *testing.T) {
-		caPEM, caPK, err := GenerateCA(CAOpts{Days: 5, Domain: "consul"})
+		otherCAPEM, otherCAPK, err := GenerateCA(CAOpts{Days: 5, Domain: "miso"})
 		require.NoError(t, err)
 
 		dir := testutil.TempDir(t, "other")
 		caPath := filepath.Join(dir, "ca.pem")
-		err = os.WriteFile(caPath, []byte(caPEM), 0600)
+		err = os.WriteFile(caPath, []byte(otherCAPEM), 0o600)
 		require.NoError(t, err)
 
-		signer, err := ParseSigner(caPK)
+		signer, err := ParseSigner(otherCAPK)
 		require.NoError(t, err)
 
 		pem, _, err := GenerateCert(CertOpts{
 			Signer:      signer,
-			CA:          caPEM,
-			Name:        "server.dc1.consul",
+			CA:          otherCAPEM,
+			Name:        "server.dc1.miso",
 			Days:        5,
-			DNSNames:    []string{"server.dc1.consul", "localhost"},
+			DNSNames:    []string{"server.dc1.miso", "localhost"},
 			ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 		})
 		require.NoError(t, err)
 
 		s := fakeTLSConn{
 			state: tls.ConnectionState{
-				VerifiedChains:   [][]*x509.Certificate{certChain(t, pem, caPEM)},
-				PeerCertificates: certChain(t, pem, caPEM),
+				VerifiedChains:   [][]*x509.Certificate{certChain(t, pem, otherCAPEM)},
+				PeerCertificates: certChain(t, pem, otherCAPEM),
 			},
 		}
 		err = c.AuthorizeServerConn("dc1", s)
@@ -1590,9 +1590,9 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 		pem, _, err := GenerateCert(CertOpts{
 			Signer:      signer,
 			CA:          caPEM,
-			Name:        "server.dc1.consul",
+			Name:        "server.dc1.miso",
 			Days:        5,
-			DNSNames:    []string{"server.dc1.consul", "localhost"},
+			DNSNames:    []string{"server.dc1.miso", "localhost"},
 			ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageEmailProtection},
 		})
 		require.NoError(t, err)
@@ -1614,7 +1614,7 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 				VerifyIncoming:       false,
 				CAFile:               caPath,
 			},
-			Domain: "consul",
+			Domain: "miso",
 		}
 		c, err := NewConfigurator(cfg, hclog.New(nil))
 		require.NoError(t, err)

@@ -79,7 +79,7 @@ func TestWatchRoots_Success(t *testing.T) {
 
 	// Expect an initial message containing current roots (provided by the snapshot).
 	roots := mustGetRoots(t, rspCh)
-	require.Equal(t, "cluster-id.consul", roots.TrustDomain)
+	require.Equal(t, "cluster-id.miso", roots.TrustDomain)
 	require.Equal(t, rootA.ID, roots.ActiveRootId)
 	require.Len(t, roots.Roots, 1)
 	require.Equal(t, rootA.ID, roots.Roots[0].Id)
@@ -91,7 +91,7 @@ func TestWatchRoots_Success(t *testing.T) {
 
 	// Expect another event containing the new roots.
 	roots = mustGetRoots(t, rspCh)
-	require.Equal(t, "cluster-id.consul", roots.TrustDomain)
+	require.Equal(t, "cluster-id.miso", roots.TrustDomain)
 	require.Equal(t, rootB.ID, roots.ActiveRootId)
 	require.Len(t, roots.Roots, 1)
 	require.Equal(t, rootB.ID, roots.Roots[0].Id)
@@ -254,7 +254,7 @@ func TestWatchRoots_StateStoreAbandoned(t *testing.T) {
 
 	// Expect to get the new store's roots.
 	newRoots := mustGetRoots(t, rspCh)
-	require.Equal(t, "cluster-b.consul", newRoots.TrustDomain)
+	require.Equal(t, "cluster-b.miso", newRoots.TrustDomain)
 	require.Len(t, newRoots.Roots, 1)
 	require.Equal(t, rootB.ID, newRoots.ActiveRootId)
 }

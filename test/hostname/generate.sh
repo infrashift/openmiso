@@ -6,7 +6,7 @@
 set -euo pipefail
 
 
-# server.dc1.consul
+# server.dc1.miso
 if [[ ! -f Alice.crt ]] || [[ ! -f Alice.key ]]; then
     echo "Regenerating Alice.{crt,key}..."
     rm -f Alice.crt Alice.key
@@ -15,7 +15,7 @@ if [[ ! -f Alice.crt ]] || [[ ! -f Alice.key ]]; then
     rm -f Alice.csr
 fi
 
-# bob.server.dc1.consul
+# bob.server.dc1.miso
 if [[ ! -f Bob.crt ]] || [[ ! -f Bob.key ]]; then
     echo "Regenerating Bob.{crt,key}..."
     rm -f Bob.crt Bob.key
@@ -24,7 +24,7 @@ if [[ ! -f Bob.crt ]] || [[ ! -f Bob.key ]]; then
     rm -f Bob.csr
 fi
 
-# betty.server.dc2.consul
+# betty.server.dc2.miso
 if [[ ! -f Betty.crt ]] || [[ ! -f Betty.key ]]; then
     echo "Regenerating Betty.{crt,key}..."
     rm -f Betty.crt Betty.key
@@ -33,7 +33,7 @@ if [[ ! -f Betty.crt ]] || [[ ! -f Betty.key ]]; then
     rm -f Betty.csr
 fi
 
-# bonnie.server.dc3.consul
+# bonnie.server.dc3.miso
 if [[ ! -f Bonnie.crt ]] || [[ ! -f Bonnie.key ]]; then
     echo "Regenerating Bonnie.{crt,key}..."
     rm -f Bonnie.crt Bonnie.key

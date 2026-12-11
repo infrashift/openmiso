@@ -3,7 +3,7 @@
   "resources": [
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "api-a.default.peer-a.external.1c053652-8512-4373-90cf-5a7f6263a994.consul",
+      "name": "api-a.default.peer-a.external.1c053652-8512-4373-90cf-5a7f6263a994.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -49,18 +49,18 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://1c053652-8512-4373-90cf-5a7f6263a994.consul/ns/default/dc/cloud-dc/svc/api-a"
+                  "exact": "spiffe://1c053652-8512-4373-90cf-5a7f6263a994.miso/ns/default/dc/cloud-dc/svc/api-a"
                 }
               ]
             }
           },
-          "sni": "api-a.default.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.consul"
+          "sni": "api-a.default.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.miso"
         }
       }
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "db.default.peer-a.external.1c053652-8512-4373-90cf-5a7f6263a994.consul",
+      "name": "db.default.peer-a.external.1c053652-8512-4373-90cf-5a7f6263a994.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -106,12 +106,12 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://1c053652-8512-4373-90cf-5a7f6263a994.consul/ns/default/dc/cloud-dc/svc/db"
+                  "exact": "spiffe://1c053652-8512-4373-90cf-5a7f6263a994.miso/ns/default/dc/cloud-dc/svc/db"
                 }
               ]
             }
           },
-          "sni": "db.default.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.consul"
+          "sni": "db.default.default.cloud.external.1c053652-8512-4373-90cf-5a7f6263a994.miso"
         }
       }
     },
@@ -142,7 +142,7 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "no-endpoints.default.peer-a.external.1c053652-8512-4373-90cf-5a7f6263a994.consul",
+      "name": "no-endpoints.default.peer-a.external.1c053652-8512-4373-90cf-5a7f6263a994.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {

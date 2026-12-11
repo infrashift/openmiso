@@ -82,7 +82,7 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 	defer switchToTempDir(t, testDir)()
 
 	// Setup CA keys
-	createCA(t, "consul")
+	createCA(t, "miso")
 	createCA(t, "nomad")
 
 	type testcase struct {
@@ -101,11 +101,11 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 		{"server0",
 			"server",
 			[]string{"-server"},
-			"dc1-server-consul-0.pem",
-			"dc1-server-consul-0-key.pem",
-			"server.dc1.consul",
+			"dc1-server-miso-0.pem",
+			"dc1-server-miso-0-key.pem",
+			"server.dc1.miso",
 			[]string{
-				"server.dc1.consul",
+				"server.dc1.miso",
 				"localhost",
 			},
 			[]net.IP{{127, 0, 0, 1}},
@@ -113,12 +113,12 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 		{"server1-with-node",
 			"server",
 			[]string{"-server", "-node", "mysrv"},
-			"dc1-server-consul-1.pem",
-			"dc1-server-consul-1-key.pem",
-			"server.dc1.consul",
+			"dc1-server-miso-1.pem",
+			"dc1-server-miso-1-key.pem",
+			"server.dc1.miso",
 			[]string{
-				"mysrv.server.dc1.consul",
-				"server.dc1.consul",
+				"mysrv.server.dc1.miso",
+				"server.dc1.miso",
 				"localhost",
 			},
 			[]net.IP{{127, 0, 0, 1}},
@@ -138,11 +138,11 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 		{"client0",
 			"client",
 			[]string{"-client"},
-			"dc1-client-consul-0.pem",
-			"dc1-client-consul-0-key.pem",
-			"client.dc1.consul",
+			"dc1-client-miso-0.pem",
+			"dc1-client-miso-0-key.pem",
+			"client.dc1.miso",
 			[]string{
-				"client.dc1.consul",
+				"client.dc1.miso",
 				"localhost",
 			},
 			[]net.IP{{127, 0, 0, 1}},
@@ -150,11 +150,11 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 		{"client1",
 			"client",
 			[]string{"-client"},
-			"dc1-client-consul-1.pem",
-			"dc1-client-consul-1-key.pem",
-			"client.dc1.consul",
+			"dc1-client-miso-1.pem",
+			"dc1-client-miso-1-key.pem",
+			"client.dc1.miso",
 			[]string{
-				"client.dc1.consul",
+				"client.dc1.miso",
 				"localhost",
 			},
 			[]net.IP{{127, 0, 0, 1}},
@@ -174,11 +174,11 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 		{"cli0",
 			"cli",
 			[]string{"-cli"},
-			"dc1-cli-consul-0.pem",
-			"dc1-cli-consul-0-key.pem",
-			"cli.dc1.consul",
+			"dc1-cli-miso-0.pem",
+			"dc1-cli-miso-0-key.pem",
+			"cli.dc1.miso",
 			[]string{
-				"cli.dc1.consul",
+				"cli.dc1.miso",
 				"localhost",
 			},
 			nil,
@@ -186,11 +186,11 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 		{"cli1",
 			"cli",
 			[]string{"-cli"},
-			"dc1-cli-consul-1.pem",
-			"dc1-cli-consul-1-key.pem",
-			"cli.dc1.consul",
+			"dc1-cli-miso-1.pem",
+			"dc1-cli-miso-1-key.pem",
+			"cli.dc1.miso",
 			[]string{
-				"cli.dc1.consul",
+				"cli.dc1.miso",
 				"localhost",
 			},
 			nil,
@@ -283,7 +283,7 @@ func createCA(t *testing.T, domain string) {
 	require.Equal(t, 0, caCmd.Run(args))
 	require.Equal(t, "", ui.ErrorWriter.String())
 
-	require.FileExists(t, "consul-agent-ca.pem")
+	require.FileExists(t, "miso-agent-ca.pem")
 }
 
 // switchToTempDir is meant to be used in a defer statement like:

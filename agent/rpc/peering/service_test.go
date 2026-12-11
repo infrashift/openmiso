@@ -113,7 +113,7 @@ func TestPeeringService_GenerateToken(t *testing.T) {
 
 		token := &structs.PeeringToken{}
 		require.NoError(t, json.Unmarshal(tokenJSON, token))
-		require.Equal(t, "server.dc1.peering.11111111-2222-3333-4444-555555555555.consul", token.ServerName)
+		require.Equal(t, "server.dc1.peering.11111111-2222-3333-4444-555555555555.miso", token.ServerName)
 		require.Len(t, token.ServerAddresses, 1)
 		require.Equal(t, s.PublicGRPCAddr, token.ServerAddresses[0])
 
@@ -213,7 +213,7 @@ func TestPeeringService_GenerateTokenExternalAddress(t *testing.T) {
 
 	token := &structs.PeeringToken{}
 	require.NoError(t, json.Unmarshal(tokenJSON, token))
-	require.Equal(t, "server.dc1.peering.11111111-2222-3333-4444-555555555555.consul", token.ServerName)
+	require.Equal(t, "server.dc1.peering.11111111-2222-3333-4444-555555555555.miso", token.ServerName)
 	require.Equal(t, externalAddresses, token.ManualServerAddresses)
 	require.Equal(t, []string{s.PublicGRPCAddr}, token.ServerAddresses)
 
@@ -616,7 +616,7 @@ func TestPeeringService_Establish_ThroughMeshGateway(t *testing.T) {
 				Addr: acceptor.PublicGRPCAddr,
 			},
 		}
-		proxy.AddSNIRoute(gatewayAddr, "server.dc1.peering.11111111-2222-3333-4444-555555555555.consul", target)
+		proxy.AddSNIRoute(gatewayAddr, "server.dc1.peering.11111111-2222-3333-4444-555555555555.miso", target)
 		proxy.AddStopACMESearch(gatewayAddr)
 
 		require.NoError(t, proxy.Start())
@@ -1774,7 +1774,7 @@ func newTestServer(t *testing.T, cb func(conf *consul.Config)) testingServer {
 	conf.RaftConfig.ElectionTimeout = 200 * time.Millisecond
 	conf.RaftConfig.LeaderLeaseTimeout = 100 * time.Millisecond
 	conf.RaftConfig.HeartbeatTimeout = 200 * time.Millisecond
-	conf.TLSConfig.Domain = "consul"
+	conf.TLSConfig.Domain = "miso"
 
 	conf.SerfLANConfig.MemberlistConfig.BindAddr = "127.0.0.1"
 	conf.SerfLANConfig.MemberlistConfig.BindPort = ports[1]

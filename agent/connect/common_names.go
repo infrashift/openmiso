@@ -49,7 +49,7 @@ func CompactUID() (string, error) {
 //
 // Format is:
 //
-//	{provider}-{uniqueID_first8}.{pri|sec}.ca.<trust_domain_first_8>.consul
+//	{provider}-{uniqueID_first8}.{pri|sec}.ca.<trust_domain_first_8>.miso
 //
 // trust domain is truncated to keep the whole name short
 func CACN(provider, uniqueID, trustDomain string, primaryDC bool) string {
@@ -58,10 +58,11 @@ func CACN(provider, uniqueID, trustDomain string, primaryDC bool) string {
 	if !primaryDC {
 		typ = "sec"
 	}
-	// 32 = 7 bytes for ".consul", 8 bytes for trust domain, 8 bytes for
-	// ".pri.ca.", 9 bytes for "-{uniqueID-8-b36}"
+	// The other parts of the name use at most 30 bytes. ".miso" uses 5 bytes
+	// and the trust domain uses 8 bytes. ".pri.ca." uses 8 bytes and
+	// "-{uniqueID-8-b36}" uses 9 bytes. The limit of 32 bytes keeps 2 bytes free.
 	uidSAN := invalidDNSNameChars.ReplaceAllString(strings.ToLower(uniqueID), "")
-	return fmt.Sprintf("%s-%s.%s.ca.%s.consul", typ, truncateTo(uidSAN, 8),
+	return fmt.Sprintf("%s-%s.%s.ca.%s.miso", typ, truncateTo(uidSAN, 8),
 		truncateTo(providerSan, 64-32), truncateTo(trustDomain, 8))
 }
 

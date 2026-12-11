@@ -4,6 +4,7 @@
 package connect
 
 import (
+	"context"
 	"crypto/tls"
 	"log"
 	"net"
@@ -51,6 +52,20 @@ func ExampleService_HTTPClient() {
 	svc, _ := NewService("web", client)
 
 	httpClient := svc.HTTPClient()
-	resp, _ := httpClient.Get("https://web.service.consul/foo/bar")
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://web.service.miso/foo/bar", http.NoBody)
+	if err != nil {
+		log.Println(err)
+		return
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		log.Println(err)
+		return
+	}
+	defer func() {
+		if cerr := resp.Body.Close(); cerr != nil {
+			log.Println(cerr)
+		}
+	}()
 	handleResponse(resp)
 }

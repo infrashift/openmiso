@@ -776,7 +776,7 @@ func TestServer_JoinWAN_viaMeshGateway(t *testing.T) {
 	gwAddr := ipaddr.FormatAddressPort("127.0.0.1", port)
 
 	dir1, s1 := testServerWithConfig(t, func(c *Config) {
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.NodeName = "bob"
 		c.Datacenter = "dc1"
 		c.PrimaryDatacenter = "dc1"
@@ -795,7 +795,7 @@ func TestServer_JoinWAN_viaMeshGateway(t *testing.T) {
 	defer s1.Shutdown()
 
 	dir2, s2 := testServerWithConfig(t, func(c *Config) {
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.NodeName = "betty"
 		c.Datacenter = "dc2"
 		c.PrimaryDatacenter = "dc1"
@@ -814,7 +814,7 @@ func TestServer_JoinWAN_viaMeshGateway(t *testing.T) {
 	defer s2.Shutdown()
 
 	dir3, s3 := testServerWithConfig(t, func(c *Config) {
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.NodeName = "bonnie"
 		c.Datacenter = "dc3"
 		c.PrimaryDatacenter = "dc1"
@@ -834,9 +834,9 @@ func TestServer_JoinWAN_viaMeshGateway(t *testing.T) {
 
 	// We'll use the same gateway for all datacenters since it doesn't care.
 	var p tcpproxy.Proxy
-	p.AddSNIRoute(gwAddr, "bob.server.dc1.consul", tcpproxy.To(s1.config.RPCAddr.String()))
-	p.AddSNIRoute(gwAddr, "betty.server.dc2.consul", tcpproxy.To(s2.config.RPCAddr.String()))
-	p.AddSNIRoute(gwAddr, "bonnie.server.dc3.consul", tcpproxy.To(s3.config.RPCAddr.String()))
+	p.AddSNIRoute(gwAddr, "bob.server.dc1.miso", tcpproxy.To(s1.config.RPCAddr.String()))
+	p.AddSNIRoute(gwAddr, "betty.server.dc2.miso", tcpproxy.To(s2.config.RPCAddr.String()))
+	p.AddSNIRoute(gwAddr, "bonnie.server.dc3.miso", tcpproxy.To(s3.config.RPCAddr.String()))
 	p.AddStopACMESearch(gwAddr)
 	require.NoError(t, p.Start())
 	defer func() {
@@ -844,9 +844,9 @@ func TestServer_JoinWAN_viaMeshGateway(t *testing.T) {
 		p.Wait()
 	}()
 
-	t.Logf("routing %s => %s", "bob.server.dc1.consul", s1.config.RPCAddr.String())
-	t.Logf("routing %s => %s", "betty.server.dc2.consul", s2.config.RPCAddr.String())
-	t.Logf("routing %s => %s", "bonnie.server.dc3.consul", s3.config.RPCAddr.String())
+	t.Logf("routing %s => %s", "bob.server.dc1.miso", s1.config.RPCAddr.String())
+	t.Logf("routing %s => %s", "betty.server.dc2.miso", s2.config.RPCAddr.String())
+	t.Logf("routing %s => %s", "bonnie.server.dc3.miso", s3.config.RPCAddr.String())
 
 	// Register this into the catalog in dc1.
 	{

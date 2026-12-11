@@ -19,8 +19,8 @@ import (
 const (
 	remoteCertDirectory = "/consul/config/certs"
 
-	ConsulCACertPEM = "consul-agent-ca.pem"
-	ConsulCACertKey = "consul-agent-ca-key.pem"
+	ConsulCACertPEM = "miso-agent-ca.pem"
+	ConsulCACertKey = "miso-agent-ca-key.pem"
 )
 
 type LogStore string

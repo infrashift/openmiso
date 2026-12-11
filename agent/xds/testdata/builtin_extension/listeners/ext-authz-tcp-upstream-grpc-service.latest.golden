@@ -18,7 +18,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "upstream.db.default.default.dc1",
-                "cluster": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -43,7 +43,7 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "statPrefix": "upstream.prepared_query_geo-cache",
-                "cluster": "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul"
+                "cluster": "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso"
               }
             }
           ]
@@ -78,7 +78,7 @@
                 "statPrefix": "ext_authz_stats",
                 "grpcService": {
                   "envoyGrpc": {
-                    "clusterName": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                    "clusterName": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                     "authority": "test-authority"
                   },
                   "timeout": "2s",

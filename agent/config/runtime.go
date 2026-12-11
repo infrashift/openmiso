@@ -196,7 +196,7 @@ type RuntimeConfig struct {
 	DNSDisableCompression bool
 
 	// DNSDomain is the DNS domain for the records. Should end with a dot.
-	// Defaults to "consul."
+	// Defaults to "miso."
 	//
 	// hcl: domain = string
 	// flag: -domain string

@@ -58,7 +58,7 @@ func TestAPI_AgentMetrics(t *testing.T) {
 			r.Fatalf("err: %v", err)
 		}
 		for _, g := range metrics.Gauges {
-			if g.Name == "consul.runtime.alloc_bytes" {
+			if g.Name == "miso.runtime.alloc_bytes" {
 				return
 			}
 		}
@@ -1708,7 +1708,7 @@ func TestAPI_AgentConnectAuthorize(t *testing.T) {
 		Target:           "foo",
 		ClientCertSerial: "fake",
 		// Importing connect.TestSpiffeIDService creates an import cycle
-		ClientCertURI: "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/ny1/svc/web",
+		ClientCertURI: "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/ny1/svc/web",
 	}
 	auth, err := agent.ConnectAuthorize(params)
 	require.Nil(t, err)

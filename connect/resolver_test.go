@@ -278,7 +278,7 @@ func TestConsulResolverFromAddrFunc(t *testing.T) {
 	}{
 		{
 			name: "service",
-			addr: "foo.service.consul",
+			addr: "foo.service.miso",
 			want: &ConsulResolver{
 				Client:    client,
 				Namespace: "default",
@@ -288,7 +288,7 @@ func TestConsulResolverFromAddrFunc(t *testing.T) {
 		},
 		{
 			name: "query",
-			addr: "foo.query.consul",
+			addr: "foo.query.miso",
 			want: &ConsulResolver{
 				Client:    client,
 				Namespace: "default",
@@ -298,7 +298,7 @@ func TestConsulResolverFromAddrFunc(t *testing.T) {
 		},
 		{
 			name: "service with dc",
-			addr: "foo.service.dc2.consul",
+			addr: "foo.service.dc2.miso",
 			want: &ConsulResolver{
 				Client:     client,
 				Datacenter: "dc2",
@@ -309,7 +309,7 @@ func TestConsulResolverFromAddrFunc(t *testing.T) {
 		},
 		{
 			name: "query with dc",
-			addr: "foo.query.dc2.consul",
+			addr: "foo.query.dc2.miso",
 			want: &ConsulResolver{
 				Client:     client,
 				Datacenter: "dc2",
@@ -321,36 +321,36 @@ func TestConsulResolverFromAddrFunc(t *testing.T) {
 		{
 			name:    "invalid host:port",
 			addr:    "%%%",
-			wantErr: "invalid Consul DNS domain",
+			wantErr: "invalid DNS domain",
 		},
 		{
 			name:    "custom domain",
 			addr:    "foo.service.my-consul.com",
-			wantErr: "invalid Consul DNS domain",
+			wantErr: "invalid DNS domain",
 		},
 		{
 			name:    "unsupported query type",
-			addr:    "foo.connect.consul",
+			addr:    "foo.connect.miso",
 			wantErr: "unsupported Consul DNS domain",
 		},
 		{
 			name:    "unsupported query type and datacenter",
-			addr:    "foo.connect.dc1.consul",
+			addr:    "foo.connect.dc1.miso",
 			wantErr: "unsupported Consul DNS domain",
 		},
 		{
 			name:    "unsupported query type and datacenter",
-			addr:    "foo.connect.dc1.consul",
+			addr:    "foo.connect.dc1.miso",
 			wantErr: "unsupported Consul DNS domain",
 		},
 		{
 			name:    "unsupported tag filter",
-			addr:    "tag1.foo.service.consul",
+			addr:    "tag1.foo.service.miso",
 			wantErr: "unsupported Consul DNS domain",
 		},
 		{
 			name:    "unsupported tag filter with DC",
-			addr:    "tag1.foo.service.dc1.consul",
+			addr:    "tag1.foo.service.dc1.miso",
 			wantErr: "unsupported Consul DNS domain",
 		},
 	}

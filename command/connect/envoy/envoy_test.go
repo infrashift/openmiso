@@ -847,7 +847,7 @@ func TestGenerateConfig(t *testing.T) {
 										"endpoint": {
 											"address": {
 												"socket_address": {
-													"address": "zipkin.service.consul",
+													"address": "zipkin.service.miso",
 													"port_value": 9411
 												}
 											}

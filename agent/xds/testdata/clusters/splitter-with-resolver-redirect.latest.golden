@@ -3,7 +3,7 @@
   "resources": [
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
+      "name": "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -44,15 +44,15 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/geo-cache-target"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/geo-cache-target"
                 },
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc2/svc/geo-cache-target"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc2/svc/geo-cache-target"
                 }
               ]
             }
           },
-          "sni": "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul"
+          "sni": "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     },
@@ -83,8 +83,8 @@
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "v1.db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName": "v1.db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "v1.db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName": "v1.db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -130,19 +130,19 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/db"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/db"
                 }
               ]
             }
           },
-          "sni": "v1.db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni": "v1.db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     },
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
-      "name": "v2.db.default.dc2.internal.11111111-2222-3333-4444-555555555555.consul",
-      "altStatName": "v2.db.default.dc2.internal.11111111-2222-3333-4444-555555555555.consul",
+      "name": "v2.db.default.dc2.internal.11111111-2222-3333-4444-555555555555.miso",
+      "altStatName": "v2.db.default.dc2.internal.11111111-2222-3333-4444-555555555555.miso",
       "type": "EDS",
       "edsClusterConfig": {
         "edsConfig": {
@@ -188,12 +188,12 @@
               },
               "matchSubjectAltNames": [
                 {
-                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc2/svc/db"
+                  "exact": "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc2/svc/db"
                 }
               ]
             }
           },
-          "sni": "v2.db.default.dc2.internal.11111111-2222-3333-4444-555555555555.consul"
+          "sni": "v2.db.default.dc2.internal.11111111-2222-3333-4444-555555555555.miso"
         }
       }
     }

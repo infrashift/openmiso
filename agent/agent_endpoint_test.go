@@ -7529,7 +7529,7 @@ func TestAgentConnectAuthorize_idNotService(t *testing.T) {
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 	args := &structs.ConnectAuthorizeRequest{
 		Target:        "web",
-		ClientCertURI: "spiffe://1234.consul",
+		ClientCertURI: "spiffe://1234.miso",
 	}
 	req, _ := http.NewRequest("POST", "/v1/agent/connect/authorize", jsonReader(args))
 	resp := httptest.NewRecorder()
@@ -7733,7 +7733,7 @@ func TestAgentConnectAuthorize_allowTrustDomain(t *testing.T) {
 	{
 		args := &structs.ConnectAuthorizeRequest{
 			Target:        target,
-			ClientCertURI: "spiffe://fake-domain.consul/ns/default/dc/dc1/svc/web",
+			ClientCertURI: "spiffe://fake-domain.miso/ns/default/dc/dc1/svc/web",
 		}
 		req, _ := http.NewRequest("POST", "/v1/agent/connect/authorize", jsonReader(args))
 		resp := httptest.NewRecorder()

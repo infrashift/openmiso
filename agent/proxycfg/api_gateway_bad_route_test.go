@@ -53,7 +53,7 @@ func TestSynthesizeChains_BadRoute(t *testing.T) {
 	for _, svc := range []string{"web", "a", "b"} {
 		id := NewUpstreamIDFromServiceName(structs.NewServiceName(svc, nil))
 		snap.DiscoveryChain[id] = discoverychain.TestCompileConfigEntries(t, svc, "default", "default", "dc1",
-			connect.TestClusterID+".consul", nil, nil)
+			connect.TestClusterID+".miso", nil, nil)
 	}
 
 	services, upstreams, compiled, err := snap.synthesizeChains(hclog.NewNullLogger(), "dc1", &listener, bound)

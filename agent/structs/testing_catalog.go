@@ -59,7 +59,7 @@ func TestNodeServiceWithName(t testing.T, name string) *NodeService {
 	}
 }
 
-const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.consul"
+const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.miso"
 
 func TestCheckNodeServiceWithNameInPeer(t testing.T, name, dc, peer, ip string, useHostname bool, remoteEntMeta acl.EnterpriseMeta) CheckServiceNode {
 

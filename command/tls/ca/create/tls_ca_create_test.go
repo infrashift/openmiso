@@ -42,8 +42,8 @@ func TestCACreateCommand(t *testing.T) {
 	cases := []testcase{
 		{"ca defaults",
 			nil,
-			"consul-agent-ca.pem",
-			"consul-agent-ca-key.pem",
+			"miso-agent-ca.pem",
+			"miso-agent-ca-key.pem",
 			func(t *testing.T, cert *x509.Certificate) {
 				require.Equal(t, 1825*24*time.Hour, time.Until(cert.NotAfter).Round(24*time.Hour))
 				require.False(t, cert.PermittedDNSDomainsCritical)
@@ -82,16 +82,16 @@ func TestCACreateCommand(t *testing.T) {
 			[]string{
 				"-common-name=foo",
 			},
-			"consul-agent-ca.pem",
-			"consul-agent-ca-key.pem",
+			"miso-agent-ca.pem",
+			"miso-agent-ca-key.pem",
 			func(t *testing.T, cert *x509.Certificate) {
 				require.Equal(t, cert.Subject.CommonName, "foo")
 			},
 		},
 		{"without common-name",
 			[]string{},
-			"consul-agent-ca.pem",
-			"consul-agent-ca-key.pem",
+			"miso-agent-ca.pem",
+			"miso-agent-ca-key.pem",
 			func(t *testing.T, cert *x509.Certificate) {
 				require.True(t, strings.HasPrefix(cert.Subject.CommonName, "Consul Agent CA"))
 			},

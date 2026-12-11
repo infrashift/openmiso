@@ -285,12 +285,12 @@ func TestSubscriptionManager_RegisterDeregister(t *testing.T) {
 						Connect: &pbservice.ServiceConnect{
 							PeerMeta: &pbservice.PeeringServiceMeta{
 								SNI: []string{
-									"mysql.default.default.my-peering.external.11111111-2222-3333-4444-555555555555.consul",
+									"mysql.default.default.my-peering.external.11111111-2222-3333-4444-555555555555.miso",
 								},
 								SpiffeID: []string{
-									"spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/mysql",
-									"spiffe://11111111-2222-3333-4444-555555555555.consul/gateway/mesh/dc/dc1",
-									"spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/failover",
+									"spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/mysql",
+									"spiffe://11111111-2222-3333-4444-555555555555.miso/gateway/mesh/dc/dc1",
+									"spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/failover",
 								},
 								Protocol: "tcp",
 							},
@@ -335,11 +335,11 @@ func TestSubscriptionManager_RegisterDeregister(t *testing.T) {
 						Connect: &pbservice.ServiceConnect{
 							PeerMeta: &pbservice.PeeringServiceMeta{
 								SNI: []string{
-									"mysql.default.default.my-peering.external.11111111-2222-3333-4444-555555555555.consul",
+									"mysql.default.default.my-peering.external.11111111-2222-3333-4444-555555555555.miso",
 								},
 								SpiffeID: []string{
-									"spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/mysql",
-									"spiffe://11111111-2222-3333-4444-555555555555.consul/gateway/mesh/dc/dc1",
+									"spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/mysql",
+									"spiffe://11111111-2222-3333-4444-555555555555.miso/gateway/mesh/dc/dc1",
 								},
 								Protocol: "tcp",
 							},
@@ -385,11 +385,11 @@ func TestSubscriptionManager_RegisterDeregister(t *testing.T) {
 						Connect: &pbservice.ServiceConnect{
 							PeerMeta: &pbservice.PeeringServiceMeta{
 								SNI: []string{
-									"mysql.default.default.my-peering.external.11111111-2222-3333-4444-555555555555.consul",
+									"mysql.default.default.my-peering.external.11111111-2222-3333-4444-555555555555.miso",
 								},
 								SpiffeID: []string{
-									"spiffe://11111111-2222-3333-4444-555555555555.consul/ns/default/dc/dc1/svc/mysql",
-									"spiffe://11111111-2222-3333-4444-555555555555.consul/gateway/mesh/dc/dc1",
+									"spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/dc1/svc/mysql",
+									"spiffe://11111111-2222-3333-4444-555555555555.miso/gateway/mesh/dc/dc1",
 								},
 								Protocol: "grpc",
 							},

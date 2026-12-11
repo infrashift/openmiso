@@ -29,7 +29,7 @@ func TestGetUpstreamIPsFromFilterChain(t *testing.T) {
 			},
 			IsVirtual: false,
 			ClusterNames: map[string]struct{}{
-				"passthrough~foo.default.dc1.internal.dc1.consul": {},
+				"passthrough~foo.default.dc1.internal.dc1.miso": {},
 			},
 		},
 		{
@@ -39,7 +39,7 @@ func TestGetUpstreamIPsFromFilterChain(t *testing.T) {
 			},
 			IsVirtual: true,
 			ClusterNames: map[string]struct{}{
-				"foo.default.dc1.internal.dc1.consul": {},
+				"foo.default.dc1.internal.dc1.miso": {},
 			},
 		},
 		{
@@ -49,8 +49,8 @@ func TestGetUpstreamIPsFromFilterChain(t *testing.T) {
 			},
 			IsVirtual: true,
 			ClusterNames: map[string]struct{}{
-				"backend.default.dc1.internal.domain.consul":  {},
-				"backend2.default.dc1.internal.domain.consul": {},
+				"backend.default.dc1.internal.domain.miso":  {},
+				"backend2.default.dc1.internal.domain.miso": {},
 			},
 		},
 	}

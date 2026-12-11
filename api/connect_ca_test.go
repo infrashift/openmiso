@@ -52,7 +52,7 @@ func TestAPI_ConnectCARoots_list(t *testing.T) {
 			r.Fatalf("expected 1 root, got %d", v)
 		}
 		// connect.TestClusterID causes import cycle so hard code it
-		if list.TrustDomain != "11111111-2222-3333-4444-555555555555.consul" {
+		if list.TrustDomain != "11111111-2222-3333-4444-555555555555.miso" {
 			r.Fatalf("expected fixed trust domain got '%s'", list.TrustDomain)
 		}
 	})

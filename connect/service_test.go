@@ -253,7 +253,9 @@ func TestService_HTTPClient(t *testing.T) {
 		client := s.HTTPClient()
 		client.Timeout = 1 * time.Second
 
-		resp, err := client.Get("https://backend.service.consul/foo")
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://backend.service.miso/foo", http.NoBody)
+		r.Check(err)
+		resp, err := client.Do(req)
 		r.Check(err)
 		defer resp.Body.Close()
 
@@ -288,7 +290,7 @@ func TestService_HasDefaultHTTPResolverFromAddr(t *testing.T) {
 		Name:      "foo",
 		Type:      ConsulResolverTypeService,
 	}
-	got, err := fn("foo.service.consul")
+	got, err := fn("foo.service.miso")
 	require.NoError(t, err)
 	require.Equal(t, expected, got)
 }

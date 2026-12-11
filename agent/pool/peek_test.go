@@ -100,7 +100,7 @@ func TestPeekForTLS_actual_TLS(t *testing.T) {
 func testPeekForTLS_withTLS(t *testing.T, connData []byte) {
 	t.Helper()
 
-	cert, caPEM, err := generateTestCert("server.dc1.consul")
+	cert, caPEM, err := generateTestCert("server.dc1.miso")
 	require.NoError(t, err)
 
 	roots := x509.NewCertPool()
@@ -119,7 +119,7 @@ func testPeekForTLS_withTLS(t *testing.T, connData []byte) {
 		config := &tls.Config{
 			MinVersion: tls.VersionTLS12,
 			RootCAs:    roots,
-			ServerName: "server.dc1.consul",
+			ServerName: "server.dc1.miso",
 			NextProtos: []string{"foo/bar"},
 		}
 
@@ -151,7 +151,7 @@ func testPeekForTLS_withTLS(t *testing.T, connData []byte) {
 			MinVersion:   tls.VersionTLS12,
 			RootCAs:      roots,
 			Certificates: []tls.Certificate{cert},
-			ServerName:   "server.dc1.consul",
+			ServerName:   "server.dc1.miso",
 			NextProtos:   []string{"foo/bar"},
 		}
 

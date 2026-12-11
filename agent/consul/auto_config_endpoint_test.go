@@ -116,7 +116,7 @@ func TestAutoConfigInitialConfiguration(t *testing.T) {
 	gossipKeyEncoded := base64.StdEncoding.EncodeToString(gossipKey)
 
 	// generate a test certificate for the server serving out the insecure RPC
-	cert, key, cacert, err := testTLSCertificates("server.dc1.consul")
+	cert, key, cacert, err := testTLSCertificates("server.dc1.miso")
 	require.NoError(t, err)
 
 	// generate a JWT signer
@@ -143,7 +143,7 @@ func TestAutoConfigInitialConfiguration(t *testing.T) {
 	altCSR, _ := connect.TestCSR(t, &altCSRID)
 
 	_, s, _ := testACLServerWithConfig(t, func(c *Config) {
-		c.TLSConfig.Domain = "consul"
+		c.TLSConfig.Domain = "miso"
 		c.AutoConfigAuthzEnabled = true
 		c.AutoConfigAuthzAuthMethod = structs.ACLAuthMethod{
 			Name:           "Auth Config Authorizer",
@@ -423,7 +423,7 @@ func TestAutoConfig_baseConfig(t *testing.T) {
 }
 
 func TestAutoConfig_updateTLSSettingsInConfig(t *testing.T) {
-	_, _, cacert, err := testTLSCertificates("server.dc1.consul")
+	_, _, cacert, err := testTLSCertificates("server.dc1.miso")
 	require.NoError(t, err)
 
 	dir := testutil.TempDir(t, "auto-config-tls-settings")
@@ -588,7 +588,7 @@ func TestAutoConfig_updateTLSCertificatesInConfig(t *testing.T) {
 	// roots will be returned by the mock backend
 	roots := structs.IndexedCARoots{
 		ActiveRootID: ca.ID,
-		TrustDomain:  connect.TestClusterID + ".consul",
+		TrustDomain:  connect.TestClusterID + ".miso",
 		Roots: []*structs.CARoot{
 			ca,
 		},
@@ -626,7 +626,7 @@ func TestAutoConfig_updateTLSCertificatesInConfig(t *testing.T) {
 
 	// generate a CA certificate to use for specifying non-Connect
 	// certificates which come back differently in the response
-	_, _, cacert, err := testTLSCertificates("server.dc1.consul")
+	_, _, cacert, err := testTLSCertificates("server.dc1.miso")
 	require.NoError(t, err)
 
 	// write out that ca cert to disk - it is unfortunate that

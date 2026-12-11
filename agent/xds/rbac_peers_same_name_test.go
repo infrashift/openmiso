@@ -33,7 +33,7 @@ func TestMakeRBACRules_SameNameFromTwoPeers(t *testing.T) {
 		{PeerName: "peer-a", TrustDomain: "a.domain", ExportedPartition: "default"},
 		{PeerName: "peer-b", TrustDomain: "b.domain", ExportedPartition: "default"},
 	}
-	local := rbacLocalInfo{trustDomain: "test.consul", datacenter: "dc1", partition: "default"}
+	local := rbacLocalInfo{trustDomain: "test.miso", datacenter: "dc1", partition: "default"}
 
 	for _, isHTTP := range []bool{false, true} {
 		rules, err := makeRBACRules(

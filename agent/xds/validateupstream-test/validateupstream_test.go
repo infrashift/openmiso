@@ -20,7 +20,7 @@ import (
 // TestValidateUpstreams only tests validation for listeners, routes, and clusters. Endpoints validation is done in a
 // top level test that can parse the output of the /clusters endpoint.
 func TestValidateUpstreams(t *testing.T) {
-	sni := "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+	sni := "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
 	listenerName := "db:127.0.0.1:9191"
 	httpServiceDefaults := &structs.ServiceConfigEntry{
 		Kind:     structs.ServiceDefaults,
@@ -69,7 +69,7 @@ func TestValidateUpstreams(t *testing.T) {
 				delete(ir.Index[xdscommon.ClusterType], sni)
 				return ir
 			},
-			err: "No cluster \"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul\" for upstream \"db\"",
+			err: "No cluster \"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso\" for upstream \"db\"",
 		},
 		{
 			name: "http-success",
@@ -169,11 +169,11 @@ func TestValidateUpstreams(t *testing.T) {
 				return proxycfg.TestConfigSnapshotTransparentProxyHTTPUpstream(t)
 			},
 			patcher: func(ir *xdscommon.IndexedResources) *xdscommon.IndexedResources {
-				sni := "google.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul"
+				sni := "google.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso"
 				delete(ir.Index[xdscommon.ClusterType], sni)
 				return ir
 			},
-			err: "No cluster \"google.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul\" for upstream \"240.0.0.1\"",
+			err: "No cluster \"google.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso\" for upstream \"240.0.0.1\"",
 		},
 		{
 			name: "tproxy-http-redirect-success",

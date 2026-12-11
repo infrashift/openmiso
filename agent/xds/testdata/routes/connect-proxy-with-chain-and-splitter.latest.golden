@@ -19,7 +19,7 @@
                 "weightedClusters": {
                   "clusters": [
                     {
-                      "name": "big-side.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                      "name": "big-side.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                       "weight": 9550,
                       "requestHeadersToAdd": [
                         {
@@ -41,7 +41,7 @@
                       ]
                     },
                     {
-                      "name": "goldilocks-side.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                      "name": "goldilocks-side.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                       "weight": 400,
                       "requestHeadersToAdd": [
                         {
@@ -63,7 +63,7 @@
                       ]
                     },
                     {
-                      "name": "lil-bit-side.default.dc1.internal.11111111-2222-3333-4444-555555555555.consul",
+                      "name": "lil-bit-side.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                       "weight": 50,
                       "requestHeadersToAdd": [
                         {

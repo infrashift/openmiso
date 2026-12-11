@@ -47,7 +47,7 @@ func testTLSCertificates(serverName string) (cert string, key string, cacert str
 func setupPrimaryServer(t *testing.T) *agent.TestAgent {
 	d := testutil.TempDir(t, "leaks-primary-server")
 
-	certPEM, keyPEM, caPEM, err := testTLSCertificates("server.primary.consul")
+	certPEM, keyPEM, caPEM, err := testTLSCertificates("server.primary.miso")
 	require.NoError(t, err)
 
 	certPath := filepath.Join(d, "cert.pem")
