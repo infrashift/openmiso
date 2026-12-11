@@ -133,6 +133,10 @@ change it.
 
 ### Fixed
 
+- Two RPC calls can need a new connection to the same server at the same
+  time. Then the second call waits for the dial of the first call. Now it
+  returns the dial error, for example a TLS error. Before, it returned only
+  "lead thread didn't get connection".
 - The RPC connection pool keeps one connection for each datacenter. Before,
   two federated servers with the same node name and LAN address shared one
   connection. An RPC could then go to the wrong datacenter.

@@ -180,9 +180,9 @@ type ConnPool struct {
 
 	// limiter is used to throttle the number of connect attempts
 	// to a given address. The first thread will attempt a connection
-	// and put a channel in here, which all other threads will wait
-	// on to close.
-	limiter map[string]chan struct{}
+	// and put a dialAttempt in here. All other threads wait until its
+	// done channel closes.
+	limiter map[string]*dialAttempt
 
 	// Used to indicate the pool is shutdown
 	shutdown   bool
@@ -197,7 +197,7 @@ type ConnPool struct {
 // by p.once.Do(p.init) in all public methods.
 func (p *ConnPool) init() {
 	p.pool = make(map[string]*Conn)
-	p.limiter = make(map[string]chan struct{})
+	p.limiter = make(map[string]*dialAttempt)
 	p.shutdownCh = make(chan struct{})
 	if p.MaxTime > 0 {
 		go p.reap()
@@ -249,11 +249,10 @@ func (p *ConnPool) acquire(dc string, nodeName string, addr net.Addr) (*Conn, er
 	// If not (while we are still locked), set up the throttling structure
 	// for this address, which will make everyone else wait until our
 	// attempt is done.
-	var wait chan struct{}
-	var ok bool
-	if wait, ok = p.limiter[poolKey]; !ok {
-		wait = make(chan struct{})
-		p.limiter[poolKey] = wait
+	attempt, ok := p.limiter[poolKey]
+	if !ok {
+		attempt = &dialAttempt{done: make(chan struct{})}
+		p.limiter[poolKey] = attempt
 	}
 	isLeadThread := !ok
 	p.Unlock()
@@ -264,7 +263,8 @@ func (p *ConnPool) acquire(dc string, nodeName string, addr net.Addr) (*Conn, er
 		c, err := p.getNewConn(dc, nodeName, addr)
 		p.Lock()
 		delete(p.limiter, poolKey)
-		close(wait)
+		attempt.err = err
+		close(attempt.done)
 		if err != nil {
 			p.Unlock()
 			return nil, err
@@ -280,7 +280,7 @@ func (p *ConnPool) acquire(dc string, nodeName string, addr net.Addr) (*Conn, er
 	select {
 	case <-p.shutdownCh:
 		return nil, fmt.Errorf("rpc error: shutdown")
-	case <-wait:
+	case <-attempt.done:
 	}
 
 	// See if the lead thread was able to get us a connection.
@@ -292,7 +292,18 @@ func (p *ConnPool) acquire(dc string, nodeName string, addr net.Addr) (*Conn, er
 	}
 
 	p.Unlock()
+	if attempt.err != nil {
+		return nil, fmt.Errorf("rpc error: lead thread didn't get connection: %w", attempt.err)
+	}
 	return nil, fmt.Errorf("rpc error: lead thread didn't get connection")
+}
+
+// dialAttempt holds the dial of the lead thread for one pool key.
+// The lead thread sets err and then closes done. A thread that waits on done
+// can then read err, because the close occurs after the write.
+type dialAttempt struct {
+	done chan struct{}
+	err  error
 }
 
 // HalfCloser is an interface that exposes a TCP half-close without exposing
