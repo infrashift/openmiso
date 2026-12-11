@@ -31,6 +31,8 @@ CALVER ?= $(shell scripts/calver.sh current)
 GO_LDFLAGS := -X $(GO_MODULE)/version.GitCommit=$(GIT_COMMIT)$(GIT_DIRTY) -X $(GO_MODULE)/version.BuildDate=$(BUILD_DATE) -X $(GO_MODULE)/version.VersionMetadata=$(CALVER)
 GO_TAGS ?=
 CGO_ENABLED ?= 0
+# DIST_ARCHES are the Linux architectures of a release (ADR-0016).
+DIST_ARCHES := amd64 arm64
 # GOTEST_GROUP selects the package groups of ci/test-core.json for "test".
 GOTEST_GROUP ?= agent consul command connect quick
 # VULN_STRICT=1 makes "vuln" fail on a reachable vulnerability (Phase 4).
@@ -42,7 +44,7 @@ HELP_FILE := Makefile
 .PHONY: help tools tools-install parity shellcheck fmt vet lint-go lint-code
 .PHONY: lint-docs secrets vuln wiki changelog calver layering tidy tidy-check
 .PHONY: generate proto deep-copy dev test test-quick test-modules missing loc clean
-.PHONY: version verify ci
+.PHONY: version verify ci dist
 
 ## help: list the targets
 help:
@@ -166,6 +168,11 @@ verify: tools parity shellcheck fmt vet lint-go lint-code lint-docs secrets wiki
 
 ## ci: the CI workflow: every quality gate and the vulnerability report (run tools-install first)
 ci: verify vuln
+
+## dist: build the Linux release archives (tar.gz) and their SHA256SUMS in pkg/dist (ADR-0016)
+dist:
+	for arch in $(DIST_ARCHES); do CGO_ENABLED=$(CGO_ENABLED) GOOS=linux GOARCH=$$arch $(GO) build -trimpath -ldflags "$(GO_LDFLAGS)" -tags "$(GO_TAGS)" -o pkg/linux_$$arch/$(BINARY) . || exit 1; done
+	scripts/dist.sh $(BINARY) "$$(scripts/version.sh $(CALVER))" $(DIST_ARCHES)
 
 # pkg/linux_ARCH/$(BINARY) builds a release binary for Linux on ARCH.
 pkg/linux_%/$(BINARY):

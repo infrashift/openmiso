@@ -40,6 +40,9 @@ change it.
 
 ### Added
 
+- `zmake dist` builds the release archives `miso_<version>_linux_amd64.tar.gz`
+  and `miso_<version>_linux_arm64.tar.gz` and their `SHA256SUMS` file in
+  `pkg/dist`. Each archive holds the binary, `LICENSE` and `CHANGELOG.md`.
 - The proxy config setting `xds_fetch_timeout_ms` sets how long Envoy waits
   for the first endpoints of an EDS cluster. The Envoy default is 15 seconds.
   Use a larger value for a proxy with many upstreams.
