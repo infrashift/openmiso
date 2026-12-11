@@ -49,7 +49,7 @@ type TelemetryConfig struct {
 	//      metric management enabled (use check with specified id)
 
 	// CirconusAPIApp is an app name associated with API token.
-	// Default: "consul"
+	// Default: "miso"
 	//
 	// hcl: telemetry { circonus_api_app = string }
 	CirconusAPIApp string `json:"circonus_api_app,omitempty" mapstructure:"circonus_api_app"`
@@ -314,7 +314,7 @@ func circonusSink(cfg TelemetryConfig, _ string) (metrics.MetricSink, error) {
 	}
 
 	if conf.CheckManager.API.TokenApp == "" {
-		conf.CheckManager.API.TokenApp = "consul"
+		conf.CheckManager.API.TokenApp = "miso"
 	}
 
 	if conf.CheckManager.Check.SearchTag == "" {

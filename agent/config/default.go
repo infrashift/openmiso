@@ -140,7 +140,7 @@ func DefaultSource() Source {
 		}
 		raft_protocol = 3
 		telemetry = {
-			metrics_prefix = "consul"
+			metrics_prefix = "miso"
 			filter_default = true
 			prefix_filter = []
 			retry_failed_connection = true

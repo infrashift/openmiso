@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/armon/go-metrics"
@@ -35,24 +34,14 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeerstream"
 )
 
-var leaderExportedServicesCountKeyDeprecated = []string{"consul", "peering", "exported_services"}
 var leaderExportedServicesCountKey = []string{"peering", "exported_services"}
-var leaderHealthyPeeringKeyDeprecated = []string{"consul", "peering", "healthy"}
 var leaderHealthyPeeringKey = []string{"peering", "healthy"}
 var LeaderPeeringMetrics = []prometheus.GaugeDefinition{
-	{
-		Name: leaderExportedServicesCountKeyDeprecated,
-		Help: fmt.Sprint("Deprecated - please use ", strings.Join(leaderExportedServicesCountKey, "_")),
-	},
 	{
 		Name: leaderExportedServicesCountKey,
 		Help: "A gauge that tracks how many services are exported for the peering. " +
 			"The labels are \"peer_name\", \"peer_id\" and, for enterprise, \"partition\". " +
 			"We emit this metric every 9 seconds",
-	},
-	{
-		Name: leaderHealthyPeeringKeyDeprecated,
-		Help: fmt.Sprint("Deprecated - please use ", strings.Join(leaderExportedServicesCountKey, "_")),
 	},
 	{
 		Name: leaderHealthyPeeringKey,
@@ -92,7 +81,6 @@ func (s *Server) runPeeringMetrics(ctx context.Context) error {
 
 			// "Zero-out" the metric on exit so that when prometheus scrapes this
 			// metric from a non-leader, it does not get a stale value.
-			metrics.SetGauge(leaderExportedServicesCountKeyDeprecated, float32(0))
 			metrics.SetGauge(leaderExportedServicesCountKey, float32(0))
 			return nil
 		case <-ticker.C:
@@ -123,7 +111,6 @@ func (s *Server) emitPeeringMetricsOnce(metricsImpl *metrics.Metrics) error {
 		if found {
 			// exported services count metric
 			esc := status.GetExportedServicesCount()
-			metricsImpl.SetGaugeWithLabels(leaderExportedServicesCountKeyDeprecated, float32(esc), labels)
 			metricsImpl.SetGaugeWithLabels(leaderExportedServicesCountKey, float32(esc), labels)
 		}
 
@@ -134,7 +121,6 @@ func (s *Server) emitPeeringMetricsOnce(metricsImpl *metrics.Metrics) error {
 		case s.peerStreamServer.Tracker.IsHealthy(status):
 			healthy = 1
 		}
-		metricsImpl.SetGaugeWithLabels(leaderHealthyPeeringKeyDeprecated, float32(healthy), labels)
 		metricsImpl.SetGaugeWithLabels(leaderHealthyPeeringKey, float32(healthy), labels)
 	}
 

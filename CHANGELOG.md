@@ -46,6 +46,8 @@ change it.
 
 ### Changed
 
+- The default `telemetry.metrics_prefix` is `miso`, so the metric names
+  start with `miso.` (Prometheus: `miso_`). The Circonus app name is `miso`.
 - The environment variables start with `MISO_` in place of `CONSUL_`, for
   example `MISO_HTTP_ADDR`, `MISO_HTTP_TOKEN` and `MISO_GRPC_ADDR`. The
   iptables chains of the transparent proxy are `MISO_PROXY_*` and
@@ -65,6 +67,10 @@ change it.
 
 ### Removed
 
+- The agent no longer sends the deprecated copies of metrics that had a
+  second `consul` element, for example `consul.consul.cache.bypass` and
+  `consul.consul.state.nodes`. Use the metric without the second element,
+  for example `miso.cache.bypass`.
 - The deprecated agent settings (ADR-0002). These include the top-level ACL
   settings such as `acl_datacenter`, `acl_master_token` and `acl_token`. They
   also include the top-level TLS settings such as `ca_file`, `verify_incoming`

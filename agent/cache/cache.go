@@ -39,10 +39,6 @@ import (
 // TODO(kit): remove the namespace from these once the metrics themselves change
 var Gauges = []prometheus.GaugeDefinition{
 	{
-		Name: []string{"consul", "cache", "entries_count"},
-		Help: "Deprecated - please use cache_entries_count instead.",
-	},
-	{
 		Name: []string{"cache", "entries_count"},
 		Help: "Represents the number of entries in this cache.",
 	},
@@ -51,32 +47,16 @@ var Gauges = []prometheus.GaugeDefinition{
 // TODO(kit): remove the namespace from these once the metrics themselves change
 var Counters = []prometheus.CounterDefinition{
 	{
-		Name: []string{"consul", "cache", "bypass"},
-		Help: "Deprecated - please use cache_bypass instead.",
-	},
-	{
 		Name: []string{"cache", "bypass"},
 		Help: "Counts how many times a request bypassed the cache because no cache-key was provided.",
-	},
-	{
-		Name: []string{"consul", "cache", "fetch_success"},
-		Help: "Deprecated - please use cache_fetch_success instead.",
 	},
 	{
 		Name: []string{"cache", "fetch_success"},
 		Help: "Counts the number of successful fetches by the cache.",
 	},
 	{
-		Name: []string{"consul", "cache", "fetch_error"},
-		Help: "Deprecated - please use cache_fetch_error instead.",
-	},
-	{
 		Name: []string{"cache", "fetch_error"},
 		Help: "Counts the number of failed fetches by the cache.",
-	},
-	{
-		Name: []string{"consul", "cache", "evict_expired"},
-		Help: "Deprecated - please use cache_evict_expired instead.",
 	},
 	{
 		Name: []string{"cache", "evict_expired"},
@@ -429,7 +409,6 @@ func entryExceedsMaxAge(maxAge time.Duration, entry cacheEntry) bool {
 // request object.
 func (c *Cache) getWithIndex(ctx context.Context, r getOptions) (interface{}, ResultMeta, error) {
 	if r.Info.Key == "" {
-		metrics.IncrCounter([]string{"consul", "cache", "bypass"}, 1)
 		metrics.IncrCounter([]string{"cache", "bypass"}, 1)
 
 		// If no key is specified, then we do not cache this request.
@@ -476,7 +455,6 @@ RETRY_GET:
 	if entryValid {
 		meta := ResultMeta{Index: entry.Index}
 		if first {
-			metrics.IncrCounter([]string{"consul", "cache", r.TypeEntry.Name, "hit"}, 1)
 			metrics.IncrCounter([]string{"cache", r.TypeEntry.Name, "hit"}, 1)
 			meta.Hit = true
 		}
@@ -530,7 +508,6 @@ RETRY_GET:
 		if r.Info.MinIndex == 0 {
 			missKey = "miss_new"
 		}
-		metrics.IncrCounter([]string{"consul", "cache", r.TypeEntry.Name, missKey}, 1)
 		metrics.IncrCounter([]string{"cache", r.TypeEntry.Name, missKey}, 1)
 	}
 
@@ -623,7 +600,6 @@ func (c *Cache) fetch(key string, r getOptions, allowNew bool, attempt uint, ign
 	// perform multiple fetches.
 	entry.Fetching = true
 	c.entries[key] = entry
-	metrics.SetGauge([]string{"consul", "cache", "entries_count"}, float32(len(c.entries)))
 	metrics.SetGauge([]string{"cache", "entries_count"}, float32(len(c.entries)))
 
 	tEntry := r.TypeEntry
@@ -748,9 +724,7 @@ func (c *Cache) fetch(key string, r getOptions, allowNew bool, attempt uint, ign
 		if err == nil {
 			labels := []metrics.Label{{Name: "result_not_modified", Value: strconv.FormatBool(result.NotModified)}}
 			// TODO(kit): move tEntry.Name to a label on the first write here and deprecate the second write
-			metrics.IncrCounterWithLabels([]string{"consul", "cache", "fetch_success"}, 1, labels)
 			metrics.IncrCounterWithLabels([]string{"cache", "fetch_success"}, 1, labels)
-			metrics.IncrCounterWithLabels([]string{"consul", "cache", tEntry.Name, "fetch_success"}, 1, labels)
 			metrics.IncrCounterWithLabels([]string{"cache", tEntry.Name, "fetch_success"}, 1, labels)
 
 			if result.Index > 0 {
@@ -784,9 +758,7 @@ func (c *Cache) fetch(key string, r getOptions, allowNew bool, attempt uint, ign
 			labels := []metrics.Label{{Name: "fatal", Value: strconv.FormatBool(preventRefresh)}}
 
 			// TODO(kit): Add tEntry.Name to label on fetch_error and deprecate second write
-			metrics.IncrCounterWithLabels([]string{"consul", "cache", "fetch_error"}, 1, labels)
 			metrics.IncrCounterWithLabels([]string{"cache", "fetch_error"}, 1, labels)
-			metrics.IncrCounterWithLabels([]string{"consul", "cache", tEntry.Name, "fetch_error"}, 1, labels)
 			metrics.IncrCounterWithLabels([]string{"cache", tEntry.Name, "fetch_error"}, 1, labels)
 
 			// Increment attempt counter
@@ -953,9 +925,7 @@ func (c *Cache) runExpiryLoop() {
 			c.entriesExpiryHeap.Remove(entry.Index())
 
 			// Set some metrics
-			metrics.IncrCounter([]string{"consul", "cache", "evict_expired"}, 1)
 			metrics.IncrCounter([]string{"cache", "evict_expired"}, 1)
-			metrics.SetGauge([]string{"consul", "cache", "entries_count"}, float32(len(c.entries)))
 			metrics.SetGauge([]string{"cache", "entries_count"}, float32(len(c.entries)))
 
 			c.entriesLock.Unlock()
