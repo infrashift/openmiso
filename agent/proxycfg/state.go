@@ -280,13 +280,15 @@ func (s *state) Watch() (<-chan ConfigSnapshot, error) {
 	return s.snapCh, nil
 }
 
-// Close discards the state and stops any long-running watches.
+// Close discards the state and stops its watches. It stops the
+// watches also when the run loop stopped before, because the cancel function
+// has no effect after the first call.
 func (s *state) Close(failed bool) error {
-	if s.stoppedRunning() {
-		return nil
-	}
 	if s.cancel != nil {
 		s.cancel()
+	}
+	if s.stoppedRunning() {
+		return nil
 	}
 	if failed {
 		atomic.StoreInt32(&s.failedFlag, 1)
@@ -322,6 +324,11 @@ func (s *state) run(ctx context.Context, snap *ConfigSnapshot) {
 	// Add a recover here so than any panics do not make their way up
 	// into the server / agent.
 	defer func() {
+		// Stop the watches when the loop stops for any cause. Before, the
+		// watches did not stop after a panic.
+		if s.cancel != nil {
+			s.cancel()
+		}
 		if r := recover(); r != nil {
 			s.logger.Error("unexpected panic while running proxycfg",
 				"node", s.serviceInstance.proxyID.NodeName,

@@ -98,6 +98,8 @@ change it.
 
 ### Fixed
 
+- The data watches of a proxy stop when the proxy state stops after a panic.
+  Before, they continued until the agent stopped.
 - The API gateway controller no longer has a data race on the watch set of a
   route with more than one service. The race could stop the server with a
   concurrent map access error.
