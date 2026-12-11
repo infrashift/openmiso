@@ -106,7 +106,6 @@ func TestAPIGatewayInlineCertificates_ListenerTLS(t *testing.T) {
 	want := makeTLSParametersFromTLSConfig(tlsCfg.MinVersion, tlsCfg.MaxVersion, tlsCfg.CipherSuites)
 
 	for _, protocol := range []structs.APIGatewayListenerProtocol{structs.ListenerProtocolTCP, structs.ListenerProtocolHTTP} {
-		protocol := protocol
 		t.Run(string(protocol), func(t *testing.T) {
 			t.Parallel()
 

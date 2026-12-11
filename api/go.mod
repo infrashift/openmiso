@@ -1,6 +1,6 @@
 module github.com/infrashift/openmiso/api
 
-go 1.19
+go 1.27
 
 replace github.com/infrashift/openmiso/sdk => ../sdk
 

@@ -1,6 +1,6 @@
 module github.com/infrashift/openmiso/test/integration/consul-container
 
-go 1.20
+go 1.27
 
 require (
 	fortio.org/fortio v1.54.0
@@ -8,14 +8,14 @@ require (
 	github.com/docker/docker v24.0.5+incompatible
 	github.com/docker/go-connections v0.4.0
 	github.com/go-jose/go-jose/v3 v3.0.0
-	github.com/infrashift/openmiso v0.0.0-00010101000000-000000000000
-	github.com/infrashift/openmiso/api v1.25.1
-	github.com/infrashift/openmiso/sdk v0.14.1
 	github.com/hashicorp/go-cleanhttp v0.5.2
 	github.com/hashicorp/go-multierror v1.1.1
 	github.com/hashicorp/go-uuid v1.0.3
 	github.com/hashicorp/go-version v1.2.1
 	github.com/hashicorp/serf v0.10.1
+	github.com/infrashift/openmiso v0.0.0-00010101000000-000000000000
+	github.com/infrashift/openmiso/api v1.25.1
+	github.com/infrashift/openmiso/sdk v0.14.1
 	github.com/itchyny/gojq v0.12.9
 	github.com/mitchellh/copystructure v1.2.0
 	github.com/otiai10/copy v1.10.0

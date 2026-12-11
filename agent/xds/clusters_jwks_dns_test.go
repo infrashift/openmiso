@@ -44,7 +44,6 @@ func TestMakeJWTProviderCluster_DNS(t *testing.T) {
 		},
 	}
 	for name, tc := range cases {
-		tc := tc
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			provider := &structs.JWTProviderConfigEntry{

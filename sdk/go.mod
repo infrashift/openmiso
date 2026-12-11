@@ -1,6 +1,6 @@
 module github.com/infrashift/openmiso/sdk
 
-go 1.19
+go 1.27
 
 require (
 	github.com/hashicorp/go-cleanhttp v0.5.2

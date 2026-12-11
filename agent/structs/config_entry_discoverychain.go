@@ -1109,15 +1109,15 @@ func (e *ServiceResolverConfigEntry) Validate() error {
 			errorPrefix := fmt.Sprintf("Bad Failover[%q]: ", subset)
 
 			if err := f.ValidateEnterprise(); err != nil {
-				return fmt.Errorf(errorPrefix + err.Error())
+				return fmt.Errorf("%s%w", errorPrefix, err)
 			}
 
 			if subset != "*" && !isSubset(subset) {
-				return fmt.Errorf(errorPrefix + "not a valid subset subset")
+				return fmt.Errorf("%snot a valid subset subset", errorPrefix)
 			}
 
 			if f.isEmpty() {
-				return fmt.Errorf(errorPrefix + "one of Service, ServiceSubset, Namespace, Targets, SamenessGroup, or Datacenters is required")
+				return fmt.Errorf("%sone of Service, ServiceSubset, Namespace, Targets, SamenessGroup, or Datacenters is required", errorPrefix)
 			}
 
 			if err := f.Policy.ValidateEnterprise(); err != nil {
@@ -1163,18 +1163,18 @@ func (e *ServiceResolverConfigEntry) Validate() error {
 				errorPrefix := fmt.Sprintf("Bad Failover[%q].Targets[%d]: ", subset, i)
 
 				if err := target.ValidateEnterprise(); err != nil {
-					return fmt.Errorf(errorPrefix + err.Error())
+					return fmt.Errorf("%s%w", errorPrefix, err)
 				}
 
 				switch {
 				case target.Peer != "" && target.ServiceSubset != "":
-					return fmt.Errorf(errorPrefix + "Peer cannot be set with ServiceSubset")
+					return fmt.Errorf("%sPeer cannot be set with ServiceSubset", errorPrefix)
 				case target.Peer != "" && target.Partition != "":
-					return fmt.Errorf(errorPrefix + "Partition cannot be set with Peer")
+					return fmt.Errorf("%sPartition cannot be set with Peer", errorPrefix)
 				case target.Peer != "" && target.Datacenter != "":
-					return fmt.Errorf(errorPrefix + "Peer cannot be set with Datacenter")
+					return fmt.Errorf("%sPeer cannot be set with Datacenter", errorPrefix)
 				case target.Partition != "" && target.Datacenter != "":
-					return fmt.Errorf(errorPrefix + "Partition cannot be set with Datacenter")
+					return fmt.Errorf("%sPartition cannot be set with Datacenter", errorPrefix)
 				case target.ServiceSubset != "" && (target.Service == "" || target.Service == e.Name):
 					if !isSubset(target.ServiceSubset) {
 						return fmt.Errorf("%sServiceSubset %q is not a valid subset of %q", errorPrefix, target.ServiceSubset, e.Name)

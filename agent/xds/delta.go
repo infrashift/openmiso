@@ -199,6 +199,7 @@ func (s *Server) processDelta(stream ADSDeltaStream, reqCh <-chan *envoy_discove
 		return s.authorize(stream.Context(), cfgSnap)
 	}
 
+	// semscope: allow(NASA-P10-02) the stream event loop runs until the proxy closes the stream
 	for {
 		select {
 		case <-drainCh:
@@ -232,7 +233,7 @@ func (s *Server) processDelta(stream ADSDeltaStream, reqCh <-chan *envoy_discove
 				var err error
 				generator.ProxyFeatures, err = xdscommon.DetermineSupportedProxyFeatures(req.Node)
 				if err != nil {
-					return status.Errorf(codes.InvalidArgument, err.Error())
+					return status.Error(codes.InvalidArgument, err.Error())
 				}
 			}
 

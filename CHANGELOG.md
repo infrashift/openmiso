@@ -49,6 +49,8 @@ change it.
 
 ### Changed
 
+- OpenMiso uses the TLS and X.509 defaults of Go 1.27. The default cipher
+  suites do not include RSA key exchange or 3DES.
 - Messages, errors and help text use the name OpenMiso in place of Consul.
   An error for a feature that only Consul Enterprise has now says that
   OpenMiso does not support the feature yet.
@@ -165,6 +167,8 @@ change it.
 
 ### Fixed
 
+- A gRPC error from the xDS stream or from the ACL login keeps a `%` sign in
+  its message.
 - The `rpc.server.call` metric records the time of an RPC call that takes
   less than 1 microsecond. Before, it recorded 0.
 - Two RPC calls can need a new connection to the same server at the same

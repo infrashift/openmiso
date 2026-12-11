@@ -1,6 +1,6 @@
 module github.com/infrashift/openmiso
 
-go 1.20
+go 1.27
 
 replace (
 	github.com/infrashift/openmiso/api => ./api

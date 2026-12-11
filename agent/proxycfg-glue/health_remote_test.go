@@ -36,7 +36,6 @@ func TestServerHealth_RemoteRequestHasNoSourceNode(t *testing.T) {
 		"blocking":  func(remote proxycfg.Health) proxycfg.Health { return ServerHealthBlocking(deps, remote) },
 	}
 	for name, newSource := range sources {
-		newSource := newSource
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			remote := &recordingRemoteHealth{}

@@ -41,7 +41,6 @@ func TestSynthesize_DefaultSubset(t *testing.T) {
 	}
 
 	for name, withRouter := range map[string]bool{"resolver only": false, "with router": true} {
-		withRouter := withRouter
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
