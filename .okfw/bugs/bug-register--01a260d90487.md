@@ -105,7 +105,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.15.10: The xDS capacity controller can block autopilot for up to one minute | `agent/consul/xdscapacity` | 5 | fixed | closed: Phase 2c, `TestController_SetServerCountDoesNotWait` |
 | Changelog 1.21.15: `config write` errors do not name the gateway or router that uses the entry | `command/config` | 6 | to fix | open |
 | Changelog 1.17.0: In dev mode, each HTTP response has indented JSON and a new line, also without `?pretty` | `agent/http.go` | 6 | fixed | closed: Phase 2c, `TestHTTPHandlers_MarshalJSON_DevMode` |
-| Changelog 1.17.0: Client agents do not send the version metric | `agent` | 6 | to fix | open |
+| Changelog 1.17.0: Client agents do not send the version metric | `agent` | 6 | fixed | closed: Phase 2c, `TestHTTPHandlers_AgentMetrics_ClientVersion_Prometheus` |
 | Changelog 1.18.17: ACL policy replication fails when the primary datacenter is not consistent. The line does not say which value is wrong | `agent/consul/acl_replication.go` | - | to triage | open |
 | Changelog 1.18.17: RBAC fails when two exported services from different peers have the same name. The failing path is not clear | `agent/xds/rbac.go` | - | to triage | open |
 | Changelog 1.15.18: AWS auth requests have a URL with more than one trailing slash. The code is in the `consul-awsauth` module | `agent/consul/authmethod/awsauth` | - | to triage | open |

@@ -44,6 +44,7 @@ import (
 	"github.com/hashicorp/consul/agent/consul"
 	rpcRate "github.com/hashicorp/consul/agent/consul/rate"
 	"github.com/hashicorp/consul/agent/consul/servercert"
+	"github.com/hashicorp/consul/agent/consul/usagemetrics"
 	"github.com/hashicorp/consul/agent/dns"
 	external "github.com/hashicorp/consul/agent/grpc-external"
 	grpcDNS "github.com/hashicorp/consul/agent/grpc-external/services/dns"
@@ -810,6 +811,12 @@ func (a *Agent) Start(ctx context.Context) error {
 	// Start sending network coordinate to the server.
 	if !c.DisableCoordinates {
 		go a.sendCoordinate()
+	}
+
+	// A server sets the version gauge in its metrics reporter. Before, client
+	// agents did not set it.
+	if !c.ServerMode {
+		go a.emitVersionMetric()
 	}
 
 	// Write out the PID file if necessary.
@@ -2072,6 +2079,26 @@ func (a *Agent) reapServicesInternal() {
 
 // reapServices is a long running goroutine that looks for checks that have been
 // critical too long and deregisters their associated services.
+// versionMetricInterval is the time between two version gauges of a client
+// agent. It is the same as the interval of the metrics reporter of a server.
+const versionMetricInterval = 9 * time.Second
+
+// emitVersionMetric sets the version gauge at once, and then at each interval
+// until the agent stops.
+func (a *Agent) emitVersionMetric() {
+	ticker := time.NewTicker(versionMetricInterval)
+	defer ticker.Stop()
+	// semscope: allow(NASA-P10-02) the loop runs until the agent stops
+	for {
+		usagemetrics.EmitVersion()
+		select {
+		case <-ticker.C:
+		case <-a.shutdownCh:
+			return
+		}
+	}
+}
+
 func (a *Agent) reapServices() {
 	for {
 		select {

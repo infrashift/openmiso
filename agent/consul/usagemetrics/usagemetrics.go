@@ -274,6 +274,12 @@ func (u *UsageMetricsReporter) memberUsage() []serf.Member {
 }
 
 func (u *UsageMetricsReporter) emitVersion() {
+	EmitVersion()
+}
+
+// EmitVersion sets the version gauge. Servers set it in the metrics reporter.
+// Client agents call it in a loop of their own.
+func EmitVersion() {
 	// consul version metric with labels
 	metrics.SetGaugeWithLabels(
 		[]string{"version"},

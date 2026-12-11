@@ -98,6 +98,7 @@ change it.
 
 ### Fixed
 
+- Client agents send the `version` gauge, as servers do.
 - A dev agent gives compact JSON in HTTP responses, the same as other agents.
   Use the `pretty` query parameter to get indented JSON.
 - The xDS capacity controller no longer stops autopilot. Before, an error in
