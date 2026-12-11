@@ -1290,10 +1290,14 @@ func validateProposedConfigEntryInServiceGraph(
 						(expectedProto != "tcp") ||
 						(expectedProto == "tcp" && topNodeType != structs.DiscoveryGraphNodeTypeResolver) {
 						return fmt.Errorf(
-							"service %q has protocol %q, which does not match defined listener protocol %q",
+							"service %q has protocol %q, which does not match defined listener protocol %q "+
+								"of ingress gateway %q on port %d. "+
+								"Set the same protocol in the service-defaults of the service and on the listener",
 							svcID.String(),
 							svcProto,
 							expectedProto,
+							e.Name,
+							listener.Port,
 						)
 					}
 				}

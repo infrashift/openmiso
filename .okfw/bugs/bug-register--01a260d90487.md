@@ -103,7 +103,7 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Changelog 1.18.6: A manual virtual IP update with the same IP addresses increases the modify indexes | `agent/consul/state/catalog.go` | 5 | fixed | closed: Phase 2c, `TestStateStore_AssignManualVirtualIPs_SameIPs` |
 | Changelog 1.15.11: Dataplane xDS sessions do not use streaming for the health queries of a remote datacenter | `agent/proxycfg-glue` | 5 | fixed | closed: Phase 2c, `TestServerHealth_RemoteRequestHasNoSourceNode`. The source node of the request turned off streaming |
 | Changelog 1.15.10: The xDS capacity controller can block autopilot for up to one minute | `agent/consul/xdscapacity` | 5 | fixed | closed: Phase 2c, `TestController_SetServerCountDoesNotWait` |
-| Changelog 1.21.15: `config write` errors do not name the gateway or router that uses the entry | `command/config` | 6 | to fix | open |
+| Changelog 1.21.15: `config write` errors do not name the gateway or router that uses the entry | `command/config` | 6 | fixed | closed: Phase 2c, `TestStore_ConfigEntry_ErrorsNameTheEntry`. The errors come from the server, in `agent/consul/state` and `agent/consul/discoverychain` |
 | Changelog 1.17.0: In dev mode, each HTTP response has indented JSON and a new line, also without `?pretty` | `agent/http.go` | 6 | fixed | closed: Phase 2c, `TestHTTPHandlers_MarshalJSON_DevMode` |
 | Changelog 1.17.0: Client agents do not send the version metric | `agent` | 6 | fixed | closed: Phase 2c, `TestHTTPHandlers_AgentMetrics_ClientVersion_Prometheus` |
 | Changelog 1.18.17: ACL policy replication fails when the primary datacenter is not consistent. The line does not say which value is wrong | `agent/consul/acl_replication.go` | - | to triage | open |

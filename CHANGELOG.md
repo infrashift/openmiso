@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- The protocol errors of a config entry write name the ingress gateway and
+  listener port, or the service router or splitter, that causes the conflict.
+  They also say how to fix it.
 - Client agents send the `version` gauge, as servers do.
 - A dev agent gives compact JSON in HTTP responses, the same as other agents.
   Use the `pretty` query parameter to get indented JSON.

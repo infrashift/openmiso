@@ -1520,7 +1520,7 @@ func TestLeader_ConfigEntryBootstrap_Fail(t *testing.T) {
 					},
 				},
 			},
-			expectMessage: `Failed to apply configuration entry "service-splitter" / "web": discovery chain "web" uses a protocol "tcp" that does not permit advanced routing or splitting behavior`,
+			expectMessage: `Failed to apply configuration entry "service-splitter" / "web": discovery chain "web" uses a protocol "tcp" that does not permit advanced routing or splitting behavior. The service-splitter "web" needs the protocol http, http2 or grpc. Set one of them in the service-defaults or proxy-defaults, or delete the service-splitter "web"`,
 		},
 		{
 			name: "service-intentions without migration",

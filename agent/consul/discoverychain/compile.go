@@ -163,6 +163,10 @@ type compiler struct {
 	// or splitting appear in the compiled chain
 	usesAdvancedRoutingFeatures bool
 
+	// advancedRoutingEntry names the first router or splitter in the chain,
+	// for example `service-router "web"`. The protocol error names it.
+	advancedRoutingEntry string
+
 	// disableAdvancedRoutingFeatures is set to true if overrideProtocol is set to tcp
 	disableAdvancedRoutingFeatures bool
 
@@ -314,8 +318,10 @@ func (c *compiler) compile() (*structs.CompiledDiscoveryChain, error) {
 	if !enableAdvancedRoutingForProtocol(c.protocol) && c.usesAdvancedRoutingFeatures {
 		return nil, &structs.ConfigEntryGraphError{
 			Message: fmt.Sprintf(
-				"discovery chain %q uses a protocol %q that does not permit advanced routing or splitting behavior",
-				c.serviceName, c.protocol,
+				"discovery chain %q uses a protocol %q that does not permit advanced routing or splitting behavior. "+
+					"The %s needs the protocol http, http2 or grpc. "+
+					"Set one of them in the service-defaults or proxy-defaults, or delete the %s",
+				c.serviceName, c.protocol, c.advancedRoutingEntry, c.advancedRoutingEntry,
 			),
 		}
 	}
@@ -628,7 +634,7 @@ func (c *compiler) assembleChain() error {
 		Name:   serviceIDString(routerID),
 		Routes: make([]*structs.DiscoveryRoute, 0, len(router.Routes)+1),
 	}
-	c.usesAdvancedRoutingFeatures = true
+	c.useAdvancedRouting(structs.ServiceRouter, routerID)
 	if err := c.recordServiceProtocol(routerID); err != nil {
 		return err
 	}
@@ -899,8 +905,17 @@ func (c *compiler) getSplitterNode(sid structs.ServiceID) (*structs.DiscoveryGra
 		}
 	}
 
-	c.usesAdvancedRoutingFeatures = true
+	c.useAdvancedRouting(structs.ServiceSplitter, sid)
 	return splitNode, nil
+}
+
+// useAdvancedRouting records that the chain has a router or splitter, and
+// keeps the name of the first one.
+func (c *compiler) useAdvancedRouting(kind string, sid structs.ServiceID) {
+	c.usesAdvancedRoutingFeatures = true
+	if c.advancedRoutingEntry == "" {
+		c.advancedRoutingEntry = fmt.Sprintf("%s %q", kind, sid.String())
+	}
 }
 
 // getResolverNode handles most of the code to handle redirection/rewriting
