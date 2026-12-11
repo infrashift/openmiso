@@ -41,15 +41,16 @@ GOVULNCHECK_VERSION=v1.10.0
 GOTESTSUM_VERSION=v1.13.0
 
 # Code generators: the protobuf generators of "zmake proto" and deep-copy.
-# Each installs with "go install". The versions are the versions that made the
-# generated files of Consul 1.16.3. mog and deep-copy require a
+# Each installs with "go install". Phase 4 upgrades buf, protoc-gen-go,
+# protoc-gen-go-grpc and protoc-go-inject-tag. protoc-gen-go has the same
+# version as google.golang.org/protobuf in go.mod. mog and deep-copy require a
 # golang.org/x/tools version that cannot load packages with Go 1.27.
 # install-tools.sh builds them with GENERATOR_X_TOOLS_VERSION. OpenMiso uses
 # mog v0.4.3 (MPL-2.0), because mog v0.4.0 also panics.
-BUF_VERSION=v1.14.0
-PROTOC_GEN_GO_VERSION=v1.30.0
-PROTOC_GEN_GO_GRPC_VERSION=v1.2.0
-PROTOC_GO_INJECT_TAG_VERSION=v1.3.0
+BUF_VERSION=v1.76.0
+PROTOC_GEN_GO_VERSION=v1.36.12
+PROTOC_GEN_GO_GRPC_VERSION=v1.6.2
+PROTOC_GO_INJECT_TAG_VERSION=v1.4.0
 PROTOC_GEN_GO_BINARY_VERSION=v0.1.0
 MOG_VERSION=v0.4.3
 DEEP_COPY_VERSION=bc3f5aa5735d8a54961580a3a24422c308c831c2

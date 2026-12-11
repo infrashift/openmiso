@@ -204,7 +204,7 @@ func defaultServerConfig(t TestingTB, misoVersion *version.Version) *TestServerC
 			GRPC:    ports[6],
 			GRPCTLS: ports[7],
 		},
-		ReadyTimeout:   10 * time.Second,
+		ReadyTimeout:   defaultReadyTimeout,
 		StopTimeout:    10 * time.Second,
 		SkipLeaveOnInt: true,
 		Connect: map[string]interface{}{
@@ -244,6 +244,10 @@ type TestCheck struct {
 type TestKVResponse struct {
 	Value string
 }
+
+// defaultReadyTimeout is the time that waitForAPI waits for the HTTP API of
+// a new agent, when the config does not set ReadyTimeout.
+const defaultReadyTimeout = 10 * time.Second
 
 // TestServer is the main server wrapper struct.
 type TestServer struct {
@@ -409,31 +413,33 @@ func (s *TestServer) Stop() error {
 // Note: We do not check for a successful response status because
 // we want this function to return without error even when
 // there's no leader elected.
+//
+// The function returns at the first response. It waits for
+// Config.ReadyTimeout at most. Before, it polled for 2 seconds and kept only
+// the result of the last poll. So a slow agent start gave an error.
 func (s *TestServer) waitForAPI() error {
-	var failed bool
+	timeout := s.Config.ReadyTimeout
+	if timeout <= 0 {
+		timeout = defaultReadyTimeout
+	}
+	wait := retry.TwoSeconds().Wait
+	url := s.url("/v1/status/leader")
 
 	// This retry replicates the logic of retry.Run to allow for nested retries.
 	// By returning an error we can wrap TestServer creation with retry.Run
 	// in makeClientWithConfig.
-	timer := retry.TwoSeconds()
-	deadline := time.Now().Add(timer.Timeout)
-	for !time.Now().After(deadline) {
-		time.Sleep(timer.Wait)
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		time.Sleep(wait)
 
-		url := s.url("/v1/status/leader")
 		resp, err := s.privilegedGet(url)
 		if err != nil {
-			failed = true
 			continue
 		}
-		resp.Body.Close()
-
-		failed = false
+		// The agent answered, so the API is up. Report an error of Close.
+		return resp.Body.Close()
 	}
-	if failed {
-		return fmt.Errorf("api unavailable")
-	}
-	return nil
+	return fmt.Errorf("api unavailable after %s", timeout)
 }
 
 // waitForLeader waits for the Consul server's HTTP API to become

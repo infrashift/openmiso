@@ -4948,8 +4948,7 @@ func TestDNS_TCP_and_UDP_Truncate(t *testing.T) {
 									maxSz = 8192
 								}
 								m.SetEdns0(maxSz, true)
-								c := new(dns.Client)
-								c.Net = protocol
+								c := &dns.Client{Net: protocol, Timeout: dnsHeavyTestTimeout}
 								m.Compress = compress
 								in, _, err := c.Exchange(m, a.DNSAddr())
 								if err != nil {
@@ -5165,6 +5164,11 @@ func TestDNS_ServiceLookup_LargeResponses(t *testing.T) {
 	}
 }
 
+// dnsHeavyTestTimeout is the read and write timeout of the DNS client in
+// the tests that start many agents in parallel. The default of 2 seconds is
+// too short when the machine has a high load.
+const dnsHeavyTestTimeout = 10 * time.Second
+
 func testDNSServiceLookupResponseLimits(t *testing.T, answerLimit int, qType uint16,
 	expectedService, expectedQuery, expectedQueryID int) (bool, error) {
 	a := NewTestAgent(t, `
@@ -5225,7 +5229,7 @@ func testDNSServiceLookupResponseLimits(t *testing.T, answerLimit int, qType uin
 		m := new(dns.Msg)
 		m.SetQuestion(question, qType)
 
-		c := &dns.Client{Net: "udp"}
+		c := &dns.Client{Net: "udp", Timeout: dnsHeavyTestTimeout}
 		in, _, err := c.Exchange(m, a.DNSAddr())
 		if err != nil {
 			return false, fmt.Errorf("err: %v", err)
@@ -5327,7 +5331,7 @@ func checkDNSService(
 			if udpSize > 512 {
 				m.SetEdns0(udpSize, true)
 			}
-			c := &dns.Client{Net: protocol, UDPSize: 8192}
+			c := &dns.Client{Net: protocol, UDPSize: 8192, Timeout: dnsHeavyTestTimeout}
 			in, _, err := c.Exchange(m, a.DNSAddr())
 			require.NoError(t, err)
 

@@ -182,6 +182,10 @@ change it.
 
 ### Fixed
 
+- The test server of the `sdk` module waits for the HTTP API of the agent
+  for `ReadyTimeout`, 10 seconds by default. It returns at the first answer.
+  Before, it waited 2 seconds in all cases. It gave an error when the agent
+  started more slowly.
 - The shutdown of a server with WAN federation through mesh gateways always
   ends. Before, it could wait forever: the connection pool waited for its
   reaper while it kept the lock that the reaper needs.
