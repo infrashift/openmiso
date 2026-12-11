@@ -30,6 +30,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | 5 | CUE replaces HCL. See [ADR-0007](/decisions/adr-0007-cue-replaces-hcl--01a260d9043e.md) | Open |
 | 5b | The agent reads its settings only from CUE files. See [ADR-0008](/decisions/adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md) | Open |
 | 6 | NASA Power of 10 and strict lint, one package at a time. See [Rule map](/guides/nasa-power-of-10-rule-map-for-go--01a260d90494.md) | Open |
+| 6b | `log/slog` replaces go-hclog, one package at a time, in the package order of phase 6. An adapter keeps the hclog API for `raft`, `raft-autopilot` and `raft-wal`. See [ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) | Open |
 | 7 | Clean-room features. See the next section | Open |
 
 ## Work that moved to a later phase
@@ -40,6 +41,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 - Phase 4 closes the two Upgrade rows of the CVE register. CVE-2026-87106 needs a msgpack decoder that limits each length before it allocates (consul-net-rpc on go-msgpack/v2). CVE-2026-14362 needs memberlist 0.6.0.
 - Phase 4 upgrades the code generators of [ADR-0005](/decisions/adr-0005-build-system-and-quality-gates--01a260d90434.md) with the protobuf and gRPC modules.
 - Phase 4 fixes the AWS auth URL in the [bug register](/bugs/bug-register--01a260d90487.md). The `consul-awsauth` module adds a second `/` to an endpoint that ends in `/`. Use a later module, or fork the module of the pinned version into this tree.
+- Phase 4 replaces go-syslog with the standard `log/syslog` package ([ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md)). Only `logging/logger.go` and `logging/syslog.go` use it.
 - Phase 4 confirms the cold-start crash of the API gateway Envoy in the [bug register](/bugs/bug-register--01a260d90487.md) with the new Envoy versions. Upstream says that the crash occurs when an aggregate failover cluster comes before the endpoints of its members.
 - Phase 7 writes the automated upgrades of autopilot again. Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it.
 
