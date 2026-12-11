@@ -64,3 +64,9 @@ OpenMiso builds only for Linux ([ADR-0003](/decisions/adr-0003-linux-only--01a26
 - The format of a log line can change. `CHANGELOG.md` must say so.
 - Tests that read the hclog line format must change.
 - Each change to the `api` module that a user can see gets a line in `CHANGELOG.md`.
+
+## Phase 4 result
+
+- `logging/syslog.go` uses `log/syslog`. go-syslog is not in `go.mod`.
+- A wrong `syslog_facility` name stops the agent start at once. Before, the agent tried 12 times, 5 seconds apart, and then stopped.
+- A log line that ends after the level, for example `[ERROR]`, does not stop the writer. Before, the writer read past the end of the line.

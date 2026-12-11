@@ -49,6 +49,8 @@ change it.
 
 ### Changed
 
+- A wrong `syslog_facility` name stops the agent start at once with an
+  error. Before, the agent tried for 60 seconds.
 - OpenMiso uses the TLS and X.509 defaults of Go 1.27. The default cipher
   suites do not include RSA key exchange or 3DES.
 - Messages, errors and help text use the name OpenMiso in place of Consul.

@@ -30,6 +30,7 @@ OpenMiso uses the infrashift toolchain: zmake, semscope, lexiscope, whac, okfw a
   - `lint-go`: golangci-lint in strict mode
   - `secrets`: whac
   - `vuln`: govulncheck
+  - `licenses`: the license of each Go module dependency, from the build and the tests (`scripts/licenses.sh`). A Business Source, Server Side Public or Elastic license fails the gate. A module with no license file fails the gate, unless `ci/license-allow.txt` gives the module and the reason ([ADR-0001](/decisions/adr-0001-hard-fork-and-clean-room-policy--01a260d9041f.md))
   - `wiki`: okfw
   - `changelog`: Keep a Changelog 1.1.0
 - The gates apply to the lines that changed after commit `1123b47`, and to the paths in `.lint-clean`. This is the ratchet (`tools/ratchet`).

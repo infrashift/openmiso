@@ -42,7 +42,7 @@ HELP_FILE := Makefile
 .DEFAULT_GOAL := help
 
 .PHONY: help tools tools-install parity shellcheck fmt vet lint-go lint-code
-.PHONY: lint-docs secrets vuln wiki changelog calver layering tidy tidy-check
+.PHONY: lint-docs secrets licenses vuln wiki changelog calver layering tidy tidy-check
 .PHONY: generate proto deep-copy dev test test-quick test-modules missing loc clean
 .PHONY: version verify ci dist
 
@@ -89,6 +89,10 @@ lint-docs:
 ## secrets: scan changed lines and the fork history for secrets with whac; write SARIF to bin/reports
 secrets:
 	GO="$(GO)" WHAC="$(WHAC)" scripts/secrets.sh
+
+## licenses: check that each Go module dependency has an open source license (ADR-0001); write the list to bin/reports
+licenses:
+	GO="$(GO)" scripts/licenses.sh
 
 ## vuln: report reachable vulnerabilities with govulncheck (VULN_STRICT=1 fails on one)
 vuln:
@@ -164,7 +168,7 @@ version:
 	@scripts/version.sh $(CALVER)
 
 ## verify: run every local quality gate
-verify: tools parity shellcheck fmt vet lint-go lint-code lint-docs secrets wiki changelog layering tidy-check missing dev test-quick test-modules
+verify: tools parity shellcheck fmt vet lint-go lint-code lint-docs secrets licenses wiki changelog layering tidy-check missing dev test-quick test-modules
 
 ## ci: the CI workflow: every quality gate and the vulnerability report (run tools-install first)
 ci: verify vuln

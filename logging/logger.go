@@ -6,11 +6,11 @@ package logging
 import (
 	"fmt"
 	"io"
+	"log/syslog"
 	"path/filepath"
 	"time"
 
 	"github.com/hashicorp/go-hclog"
-	gsyslog "github.com/hashicorp/go-syslog"
 )
 
 // Config is used to set up logging.
@@ -77,10 +77,14 @@ func Setup(config Config, out io.Writer) (hclog.InterceptLogger, error) {
 	if config.EnableSyslog {
 		retries := 12
 		delay := 5 * time.Second
+		facility, err := syslogFacility(config.SyslogFacility)
+		if err != nil {
+			return nil, err
+		}
 		for i := 0; i <= retries; i++ {
-			syslog, err := gsyslog.NewLogger(gsyslog.LOG_NOTICE, config.SyslogFacility, "miso")
+			w, err := syslog.New(syslog.LOG_NOTICE|facility, "miso")
 			if err == nil {
-				writers = append(writers, &SyslogWrapper{l: syslog})
+				writers = append(writers, &SyslogWrapper{l: stdSyslog{w: w}})
 				break
 			}
 
