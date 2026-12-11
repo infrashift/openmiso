@@ -265,22 +265,22 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Display service instance usage information"
 	help     = `
-Usage: consul operator usage instances [options]
+Usage: miso operator usage instances [options]
 
   Retrieves usage information about the number of services registered in a given
   datacenter. By default, the datacenter of the local agent is queried.
 
   To retrieve the service usage data:
 
-      $ consul operator usage instances
+      $ miso operator usage instances
 
   To show only billable service instance counts:
 
-      $ consul operator usage instances -billable
+      $ miso operator usage instances -billable
 
   To show only connect service instance counts:
 
-      $ consul operator usage instances -connect
+      $ miso operator usage instances -connect
 
   For a full list of options and examples, please see the Consul documentation.
 `

@@ -181,7 +181,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Create or update a centralized config entry"
 	help     = `
-Usage: consul config write [options] <configuration>
+Usage: miso config write [options] <configuration>
 
   Request a config entry to be created or updated. The configuration
   argument is either a file path or '-' to indicate that the config
@@ -190,10 +190,10 @@ Usage: consul config write [options] <configuration>
 
   Example (from file):
 
-    $ consul config write web.service.hcl
+    $ miso config write web.service.hcl
 
   Example (from stdin):
 
-    $ consul config write -
+    $ miso config write -
 `
 )

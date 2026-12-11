@@ -140,26 +140,26 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Lists all registered services in a datacenter"
 	help     = `
-Usage: consul catalog services [options]
+Usage: miso catalog services [options]
 
   Retrieves the list services registered in a given datacenter. By default, the
   datacenter of the local agent is queried.
 
   To retrieve the list of services:
 
-      $ consul catalog services
+      $ miso catalog services
 
   To include the services' tags in the output:
 
-      $ consul catalog services -tags
+      $ miso catalog services -tags
 
   To list services which run on a particular node:
 
-      $ consul catalog services -node=web
+      $ miso catalog services -node=web
 
   To filter services on node metadata:
 
-      $ consul catalog services -node-meta="foo=bar"
+      $ miso catalog services -node-meta="foo=bar"
 
   For a full list of options and examples, please see the Consul documentation.
 `

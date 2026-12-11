@@ -206,7 +206,7 @@ func (c *cmd) ixnFromFile(path string) (*api.Intention, error) {
 	}
 
 	if len(ixn.Permissions) > 0 {
-		return nil, fmt.Errorf("cannot create L7 intention from file %q using this CLI; use 'consul config write' instead", path)
+		return nil, fmt.Errorf("cannot create L7 intention from file %q using this CLI; use 'miso config write' instead", path)
 	}
 
 	return &ixn, nil
@@ -232,22 +232,22 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Create intentions for service connections."
 	help     = `
-Usage: consul intention create [options] SRC DST
-Usage: consul intention create [options] -file FILE...
+Usage: miso intention create [options] SRC DST
+Usage: miso intention create [options] -file FILE...
 
   Create one or more intentions. The data can be specified as a single
   source and destination pair or via a set of files when the "-file" flag
   is specified.
 
-      $ consul intention create web db
+      $ miso intention create web db
 
   To consume data from a set of files:
 
-      $ consul intention create -file one.json two.json
+      $ miso intention create -file one.json two.json
 
   When specifying the "-file" flag, "-" may be used once to read from stdin:
 
-      $ echo "{ ... }" | consul intention create -file -
+      $ echo "{ ... }" | miso intention create -file -
 
   An "allow" intention is created by default (allowlist). To create a
   "deny" intention, the "-deny" flag should be specified.

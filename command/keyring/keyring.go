@@ -237,7 +237,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Manages gossip layer encryption keys"
 const help = `
-Usage: consul keyring [options]
+Usage: miso keyring [options]
 
   Manages encryption keys used for gossip messages. Gossip encryption is
   optional. When enabled, this command may be used to examine active encryption

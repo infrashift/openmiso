@@ -85,8 +85,8 @@ func (c *cmd) Help() string {
 
 const synopsis = "Tell Consul agent to join cluster"
 const help = `
-Usage: consul join [options] address ...
+Usage: miso join [options] address ...
 
-  Tells a running Consul agent (with "consul agent") to join the cluster
+  Tells a running Consul agent (with "miso agent") to join the cluster
   by specifying at least one existing member.
 `

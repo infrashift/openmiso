@@ -89,16 +89,16 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Delete an ACL binding rule"
 	help     = `
-Usage: consul acl binding-rule delete -id ID [options]
+Usage: miso acl binding-rule delete -id ID [options]
 
   Deletes an ACL binding rule by providing the ID or a unique ID prefix.
 
   Delete by prefix:
 
-    $ consul acl binding-rule delete -id b6b85
+    $ miso acl binding-rule delete -id b6b85
 
   Delete by full ID:
 
-    $ consul acl binding-rule delete -id b6b856da-5193-4e78-845a-7d61ca8371ba
+    $ miso acl binding-rule delete -id b6b856da-5193-4e78-845a-7d61ca8371ba
 `
 )

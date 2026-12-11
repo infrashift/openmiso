@@ -78,7 +78,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Display the current Connect Certificate Authority (CA) configuration"
 const help = `
-Usage: consul connect ca get-config [options]
+Usage: miso connect ca get-config [options]
 
   Displays the current Connect Certificate Authority (CA) configuration.
 `

@@ -99,10 +99,10 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Lists ACL auth methods"
 	help     = `
-Usage: consul acl auth-method list [options]
+Usage: miso acl auth-method list [options]
 
   List all auth methods:
 
-    $ consul acl auth-method list
+    $ miso acl auth-method list
 `
 )

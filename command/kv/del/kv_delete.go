@@ -153,18 +153,18 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Removes data from the KV store"
 	help     = `
-Usage: consul kv delete [options] KEY_OR_PREFIX
+Usage: miso kv delete [options] KEY_OR_PREFIX
 
   Removes the value from Consul's key-value store at the given path. If no
   key exists at the path, no action is taken.
 
   To delete the value for the key named "foo" in the key-value store:
 
-      $ consul kv delete foo
+      $ miso kv delete foo
 
   To delete all keys which start with "foo", specify the -recurse option:
 
-      $ consul kv delete -recurse foo
+      $ miso kv delete -recurse foo
 
   This will delete the keys named "foo", "food", and "foo/bar/zip" if they
   existed.

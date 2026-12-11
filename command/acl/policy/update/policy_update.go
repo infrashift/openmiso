@@ -192,7 +192,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Update an ACL policy"
 	help     = `
-Usage: consul acl policy update [options]
+Usage: miso acl policy update [options]
 
   Updates a policy. By default it will merge the policy information with its
   current state so that you do not have to provide all parameters. This
@@ -200,12 +200,12 @@ Usage: consul acl policy update [options]
 
   Rename the policy:
 
-          $ consul acl policy update -id abcd -name "better-name"
+          $ miso acl policy update -id abcd -name "better-name"
 
   Override all policy attributes:
 
           # this will remove any datacenter scope if provided and will remove
           # the description
-          $consul acl policy update -id abcd -name "better-name" -rules @rules.hcl
+          $miso acl policy update -id abcd -name "better-name" -rules @rules.hcl
 `
 )

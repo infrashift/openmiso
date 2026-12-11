@@ -139,7 +139,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Modify the current Autopilot configuration"
 const help = `
-Usage: consul operator autopilot set-config [options]
+Usage: miso operator autopilot set-config [options]
 
   Modifies the current Autopilot configuration.
 `

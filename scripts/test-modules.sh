@@ -13,10 +13,10 @@ source "$root/scripts/common.sh"
 
 gotestsum_cmd="${GOTESTSUM:-${TOOLS:-$root/.tools}/bin/gotestsum}"
 
-# The api and sdk tests start "consul" from PATH. Put the binary of this tree
+# The api and sdk tests start "miso" from PATH. Put the binary of this tree
 # and the pinned test servers first, so that the tests never run a different
 # build.
-[[ -x bin/consul ]] || { echo "bin/consul is missing: run 'zmake dev' first" >&2; exit 2; }
+[[ -x bin/miso ]] || { echo "bin/miso is missing: run 'zmake dev' first" >&2; exit 2; }
 export PATH="$root/bin:${TOOLS:-$root/.tools}/bin:$PATH"
 export CI="${CI:-true}"
 umask 0022

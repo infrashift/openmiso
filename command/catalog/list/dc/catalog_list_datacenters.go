@@ -72,7 +72,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Lists all known datacenters"
 const help = `
-Usage: consul catalog datacenters [options]
+Usage: miso catalog datacenters [options]
 
   Retrieves the list of all known datacenters. This datacenters are sorted in
   ascending order based on the estimated median round trip time from the servers
@@ -80,7 +80,7 @@ Usage: consul catalog datacenters [options]
 
   To retrieve the list of datacenters:
 
-      $ consul catalog datacenters
+      $ miso catalog datacenters
 
   For a full list of options and examples, please see the Consul documentation.
 `

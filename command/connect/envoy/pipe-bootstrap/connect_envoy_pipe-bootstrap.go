@@ -93,5 +93,5 @@ func (c *cmd) Help() string {
 
 const synopsis = "Internal shim for delivering Envoy bootstrap without writing to file system"
 const help = `
-Usage: should only be used internally by consul connect envoy
+Usage: should only be used internally by miso connect envoy
 `

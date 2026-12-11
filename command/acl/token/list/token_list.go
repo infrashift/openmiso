@@ -91,10 +91,10 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "List ACL tokens"
 	help     = `
-Usage: consul acl token list [options]
+Usage: miso acl token list [options]
 
   List all the ACL tokens
 
-          $ consul acl token list
+          $ miso acl token list
 `
 )

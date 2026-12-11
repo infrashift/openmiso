@@ -162,11 +162,11 @@ func (c *cmd) Help() string {
 const synopsis = "Create an ACL binding rule"
 
 const help = `
-Usage: consul acl binding-rule create [options]
+Usage: miso acl binding-rule create [options]
 
   Create a new binding rule:
 
-    $ consul acl binding-rule create \
+    $ miso acl binding-rule create \
           -method=minikube \
           -bind-type=service \
           -bind-name='k8s-${serviceaccount.name}' \

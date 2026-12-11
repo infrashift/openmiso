@@ -67,7 +67,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Gracefully leaves the Consul cluster and shuts down"
 const help = `
-Usage: consul leave [options]
+Usage: miso leave [options]
 
   Causes the agent to gracefully leave the Consul cluster and shutdown.
 `

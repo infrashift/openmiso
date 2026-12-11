@@ -129,7 +129,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Create an ACL policy"
 	help     = `
-Usage: consul acl policy create -name NAME [options]
+Usage: miso acl policy create -name NAME [options]
 
     The -rules option values allows loading the value from stdin, a file 
     or the raw value. To use stdin pass '-' as the value. To load the value 
@@ -138,7 +138,7 @@ Usage: consul acl policy create -name NAME [options]
 
     Create a new policy:
 
-        $ consul acl policy create -name "new-policy" \
+        $ miso acl policy create -name "new-policy" \
                                    -description "This is an example policy" \
                                    -datacenter "dc1" \
                                    -datacenter "dc2" \

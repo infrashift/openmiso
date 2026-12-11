@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Saves, restores and inspects snapshots of Consul server state"
 const help = `
-Usage: consul snapshot <subcommand> [options] [args]
+Usage: miso snapshot <subcommand> [options] [args]
 
   This command has subcommands for saving, restoring, and inspecting the state
   of the Consul servers for disaster recovery. These are atomic, point-in-time
@@ -40,20 +40,20 @@ Usage: consul snapshot <subcommand> [options] [args]
 
   Create a snapshot:
 
-      $ consul snapshot save backup.snap
+      $ miso snapshot save backup.snap
 
   Restore a snapshot:
 
-      $ consul snapshot restore backup.snap
+      $ miso snapshot restore backup.snap
 
   Inspect a snapshot:
 
-      $ consul snapshot inspect backup.snap
+      $ miso snapshot inspect backup.snap
 
   Run a daemon process that locally saves a snapshot every hour (available only in
   Consul Enterprise) :
 
-      $ consul snapshot agent
+      $ miso snapshot agent
 
   For more examples, ask for subcommand help or view the documentation.
 `

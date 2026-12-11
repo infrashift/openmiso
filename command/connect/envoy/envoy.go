@@ -984,7 +984,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Runs or Configures Envoy as a Connect proxy"
 	help     = `
-Usage: consul connect envoy [options] [-- pass-through options]
+Usage: miso connect envoy [options] [-- pass-through options]
 
   Generates the bootstrap configuration needed to start an Envoy proxy instance
   for use as a Connect sidecar for a particular service instance. By default it
@@ -1004,12 +1004,12 @@ Usage: consul connect envoy [options] [-- pass-through options]
   service instance. It assumes that the proxy was already registered with it's
   Config for example via a sidecar_service block.
 
-    $ consul connect envoy -sidecar-for web
+    $ miso connect envoy -sidecar-for web
 
   Additional arguments may be passed directly to Envoy by specifying a double
   dash followed by a list of options.
 
-    $ consul connect envoy -sidecar-for web -- --log-level debug
+    $ miso connect envoy -sidecar-for web -- --log-level debug
 `
 )
 

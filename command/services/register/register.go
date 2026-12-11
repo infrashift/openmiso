@@ -149,15 +149,15 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Register services with the local agent"
 	help     = `
-Usage: consul services register [options] [FILE...]
+Usage: miso services register [options] [FILE...]
 
   Register one or more services using the local agent API. Services can
   be registered from standard Consul configuration files (HCL or JSON) or
   using flags. The service is registered and the command returns. The caller
-  must remember to call "consul services deregister" or a similar API to
+  must remember to call "miso services deregister" or a similar API to
   deregister the service when complete.
 
-      $ consul services register web.json
+      $ miso services register web.json
 
   Additional flags and more advanced use cases are detailed below.
 `

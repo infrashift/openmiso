@@ -418,18 +418,18 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Update an ACL token"
 	help     = `
-Usage: consul acl token update [options]
+Usage: miso acl token update [options]
 
     This command will update a token. Some parts such as marking the token local
     cannot be changed.
 
     Update a token description and take the policies from the existing token:
 
-        $ consul acl token update -accessor-id abcd -description "replication" -merge-policies
+        $ miso acl token update -accessor-id abcd -description "replication" -merge-policies
 
     Update all editable fields of the token:
 
-        $ consul acl token update -accessor-id abcd \
+        $ miso acl token update -accessor-id abcd \
                                   -description "replication" \
                                   -policy-name "token-replication" \
                                   -role-name "db-updater"

@@ -195,7 +195,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Executes a command on Consul nodes"
 const help = `
-Usage: consul exec [options] [-|command...]
+Usage: miso exec [options] [-|command...]
 
   Evaluates a command on remote Consul nodes. The nodes responding can
   be filtered using regular expressions on node name, service, and tag

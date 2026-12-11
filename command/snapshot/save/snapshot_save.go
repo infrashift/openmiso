@@ -169,7 +169,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Saves snapshot of Consul server state"
 const help = `
-Usage: consul snapshot save [options] FILE
+Usage: miso snapshot save [options] FILE
 
   Retrieves an atomic, point-in-time snapshot of the state of the Consul servers
   which includes key/value entries, service catalog, prepared queries, sessions,
@@ -180,12 +180,12 @@ Usage: consul snapshot save [options] FILE
 
   To create a snapshot from the leader server and save it to "backup.snap":
 
-    $ consul snapshot save backup.snap
+    $ miso snapshot save backup.snap
 
   To create a potentially stale snapshot from any available server (useful if no
   leader is available):
 
-    $ consul snapshot save -stale backup.snap
+    $ miso snapshot save -stale backup.snap
 
   For a full list of options and examples, please see the Consul documentation.
 `

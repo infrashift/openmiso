@@ -117,10 +117,10 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Read an ACL auth method"
 	help     = `
-Usage: consul acl auth-method read -name NAME [options]
+Usage: miso acl auth-method read -name NAME [options]
 
   Read an auth method:
 
-    $ consul acl auth-method read -name my-auth-method
+    $ miso acl auth-method read -name my-auth-method
 `
 )

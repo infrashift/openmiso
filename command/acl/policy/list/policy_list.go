@@ -92,12 +92,12 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Lists ACL policies"
 	help     = `
-Usage: consul acl policy list [options]
+Usage: miso acl policy list [options]
 
     Lists all the ACL policies
 
     Example:
 
-        $ consul acl policy list
+        $ miso acl policy list
 `
 )

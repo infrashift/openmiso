@@ -173,13 +173,13 @@ type ServerConfigCallback func(c *TestServerConfig)
 
 // defaultServerConfig returns a new TestServerConfig struct
 // with all of the listen ports incremented by one.
-func defaultServerConfig(t TestingTB, consulVersion *version.Version) *TestServerConfig {
+func defaultServerConfig(t TestingTB, misoVersion *version.Version) *TestServerConfig {
 	nodeID, err := uuid.GenerateUUID()
 	if err != nil {
 		panic(err)
 	}
 
-	ports := freeport.GetN(t, 7)
+	ports := freeport.GetN(t, 8)
 
 	logBuffer := NewLogBuffer(t)
 
@@ -202,6 +202,7 @@ func defaultServerConfig(t TestingTB, consulVersion *version.Version) *TestServe
 			SerfWan: ports[4],
 			Server:  ports[5],
 			GRPC:    ports[6],
+			GRPCTLS: ports[7],
 		},
 		ReadyTimeout:   10 * time.Second,
 		StopTimeout:    10 * time.Second,
@@ -216,16 +217,7 @@ func defaultServerConfig(t TestingTB, consulVersion *version.Version) *TestServe
 		Stdout:  logBuffer,
 		Stderr:  logBuffer,
 		Peering: &TestPeeringConfig{Enabled: true},
-		Version: consulVersion.String(),
-	}
-
-	// Add version-specific tweaks
-	if consulVersion != nil {
-		// The GRPC TLS port did not exist prior to Consul 1.14
-		// Including it will cause issues in older installations.
-		if consulVersion.GreaterThanOrEqual(version.Must(version.NewVersion("1.14"))) {
-			conf.Ports.GRPCTLS = freeport.GetOne(t)
-		}
+		Version: misoVersion.String(),
 	}
 
 	return conf
@@ -274,15 +266,15 @@ type TestServer struct {
 // callback function to modify the configuration. If there is an error
 // configuring or starting the server, the server will NOT be running when the
 // function returns (thus you do not need to stop it).
-// This function will call the `consul` binary in GOPATH.
+// This function runs the `miso` binary that it finds on PATH.
 func NewTestServerConfigT(t TestingTB, cb ServerConfigCallback) (*TestServer, error) {
-	path, err := exec.LookPath("consul")
+	path, err := exec.LookPath("miso")
 	if err != nil || path == "" {
-		return nil, fmt.Errorf("consul not found on $PATH - download and install " +
-			"consul or skip this test")
+		return nil, fmt.Errorf("miso not found on $PATH - build it with " +
+			"zmake dev or skip this test")
 	}
 
-	prefix := "consul"
+	prefix := "miso"
 	if t != nil {
 		// Use test name for tmpdir if available
 		prefix = strings.Replace(t.Name(), "/", "_", -1)
@@ -292,12 +284,12 @@ func NewTestServerConfigT(t TestingTB, cb ServerConfigCallback) (*TestServer, er
 		return nil, errors.Wrap(err, "failed to create tempdir")
 	}
 
-	consulVersion, err := findConsulVersion()
+	misoVersion, err := findMisoVersion()
 	if err != nil {
 		return nil, err
 	}
 
-	cfg := defaultServerConfig(t, consulVersion)
+	cfg := defaultServerConfig(t, misoVersion)
 	cfg.DataDir = filepath.Join(tmpdir, "data")
 	if cb != nil {
 		cb(cfg)
@@ -319,7 +311,7 @@ func NewTestServerConfigT(t TestingTB, cb ServerConfigCallback) (*TestServer, er
 	// Start the server
 	args := []string{"agent", "-config-file", configFile}
 	args = append(args, cfg.Args...)
-	cmd := exec.Command("consul", args...)
+	cmd := exec.Command("miso", args...)
 	cmd.Stdout = cfg.Stdout
 	cmd.Stderr = cfg.Stderr
 	if err := cmd.Start(); err != nil {
@@ -609,25 +601,26 @@ func (s *TestServer) privilegedDelete(url string) (*http.Response, error) {
 	return s.HTTPClient.Do(req)
 }
 
-func findConsulVersion() (*version.Version, error) {
-	cmd := exec.Command("consul", "version", "-format=json")
+// findMisoVersion returns the version that "miso version" prints.
+func findMisoVersion() (*version.Version, error) {
+	cmd := exec.Command("miso", "version", "-format=json")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
-		return nil, errors.Wrap(err, "failed to get consul version")
+		return nil, errors.Wrap(err, "failed to get miso version")
 	}
 	cmd.Wait()
-	type consulVersion struct {
+	type misoVersion struct {
 		Version string
 	}
-	v := consulVersion{}
+	v := misoVersion{}
 	if err := json.Unmarshal(stdout.Bytes(), &v); err != nil {
-		return nil, errors.Wrap(err, "error parsing consul version json")
+		return nil, errors.Wrap(err, "error parsing miso version json")
 	}
 	parsed, err := version.NewVersion(v.Version)
 	if err != nil {
-		return nil, errors.Wrap(err, "error parsing consul version")
+		return nil, errors.Wrap(err, "error parsing miso version")
 	}
 	return parsed, nil
 }

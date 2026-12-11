@@ -58,9 +58,8 @@ func TestTokenListCommand_Pretty(t *testing.T) {
 			&api.ACLToken{Description: description},
 			&api.WriteOptions{Token: "root"},
 		)
+		require.NoError(t, err)
 		tokenIds = append(tokenIds, token.AccessorID)
-
-		assert.NoError(t, err)
 	}
 
 	args := []string{
@@ -112,9 +111,8 @@ func TestTokenListCommand_JSON(t *testing.T) {
 			&api.ACLToken{Description: description},
 			&api.WriteOptions{Token: "root"},
 		)
+		require.NoError(t, err)
 		tokenIds = append(tokenIds, token.AccessorID)
-
-		assert.NoError(t, err)
 	}
 
 	args := []string{

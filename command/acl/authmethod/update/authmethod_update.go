@@ -326,7 +326,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Update an ACL auth method"
 	help     = `
-Usage: consul acl auth-method update -name NAME [options]
+Usage: miso acl auth-method update -name NAME [options]
 
   Updates an auth method. By default it will merge the auth method
   information with its current state so that you do not have to provide all
@@ -334,7 +334,7 @@ Usage: consul acl auth-method update -name NAME [options]
 
   Update all editable fields of the auth method:
 
-    $ consul acl auth-method update -name "my-k8s" \
+    $ miso acl auth-method update -name "my-k8s" \
                             -description "new description" \
                             -kubernetes-host "https://new-apiserver.example.com:8443" \
                             -kubernetes-ca-cert @/path/to/new-kube.ca.crt \

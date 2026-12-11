@@ -729,7 +729,7 @@ func (c *cmd) Help() string {
 }
 
 const help = `
-Usage: consul debug [options]
+Usage: miso debug [options]
 
   Monitors a Consul agent for the specified period of time, recording
   information about the agent, cluster, and environment to an archive
@@ -741,7 +741,7 @@ Usage: consul debug [options]
   To create a debug archive in the current directory for the default
   duration and interval, capturing all information available:
 
-      $ consul debug
+      $ miso debug
 
   The command stores captured data at the configured output path
   through the duration, and will archive the data at the same
@@ -752,19 +752,19 @@ Usage: consul debug [options]
   agent and interval controls how often dynamic data such as metrics
   are scraped.
 
-      $ consul debug -interval=20s -duration=1m
+      $ miso debug -interval=20s -duration=1m
 
   The capture flag can be specified multiple times to limit information
   retrieved.
 
-      $ consul debug -capture metrics -capture agent
+      $ miso debug -capture metrics -capture agent
 
   By default, the archive containing the debugging information is
   saved to the current directory as a .tar.gz file. The
   output path can be specified, as well as an option to disable
   archiving, leaving the directory intact.
 
-      $ consul debug -output=/foo/bar/my-debugging -archive=false
+      $ miso debug -output=/foo/bar/my-debugging -archive=false
 
   Note: Information collected by this command has the potential
   to be highly sensitive. Sensitive material such as ACL tokens and

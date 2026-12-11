@@ -127,18 +127,18 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Read an ACL role"
 	help     = `
-Usage: consul acl role read [options] ROLE
+Usage: miso acl role read [options] ROLE
 
     This command will retrieve and print out the details
     of a single role.
 
     Read:
 
-        $ consul acl role read -id fdabbcb5-9de5-4b1a-961f-77214ae88cba
+        $ miso acl role read -id fdabbcb5-9de5-4b1a-961f-77214ae88cba
 
     Read by name:
 
-        $ consul acl role read -name my-policy
+        $ miso acl role read -name my-policy
 
 `
 )

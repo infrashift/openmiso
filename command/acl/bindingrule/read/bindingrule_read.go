@@ -127,13 +127,13 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Read an ACL binding rule"
 	help     = `
-Usage: consul acl binding-rule read -id ID [options]
+Usage: miso acl binding-rule read -id ID [options]
 
   This command will retrieve and print out the details of a single binding
   rule.
 
   Read a binding rule:
 
-    $ consul acl binding-rule read -id fdabbcb5-9de5-4b1a-961f-77214ae88cba
+    $ miso acl binding-rule read -id fdabbcb5-9de5-4b1a-961f-77214ae88cba
 `
 )

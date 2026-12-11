@@ -294,7 +294,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Runs a Consul agent"
 const help = `
-Usage: consul agent [options]
+Usage: miso agent [options]
 
   Starts the Consul agent and runs until an interrupt is received. The
   agent represents a single node in a cluster.

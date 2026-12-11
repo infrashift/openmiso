@@ -218,11 +218,11 @@ func (c *cmd) Help() string {
 
 const synopsis = "Create a new certificate"
 const help = `
-Usage: consul tls cert create [options]
+Usage: miso tls cert create [options]
 
   Create a new certificate
 
-  $ consul tls cert create -server
+  $ miso tls cert create -server
   ==> WARNING: Server Certificates grants authority to become a
       server and access all state in the cluster including root keys
       and all ACL tokens. Do not distribute them to production hosts
@@ -230,7 +230,7 @@ Usage: consul tls cert create [options]
   ==> Using consul-agent-ca.pem and consul-agent-ca-key.pem
   ==> Saved dc1-server-consul-0.pem
   ==> Saved dc1-server-consul-0-key.pem
-  $ consul tls cert create -client
+  $ miso tls cert create -client
   ==> Using consul-agent-ca.pem and consul-agent-ca-key.pem
   ==> Saved dc1-client-consul-0.pem
   ==> Saved dc1-client-consul-0-key.pem

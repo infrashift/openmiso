@@ -104,14 +104,14 @@ func (c *cmd) Help() string {
 
 const synopsis = "Remove a Consul server from the Raft configuration"
 const help = `
-Usage: consul operator raft remove-peer [options]
+Usage: miso operator raft remove-peer [options]
 
   Remove the Consul server with given -address from the Raft configuration.
 
   There are rare cases where a peer may be left behind in the Raft quorum even
   though the server is no longer present and known to the cluster. This command
   can be used to remove the failed server so that it is no longer affects the Raft
-  quorum. If the server still shows in the output of the "consul members" command,
-  it is preferable to clean up by simply running "consul force-leave" instead of
+  quorum. If the server still shows in the output of the "miso members" command,
+  it is preferable to clean up by simply running "miso force-leave" instead of
   this command.
 `

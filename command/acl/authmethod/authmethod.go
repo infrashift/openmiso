@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Manage Consul's ACL auth methods"
 const help = `
-Usage: consul acl auth-method <subcommand> [options] [args]
+Usage: miso acl auth-method <subcommand> [options] [args]
 
   This command has subcommands for managing Consul's ACL auth methods.
   Here are some simple examples, and more detailed examples are available in
@@ -36,7 +36,7 @@ Usage: consul acl auth-method <subcommand> [options] [args]
 
   Create a new auth method:
 
-    $ consul acl auth-method create -type "kubernetes" \
+    $ miso acl auth-method create -type "kubernetes" \
                             -name "my-k8s" \
                             -description "This is an example kube auth method" \
                             -kubernetes-host "https://apiserver.example.com:8443" \
@@ -45,11 +45,11 @@ Usage: consul acl auth-method <subcommand> [options] [args]
 
   List all auth methods:
 
-    $ consul acl auth-method list
+    $ miso acl auth-method list
 
   Update all editable fields of the auth method:
 
-    $ consul acl auth-method update -name "my-k8s" \
+    $ miso acl auth-method update -name "my-k8s" \
                             -description "new description" \
                             -kubernetes-host "https://new-apiserver.example.com:8443" \
                             -kubernetes-ca-cert @/path/to/new-kube.ca.crt \
@@ -57,11 +57,11 @@ Usage: consul acl auth-method <subcommand> [options] [args]
 
   Read an auth method:
 
-    $ consul acl auth-method read -name my-k8s
+    $ miso acl auth-method read -name my-k8s
 
   Delete an auth method:
 
-    $ consul acl auth-method delete -name my-k8s
+    $ miso acl auth-method delete -name my-k8s
 
   For more examples, ask for subcommand help or view the documentation.
 `

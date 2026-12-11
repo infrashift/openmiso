@@ -103,14 +103,14 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Show intentions that match a source or destination."
 	help     = `
-Usage: consul intention match [options] SRC|DST
+Usage: miso intention match [options] SRC|DST
 
   Show the list of intentions that would be enforced for a given source
   or destination. The intentions are listed in the order they would be
   evaluated.
 
-      $ consul intention match db
-      $ consul intention match -source web
+      $ miso intention match db
+      $ miso intention match -source web
 
 `
 )

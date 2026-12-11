@@ -110,7 +110,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Assign tokens for the Consul Agent's usage"
 const help = `
-Usage: consul acl set-agent-token [options] TYPE TOKEN
+Usage: miso acl set-agent-token [options] TYPE TOKEN
 
   This command will set the corresponding token for the agent to use. If token
   persistence is not enabled, then tokens uploaded this way are not persisted
@@ -142,5 +142,5 @@ Usage: consul acl set-agent-token [options] TYPE TOKEN
 
   Example:
 
-    $ consul acl set-agent-token default c4d0f8df-3aba-4ab6-a7a0-35b760dc29a1
+    $ miso acl set-agent-token default c4d0f8df-3aba-4ab6-a7a0-35b760dc29a1
 `

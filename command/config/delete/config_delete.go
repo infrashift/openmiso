@@ -166,13 +166,13 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Delete a centralized config entry"
 	help     = `
-Usage: consul config delete [options] ([-kind <config kind> -name <config name>] | [-f FILENAME])
+Usage: miso config delete [options] ([-kind <config kind> -name <config name>] | [-f FILENAME])
 
   Deletes the configuration entry specified by the kind and name.
 
   Example:
 
-    $ consul config delete -kind service-defaults -name web
-    $ consul config delete -filename service-defaults-web.hcl
+    $ miso config delete -kind service-defaults -name web
+    $ miso config delete -filename service-defaults-web.hcl
 `
 )

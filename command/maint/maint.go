@@ -160,7 +160,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Controls node or service maintenance mode"
 const help = `
-Usage: consul maint [options]
+Usage: miso maint [options]
 
   Places a node or service into maintenance mode. During maintenance mode,
   the node or service will be excluded from all queries through the DNS

@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Provides cluster-level usage information"
 const help = `
-Usage: consul operator usage <subcommand> [options] [args]
+Usage: miso operator usage <subcommand> [options] [args]
 
   This command has subcommands for displaying usage information. The subcommands
   default to working with services registered with the local datacenter.

@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Interact with the catalog"
 const help = `
-Usage: consul catalog <subcommand> [options] [args]
+Usage: miso catalog <subcommand> [options] [args]
 
   This command has subcommands for interacting with Consul's catalog. The
   catalog should not be confused with the agent, although the APIs and
@@ -39,15 +39,15 @@ Usage: consul catalog <subcommand> [options] [args]
 
   List all datacenters:
 
-      $ consul catalog datacenters
+      $ miso catalog datacenters
 
   List all nodes:
 
-      $ consul catalog nodes
+      $ miso catalog nodes
 
   List all services:
 
-      $ consul catalog services
+      $ miso catalog services
 
   For more examples, ask for subcommand help or view the documentation.
 `

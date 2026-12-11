@@ -61,7 +61,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Triggers the agent to reload configuration files"
 const help = `
-Usage: consul reload
+Usage: miso reload
 
   Causes the agent to reload configurations. This can be used instead
   of sending the SIGHUP signal to the agent.

@@ -141,7 +141,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Fire a new event"
 const help = `
-Usage: consul event [options] [payload]
+Usage: miso event [options] [payload]
 
   Dispatches a custom user event across a datacenter. An event must provide
   a name, but a payload is optional. Events support filtering using

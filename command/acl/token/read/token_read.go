@@ -154,17 +154,17 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Read an ACL token"
 	help     = `
-Usage: consul acl token read [options] -accessor-id TOKENID
+Usage: miso acl token read [options] -accessor-id TOKENID
 
   This command will retrieve and print out the details of
   a single token.
 
   Using a partial ID:
 
-          $ consul acl token read -accessor-id 4be56c77-82
+          $ miso acl token read -accessor-id 4be56c77-82
 
   Using the full ID:
 
-          $ consul acl token read -accessor-id 4be56c77-8244-4c7d-b08c-667b8c71baed
+          $ miso acl token read -accessor-id 4be56c77-8244-4c7d-b08c-667b8c71baed
 `
 )

@@ -46,6 +46,9 @@ change it.
 
 ### Changed
 
+- The command is `miso`. The build writes `bin/miso`, and the help text of
+  each command uses the new name. The `sdk/testutil` test server runs `miso`
+  from `PATH`.
 - The Go module path is `github.com/infrashift/openmiso`. The API client is
   `github.com/infrashift/openmiso/api` and the test kit is
   `github.com/infrashift/openmiso/sdk`. The `envoyextensions`, `troubleshoot`

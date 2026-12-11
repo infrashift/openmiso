@@ -79,7 +79,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Delete a peering connection"
 	help     = `
-Usage: consul peering delete [options] -name <peer name>
+Usage: miso peering delete [options] -name <peer name>
 
   Delete a peering connection.  Consul deletes all data imported from the peer 
   in the background. The peering connection is removed after all associated 
@@ -89,6 +89,6 @@ Usage: consul peering delete [options] -name <peer name>
 
   Example:
 
-    $ consul peering delete -name west-dc
+    $ miso peering delete -name west-dc
 `
 )

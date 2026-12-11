@@ -120,13 +120,13 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Clone an ACL token"
 	help     = `
-Usage: consul acl token clone [options]
+Usage: miso acl token clone [options]
 
     This command will clone a token. When cloning an alternate description may be given
     for use with the new token.
 
     Example:
 
-        $ consul acl token clone -accessor-id abcd -description "replication"
+        $ miso acl token clone -accessor-id abcd -description "replication"
 `
 )

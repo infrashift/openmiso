@@ -42,7 +42,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Create and manage peering connections between Consul clusters"
 const help = `
-Usage: consul peering <subcommand> [options] [args]
+Usage: miso peering <subcommand> [options] [args]
 
   This command has subcommands for interacting with Cluster Peering 
   connections. Here are some simple examples, and more detailed
@@ -50,23 +50,23 @@ Usage: consul peering <subcommand> [options] [args]
 
   Generate a peering token:
 
-    $ consul peering generate-token -name west-dc
+    $ miso peering generate-token -name west-dc
 
   Establish a peering connection:
 
-    $ consul peering establish -name east-dc -peering-token <token>
+    $ miso peering establish -name east-dc -peering-token <token>
 
   List all the local peering connections:
 
-    $ consul peering list
+    $ miso peering list
 
   Print the status of a peering connection:
 
-    $ consul peering read -name west-dc
+    $ miso peering read -name west-dc
 
   Delete and close a peering connection:
 
-    $ consul peering delete -name west-dc
+    $ miso peering delete -name west-dc
 
   For more examples, ask for subcommand help or view the documentation.
 `

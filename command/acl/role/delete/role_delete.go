@@ -89,17 +89,17 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Delete an ACL role"
 	help     = `
-Usage: consul acl role delete [options] -id ROLE
+Usage: miso acl role delete [options] -id ROLE
 
     Deletes an ACL role by providing the ID or a unique ID prefix.
 
     Delete by prefix:
 
-        $ consul acl role delete -id b6b85
+        $ miso acl role delete -id b6b85
 
     Delete by full ID:
 
-        $ consul acl role delete -id b6b856da-5193-4e78-845a-7d61ca8371ba
+        $ miso acl role delete -id b6b856da-5193-4e78-845a-7d61ca8371ba
 
 `
 )

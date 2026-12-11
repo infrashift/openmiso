@@ -86,13 +86,13 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Delete an intention."
 	help     = `
-Usage: consul intention delete [options] SRC DST
-Usage: consul intention delete [options] ID
+Usage: miso intention delete [options] SRC DST
+Usage: miso intention delete [options] ID
 
   Delete an intention. This cannot be reversed. The intention can be looked
   up via an exact source/destination match or via the unique intention ID.
 
-      $ consul intention delete web db
+      $ miso intention delete web db
 
 `
 )

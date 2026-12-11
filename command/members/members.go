@@ -290,7 +290,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Lists the members of a Consul cluster"
 const help = `
-Usage: consul members [options]
+Usage: miso members [options]
 
   Outputs the members of a running Consul agent.
 `

@@ -79,11 +79,11 @@ func (c *cmd) Help() string {
 
 const synopsis = "Validate config files/directories"
 const help = `
-Usage: consul validate [options] FILE_OR_DIRECTORY...
+Usage: miso validate [options] FILE_OR_DIRECTORY...
 
   Performs a thorough sanity test on Consul configuration files. For each file
   or directory given, the validate command will attempt to parse the contents
-  just as the "consul agent" command would, and catch any errors.
+  just as the "miso agent" command would, and catch any errors.
 
   This is useful to do a test of the configuration only, without actually
   starting the agent. This performs all of the validation the agent would, so

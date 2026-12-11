@@ -107,11 +107,11 @@ func (c *cmd) Help() string {
 
 const synopsis = "Create a new consul CA"
 const help = `
-Usage: consul tls ca create [options]
+Usage: miso tls ca create [options]
 
   Create a new consul CA:
 
-  $ consul tls ca create
+  $ miso tls ca create
   ==> saved consul-agent-ca.pem
   ==> saved consul-agent-ca-key.pem
 `

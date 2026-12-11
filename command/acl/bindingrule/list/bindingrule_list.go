@@ -109,16 +109,16 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Lists ACL binding rules"
 	help     = `
-Usage: consul acl binding-rule list [options]
+Usage: miso acl binding-rule list [options]
 
   Lists all the ACL binding rules.
 
   Show all:
 
-    $ consul acl binding-rule list
+    $ miso acl binding-rule list
 
   Show all for a specific auth method:
 
-    $ consul acl binding-rule list -method="my-method"
+    $ miso acl binding-rule list -method="my-method"
 `
 )

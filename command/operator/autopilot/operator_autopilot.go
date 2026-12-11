@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Provides tools for modifying Autopilot configuration"
 const help = `
-Usage: consul operator autopilot <subcommand> [options]
+Usage: miso operator autopilot <subcommand> [options]
 
   The Autopilot operator command is used to interact with Consul's Autopilot
   subsystem. The command can be used to view or modify the current configuration.

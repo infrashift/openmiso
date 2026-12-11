@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Provides cluster-level tools for Consul operators"
 const help = `
-Usage: consul operator raft <subcommand> [options]
+Usage: miso operator raft <subcommand> [options]
 
 The Raft operator command is used to interact with Consul's Raft subsystem. The
 command can be used to verify Raft peers or in rare cases to recover quorum by

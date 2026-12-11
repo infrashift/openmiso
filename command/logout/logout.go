@@ -67,8 +67,8 @@ func (c *cmd) Help() string {
 const synopsis = "Destroy a Consul token created with login"
 
 const help = `
-Usage: consul logout [options]
+Usage: miso logout [options]
 
   The logout command will destroy the provided token if it was created from
-  'consul login'.
+  'miso login'.
 `

@@ -128,7 +128,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Generate a peering token"
 	help     = `
-Usage: consul peering generate-token [options] -name <peer name>
+Usage: miso peering generate-token [options] -name <peer name>
 
   Generate a peering token. The name provided will be used locally by
   this cluster to refer to the peering connection. Re-generating a token 
@@ -137,10 +137,10 @@ Usage: consul peering generate-token [options] -name <peer name>
 
   Example:
 
-    $ consul peering generate-token -name west-dc
+    $ miso peering generate-token -name west-dc
 
   Example using a load balancer in front of Consul servers:
 
-    $ consul peering generate-token -name west-dc -server-external-addresses load-balancer.elb.us-west-1.amazonaws.com:8502
+    $ miso peering generate-token -name west-dc -server-external-addresses load-balancer.elb.us-west-1.amazonaws.com:8502
 `
 )

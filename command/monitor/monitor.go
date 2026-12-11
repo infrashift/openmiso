@@ -123,7 +123,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Stream logs from a Consul agent"
 const help = `
-Usage: consul monitor [options]
+Usage: miso monitor [options]
 
   Shows recent log messages of a Consul agent, and attaches to the agent,
   outputting log messages as they occur in real time. The monitor lets you

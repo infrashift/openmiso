@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Interact with Consul's ACLs"
 const help = `
-Usage: consul acl <subcommand> [options] [args]
+Usage: miso acl <subcommand> [options] [args]
 
   This command has subcommands for interacting with Consul's ACLs.
   Here are some simple examples, and more detailed examples are available
@@ -36,15 +36,15 @@ Usage: consul acl <subcommand> [options] [args]
 
   Bootstrap ACLs:
 
-      $ consul acl bootstrap
+      $ miso acl bootstrap
 
   List all ACL tokens:
 
-      $ consul acl token list
+      $ miso acl token list
 
   Create a new ACL policy:
 
-      $ consul acl policy create -name "new-policy" \
+      $ miso acl policy create -name "new-policy" \
                                  -description "This is an example policy" \
                                  -datacenter "dc1" \
                                  -datacenter "dc2" \
@@ -52,7 +52,7 @@ Usage: consul acl <subcommand> [options] [args]
 
   Set the default agent token:
 
-      $ consul acl set-agent-token default 0bc6bc46-f25e-4262-b2d9-ffbe1d96be6f
+      $ miso acl set-agent-token default 0bc6bc46-f25e-4262-b2d9-ffbe1d96be6f
 
   For more examples, ask for subcommand help or view the documentation.
 `

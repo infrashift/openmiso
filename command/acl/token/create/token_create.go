@@ -189,7 +189,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Create an ACL token"
 	help     = `
-Usage: consul acl token create [options]
+Usage: miso acl token create [options]
 
   When creating a new token policies may be linked using either the -policy-id
   or the -policy-name options. When specifying policies by IDs you may use a
@@ -197,7 +197,7 @@ Usage: consul acl token create [options]
 
   Create a new token:
 
-          $ consul acl token create -description "Replication token" \
+          $ miso acl token create -description "Replication token" \
                                     -policy-id b52fc3de-5 \
                                     -policy-name "acl-replication" \
                                     -role-id c630d4ef-6 \

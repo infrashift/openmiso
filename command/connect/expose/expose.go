@@ -246,7 +246,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Expose a Connect-enabled service through an Ingress gateway"
 const help = `
-Usage: consul connect expose [options]
+Usage: miso connect expose [options]
 
   Exposes a Connect-enabled service through the given ingress gateway, using the
   given protocol and port.

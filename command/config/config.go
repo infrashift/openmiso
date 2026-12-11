@@ -29,7 +29,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Interact with Consul's Centralized Configurations"
 const help = `
-Usage: consul config <subcommand> [options] [args]
+Usage: miso config <subcommand> [options] [args]
 
   This command has subcommands for interacting with Consul's Centralized
   Configuration system. Here are some simple examples, and more detailed
@@ -37,19 +37,19 @@ Usage: consul config <subcommand> [options] [args]
 
   Write a config:
 
-    $ consul config write web.serviceconf.hcl
+    $ miso config write web.serviceconf.hcl
 
   Read a config:
 
-    $ consul config read -kind service-defaults -name web
+    $ miso config read -kind service-defaults -name web
 
   List all configs for a type:
 
-    $ consul config list -kind service-defaults
+    $ miso config list -kind service-defaults
 
   Delete a config:
 
-    $ consul config delete -kind service-defaults -name web
+    $ miso config delete -kind service-defaults -name web
 
   For more examples, ask for subcommand help or view the documentation.
 `
@@ -65,7 +65,7 @@ const (
 	WarningProxyDefaultsPermissiveMTLS = "MutualTLSMode=permissive is insecure. " +
 		"To keep your services secure, set MutualTLSMode to `strict` whenever possible " +
 		"and override with service-defaults only if necessary. To check which " +
-		"service-defaults are currently in permissive mode, run `consul config list " +
+		"service-defaults are currently in permissive mode, run `miso config list " +
 		"-kind service-defaults -filter 'MutualTLSMode = \"permissive\"'`."
 
 	WarningMeshAllowEnablingPermissiveMutualTLS = "AllowEnablingPermissiveMutualTLS=true " +

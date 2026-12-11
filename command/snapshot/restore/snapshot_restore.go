@@ -88,7 +88,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Restores snapshot of Consul server state"
 const help = `
-Usage: consul snapshot restore [options] FILE
+Usage: miso snapshot restore [options] FILE
 
   Restores an atomic, point-in-time snapshot of the state of the Consul servers
   which includes key/value entries, service catalog, prepared queries, sessions,
@@ -104,7 +104,7 @@ Usage: consul snapshot restore [options] FILE
 
   To restore a snapshot from the file "backup.snap":
 
-    $ consul snapshot restore backup.snap
+    $ miso snapshot restore backup.snap
 
   For a full list of options and examples, please see the Consul documentation.
 `

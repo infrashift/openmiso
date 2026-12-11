@@ -103,13 +103,13 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Exports a tree from the KV store as JSON"
 	help     = `
-Usage: consul kv export [KEY_OR_PREFIX]
+Usage: miso kv export [KEY_OR_PREFIX]
 
   Retrieves key-value pairs for the given prefix from Consul's key-value store,
   and writes a JSON representation to stdout. This can be used with the command
-  "consul kv import" to move entire trees between Consul clusters.
+  "miso kv import" to move entire trees between Consul clusters.
 
-      $ consul kv export vault
+      $ miso kv export vault
 
   For a full list of options and examples, please see the Consul documentation.
 `

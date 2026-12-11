@@ -87,7 +87,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Transfer raft leadership to another node"
 const help = `
-Usage: consul operator raft transfer-leader [options]
+Usage: miso operator raft transfer-leader [options]
 
   Transfer raft leadership to another node.
 `

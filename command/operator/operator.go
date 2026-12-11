@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Provides cluster-level tools for Consul operators"
 const help = `
-Usage: consul operator <subcommand> [options]
+Usage: miso operator <subcommand> [options]
 
   Provides cluster-level tools for Consul operators, such as interacting with
   the Raft subsystem. NOTE: Use this command with extreme caution, as improper
@@ -38,6 +38,6 @@ Usage: consul operator <subcommand> [options]
   order to use this command. Requests are forwarded internally to the leader
   if required, so this can be run from any Consul node in a cluster.
 
-  Run consul operator <subcommand> with no arguments for help on that
+  Run miso operator <subcommand> with no arguments for help on that
   subcommand.
 `

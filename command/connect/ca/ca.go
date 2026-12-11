@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Interact with the Consul Connect Certificate Authority (CA)"
 const help = `
-Usage: consul connect ca <subcommand> [options] [args]
+Usage: miso connect ca <subcommand> [options] [args]
 
   This command has subcommands for interacting with Consul Connect's 
   Certificate Authority (CA).
@@ -38,11 +38,11 @@ Usage: consul connect ca <subcommand> [options] [args]
 
   Get the configuration:
 
-      $ consul connect ca get-config
+      $ miso connect ca get-config
 
   Update the configuration:
 
-      $ consul connect ca set-config -config-file ca.json
+      $ miso connect ca set-config -config-file ca.json
 
   For more examples, ask for subcommand help or view the documentation.
 `

@@ -124,14 +124,14 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "List peering connections"
 	help     = `
-Usage: consul peering list [options]
+Usage: miso peering list [options]
 
   List all peering connections.  The results will be filtered according
   to ACL policy configuration.
 
   Example:
 
-    $ consul peering list
+    $ miso peering list
 `
 )
 

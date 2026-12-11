@@ -264,11 +264,11 @@ func (c *cmd) Help() string {
 const synopsis = "Create an ACL auth method"
 
 const help = `
-Usage: consul acl auth-method create -name NAME -type TYPE [options]
+Usage: miso acl auth-method create -name NAME -type TYPE [options]
 
   Create a new auth method:
 
-    $ consul acl auth-method create -type "kubernetes" \
+    $ miso acl auth-method create -type "kubernetes" \
                             -name "my-k8s" \
                             -description "This is an example kube method" \
                             -kubernetes-host "https://apiserver.example.com:8443" \

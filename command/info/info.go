@@ -96,7 +96,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Provides debugging information for operators."
 const help = `
-Usage: consul info [options]
+Usage: miso info [options]
 
   Provides debugging information for operators.
 `

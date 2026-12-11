@@ -59,7 +59,7 @@ func (c *cmd) Run(args []string) int {
 
 	if c.upstreamEnvoyID == "" && c.upstreamIP == "" {
 		c.UI.Error("-upstream-envoy-id OR -upstream-ip is required.")
-		c.UI.Error("Please run `consul troubleshoot upstreams` to find the corresponding upstream.")
+		c.UI.Error("Please run `miso troubleshoot upstreams` to find the corresponding upstream.")
 		return 1
 	}
 
@@ -119,19 +119,19 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Troubleshoots service mesh issues from the current envoy instance"
 	help     = `
-Usage: consul troubleshoot proxy [options]
+Usage: miso troubleshoot proxy [options]
   
   Connects to local envoy proxy and troubleshoots service mesh communication issues.
   Requires an upstream service identifier. When debugging explicitly configured upstreams,
   use -upstream-envoy-id, when debugging transparent proxy upstreams use -upstream-ip.
   Examples:
     (explicit upstreams only)
-      $ consul troubleshoot proxy -upstream-envoy-id foo
+      $ miso troubleshoot proxy -upstream-envoy-id foo
     (transparent proxy only)
-      $ consul troubleshoot proxy -upstream-ip 240.0.0.1
+      $ miso troubleshoot proxy -upstream-ip 240.0.0.1
  
     where 'foo' is the upstream envoy identifier and '240.0.0.1' is an upstream ip which
     can be obtained by running:
-    $ consul troubleshoot upstreams [options]
+    $ miso troubleshoot upstreams [options]
 `
 )

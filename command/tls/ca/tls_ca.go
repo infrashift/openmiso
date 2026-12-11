@@ -29,7 +29,7 @@ func (c *cmd) Help() string {
 
 const synopsis = `Helpers for CAs`
 const help = `
-Usage: consul tls ca <subcommand> [options]
+Usage: miso tls ca <subcommand> [options]
 
   This command has subcommands for interacting with Certificate Authorities.
 
@@ -38,7 +38,7 @@ Usage: consul tls ca <subcommand> [options]
 
   Create a CA
 
-    $ consul tls ca create
+    $ miso tls ca create
     ==> saved consul-agent-ca.pem
     ==> saved consul-agent-ca-key.pem
 

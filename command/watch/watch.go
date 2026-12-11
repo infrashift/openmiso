@@ -281,7 +281,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Watch for changes in Consul"
 const help = `
-Usage: consul watch [options] [child...]
+Usage: miso watch [options] [child...]
 
   Watches for changes in a given data view from Consul. If a child process
   is specified, it will be invoked with the latest results on changes. Otherwise,

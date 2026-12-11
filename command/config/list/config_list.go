@@ -80,14 +80,14 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "List centralized config entries of a given kind"
 	help     = `
-Usage: consul config list [options] -kind <config kind>
+Usage: miso config list [options] -kind <config kind>
 
   Lists all of the config entries for a given kind. The -kind parameter
   is required.
 
   Example:
 
-    $ consul config list -kind service-defaults
+    $ miso config list -kind service-defaults
 
 `
 )

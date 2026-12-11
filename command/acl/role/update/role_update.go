@@ -257,7 +257,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Update an ACL role"
 	help     = `
-Usage: consul acl role update [options]
+Usage: miso acl role update [options]
 
   Updates a role. By default it will merge the role information with its
   current state so that you do not have to provide all parameters. This
@@ -265,11 +265,11 @@ Usage: consul acl role update [options]
 
   Rename the role:
 
-          $ consul acl role update -id abcd -name "better-name"
+          $ miso acl role update -id abcd -name "better-name"
 
   Update all editable fields of the role:
 
-          $ consul acl role update -id abcd \
+          $ miso acl role update -id abcd \
                                    -name "better-name" \
                                    -description "replication" \
                                    -policy-name "token-replication" \

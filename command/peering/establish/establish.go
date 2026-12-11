@@ -99,7 +99,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Establish a peering connection"
 	help     = `
-Usage: consul peering establish [options] -name <peer name> -peering-token <token>
+Usage: miso peering establish [options] -name <peer name> -peering-token <token>
 
   Establish a peering connection. The name provided will be used locally by
   this cluster to refer to the peering connection. The peering token can 
@@ -107,6 +107,6 @@ Usage: consul peering establish [options] -name <peer name> -peering-token <toke
 
   Example:
 
-    $ consul peering establish -name west-dc -peering-token <token>
+    $ miso peering establish -name west-dc -peering-token <token>
 `
 )

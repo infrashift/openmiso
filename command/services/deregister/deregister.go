@@ -106,16 +106,16 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Deregister services with the local agent"
 	help     = `
-Usage: consul services deregister [options] [FILE...]
+Usage: miso services deregister [options] [FILE...]
 
   Deregister one or more services that were previously registered with
   the local agent.
 
-      $ consul services deregister web.json db.json
+      $ miso services deregister web.json db.json
 
   The -id flag may be used to deregister a single service by ID:
 
-      $ consul services deregister -id=web
+      $ miso services deregister -id=web
 
   Services are deregistered from the local agent catalog. This command must
   be run against the same agent where the service was registered.

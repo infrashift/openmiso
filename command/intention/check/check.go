@@ -87,12 +87,12 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Check whether a connection between two services is allowed."
 	help     = `
-Usage: consul intention check [options] SRC DST
+Usage: miso intention check [options] SRC DST
 
   Check whether a connection between SRC and DST would be allowed by
   Connect given the current Consul configuration.
 
-      $ consul intention check web db
+      $ miso intention check web db
 
 `
 )

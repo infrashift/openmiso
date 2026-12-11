@@ -18,11 +18,11 @@ for group in "$@"; do
   done
 done
 
-# sdk/testutil.NewTestServerConfigT runs the "consul" binary that it finds on
+# sdk/testutil.NewTestServerConfigT runs the "miso" binary that it finds on
 # PATH. The Vault CA provider tests run "vault" from PATH. Put the binary of
 # this tree and the pinned Vault test server first, so that the tests never
 # run a different build.
-[[ -x bin/consul ]] || { echo "bin/consul is missing: run 'zmake dev' first" >&2; exit 2; }
+[[ -x bin/miso ]] || { echo "bin/miso is missing: run 'zmake dev' first" >&2; exit 2; }
 export PATH="$root/bin:${TOOLS:-$root/.tools}/bin:$PATH"
 
 # Consul 1.16.3 CI set CI to true. Some tests change their timing when CI is

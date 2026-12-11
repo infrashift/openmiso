@@ -37,7 +37,7 @@ func FileDoesNotExist(file string) bool {
 
 const synopsis = `Builtin helpers for creating CAs and certificates`
 const help = `
-Usage: consul tls <subcommand> <subcommand> [options]
+Usage: miso tls <subcommand> <subcommand> [options]
 
   This command has subcommands for interacting with Consul TLS.
 
@@ -46,15 +46,15 @@ Usage: consul tls <subcommand> <subcommand> [options]
 
   Create a CA
 
-    $ consul tls ca create
+    $ miso tls ca create
 
   Create a server certificate
 
-    $ consul tls cert create -server
+    $ miso tls cert create -server
 
   Create a client certificate
 
-    $ consul tls cert create -client
+    $ miso tls cert create -client
 
   For more examples, ask for subcommand help or view the documentation.
 `

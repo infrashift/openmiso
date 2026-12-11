@@ -173,31 +173,31 @@ func (c *cmd) Help() string {
 
 const synopsis = "Lists all nodes in the given datacenter"
 const help = `
-Usage: consul catalog nodes [options]
+Usage: miso catalog nodes [options]
 
   Retrieves the list nodes registered in a given datacenter. By default, the
   datacenter of the local agent is queried.
 
   To retrieve the list of nodes:
 
-      $ consul catalog nodes
+      $ miso catalog nodes
 
   To print detailed information including full node IDs, tagged addresses, and
   metadata information:
 
-      $ consul catalog nodes -detailed
+      $ miso catalog nodes -detailed
 
   To list nodes which are running a particular service:
 
-      $ consul catalog nodes -service=web
+      $ miso catalog nodes -service=web
 
   To filter by node metadata:
 
-      $ consul catalog nodes -node-meta="foo=bar"
+      $ miso catalog nodes -node-meta="foo=bar"
 
   To sort nodes by estimated round-trip time from node-web:
 
-      $ consul catalog nodes -near=node-web
+      $ miso catalog nodes -near=node-web
 
   For a full list of options and examples, please see the Consul documentation.
 `

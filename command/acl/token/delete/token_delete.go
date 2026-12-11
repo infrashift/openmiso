@@ -94,16 +94,16 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Delete an ACL token"
 	help     = `
-Usage: consul acl token delete [options] -accessor-id TOKEN
+Usage: miso acl token delete [options] -accessor-id TOKEN
 
   Deletes an ACL token by providing either the ID or a unique ID prefix.
 
       Delete by prefix:
 
-          $ consul acl token delete -accessor-id b6b85
+          $ miso acl token delete -accessor-id b6b85
 
       Delete by full ID:
 
-          $ consul acl token delete -accessor-id b6b856da-5193-4e78-845a-7d61ca8371ba
+          $ miso acl token delete -accessor-id b6b856da-5193-4e78-845a-7d61ca8371ba
 `
 )

@@ -80,7 +80,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Display the current Autopilot configuration"
 const help = `
-Usage: consul operator autopilot get-config [options]
+Usage: miso operator autopilot get-config [options]
 
   Displays the current Autopilot configuration.
 `

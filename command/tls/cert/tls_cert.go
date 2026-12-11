@@ -29,7 +29,7 @@ func (c *cmd) Help() string {
 
 const synopsis = `Helpers for certificates`
 const help = `
-Usage: consul tls cert <subcommand> [options]
+Usage: miso tls cert <subcommand> [options]
 
   This command has subcommands for interacting with certificates
 
@@ -38,13 +38,13 @@ Usage: consul tls cert <subcommand> [options]
 
   Create a certificate
 
-    $ consul tls cert create -server
+    $ miso tls cert create -server
     ==> saved dc1-server-consul.pem
     ==> saved dc1-server-consul-key.pem
 
   Create a certificate with your own CA:
 
-    $ consul tls cert create -server -ca my-ca.pem -key my-ca-key.pem
+    $ miso tls cert create -server -ca my-ca.pem -key my-ca-key.pem
     ==> saved dc1-server-consul.pem
     ==> saved dc1-server-consul-key.pem
 

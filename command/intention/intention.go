@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Interact with Connect service intentions"
 const help = `
-Usage: consul intention <subcommand> [options] [args]
+Usage: miso intention <subcommand> [options] [args]
 
   This command has subcommands for interacting with intentions. Intentions
   are permissions describing which services are allowed to communicate via
@@ -37,19 +37,19 @@ Usage: consul intention <subcommand> [options] [args]
 
   Create an intention to allow "web" to talk to "db":
 
-      $ consul intention create web db
+      $ miso intention create web db
 
   Test whether a "web" is allowed to connect to "db":
 
-      $ consul intention check web db
+      $ miso intention check web db
 
   List all intentions:
 
-      $ consul intention list
+      $ miso intention list
 
   Find all intentions for communicating to the "db" service:
 
-      $ consul intention match db
+      $ miso intention match db
 
   For more examples, ask for subcommand help or view the documentation.
 `

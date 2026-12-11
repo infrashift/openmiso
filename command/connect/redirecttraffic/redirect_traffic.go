@@ -270,7 +270,7 @@ func (c *cmd) generateConfigFromFlags() (iptables.Config, error) {
 const (
 	synopsis = "Applies iptables rules for traffic redirection"
 	help     = `
-Usage: consul connect redirect-traffic [options]
+Usage: miso connect redirect-traffic [options]
 
   Applies iptables rules for inbound and outbound traffic redirection.
 
@@ -278,8 +278,8 @@ Usage: consul connect redirect-traffic [options]
 
   Examples:
 
-    $ consul connect redirect-traffic -proxy-uid 1234 -proxy-id web
+    $ miso connect redirect-traffic -proxy-uid 1234 -proxy-id web
 
-    $ consul connect redirect-traffic -proxy-uid 1234 -proxy-inbound-port 20000
+    $ miso connect redirect-traffic -proxy-uid 1234 -proxy-inbound-port 20000
 `
 )

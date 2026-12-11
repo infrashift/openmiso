@@ -29,7 +29,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Manage Consul's ACL tokens"
 const help = `
-Usage: consul acl token <subcommand> [options] [args]
+Usage: miso acl token <subcommand> [options] [args]
 
   This command has subcommands for managing Consul ACL tokens.
   Here are some simple examples, and more detailed examples are available
@@ -37,24 +37,24 @@ Usage: consul acl token <subcommand> [options] [args]
 
   Create a new ACL token:
 
-      $ consul acl token create \
+      $ miso acl token create \
                                  -description "This is an example token" \
                                  -policy-id 06acc965
   List all tokens:
 
-      $ consul acl token list
+      $ miso acl token list
 
   Update a token:
 
-      $ consul acl token update -accessor-id 986193 -description "WonderToken"
+      $ miso acl token update -accessor-id 986193 -description "WonderToken"
 
   Read a token with an accessor ID:
 
-    $ consul acl token read -accessor-id 986193
+    $ miso acl token read -accessor-id 986193
 
   Delete a token
 
-    $ consul acl token delete -accessor-id 986193
+    $ miso acl token delete -accessor-id 986193
 
   For more examples, ask for subcommand help or view the documentation.
 `

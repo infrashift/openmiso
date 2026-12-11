@@ -191,14 +191,14 @@ func (c *cmd) Help() string {
 
 const synopsis = "Estimates network round trip time between nodes"
 const help = `
-Usage: consul rtt [options] node1 [node2]
+Usage: miso rtt [options] node1 [node2]
 
   Estimates the round trip time between two nodes using Consul's network
   coordinate model of the cluster.
 
   At least one node name is required. If the second node name isn't given, it
   is set to the agent's node name. Note that these are node names as known to
-  Consul as "consul members" would show, not IP addresses.
+  Consul as "miso members" would show, not IP addresses.
 
   By default, the two nodes are assumed to be nodes in the local datacenter
   and the LAN coordinates are used. If the -wan option is given, then the WAN

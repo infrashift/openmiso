@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Manage Consul's ACL roles"
 const help = `
-Usage: consul acl role <subcommand> [options] [args]
+Usage: miso acl role <subcommand> [options] [args]
 
   This command has subcommands for managing Consul's ACL roles.
   Here are some simple examples, and more detailed examples are available
@@ -36,24 +36,24 @@ Usage: consul acl role <subcommand> [options] [args]
 
   Create a new ACL role:
 
-      $ consul acl role create -name "new-role" \
+      $ miso acl role create -name "new-role" \
                                -description "This is an example role" \
                                -policy-id 06acc965
   List all roles:
 
-      $ consul acl role list
+      $ miso acl role list
 
   Update a role:
 
-      $ consul acl role update -name "other-role" -datacenter "dc1"
+      $ miso acl role update -name "other-role" -datacenter "dc1"
 
   Read a role:
 
-    $ consul acl role read -id 0479e93e-091c-4475-9b06-79a004765c24
+    $ miso acl role read -id 0479e93e-091c-4475-9b06-79a004765c24
 
   Delete a role
 
-    $ consul acl role delete -name "my-role"
+    $ miso acl role delete -name "my-role"
 
   For more examples, ask for subcommand help or view the documentation.
 `

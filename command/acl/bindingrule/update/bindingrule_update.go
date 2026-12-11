@@ -224,7 +224,7 @@ func isFlagSet(flags *flag.FlagSet, name string) bool {
 const (
 	synopsis = "Update an ACL binding rule"
 	help     = `
-Usage: consul acl binding-rule update -id ID [options]
+Usage: miso acl binding-rule update -id ID [options]
 
   Updates a binding rule. By default it will merge the binding rule
   information with its current state so that you do not have to provide all
@@ -232,7 +232,7 @@ Usage: consul acl binding-rule update -id ID [options]
 
   Update all editable fields of the binding rule:
 
-    $ consul acl binding-rule update \
+    $ miso acl binding-rule update \
           -id=43cb72df-9c6f-4315-ac8a-01a9d98155ef \
           -description="new description" \
           -bind-type=role \

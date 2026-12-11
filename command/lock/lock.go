@@ -469,7 +469,7 @@ type LockUnlock struct {
 
 const synopsis = "Execute a command holding a lock"
 const help = `
-Usage: consul lock [options] prefix child...
+Usage: miso lock [options] prefix child...
 
   Acquires a lock or semaphore at a given path, and invokes a child process
   when successful. The child process can assume the lock is held while it

@@ -360,13 +360,13 @@ func (c *cmd) Help() string {
 
 const synopsis = "Displays information about a Consul snapshot file"
 const help = `
-Usage: consul snapshot inspect [options] FILE
+Usage: miso snapshot inspect [options] FILE
 
   Displays information about a snapshot file on disk.
 
   To inspect the file "backup.snap":
 
-    $ consul snapshot inspect backup.snap
+    $ miso snapshot inspect backup.snap
   
   For a full list of options and examples, please see the Consul documentation.
 `

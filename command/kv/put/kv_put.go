@@ -204,26 +204,26 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Sets or updates data in the KV store"
 	help     = `
-Usage: consul kv put [options] KEY [DATA]
+Usage: miso kv put [options] KEY [DATA]
 
   Writes the data to the given path in the key-value store. The data can be of
   any type.
 
-      $ consul kv put config/redis/maxconns 5
+      $ miso kv put config/redis/maxconns 5
 
   The data can also be consumed from a file on disk by prefixing with the "@"
   symbol. For example:
 
-      $ consul kv put config/program/license @license.lic
+      $ miso kv put config/program/license @license.lic
 
   Or it can be read from stdin using the "-" symbol:
 
-      $ echo "abcd1234" | consul kv put config/program/license -
+      $ echo "abcd1234" | miso kv put config/program/license -
 
   The DATA argument itself is optional. If omitted, this will create an empty
   key-value pair at the specified path:
 
-      $ consul kv put webapp/beta/active
+      $ miso kv put webapp/beta/active
 
   If the -base64 flag is specified, the data will be treated as base 64
   encoded.
@@ -232,7 +232,7 @@ Usage: consul kv put [options] KEY [DATA]
   appropriate -modify-index flag corresponding to the key you want to perform
   the CAS operation on:
 
-      $ consul kv put -cas -modify-index=844 config/redis/maxconns 5
+      $ miso kv put -cas -modify-index=844 config/redis/maxconns 5
 
   Additional flags and more advanced use cases are detailed below.
 `

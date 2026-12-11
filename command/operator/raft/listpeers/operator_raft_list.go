@@ -127,7 +127,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Display the current Raft peer configuration"
 const help = `
-Usage: consul operator raft list-peers [options]
+Usage: miso operator raft list-peers [options]
 
   Displays the current Raft peer configuration.
 `

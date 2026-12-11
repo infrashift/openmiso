@@ -105,5 +105,5 @@ func (c *cmd) Help() string {
 
 const synopsis = "Output Consul version information"
 const help = `
-Usage: consul version [options]
+Usage: miso version [options]
 `

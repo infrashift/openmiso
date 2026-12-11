@@ -157,7 +157,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Read a peering connection"
 	help     = `
-Usage: consul peering read [options] -name <peer name>
+Usage: miso peering read [options] -name <peer name>
 
   Read a peering connection with the provided name.  If one is not found,
   the command will exit with a non-zero code. The result will be filtered according
@@ -165,6 +165,6 @@ Usage: consul peering read [options] -name <peer name>
 
   Example:
 
-    $ consul peering read -name west-dc
+    $ miso peering read -name west-dc
 `
 )

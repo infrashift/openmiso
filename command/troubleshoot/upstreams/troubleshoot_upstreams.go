@@ -112,13 +112,13 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Get upstream envoy identifiers for the current envoy instance"
 	help     = `
-Usage: consul troubleshoot upstreams [options]
+Usage: miso troubleshoot upstreams [options]
   
   Connects to local Envoy and lists upstream service envoy identifiers.
   This command is used in combination with 
-  'consul troubleshoot proxy' to diagnose issues in Consul service mesh. 
+  'miso troubleshoot proxy' to diagnose issues in Consul service mesh. 
   Examples:
-    $ consul troubleshoot upstreams
+    $ miso troubleshoot upstreams
 `
 )
 

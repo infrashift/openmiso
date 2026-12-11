@@ -83,7 +83,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Forces a member of the cluster to enter the \"left\" state"
 const help = `
-Usage: consul force-leave [options] name
+Usage: miso force-leave [options] name
 
   Forces a member of a Consul cluster to enter the "left" state. Note
   that if the member is still actually alive, it will eventually rejoin

@@ -111,7 +111,7 @@ const synopsis = "Bootstrap Consul's ACL system"
 
 // TODO (ACL-V2) - maybe embed link to bootstrap reset docs
 const help = `
-Usage: consul acl bootstrap [options]
+Usage: miso acl bootstrap [options]
 
   The bootstrap command will request Consul to generate a new token with unlimited privileges to use
   for management purposes and output its details. This can only be done once and afterwards bootstrapping

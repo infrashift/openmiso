@@ -158,11 +158,11 @@ func (c *cmd) Help() string {
 const synopsis = "Create an ACL role"
 
 const help = `
-Usage: consul acl role create -name NAME [options]
+Usage: miso acl role create -name NAME [options]
 
     Create a new role:
 
-        $ consul acl role create -name "new-role" \
+        $ miso acl role create -name "new-role" \
                                  -description "This is an example role" \
                                  -policy-id b52fc3de-5 \
                                  -policy-name "acl-replication" \

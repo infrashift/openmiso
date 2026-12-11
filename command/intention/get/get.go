@@ -112,13 +112,13 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Show information about an intention."
 	help     = `
-Usage: consul intention get [options] SRC DST
-Usage: consul intention get [options] ID
+Usage: miso intention get [options] SRC DST
+Usage: miso intention get [options] ID
 
   Read and show the details about an intention. The intention can be looked
   up via an exact source/destination match or via the unique intention ID.
 
-      $ consul intention get web db
+      $ miso intention get web db
 
 `
 )

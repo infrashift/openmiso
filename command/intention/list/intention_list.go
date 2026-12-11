@@ -83,7 +83,7 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "List intentions."
 	help     = `
-Usage: consul intention list
+Usage: miso intention list
 
   List all intentions.
 `

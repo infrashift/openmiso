@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Interact with Consul Connect"
 const help = `
-Usage: consul connect <subcommand> [options] [args]
+Usage: miso connect <subcommand> [options] [args]
 
   This command has subcommands for interacting with Consul Connect.
 
@@ -37,7 +37,7 @@ Usage: consul connect <subcommand> [options] [args]
 
   Run the built-in Connect mTLS proxy
 
-      $ consul connect proxy
+      $ miso connect proxy
 
   For more examples, ask for subcommand help or view the documentation.
 `

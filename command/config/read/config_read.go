@@ -89,13 +89,13 @@ func (c *cmd) Help() string {
 const (
 	synopsis = "Read a centralized config entry"
 	help     = `
-Usage: consul config read [options] -kind <config kind> -name <config name>
+Usage: miso config read [options] -kind <config kind> -name <config name>
 
   Reads the config entry specified by the given kind and name and outputs its
   JSON representation.
 
   Example:
 
-    $ consul config read -kind proxy-defaults -name global
+    $ miso config read -kind proxy-defaults -name global
 `
 )

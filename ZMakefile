@@ -20,8 +20,8 @@ GOTESTSUM ?= $(TOOLS)/bin/gotestsum
 export PATH := $(TOOLS)/go/bin:$(TOOLS)/bin:$(PATH)
 export GOTOOLCHAIN := local
 
-# BINARY is the name of the program. Phase 3 changes it to miso (ADR-0004).
-BINARY := consul
+# BINARY is the name of the program (ADR-0004).
+BINARY := miso
 GO_MODULE := github.com/infrashift/openmiso
 GIT_COMMIT := $(shell git rev-parse HEAD)
 GIT_DIRTY := $(if $(shell git status --porcelain),+CHANGES)

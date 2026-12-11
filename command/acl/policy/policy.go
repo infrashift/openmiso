@@ -28,7 +28,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Manage Consul's ACL policies"
 const help = `
-Usage: consul acl policy <subcommand> [options] [args]
+Usage: miso acl policy <subcommand> [options] [args]
 
   This command has subcommands for managing Consul's ACL policies.
   Here are some simple examples, and more detailed examples are available
@@ -36,26 +36,26 @@ Usage: consul acl policy <subcommand> [options] [args]
 
   Create a new ACL policy:
 
-      $ consul acl policy create -name "new-policy" \
+      $ miso acl policy create -name "new-policy" \
                                  -description "This is an example policy" \
                                  -datacenter "dc1" \
                                  -datacenter "dc2" \
                                  -rules @rules.hcl
   List all policies:
 
-      $ consul acl policy list
+      $ miso acl policy list
 
   Update a policy:
 
-      $ consul acl policy update -name "other-policy" -datacenter "dc1"
+      $ miso acl policy update -name "other-policy" -datacenter "dc1"
 
   Read a policy:
 
-    $ consul acl policy read -id 0479e93e-091c-4475-9b06-79a004765c24
+    $ miso acl policy read -id 0479e93e-091c-4475-9b06-79a004765c24
 
   Delete a policy
 
-    $ consul acl policy delete -name "my-policy"
+    $ miso acl policy delete -name "my-policy"
 
   For more examples, ask for subcommand help or view the documentation.
 `

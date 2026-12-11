@@ -410,7 +410,7 @@ func (c *cmd) Help() string {
 
 const synopsis = "Runs a Consul Connect proxy"
 const help = `
-Usage: consul connect proxy [options]
+Usage: miso connect proxy [options]
 
   Starts a Consul Connect proxy and runs until an interrupt is received.
   The proxy can be used to accept inbound connections for a service,
@@ -429,12 +429,12 @@ Usage: consul connect proxy [options]
   process that creates a TCP connection to the specified port (8181) will
   establish a mutual TLS connection to "db" identified as "frontend".
 
-    $ consul connect proxy -service frontend -upstream db:8181
+    $ miso connect proxy -service frontend -upstream db:8181
 
   The next example starts a local proxy that also accepts inbound connections
   on port 8443, authorizes the connection, then proxies it to port 8080:
 
-    $ consul connect proxy \
+    $ miso connect proxy \
         -service frontend \
         -service-addr 127.0.0.1:8080 \
         -listen ':8443'
