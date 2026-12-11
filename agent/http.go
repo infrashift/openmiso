@@ -339,7 +339,7 @@ func (s *HTTPHandlers) wrap(handler endpoint, methods []string) http.HandlerFunc
 				logURL = strings.Replace(logURL, token, "<hidden>", -1)
 			}
 			httpLogger.Warn("This request used the token query parameter "+
-				"which is deprecated and will be removed in Consul 1.17",
+				"which is deprecated and will be removed in OpenMiso 1.17",
 				"logUrl", logURL)
 		}
 		logURL = aclEndpointRE.ReplaceAllString(logURL, "$1<hidden>$4")
@@ -600,7 +600,7 @@ func (s *HTTPHandlers) Index(resp http.ResponseWriter, req *http.Request) {
 	}
 
 	// Tell the client what this server is. The agent has no web UI.
-	if _, err := fmt.Fprint(resp, "Consul Agent: the HTTP API is at /v1/."); err != nil {
+	if _, err := fmt.Fprint(resp, "OpenMiso Agent: the HTTP API is at /v1/."); err != nil {
 		s.agent.logger.Debug("failed to write the index page", "error", err)
 	}
 }

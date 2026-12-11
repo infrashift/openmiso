@@ -57,7 +57,7 @@ func (c *cmd) Run(args []string) int {
 
 	client, err := c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -85,11 +85,11 @@ const synopsis = "Forces a member of the cluster to enter the \"left\" state"
 const help = `
 Usage: miso force-leave [options] name
 
-  Forces a member of a Consul cluster to enter the "left" state. Note
+  Forces a member of an OpenMiso cluster to enter the "left" state. Note
   that if the member is still actually alive, it will eventually rejoin
   the cluster. This command is most useful for cleaning out "failed" nodes
   that are never coming back. If you do not force leave a failed node,
-  Consul will attempt to reconnect to those failed nodes for some period of
+  OpenMiso will attempt to reconnect to those failed nodes for some period of
   time before eventually reaping them.
 
   -prune    Remove agent completely from list of members

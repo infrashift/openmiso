@@ -134,7 +134,7 @@ func (c *cmd) run(args []string) int {
 		}
 	}
 
-	ui.Output("Starting Consul agent...")
+	ui.Output("Starting OpenMiso agent...")
 
 	segment := config.SegmentName
 	if config.ServerMode {
@@ -189,7 +189,7 @@ func (c *cmd) run(args []string) int {
 	// Let the agent know we've finished registration
 	agent.StartSync()
 
-	c.logger.Info("Consul agent running!")
+	c.logger.Info("OpenMiso agent running!")
 
 	// wait for signal
 	signalCh = make(chan os.Signal, 10)
@@ -292,10 +292,11 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Runs a Consul agent"
+const synopsis = "Runs an OpenMiso agent"
+
 const help = `
 Usage: miso agent [options]
 
-  Starts the Consul agent and runs until an interrupt is received. The
+  Starts the OpenMiso agent and runs until an interrupt is received. The
   agent represents a single node in a cluster.
 `

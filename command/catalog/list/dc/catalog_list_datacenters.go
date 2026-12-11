@@ -45,7 +45,7 @@ func (c *cmd) Run(args []string) int {
 	// Create and test the HTTP client
 	client, err := c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -82,5 +82,5 @@ Usage: miso catalog datacenters [options]
 
       $ miso catalog datacenters
 
-  For a full list of options and examples, please see the Consul documentation.
+  For a full list of options and examples, please see the OpenMiso documentation.
 `

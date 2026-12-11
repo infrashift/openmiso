@@ -40,7 +40,7 @@ func TestSetup(t *testing.T) {
 			},
 		},
 		{
-			"Consul DNS IP provided",
+			"OpenMiso DNS IP provided",
 			Config{
 				ProxyUserID:      "123",
 				ProxyInboundPort: 20000,
@@ -68,7 +68,7 @@ func TestSetup(t *testing.T) {
 			},
 		},
 		{
-			"Consul DNS port provided",
+			"OpenMiso DNS port provided",
 			Config{
 				ProxyUserID:      "123",
 				ProxyInboundPort: 20000,
@@ -96,7 +96,7 @@ func TestSetup(t *testing.T) {
 			},
 		},
 		{
-			"Consul DNS IP and port provided",
+			"OpenMiso DNS IP and port provided",
 			Config{
 				ProxyUserID:      "123",
 				ProxyInboundPort: 20000,

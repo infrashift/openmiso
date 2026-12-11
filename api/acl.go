@@ -1093,7 +1093,7 @@ func (a *ACL) PolicyList(q *QueryOptions) ([]*ACLPolicyListEntry, *QueryMeta, er
 // Deprecated: Support for the legacy syntax translation has been removed.
 // This function always returns an error.
 func (a *ACL) RulesTranslate(rules io.Reader) (string, error) {
-	return "", fmt.Errorf("Legacy ACL rules were deprecated in Consul 1.4")
+	return "", fmt.Errorf("Legacy ACL rules were deprecated in OpenMiso 1.4")
 }
 
 // RulesTranslateToken translates the rules associated with the legacy syntax
@@ -1102,7 +1102,7 @@ func (a *ACL) RulesTranslate(rules io.Reader) (string, error) {
 // Deprecated: Support for the legacy syntax translation has been removed.
 // This function always returns an error.
 func (a *ACL) RulesTranslateToken(tokenID string) (string, error) {
-	return "", fmt.Errorf("Legacy ACL tokens and rules were deprecated in Consul 1.4")
+	return "", fmt.Errorf("Legacy ACL tokens and rules were deprecated in OpenMiso 1.4")
 }
 
 // RoleCreate will create a new role. It is not allowed for the role parameters

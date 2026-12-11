@@ -67,9 +67,9 @@ func MakeAccessLogs(logs *structs.AccessLogsConfig, isListener bool) ([]*envoy_a
 	}
 
 	var filter *envoy_accesslog_v3.AccessLogFilter
-	name := "Consul Listener Filter Log"
+	name := "OpenMiso Listener Filter Log"
 	if isListener {
-		name = "Consul Listener Log"
+		name = "OpenMiso Listener Log"
 		filter = getListenerAccessLogFilter()
 	}
 

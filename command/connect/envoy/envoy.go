@@ -150,19 +150,19 @@ func (c *cmd) init() {
 			"Alternatively, you can specify MISO_GRPC_ADDR in ENV.")
 
 	c.flags.StringVar(&c.grpcCAFile, "grpc-ca-file", os.Getenv(api.GRPCCAFileEnvName),
-		"Path to a CA file to use for TLS when communicating with the Consul agent through xDS. This "+
+		"Path to a CA file to use for TLS when communicating with the OpenMiso agent through xDS. This "+
 			"can also be specified via the MISO_GRPC_CACERT environment variable.")
 
 	c.flags.StringVar(&c.grpcCAPath, "grpc-ca-path", os.Getenv(api.GRPCCAPathEnvName),
 		"Path to a directory of CA certificates to use for TLS when communicating "+
-			"with the Consul agent through xDS. This can also be specified via the "+
+			"with the OpenMiso agent through xDS. This can also be specified via the "+
 			"MISO_GRPC_CAPATH environment variable.")
 
 	// Deprecated, no longer needed, keeping it around to not break back compat
 	c.flags.StringVar(&c.envoyVersion, "envoy-version", defaultEnvoyVersion,
 		"This is a legacy flag that is currently not used but was formerly used to set the "+
-			"version for the envoy binary that gets invoked by Consul. This is no longer "+
-			"necessary as Consul will invoke the binary at a path set by -envoy-binary "+
+			"version for the envoy binary that gets invoked by OpenMiso. This is no longer "+
+			"necessary as OpenMiso will invoke the binary at a path set by -envoy-binary "+
 			"or whichever envoy binary it finds in $PATH")
 
 	c.flags.BoolVar(&c.register, "register", false,
@@ -194,7 +194,7 @@ func (c *cmd) init() {
 		"The amount of time the gateway services health check can be failing before being deregistered")
 
 	c.flags.BoolVar(&c.omitDeprecatedTags, "omit-deprecated-tags", false,
-		"In Consul 1.9.0 the format of metric tags for Envoy clusters was updated from consul.[service|dc|...] to "+
+		"In OpenMiso 1.9.0 the format of metric tags for Envoy clusters was updated from consul.[service|dc|...] to "+
 			"miso.destination.[service|dc|...]. The old tags were preserved for backward compatibility,"+
 			"but can be disabled with this flag.")
 
@@ -288,7 +288,7 @@ func (c *cmd) Run(args []string) int {
 	var err error
 	c.client, err = c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -415,7 +415,7 @@ func (c *cmd) run(args []string) int {
 	}
 
 	if c.adminAccessLogPath != DefaultAdminAccessLogPath {
-		c.UI.Warn("-admin-access-log-path is deprecated and will be removed in a future version of Consul. " +
+		c.UI.Warn("-admin-access-log-path is deprecated and will be removed in a future version of OpenMiso. " +
 			"Configure access logging with proxy-defaults.accessLogs.")
 	}
 
@@ -591,7 +591,7 @@ func (c *cmd) templateArgs() (*BootstrapTplArgs, error) {
 
 	adminAddr, adminPort, err := net.SplitHostPort(c.adminBind)
 	if err != nil {
-		return nil, fmt.Errorf("Invalid Consul HTTP address: %s", err)
+		return nil, fmt.Errorf("invalid OpenMiso HTTP address: %w", err)
 	}
 
 	// Envoy requires IP addresses to bind too when using static so resolve DNS or
@@ -877,7 +877,7 @@ func (c *cmd) xdsAddress() (GRPC, error) {
 		var host string
 		host, g.AgentPort, err = net.SplitHostPort(grpcAddr)
 		if err != nil {
-			return g, fmt.Errorf("Invalid Consul HTTP address: %s", err)
+			return g, fmt.Errorf("invalid OpenMiso HTTP address: %w", err)
 		}
 
 		// We use STATIC for agent which means we need to resolve DNS names like

@@ -32,7 +32,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Bad Failover["*"]: Setting SamenessGroup requires Consul Enterprise`,
+			validateErr: `Bad Failover["*"]: setting SamenessGroup is not supported yet`,
 		},
 		{
 			name: "failover with a namespace on CE",
@@ -46,7 +46,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Bad Failover["*"]: Setting Namespace requires Consul Enterprise`,
+			validateErr: `Bad Failover["*"]: setting Namespace is not supported yet`,
 		},
 		{
 			name: "failover Targets cannot set Namespace on CE",
@@ -59,7 +59,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Bad Failover["*"].Targets[0]: Setting Namespace requires Consul Enterprise`,
+			validateErr: `Bad Failover["*"].Targets[0]: setting Namespace is not supported yet`,
 		},
 		{
 			name: "failover Targets cannot set Partition on CE",
@@ -72,7 +72,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Bad Failover["*"].Targets[0]: Setting Partition requires Consul Enterprise`,
+			validateErr: `Bad Failover["*"].Targets[0]: setting Partition is not supported yet`,
 		},
 		{
 			name: "setting failover Namespace on CE",
@@ -83,7 +83,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					"*": {Namespace: "ns1"},
 				},
 			},
-			validateErr: `Bad Failover["*"]: Setting Namespace requires Consul Enterprise`,
+			validateErr: `Bad Failover["*"]: setting Namespace is not supported yet`,
 		},
 		{
 			name: "setting failover Namespace on CE",
@@ -94,7 +94,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					"*": {Service: "s1", Policy: &ServiceResolverFailoverPolicy{Mode: "something"}},
 				},
 			},
-			validateErr: `Bad Failover["*"]: Setting failover policies requires Consul Enterprise`,
+			validateErr: `Bad Failover["*"]: setting failover policies is not supported yet`,
 		},
 		{
 			name: "setting redirect SamenessGroup on CE",
@@ -105,7 +105,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					SamenessGroup: "group",
 				},
 			},
-			validateErr: `Redirect: Setting SamenessGroup requires Consul Enterprise`,
+			validateErr: `Redirect: setting SamenessGroup is not supported yet`,
 		},
 		{
 			name: "setting redirect Namespace on CE",
@@ -116,7 +116,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					Namespace: "ns1",
 				},
 			},
-			validateErr: `Redirect: Setting Namespace requires Consul Enterprise`,
+			validateErr: `Redirect: setting Namespace is not supported yet`,
 		},
 		{
 			name: "setting redirect Partition on CE",
@@ -127,7 +127,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					Partition: "ap1",
 				},
 			},
-			validateErr: `Redirect: Setting Partition requires Consul Enterprise`,
+			validateErr: `Redirect: setting Partition is not supported yet`,
 		},
 	}
 

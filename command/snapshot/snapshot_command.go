@@ -26,12 +26,13 @@ func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }
 
-const synopsis = "Saves, restores and inspects snapshots of Consul server state"
+const synopsis = "Saves, restores and inspects snapshots of OpenMiso server state"
+
 const help = `
 Usage: miso snapshot <subcommand> [options] [args]
 
   This command has subcommands for saving, restoring, and inspecting the state
-  of the Consul servers for disaster recovery. These are atomic, point-in-time
+  of the OpenMiso servers for disaster recovery. These are atomic, point-in-time
   snapshots which include key/value entries, service catalog, prepared queries,
   sessions, and ACLs.
 
@@ -51,7 +52,7 @@ Usage: miso snapshot <subcommand> [options] [args]
       $ miso snapshot inspect backup.snap
 
   Run a daemon process that locally saves a snapshot every hour (available only in
-  Consul Enterprise) :
+  OpenMiso Enterprise) :
 
       $ miso snapshot agent
 

@@ -1332,7 +1332,7 @@ func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot
 
 		err := s.finalizePublicListenerFromConfig(l, cfgSnap, useHTTPFilter)
 		if err != nil {
-			return nil, fmt.Errorf("failed to attach Consul filters and TLS context to custom public listener: %v", err)
+			return nil, fmt.Errorf("failed to attach OpenMiso filters and TLS context to custom public listener: %w", err)
 		}
 		return l, nil
 	}
@@ -1461,7 +1461,7 @@ func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot
 
 	err = s.finalizePublicListenerFromConfig(l, cfgSnap, useHTTPFilter)
 	if err != nil {
-		return nil, fmt.Errorf("failed to attach Consul filters and TLS context to custom public listener: %v", err)
+		return nil, fmt.Errorf("failed to attach OpenMiso filters and TLS context to custom public listener: %w", err)
 	}
 
 	// When permissive mTLS mode is enabled, include an additional filter chain

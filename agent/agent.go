@@ -642,7 +642,7 @@ func (a *Agent) Start(ctx context.Context) error {
 
 	err = a.initEnterprise(consulCfg)
 	if err != nil {
-		return fmt.Errorf("failed to start Consul enterprise component: %v", err)
+		return fmt.Errorf("failed to start OpenMiso enterprise component: %w", err)
 	}
 
 	// Setup either the client or the server.
@@ -685,7 +685,7 @@ func (a *Agent) Start(ctx context.Context) error {
 
 		server, err := consul.NewServer(consulCfg, a.baseDeps.Deps, a.externalGRPCServer, incomingRPCLimiter, serverLogger)
 		if err != nil {
-			return fmt.Errorf("Failed to start Consul server: %v", err)
+			return fmt.Errorf("Failed to start OpenMiso server: %w", err)
 		}
 		incomingRPCLimiter.Register(server)
 		a.delegate = server
@@ -721,7 +721,7 @@ func (a *Agent) Start(ctx context.Context) error {
 
 		client, err := consul.NewClient(consulCfg, a.baseDeps.Deps)
 		if err != nil {
-			return fmt.Errorf("Failed to start Consul client: %v", err)
+			return fmt.Errorf("Failed to start OpenMiso client: %w", err)
 		}
 		a.delegate = client
 	}

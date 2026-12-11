@@ -199,7 +199,7 @@ advertise_addr_wan = "` + ip + `" `
 
 	testutil.RunStep(t, "no server experienced the server resolution error", func(t *testing.T) {
 		// Check them all for the bad error
-		const grpcError = `failed to find Consul server for global address`
+		const grpcError = `failed to find OpenMiso server for global address`
 
 		var buf bytes.Buffer
 		buf.ReadFrom(&buf1)

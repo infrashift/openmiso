@@ -395,11 +395,11 @@ func getPrometheusDefs(cfg *config.RuntimeConfig, isServer bool) ([]prometheus.G
 		},
 		{
 			Name: []string{"raft", "state", "candidate"},
-			Help: "This increments whenever a Consul server starts an election.",
+			Help: "This increments whenever an OpenMiso server starts an election.",
 		},
 		{
 			Name: []string{"raft", "state", "leader"},
-			Help: "This increments whenever a Consul server becomes a leader.",
+			Help: "This increments whenever an OpenMiso server becomes a leader.",
 		},
 	}
 

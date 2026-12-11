@@ -1950,14 +1950,14 @@ func convertConsulConfigToRateLimitHandlerConfig(limitsConfig RequestLimits, mul
 // peers.json file. This is written to a file called peers.info in the same
 // location.
 const peersInfoContent = `
-As of Consul 0.7.0, the peers.json file is only used for recovery
+As of OpenMiso 0.7.0, the peers.json file is only used for recovery
 after an outage. The format of this file depends on what the server has
 configured for its Raft protocol version. Please see the agent configuration
 page at https://www.consul.io/docs/agent/config/cli-flags#_raft_protocol for more
 details about this parameter.
 
 For Raft protocol version 2 and earlier, this should be formatted as a JSON
-array containing the address and port of each Consul server in the cluster, like
+array containing the address and port of each OpenMiso server in the cluster, like
 this:
 
 [
@@ -1968,7 +1968,7 @@ this:
 
 For Raft protocol version 3 and later, this should be formatted as a JSON
 array containing the node ID, address:port, and suffrage information of each
-Consul server in the cluster, like this:
+OpenMiso server in the cluster, like this:
 
 [
   {
@@ -2002,7 +2002,7 @@ clusters.
 
 Under normal operation, the peers.json file will not be present.
 
-When Consul starts for the first time, it will create this peers.info file and
+When OpenMiso starts for the first time, it will create this peers.info file and
 delete any existing peers.json file so that recovery doesn't occur on the first
 startup.
 

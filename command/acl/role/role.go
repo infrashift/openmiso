@@ -26,11 +26,12 @@ func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }
 
-const synopsis = "Manage Consul's ACL roles"
+const synopsis = "Manage OpenMiso's ACL roles"
+
 const help = `
 Usage: miso acl role <subcommand> [options] [args]
 
-  This command has subcommands for managing Consul's ACL roles.
+  This command has subcommands for managing OpenMiso's ACL roles.
   Here are some simple examples, and more detailed examples are available
   in the subcommands or the documentation.
 

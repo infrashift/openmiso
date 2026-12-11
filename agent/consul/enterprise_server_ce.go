@@ -69,7 +69,7 @@ func (s *Server) validateEnterpriseIntentionPartition(partition string) error {
 
 	// No special handling for wildcard partitions as they are pointless in CE.
 
-	return errors.New("Partitions is a Consul Enterprise feature")
+	return errors.New("partitions are not supported yet")
 }
 
 func (s *Server) validateEnterpriseIntentionNamespace(ns string, _ bool) error {
@@ -81,7 +81,7 @@ func (s *Server) validateEnterpriseIntentionNamespace(ns string, _ bool) error {
 
 	// No special handling for wildcard namespaces as they are pointless in CE.
 
-	return errors.New("Namespaces is a Consul Enterprise feature")
+	return errors.New("namespaces are not supported yet")
 }
 
 // setupSerfLAN is used to setup and initialize a Serf for the LAN

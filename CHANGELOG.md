@@ -46,6 +46,9 @@ change it.
 
 ### Changed
 
+- Messages, errors and help text use the name OpenMiso in place of Consul.
+  An error for a feature that only Consul Enterprise has now says that
+  OpenMiso does not support the feature yet.
 - The default DNS domain is `miso.`, so the DNS names end with `.miso`, for
   example `web.service.miso` and `node1.node.dc1.miso`. The server names in
   TLS certificates are `server.<datacenter>.miso`.

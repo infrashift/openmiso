@@ -116,7 +116,7 @@ Usage: miso troubleshoot upstreams [options]
   
   Connects to local Envoy and lists upstream service envoy identifiers.
   This command is used in combination with 
-  'miso troubleshoot proxy' to diagnose issues in Consul service mesh. 
+  'miso troubleshoot proxy' to diagnose issues in OpenMiso service mesh. 
   Examples:
     $ miso troubleshoot upstreams
 `

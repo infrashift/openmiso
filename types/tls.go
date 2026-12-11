@@ -197,7 +197,7 @@ func ValidateConsulAgentCipherSuites(cipherSuites []TLSCipherSuite) error {
 	}
 
 	if len(unmatched) > 0 {
-		return fmt.Errorf("no matching Consul Agent TLS cipher suite found for %s", strings.Join(unmatched, ","))
+		return fmt.Errorf("no matching OpenMiso Agent TLS cipher suite found for %s", strings.Join(unmatched, ","))
 	}
 	return nil
 }

@@ -27,6 +27,6 @@ var (
 
 // UserAgent returns the consistent user-agent string for Consul.
 func UserAgent() string {
-	return fmt.Sprintf("Consul/%s (+%s; %s)",
+	return fmt.Sprintf("OpenMiso/%s (+%s; %s)",
 		versionFunc(), projectURL, rt)
 }

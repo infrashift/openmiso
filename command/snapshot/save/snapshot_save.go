@@ -80,7 +80,7 @@ func (c *cmd) Run(args []string) int {
 		if slices.Contains(appendFileNameFlags, "version") {
 			operatorHealthResponse, err := client.Operator().AutopilotServerHealth(nil)
 			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error fetching version of Consul agent Leader: %s", err))
+				c.UI.Error(fmt.Sprintf("Error fetching version of OpenMiso agent Leader: %s", err))
 				return 1
 			}
 			var version string
@@ -96,7 +96,7 @@ func (c *cmd) Run(args []string) int {
 		if slices.Contains(appendFileNameFlags, "dc") {
 			agentSelfResponse, err := client.Agent().Self()
 			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error connecting to Consul agent and fetching datacenter/version: %s", err))
+				c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent and fetching datacenter/version: %s", err))
 				return 1
 			}
 
@@ -112,7 +112,7 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -167,11 +167,12 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Saves snapshot of Consul server state"
+const synopsis = "Saves snapshot of OpenMiso server state"
+
 const help = `
 Usage: miso snapshot save [options] FILE
 
-  Retrieves an atomic, point-in-time snapshot of the state of the Consul servers
+  Retrieves an atomic, point-in-time snapshot of the state of the OpenMiso servers
   which includes key/value entries, service catalog, prepared queries, sessions,
   and ACLs.
 
@@ -187,5 +188,5 @@ Usage: miso snapshot save [options] FILE
 
     $ miso snapshot save -stale backup.snap
 
-  For a full list of options and examples, please see the Consul documentation.
+  For a full list of options and examples, please see the OpenMiso documentation.
 `

@@ -30,6 +30,6 @@ const synopsis = "Provides tools for modifying Autopilot configuration"
 const help = `
 Usage: miso operator autopilot <subcommand> [options]
 
-  The Autopilot operator command is used to interact with Consul's Autopilot
+  The Autopilot operator command is used to interact with OpenMiso's Autopilot
   subsystem. The command can be used to view or modify the current configuration.
 `

@@ -219,11 +219,11 @@ func (r *RegisterMonitor) register() {
 		},
 	})
 	if err != nil {
-		r.Logger.Warn("Failed to register Consul service", "error", err)
+		r.Logger.Warn("Failed to register OpenMiso service", "error", err)
 		return
 	}
 
-	r.Logger.Info("registered Consul service", "service", serviceID)
+	r.Logger.Info("registered OpenMiso service", "service", serviceID)
 }
 
 // heartbeat just pings the TTL check for our service.

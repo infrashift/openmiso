@@ -358,7 +358,8 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Displays information about a Consul snapshot file"
+const synopsis = "Displays information about an OpenMiso snapshot file"
+
 const help = `
 Usage: miso snapshot inspect [options] FILE
 
@@ -368,5 +369,5 @@ Usage: miso snapshot inspect [options] FILE
 
     $ miso snapshot inspect backup.snap
   
-  For a full list of options and examples, please see the Consul documentation.
+  For a full list of options and examples, please see the OpenMiso documentation.
 `

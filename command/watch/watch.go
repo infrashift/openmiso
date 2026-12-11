@@ -175,12 +175,12 @@ func (c *cmd) Run(args []string) int {
 	// network communication error.
 	client, err := c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 	_, err = client.Status().Leader()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error querying Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -264,7 +264,7 @@ func (c *cmd) Run(args []string) int {
 
 	// Run the watch
 	if err := wp.Run(c.http.Addr()); err != nil {
-		c.UI.Error(fmt.Sprintf("Error querying Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -279,11 +279,12 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Watch for changes in Consul"
+const synopsis = "Watch for changes in OpenMiso"
+
 const help = `
 Usage: miso watch [options] [child...]
 
-  Watches for changes in a given data view from Consul. If a child process
+  Watches for changes in a given data view from OpenMiso. If a child process
   is specified, it will be invoked with the latest results on changes. Otherwise,
   the latest values are dumped to stdout and the watch terminates.
 

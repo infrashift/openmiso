@@ -87,7 +87,7 @@ func GenerateCA(opts CAOpts) (string, string, error) {
 	}
 	name := opts.Name
 	if name == "" {
-		name = fmt.Sprintf("Consul Agent CA %d", sn)
+		name = fmt.Sprintf("OpenMiso Agent CA %d", sn)
 	}
 
 	days := opts.Days

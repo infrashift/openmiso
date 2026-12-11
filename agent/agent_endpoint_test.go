@@ -1851,11 +1851,11 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 	}
 
 	retry.RunWith(retriesWithDelay(), t, func(r *retry.R) {
-		testutil.Logger(t).Info("Consul is now ready")
+		testutil.Logger(t).Info("OpenMiso is now ready")
 		// it should contain the output
 		checkStr(r, func(contentStr string) error {
 			if contentStr == "[]" {
-				return fmt.Errorf("Consul is still starting up")
+				return fmt.Errorf("OpenMiso is still starting up")
 			}
 			return nil
 		})
@@ -2627,7 +2627,7 @@ func TestAgent_RegisterCheck_Scripts(t *testing.T) {
 		check map[string]interface{}
 	}{
 		{
-			"== Consul 1.0.0",
+			"== OpenMiso 1.0.0",
 			map[string]interface{}{
 				"Name":       "test",
 				"Interval":   "2s",
@@ -2635,7 +2635,7 @@ func TestAgent_RegisterCheck_Scripts(t *testing.T) {
 			},
 		},
 		{
-			"> Consul 1.0.0 (fixup)",
+			"> OpenMiso 1.0.0 (fixup)",
 			map[string]interface{}{
 				"Name":        "test",
 				"Interval":    "2s",
@@ -2643,7 +2643,7 @@ func TestAgent_RegisterCheck_Scripts(t *testing.T) {
 			},
 		},
 		{
-			"> Consul 1.0.0",
+			"> OpenMiso 1.0.0",
 			map[string]interface{}{
 				"Name":     "test",
 				"Interval": "2s",

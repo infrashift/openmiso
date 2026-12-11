@@ -23,7 +23,7 @@ func TestPeeringService_RejectsPartition(t *testing.T) {
 
 		req := &pbpeering.PeeringReadRequest{Name: "foo", Partition: "test"}
 		resp, err := client.PeeringRead(ctx, req)
-		require.Contains(t, err.Error(), "Partitions are a Consul Enterprise feature")
+		require.Contains(t, err.Error(), "partitions are not supported yet")
 		require.Nil(t, resp)
 	})
 
@@ -33,7 +33,7 @@ func TestPeeringService_RejectsPartition(t *testing.T) {
 
 		req := &pbpeering.PeeringListRequest{Partition: "test"}
 		resp, err := client.PeeringList(ctx, req)
-		require.Contains(t, err.Error(), "Partitions are a Consul Enterprise feature")
+		require.Contains(t, err.Error(), "partitions are not supported yet")
 		require.Nil(t, resp)
 	})
 }

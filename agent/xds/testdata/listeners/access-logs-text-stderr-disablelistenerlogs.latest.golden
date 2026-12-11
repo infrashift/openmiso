@@ -21,7 +21,7 @@
                 "cluster": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                 "accessLog": [
                   {
-                    "name": "Consul Listener Filter Log",
+                    "name": "OpenMiso Listener Filter Log",
                     "typedConfig": {
                       "@type": "type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StderrAccessLog",
                       "logFormat": {
@@ -59,7 +59,7 @@
                 "cluster": "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
                 "accessLog": [
                   {
-                    "name": "Consul Listener Filter Log",
+                    "name": "OpenMiso Listener Filter Log",
                     "typedConfig": {
                       "@type": "type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StderrAccessLog",
                       "logFormat": {
@@ -107,7 +107,7 @@
                 "cluster": "local_app",
                 "accessLog": [
                   {
-                    "name": "Consul Listener Filter Log",
+                    "name": "OpenMiso Listener Filter Log",
                     "typedConfig": {
                       "@type": "type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StderrAccessLog",
                       "logFormat": {

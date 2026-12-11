@@ -47,13 +47,13 @@ func determineSupportedProxyFeaturesFromVersion(version *version.Version) (Suppo
 	}
 
 	if version.LessThan(minSupportedVersion) {
-		return SupportedProxyFeatures{}, fmt.Errorf("Envoy %s is too old and is not supported by Consul", version)
+		return SupportedProxyFeatures{}, fmt.Errorf("the Envoy version %s is too old and OpenMiso does not support it", version)
 	}
 
 	for _, uv := range specificUnsupportedVersions {
 		if version.Equal(uv.Version) {
 			return SupportedProxyFeatures{}, fmt.Errorf(
-				"Envoy %s is too old of a point release and is not supported by Consul because it %s. "+
+				"Envoy %s is too old of a point release and is not supported by OpenMiso because it %s. "+
 					"Please upgrade to version %s.",
 				version,
 				uv.Why,

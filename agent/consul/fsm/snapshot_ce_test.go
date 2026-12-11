@@ -38,7 +38,7 @@ func TestRestoreFromEnterprise(t *testing.T) {
 
 	entMockEntry := EntMock{
 		ID:   65,
-		Type: "A Consul Ent Log Type",
+		Type: "An OpenMiso Ent Log Type",
 	}
 
 	// Write the header
@@ -50,6 +50,6 @@ func TestRestoreFromEnterprise(t *testing.T) {
 	sink.Write([]byte{byte(structs.MessageType(entMockEntry.ID))})
 	encoder.Encode(entMockEntry)
 
-	require.EqualError(t, fsm.Restore(sink), "msg type <65> is a Consul Enterprise log entry. Consul CE cannot restore it")
+	require.EqualError(t, fsm.Restore(sink), "msg type <65> is not a known log entry. OpenMiso cannot restore it")
 	sink.Cancel()
 }

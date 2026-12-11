@@ -61,7 +61,7 @@ func (c *cmd) init() {
 	c.flags.StringVar(&c.consulDNSIP, "miso-dns-ip", "", "The IP address of the OpenMiso DNS server. When you give it, the rules send the DNS queries to OpenMiso.")
 	c.flags.IntVar(&c.consulDNSPort, "miso-dns-port", 0, "The port of the OpenMiso DNS server. When you give it, the rules send the DNS queries to OpenMiso.")
 	c.flags.StringVar(&c.proxyUID, "proxy-uid", "", "The user ID of the proxy to exclude from traffic redirection.")
-	c.flags.StringVar(&c.proxyID, "proxy-id", "", "The service ID of the proxy service registered with Consul.")
+	c.flags.StringVar(&c.proxyID, "proxy-id", "", "The service ID of the proxy service registered with OpenMiso.")
 	c.flags.IntVar(&c.proxyInboundPort, "proxy-inbound-port", 0, "The inbound port that the proxy is listening on.")
 	c.flags.IntVar(&c.proxyOutboundPort, "proxy-outbound-port", iptables.DefaultTProxyOutboundPort,
 		"The outbound port that the proxy is listening on. When not provided, 15001 is used by default.")
@@ -155,7 +155,7 @@ func (c *cmd) generateConfigFromFlags() (iptables.Config, error) {
 		if c.client == nil {
 			c.client, err = c.http.APIClient()
 			if err != nil {
-				return iptables.Config{}, fmt.Errorf("error creating Consul API client: %s", err)
+				return iptables.Config{}, fmt.Errorf("error creating OpenMiso API client: %w", err)
 			}
 		}
 
@@ -163,7 +163,7 @@ func (c *cmd) generateConfigFromFlags() (iptables.Config, error) {
 		if c.nodeName == "" {
 			svc, _, err = c.client.Agent().Service(c.proxyID, nil)
 			if err != nil {
-				return iptables.Config{}, fmt.Errorf("failed to fetch proxy service from Consul Agent: %s", err)
+				return iptables.Config{}, fmt.Errorf("failed to fetch proxy service from OpenMiso Agent: %w", err)
 			}
 		} else {
 			svcList, _, err := c.client.Catalog().NodeServiceList(c.nodeName, &api.QueryOptions{
@@ -171,7 +171,7 @@ func (c *cmd) generateConfigFromFlags() (iptables.Config, error) {
 				MergeCentralConfig: true,
 			})
 			if err != nil {
-				return iptables.Config{}, fmt.Errorf("failed to fetch proxy service from Consul: %s", err)
+				return iptables.Config{}, fmt.Errorf("failed to fetch proxy service from OpenMiso: %w", err)
 			}
 			if len(svcList.Services) < 1 {
 				return iptables.Config{}, fmt.Errorf("proxy service with ID %q not found", c.proxyID)

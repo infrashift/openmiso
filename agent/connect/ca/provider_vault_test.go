@@ -1411,7 +1411,7 @@ path "auth/token/lookup-self" {
 	// Mount pki root externally
 	require.NoError(t, client.Sys().Mount("pki-root", &vaultapi.MountInput{
 		Type:        "pki",
-		Description: "root CA backend for Consul Connect",
+		Description: "root CA backend for OpenMiso Connect",
 		Config: vaultapi.MountConfigInput{
 			MaxLeaseTTL: "12m",
 		},
@@ -1424,7 +1424,7 @@ path "auth/token/lookup-self" {
 	// Mount pki intermediate externally
 	require.NoError(t, client.Sys().Mount("pki-intermediate", &vaultapi.MountInput{
 		Type:        "pki",
-		Description: "intermediate CA backend for Consul Connect",
+		Description: "intermediate CA backend for OpenMiso Connect",
 		Config: vaultapi.MountConfigInput{
 			MaxLeaseTTL: "6m",
 		},

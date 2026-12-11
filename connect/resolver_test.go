@@ -331,27 +331,27 @@ func TestConsulResolverFromAddrFunc(t *testing.T) {
 		{
 			name:    "unsupported query type",
 			addr:    "foo.connect.miso",
-			wantErr: "unsupported Consul DNS domain",
+			wantErr: "unsupported OpenMiso DNS domain",
 		},
 		{
 			name:    "unsupported query type and datacenter",
 			addr:    "foo.connect.dc1.miso",
-			wantErr: "unsupported Consul DNS domain",
+			wantErr: "unsupported OpenMiso DNS domain",
 		},
 		{
 			name:    "unsupported query type and datacenter",
 			addr:    "foo.connect.dc1.miso",
-			wantErr: "unsupported Consul DNS domain",
+			wantErr: "unsupported OpenMiso DNS domain",
 		},
 		{
 			name:    "unsupported tag filter",
 			addr:    "tag1.foo.service.miso",
-			wantErr: "unsupported Consul DNS domain",
+			wantErr: "unsupported OpenMiso DNS domain",
 		},
 		{
 			name:    "unsupported tag filter with DC",
 			addr:    "tag1.foo.service.dc1.miso",
-			wantErr: "unsupported Consul DNS domain",
+			wantErr: "unsupported OpenMiso DNS domain",
 		},
 	}
 	for _, tt := range tests {

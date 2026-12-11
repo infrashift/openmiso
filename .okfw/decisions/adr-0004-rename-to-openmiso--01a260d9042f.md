@@ -28,7 +28,7 @@ description: "The project name is OpenMiso, the command is miso, and all names t
 - Change the metric prefix to `miso.`.
 - Change the DNS domain from `.consul` to `.miso`. The Connect trust domain is `<cluster-id>.miso`.
 - Change the protobuf packages from `hashicorp.consul.*` to `openmiso.*`, for example `openmiso.dataplane` and `openmiso.internal.peering`. The gRPC method paths, the type URLs and the buf module name (`buf.build/infrashift/openmiso`) change with them. The `.proto` files keep their HashiCorp copyright lines.
-- Change the default paths to `/etc/miso.d` and `/opt/miso`.
+- Use the paths `/etc/miso.d` for the configuration and `/opt/miso` for the data in the documents and the examples. The binary has no built-in default path: the operator gives the data directory and the configuration files.
 - Keep the ports 8500, 8501, 8502, 8503, 8300, 8301, 8302 and 8600.
 - Do not change the HashiCorp copyright lines.
 
@@ -36,3 +36,14 @@ description: "The project name is OpenMiso, the command is miso, and all names t
 
 - A client that speaks to Consul does not speak to OpenMiso without a change. Examples are Envoy bootstrap scripts, consul-template, the Vault and OpenBao Consul secrets engines, and OpenRonin.
 - Phase 3 does the rename. The build variable `BINARY` changes from `consul` to `miso`.
+- Phase 3 also changes these internal names to `miso`:
+  - the catalog service of the servers and the serf role tag
+  - the reserved metadata key prefix `miso-`
+  - the built-in CA provider and the intention source type
+  - the Envoy metadata namespace
+  - the syslog tag, the default log file `miso.log` and the internal gRPC scheme
+- The Envoy extension field `ConsulVersion` is `MisoVersion`. Its constraint checks the OpenMiso version.
+- Messages, errors and help text use the name OpenMiso. An error for a feature that only Consul Enterprise has says that OpenMiso does not support the feature yet.
+- Some names stay until a later phase:
+  - Phase 5: the `consul { ... }` block of the agent configuration and the config source names `consul` and `consul-dev`. The CUE schema replaces them.
+  - Phase 6: the Go identifiers that contain `Consul`, for example `ConsulServiceName`. Phase 6 also changes the help text of 8 metric definition tables that are package variables: `agent.Gauges`, `agent.CatalogCounters`, `consul.ACLCounters`, `consul.ClientCounters`, `consul.RPCCounters`, `usagemetrics.Gauges`, `grpcmiddleware.StatsGauges` and `grpcmiddleware.StatsCounters`. A change to these tables makes the NASA P10 rule 6 check fail, and Phase 6 removes the package variables.

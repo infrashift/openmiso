@@ -53,7 +53,7 @@ func TestMerge_CE_LAN(t *testing.T) {
 					segment: "alpha",
 				}),
 			},
-			expect: `Member 'node1' part of segment 'alpha'; Network Segments are a Consul Enterprise feature`,
+			expect: `member 'node1' part of segment 'alpha'; network segments are not supported yet`,
 		},
 		"node in a partition": {
 			members: []*serf.Member{
@@ -64,7 +64,7 @@ func TestMerge_CE_LAN(t *testing.T) {
 					partition: "part1",
 				}),
 			},
-			expect: `Member 'node1' part of partition 'part1'; Partitions are a Consul Enterprise feature`,
+			expect: `member 'node1' part of partition 'part1'; partitions are not supported yet`,
 		},
 	}
 

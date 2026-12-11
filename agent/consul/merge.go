@@ -55,14 +55,14 @@ func (md *lanMergeDelegate) NotifyMerge(members []*serf.Member) error {
 
 		if ok, dc := isConsulNode(*m); ok {
 			if dc != md.dc {
-				return fmt.Errorf("Member '%s' part of wrong datacenter '%s'",
+				return fmt.Errorf("member '%s' part of wrong datacenter '%s'",
 					m.Name, dc)
 			}
 		}
 
 		if ok, parts := metadata.IsConsulServer(*m); ok {
 			if parts.Datacenter != md.dc {
-				return fmt.Errorf("Member '%s' part of wrong datacenter '%s'",
+				return fmt.Errorf("member '%s' part of wrong datacenter '%s'",
 					m.Name, parts.Datacenter)
 			}
 		}
@@ -110,7 +110,7 @@ func (md *wanMergeDelegate) NotifyMerge(members []*serf.Member) error {
 
 		if md.federationDisabled {
 			if srv.Datacenter != md.localDatacenter {
-				return fmt.Errorf("Member '%s' part of wrong datacenter '%s'; WAN federation is disabled", m.Name, srv.Datacenter)
+				return fmt.Errorf("member '%s' part of wrong datacenter '%s'; WAN federation is disabled", m.Name, srv.Datacenter)
 			}
 		}
 	}

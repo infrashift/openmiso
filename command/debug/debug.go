@@ -163,7 +163,7 @@ func (c *cmd) Run(args []string) int {
 	// Connect to the agent
 	client, err := c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 	c.client = client
@@ -731,7 +731,7 @@ func (c *cmd) Help() string {
 const help = `
 Usage: miso debug [options]
 
-  Monitors a Consul agent for the specified period of time, recording
+  Monitors an OpenMiso agent for the specified period of time, recording
   information about the agent, cluster, and environment to an archive
   written to the specified path.
 
@@ -772,7 +772,7 @@ Usage: miso debug [options]
   strongly recommend review of the data within the archive prior to
   transmitting it.
 
-  For a full list of options and examples, please see the Consul
+  For a full list of options and examples, please see the OpenMiso
   documentation.
 `
 

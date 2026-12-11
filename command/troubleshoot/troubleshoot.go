@@ -26,7 +26,8 @@ func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }
 
-const synopsis = `CLI tools for troubleshooting Consul service mesh`
+const synopsis = `CLI tools for troubleshooting OpenMiso service mesh`
+
 const help = `
 Usage: miso troubleshoot <subcommand> [options]
 

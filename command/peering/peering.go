@@ -40,7 +40,8 @@ func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }
 
-const synopsis = "Create and manage peering connections between Consul clusters"
+const synopsis = "Create and manage peering connections between OpenMiso clusters"
+
 const help = `
 Usage: miso peering <subcommand> [options] [args]
 

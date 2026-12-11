@@ -1215,7 +1215,7 @@ func setupPrimaryCA(t *testing.T, client *vaultapi.Client, path string, rootPEM 
 	t.Helper()
 	err := client.Sys().Mount(path, &vaultapi.MountInput{
 		Type:        "pki",
-		Description: "primary CA for Consul CA",
+		Description: "primary CA for OpenMiso CA",
 		Config: vaultapi.MountConfigInput{
 			MaxLeaseTTL:     "2200h",
 			DefaultLeaseTTL: "1h",

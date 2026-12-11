@@ -315,7 +315,7 @@ path "sys/mounts/%[2]s" {
   capabilities = [ "create", "read", "update", "delete", "list" ]
 }
 
-# Needed for Consul 1.11+
+# Needed for OpenMiso 1.11+
 path "sys/mounts/%[2]s/tune" {
   capabilities = [ "update" ]
 }

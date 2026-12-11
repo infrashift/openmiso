@@ -11,7 +11,7 @@ import (
 
 const (
 	// DefaultLockSessionName is the Session Name we assign if none is provided
-	DefaultLockSessionName = "Consul API Lock"
+	DefaultLockSessionName = "OpenMiso API Lock"
 
 	// DefaultLockSessionTTL is the default session TTL if no Session is provided
 	// when creating a new Lock. This is used because we do not have another

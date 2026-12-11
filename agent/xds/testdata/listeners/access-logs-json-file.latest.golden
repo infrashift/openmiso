@@ -21,7 +21,7 @@
                 "cluster": "db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
                 "accessLog": [
                   {
-                    "name": "Consul Listener Filter Log",
+                    "name": "OpenMiso Listener Filter Log",
                     "typedConfig": {
                       "@type": "type.googleapis.com/envoy.extensions.access_loggers.file.v3.FileAccessLog",
                       "path": "/tmp/accesslog.txt",
@@ -41,7 +41,7 @@
       "trafficDirection": "OUTBOUND",
       "accessLog": [
         {
-          "name": "Consul Listener Log",
+          "name": "OpenMiso Listener Log",
           "filter": {
             "responseFlagFilter": {
               "flags": [
@@ -81,7 +81,7 @@
                 "cluster": "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.miso",
                 "accessLog": [
                   {
-                    "name": "Consul Listener Filter Log",
+                    "name": "OpenMiso Listener Filter Log",
                     "typedConfig": {
                       "@type": "type.googleapis.com/envoy.extensions.access_loggers.file.v3.FileAccessLog",
                       "path": "/tmp/accesslog.txt",
@@ -101,7 +101,7 @@
       "trafficDirection": "OUTBOUND",
       "accessLog": [
         {
-          "name": "Consul Listener Log",
+          "name": "OpenMiso Listener Log",
           "filter": {
             "responseFlagFilter": {
               "flags": [
@@ -151,7 +151,7 @@
                 "cluster": "local_app",
                 "accessLog": [
                   {
-                    "name": "Consul Listener Filter Log",
+                    "name": "OpenMiso Listener Filter Log",
                     "typedConfig": {
                       "@type": "type.googleapis.com/envoy.extensions.access_loggers.file.v3.FileAccessLog",
                       "path": "/tmp/accesslog.txt",
@@ -198,7 +198,7 @@
       "trafficDirection": "INBOUND",
       "accessLog": [
         {
-          "name": "Consul Listener Log",
+          "name": "OpenMiso Listener Log",
           "filter": {
             "responseFlagFilter": {
               "flags": [

@@ -47,11 +47,11 @@ const (
 	// may rename if desired but cannot delete or modify the rules.
 	ACLPolicyGlobalManagementID   = "00000000-0000-0000-0000-000000000001"
 	ACLPolicyGlobalManagementName = "global-management"
-	ACLPolicyGlobalManagementDesc = "A built-in policy that grants read and write access to all Consul features"
+	ACLPolicyGlobalManagementDesc = "A built-in policy that grants read and write access to all OpenMiso features"
 
 	ACLPolicyGlobalReadOnlyID   = "00000000-0000-0000-0000-000000000002"
 	ACLPolicyGlobalReadOnlyName = "builtin/global-read-only"
-	ACLPolicyGlobalReadOnlyDesc = "A built-in policy that grants read-only access to all Consul features"
+	ACLPolicyGlobalReadOnlyDesc = "A built-in policy that grants read-only access to all OpenMiso features"
 
 	ACLReservedIDPrefix = "00000000-0000-0000-0000-0000000000"
 

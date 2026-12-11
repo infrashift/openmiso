@@ -116,8 +116,13 @@ func NewTestAgentWithConfigFile(t *testing.T, hcl string, configFiles []string) 
 // temporary directories.
 func StartTestAgent(t *testing.T, a TestAgent) *TestAgent {
 	t.Helper()
+	// Each try starts from the values of the caller. Start sets a new data
+	// directory when DataDir is empty. A failed try leaves Raft data for a
+	// server with a different node ID, and a retry on that data gets no leader.
+	dataDir, cfg := a.DataDir, a.Config
 	retry.RunWith(retry.ThreeTimes(), t, func(r *retry.R) {
 		t.Helper()
+		a.DataDir, a.Config = dataDir, cfg
 		if err := a.Start(t); err != nil {
 			r.Fatal(err)
 		}
@@ -272,10 +277,37 @@ func (a *TestAgent) Start(t *testing.T) error {
 	return nil
 }
 
+// checkInitialManagementToken returns an error until the leader stores the
+// initial management token. Without this check, a test that uses the token
+// right after the start can get an error that the ACL system has no bootstrap
+// yet. The check applies only to a server in the primary datacenter with ACLs
+// enabled.
+func (a *TestAgent) checkInitialManagementToken() error {
+	cfg := a.Config
+	mgmt := cfg.ACLInitialManagementToken
+	if !cfg.ACLsEnabled || mgmt == "" || cfg.PrimaryDatacenter != cfg.Datacenter {
+		return nil
+	}
+	// ACL.TokenRead reads by the secret ID when the ID type is not accessor.
+	args := &structs.ACLTokenGetRequest{Datacenter: cfg.Datacenter, TokenID: mgmt}
+	args.Token = mgmt
+	var reply structs.ACLTokenResponse
+	if err := a.RPC(context.Background(), "ACL.TokenRead", args, &reply); err != nil {
+		return fmt.Errorf("ACL.TokenRead failed: %w", err)
+	}
+	if reply.Token == nil {
+		return fmt.Errorf("the leader did not store the initial management token yet")
+	}
+	return nil
+}
+
 // waitForUp waits for leader election, or waits for the agent HTTP
 // endpoint to start responding, depending on the agent config.
 func (a *TestAgent) waitForUp() error {
-	timer := retry.TwoSeconds()
+	// On a loaded machine, a server can need more than 2 seconds to elect a
+	// leader and to store the initial management token. The loop returns at
+	// the first success, so a longer limit does not slow down a normal start.
+	timer := &retry.Timer{Timeout: 15 * time.Second, Wait: 25 * time.Millisecond}
 	deadline := time.Now().Add(timer.Timeout)
 
 	var retErr error
@@ -303,7 +335,11 @@ func (a *TestAgent) waitForUp() error {
 				continue // fail, try again
 			}
 			if out.Index == 0 {
-				retErr = fmt.Errorf("Consul index is 0")
+				retErr = fmt.Errorf("OpenMiso index is 0")
+				continue // fail, try again
+			}
+			if err := a.checkInitialManagementToken(); err != nil {
+				retErr = err
 				continue // fail, try again
 			}
 			return nil // success

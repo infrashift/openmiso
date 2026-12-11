@@ -687,7 +687,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-raft-protocol=2`,
 			`-data-dir=` + dataDir,
 		},
-		expectedErr: "raft_protocol version 2 is not supported by this version of Consul",
+		expectedErr: "raft_protocol version 2 is not supported by this version of OpenMiso",
 	})
 	run(t, testCase{
 		desc: "-recursor",

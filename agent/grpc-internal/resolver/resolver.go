@@ -77,7 +77,7 @@ func (s *ServerResolverBuilder) ServerForGlobalAddr(globalAddr string) (*metadat
 		}
 	}
 
-	return nil, fmt.Errorf("failed to find Consul server for global address %q", globalAddr)
+	return nil, fmt.Errorf("failed to find OpenMiso server for global address %q", globalAddr)
 }
 
 // Build returns a new serverResolver for the given ClientConn. The resolver

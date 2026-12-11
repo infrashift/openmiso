@@ -321,7 +321,7 @@ func (v *VaultProvider) GenerateCAChain() (string, error) {
 
 		err := v.mountNamespaced(v.config.RootPKINamespace, v.config.RootPKIPath, &vaultapi.MountInput{
 			Type:        "pki",
-			Description: "root CA backend for Consul Connect",
+			Description: "root CA backend for OpenMiso Connect",
 			Config: vaultapi.MountConfigInput{
 				// the max lease ttl denotes the maximum ttl that secrets are created from the engine
 				// the default lease ttl is the kind of ttl that will *reliably* set the ttl to v.config.RootCertTTL
@@ -398,7 +398,7 @@ func (v *VaultProvider) setupIntermediatePKIPath() error {
 		if err == ErrBackendNotMounted {
 			err := v.mountNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath, &vaultapi.MountInput{
 				Type:        "pki",
-				Description: "intermediate CA backend for Consul Connect",
+				Description: "intermediate CA backend for OpenMiso Connect",
 				Config:      mountConfig,
 			})
 			if err != nil {
@@ -430,13 +430,13 @@ func (v *VaultProvider) setupIntermediatePKIPath() error {
 		err := v.tuneMountNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath, &mountConfig)
 		if err != nil {
 			if v.isConsulMountedIntermediate {
-				v.logger.Warn("Intermediate PKI path was mounted by Consul but could not be tuned",
+				v.logger.Warn("Intermediate PKI path was mounted by OpenMiso but could not be tuned",
 					"namespace", v.config.IntermediatePKINamespace,
 					"path", v.config.IntermediatePKIPath,
 					"error", err,
 				)
 			} else {
-				v.logger.Debug("Failed to tune Intermediate PKI mount. 403 Forbidden is expected if Consul does not have tune capabilities for the Intermediate PKI mount (i.e. using Vault-managed policies)",
+				v.logger.Debug("Failed to tune Intermediate PKI mount. 403 Forbidden is expected if OpenMiso does not have tune capabilities for the Intermediate PKI mount (i.e. using Vault-managed policies)",
 					"namespace", v.config.IntermediatePKINamespace,
 					"path", v.config.IntermediatePKIPath,
 					"error", err,

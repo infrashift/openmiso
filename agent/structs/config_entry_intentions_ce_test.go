@@ -34,7 +34,7 @@ func TestEnterprise_ServiceIntentionsConfigEntry(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Sources[0].SamenessGroup: Sameness groups are a Consul Enterprise feature.`,
+			validateErr: `Sources[0].SamenessGroup: sameness groups are not supported yet`,
 		},
 	}
 	for name, tc := range cases {

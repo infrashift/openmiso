@@ -1167,7 +1167,7 @@ func (b *builder) validate(rt RuntimeConfig) error {
 	//
 
 	if rt.RaftProtocol != 3 {
-		return fmt.Errorf("raft_protocol version %d is not supported by this version of Consul", rt.RaftProtocol)
+		return fmt.Errorf("raft_protocol version %d is not supported by this version of OpenMiso", rt.RaftProtocol)
 	}
 
 	if err := validateBasicName("datacenter", rt.Datacenter, false); err != nil {
@@ -1303,11 +1303,11 @@ func (b *builder) validate(rt RuntimeConfig) error {
 			if os.IsPermission(err) {
 				return fmt.Errorf(
 					"CRITICAL: Permission denied for data folder at %q!\n"+
-						"Consul will refuse to boot without access to this directory.\n"+
+						"OpenMiso will refuse to boot without access to this directory.\n"+
 						"Please correct permissions and try starting again.", mdbPath)
 			}
 			return fmt.Errorf("CRITICAL: Deprecated data folder found at %q!\n"+
-				"Consul will refuse to boot with this directory present.\n"+
+				"OpenMiso will refuse to boot with this directory present.\n"+
 				"See https://www.consul.io/docs/upgrade-specific.html for more information.", mdbPath)
 		}
 

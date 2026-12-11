@@ -131,7 +131,7 @@ func TestGenerateConfigFromFlags(t *testing.T) {
 			},
 		},
 		{
-			name: "proxyID with Consul DNS IP and port provided",
+			name: "proxyID with OpenMiso DNS IP and port provided",
 			command: func() cmd {
 				var c cmd
 				c.init()
@@ -248,7 +248,7 @@ func TestGenerateConfigFromFlags(t *testing.T) {
 			},
 		},
 		{
-			name: "proxyID provided, but Consul is not reachable",
+			name: "proxyID provided, but OpenMiso is not reachable",
 			command: func() cmd {
 				var c cmd
 				c.init()
@@ -256,7 +256,7 @@ func TestGenerateConfigFromFlags(t *testing.T) {
 				c.proxyID = "test-proxy-id"
 				return c
 			},
-			expError: "failed to fetch proxy service from Consul Agent: ",
+			expError: "failed to fetch proxy service from OpenMiso Agent: ",
 		},
 		{
 			name: "proxyID of a non-proxy service",

@@ -232,7 +232,7 @@ func ConsulResolverFromAddrFunc(client *api.Client) func(addr string) (Resolver,
 		//  <name>.[service|query]
 		//  <name>.[service|query].<dc>
 		if numParts < 2 || numParts > 3 || !supportedTypeLabel(parts[1]) {
-			return nil, fmt.Errorf("unsupported Consul DNS domain: must be either " +
+			return nil, fmt.Errorf("unsupported OpenMiso DNS domain: must be either " +
 				"<name>.service[.<datacenter>].consul or " +
 				"<name>.query[.<datacenter>].consul")
 		}

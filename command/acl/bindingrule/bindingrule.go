@@ -26,11 +26,12 @@ func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }
 
-const synopsis = "Manage Consul's ACL binding rules"
+const synopsis = "Manage OpenMiso's ACL binding rules"
+
 const help = `
 Usage: miso acl binding-rule <subcommand> [options] [args]
 
-  This command has subcommands for managing Consul's ACL binding rules. Here
+  This command has subcommands for managing OpenMiso's ACL binding rules. Here
   are some simple examples, and more detailed examples are available in the
   subcommands or the documentation.
 

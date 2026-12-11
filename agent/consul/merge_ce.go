@@ -11,15 +11,15 @@ import (
 
 func (md *lanMergeDelegate) enterpriseNotifyMergeMember(m *serf.Member) error {
 	if memberFIPS := m.Tags["fips"]; memberFIPS != "" {
-		return fmt.Errorf("Member '%s' is FIPS Consul; FIPS Consul is only available in Consul Enterprise",
+		return fmt.Errorf("member '%s' is a FIPS build; OpenMiso has no FIPS build",
 			m.Name)
 	}
 	if memberPartition := m.Tags["ap"]; memberPartition != "" {
-		return fmt.Errorf("Member '%s' part of partition '%s'; Partitions are a Consul Enterprise feature",
+		return fmt.Errorf("member '%s' part of partition '%s'; partitions are not supported yet",
 			m.Name, memberPartition)
 	}
 	if segment := m.Tags["segment"]; segment != "" {
-		return fmt.Errorf("Member '%s' part of segment '%s'; Network Segments are a Consul Enterprise feature",
+		return fmt.Errorf("member '%s' part of segment '%s'; network segments are not supported yet",
 			m.Name, segment)
 	}
 	return nil

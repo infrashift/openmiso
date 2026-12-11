@@ -13,7 +13,7 @@ import (
 
 const (
 	// DefaultSemaphoreSessionName is the Session Name we assign if none is provided
-	DefaultSemaphoreSessionName = "Consul API Semaphore"
+	DefaultSemaphoreSessionName = "OpenMiso API Semaphore"
 
 	// DefaultSemaphoreSessionTTL is the default session TTL if no Session is provided
 	// when creating a new Semaphore. This is used because we do not have another

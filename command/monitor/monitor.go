@@ -60,7 +60,7 @@ func (c *cmd) Run(args []string) int {
 
 	client, err = c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -121,13 +121,14 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Stream logs from a Consul agent"
+const synopsis = "Stream logs from an OpenMiso agent"
+
 const help = `
 Usage: miso monitor [options]
 
-  Shows recent log messages of a Consul agent, and attaches to the agent,
+  Shows recent log messages of an OpenMiso agent, and attaches to the agent,
   outputting log messages as they occur in real time. The monitor lets you
-  listen for log levels that may be filtered out of the Consul agent. For
+  listen for log levels that may be filtered out of the OpenMiso agent. For
   example your agent may only be logging at INFO level, but with the monitor
   you can see the DEBUG level logs.
 `

@@ -26,11 +26,12 @@ func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }
 
-const synopsis = "Provides cluster-level tools for Consul operators"
+const synopsis = "Provides cluster-level tools for OpenMiso operators"
+
 const help = `
 Usage: miso operator raft <subcommand> [options]
 
-The Raft operator command is used to interact with Consul's Raft subsystem. The
+The Raft operator command is used to interact with OpenMiso's Raft subsystem. The
 command can be used to verify Raft peers or in rare cases to recover quorum by
 removing invalid peers.
 `

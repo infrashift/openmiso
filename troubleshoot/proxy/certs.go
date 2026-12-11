@@ -12,6 +12,9 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
+// msgCheckAgentLogs tells the user to read the agent logs for xDS problems.
+const msgCheckAgentLogs = "Check the logs of the OpenMiso agent that configures the local proxy. Make sure that the agent sends xDS updates to the proxy."
+
 func (t *Troubleshoot) validateCerts(certs *envoy_admin_v3.Certificates) validate.Messages {
 
 	var certMessages validate.Messages
@@ -23,7 +26,7 @@ func (t *Troubleshoot) validateCerts(certs *envoy_admin_v3.Certificates) validat
 			Success: false,
 			Message: "Certificate object is nil in the proxy configuration",
 			PossibleActions: []string{
-				"Check the logs of the Consul agent configuring the local proxy and ensure XDS updates are being sent to the proxy",
+				msgCheckAgentLogs,
 			},
 		}
 		return []validate.Message{msg}
@@ -34,7 +37,7 @@ func (t *Troubleshoot) validateCerts(certs *envoy_admin_v3.Certificates) validat
 			Success: false,
 			Message: "No certificates found",
 			PossibleActions: []string{
-				"Check the logs of the Consul agent configuring the local proxy and ensure XDS updates are being sent to the proxy",
+				msgCheckAgentLogs,
 			},
 		}
 		return []validate.Message{msg}
@@ -47,7 +50,7 @@ func (t *Troubleshoot) validateCerts(certs *envoy_admin_v3.Certificates) validat
 					Success: false,
 					Message: "CA certificate is expired",
 					PossibleActions: []string{
-						"Check the logs of the Consul agent configuring the local proxy and ensure XDS updates are being sent to the proxy",
+						msgCheckAgentLogs,
 					},
 				}
 				certMessages = append(certMessages, msg)
@@ -60,7 +63,7 @@ func (t *Troubleshoot) validateCerts(certs *envoy_admin_v3.Certificates) validat
 					Success: false,
 					Message: "Certificate chain is expired",
 					PossibleActions: []string{
-						"Check the logs of the Consul agent configuring the local proxy and ensure XDS updates are being sent to the proxy",
+						msgCheckAgentLogs,
 					},
 				}
 				certMessages = append(certMessages, msg)

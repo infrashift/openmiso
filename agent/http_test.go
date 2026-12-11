@@ -655,7 +655,7 @@ func TestHTTPIndex_NoWebUI(t *testing.T) {
 	require.NoError(t, err)
 	a.srv.handler().ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code)
-	require.Equal(t, "Consul Agent: the HTTP API is at /v1/.", resp.Body.String())
+	require.Equal(t, "OpenMiso Agent: the HTTP API is at /v1/.", resp.Body.String())
 
 	for _, path := range []string{"/ui/", "/robots.txt", "/v1/internal/ui/services"} {
 		resp := httptest.NewRecorder()

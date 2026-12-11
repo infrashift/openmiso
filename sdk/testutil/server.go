@@ -454,7 +454,7 @@ func (s *TestServer) WaitForLeader(t testing.TB) {
 
 		// Ensure we have a leader and a node registration.
 		if leader := resp.Header.Get("X-Miso-KnownLeader"); leader != "true" {
-			r.Fatalf("Consul leader status: %#v", leader)
+			r.Fatalf("OpenMiso leader status: %#v", leader)
 		}
 		index, err := strconv.ParseInt(resp.Header.Get("X-Miso-Index"), 10, 64)
 		if err != nil {

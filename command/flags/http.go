@@ -34,7 +34,7 @@ type HTTPFlags struct {
 func (f *HTTPFlags) ClientFlags() *flag.FlagSet {
 	fs := flag.NewFlagSet("", flag.ContinueOnError)
 	fs.Var(&f.address, "http-addr",
-		"The `address` and port of the Consul HTTP agent. The value can be an IP "+
+		"The `address` and port of the OpenMiso HTTP agent. The value can be an IP "+
 			"address or DNS address, but it must also include the port. This can "+
 			"also be specified via the MISO_HTTP_ADDR environment variable. The "+
 			"default value is http://127.0.0.1:8500. The scheme can also be set to "+
@@ -42,17 +42,17 @@ func (f *HTTPFlags) ClientFlags() *flag.FlagSet {
 	fs.Var(&f.token, "token",
 		"ACL token to use in the request. This can also be specified via the "+
 			"MISO_HTTP_TOKEN environment variable. If unspecified, the query will "+
-			"default to the token of the Consul agent at the HTTP address.")
+			"default to the token of the OpenMiso agent at the HTTP address.")
 	fs.Var(&f.tokenFile, "token-file",
 		"File containing the ACL token to use in the request instead of one specified "+
 			"via the -token argument or MISO_HTTP_TOKEN environment variable. "+
 			"This can also be specified via the MISO_HTTP_TOKEN_FILE environment variable.")
 	fs.Var(&f.caFile, "ca-file",
-		"Path to a CA file to use for TLS when communicating with Consul. This "+
+		"Path to a CA file to use for TLS when communicating with OpenMiso. This "+
 			"can also be specified via the MISO_CACERT environment variable.")
 	fs.Var(&f.caPath, "ca-path",
 		"Path to a directory of CA certificates to use for TLS when communicating "+
-			"with Consul. This can also be specified via the MISO_CAPATH environment variable.")
+			"with OpenMiso. This can also be specified via the MISO_CAPATH environment variable.")
 	fs.Var(&f.certFile, "client-cert",
 		"Path to a client cert file to use for TLS when 'verify_incoming' is enabled. This "+
 			"can also be specified via the MISO_CLIENT_CERT environment variable.")
@@ -71,7 +71,7 @@ func (f *HTTPFlags) ServerFlags() *flag.FlagSet {
 		"Name of the datacenter to query. If unspecified, this will default to "+
 			"the datacenter of the queried agent.")
 	fs.Var(&f.stale, "stale",
-		"Permit any Consul server (non-leader) to respond to this request. This "+
+		"Permit any OpenMiso server (non-leader) to respond to this request. This "+
 			"allows for lower latency and higher throughput, but can result in "+
 			"stale data. This option has no effect on non-read operations. The "+
 			"default value is false.")
@@ -83,7 +83,7 @@ func (f *HTTPFlags) MultiTenancyFlags() *flag.FlagSet {
 	fs.Var(&f.namespace, "namespace",
 		"Specifies the namespace to query. If not provided, the namespace will be inferred "+
 			"from the request's ACL token, or will default to the `default` namespace. "+
-			"Namespaces are a Consul Enterprise feature.")
+			"namespaces are not supported yet.")
 	f.AddPartitionFlag(fs)
 	return fs
 }
@@ -172,5 +172,5 @@ func (f *HTTPFlags) AddPartitionFlag(fs *flag.FlagSet) {
 	fs.Var(&f.partition, "partition",
 		"Specifies the admin partition to query. If not provided, the admin partition will be inferred "+
 			"from the request's ACL token, or will default to the `default` admin partition. "+
-			"Admin Partitions are a Consul Enterprise feature.")
+			"Admin partitions are not supported yet.")
 }

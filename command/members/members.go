@@ -77,7 +77,7 @@ func (c *cmd) Run(args []string) int {
 
 	client, err := c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to Consul agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -288,9 +288,10 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Lists the members of a Consul cluster"
+const synopsis = "Lists the members of an OpenMiso cluster"
+
 const help = `
 Usage: miso members [options]
 
-  Outputs the members of a running Consul agent.
+  Outputs the members of a running OpenMiso agent.
 `

@@ -16,13 +16,13 @@ func (s *HTTPHandlers) parseEntMeta(req *http.Request, entMeta *acl.EnterpriseMe
 	if headerNS := req.Header.Get("X-Miso-Namespace"); headerNS != "" {
 		return HTTPError{
 			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid header: \"X-Miso-Namespace\" - Namespaces are a Consul Enterprise feature",
+			Reason:     "Invalid header: \"X-Miso-Namespace\" - namespaces are not supported yet",
 		}
 	}
 	if queryNS := req.URL.Query().Get("ns"); queryNS != "" {
 		return HTTPError{
 			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid query parameter: \"ns\" - Namespaces are a Consul Enterprise feature",
+			Reason:     "Invalid query parameter: \"ns\" - namespaces are not supported yet",
 		}
 	}
 
@@ -40,7 +40,7 @@ func (s *HTTPHandlers) validateEnterpriseIntentionPartition(logName, partition s
 
 	return HTTPError{
 		StatusCode: http.StatusBadRequest,
-		Reason:     "Invalid " + logName + "(" + partition + ")" + ": Partitions is a Consul Enterprise feature",
+		Reason:     "Invalid " + logName + "(" + partition + ")" + ": partitions are not supported yet",
 	}
 }
 
@@ -55,7 +55,7 @@ func (s *HTTPHandlers) validateEnterpriseIntentionNamespace(logName, ns string, 
 
 	return HTTPError{
 		StatusCode: http.StatusBadRequest,
-		Reason:     "Invalid " + logName + "(" + ns + ")" + ": Namespaces is a Consul Enterprise feature",
+		Reason:     "Invalid " + logName + "(" + ns + ")" + ": namespaces are not supported yet",
 	}
 }
 
@@ -75,7 +75,7 @@ func (s *HTTPHandlers) rewordUnknownEnterpriseFieldError(err error) error {
 
 		switch quotedField {
 		case `"Namespace"`:
-			return fmt.Errorf("%v - Namespaces are a Consul Enterprise feature", err)
+			return fmt.Errorf("%w - namespaces are not supported yet", err)
 		}
 	}
 
@@ -86,7 +86,7 @@ func parseACLAuthMethodEnterpriseMeta(req *http.Request, _ *structs.ACLAuthMetho
 	if methodNS := req.URL.Query().Get("authmethod-ns"); methodNS != "" {
 		return HTTPError{
 			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid query parameter: \"authmethod-ns\" - Namespaces are a Consul Enterprise feature",
+			Reason:     "Invalid query parameter: \"authmethod-ns\" - namespaces are not supported yet",
 		}
 	}
 
@@ -102,13 +102,13 @@ func (s *HTTPHandlers) parseEntMetaPartition(req *http.Request, meta *acl.Enterp
 	if headerAP := req.Header.Get("X-Miso-Partition"); headerAP != "" {
 		return HTTPError{
 			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid header: \"X-Miso-Partition\" - Partitions are a Consul Enterprise feature",
+			Reason:     "Invalid header: \"X-Miso-Partition\" - partitions are not supported yet",
 		}
 	}
 	if queryAP := req.URL.Query().Get("partition"); queryAP != "" {
 		return HTTPError{
 			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid query parameter: \"partition\" - Partitions are a Consul Enterprise feature",
+			Reason:     "Invalid query parameter: \"partition\" - partitions are not supported yet",
 		}
 	}
 
