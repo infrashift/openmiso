@@ -39,6 +39,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 - Phase 3 removes the Consul version checks in `agent/xds/delta.go`, `command/connect/envoy/envoy.go` and `sdk/testutil/server.go`. Before the version changes to 0.1.0, these checks must compare OpenMiso versions or go away.
 - Phase 4 closes the two Upgrade rows of the CVE register. CVE-2026-87106 needs a msgpack decoder that limits each length before it allocates (consul-net-rpc on go-msgpack/v2). CVE-2026-14362 needs memberlist 0.6.0.
 - Phase 4 upgrades the code generators of [ADR-0005](/decisions/adr-0005-build-system-and-quality-gates--01a260d90434.md) with the protobuf and gRPC modules.
+- Phase 4 fixes the AWS auth URL in the [bug register](/bugs/bug-register--01a260d90487.md). The `consul-awsauth` module adds a second `/` to an endpoint that ends in `/`. Use a later module, or fork the module of the pinned version into this tree.
 - Phase 4 confirms the cold-start crash of the API gateway Envoy in the [bug register](/bugs/bug-register--01a260d90487.md) with the new Envoy versions. Upstream says that the crash occurs when an aggregate failover cluster comes before the endpoints of its members.
 - Phase 7 writes the automated upgrades of autopilot again. Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it.
 

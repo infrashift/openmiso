@@ -49,6 +49,7 @@ type Conn struct {
 	refCount    int32
 	shouldClose int32
 
+	dc       string
 	nodeName string
 	addr     net.Addr
 	session  muxSession
@@ -232,9 +233,7 @@ func (p *ConnPool) acquire(dc string, nodeName string, addr net.Addr) (*Conn, er
 		return nil, fmt.Errorf("pool: ConnPool.acquire requires a node name")
 	}
 
-	addrStr := addr.String()
-
-	poolKey := nodeName + ":" + addrStr
+	poolKey := connPoolKey(dc, nodeName, addr)
 
 	// Check to see if there's a pooled connection available. This is up
 	// here since it should the vastly more common case than the rest
@@ -252,9 +251,9 @@ func (p *ConnPool) acquire(dc string, nodeName string, addr net.Addr) (*Conn, er
 	// attempt is done.
 	var wait chan struct{}
 	var ok bool
-	if wait, ok = p.limiter[addrStr]; !ok {
+	if wait, ok = p.limiter[poolKey]; !ok {
 		wait = make(chan struct{})
-		p.limiter[addrStr] = wait
+		p.limiter[poolKey] = wait
 	}
 	isLeadThread := !ok
 	p.Unlock()
@@ -264,7 +263,7 @@ func (p *ConnPool) acquire(dc string, nodeName string, addr net.Addr) (*Conn, er
 	if isLeadThread {
 		c, err := p.getNewConn(dc, nodeName, addr)
 		p.Lock()
-		delete(p.limiter, addrStr)
+		delete(p.limiter, poolKey)
 		close(wait)
 		if err != nil {
 			p.Unlock()
@@ -467,6 +466,15 @@ func DialRPCViaMeshGateway(
 }
 
 // getNewConn is used to return a new connection
+// connPoolKey is the key of a pooled connection and of its dial limiter. It has
+// the datacenter, because servers in two datacenters can have the same node
+// name and LAN address. Before, the pool gave the connection of one
+// datacenter to a call for the other, and the second dial to the same address
+// failed.
+func connPoolKey(dc, nodeName string, addr net.Addr) string {
+	return dc + "/" + nodeName + "/" + addr.String()
+}
+
 func (p *ConnPool) getNewConn(dc string, nodeName string, addr net.Addr) (*Conn, error) {
 	if nodeName == "" {
 		return nil, fmt.Errorf("pool: ConnPool.getNewConn requires a node name")
@@ -493,6 +501,7 @@ func (p *ConnPool) getNewConn(dc string, nodeName string, addr net.Addr) (*Conn,
 	// Wrap the connection
 	c := &Conn{
 		refCount: 1,
+		dc:       dc,
 		nodeName: nodeName,
 		addr:     addr,
 		session:  session,
@@ -513,8 +522,7 @@ func (p *ConnPool) clearConn(conn *Conn) {
 	atomic.StoreInt32(&conn.shouldClose, 1)
 
 	// Clear from the cache
-	addrStr := conn.addr.String()
-	poolKey := conn.nodeName + ":" + addrStr
+	poolKey := connPoolKey(conn.dc, conn.nodeName, conn.addr)
 	p.Lock()
 	if c, ok := p.pool[poolKey]; ok && c == conn {
 		delete(p.pool, poolKey)

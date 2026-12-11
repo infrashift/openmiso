@@ -98,6 +98,9 @@ change it.
 
 ### Fixed
 
+- The RPC connection pool keeps one connection for each datacenter. Before,
+  two federated servers with the same node name and LAN address shared one
+  connection. An RPC could then go to the wrong datacenter.
 - The protocol errors of a config entry write name the ingress gateway and
   listener port, or the service router or splitter, that causes the conflict.
   They also say how to fix it.
