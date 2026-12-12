@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/go-hclog"
 	consulapi "github.com/infrashift/openmiso/api"
-	"github.com/mitchellh/mapstructure"
 )
 
 const DefaultTimeout = 10 * time.Second

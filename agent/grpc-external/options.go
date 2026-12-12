@@ -7,8 +7,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/mitchellh/mapstructure"
 	"google.golang.org/grpc/metadata"
 )
 

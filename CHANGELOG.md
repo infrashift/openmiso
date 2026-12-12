@@ -65,6 +65,12 @@ change it.
   `golang.org/x/exp`.
 - An Envoy extension with a bad version constraint gives the error
   `malformed constraint`, in lower case, from go-version 1.9.0.
+- `go-viper/mapstructure/v2` 2.5.0 replaces `mitchellh/mapstructure` in
+  OpenMiso and in the `api` module. The decode errors have new text, for
+  example `'bind_port' cannot parse value as 'int'`.
+- `gohugoio/hashstructure` 1.1.0 replaces the two `mitchellh/hashstructure`
+  modules. The values of `ContentHash`, `CustomizationHash` and the cache
+  keys change. The prefix of a cluster name with overrides also changes.
 - The internal gRPC client retries a failed connection to a server for the
   methods that have a retry policy, for example `Subscribe`. Such a call can wait for about 12 seconds before it fails, if its
   deadline permits it. Before, the call failed at once. grpc 1.86 applies

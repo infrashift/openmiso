@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/mitchellh/mapstructure"
 )
 
 func ParseConsulCAConfig(raw map[string]interface{}) (*structs.ConsulCAProviderConfig, error) {

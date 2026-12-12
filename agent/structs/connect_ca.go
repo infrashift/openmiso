@@ -10,7 +10,7 @@ import (
 
 	"github.com/infrashift/openmiso/lib/stringslice"
 
-	"github.com/mitchellh/mapstructure"
+	"github.com/go-viper/mapstructure/v2"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/lib"

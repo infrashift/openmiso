@@ -9,9 +9,9 @@ import (
 	"io"
 	"time"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/cli"
 	"github.com/hashicorp/go-multierror"
-	"github.com/mitchellh/mapstructure"
 
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/config"

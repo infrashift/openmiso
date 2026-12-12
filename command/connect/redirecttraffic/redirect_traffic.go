@@ -9,11 +9,11 @@ import (
 	"net"
 	"strconv"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
 	"github.com/infrashift/openmiso/sdk/iptables"
-	"github.com/mitchellh/mapstructure"
 )
 
 func New(ui cli.Ui) *cmd {

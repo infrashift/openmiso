@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-bexpr"
 	"github.com/hashicorp/go-multierror"
 	"github.com/mitchellh/copystructure"
-	"github.com/mitchellh/hashstructure"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/cache"

@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-memdb"
-	hashstructure_v2 "github.com/mitchellh/hashstructure/v2"
 
 	"github.com/infrashift/openmiso/lib/retry"
 )
@@ -127,6 +127,7 @@ func ServerLocalBlockingQuery[ResultType any, StoreType StateStore](
 		return 0, zeroResult, fmt.Errorf("no query function was provided to ServerLocalBlockingQuery")
 	}
 
+	// semscope: allow(NASA-P10-02) the query waits and runs again until the data changes, the context stops or a restore abandons the store
 	for {
 		state := getStore()
 
@@ -173,7 +174,7 @@ func ServerLocalBlockingQuery[ResultType any, StoreType StateStore](
 
 		// when enabled we can prevent sending back data that hasn't changed.
 		if suppressSpuriousWakeup {
-			newHash, err := hashstructure_v2.Hash(result, hashstructure_v2.FormatV2, nil)
+			newHash, err := hashstructure.Hash(result, nil)
 			if err != nil {
 				return index, result, fmt.Errorf("error hashing data for spurious wakeup suppression: %w", err)
 			}

@@ -26,10 +26,10 @@ import (
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/version"
 
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/hashicorp/serf/serf"
-	"github.com/mitchellh/hashstructure"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"

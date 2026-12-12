@@ -9,8 +9,8 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/go-hclog"
-	"github.com/mitchellh/mapstructure"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"

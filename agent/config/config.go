@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/hcl"
-	"github.com/mitchellh/mapstructure"
 
 	"github.com/infrashift/openmiso/lib/decode"
 )

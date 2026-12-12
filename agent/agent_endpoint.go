@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
-	"github.com/mitchellh/hashstructure"
 
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
 	"github.com/infrashift/openmiso/version"

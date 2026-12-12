@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-memdb"
-	"github.com/mitchellh/hashstructure"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/cache"

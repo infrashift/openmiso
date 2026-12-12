@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	hashstructure_v2 "github.com/mitchellh/hashstructure/v2"
+	"github.com/gohugoio/hashstructure"
 	"github.com/stretchr/testify/require"
 
 	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
@@ -2361,7 +2361,7 @@ func BenchmarkConfigEntry_ResolveServiceConfig_Hash(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, err := hashstructure_v2.Hash(res, hashstructure_v2.FormatV2, nil)
+		_, err := hashstructure.Hash(res, nil)
 		if err != nil {
 			b.Fatalf("error: %v", err)
 		}

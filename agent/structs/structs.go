@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-multierror"
 	"github.com/hashicorp/serf/coordinate"
-	"github.com/mitchellh/hashstructure"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"

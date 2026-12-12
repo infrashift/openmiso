@@ -5,6 +5,7 @@ go 1.27
 replace github.com/infrashift/openmiso/sdk => ../sdk
 
 require (
+	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/google/go-cmp v0.6.0
 	github.com/hashicorp/go-cleanhttp v0.5.2
 	github.com/hashicorp/go-hclog v1.5.0
@@ -13,7 +14,6 @@ require (
 	github.com/hashicorp/go-uuid v1.0.3
 	github.com/hashicorp/serf v0.11.0
 	github.com/infrashift/openmiso/sdk v0.14.1
-	github.com/mitchellh/mapstructure v1.5.0
 	github.com/stretchr/testify v1.12.1
 )
 

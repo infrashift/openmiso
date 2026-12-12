@@ -316,7 +316,7 @@ func TestDiscoveryChainRead(t *testing.T) {
 		Partition:         "default",
 		Datacenter:        "dc1",
 		Protocol:          "grpc",
-		CustomizationHash: "98809527",
+		CustomizationHash: "215f28d5",
 		StartNode:         "resolver:web.default.default.dc1",
 		Nodes: map[string]*structs.DiscoveryGraphNode{
 			"resolver:web.default.default.dc1": {

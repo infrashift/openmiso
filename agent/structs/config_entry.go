@@ -13,9 +13,9 @@ import (
 
 	"github.com/miekg/dns"
 
+	"github.com/go-viper/mapstructure/v2"
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-multierror"
-	"github.com/mitchellh/hashstructure"
-	"github.com/mitchellh/mapstructure"
 
 	"github.com/hashicorp/go-msgpack/v2/codec"
 

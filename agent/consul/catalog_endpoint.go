@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-bexpr"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"github.com/hashicorp/go-uuid"
-	hashstructure_v2 "github.com/mitchellh/hashstructure/v2"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/acl/resolver"
@@ -800,9 +800,9 @@ func (c *Catalog) ServiceNodes(args *structs.ServiceSpecificRequest, reply *stru
 
 				// Generate a hash of the mergedServices driving this response.
 				// Use it to determine if the response is identical to a prior wakeup.
-				newMergeHash, err := hashstructure_v2.Hash(mergedServices, hashstructure_v2.FormatV2, nil)
-				if err != nil {
-					return fmt.Errorf("error hashing reply for spurious wakeup suppression: %w", err)
+				newMergeHash, hashErr := hashstructure.Hash(mergedServices, nil)
+				if hashErr != nil {
+					return fmt.Errorf("error hashing reply for spurious wakeup suppression: %w", hashErr)
 				}
 				if ranMergeOnce && priorMergeHash == newMergeHash {
 					// the below assignment is not required as the if condition already validates equality,
@@ -1003,7 +1003,7 @@ func (c *Catalog) NodeServiceList(args *structs.NodeSpecificRequest, reply *stru
 
 				// Generate a hash of the mergedServices driving this response.
 				// Use it to determine if the response is identical to a prior wakeup.
-				newMergeHash, err := hashstructure_v2.Hash(mergedServices, hashstructure_v2.FormatV2, nil)
+				newMergeHash, err := hashstructure.Hash(mergedServices, nil)
 				if err != nil {
 					return fmt.Errorf("error hashing reply for spurious wakeup suppression: %w", err)
 				}

@@ -861,7 +861,7 @@ func TestAPI_AgentService(t *testing.T) {
 		ID:          "foo",
 		Service:     "foo",
 		Tags:        []string{"bar", "baz"},
-		ContentHash: "3e352f348d44f7eb",
+		ContentHash: "1b67724264412b1b",
 		Port:        8000,
 		Weights: AgentWeights{
 			Passing: 1,

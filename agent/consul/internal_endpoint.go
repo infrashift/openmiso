@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"net"
 
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-bexpr"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/serf/serf"
-	hashstructure_v2 "github.com/mitchellh/hashstructure/v2"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/state"
@@ -387,7 +387,7 @@ func (m *Internal) internalUpstreams(args *structs.ServiceSpecificRequest, reply
 			// Generate a hash of the intentions content driving this response.
 			// Use it to determine if the response is identical to a prior
 			// wakeup.
-			newHash, err := hashstructure_v2.Hash(services, hashstructure_v2.FormatV2, nil)
+			newHash, err := hashstructure.Hash(services, nil)
 			if err != nil {
 				return fmt.Errorf("error hashing reply for spurious wakeup suppression: %w", err)
 			}

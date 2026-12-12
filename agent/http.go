@@ -19,10 +19,10 @@ import (
 	"time"
 
 	"github.com/NYTimes/gziphandler"
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/go-cleanhttp"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
-	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

@@ -8,12 +8,12 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-bexpr"
 	"github.com/hashicorp/go-hclog"
 	memdb "github.com/hashicorp/go-memdb"
 	metrics "github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
-	hashstructure_v2 "github.com/mitchellh/hashstructure/v2"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/configentry"
@@ -295,7 +295,7 @@ func (c *ConfigEntry) List(args *structs.ConfigEntryQuery, reply *structs.Indexe
 
 			// Generate a hash of the content driving this response. Use it to
 			// determine if the response is identical to a prior wakeup.
-			newHash, err := hashstructure_v2.Hash(filteredEntries, hashstructure_v2.FormatV2, nil)
+			newHash, err := hashstructure.Hash(filteredEntries, nil)
 			if err != nil {
 				return fmt.Errorf("error hashing reply for spurious wakeup suppression: %w", err)
 			}
@@ -503,7 +503,7 @@ func (c *ConfigEntry) ResolveServiceConfig(args *structs.ServiceConfigRequest, r
 			// Generate a hash of the config entry content driving this
 			// response. Use it to determine if the response is identical to a
 			// prior wakeup.
-			newHash, err := hashstructure_v2.Hash(entries, hashstructure_v2.FormatV2, nil)
+			newHash, err := hashstructure.Hash(entries, nil)
 			if err != nil {
 				return fmt.Errorf("error hashing reply for spurious wakeup suppression: %w", err)
 			}

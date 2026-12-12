@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/gohugoio/hashstructure"
 	bexpr "github.com/hashicorp/go-bexpr"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
-	hashstructure_v2 "github.com/mitchellh/hashstructure/v2"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/configentry"
@@ -273,9 +273,9 @@ func (h *Health) ServiceNodes(args *structs.ServiceSpecificRequest, reply *struc
 
 				// Generate a hash of the resolvedNodes driving this response.
 				// Use it to determine if the response is identical to a prior wakeup.
-				newMergeHash, err := hashstructure_v2.Hash(resolvedNodes, hashstructure_v2.FormatV2, nil)
-				if err != nil {
-					return fmt.Errorf("error hashing reply for spurious wakeup suppression: %w", err)
+				newMergeHash, hashErr := hashstructure.Hash(resolvedNodes, nil)
+				if hashErr != nil {
+					return fmt.Errorf("error hashing reply for spurious wakeup suppression: %w", hashErr)
 				}
 				if ranMergeOnce && priorMergeHash == newMergeHash {
 					// the below assignment is not required as the if condition already validates equality,

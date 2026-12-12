@@ -171,7 +171,7 @@ func TestAPI_DiscoveryChain_Get(t *testing.T) {
 				Namespace:         "default",
 				Datacenter:        "dc2",
 				Protocol:          "grpc",
-				CustomizationHash: "98809527",
+				CustomizationHash: "215f28d5",
 				StartNode:         "resolver:web.default.default.dc2",
 				Nodes: map[string]*DiscoveryGraphNode{
 					"resolver:web.default.default.dc2": {

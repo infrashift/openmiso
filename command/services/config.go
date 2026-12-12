@@ -7,8 +7,8 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/cli"
-	"github.com/mitchellh/mapstructure"
 
 	"github.com/infrashift/openmiso/agent/config"
 	"github.com/infrashift/openmiso/agent/structs"
