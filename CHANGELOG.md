@@ -40,6 +40,8 @@ change it.
 
 ### Added
 
+- `retry_join` can find servers from DNS SRV records with the `srv`
+  provider of go-discover 1.5.0.
 - `zmake dist` builds the release archives `miso_<version>_linux_amd64.tar.gz`
   and `miso_<version>_linux_arm64.tar.gz` and their `SHA256SUMS` file in
   `pkg/dist`. Each archive holds the binary, `LICENSE` and `CHANGELOG.md`.
@@ -71,6 +73,14 @@ change it.
 - `gohugoio/hashstructure` 1.1.0 replaces the two `mitchellh/hashstructure`
   modules. The values of `ContentHash`, `CustomizationHash` and the cache
   keys change. The prefix of a cluster name with overrides also changes.
+- OpenMiso uses the Kubernetes client modules 0.37.4, go-discover 1.5.0,
+  `dario.cat/mergo` 1.0.2 and go-oidc 3.22.0. go-discover uses the AWS SDK
+  v2 for cloud auto-join.
+- The JWT auth method checks a `JWKSURL` when you write the method. The
+  check gets the key set and decodes it. A key set with no keys is an
+  error.
+- `/v1/agent/monitor` and `/v1/agent/metrics/stream` send a response that
+  is not compressed.
 - The internal gRPC client retries a failed connection to a server for the
   methods that have a retry policy, for example `Subscribe`. Such a call can wait for about 12 seconds before it fails, if its
   deadline permits it. Before, the call failed at once. grpc 1.86 applies

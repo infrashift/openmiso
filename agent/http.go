@@ -186,18 +186,14 @@ func (s *HTTPHandlers) handler() http.Handler {
 			metrics.MeasureSinceWithLabels([]string{"api", "http"}, start, labels)
 		}
 
-		var gzipHandler http.Handler
-		minSize := gziphandler.DefaultMinSize
+		// The stream endpoints send each line when it occurs. The gzip
+		// handler ignores a flush before the first write, so a client does
+		// not get the headers of the stream. Do not compress these endpoints.
 		if pattern == "/v1/agent/monitor" || pattern == "/v1/agent/metrics/stream" {
-			minSize = 0
+			mux.Handle(pattern, http.HandlerFunc(wrapper))
+			return
 		}
-		gzipWrapper, err := gziphandler.GzipHandlerWithOpts(gziphandler.MinSize(minSize))
-		if err == nil {
-			gzipHandler = gzipWrapper(http.HandlerFunc(wrapper))
-		} else {
-			gzipHandler = gziphandler.GzipHandler(http.HandlerFunc(wrapper))
-		}
-		mux.Handle(pattern, gzipHandler)
+		mux.Handle(pattern, gziphandler.GzipHandler(http.HandlerFunc(wrapper)))
 	}
 
 	// handlePProf takes the given pattern and pprof handler

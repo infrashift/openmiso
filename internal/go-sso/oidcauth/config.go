@@ -5,13 +5,16 @@ package oidcauth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
-	"github.com/coreos/go-oidc"
+	"github.com/coreos/go-oidc/v3/oidc"
+	jose "github.com/go-jose/go-jose/v4"
 )
 
 const (
@@ -252,19 +255,8 @@ func (c *Config) Validate() error {
 				return fmt.Errorf("error checking JWKSCACert: %v", err)
 			}
 
-			ctx := contextWithHttpClient(validateCtx, httpClient)
-			keyset := oidc.NewRemoteKeySet(ctx, c.JWKSURL)
-
-			// Try to verify a correctly formatted JWT. The signature will fail
-			// to match, but other errors with fetching the remote keyset
-			// should be reported.
-			_, err = keyset.VerifySignature(ctx, testJWT)
-			if err == nil {
-				err = errors.New("unexpected verification of JWT")
-			}
-
-			if !strings.Contains(err.Error(), "failed to verify id token signature") {
-				return fmt.Errorf("error checking JWKSURL: %v", err)
+			if err := checkJWKSURL(validateCtx, httpClient, c.JWKSURL); err != nil {
+				return fmt.Errorf("error checking JWKSURL: %w", err)
 			}
 		} else if c.JWKSCACert != "" {
 			return fmt.Errorf("'JWKSCACert' should not be set unless 'JWKSURL' is set")
@@ -355,4 +347,38 @@ func (c *Config) authType() int {
 	}
 }
 
-const testJWT = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.Hf3E3iCHzqC5QIQ0nCqS1kw78IiQTRVzsLTuKoDIpdk"
+// maxJWKSBytes is the largest key set that checkJWKSURL reads.
+const maxJWKSBytes = 1 << 20
+
+// checkJWKSURL gets the key set at keysURL and decodes it. It returns an
+// error if the server does not send a JSON Web Key Set with one or more keys.
+func checkJWKSURL(ctx context.Context, client *http.Client, keysURL string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, keysURL, http.NoBody)
+	if err != nil {
+		return fmt.Errorf("get keys failed: %w", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("get keys failed: %w", err)
+	}
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxJWKSBytes))
+	closeErr := resp.Body.Close()
+	if readErr != nil {
+		return fmt.Errorf("get keys failed: %w", readErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("get keys failed: %w", closeErr)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("get keys failed: %s", resp.Status)
+	}
+
+	var keys jose.JSONWebKeySet
+	if err := json.Unmarshal(body, &keys); err != nil {
+		return fmt.Errorf("failed to decode keys: %w", err)
+	}
+	if len(keys.Keys) == 0 {
+		return errors.New("failed to decode keys: the key set has no keys")
+	}
+	return nil
+}
