@@ -61,7 +61,7 @@ func TestServerIntentionUpstreams(t *testing.T) {
 	// because the ACL token doesn't have read access on it.
 	createIntention("api")
 
-	authz := policyAuthorizer(t, `service "db" { policy = "read" }`)
+	authz := policyAuthorizer(t, `service: db: policy: "read"`)
 
 	dataSource := ServerIntentionUpstreams(ServerDataSourceDeps{
 		ACLResolver: newStaticResolver(authz),

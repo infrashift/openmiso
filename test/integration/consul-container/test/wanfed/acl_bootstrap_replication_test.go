@@ -15,13 +15,12 @@ import (
 )
 
 const replicationPolicyRules = `
-acl      = "write"
-operator = "write"
-
-service_prefix "" {
-  policy     = "read"
-  intentions = "read"
-}
+	acl:      "write"
+	operator: "write"
+	service_prefix: "": {
+		policy:     "read"
+		intentions: "read"
+	}
 `
 
 var retryFuncTimer = &retry.Timer{

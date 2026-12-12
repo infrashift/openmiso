@@ -35,3 +35,9 @@ HCL has no types and no schema. Consul merges many HCL and JSON sources, and the
 
 - Each test that gives HCL to a test agent changes to CUE. A tool in `tools/` converts the 407 test snippets.
 - The golden tests of `agent/config` use one format, CUE. Now each case has an HCL form and a JSON form.
+
+## Results
+
+- Phase 5, step 1: `tools/hcl2cue` converts HCL text to CUE. It also changes the HCL string literals of Go files. It is in the `tools` module, so the main module does not import HCL for it.
+- Phase 5, step 2: `acl.NewPolicyFromSource` compiles the rules with CUE against the embedded `#Policy` schema (`acl/policy.cue`). The `hcl:` tags of `acl/policy.go` are gone. The converter changed the rules of the tests. The built-in rules are CUE text, and each name from outside the rules goes in with `%q`.
+- The schema accepts no other keys. Before, the HCL decoder ignored an unknown key, so a misspelled key gave a rule with no effect. Now it is an error.

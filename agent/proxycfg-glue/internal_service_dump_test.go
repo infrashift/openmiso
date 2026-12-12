@@ -69,10 +69,12 @@ func TestServerInternalServiceDump(t *testing.T) {
 
 		authz := newStaticResolver(
 			policyAuthorizer(t, `
-				service "mgw" { policy = "read" }
-				service "web" { policy = "read" }
-				service "db"  { policy = "read" }
-				node_prefix "node-" { policy = "read" }
+				service: {
+					mgw: policy: "read"
+					web: policy: "read"
+					db: policy:  "read"
+				}
+				node_prefix: "node-": policy: "read"
 			`),
 		)
 

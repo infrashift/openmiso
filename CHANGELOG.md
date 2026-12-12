@@ -54,6 +54,11 @@ change it.
 
 ### Changed
 
+- ACL policy rules are CUE or JSON. HCL rules are an error. For example,
+  `service "web" { policy = "read" }` becomes `service: web: policy: "read"`.
+  The `#Policy` schema accepts no other keys, so an unknown key is an error. Two different
+  values for one rule are a conflict error. The built-in policies and the
+  policies for service and node identities use CUE.
 - The vault CA provider uses the OpenBao API client
   (`github.com/openbao/openbao/api/v2`). The provider name stays `vault`. It
   works with OpenBao servers. The tests run OpenBao 2.7.3.

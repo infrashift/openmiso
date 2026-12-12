@@ -687,13 +687,9 @@ func TestServer_Subscribe_IntegrationWithBackend_FilterEventsByACLToken(t *testi
 
 	testutil.RunStep(t, "create an ACL policy", func(t *testing.T) {
 		rules := `
-service "foo" {
-	policy = "write"
-}
-node "node1" {
-	policy = "write"
-}
-`
+			service: foo: policy: "write"
+			node: node1: policy:  "write"
+		`
 		cfg := &acl.Config{WildcardName: structs.WildcardSpecifier}
 		authorizer, err := acl.NewAuthorizerFromRules(rules, cfg, nil)
 		require.NoError(t, err)
@@ -892,13 +888,9 @@ func TestServer_Subscribe_IntegrationWithBackend_ACLUpdate(t *testing.T) {
 
 	testutil.RunStep(t, "create an ACL policy", func(t *testing.T) {
 		rules := `
-service "foo" {
-	policy = "write"
-}
-node "node1" {
-	policy = "write"
-}
-`
+			service: foo: policy: "write"
+			node: node1: policy:  "write"
+		`
 		authorizer, err := acl.NewAuthorizerFromRules(rules, &acl.Config{WildcardName: structs.WildcardSpecifier}, nil)
 		require.NoError(t, err)
 		authorizer = acl.NewChainedAuthorizer([]acl.Authorizer{authorizer, acl.DenyAll()})

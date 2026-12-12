@@ -281,12 +281,8 @@ func agentRecoveryAuthorizer(nodeName string, entMeta *acl.EnterpriseMeta, aclCo
 	// only. This used to allow a prefix match on agent names but that seems
 	// entirely unnecessary so it is now using an exact match.
 	policy, err := acl.NewPolicyFromSource(fmt.Sprintf(`
-	agent "%s" {
-		policy = "write"
-	}
-	node_prefix "" {
-		policy = "read"
-	}
+	agent: %q: policy: "write"
+	node_prefix: "": policy: "read"
 	`, nodeName), &conf, entMeta.ToEnterprisePolicyMeta())
 	if err != nil {
 		return nil, err

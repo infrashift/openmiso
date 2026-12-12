@@ -23,9 +23,11 @@ func TestServerGatewayServices(t *testing.T) {
 		store := state.NewStateStore(nil)
 
 		authz := policyAuthorizer(t, `
-			service "igw" { policy = "read" }
-			service "web" { policy = "read" }
-			service "db" { policy = "read" }
+			service: {
+				igw: policy: "read"
+				web: policy: "read"
+				db: policy:  "read"
+			}
 		`)
 
 		require.NoError(t, store.EnsureConfigEntry(index, &structs.IngressGatewayConfigEntry{
@@ -87,9 +89,11 @@ func TestServerGatewayServices(t *testing.T) {
 		store := state.NewStateStore(nil)
 
 		authz := policyAuthorizer(t, `
-			service "tgw" { policy = "read" }
-			service "web" { policy = "read" }
-			service "db" { policy = "read" }
+			service: {
+				tgw: policy: "read"
+				web: policy: "read"
+				db: policy:  "read"
+			}
 		`)
 
 		require.NoError(t, store.EnsureConfigEntry(index, &structs.TerminatingGatewayConfigEntry{
@@ -131,9 +135,11 @@ func TestServerGatewayServices(t *testing.T) {
 		store := state.NewStateStore(nil)
 
 		authz := policyAuthorizer(t, `
-			service "tgw" { policy = "deny" }
-			service "web" { policy = "read" }
-			service "db" { policy = "read" }
+			service: {
+				tgw: policy: "deny"
+				web: policy: "read"
+				db: policy:  "read"
+			}
 		`)
 
 		require.NoError(t, store.EnsureConfigEntry(index, &structs.TerminatingGatewayConfigEntry{

@@ -134,7 +134,10 @@ Usage: miso acl policy create -name NAME [options]
     The -rules option values allows loading the value from stdin, a file 
     or the raw value. To use stdin pass '-' as the value. To load the value 
     from a file prefix the value with an '@'. Any other values will be used 
-    directly.
+    directly. The rules are CUE or JSON, for example:
+
+        service_prefix: "": policy: "read"
+        key: "app/config": policy: "write"
 
     Create a new policy:
 
@@ -142,6 +145,6 @@ Usage: miso acl policy create -name NAME [options]
                                    -description "This is an example policy" \
                                    -datacenter "dc1" \
                                    -datacenter "dc2" \
-                                   -rules @rules.hcl
+                                   -rules @rules.cue
 `
 )

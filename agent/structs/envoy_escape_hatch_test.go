@@ -64,8 +64,11 @@ func TestNodeService_HasEnvoyOverride(t *testing.T) {
 func TestNodeService_VetEnvoyOverride(t *testing.T) {
 	t.Parallel()
 
-	serviceWrite := newTestAuthz(t, `service "web-proxy" { policy = "write" }`)
-	meshWrite := newTestAuthz(t, `service "web-proxy" { policy = "write" } mesh = "write"`)
+	serviceWrite := newTestAuthz(t, `service: "web-proxy": policy: "write"`)
+	meshWrite := newTestAuthz(t, `
+		service: "web-proxy": policy: "write"
+		mesh: "write"
+	`)
 	var authzContext acl.AuthorizerContext
 
 	svc := &NodeService{Kind: ServiceKindConnectProxy, Service: "web-proxy"}
@@ -81,8 +84,11 @@ func TestNodeService_VetEnvoyOverride(t *testing.T) {
 func TestServiceConfigEntry_CanWrite_EnvoyEscapeHatch(t *testing.T) {
 	t.Parallel()
 
-	serviceWrite := newTestAuthz(t, `service "web" { policy = "write" }`)
-	meshWrite := newTestAuthz(t, `service "web" { policy = "write" } mesh = "write"`)
+	serviceWrite := newTestAuthz(t, `service: web: policy: "write"`)
+	meshWrite := newTestAuthz(t, `
+		service: web: policy: "write"
+		mesh: "write"
+	`)
 
 	entry := &ServiceConfigEntry{
 		Kind: ServiceDefaults,

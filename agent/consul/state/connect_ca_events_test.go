@@ -105,9 +105,7 @@ func TestEventPayloadCARoots_HasReadPermission(t *testing.T) {
 
 	t.Run("has service:write", func(t *testing.T) {
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-				policy = "write"
-			}
+			service: foo: policy: "write"
 		`, nil, nil)
 		require.NoError(t, err)
 

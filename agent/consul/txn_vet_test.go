@@ -49,15 +49,9 @@ func TestVetTxnOpShape(t *testing.T) {
 }
 
 const testTxnVetRules = `
-node_prefix "" {
-	policy = "write"
-}
-service_prefix "" {
-	policy = "write"
-}
-session "test-node" {
-	policy = "write"
-}
+	node_prefix: "": policy:      "write"
+	service_prefix: "": policy:   "write"
+	session: "test-node": policy: "write"
 `
 
 func TestTxn_Apply_VetOperations(t *testing.T) {

@@ -21,11 +21,14 @@ func TestServerFederationStateListMeshGateways(t *testing.T) {
 	store := state.NewStateStore(nil)
 
 	authz := policyAuthorizer(t, `
-		service_prefix "dc2-" { policy = "read" }
-		node_prefix "dc2-" { policy = "read" }
-
-		service_prefix "dc3-" { policy = "read" }
-		node_prefix "dc3-" { policy = "read" }
+		service_prefix: {
+			"dc2-": policy: "read"
+			"dc3-": policy: "read"
+		}
+		node_prefix: {
+			"dc2-": policy: "read"
+			"dc3-": policy: "read"
+		}
 	`)
 
 	require.NoError(t, store.FederationStateSet(index, &structs.FederationState{

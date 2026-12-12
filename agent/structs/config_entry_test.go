@@ -51,51 +51,57 @@ func TestConfigEntries_ACLs(t *testing.T) {
 				},
 				{
 					name:       "proxy-defaults: operator deny",
-					authorizer: newAuthz(t, `operator = "deny"`),
+					authorizer: newAuthz(t, `operator: "deny"`),
 					canRead:    true, // unauthenticated
 					canWrite:   false,
 				},
 				{
 					name:       "proxy-defaults: operator read",
-					authorizer: newAuthz(t, `operator = "read"`),
+					authorizer: newAuthz(t, `operator: "read"`),
 					canRead:    true, // unauthenticated
 					canWrite:   false,
 				},
 				{
 					name:       "proxy-defaults: operator write",
-					authorizer: newAuthz(t, `operator = "write"`),
+					authorizer: newAuthz(t, `operator: "write"`),
 					canRead:    true, // unauthenticated
 					canWrite:   true,
 				},
 				{
 					name:       "proxy-defaults: mesh deny",
-					authorizer: newAuthz(t, `mesh = "deny"`),
+					authorizer: newAuthz(t, `mesh: "deny"`),
 					canRead:    true, // unauthenticated
 					canWrite:   false,
 				},
 				{
 					name:       "proxy-defaults: mesh read",
-					authorizer: newAuthz(t, `mesh = "read"`),
+					authorizer: newAuthz(t, `mesh: "read"`),
 					canRead:    true, // unauthenticated
 					canWrite:   false,
 				},
 				{
 					name:       "proxy-defaults: mesh write",
-					authorizer: newAuthz(t, `mesh = "write"`),
+					authorizer: newAuthz(t, `mesh: "write"`),
 					canRead:    true, // unauthenticated
 					canWrite:   true,
 				},
 				{
-					name:       "proxy-defaults: operator deny and mesh read",
-					authorizer: newAuthz(t, `operator = "deny" mesh = "read"`),
-					canRead:    true, // unauthenticated
-					canWrite:   false,
+					name: "proxy-defaults: operator deny and mesh read",
+					authorizer: newAuthz(t, `
+						operator: "deny"
+						mesh:     "read"
+					`),
+					canRead:  true, // unauthenticated
+					canWrite: false,
 				},
 				{
-					name:       "proxy-defaults: operator deny and mesh write",
-					authorizer: newAuthz(t, `operator = "deny" mesh = "write"`),
-					canRead:    true, // unauthenticated
-					canWrite:   true,
+					name: "proxy-defaults: operator deny and mesh write",
+					authorizer: newAuthz(t, `
+						operator: "deny"
+						mesh:     "write"
+					`),
+					canRead:  true, // unauthenticated
+					canWrite: true,
 				},
 			},
 		},
@@ -112,51 +118,57 @@ func TestConfigEntries_ACLs(t *testing.T) {
 				},
 				{
 					name:       "mesh: operator deny",
-					authorizer: newAuthz(t, `operator = "deny"`),
+					authorizer: newAuthz(t, `operator: "deny"`),
 					canRead:    true, // unauthenticated
 					canWrite:   false,
 				},
 				{
 					name:       "mesh: operator read",
-					authorizer: newAuthz(t, `operator = "read"`),
+					authorizer: newAuthz(t, `operator: "read"`),
 					canRead:    true, // unauthenticated
 					canWrite:   false,
 				},
 				{
 					name:       "mesh: operator write",
-					authorizer: newAuthz(t, `operator = "write"`),
+					authorizer: newAuthz(t, `operator: "write"`),
 					canRead:    true, // unauthenticated
 					canWrite:   true,
 				},
 				{
 					name:       "mesh: mesh deny",
-					authorizer: newAuthz(t, `mesh = "deny"`),
+					authorizer: newAuthz(t, `mesh: "deny"`),
 					canRead:    true, // unauthenticated
 					canWrite:   false,
 				},
 				{
 					name:       "mesh: mesh read",
-					authorizer: newAuthz(t, `mesh = "read"`),
+					authorizer: newAuthz(t, `mesh: "read"`),
 					canRead:    true, // unauthenticated
 					canWrite:   false,
 				},
 				{
 					name:       "mesh: mesh write",
-					authorizer: newAuthz(t, `mesh = "write"`),
+					authorizer: newAuthz(t, `mesh: "write"`),
 					canRead:    true, // unauthenticated
 					canWrite:   true,
 				},
 				{
-					name:       "mesh: operator deny and mesh read",
-					authorizer: newAuthz(t, `operator = "deny" mesh = "read"`),
-					canRead:    true, // unauthenticated
-					canWrite:   false,
+					name: "mesh: operator deny and mesh read",
+					authorizer: newAuthz(t, `
+						operator: "deny"
+						mesh:     "read"
+					`),
+					canRead:  true, // unauthenticated
+					canWrite: false,
 				},
 				{
-					name:       "mesh: operator deny and mesh write",
-					authorizer: newAuthz(t, `operator = "deny" mesh = "write"`),
-					canRead:    true, // unauthenticated
-					canWrite:   true,
+					name: "mesh: operator deny and mesh write",
+					authorizer: newAuthz(t, `
+						operator: "deny"
+						mesh:     "write"
+					`),
+					canRead:  true, // unauthenticated
+					canWrite: true,
 				},
 			},
 		},

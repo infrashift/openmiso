@@ -31,10 +31,10 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 	newServiceACL := func(t *testing.T, canRead, canWrite []string) acl.Authorizer {
 		var buf bytes.Buffer
 		for _, s := range canRead {
-			buf.WriteString(fmt.Sprintf("service %q { policy = %q }\n", s, "read"))
+			fmt.Fprintf(&buf, "service: %q: policy: %q\n", s, "read")
 		}
 		for _, s := range canWrite {
-			buf.WriteString(fmt.Sprintf("service %q { policy = %q }\n", s, "write"))
+			fmt.Fprintf(&buf, "service: %q: policy: %q\n", s, "write")
 		}
 
 		policy, err := acl.NewPolicyFromSource(buf.String(), nil, nil)
@@ -48,11 +48,11 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 	newServiceAndOperatorACL := func(t *testing.T, service, operator string) acl.Authorizer {
 		switch {
 		case service != "" && operator != "":
-			return newAuthz(t, fmt.Sprintf(`service "test" { policy = %q } operator = %q`, service, operator))
+			return newAuthz(t, fmt.Sprintf("service: test: policy: %q\noperator: %q", service, operator))
 		case service == "" && operator != "":
 			return newAuthz(t, fmt.Sprintf(`operator = %q`, operator))
 		case service != "" && operator == "":
-			return newAuthz(t, fmt.Sprintf(`service "test" { policy = %q }`, service))
+			return newAuthz(t, fmt.Sprintf(`service: test: policy: %q`, service))
 		default:
 			t.Fatalf("one of these should be set")
 			return nil
@@ -62,11 +62,11 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 	newServiceAndMeshACL := func(t *testing.T, service, mesh string) acl.Authorizer {
 		switch {
 		case service != "" && mesh != "":
-			return newAuthz(t, fmt.Sprintf(`service "test" { policy = %q } mesh = %q`, service, mesh))
+			return newAuthz(t, fmt.Sprintf("service: test: policy: %q\nmesh: %q", service, mesh))
 		case service == "" && mesh != "":
 			return newAuthz(t, fmt.Sprintf(`mesh = %q`, mesh))
 		case service != "" && mesh == "":
-			return newAuthz(t, fmt.Sprintf(`service "test" { policy = %q }`, service))
+			return newAuthz(t, fmt.Sprintf(`service: test: policy: %q`, service))
 		default:
 			t.Fatalf("one of these should be set")
 			return nil

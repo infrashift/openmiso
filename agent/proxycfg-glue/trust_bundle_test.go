@@ -93,7 +93,8 @@ func TestServerTrustBundle_ACLEnforcement(t *testing.T) {
 
 	testutil.RunStep(t, "can read", func(t *testing.T) {
 		authz := policyAuthorizer(t, `
-		service "web" { policy = "write" }`)
+			service: web: policy: "write"
+		`)
 		dataSource := ServerTrustBundle(ServerDataSourceDeps{
 			GetStore:    func() Store { return store },
 			ACLResolver: newStaticResolver(authz),
@@ -249,8 +250,8 @@ func TestServerTrustBundleList(t *testing.T) {
 func TestServerTrustBundleList_ACLEnforcement(t *testing.T) {
 	const index uint64 = 123
 	var (
-		authzWriteWeb = policyAuthorizer(t, `service "web" { policy = "write" }`)
-		authzWriteAll = policyAuthorizer(t, `service "" { policy = "write" }`)
+		authzWriteWeb = policyAuthorizer(t, `service: web: policy: "write"`)
+		authzWriteAll = policyAuthorizer(t, `service: "": policy: "write"`)
 		authzNothing  = policyAuthorizer(t, ``)
 	)
 

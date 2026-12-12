@@ -1063,16 +1063,12 @@ func TestHealth_ServiceNodes_ConnectProxy_ACL(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1", testrpc.WithToken("root"))
 
 	rules := `
-service "foo" {
-	policy = "write"
-}
-service "foo-proxy" {
-	policy = "write"
-}
-node "foo" {
-	policy = "write"
-}
-`
+		service: {
+			foo: policy:         "write"
+			"foo-proxy": policy: "write"
+		}
+		node: foo: policy: "write"
+	`
 	token := createToken(t, codec, rules)
 
 	{
@@ -1370,9 +1366,12 @@ func TestHealth_ServiceNodes_Ingress_ACL(t *testing.T) {
 
 	// Create the ACL.
 	token, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-  service "db" { policy = "read" }
-	service "ingress-gateway" { policy = "read" }
-	node_prefix "" { policy = "read" }`)
+		service: {
+			db: policy:                "read"
+			"ingress-gateway": policy: "read"
+		}
+		node_prefix: "": policy: "read"
+	`)
 	require.NoError(t, err)
 
 	arg := structs.RegisterRequest{

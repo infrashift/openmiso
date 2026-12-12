@@ -49,15 +49,15 @@ func TestPolicyCreateCommand(t *testing.T) {
 	ui := cli.NewMockUi()
 	cmd := New(ui)
 
-	rules := []byte("service \"\" { policy = \"write\" }")
-	err := os.WriteFile(testDir+"/rules.hcl", rules, 0644)
+	rules := []byte(`service: "": policy: "write"`)
+	err := os.WriteFile(testDir+"/rules.cue", rules, 0o600)
 	require.NoError(t, err)
 
 	args := []string{
 		"-http-addr=" + a.HTTPAddr(),
 		"-token=root",
 		"-name=foobar",
-		"-rules=@" + testDir + "/rules.hcl",
+		"-rules=@" + testDir + "/rules.cue",
 	}
 
 	code := cmd.Run(args)
@@ -89,15 +89,15 @@ func TestPolicyCreateCommand_JSON(t *testing.T) {
 	ui := cli.NewMockUi()
 	cmd := New(ui)
 
-	rules := []byte("service \"\" { policy = \"write\" }")
-	err := os.WriteFile(testDir+"/rules.hcl", rules, 0644)
+	rules := []byte(`service: "": policy: "write"`)
+	err := os.WriteFile(testDir+"/rules.cue", rules, 0o600)
 	require.NoError(t, err)
 
 	args := []string{
 		"-http-addr=" + a.HTTPAddr(),
 		"-token=root",
 		"-name=foobar",
-		"-rules=@" + testDir + "/rules.hcl",
+		"-rules=@" + testDir + "/rules.cue",
 		"-format=json",
 	}
 

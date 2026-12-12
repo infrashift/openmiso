@@ -41,7 +41,7 @@ Usage: miso acl policy <subcommand> [options] [args]
                                  -description "This is an example policy" \
                                  -datacenter "dc1" \
                                  -datacenter "dc2" \
-                                 -rules @rules.hcl
+                                 -rules @rules.cue
   List all policies:
 
       $ miso acl policy list

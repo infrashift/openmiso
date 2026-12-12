@@ -173,10 +173,8 @@ func TestSession_Apply_ACLDeny(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1", testrpc.WithToken("root"))
 
 	rules := `
-session "foo" {
-	policy = "write"
-}
-`
+		session: foo: policy: "write"
+	`
 	token := createToken(t, codec, rules)
 
 	// Just add a node.
@@ -398,15 +396,11 @@ func TestSession_Get_List_NodeSessions_ACLFilter(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1", testrpc.WithToken("root"))
 
 	deniedToken := createTokenWithPolicyName(t, codec, "denied", `
-		session "foo" {
-			policy = "deny"
-		}
+		session: foo: policy: "deny"
 	`, "root")
 
 	allowedToken := createTokenWithPolicyName(t, codec, "allowed", `
-		session "foo" {
-			policy = "read"
-		}
+		session: foo: policy: "read"
 	`, "root")
 
 	// Create a node and a session.
@@ -744,10 +738,8 @@ func TestSession_Renew_ACLDeny(t *testing.T) {
 	testrpc.WaitForTestAgent(t, s1.RPC, "dc1", testrpc.WithToken("root"))
 
 	rules := `
-session "foo" {
-	policy = "write"
-}
-`
+		session: foo: policy: "write"
+	`
 	token := createToken(t, codec, rules)
 
 	// Just add a node.

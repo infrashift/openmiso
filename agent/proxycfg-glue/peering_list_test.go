@@ -85,7 +85,8 @@ func TestServerPeeringList_ACLEnforcement(t *testing.T) {
 
 	testutil.RunStep(t, "can read", func(t *testing.T) {
 		authz := policyAuthorizer(t, `
-		peering = "read"`)
+			peering: "read"
+		`)
 		dataSource := ServerPeeringList(ServerDataSourceDeps{
 			GetStore:    func() Store { return store },
 			ACLResolver: newStaticResolver(authz),

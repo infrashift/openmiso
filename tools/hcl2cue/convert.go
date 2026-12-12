@@ -30,7 +30,6 @@ import (
 // maxDepth is the maximum depth of nested objects and lists.
 const maxDepth = 64
 
-
 // Convert returns the CUE text of the HCL text src.
 func Convert(src string) (string, error) {
 	file, err := parser.Parse([]byte(src))

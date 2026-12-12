@@ -49,7 +49,9 @@ func TestACL_filterImported_IndexedHealthChecks(t *testing.T) {
 	tt := map[string]testCase{
 		"permissions for imports (Allowed)": {
 			policyRules: `
-service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
+				service_prefix: "": policy: "read"
+				node_prefix: "": policy:    "read"
+			`,
 			list: &structs.IndexedHealthChecks{
 				HealthChecks: structs.HealthChecks{
 					{
@@ -65,7 +67,9 @@ service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
 		},
 		"permissions for local only (Deny)": {
 			policyRules: `
-service "foo" { policy = "read" } node "node1" { policy = "read" }`,
+				service: foo: policy: "read"
+				node: node1: policy:  "read"
+			`,
 			list: &structs.IndexedHealthChecks{
 				HealthChecks: structs.HealthChecks{
 					{
@@ -120,7 +124,8 @@ func TestACL_filterImported_IndexedNodes(t *testing.T) {
 	tt := map[string]testCase{
 		"permissions for imports (Allowed)": {
 			policyRules: `
-		node_prefix "" { policy = "read" }`,
+				node_prefix: "": policy: "read"
+			`,
 			list: &structs.IndexedNodes{
 				Nodes: structs.Nodes{
 					{
@@ -137,7 +142,8 @@ func TestACL_filterImported_IndexedNodes(t *testing.T) {
 		},
 		"permissions for local only (Deny)": {
 			policyRules: `
-node "node1" { policy = "read" }`,
+				node: node1: policy: "read"
+			`,
 			list: &structs.IndexedNodes{
 				Nodes: structs.Nodes{
 					{
@@ -193,7 +199,9 @@ func TestACL_filterImported_IndexedNodeServices(t *testing.T) {
 	tt := map[string]testCase{
 		"permissions for imports (Allowed)": {
 			policyRules: `
-service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
+				service_prefix: "": policy: "read"
+				node_prefix: "": policy:    "read"
+			`,
 			list: &structs.IndexedNodeServices{
 				NodeServices: &structs.NodeServices{
 					Node: &structs.Node{
@@ -214,7 +222,9 @@ service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
 		},
 		"permissions for local only (Deny)": {
 			policyRules: `
-service "foo" { policy = "read" } node "node1" { policy = "read" }`,
+				service: foo: policy: "read"
+				node: node1: policy:  "read"
+			`,
 			list: &structs.IndexedNodeServices{
 				NodeServices: &structs.NodeServices{
 					Node: &structs.Node{
@@ -275,7 +285,9 @@ func TestACL_filterImported_IndexedNodeServiceList(t *testing.T) {
 	tt := map[string]testCase{
 		"permissions for imports (Allowed)": {
 			policyRules: `
-service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
+				service_prefix: "": policy: "read"
+				node_prefix: "": policy:    "read"
+			`,
 			list: &structs.IndexedNodeServiceList{
 				NodeServices: structs.NodeServiceList{
 					Node: &structs.Node{
@@ -295,7 +307,9 @@ service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
 		},
 		"permissions for local only (Deny)": {
 			policyRules: `
-service "foo" { policy = "read" } node "node1" { policy = "read" }`,
+				service: foo: policy: "read"
+				node: node1: policy:  "read"
+			`,
 			list: &structs.IndexedNodeServiceList{
 				NodeServices: structs.NodeServiceList{
 					Node: &structs.Node{
@@ -354,7 +368,9 @@ func TestACL_filterImported_IndexedServiceNodes(t *testing.T) {
 	tt := map[string]testCase{
 		"permissions for imports (Allowed)": {
 			policyRules: `
-service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
+				service_prefix: "": policy: "read"
+				node_prefix: "": policy:    "read"
+			`,
 			list: &structs.IndexedServiceNodes{
 				ServiceNodes: structs.ServiceNodes{
 					{
@@ -369,7 +385,9 @@ service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
 		},
 		"permissions for local only (Deny)": {
 			policyRules: `
-service "foo" { policy = "read" } node "node1" { policy = "read" }`,
+				service: foo: policy: "read"
+				node: node1: policy:  "read"
+			`,
 			list: &structs.IndexedServiceNodes{
 				ServiceNodes: structs.ServiceNodes{
 					{
@@ -423,7 +441,9 @@ func TestACL_filterImported_CheckServiceNode(t *testing.T) {
 	tt := map[string]testCase{
 		"permissions for imports (Allowed)": {
 			policyRules: `
-service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
+				service_prefix: "": policy: "read"
+				node_prefix: "": policy:    "read"
+			`,
 			list: &structs.CheckServiceNodes{
 				{
 					Node: &structs.Node{
@@ -450,7 +470,9 @@ service_prefix "" { policy = "read" } node_prefix "" { policy = "read" }`,
 		},
 		"permissions for local only (Deny)": {
 			policyRules: `
-service "foo" { policy = "read" } node "node1" { policy = "read" }`,
+				service: foo: policy: "read"
+				node: node1: policy:  "read"
+			`,
 			list: &structs.CheckServiceNodes{
 				{
 					Node: &structs.Node{
@@ -505,18 +527,10 @@ func TestACL_filterHealthChecks(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			service_prefix "foo" {
-			  policy = "read"
-			}
-			node "node1" {
-			  policy = "read"
-			}
-			node_prefix "node1" {
-			  policy = "read"
-			}
+			service: foo: policy:        "read"
+			service_prefix: foo: policy: "read"
+			node: node1: policy:         "read"
+			node_prefix: node1: policy:  "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -533,12 +547,8 @@ func TestACL_filterHealthChecks(t *testing.T) {
 	t.Run("allowed to read the service, but not the node", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			service_prefix "foo" {
-			  policy = "read"
-			}
+			service: foo: policy:        "read"
+			service_prefix: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -555,12 +565,8 @@ func TestACL_filterHealthChecks(t *testing.T) {
 	t.Run("allowed to read the node, but not the service", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
-			node_prefix "node1" {
-			  policy = "read"
-			}
+			node: node1: policy:        "read"
+			node_prefix: node1: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -616,12 +622,8 @@ func TestACL_filterIntentions(t *testing.T) {
 	t.Run("allowed to read 1", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			service_prefix "foo" {
-			  policy = "read"
-			}
+			service: foo: policy:        "read"
+			service_prefix: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -687,12 +689,8 @@ func TestACL_filterServiceNodes(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			node "node1" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
+			node: node1: policy:  "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -709,9 +707,7 @@ func TestACL_filterServiceNodes(t *testing.T) {
 	t.Run("allowed to read the service, but not the node", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -770,12 +766,8 @@ func TestACL_filterNodeServices(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			node "node1" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
+			node: node1: policy:  "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -792,9 +784,7 @@ func TestACL_filterNodeServices(t *testing.T) {
 	t.Run("allowed to read the service, but not the node", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -811,9 +801,7 @@ func TestACL_filterNodeServices(t *testing.T) {
 	t.Run("allowed to read the node, but not the service", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
+			node: node1: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -867,12 +855,8 @@ func TestACL_filterNodeServiceList(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			node "node1" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
+			node: node1: policy:  "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -889,9 +873,7 @@ func TestACL_filterNodeServiceList(t *testing.T) {
 	t.Run("allowed to read the service, but not the node", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -908,9 +890,7 @@ func TestACL_filterNodeServiceList(t *testing.T) {
 	t.Run("allowed to read the node, but not the service", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
+			node: node1: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -951,9 +931,7 @@ func TestACL_filterGatewayServices(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -1008,12 +986,8 @@ func TestACL_filterCheckServiceNodes(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			node "node1" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
+			node: node1: policy:  "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -1030,9 +1004,7 @@ func TestACL_filterCheckServiceNodes(t *testing.T) {
 	t.Run("allowed to read the service, but not the node", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -1049,9 +1021,7 @@ func TestACL_filterCheckServiceNodes(t *testing.T) {
 	t.Run("allowed to read the node, but not the service", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
+			node: node1: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -1106,12 +1076,8 @@ func TestACL_filterPreparedQueryExecuteResponse(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			node "node1" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
+			node: node1: policy:  "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -1128,9 +1094,7 @@ func TestACL_filterPreparedQueryExecuteResponse(t *testing.T) {
 	t.Run("allowed to read the service, but not the node", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
+			service: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -1147,9 +1111,7 @@ func TestACL_filterPreparedQueryExecuteResponse(t *testing.T) {
 	t.Run("allowed to read the node, but not the service", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
+			node: node1: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -1243,12 +1205,9 @@ func TestACL_filterServiceTopology(t *testing.T) {
 
 	t.Run("only upstream permissions", func(t *testing.T) {
 		rules := `
-node "node1" {
-  policy = "read"
-}
-service "foo" {
-  policy = "read"
-}`
+			node: node1: policy:  "read"
+			service: foo: policy: "read"
+		`
 		policy, err := acl.NewPolicyFromSource(rules, nil, nil)
 		if err != nil {
 			t.Fatalf("err %v", err)
@@ -1271,12 +1230,9 @@ service "foo" {
 
 	t.Run("only downstream permissions", func(t *testing.T) {
 		rules := `
-node "node2" {
-  policy = "read"
-}
-service "bar" {
-  policy = "read"
-}`
+			node: node2: policy:  "read"
+			service: bar: policy: "read"
+		`
 		policy, err := acl.NewPolicyFromSource(rules, nil, nil)
 		if err != nil {
 			t.Fatalf("err %v", err)
@@ -1299,18 +1255,15 @@ service "bar" {
 
 	t.Run("upstream and downstream permissions", func(t *testing.T) {
 		rules := `
-node "node1" {
-  policy = "read"
-}
-service "foo" {
-  policy = "read"
-}
-node "node2" {
-  policy = "read"
-}
-service "bar" {
-  policy = "read"
-}`
+			node: {
+				node1: policy: "read"
+				node2: policy: "read"
+			}
+			service: {
+				foo: policy: "read"
+				bar: policy: "read"
+			}
+		`
 		policy, err := acl.NewPolicyFromSource(rules, nil, nil)
 		if err != nil {
 			t.Fatalf("err %v", err)
@@ -1359,9 +1312,7 @@ func TestACL_filterCoordinates(t *testing.T) {
 	t.Run("allowed to read one node", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
+			node: node1: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -1411,9 +1362,7 @@ func TestACL_filterSessions(t *testing.T) {
 	t.Run("just one node's sessions allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			session "foo" {
-			  policy = "read"
-			}
+			session: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -1515,10 +1464,8 @@ func TestACL_filterNodeDump(t *testing.T) {
 		"can read local service but not the node": {
 			authzFn: func() acl.Authorizer {
 				policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					service: foo: policy: "read"
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -1535,10 +1482,8 @@ func TestACL_filterNodeDump(t *testing.T) {
 		"can read the local node but not the service": {
 			authzFn: func() acl.Authorizer {
 				policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					node: node1: policy: "read"
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -1561,13 +1506,9 @@ func TestACL_filterNodeDump(t *testing.T) {
 		"can read local data": {
 			authzFn: func() acl.Authorizer {
 				policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			node "node1" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					service: foo: policy: "read"
+					node: node1: policy:  "read"
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -1602,10 +1543,8 @@ func TestACL_filterNodeDump(t *testing.T) {
 			authzFn: func() acl.Authorizer {
 				// Wildcard service read also grants read to imported services.
 				policy, err := acl.NewPolicyFromSource(`
-			service "" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					service: "": policy: "read"
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -1623,13 +1562,9 @@ func TestACL_filterNodeDump(t *testing.T) {
 			authzFn: func() acl.Authorizer {
 				// Wildcard node read also grants read to imported nodes.
 				policy, err := acl.NewPolicyFromSource(`
-			node "" {
-			  policy = "read"
-			},
-			node_prefix "" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					node: "": policy:        "read"
+					node_prefix: "": policy: "read"
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -1659,19 +1594,11 @@ func TestACL_filterNodeDump(t *testing.T) {
 		"can read all data": {
 			authzFn: func() acl.Authorizer {
 				policy, err := acl.NewPolicyFromSource(`
-			service "" {
-			  policy = "read"
-			},
-            service_prefix "" {
-			  policy = "read"
-			}
-			node "" {
-			  policy = "read"
-			},
-            node_prefix "" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					service: "": policy:        "read"
+					service_prefix: "": policy: "read"
+					node: "": policy:           "read"
+					node_prefix: "": policy:    "read"
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -1828,19 +1755,13 @@ func TestACL_filterIndexedNodesWithGateways(t *testing.T) {
 		"not filtered": {
 			authzFn: func() acl.Authorizer {
 				policy, err := acl.NewPolicyFromSource(`
-			service "baz" {
-				policy = "write"
-			}
-			service "foo" {
-			  policy = "read"
-			}
-			service "bar" {
-			  policy = "read"
-			}
-			node "node1" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					service: {
+						baz: policy: "write"
+						foo: policy: "read"
+						bar: policy: "read"
+					}
+					node: node1: policy: "read"
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -1898,13 +1819,11 @@ func TestACL_filterIndexedNodesWithGateways(t *testing.T) {
 		"not allowed to read the node": {
 			authzFn: func() acl.Authorizer {
 				policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			service "bar" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					service: {
+						foo: policy: "read"
+						bar: policy: "read"
+					}
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -1924,13 +1843,9 @@ func TestACL_filterIndexedNodesWithGateways(t *testing.T) {
 		"not allowed to read the service": {
 			authzFn: func() acl.Authorizer {
 				policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
-			service "bar" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					node: node1: policy:  "read"
+					service: bar: policy: "read"
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -1949,13 +1864,9 @@ func TestACL_filterIndexedNodesWithGateways(t *testing.T) {
 		"not allowed to read the other gateway service": {
 			authzFn: func() acl.Authorizer {
 				policy, err := acl.NewPolicyFromSource(`
-			service "foo" {
-			  policy = "read"
-			}
-			node "node1" {
-			  policy = "read"
-			}
-		`, nil, nil)
+					service: foo: policy: "read"
+					node: node1: policy:  "read"
+				`, nil, nil)
 				require.NoError(t, err)
 
 				authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)
@@ -2040,14 +1951,10 @@ func TestACL_filterIndexedServiceDump(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
-			service_prefix "foo" {
-			  policy = "read"
-			}
-			service_prefix "bar" {
-			  policy = "read"
+			node: node1: policy: "read"
+			service_prefix: {
+				foo: policy: "read"
+				bar: policy: "read"
 			}
 		`, nil, nil)
 		require.NoError(t, err)
@@ -2065,11 +1972,9 @@ func TestACL_filterIndexedServiceDump(t *testing.T) {
 	t.Run("not allowed to access node", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service_prefix "foo" {
-			  policy = "read"
-			}
-			service_prefix "bar" {
-			  policy = "read"
+			service_prefix: {
+				foo: policy: "read"
+				bar: policy: "read"
 			}
 		`, nil, nil)
 		require.NoError(t, err)
@@ -2088,12 +1993,8 @@ func TestACL_filterIndexedServiceDump(t *testing.T) {
 	t.Run("not allowed to access service", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
-			service "foo-gateway" {
-			  policy = "read"
-			}
+			node: node1: policy:            "read"
+			service: "foo-gateway": policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -2110,12 +2011,8 @@ func TestACL_filterIndexedServiceDump(t *testing.T) {
 	t.Run("not allowed to access gateway", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node "node1" {
-			  policy = "read"
-			}
-			service "foo" {
-			  policy = "read"
-			}
+			node: node1: policy:  "read"
+			service: foo: policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -2185,12 +2082,8 @@ func TestACL_filterDatacenterCheckServiceNodes(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node_prefix "" {
-			  policy = "read"
-			}
-			service_prefix "" {
-			  policy = "read"
-			}
+			node_prefix: "": policy:    "read"
+			service_prefix: "": policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -2208,9 +2101,7 @@ func TestACL_filterDatacenterCheckServiceNodes(t *testing.T) {
 	t.Run("allowed to read the service, but not the node", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			service_prefix "" {
-			  policy = "read"
-			}
+			service_prefix: "": policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -2227,9 +2118,7 @@ func TestACL_filterDatacenterCheckServiceNodes(t *testing.T) {
 	t.Run("allowed to read the node, but not the service", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			node_prefix "" {
-			  policy = "read"
-			}
+			node_prefix: "": policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 
@@ -2300,10 +2189,10 @@ func TestFilterACL_redactTokenSecret(t *testing.T) {
 		SecretID:   "6a5e25b3-28f2-4085-9012-c3fb754314d1",
 	}
 
-	New(policy(t, `acl = "write"`), nil).Filter(&token)
+	New(policy(t, `acl: "write"`), nil).Filter(&token)
 	require.Equal(t, "6a5e25b3-28f2-4085-9012-c3fb754314d1", token.SecretID)
 
-	New(policy(t, `acl = "read"`), nil).Filter(&token)
+	New(policy(t, `acl: "read"`), nil).Filter(&token)
 	require.Equal(t, RedactedToken, token.SecretID)
 }
 
@@ -2317,10 +2206,10 @@ func TestFilterACL_redactTokenSecrets(t *testing.T) {
 		},
 	}
 
-	New(policy(t, `acl = "write"`), nil).Filter(&tokens)
+	New(policy(t, `acl: "write"`), nil).Filter(&tokens)
 	require.Equal(t, "6a5e25b3-28f2-4085-9012-c3fb754314d1", tokens[0].SecretID)
 
-	New(policy(t, `acl = "read"`), nil).Filter(&tokens)
+	New(policy(t, `acl: "read"`), nil).Filter(&tokens)
 	require.Equal(t, RedactedToken, tokens[0].SecretID)
 }
 
@@ -2384,9 +2273,7 @@ func TestACL_filterPreparedQueries(t *testing.T) {
 	t.Run("limited access", func(t *testing.T) {
 
 		policy, err := acl.NewPolicyFromSource(`
-			query "query-with-a-token" {
-			  policy = "read"
-			}
+			query: "query-with-a-token": policy: "read"
 		`, nil, nil)
 		require.NoError(t, err)
 

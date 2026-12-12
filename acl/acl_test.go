@@ -3224,42 +3224,42 @@ func TestACL_ReadAll(t *testing.T) {
 	tests := []testcase{
 		{
 			name:  "node:bar:read",
-			rules: `node "bar" { policy = "read" }`,
+			rules: `node: bar: policy: "read"`,
 			check: checkDenyNodeReadAll,
 		},
 		{
 			name:  "node:bar:write",
-			rules: `node "bar" { policy = "write" }`,
+			rules: `node: bar: policy: "write"`,
 			check: checkDenyNodeReadAll,
 		},
 		{
 			name:  "node:*:read",
-			rules: `node_prefix "" { policy = "read" }`,
+			rules: `node_prefix: "": policy: "read"`,
 			check: checkAllowNodeReadAll,
 		},
 		{
 			name:  "node:*:write",
-			rules: `node_prefix "" { policy = "write" }`,
+			rules: `node_prefix: "": policy: "write"`,
 			check: checkAllowNodeReadAll,
 		},
 		{
 			name:  "service:bar:read",
-			rules: `service "bar" { policy = "read" }`,
+			rules: `service: bar: policy: "read"`,
 			check: checkDenyServiceReadAll,
 		},
 		{
 			name:  "service:bar:write",
-			rules: `service "bar" { policy = "write" }`,
+			rules: `service: bar: policy: "write"`,
 			check: checkDenyServiceReadAll,
 		},
 		{
 			name:  "service:*:read",
-			rules: `service_prefix "" { policy = "read" }`,
+			rules: `service_prefix: "": policy: "read"`,
 			check: checkAllowServiceReadAll,
 		},
 		{
 			name:  "service:*:write",
-			rules: `service_prefix "" { policy = "write" }`,
+			rules: `service_prefix: "": policy: "write"`,
 			check: checkAllowServiceReadAll,
 		},
 	}

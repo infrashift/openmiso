@@ -45,7 +45,7 @@ func TestDiscoveryChainEndpoint_Get(t *testing.T) {
 	denyToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", "")
 	require.NoError(t, err)
 
-	allowToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `service "web" { policy = "read" }`)
+	allowToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `service: web: policy: "read"`)
 	require.NoError(t, err)
 
 	getChain := func(args *structs.DiscoveryChainRequest) (*structs.DiscoveryChainResponse, error) {

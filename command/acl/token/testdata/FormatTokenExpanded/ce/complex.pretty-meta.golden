@@ -14,43 +14,31 @@ Policies:
 		ID: beb04680-815b-4d7c-9e33-3d707c24672c
 		Description: user policy on token
 		Rules:
-			service_prefix "" {
-			  policy = "read"
-			}
+			
+									service_prefix: "": policy: "read"
+								
 
 	Policy Name: bywater
 		ID: 18788457-584c-4812-80d3-23d403148a90
 		Description: other user policy on token
 		Rules:
-			operator = "read"
+			operator: "read"
 
 Service Identities:
 	Name: gardener (Datacenters: middleearth-northwest)
 		Description: synthetic policy for service identity "gardener"
 		Rules:
-			service "gardener" {
-				policy = "write"
-			}
-			service "gardener-sidecar-proxy" {
-				policy = "write"
-			}
-			service_prefix "" {
-				policy = "read"
-			}
-			node_prefix "" {
-				policy = "read"
-			}
+			service: "gardener": policy: "write"
+			service: "gardener-sidecar-proxy": policy: "write"
+			service_prefix: "": policy: "read"
+			node_prefix: "": policy: "read"
 
 Node Identities:
 	Name: bagend (Datacenter: middleearth-northwest)
 		Description: synthetic policy for node identity "bagend"
 		Rules:
-			node "bagend" {
-				policy = "write"
-			}
-			service_prefix "" {
-				policy = "read"
-			}
+			node: "bagend": policy: "write"
+			service_prefix: "": policy: "read"
 
 Roles:
 	Role Name: shire
@@ -61,24 +49,16 @@ Roles:
 				ID: 6204f4cd-4709-441c-ac1b-cb029e940263
 				Description: policy for shire role
 				Rules:
-					operator = "write"
+					operator: "write"
 
 		Service Identities:
 			Name: foo (Datacenters: middleearth-southwest)
 				Description: synthetic policy for service identity "foo"
 				Rules:
-					service "foo" {
-						policy = "write"
-					}
-					service "foo-sidecar-proxy" {
-						policy = "write"
-					}
-					service_prefix "" {
-						policy = "read"
-					}
-					node_prefix "" {
-						policy = "read"
-					}
+					service: "foo": policy: "write"
+					service: "foo-sidecar-proxy": policy: "write"
+					service_prefix: "": policy: "read"
+					node_prefix: "": policy: "read"
 
 	Role Name: west-farthing
 		ID: 6c9d1e1d-34bc-4d55-80f3-add0890ad791
@@ -88,20 +68,16 @@ Roles:
 				ID: e86f0d1f-71b1-4690-bdfd-ff8c2cd4ae93
 				Description: policy for west-farthing role
 				Rules:
-					service "foo" {
-					  policy = "read"
-					}
+					
+											service: foo: policy: "read"
+										
 
 		Node Identities:
 			Name: bar (Datacenter: middleearth-southwest)
 				Description: synthetic policy for node identity "bar"
 				Rules:
-					node "bar" {
-						policy = "write"
-					}
-					service_prefix "" {
-						policy = "read"
-					}
+					node: "bar": policy: "write"
+					service_prefix: "": policy: "read"
 
 === End of Authorizer Layer 0: Token ===
 === Start of Authorizer Layer 1: Token Namespace’s Defaults (Inherited) ===
@@ -112,7 +88,7 @@ Namespace Policy Defaults:
 		ID: 2b582ff1-4a43-457f-8a2b-30a8265e29a5
 		Description: default policy 1
 		Rules:
-			key "foo" { policy = "write" }
+			key: foo: policy: "write"
 
 Namespace Role Defaults:
 	Role Name: ns-default
@@ -123,35 +99,23 @@ Namespace Role Defaults:
 				ID: b55dce64-f2cc-4eb5-8e5f-50e90e63c6ea
 				Description: default policy 2
 				Rules:
-					key "bar" { policy = "read" }
+					key: bar: policy: "read"
 
 		Service Identities:
 			Name: web (Datacenters: middleearth-northeast)
 				Description: synthetic policy for service identity "web"
 				Rules:
-					service "web" {
-						policy = "write"
-					}
-					service "web-sidecar-proxy" {
-						policy = "write"
-					}
-					service_prefix "" {
-						policy = "read"
-					}
-					node_prefix "" {
-						policy = "read"
-					}
+					service: "web": policy: "write"
+					service: "web-sidecar-proxy": policy: "write"
+					service_prefix: "": policy: "read"
+					node_prefix: "": policy: "read"
 
 		Node Identities:
 			Name: db (Datacenter: middleearth-northwest)
 				Description: synthetic policy for node identity "db"
 				Rules:
-					node "db" {
-						policy = "write"
-					}
-					service_prefix "" {
-						policy = "read"
-					}
+					node: "db": policy: "write"
+					service_prefix: "": policy: "read"
 
 === End of Authorizer Layer 1: Token Namespace’s Defaults (Inherited) ===
 === Start of Authorizer Layer 2: Agent Configuration Defaults (Inherited) ===

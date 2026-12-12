@@ -532,16 +532,12 @@ func TestKVSEndpoint_List_ACLEnableKeyListPolicy(t *testing.T) {
 
 	//write acl policy that denies recursive reads on ""
 	var testListRules1 = `
-key_prefix "" {
-	policy = "deny"
-}
-key_prefix "bar" {
-	policy = "list"
-}
-key_prefix "zip" {
-	policy = "read"
-}
-`
+		key_prefix: {
+			"": policy:  "deny"
+			bar: policy: "list"
+			zip: policy: "read"
+		}
+	`
 
 	id := createToken(t, codec, testListRules1)
 
@@ -964,16 +960,10 @@ func TestKVS_Issue_1626(t *testing.T) {
 }
 
 var testListRules = `
-key "" {
-	policy = "deny"
-}
-key "foo" {
-	policy = "read"
-}
-key "test" {
-	policy = "write"
-}
-key "test/priv" {
-	policy = "read"
-}
+	key: {
+		"": policy:          "deny"
+		foo: policy:         "read"
+		test: policy:        "write"
+		"test/priv": policy: "read"
+	}
 `

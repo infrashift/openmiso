@@ -76,31 +76,31 @@ func setupExtraPolicies(t *testing.T, s *Store) {
 			ID:          testPolicyID_A,
 			Name:        "node-read",
 			Description: "Allows reading all node information",
-			Rules:       `node_prefix "" { policy = "read" }`,
+			Rules:       `node_prefix: "": policy: "read"`,
 		},
 		&structs.ACLPolicy{
 			ID:          testPolicyID_B,
 			Name:        "agent-read",
 			Description: "Allows reading all node information",
-			Rules:       `agent_prefix "" { policy = "read" }`,
+			Rules:       `agent_prefix: "": policy: "read"`,
 		},
 		&structs.ACLPolicy{
 			ID:          testPolicyID_C,
 			Name:        "acl-read",
 			Description: "Allows acl read",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 		},
 		&structs.ACLPolicy{
 			ID:          testPolicyID_D,
 			Name:        "acl-write",
 			Description: "Allows acl write",
-			Rules:       `acl = "write"`,
+			Rules:       `acl: "write"`,
 		},
 		&structs.ACLPolicy{
 			ID:          testPolicyID_E,
 			Name:        "kv-read",
 			Description: "Allows kv read",
-			Rules:       `key_prefix "" { policy = "read" }`,
+			Rules:       `key_prefix: "": policy: "read"`,
 		},
 	}
 
@@ -1148,7 +1148,7 @@ func TestStateStore_ACLToken_FixupPolicyLinks(t *testing.T) {
 		ID:          testPolicyID_A,
 		Name:        "node-read-renamed",
 		Description: "Allows reading all node information",
-		Rules:       `node_prefix "" { policy = "read" }`,
+		Rules:       `node_prefix: "": policy: "read"`,
 	}
 	renamed.SetHash(true)
 	require.NoError(t, s.ACLPolicySet(3, renamed))
@@ -1476,7 +1476,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 		policy := structs.ACLPolicy{
 			Name:        "test-policy",
 			Description: "test",
-			Rules:       `keyring = "write"`,
+			Rules:       `keyring: "write"`,
 		}
 
 		require.Error(t, s.ACLPolicySet(3, &policy))
@@ -1489,7 +1489,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 		policy := structs.ACLPolicy{
 			ID:          testRoleID_A,
 			Description: "test",
-			Rules:       `keyring = "write"`,
+			Rules:       `keyring: "write"`,
 		}
 
 		require.Error(t, s.ACLPolicySet(3, &policy))
@@ -1506,7 +1506,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 				ID:          structs.ACLPolicyGlobalManagementID,
 				Name:        "global-management",
 				Description: "Global Management",
-				Rules:       `acl = "write"`,
+				Rules:       `acl: "write"`,
 			}
 
 			require.Error(t, s.ACLPolicySet(3, &policy))
@@ -1558,7 +1558,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 			ID:          testPolicyID_A,
 			Name:        "node-read",
 			Description: "Allows reading all node information",
-			Rules:       `node_prefix "" { policy = "read" }`,
+			Rules:       `node_prefix: "": policy: "read"`,
 			Datacenters: []string{"dc1"},
 		}
 
@@ -1570,7 +1570,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 		require.NotNil(t, rpolicy)
 		require.Equal(t, "node-read", rpolicy.Name)
 		require.Equal(t, "Allows reading all node information", rpolicy.Description)
-		require.Equal(t, `node_prefix "" { policy = "read" }`, rpolicy.Rules)
+		require.Equal(t, `node_prefix: "": policy: "read"`, rpolicy.Rules)
 		require.Len(t, rpolicy.Datacenters, 1)
 		require.Equal(t, "dc1", rpolicy.Datacenters[0])
 		require.Equal(t, uint64(3), rpolicy.CreateIndex)
@@ -1598,7 +1598,10 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 			ID:          testPolicyID_A,
 			Name:        "node-read-modified",
 			Description: "Modified",
-			Rules:       `node_prefix "" { policy = "read" } node "secret" { policy = "deny" }`,
+			Rules: `
+				node_prefix: "": policy: "read"
+				node: secret: policy:    "deny"
+			`,
 			Datacenters: []string{"dc1", "dc2"},
 		}
 
@@ -1639,14 +1642,14 @@ func TestStateStore_ACLPolicy_UpsertBatchRead(t *testing.T) {
 			&structs.ACLPolicy{
 				ID:    "a4f68bd6-3af5-4f56-b764-3c6f20247879",
 				Name:  "service-read",
-				Rules: `service_prefix "" { policy = "read" }`,
+				Rules: `service_prefix: "": policy: "read"`,
 			},
 			&structs.ACLPolicy{
 				ID:          "a2719052-40b3-4a4b-baeb-f3df1831a217",
 				Name:        "acl-write-dc3",
 				Description: "Can manage ACLs in dc3",
 				Datacenters: []string{"dc3"},
-				Rules:       `acl = "write"`,
+				Rules:       `acl: "write"`,
 			},
 		}
 
@@ -1674,14 +1677,14 @@ func TestStateStore_ACLPolicy_UpsertBatchRead(t *testing.T) {
 			&structs.ACLPolicy{
 				ID:    "a4f68bd6-3af5-4f56-b764-3c6f20247879",
 				Name:  "service-read",
-				Rules: `service_prefix "" { policy = "read" }`,
+				Rules: `service_prefix: "": policy: "read"`,
 			},
 			&structs.ACLPolicy{
 				ID:          "a2719052-40b3-4a4b-baeb-f3df1831a217",
 				Name:        "acl-write-dc3",
 				Description: "Can manage ACLs in dc3",
 				Datacenters: []string{"dc3"},
-				Rules:       `acl = "write"`,
+				Rules:       `acl: "write"`,
 			},
 		}
 
@@ -1691,14 +1694,14 @@ func TestStateStore_ACLPolicy_UpsertBatchRead(t *testing.T) {
 			&structs.ACLPolicy{
 				ID:          "a4f68bd6-3af5-4f56-b764-3c6f20247879",
 				Name:        "service-write",
-				Rules:       `service_prefix "" { policy = "write" }`,
+				Rules:       `service_prefix: "": policy: "write"`,
 				Datacenters: []string{"dc1"},
 			},
 			&structs.ACLPolicy{
 				ID:          "a2719052-40b3-4a4b-baeb-f3df1831a217",
 				Name:        "acl-write",
 				Description: "Modified",
-				Rules:       `acl = "write"`,
+				Rules:       `acl: "write"`,
 			},
 		}
 
@@ -1715,7 +1718,7 @@ func TestStateStore_ACLPolicy_UpsertBatchRead(t *testing.T) {
 		require.Equal(t, "a2719052-40b3-4a4b-baeb-f3df1831a217", rpolicies[0].ID)
 		require.Equal(t, "acl-write", rpolicies[0].Name)
 		require.Equal(t, "Modified", rpolicies[0].Description)
-		require.Equal(t, `acl = "write"`, rpolicies[0].Rules)
+		require.Equal(t, `acl: "write"`, rpolicies[0].Rules)
 		require.Empty(t, rpolicies[0].Datacenters)
 		require.Equal(t, uint64(2), rpolicies[0].CreateIndex)
 		require.Equal(t, uint64(3), rpolicies[0].ModifyIndex)
@@ -1723,7 +1726,7 @@ func TestStateStore_ACLPolicy_UpsertBatchRead(t *testing.T) {
 		require.Equal(t, "a4f68bd6-3af5-4f56-b764-3c6f20247879", rpolicies[1].ID)
 		require.Equal(t, "service-write", rpolicies[1].Name)
 		require.Equal(t, "", rpolicies[1].Description)
-		require.Equal(t, `service_prefix "" { policy = "write" }`, rpolicies[1].Rules)
+		require.Equal(t, `service_prefix: "": policy: "write"`, rpolicies[1].Rules)
 		require.ElementsMatch(t, []string{"dc1"}, rpolicies[1].Datacenters)
 		require.Equal(t, uint64(2), rpolicies[1].CreateIndex)
 		require.Equal(t, uint64(3), rpolicies[1].ModifyIndex)
@@ -1738,14 +1741,14 @@ func TestStateStore_ACLPolicy_List(t *testing.T) {
 		&structs.ACLPolicy{
 			ID:    "a4f68bd6-3af5-4f56-b764-3c6f20247879",
 			Name:  "service-read",
-			Rules: `service_prefix "" { policy = "read" }`,
+			Rules: `service_prefix: "": policy: "read"`,
 		},
 		&structs.ACLPolicy{
 			ID:          "a2719052-40b3-4a4b-baeb-f3df1831a217",
 			Name:        "acl-write-dc3",
 			Description: "Can manage ACLs in dc3",
 			Datacenters: []string{"dc3"},
-			Rules:       `acl = "write"`,
+			Rules:       `acl: "write"`,
 		},
 	}
 
@@ -1798,7 +1801,7 @@ func TestStateStore_ACLPolicy_Delete(t *testing.T) {
 		policy := &structs.ACLPolicy{
 			ID:    "f1093997-b6c7-496d-bfb8-6b1b1895641b",
 			Name:  "test-policy",
-			Rules: `acl = "read"`,
+			Rules: `acl: "read"`,
 		}
 
 		require.NoError(t, s.ACLPolicySet(2, policy))
@@ -1822,7 +1825,7 @@ func TestStateStore_ACLPolicy_Delete(t *testing.T) {
 		policy := &structs.ACLPolicy{
 			ID:    "f1093997-b6c7-496d-bfb8-6b1b1895641b",
 			Name:  "test-policy",
-			Rules: `acl = "read"`,
+			Rules: `acl: "read"`,
 		}
 
 		require.NoError(t, s.ACLPolicySet(2, policy))
@@ -1847,12 +1850,12 @@ func TestStateStore_ACLPolicy_Delete(t *testing.T) {
 			&structs.ACLPolicy{
 				ID:    "f1093997-b6c7-496d-bfb8-6b1b1895641b",
 				Name:  "34ec8eb3-095d-417a-a937-b439af7a8e8b",
-				Rules: `acl = "read"`,
+				Rules: `acl: "read"`,
 			},
 			&structs.ACLPolicy{
 				ID:    "a0bfe8d4-b2f3-4b48-b387-f28afb820eab",
 				Name:  "be444e46-fb95-4ccc-80d5-c873f34e6fa6",
-				Rules: `acl = "write"`,
+				Rules: `acl: "write"`,
 			},
 		}
 
@@ -2394,7 +2397,7 @@ func TestStateStore_ACLRole_FixupPolicyLinks(t *testing.T) {
 		ID:          testPolicyID_A,
 		Name:        "node-read-renamed",
 		Description: "Allows reading all node information",
-		Rules:       `node_prefix "" { policy = "read" }`,
+		Rules:       `node_prefix: "": policy: "read"`,
 	}
 	renamed.SetHash(true)
 	require.NoError(t, s.ACLPolicySet(3, renamed))
@@ -3460,13 +3463,13 @@ func TestStateStore_ACLTokens_Snapshot_Restore(t *testing.T) {
 			ID:          "ca1fc52c-3676-4050-82ed-ca223e38b2c9",
 			Name:        "policy1",
 			Description: "policy1",
-			Rules:       `node_prefix "" { policy = "read" }`,
+			Rules:       `node_prefix: "": policy: "read"`,
 		},
 		&structs.ACLPolicy{
 			ID:          "7b70fa0f-58cd-412d-93c3-a0f17bb19a3e",
 			Name:        "policy2",
 			Description: "policy2",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 		},
 	}
 
@@ -3618,7 +3621,7 @@ func TestStateStore_ACLPolicies_Snapshot_Restore(t *testing.T) {
 			ID:          "68016c3d-835b-450c-a6f9-75db9ba740be",
 			Name:        "838f72b5-5c15-4a9e-aa6d-31734c3a0286",
 			Description: "policy1",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 			Hash:        []byte{1, 2, 3, 4},
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 		},
@@ -3626,7 +3629,7 @@ func TestStateStore_ACLPolicies_Snapshot_Restore(t *testing.T) {
 			ID:          "b2125a1b-2a52-41d4-88f3-c58761998a46",
 			Name:        "ba5d9239-a4ab-49b9-ae09-1f19eed92204",
 			Description: "policy2",
-			Rules:       `operator = "read"`,
+			Rules:       `operator: "read"`,
 			Hash:        []byte{1, 2, 3, 4},
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 		},
@@ -3859,13 +3862,13 @@ func TestStateStore_ACLRoles_Snapshot_Restore(t *testing.T) {
 			ID:          "ca1fc52c-3676-4050-82ed-ca223e38b2c9",
 			Name:        "policy1",
 			Description: "policy1",
-			Rules:       `node_prefix "" { policy = "read" }`,
+			Rules:       `node_prefix: "": policy: "read"`,
 		},
 		&structs.ACLPolicy{
 			ID:          "7b70fa0f-58cd-412d-93c3-a0f17bb19a3e",
 			Name:        "policy2",
 			Description: "policy2",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 		},
 	}
 

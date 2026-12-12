@@ -61,9 +61,11 @@ func TestServerExportedPeeredServices(t *testing.T) {
 	}
 
 	authz := policyAuthorizer(t, `
-		service "web" { policy = "read" }
-		service "api" { policy = "read" }
-		service "db"  { policy = "deny" }
+		service: {
+			web: policy: "read"
+			api: policy: "read"
+			db: policy:  "deny"
+		}
 	`)
 
 	eventCh := make(chan proxycfg.UpdateEvent)

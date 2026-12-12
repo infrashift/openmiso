@@ -224,7 +224,7 @@ func TestCoordinate_Update_ACLDeny(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	id := createToken(t, codec, `node "node1" { policy = "write" }`)
+	id := createToken(t, codec, `node: node1: policy: "write"`)
 
 	// With the token, it should now go through.
 	req.Token = id
@@ -446,7 +446,7 @@ func TestCoordinate_ListNodes_ACLFilter(t *testing.T) {
 		t.Fatalf("bad: %#v", resp.Coordinates)
 	}
 
-	id := createToken(t, codec, ` node "foo" { policy = "read" } `)
+	id := createToken(t, codec, `node: foo: policy: "read"`)
 
 	// With the token, it should now go through.
 	arg.Token = id
@@ -567,7 +567,7 @@ func TestCoordinate_Node_ACLDeny(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	id := createToken(t, codec, `node "node1" { policy = "read" } `)
+	id := createToken(t, codec, `node: node1: policy: "read"`)
 
 	// With the token, it should now go through.
 	arg.Token = id

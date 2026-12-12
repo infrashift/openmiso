@@ -27,71 +27,41 @@ func TestPolicySourceParse(t *testing.T) {
 		{
 			Name: "Basic",
 			Rules: `
-				agent_prefix "bar" {
-					policy = "write"
+				agent_prefix: bar: policy: "write"
+				agent: foo: policy:        "read"
+				event_prefix: "": policy:  "read"
+				event: {
+					foo: policy: "write"
+					bar: policy: "deny"
 				}
-				agent "foo" {
-					policy = "read"
+				key_prefix: {
+					"": policy:         "read"
+					"foo/": policy:     "write"
+					"foo/bar/": policy: "read"
 				}
-				event_prefix "" {
-					policy = "read"
+				key: "foo/bar/baz": policy: "deny"
+				keyring: "deny"
+				node_prefix: "": policy: "read"
+				node: {
+					foo: policy: "write"
+					bar: policy: "deny"
 				}
-				event "foo" {
-					policy = "write"
+				operator: "deny"
+				mesh:     "deny"
+				peering:  "deny"
+				service_prefix: "": policy: "write"
+				service: foo: policy:       "read"
+				session: {
+					foo: policy: "write"
+					bar: policy: "deny"
 				}
-				event "bar" {
-					policy = "deny"
+				session_prefix: baz: policy: "deny"
+				query_prefix: "": policy:    "read"
+				query: {
+					foo: policy: "write"
+					bar: policy: "deny"
 				}
-				key_prefix "" {
-					policy = "read"
-				}
-				key_prefix "foo/" {
-					policy = "write"
-				}
-				key_prefix "foo/bar/" {
-					policy = "read"
-				}
-				key "foo/bar/baz" {
-					policy = "deny"
-				}
-				keyring = "deny"
-				node_prefix "" {
-					policy = "read"
-				}
-				node "foo" {
-					policy = "write"
-				}
-				node "bar" {
-					policy = "deny"
-				}
-				operator = "deny"
-				mesh = "deny"
-				peering = "deny"
-				service_prefix "" {
-					policy = "write"
-				}
-				service "foo" {
-					policy = "read"
-				}
-				session "foo" {
-					policy = "write"
-				}
-				session "bar" {
-					policy = "deny"
-				}
-				session_prefix "baz" {
-					policy = "deny"
-				}
-				query_prefix "" {
-					policy = "read"
-				}
-				query "foo" {
-					policy = "write"
-				}
-				query "bar" {
-					policy = "deny"
-				}
-				`,
+			`,
 			RulesJSON: `
 				{
 				  "agent_prefix": {
@@ -305,7 +275,7 @@ func TestPolicySourceParse(t *testing.T) {
 		},
 		{
 			Name:      "Service No Intentions",
-			Rules:     `service "foo" { policy = "write" }`,
+			Rules:     `service: foo: policy: "write"`,
 			RulesJSON: `{ "service": { "foo": { "policy": "write" }}}`,
 			Expected: &Policy{PolicyRules: PolicyRules{
 				Services: []*ServiceRule{
@@ -317,8 +287,13 @@ func TestPolicySourceParse(t *testing.T) {
 			}},
 		},
 		{
-			Name:      "Service Intentions",
-			Rules:     `service "foo" { policy = "write" intentions = "read" }`,
+			Name: "Service Intentions",
+			Rules: `
+				service: foo: {
+					policy:     "write"
+					intentions: "read"
+				}
+			`,
 			RulesJSON: `{ "service": { "foo": { "policy": "write", "intentions": "read" }}}`,
 			Expected: &Policy{PolicyRules: PolicyRules{
 				Services: []*ServiceRule{
@@ -331,146 +306,151 @@ func TestPolicySourceParse(t *testing.T) {
 			}},
 		},
 		{
-			Name:      "Service Intention: invalid value",
-			Rules:     `service "foo" { policy = "write" intentions = "foo" }`,
+			Name: "Service Intention: invalid value",
+			Rules: `
+				service: foo: {
+					policy:     "write"
+					intentions: "foo"
+				}
+			`,
 			RulesJSON: `{ "service": { "foo": { "policy": "write", "intentions": "foo" }}}`,
 			Err:       "Invalid service intentions policy",
 		},
 		{
 			Name:      "Bad Policy - ACL",
-			Rules:     `acl = "list"`,      // there is no list policy but this helps to exercise another check in isPolicyValid
+			Rules:     `acl: "list"`,       // there is no list policy but this helps to exercise another check in isPolicyValid
 			RulesJSON: `{ "acl": "list" }`, // there is no list policy but this helps to exercise another check in isPolicyValid
 			Err:       "Invalid acl policy",
 		},
 		{
 			Name:      "Bad Policy - Agent",
-			Rules:     `agent "foo" { policy = "nope" }`,
+			Rules:     `agent: foo: policy: "nope"`,
 			RulesJSON: `{ "agent": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid agent policy",
 		},
 		{
 			Name:      "Bad Policy - Agent Prefix",
-			Rules:     `agent_prefix "foo" { policy = "nope" }`,
+			Rules:     `agent_prefix: foo: policy: "nope"`,
 			RulesJSON: `{ "agent_prefix": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid agent_prefix policy",
 		},
 		{
 			Name:      "Bad Policy - Key",
-			Rules:     `key "foo" { policy = "nope" }`,
+			Rules:     `key: foo: policy: "nope"`,
 			RulesJSON: `{ "key": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid key policy",
 		},
 		{
 			Name:      "Bad Policy - Key Prefix",
-			Rules:     `key_prefix "foo" { policy = "nope" }`,
+			Rules:     `key_prefix: foo: policy: "nope"`,
 			RulesJSON: `{ "key_prefix": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid key_prefix policy",
 		},
 		{
 			Name:      "Bad Policy - Node",
-			Rules:     `node "foo" { policy = "nope" }`,
+			Rules:     `node: foo: policy: "nope"`,
 			RulesJSON: `{ "node": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid node policy",
 		},
 		{
 			Name:      "Bad Policy - Node Prefix",
-			Rules:     `node_prefix "foo" { policy = "nope" }`,
+			Rules:     `node_prefix: foo: policy: "nope"`,
 			RulesJSON: `{ "node_prefix": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid node_prefix policy",
 		},
 		{
 			Name:      "Bad Policy - Service",
-			Rules:     `service "foo" { policy = "nope" }`,
+			Rules:     `service: foo: policy: "nope"`,
 			RulesJSON: `{ "service": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid service policy",
 		},
 		{
 			Name:      "Bad Policy - Service Prefix",
-			Rules:     `service_prefix "foo" { policy = "nope" }`,
+			Rules:     `service_prefix: foo: policy: "nope"`,
 			RulesJSON: `{ "service_prefix": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid service_prefix policy",
 		},
 		{
 			Name:      "Bad Policy - Session",
-			Rules:     `session "foo" { policy = "nope" }`,
+			Rules:     `session: foo: policy: "nope"`,
 			RulesJSON: `{ "session": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid session policy",
 		},
 		{
 			Name:      "Bad Policy - Session Prefix",
-			Rules:     `session_prefix "foo" { policy = "nope" }`,
+			Rules:     `session_prefix: foo: policy: "nope"`,
 			RulesJSON: `{ "session_prefix": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid session_prefix policy",
 		},
 		{
 			Name:      "Bad Policy - Event",
-			Rules:     `event "foo" { policy = "nope" }`,
+			Rules:     `event: foo: policy: "nope"`,
 			RulesJSON: `{ "event": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid event policy",
 		},
 		{
 			Name:      "Bad Policy - Event Prefix",
-			Rules:     `event_prefix "foo" { policy = "nope" }`,
+			Rules:     `event_prefix: foo: policy: "nope"`,
 			RulesJSON: `{ "event_prefix": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid event_prefix policy",
 		},
 		{
 			Name:      "Bad Policy - Prepared Query",
-			Rules:     `query "foo" { policy = "nope" }`,
+			Rules:     `query: foo: policy: "nope"`,
 			RulesJSON: `{ "query": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid query policy",
 		},
 		{
 			Name:      "Bad Policy - Prepared Query Prefix",
-			Rules:     `query_prefix "foo" { policy = "nope" }`,
+			Rules:     `query_prefix: foo: policy: "nope"`,
 			RulesJSON: `{ "query_prefix": { "foo": { "policy": "nope" }}}`,
 			Err:       "Invalid query_prefix policy",
 		},
 		{
 			Name:      "Bad Policy - Keyring",
-			Rules:     `keyring = "nope"`,
+			Rules:     `keyring: "nope"`,
 			RulesJSON: `{ "keyring": "nope" }`,
 			Err:       "Invalid keyring policy",
 		},
 		{
 			Name:      "Bad Policy - Operator",
-			Rules:     `operator = "nope"`,
+			Rules:     `operator: "nope"`,
 			RulesJSON: `{ "operator": "nope" }`,
 			Err:       "Invalid operator policy",
 		},
 		{
 			Name:      "Bad Policy - Mesh",
-			Rules:     `mesh = "nope"`,
+			Rules:     `mesh: "nope"`,
 			RulesJSON: `{ "mesh": "nope" }`,
 			Err:       "Invalid mesh policy",
 		},
 		{
 			Name:      "Bad Policy - Peering",
-			Rules:     `peering = "nope"`,
+			Rules:     `peering: "nope"`,
 			RulesJSON: `{ "peering": "nope" }`,
 			Err:       "Invalid peering policy",
 		},
 		{
 			Name:      "Keyring Empty",
-			Rules:     `keyring = ""`,
+			Rules:     `keyring: ""`,
 			RulesJSON: `{ "keyring": "" }`,
 			Expected:  &Policy{PolicyRules: PolicyRules{Keyring: ""}},
 		},
 		{
 			Name:      "Operator Empty",
-			Rules:     `operator = ""`,
+			Rules:     `operator: ""`,
 			RulesJSON: `{ "operator": "" }`,
 			Expected:  &Policy{PolicyRules: PolicyRules{Operator: ""}},
 		},
 		{
 			Name:      "Mesh Empty",
-			Rules:     `mesh = ""`,
+			Rules:     `mesh: ""`,
 			RulesJSON: `{ "mesh": "" }`,
 			Expected:  &Policy{PolicyRules: PolicyRules{Mesh: ""}},
 		},
 		{
 			Name:      "Peering Empty",
-			Rules:     `peering = ""`,
+			Rules:     `peering: ""`,
 			RulesJSON: `{ "peering": "" }`,
 			Expected:  &Policy{PolicyRules: PolicyRules{Peering: ""}},
 		},
@@ -480,7 +460,7 @@ func TestPolicySourceParse(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			require.True(t, tc.Rules != "" || tc.RulesJSON != "")
 			if tc.Rules != "" {
-				t.Run("hcl", func(t *testing.T) {
+				t.Run("cue", func(t *testing.T) {
 					actual, err := NewPolicyFromSource(tc.Rules, nil, nil)
 					if tc.Err != "" {
 						errStartsWith(t, err, tc.Err)

@@ -1038,28 +1038,28 @@ func TestServer_DeltaAggregatedResources_v3_ACLEnforcement(t *testing.T) {
 		{
 			name:        "default deny, write token",
 			defaultDeny: true,
-			acl:         `service "web" { policy = "write" }`,
+			acl:         `service: web: policy: "write"`,
 			token:       "service-write-on-web",
 			wantDenied:  false,
 		},
 		{
 			name:        "default deny, read token",
 			defaultDeny: true,
-			acl:         `service "web" { policy = "read" }`,
+			acl:         `service: web: policy: "read"`,
 			token:       "service-write-on-web",
 			wantDenied:  true,
 		},
 		{
 			name:        "default deny, write token on different service",
 			defaultDeny: true,
-			acl:         `service "not-web" { policy = "write" }`,
+			acl:         `service: "not-web": policy: "write"`,
 			token:       "service-write-on-not-web",
 			wantDenied:  true,
 		},
 		{
 			name:        "ingress default deny, write token on different service",
 			defaultDeny: true,
-			acl:         `service "not-ingress" { policy = "write" }`,
+			acl:         `service: "not-ingress": policy: "write"`,
 			token:       "service-write-on-not-ingress",
 			wantDenied:  true,
 			cfgSnap:     proxycfg.TestConfigSnapshotIngressGateway(t, true, "tcp", "default", nil, nil, nil),
@@ -1191,7 +1191,7 @@ func TestServer_DeltaAggregatedResources_v3_ACLTokenDeleted_StreamTerminatedDuri
 		t.Skip("too slow for testing.Short")
 	}
 
-	aclRules := `service "web" { policy = "write" }`
+	aclRules := `service: web: policy: "write"`
 	token := "service-write-on-web"
 
 	policy, err := acl.NewPolicyFromSource(aclRules, nil, nil)
@@ -1289,7 +1289,7 @@ func TestServer_DeltaAggregatedResources_v3_ACLTokenDeleted_StreamTerminatedInBa
 		t.Skip("too slow for testing.Short")
 	}
 
-	aclRules := `service "web" { policy = "write" }`
+	aclRules := `service: web: policy: "write"`
 	token := "service-write-on-web"
 
 	policy, err := acl.NewPolicyFromSource(aclRules, nil, nil)

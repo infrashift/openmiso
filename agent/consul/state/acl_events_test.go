@@ -63,7 +63,7 @@ func TestACLChangeUnsubscribeEvent(t *testing.T) {
 			Setup: newACLPolicyWithSingleToken,
 			Mutate: func(tx *txn) error {
 				policy := newACLPolicy(1)
-				policy.Rules = `operator = "write"`
+				policy.Rules = `operator: "write"`
 				return aclPolicySetTxn(tx, tx.Index, policy)
 			},
 			expected: stream.NewCloseSubscriptionEvent(newSecretIDs(1)),
@@ -183,7 +183,7 @@ func newACLPolicy(n int) *structs.ACLPolicy {
 	return &structs.ACLPolicy{
 		ID:    uuid,
 		Name:  "test_policy_" + numStr,
-		Rules: `operator = "read"`,
+		Rules: `operator: "read"`,
 	}
 }
 

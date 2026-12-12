@@ -101,10 +101,8 @@ func TestEventPayloadReadyServers_HasReadPermission(t *testing.T) {
 
 	t.Run("has service:write", func(t *testing.T) {
 		policy, err := acl.NewPolicyFromSource(`
- 			service "foo" {
- 				policy = "write"
- 			}
- 		`, nil, nil)
+			service: foo: policy: "write"
+		`, nil, nil)
 		require.NoError(t, err)
 
 		authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)

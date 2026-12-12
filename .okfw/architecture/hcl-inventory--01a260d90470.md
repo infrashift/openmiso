@@ -25,13 +25,13 @@ Measured on commit `1123b47`.
 | Use | File | Note |
 |---|---|---|
 | Agent configuration | `agent/config/config.go` (`FileSource.Parse`) | `hcl.Decode` into a map, then `mapstructure` |
-| ACL policy rules | `acl/policy_ce.go` (`parse`) | Decodes into the structs of `acl/policy.go` with `hcl:` tags. The rules are stored as HCL text in Raft |
+| ACL policy rules | `acl/policy_ce.go` (`parse`) | Decodes into the structs of `acl/policy.go` with `hcl:` tags. The rules are stored as HCL text in Raft. Phase 5 step 2 changed this site to CUE |
 | Config entries | `command/helpers/decode_shim.go` | CLI only. The HTTP API accepts JSON |
 
 ## Other HCL text
 
 - `agent/config/default.go` holds the defaults and the dev configuration as HCL text.
-- `agent/consul/acl.go` makes an HCL rule with `fmt.Sprintf`.
+- `agent/consul/acl.go` makes an HCL rule with `fmt.Sprintf`. Phase 5 step 2 changed it to CUE.
 - `agent/testagent.go` and 407 test call sites give HCL text to a test agent.
 - `agent/config/runtime_test.go` (7,651 lines) has an HCL form and a JSON form for about 190 cases.
 - 82 `hcl:` struct tags in 18 files outside `acl/` have no use.

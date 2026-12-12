@@ -46,11 +46,7 @@ func ACLNoPermissions(t *testing.T) resolver.Result {
 func ACLServiceWriteAny(t *testing.T) resolver.Result {
 	t.Helper()
 
-	policy, err := acl.NewPolicyFromSource(`
-		service "foo" {
-			policy = "write"
-		}
-	`, nil, nil)
+	policy, err := acl.NewPolicyFromSource(`service: foo: policy: "write"`, nil, nil)
 	require.NoError(t, err)
 
 	authz, err := acl.NewPolicyAuthorizerWithDefaults(acl.DenyAll(), []*acl.Policy{policy}, nil)

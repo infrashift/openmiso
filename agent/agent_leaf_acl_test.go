@@ -64,8 +64,8 @@ func TestAgentConnectCALeafCert_aclCheckBeforeCache(t *testing.T) {
 	a.srv.h.ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code, "body: %s", resp.Body.String())
 
-	writeToken := createLeafTestToken(t, a, "leaf-write", `service "test" { policy = "write" }`)
-	readToken := createLeafTestToken(t, a, "leaf-read", `service "test" { policy = "read" }`)
+	writeToken := createLeafTestToken(t, a, "leaf-write", `service: test: policy: "write"`)
+	readToken := createLeafTestToken(t, a, "leaf-read", `service: test: policy: "read"`)
 
 	getLeaf := func(t *testing.T, path, token string) *httptest.ResponseRecorder {
 		t.Helper()

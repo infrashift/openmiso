@@ -978,9 +978,7 @@ func TestAPI_Deprecated(t *testing.T) {
 	defer s.Stop()
 	// Rules translation functionality was completely removed in Consul 1.15.
 	_, err := c.ACL().RulesTranslate(strings.NewReader(`
-	agent "" {
-	  policy = "read"
-	}
+		agent: "": policy: "read"
 	`))
 	require.Error(t, err)
 	_, err = c.ACL().RulesTranslateToken("")

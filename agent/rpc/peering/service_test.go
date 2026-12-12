@@ -1965,22 +1965,22 @@ func upsertTestACLs(t *testing.T, store *state.Store) {
 		{
 			ID:    testPolicyPeeringReadID,
 			Name:  "peering-read",
-			Rules: `peering = "read"`,
+			Rules: `peering: "read"`,
 		},
 		{
 			ID:    testPolicyPeeringWriteID,
 			Name:  "peering-write",
-			Rules: `peering = "write"`,
+			Rules: `peering: "write"`,
 		},
 		{
 			ID:    testPolicyServiceReadID,
 			Name:  "service-read",
-			Rules: `service "api" { policy = "read" }`,
+			Rules: `service: api: policy: "read"`,
 		},
 		{
 			ID:    testPolicyServiceWriteID,
 			Name:  "service-write",
-			Rules: `service "api" { policy = "write" }`,
+			Rules: `service: api: policy: "write"`,
 		},
 	}
 	require.NoError(t, store.ACLPolicyBatchSet(100, policies))

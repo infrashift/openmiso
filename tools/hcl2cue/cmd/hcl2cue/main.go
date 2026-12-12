@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/infrashift/openmiso/tools/hcl2cue"
@@ -22,10 +23,18 @@ func main() {
 	fields := flag.String("fields", "", "comma-separated struct fields that hold HCL")
 	calls := flag.String("calls", "", "comma-separated functions with an HCL argument")
 	arg := flag.Int("arg", 1, "the index of the HCL argument of the functions in -calls")
+	match := flag.String("match", "", "a regular expression: change each string literal that it matches")
+	skip := flag.String("skip", "", "a regular expression: do not change a string literal that it matches")
 	dryRun := flag.Bool("n", false, "print the counts, but do not write the files")
 	flag.Parse()
 
 	site := hcl2cue.Site{Fields: split(*fields), Calls: split(*calls), ArgIndex: *arg}
+	if *match != "" {
+		site.Match = regexp.MustCompile(*match)
+	}
+	if *skip != "" {
+		site.Skip = regexp.MustCompile(*skip)
+	}
 	changed, problems := 0, 0
 	for _, name := range flag.Args() {
 		src, err := os.ReadFile(name) //nolint:gosec // the operator gives the files

@@ -56,7 +56,7 @@ func TestServerCompiledDiscoveryChain(t *testing.T) {
 		}
 
 		resolver := newStaticResolver(
-			policyAuthorizer(t, fmt.Sprintf(`service "%s" { policy = "read" }`, serviceName)),
+			policyAuthorizer(t, fmt.Sprintf(`service: %q: policy: "read"`, serviceName)),
 		)
 
 		dataSource := ServerCompiledDiscoveryChain(ServerDataSourceDeps{

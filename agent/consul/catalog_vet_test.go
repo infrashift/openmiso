@@ -19,15 +19,11 @@ import (
 )
 
 const testCatalogVetRules = `
-node "mine" {
-	policy = "write"
-}
-node "shared-node" {
-	policy = "read"
-}
-service "mine-svc" {
-	policy = "write"
-}
+	node: {
+		mine: policy:          "write"
+		"shared-node": policy: "read"
+	}
+	service: "mine-svc": policy: "write"
 `
 
 const testVictimNodeID = types.NodeID("2e9c5b62-5b0c-4c1e-9a4f-3c6a3b0b7f11")

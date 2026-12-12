@@ -833,14 +833,11 @@ func TestAgentAntiEntropy_Services_WithChecks(t *testing.T) {
 }
 
 var testRegisterRules = `
- service "api" {
- 	policy = "write"
- }
-
- service "miso" {
- 	policy = "write"
- }
- `
+	service: {
+		api: policy:  "write"
+		miso: policy: "write"
+	}
+`
 
 func TestAgentAntiEntropy_Services_ACLDeny(t *testing.T) {
 	if testing.Short() {
@@ -1192,12 +1189,8 @@ func createToken(t *testing.T, rpc RPC, policyRules string) string {
 // service.
 func setAgentToken(t *testing.T, a *agent.TestAgent) {
 	var policy = fmt.Sprintf(`
-	  node "%s" {
-		policy = "write"
-	  }
-	  service_prefix "" {
-		policy = "read"
-	  }
+		node: "%s": policy:     "write"
+		service_prefix: "": policy: "read"
 	`, a.Config.NodeName)
 
 	token := createToken(t, a, policy)

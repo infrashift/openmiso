@@ -912,10 +912,11 @@ func TestIntentionApply_aclDeny(t *testing.T) {
 	waitForLeaderEstablishment(t, s1)
 
 	rules := `
-service "foobar" {
-	policy = "deny"
-	intentions = "write"
-}`
+		service: foobar: {
+			policy:     "deny"
+			intentions: "write"
+		}
+	`
 	token := createToken(t, codec, rules)
 
 	// Setup a basic record to create
@@ -971,17 +972,47 @@ func TestIntention_WildcardACLEnforcement(t *testing.T) {
 
 	// create some test policies.
 
-	writeToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service_prefix "" { policy = "deny" intentions = "write" }`)
+	writeToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
+		service_prefix: "": {
+			policy:     "deny"
+			intentions: "write"
+		}
+	`)
 	require.NoError(t, err)
-	readToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service_prefix "" { policy = "deny" intentions = "read" }`)
+	readToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
+		service_prefix: "": {
+			policy:     "deny"
+			intentions: "read"
+		}
+	`)
 	require.NoError(t, err)
-	exactToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service "*" { policy = "deny" intentions = "write" }`)
+	exactToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
+		service: "*": {
+			policy:     "deny"
+			intentions: "write"
+		}
+	`)
 	require.NoError(t, err)
-	wildcardPrefixToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service_prefix "*" { policy = "deny" intentions = "write" }`)
+	wildcardPrefixToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
+		service_prefix: "*": {
+			policy:     "deny"
+			intentions: "write"
+		}
+	`)
 	require.NoError(t, err)
-	fooToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service "foo" { policy = "deny" intentions = "write" }`)
+	fooToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
+		service: foo: {
+			policy:     "deny"
+			intentions: "write"
+		}
+	`)
 	require.NoError(t, err)
-	denyToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service_prefix "" { policy = "deny" intentions = "deny" }`)
+	denyToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
+		service_prefix: "": {
+			policy:     "deny"
+			intentions: "deny"
+		}
+	`)
 	require.NoError(t, err)
 
 	doIntentionCreate := func(t *testing.T, token string, dest string, deny bool) string {
@@ -1301,10 +1332,11 @@ func TestIntentionApply_aclDelete(t *testing.T) {
 	waitForLeaderEstablishment(t, s1)
 
 	rules := `
-service "foobar" {
-	policy = "deny"
-	intentions = "write"
-}`
+		service: foobar: {
+			policy:     "deny"
+			intentions: "write"
+		}
+	`
 	token := createToken(t, codec, rules)
 
 	// Setup a basic record to create
@@ -1366,10 +1398,11 @@ func TestIntentionApply_aclUpdate(t *testing.T) {
 	waitForLeaderEstablishment(t, s1)
 
 	rules := `
-service "foobar" {
-	policy = "deny"
-	intentions = "write"
-}`
+		service: foobar: {
+			policy:     "deny"
+			intentions: "write"
+		}
+	`
 	token := createToken(t, codec, rules)
 
 	// Setup a basic record to create
@@ -1463,10 +1496,11 @@ func TestIntentionApply_aclUpdateChange(t *testing.T) {
 	waitForLeaderEstablishment(t, s1)
 
 	rules := `
-service "foobar" {
-	policy = "deny"
-	intentions = "write"
-}`
+		service: foobar: {
+			policy:     "deny"
+			intentions: "write"
+		}
+	`
 	token := createToken(t, codec, rules)
 
 	// Setup a basic record to create
@@ -1515,9 +1549,8 @@ func TestIntentionGet_acl(t *testing.T) {
 	// Create an ACL with service write permissions. This will grant
 	// intentions read on either end of an intention.
 	token, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-	service "foobar" {
-		policy = "write"
-	}`)
+		service: foobar: policy: "write"
+	`)
 	require.NoError(t, err)
 
 	// Setup a basic record to create
@@ -1636,7 +1669,7 @@ func TestIntentionList_acl(t *testing.T) {
 
 	waitForLeaderEstablishment(t, s1)
 
-	token, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service_prefix "foo" { policy = "write" }`)
+	token, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service_prefix: foo: policy: "write"`)
 	require.NoError(t, err)
 
 	// Create a few records
@@ -1884,7 +1917,7 @@ func TestIntentionMatch_acl(t *testing.T) {
 	_, srv, codec := testACLServerWithConfig(t, nil, false)
 	waitForLeaderEstablishment(t, srv)
 
-	token, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service "bar" { policy = "write" }`)
+	token, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service: bar: policy: "write"`)
 	require.NoError(t, err)
 
 	// Create some records
@@ -2084,9 +2117,8 @@ func TestIntentionCheck_aclDeny(t *testing.T) {
 	waitForLeaderEstablishment(t, s1)
 
 	rules := `
-service "bar" {
-	policy = "read"
-}`
+		service: bar: policy: "read"
+	`
 	token := createToken(t, codec, rules)
 
 	// Check
@@ -2115,7 +2147,7 @@ func TestIntentionCheck_match(t *testing.T) {
 	_, srv, codec := testACLServerWithConfig(t, nil, false)
 	waitForLeaderEstablishment(t, srv)
 
-	token, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service "api" { policy = "read" }`)
+	token, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `service: api: policy: "read"`)
 	require.NoError(t, err)
 
 	// Create some intentions

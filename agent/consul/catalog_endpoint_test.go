@@ -200,13 +200,9 @@ func TestCatalog_Register_ACLDeny(t *testing.T) {
 	defer codec.Close()
 
 	rules := `
-service "foo" {
-	policy = "write"
-}
-node "foo" {
-	policy = "write"
-}
-`
+		service: foo: policy: "write"
+		node: foo: policy:    "write"
+	`
 	id := createToken(t, codec, rules)
 
 	argR := structs.RegisterRequest{
@@ -477,13 +473,9 @@ func TestCatalog_Register_ConnectProxy_ACLDestinationServiceName(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
 
 	rules := `
-service "foo" {
-	policy = "write"
-}
-node "foo" {
-	policy = "write"
-}
-`
+		service: foo: policy: "write"
+		node: foo: policy:    "write"
+	`
 	token := createToken(t, codec, rules)
 
 	// Register should fail because we don't have permission on the destination
@@ -594,14 +586,9 @@ func TestCatalog_Deregister_ACLDeny(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
 
 	rules := `
-node "node" {
-	policy = "write"
-}
-
-service "service" {
-	policy = "write"
-}
-`
+		node: node: policy:       "write"
+		service: service: policy: "write"
+	`
 	id := createToken(t, codec, rules)
 
 	// Register a node, node check, service, and service check.
@@ -1322,7 +1309,7 @@ func TestCatalog_ListNodes_ACLFilter(t *testing.T) {
 
 	token := func(policy string) string {
 		rules := fmt.Sprintf(
-			`node "%s" { policy = "%s" }`,
+			`node: "%s": policy: "%s"`,
 			s1.config.NodeName,
 			policy,
 		)
@@ -2469,16 +2456,12 @@ func TestCatalog_ListServiceNodes_ConnectProxy_ACL(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
 
 	rules := `
-service "foo-proxy" {
-	policy = "write"
-}
-service "foo" {
-	policy = "write"
-}
-node "foo" {
-	policy = "read"
-}
-`
+		service: {
+			"foo-proxy": policy: "write"
+			foo: policy:         "write"
+		}
+		node: foo: policy: "read"
+	`
 	token := createToken(t, codec, rules)
 
 	{
@@ -2753,13 +2736,9 @@ func testACLFilterServer(t *testing.T) (dir, token string, srv *Server, codec rp
 	testrpc.WaitForTestAgent(t, srv.RPC, "dc1", testrpc.WithToken("root"))
 
 	rules := `
-service "foo" {
-	policy = "write"
-}
-node_prefix "" {
-	policy = "read"
-}
-`
+		service: foo: policy:    "write"
+		node_prefix: "": policy: "read"
+	`
 	token = createToken(t, codec, rules)
 
 	// Register a service
@@ -3011,9 +2990,9 @@ func TestCatalog_NodeServices_ACL(t *testing.T) {
 
 	token := func(policy string) string {
 		rules := fmt.Sprintf(`
-				node "%s" { policy = "%s" }
-				service "miso" { policy = "%s" }
-			`,
+			node: "%s": policy: "%s"
+			service: miso: policy:  "%s"
+		`,
 			s1.config.NodeName,
 			policy,
 			policy,
@@ -3503,10 +3482,8 @@ func TestCatalog_GatewayServices_ACLFiltering(t *testing.T) {
 	}
 
 	rules := `
-service_prefix "db" {
-	policy = "read"
-}
-`
+		service_prefix: db: policy: "read"
+	`
 	svcToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", rules)
 	require.NoError(t, err)
 
@@ -3523,10 +3500,8 @@ service_prefix "db" {
 	})
 
 	rules = `
-service "gateway" {
-	policy = "read"
-}
-`
+		service: gateway: policy: "read"
+	`
 	gwToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", rules)
 	require.NoError(t, err)
 
@@ -3544,13 +3519,9 @@ service "gateway" {
 	})
 
 	rules = `
-service_prefix "db" {
-	policy = "read"
-}
-service "gateway" {
-	policy = "read"
-}
-`
+		service_prefix: db: policy: "read"
+		service: gateway: policy:   "read"
+	`
 	validToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", rules)
 	require.NoError(t, err)
 
@@ -3620,9 +3591,8 @@ func TestVetRegisterWithACL(t *testing.T) {
 
 	// Create a basic node policy.
 	perms = appendAuthz(t, perms, `
-	node "node" {
-	  policy = "write"
-	} `)
+		node: node: policy: "write"
+	`)
 	resolvedPerms = resolver.Result{Authorizer: perms}
 
 	// With that policy, the update should now be blocked for node reasons.
@@ -3659,9 +3629,8 @@ func TestVetRegisterWithACL(t *testing.T) {
 
 	// Chain on a basic service policy.
 	perms = appendAuthz(t, perms, `
-	service "service" {
-	  policy = "write"
-	} `)
+		service: service: policy: "write"
+	`)
 	resolvedPerms = resolver.Result{Authorizer: perms}
 
 	// With the service ACL, the update should go through.
@@ -3686,9 +3655,8 @@ func TestVetRegisterWithACL(t *testing.T) {
 
 	// Chain on a policy that allows them to write to the other service.
 	perms = appendAuthz(t, perms, `
-	service "other" {
-	  policy = "write"
-	} `)
+		service: other: policy: "write"
+	`)
 	resolvedPerms = resolver.Result{Authorizer: perms}
 
 	// Now it should go through.
@@ -3792,9 +3760,8 @@ func TestVetRegisterWithACL(t *testing.T) {
 
 	// Chain on a policy that forbids them to write to the other service.
 	perms = appendAuthz(t, perms, `
-	service "other" {
-	  policy = "deny"
-	} `)
+		service: other: policy: "deny"
+	`)
 	resolvedPerms = resolver.Result{Authorizer: perms}
 
 	// This should get rejected.
@@ -3819,9 +3786,8 @@ func TestVetRegisterWithACL(t *testing.T) {
 
 	// Chain on a policy that forbids them to write to the node.
 	perms = appendAuthz(t, perms, `
-	node "node" {
-	  policy = "deny"
-	} `)
+		node: node: policy: "deny"
+	`)
 	resolvedPerms = resolver.Result{Authorizer: perms}
 
 	// This should get rejected because there's a node-level check in here.
@@ -3879,10 +3845,8 @@ func TestVetDeregisterWithACL(t *testing.T) {
 
 	// Create a basic node policy.
 	policy, err := acl.NewPolicyFromSource(`
-    node_prefix "node" {
-      policy = "write"
-    }
-    `, nil, nil)
+		node_prefix: node: policy: "write"
+	`, nil, nil)
 	if err != nil {
 		t.Fatalf("err %v", err)
 	}
@@ -3892,9 +3856,7 @@ func TestVetDeregisterWithACL(t *testing.T) {
 	}
 
 	policy, err = acl.NewPolicyFromSource(`
-	service "my-service" {
-	  policy = "write"
-	}
+		service: "my-service": policy: "write"
 	`, nil, nil)
 	if err != nil {
 		t.Fatalf("err %v", err)
@@ -4201,9 +4163,8 @@ func TestCatalog_VirtualIPForService_ACLDeny(t *testing.T) {
 	require.Equal(t, "", out)
 
 	id := createToken(t, codec, `
-	service "api" {
-		policy = "read"
-	}`)
+		service: api: policy: "read"
+	`)
 
 	// Now try with the token and it will go through.
 	args.Token = id

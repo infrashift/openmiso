@@ -56,33 +56,21 @@ const (
 	ACLReservedIDPrefix = "00000000-0000-0000-0000-0000000000"
 
 	aclPolicyGlobalRulesTemplate = `
-acl = "%[1]s"
-agent_prefix "" {
-	policy = "%[1]s"
+acl: "%[1]s"
+agent_prefix: "": policy: "%[1]s"
+event_prefix: "": policy: "%[1]s"
+key_prefix: "": policy: "%[1]s"
+keyring: "%[1]s"
+node_prefix: "": policy: "%[1]s"
+operator: "%[1]s"
+mesh: "%[1]s"
+peering: "%[1]s"
+query_prefix: "": policy: "%[1]s"
+service_prefix: "": {
+	policy:     "%[1]s"
+	intentions: "%[1]s"
 }
-event_prefix "" {
-	policy = "%[1]s"
-}
-key_prefix "" {
-	policy = "%[1]s"
-}
-keyring = "%[1]s"
-node_prefix "" {
-	policy = "%[1]s"
-}
-operator = "%[1]s"
-mesh = "%[1]s"
-peering = "%[1]s"
-query_prefix "" {
-	policy = "%[1]s"
-}
-service_prefix "" {
-	policy = "%[1]s"
-	intentions = "%[1]s"
-}
-session_prefix "" {
-	policy = "%[1]s"
-}`
+session_prefix: "": policy: "%[1]s"`
 )
 
 var (

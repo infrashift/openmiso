@@ -79,7 +79,7 @@ func TestOperator_Autopilot_GetConfiguration_ACLDeny(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	token := createToken(t, codec, `operator = "read"`)
+	token := createToken(t, codec, `operator: "read"`)
 
 	// Now we can read and verify the config
 	arg.Token = token
@@ -166,7 +166,7 @@ func TestOperator_Autopilot_SetConfiguration_ACLDeny(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	token := createToken(t, codec, `operator = "write"`)
+	token := createToken(t, codec, `operator: "write"`)
 
 	// Now we can update the config
 	arg.Token = token

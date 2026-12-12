@@ -105,7 +105,7 @@ func TestOperator_RaftGetConfiguration_ACLDeny(t *testing.T) {
 	}
 
 	// Create an ACL with operator read permissions.
-	rules := `operator = "read"`
+	rules := `operator: "read"`
 	token := createToken(t, codec, rules)
 
 	// Now it should go through.
@@ -237,7 +237,7 @@ func TestOperator_RaftRemovePeerByAddress_ACLDeny(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	token := createToken(t, codec, `operator = "write" `)
+	token := createToken(t, codec, `operator: "write"`)
 
 	// Now it should kick back for being an invalid config, which means it
 	// tried to do the operation.
@@ -344,7 +344,7 @@ func TestOperator_RaftRemovePeerByID_ACLDeny(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	token := createToken(t, codec, `operator = "write"`)
+	token := createToken(t, codec, `operator: "write"`)
 
 	// Now it should kick back for being an invalid config, which means it
 	// tried to do the operation.

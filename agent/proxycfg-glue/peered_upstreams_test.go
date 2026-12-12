@@ -98,7 +98,8 @@ func TestServerPeeredUpstreams_ACLEnforcement(t *testing.T) {
 
 	testutil.RunStep(t, "read web", func(t *testing.T) {
 		authz := policyAuthorizer(t, `
-		service "web" { policy = "write" }`)
+			service: web: policy: "write"
+		`)
 
 		eventCh := make(chan proxycfg.UpdateEvent)
 		dataSource := ServerPeeredUpstreams(ServerDataSourceDeps{

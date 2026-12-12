@@ -25,6 +25,12 @@ type Site struct {
 	Calls []string
 	// ArgIndex is the index of the HCL argument of a call in Calls.
 	ArgIndex int
+	// Match selects each string literal, or fmt.Sprintf format, whose text
+	// it matches. It is nil when only Fields and Calls select literals.
+	Match *regexp.Regexp
+	// Skip excludes each literal whose text it matches. When it is nil, the
+	// rewriter excludes no literal.
+	Skip *regexp.Regexp
 }
 
 // Problem is a literal that the rewriter did not change.
@@ -46,6 +52,18 @@ type edit struct {
 	text       string
 }
 
+// rewriter keeps the state of the rewrite of one file.
+type rewriter struct {
+	src      []byte
+	fset     *token.FileSet
+	site     Site
+	fields   map[string]bool
+	calls    map[string]bool
+	done     map[token.Pos]bool
+	edits    []edit
+	problems []Problem
+}
+
 // Rewrite changes the HCL string literals of a Go file to CUE.
 func Rewrite(filename string, src []byte, site Site) (Result, error) {
 	fset := token.NewFileSet()
@@ -53,57 +71,85 @@ func Rewrite(filename string, src []byte, site Site) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	fields := map[string]bool{}
+	r := &rewriter{
+		src: src, fset: fset, site: site,
+		fields: map[string]bool{}, calls: map[string]bool{}, done: map[token.Pos]bool{},
+	}
 	for _, f := range site.Fields {
-		fields[f] = true
+		r.fields[f] = true
 	}
-	calls := map[string]bool{}
 	for _, c := range site.Calls {
-		calls[c] = true
+		r.calls[c] = true
 	}
+	ast.Inspect(file, r.visit)
 
-	var edits []edit
-	var problems []Problem
-	ast.Inspect(file, func(n ast.Node) bool {
-		var expr ast.Expr
-		switch n := n.(type) {
-		case *ast.KeyValueExpr:
-			if id, ok := n.Key.(*ast.Ident); ok && fields[id.Name] {
-				expr = n.Value
-			}
-		case *ast.CallExpr:
-			if calls[callName(n)] && len(n.Args) > site.ArgIndex {
-				expr = n.Args[site.ArgIndex]
-			}
-		}
-		if expr == nil {
-			return true
-		}
-		lit, template := hclLiteral(expr)
-		if lit == nil {
-			return true
-		}
-		text, err := convertLiteral(src, fset, lit, template)
-		if err != nil {
-			problems = append(problems, Problem{Line: fset.Position(lit.Pos()).Line, Err: err})
-			return true
-		}
-		if text != "" {
-			edits = append(edits, edit{
-				start: fset.Position(lit.Pos()).Offset,
-				end:   fset.Position(lit.End()).Offset,
-				text:  text,
-			})
-		}
-		return true
-	})
-
-	sort.Slice(edits, func(i, j int) bool { return edits[i].start > edits[j].start })
+	sort.Slice(r.edits, func(i, j int) bool { return r.edits[i].start > r.edits[j].start })
 	out := append([]byte(nil), src...)
-	for _, e := range edits {
+	for _, e := range r.edits {
 		out = append(out[:e.start], append([]byte(e.text), out[e.end:]...)...)
 	}
-	return Result{Source: out, Changed: len(edits), Problems: problems}, nil
+	return Result{Source: out, Changed: len(r.edits), Problems: r.problems}, nil
+}
+
+// visit changes the HCL literal of the node n, if the site selects it.
+func (r *rewriter) visit(n ast.Node) bool {
+	expr := r.selected(n)
+	if expr == nil {
+		return true
+	}
+	lit, template := hclLiteral(expr)
+	if lit == nil || r.done[lit.Pos()] {
+		return true
+	}
+	r.done[lit.Pos()] = true
+	if r.site.Skip != nil {
+		if value, err := strconv.Unquote(lit.Value); err == nil && r.site.Skip.MatchString(value) {
+			return true
+		}
+	}
+	text, err := convertLiteral(r.src, r.fset, lit, template)
+	if err != nil {
+		r.problems = append(r.problems, Problem{Line: r.fset.Position(lit.Pos()).Line, Err: err})
+		return true
+	}
+	if text != "" {
+		r.edits = append(r.edits, edit{
+			start: r.fset.Position(lit.Pos()).Offset,
+			end:   r.fset.Position(lit.End()).Offset,
+			text:  text,
+		})
+	}
+	return true
+}
+
+// selected returns the expression of n that holds HCL, or nil.
+func (r *rewriter) selected(n ast.Node) ast.Expr {
+	switch n := n.(type) {
+	case *ast.KeyValueExpr:
+		if id, ok := n.Key.(*ast.Ident); ok && r.fields[id.Name] {
+			return n.Value
+		}
+	case *ast.CallExpr:
+		if r.calls[callName(n)] && len(n.Args) > r.site.ArgIndex {
+			return n.Args[r.site.ArgIndex]
+		}
+	}
+	if r.site.Match == nil {
+		return nil
+	}
+	e, ok := n.(ast.Expr)
+	if !ok {
+		return nil
+	}
+	lit, template := hclLiteral(e)
+	if lit == nil || r.done[lit.Pos()] {
+		return nil
+	}
+	value, err := strconv.Unquote(lit.Value)
+	if err == nil && r.site.Match.MatchString(value) && (template || n == ast.Node(lit)) {
+		return e
+	}
+	return nil
 }
 
 // callName returns the name of the called function, without the package or

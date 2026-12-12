@@ -49,8 +49,8 @@ func TestPolicyUpdateCommand(t *testing.T) {
 	ui := cli.NewMockUi()
 	cmd := New(ui)
 
-	rules := []byte("service \"\" { policy = \"write\" }")
-	err := os.WriteFile(testDir+"/rules.hcl", rules, 0644)
+	rules := []byte(`service: "": policy: "write"`)
+	err := os.WriteFile(testDir+"/rules.cue", rules, 0o600)
 	assert.NoError(t, err)
 
 	// Create a policy
@@ -67,7 +67,7 @@ func TestPolicyUpdateCommand(t *testing.T) {
 		"-token=root",
 		"-id=" + policy.ID,
 		"-name=new-name",
-		"-rules=@" + testDir + "/rules.hcl",
+		"-rules=@" + testDir + "/rules.cue",
 	}
 
 	code := cmd.Run(args)
@@ -99,8 +99,8 @@ func TestPolicyUpdateCommand_JSON(t *testing.T) {
 	ui := cli.NewMockUi()
 	cmd := New(ui)
 
-	rules := []byte("service \"\" { policy = \"write\" }")
-	err := os.WriteFile(testDir+"/rules.hcl", rules, 0644)
+	rules := []byte(`service: "": policy: "write"`)
+	err := os.WriteFile(testDir+"/rules.cue", rules, 0o600)
 	assert.NoError(t, err)
 
 	// Create a policy
@@ -117,7 +117,7 @@ func TestPolicyUpdateCommand_JSON(t *testing.T) {
 		"-token=root",
 		"-id=" + policy.ID,
 		"-name=new-name",
-		"-rules=@" + testDir + "/rules.hcl",
+		"-rules=@" + testDir + "/rules.cue",
 		"-format=json",
 	}
 

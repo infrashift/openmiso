@@ -217,11 +217,9 @@ func TestConfigEntry_Apply_ACLDeny(t *testing.T) {
 	defer codec.Close()
 
 	rules := `
-service "foo" {
-	policy = "write"
-}
-operator = "write"
-`
+		service: foo: policy: "write"
+		operator: "write"
+	`
 	id := createToken(t, codec, rules)
 
 	// This should fail since we don't have write perms for the "db" service.
@@ -384,11 +382,9 @@ func TestConfigEntry_Get_ACLDeny(t *testing.T) {
 	defer codec.Close()
 
 	rules := `
-service "foo" {
-	policy = "read"
-}
-operator = "read"
-`
+		service: foo: policy: "read"
+		operator: "read"
+	`
 	id := createToken(t, codec, rules)
 
 	// Create some dummy service/proxy configs to be looked up.
@@ -778,11 +774,9 @@ func TestConfigEntry_List_ACLDeny(t *testing.T) {
 	defer codec.Close()
 
 	rules := `
-service "foo" {
-	policy = "read"
-}
-operator = "read"
-`
+		service: foo: policy: "read"
+		operator: "read"
+	`
 	id := createToken(t, codec, rules)
 
 	// Create some dummy service/proxy configs to be looked up.
@@ -850,11 +844,9 @@ func TestConfigEntry_ListAll_ACLDeny(t *testing.T) {
 	defer codec.Close()
 
 	rules := `
-service "foo" {
-	policy = "read"
-}
-operator = "read"
-`
+		service: foo: policy: "read"
+		operator: "read"
+	`
 	id := createToken(t, codec, rules)
 
 	// Create some dummy service/proxy configs to be looked up.
@@ -1075,11 +1067,9 @@ func TestConfigEntry_Delete_ACLDeny(t *testing.T) {
 	defer codec.Close()
 
 	rules := `
-service "foo" {
-	policy = "write"
-}
-operator = "write"
-`
+		service: foo: policy: "write"
+		operator: "write"
+	`
 	id := createToken(t, codec, rules)
 
 	// Create some dummy service/proxy configs to be looked up.
@@ -2503,11 +2493,9 @@ func TestConfigEntry_ResolveServiceConfig_ACLDeny(t *testing.T) {
 	defer codec.Close()
 
 	rules := `
-service "foo" {
-	policy = "write"
-}
-operator = "write"
-`
+		service: foo: policy: "write"
+		operator: "write"
+	`
 	id := createToken(t, codec, rules)
 
 	// Create some dummy service/proxy configs to be looked up.

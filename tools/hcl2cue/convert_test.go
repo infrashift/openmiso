@@ -4,6 +4,7 @@
 package hcl2cue
 
 import (
+	"regexp"
 	"testing"
 
 	"github.com/shoenig/test/must"
@@ -154,4 +155,32 @@ func TestRewrite(t *testing.T) {
 		"\tc := ACLPolicy{Rules: `{\"node\": {}}`}\n" +
 		"\td := NewTestAgent(t, `\n\t\tnode_name: \"x\"\n\t`)\n}\n"
 	must.Eq(t, want, string(res.Source))
+}
+
+func TestRewrite_Match(t *testing.T) {
+	src := "package p\n\nfunc f() {\n" +
+		"\ta := tokenWithRules(t, `service \"web\" { policy = \"read\" }`)\n" +
+		"\tb := helper(fmt.Sprintf(`node %q { policy = \"write\" }`, n))\n" +
+		"\tc := agentConfig(`acl { default_policy = \"deny\" }`)\n}\n"
+	res, err := Rewrite("p.go", []byte(src), Site{Match: regexp.MustCompile(`\bpolicy *= *"`)})
+	must.NoError(t, err)
+	must.SliceEmpty(t, res.Problems)
+	must.Eq(t, 2, res.Changed)
+	want := "package p\n\nfunc f() {\n" +
+		"\ta := tokenWithRules(t, `service: web: policy: \"read\"`)\n" +
+		"\tb := helper(fmt.Sprintf(`node: %q: policy: \"write\"`, n))\n" +
+		"\tc := agentConfig(`acl { default_policy = \"deny\" }`)\n}\n"
+	must.Eq(t, want, string(res.Source))
+}
+
+func TestRewrite_Skip(t *testing.T) {
+	src := "package p\n\nvar a = f(`service \"web\" { policy = \"read\" }`)\n" +
+		"var b = f(`kind = \"service-resolver\"\nload_balancer { policy = \"ring_hash\" }`)\n"
+	res, err := Rewrite("p.go", []byte(src), Site{
+		Match: regexp.MustCompile(`\bpolicy *= *"`),
+		Skip:  regexp.MustCompile(`(?i)\bkind *=`),
+	})
+	must.NoError(t, err)
+	must.Eq(t, 1, res.Changed)
+	must.StrContains(t, string(res.Source), "load_balancer { policy = \"ring_hash\" }")
 }

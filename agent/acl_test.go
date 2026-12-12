@@ -202,35 +202,35 @@ var (
 				AccessorID: "9df2d1a4-2d07-414e-8ead-6053f56ed2eb",
 				SecretID:   nodeROSecret,
 			},
-			rules: `node_prefix "Node" { policy = "read" }`,
+			rules: `node_prefix: Node: policy: "read"`,
 		},
 		nodeRWSecret: {
 			token: structs.ACLToken{
 				AccessorID: "efb6b7d5-d343-47c1-b4cb-aa6b94d2f490",
 				SecretID:   nodeRWSecret,
 			},
-			rules: `node_prefix "Node" { policy = "write" }`,
+			rules: `node_prefix: Node: policy: "write"`,
 		},
 		serviceROSecret: {
 			token: structs.ACLToken{
 				AccessorID: "0da53edb-36e5-4603-9c31-79965bad45f5",
 				SecretID:   serviceROSecret,
 			},
-			rules: `service_prefix "service" { policy = "read" }`,
+			rules: `service_prefix: service: policy: "read"`,
 		},
 		serviceRWSecret: {
 			token: structs.ACLToken{
 				AccessorID: "52504258-137a-41e6-9326-01f40e80872e",
 				SecretID:   serviceRWSecret,
 			},
-			rules: `service_prefix "service" { policy = "write" }`,
+			rules: `service_prefix: service: policy: "write"`,
 		},
 		otherRWSecret: {
 			token: structs.ACLToken{
 				AccessorID: "5e032c5b-c39e-4552-b5ad-8a9365b099c4",
 				SecretID:   otherRWSecret,
 			},
-			rules: `service_prefix "other" { policy = "write" }`,
+			rules: `service_prefix: other: policy: "write"`,
 		},
 	}
 )

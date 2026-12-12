@@ -27,9 +27,14 @@ func TestACL_vetServiceRegister_EnvoyEscapeHatch(t *testing.T) {
 	t.Parallel()
 	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), catalogPolicy, catalogIdent)
 
-	const rules = `service "web" { policy = "write" } service "web-sidecar-proxy" { policy = "write" }`
+	const rules = `
+		service: {
+			web: policy:                 "write"
+			"web-sidecar-proxy": policy: "write"
+		}
+	`
 	serviceWrite := escapeHatchTestAuthz(t, rules)
-	meshWrite := escapeHatchTestAuthz(t, rules+` mesh = "write"`)
+	meshWrite := escapeHatchTestAuthz(t, rules+`mesh: "write"`)
 
 	proxy := &structs.NodeService{
 		Kind:    structs.ServiceKindConnectProxy,

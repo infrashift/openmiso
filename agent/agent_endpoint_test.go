@@ -55,7 +55,7 @@ import (
 func createACLTokenWithAgentReadPolicy(t *testing.T, srv *HTTPHandlers) string {
 	policyReq := &structs.ACLPolicy{
 		Name:  "agent-read",
-		Rules: `agent_prefix "" { policy = "read" }`,
+		Rules: `agent_prefix: "": policy: "read"`,
 	}
 
 	req, _ := http.NewRequest("PUT", "/v1/acl/policy", jsonReader(policyReq))
@@ -401,9 +401,7 @@ func TestAgent_Services_ACLFilter(t *testing.T) {
 	t.Run("limited token", func(t *testing.T) {
 
 		token := testCreateToken(t, a, `
-			service "web" {
-				policy = "read"
-			}
+			service: web: policy: "read"
 		`)
 
 		req := httptest.NewRequest("GET", "/v1/agent/services", nil)
@@ -678,9 +676,7 @@ func TestAgent_Service(t *testing.T) {
 			url:  "/v1/agent/service/web-sidecar-proxy",
 			// Limited token doesn't grant read to the service
 			policies: `
-			key "" {
-				policy = "read"
-			}
+				key: "": policy: "read"
 			`,
 			// Note that because we return ErrPermissionDenied and handle writing
 			// status at a higher level helper this actually gets a 200 in this test
@@ -692,9 +688,7 @@ func TestAgent_Service(t *testing.T) {
 			url:  "/v1/agent/service/web-sidecar-proxy",
 			// Limited token doesn't grant read to the service
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "read"
-			}
+				service: "web-sidecar-proxy": policy: "read"
 			`,
 			wantCode: 200,
 			wantResp: expectedResponse,
@@ -1397,12 +1391,8 @@ func TestAgent_Checks_ACLFilter(t *testing.T) {
 	t.Run("limited token", func(t *testing.T) {
 
 		token := testCreateToken(t, a, fmt.Sprintf(`
-			service "web" {
-				policy = "read"
-			}
-			node "%s" {
-				policy = "read"
-			}
+			service: web: policy:   "read"
+			node: "%s": policy: "read"
 		`, a.Config.NodeName))
 
 		req := httptest.NewRequest("GET", "/v1/agent/checks", nil)
@@ -2071,9 +2061,7 @@ func TestAgent_Members_ACLFilter(t *testing.T) {
 	t.Run("limited token", func(t *testing.T) {
 
 		token := testCreateToken(t, a, fmt.Sprintf(`
-			node "%s" {
-				policy = "read"
-			}
+			node: "%s": policy: "read"
 		`, b.Config.NodeName))
 
 		req := httptest.NewRequest("GET", "/v1/agent/members", nil)
@@ -2418,8 +2406,8 @@ func TestAgent_ForceLeave_ACLDeny(t *testing.T) {
 	t.Run("operator write token", func(t *testing.T) {
 		// Create an ACL with operator read permissions.
 		rules := `
-                    operator = "write"
-                `
+			operator: "write"
+		`
 		opToken := testCreateToken(t, a, rules)
 
 		req, _ := http.NewRequest("PUT", uri, nil)
@@ -2872,7 +2860,7 @@ func TestAgent_RegisterCheck_ACLDeny(t *testing.T) {
 	// create a policy that has write on service foo
 	policyReq := &structs.ACLPolicy{
 		Name:  "write-foo",
-		Rules: `service "foo" { policy = "write"}`,
+		Rules: `service: foo: policy: "write"`,
 	}
 
 	req, _ = http.NewRequest("PUT", "/v1/acl/policy", jsonReader(policyReq))
@@ -2884,7 +2872,7 @@ func TestAgent_RegisterCheck_ACLDeny(t *testing.T) {
 	// create a policy that has write on the node name of the agent
 	policyReq = &structs.ACLPolicy{
 		Name:  "write-node",
-		Rules: fmt.Sprintf(`node "%s" { policy = "write" }`, a.config.NodeName),
+		Rules: fmt.Sprintf(`node: %q: policy: "write"`, a.config.NodeName),
 	}
 
 	req, _ = http.NewRequest("PUT", "/v1/acl/policy", jsonReader(policyReq))
@@ -4421,12 +4409,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar(t *testing.T, extraHCL s
 			`,
 			enableACL: true,
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "write"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "write"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS:  testDefaultSidecar("web", 1111),
 			wantErr: "",
 		},
@@ -4460,12 +4447,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar(t *testing.T, extraHCL s
 			enableACL: true,
 			// This will become more common/reasonable when ACLs support exact match.
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "deny"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "deny"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS:  nil,
 			wantErr: "Permission denied",
 		},
@@ -4486,12 +4472,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar(t *testing.T, extraHCL s
 			`,
 			enableACL: true,
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "write"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "write"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS:  nil,
 			wantErr: "Permission denied",
 		},
@@ -4510,12 +4495,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar(t *testing.T, extraHCL s
 			`,
 			enableACL: true,
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "write"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "write"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS:  nil,
 			wantErr: "Permission denied",
 		},
@@ -4539,12 +4523,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar(t *testing.T, extraHCL s
 			`,
 			enableACL: true,
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "write"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "write"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS: testDefaultSidecar("web", 1111, func(ns *structs.NodeService) {
 				ns.Service = "foo"
 			}),
@@ -4918,12 +4901,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t *testing.T, extraH
 			`,
 			enableACL: true,
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "write"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "write"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS:  testDefaultSidecar("web", 1111),
 			wantErr: "",
 		},
@@ -4957,12 +4939,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t *testing.T, extraH
 			enableACL: true,
 			// This will become more common/reasonable when ACLs support exact match.
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "deny"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "deny"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS:  nil,
 			wantErr: "Permission denied",
 		},
@@ -4983,12 +4964,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t *testing.T, extraH
 			`,
 			enableACL: true,
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "write"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "write"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS:  nil,
 			wantErr: "Permission denied",
 		},
@@ -5007,12 +4987,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t *testing.T, extraH
 			`,
 			enableACL: true,
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "write"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "write"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS:  nil,
 			wantErr: "Permission denied",
 		},
@@ -5036,12 +5015,11 @@ func testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t *testing.T, extraH
 			`,
 			enableACL: true,
 			policies: `
-			service "web-sidecar-proxy" {
-				policy = "write"
-			}
-			service "web" {
-				policy = "write"
-			}`,
+				service: {
+					"web-sidecar-proxy": policy: "write"
+					web: policy:                 "write"
+				}
+			`,
 			wantNS: testDefaultSidecar("web", 1111, func(ns *structs.NodeService) {
 				ns.Service = "foo"
 			}),
@@ -6182,7 +6160,7 @@ func TestAgent_TokenTriggersFullSync(t *testing.T) {
 	createNodePolicy := func(t *testing.T, a *TestAgent, policyName string) *structs.ACLPolicy {
 		policy := &structs.ACLPolicy{
 			Name:  policyName,
-			Rules: `node_prefix "" { policy = "write" }`,
+			Rules: `node_prefix: "": policy: "write"`,
 		}
 
 		req, err := http.NewRequest("PUT", "/v1/acl/policy", jsonBody(policy))
@@ -6705,7 +6683,7 @@ func TestAgentConnectCALeafCert_aclServiceWrite(t *testing.T) {
 func createACLTokenWithServicePolicy(t *testing.T, srv *HTTPHandlers, policy string) string {
 	policyReq := &structs.ACLPolicy{
 		Name:  "service-test-write",
-		Rules: fmt.Sprintf(`service "test" { policy = "%v" }`, policy),
+		Rules: fmt.Sprintf(`service: test: policy: "%v"`, policy),
 	}
 
 	req, _ := http.NewRequest("PUT", "/v1/acl/policy", jsonReader(policyReq))

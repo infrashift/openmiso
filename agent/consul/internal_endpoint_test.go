@@ -957,12 +957,8 @@ func TestInternal_ServiceDump_ACL(t *testing.T) {
 	t.Run("can read all", func(t *testing.T) {
 
 		token := tokenWithRules(t, `
-			node_prefix "" {
-				policy = "read"
-			}
-			service_prefix "" {
-				policy = "read"
-			}
+			node_prefix: "": policy:    "read"
+			service_prefix: "": policy: "read"
 		`)
 
 		args := structs.DCSpecificRequest{
@@ -980,12 +976,8 @@ func TestInternal_ServiceDump_ACL(t *testing.T) {
 	t.Run("cannot read service node", func(t *testing.T) {
 
 		token := tokenWithRules(t, `
-			node "node1" {
-				policy = "deny"
-			}
-			service "redis" {
-				policy = "read"
-			}
+			node: node1: policy:    "deny"
+			service: redis: policy: "read"
 		`)
 
 		args := structs.DCSpecificRequest{
@@ -1002,12 +994,8 @@ func TestInternal_ServiceDump_ACL(t *testing.T) {
 	t.Run("cannot read service", func(t *testing.T) {
 
 		token := tokenWithRules(t, `
-			node "node1" {
-				policy = "read"
-			}
-			service "redis" {
-				policy = "deny"
-			}
+			node: node1: policy:    "read"
+			service: redis: policy: "deny"
 		`)
 
 		args := structs.DCSpecificRequest{
@@ -1024,12 +1012,8 @@ func TestInternal_ServiceDump_ACL(t *testing.T) {
 	t.Run("cannot read gateway node", func(t *testing.T) {
 
 		token := tokenWithRules(t, `
-			node "node2" {
-				policy = "deny"
-			}
-			service "mgw" {
-				policy = "read"
-			}
+			node: node2: policy:  "deny"
+			service: mgw: policy: "read"
 		`)
 
 		args := structs.DCSpecificRequest{
@@ -1046,12 +1030,8 @@ func TestInternal_ServiceDump_ACL(t *testing.T) {
 	t.Run("cannot read gateway", func(t *testing.T) {
 
 		token := tokenWithRules(t, `
-			node "node2" {
-				policy = "read"
-			}
-			service "mgw" {
-				policy = "deny"
-			}
+			node: node2: policy:  "read"
+			service: mgw: policy: "deny"
 		`)
 
 		args := structs.DCSpecificRequest{
@@ -1293,9 +1273,12 @@ func TestInternal_GatewayServiceDump_Terminating_ACL(t *testing.T) {
 
 	// Create the ACL.
 	token, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-  	service "db" { policy = "read" }
-	service "terminating-gateway" { policy = "read" }
-	node_prefix "" { policy = "read" }`)
+		service: {
+			db: policy:                    "read"
+			"terminating-gateway": policy: "read"
+		}
+		node_prefix: "": policy: "read"
+	`)
 	require.NoError(t, err)
 
 	// Register gateway and two service instances that will be associated with it
@@ -1639,9 +1622,12 @@ func TestInternal_GatewayServiceDump_Ingress_ACL(t *testing.T) {
 
 	// Create the ACL.
 	token, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-  	service "db" { policy = "read" }
-	service "ingress-gateway" { policy = "read" }
-	node_prefix "" { policy = "read" }`)
+		service: {
+			db: policy:                "read"
+			"ingress-gateway": policy: "read"
+		}
+		node_prefix: "": policy: "read"
+	`)
 	require.NoError(t, err)
 
 	// Register gateway and two service instances that will be associated with it
@@ -2055,9 +2041,11 @@ func TestInternal_GatewayIntentions_aclDeny(t *testing.T) {
 	}
 
 	userToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
-service_prefix "redis" { policy = "read" }
-service_prefix "terminating-gateway" { policy = "read" }
-`)
+		service_prefix: {
+			redis: policy:                 "read"
+			"terminating-gateway": policy: "read"
+		}
+	`)
 	require.NoError(t, err)
 
 	// Request intentions matching the gateway named "terminating-gateway"
@@ -2405,10 +2393,10 @@ func TestInternal_ServiceTopology_ACL(t *testing.T) {
 
 	// Token grants read to: foo/api, foo/api-proxy, bar/web, baz/web
 	userToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
-node_prefix "" { policy = "read" }
-service_prefix "api" { policy = "read" }
-service "web" { policy = "read" }
-`)
+		node_prefix: "": policy:     "read"
+		service_prefix: api: policy: "read"
+		service: web: policy:        "read"
+	`)
 	require.NoError(t, err)
 
 	t.Run("api can't read web", func(t *testing.T) {
@@ -2667,8 +2655,8 @@ func TestInternal_IntentionUpstreams_ACL(t *testing.T) {
 	t.Run("valid token", func(t *testing.T) {
 		// Token grants read to read api service
 		userToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
-service_prefix "api" { policy = "read" }
-`)
+			service_prefix: api: policy: "read"
+		`)
 		require.NoError(t, err)
 
 		retry.Run(t, func(r *retry.R) {
@@ -2693,8 +2681,8 @@ service_prefix "api" { policy = "read" }
 	t.Run("invalid token filters results", func(t *testing.T) {
 		// Token grants read to read an unrelated service, mongo
 		userToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", `
-service_prefix "mongo" { policy = "read" }
-`)
+			service_prefix: mongo: policy: "read"
+		`)
 		require.NoError(t, err)
 
 		retry.Run(t, func(r *retry.R) {
@@ -2788,7 +2776,7 @@ func TestInternal_CatalogOverview_ACLDeny(t *testing.T) {
 	require.True(t, acl.IsErrPermissionDenied(err))
 
 	opReadToken, err := upsertTestTokenWithPolicyRules(
-		codec, TestDefaultInitialManagementToken, "dc1", `operator = "read"`)
+		codec, TestDefaultInitialManagementToken, "dc1", `operator: "read"`)
 	require.NoError(t, err)
 
 	arg.Token = opReadToken.SecretID
@@ -3017,9 +3005,12 @@ func TestInternal_ServiceGatewayService_Terminating_ACL(t *testing.T) {
 
 	// Create the ACL.
 	token, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-  	service "db" { policy = "read" }
-	service "terminating-gateway" { policy = "read" }
-	node_prefix "" { policy = "read" }`)
+		service: {
+			db: policy:                    "read"
+			"terminating-gateway": policy: "read"
+		}
+		node_prefix: "": policy: "read"
+	`)
 	require.NoError(t, err)
 
 	// Register gateway and two service instances that will be associated with it
@@ -3388,10 +3379,8 @@ func TestInternal_ExportedPeeredServices_ACLEnforcement(t *testing.T) {
 			name: "can read all",
 			token: tokenWithRules(t, codec, TestDefaultInitialManagementToken,
 				`
-			service_prefix "" {
-				policy = "read"
-			}
-			`),
+					service_prefix: "": policy: "read"
+				`),
 			expect: map[string]structs.ServiceList{
 				"peer-1": {
 					structs.NewServiceName("api", nil),
@@ -3406,10 +3395,12 @@ func TestInternal_ExportedPeeredServices_ACLEnforcement(t *testing.T) {
 			name: "filtered",
 			token: tokenWithRules(t, codec, TestDefaultInitialManagementToken,
 				`
-			service "web" { policy = "read" }
-			service "api" { policy = "read" }
-			service "db"  { policy = "deny" }
-			`),
+					service: {
+						web: policy: "read"
+						api: policy: "read"
+						db: policy:  "deny"
+					}
+				`),
 			expect: map[string]structs.ServiceList{
 				"peer-1": {
 					structs.NewServiceName("api", nil),
@@ -3472,9 +3463,7 @@ func TestInternal_PeeredUpstreams_ACLEnforcement(t *testing.T) {
 		{
 			name: "can write all",
 			token: tokenWithRules(t, codec, TestDefaultInitialManagementToken, `
-			service_prefix "" {
-				policy = "write"
-			}
+				service_prefix: "": policy: "write"
 			`),
 		},
 		{
@@ -3565,10 +3554,8 @@ func TestInternal_ExportedServicesForPeer_ACLEnforcement(t *testing.T) {
 			name: "can read all",
 			token: tokenWithRules(t, codec, TestDefaultInitialManagementToken,
 				`
-			service_prefix "" {
-				policy = "read"
-			}
-			`),
+					service_prefix: "": policy: "read"
+				`),
 			expect: structs.ServiceList{
 				structs.NewServiceName("api", nil),
 				structs.NewServiceName("web", nil),
@@ -3578,9 +3565,11 @@ func TestInternal_ExportedServicesForPeer_ACLEnforcement(t *testing.T) {
 			name: "filtered",
 			token: tokenWithRules(t, codec, TestDefaultInitialManagementToken,
 				`
-			service "web" { policy = "read" }
-			service "api" { policy = "deny" }
-			`),
+					service: {
+						web: policy: "read"
+						api: policy: "deny"
+					}
+				`),
 			expect: structs.ServiceList{
 				structs.NewServiceName("web", nil),
 			},
@@ -3594,7 +3583,7 @@ func TestInternal_ExportedServicesForPeer_ACLEnforcement(t *testing.T) {
 		{
 			name: "no service rules but mesh write shows all results",
 			token: tokenWithRules(t, codec, TestDefaultInitialManagementToken,
-				`mesh = "write"`),
+				`mesh: "write"`),
 			expect: structs.ServiceList{
 				structs.NewServiceName("api", nil),
 				structs.NewServiceName("web", nil),

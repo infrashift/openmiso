@@ -26,21 +26,17 @@ import (
 )
 
 var testACLPolicy = `
-key "" {
-	policy = "deny"
-}
-key "foo/" {
-	policy = "write"
-}
+	key: {
+		"": policy:     "deny"
+		"foo/": policy: "write"
+	}
 `
 
 var testACLPolicyNew = `
-key_prefix "" {
-	policy = "deny"
-}
-key_prefix "foo/" {
-	policy = "write"
-}
+	key_prefix: {
+		"": policy:     "deny"
+		"foo/": policy: "write"
+	}
 `
 
 type asyncResolutionResult struct {
@@ -215,7 +211,7 @@ func testPolicyForID(policyID string) (bool, *structs.ACLPolicy, error) {
 			ID:          "acl-ro",
 			Name:        "acl-ro",
 			Description: "acl-ro",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 		}
 		p.SetHash(false)
@@ -225,7 +221,7 @@ func testPolicyForID(policyID string) (bool, *structs.ACLPolicy, error) {
 			ID:          "acl-wr",
 			Name:        "acl-wr",
 			Description: "acl-wr",
-			Rules:       `acl = "write"`,
+			Rules:       `acl: "write"`,
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 		}
 		p.SetHash(false)
@@ -235,7 +231,7 @@ func testPolicyForID(policyID string) (bool, *structs.ACLPolicy, error) {
 			ID:          "service-ro",
 			Name:        "service-ro",
 			Description: "service-ro",
-			Rules:       `service_prefix "" { policy = "read" }`,
+			Rules:       `service_prefix: "": policy: "read"`,
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 		}
 		p.SetHash(false)
@@ -245,7 +241,7 @@ func testPolicyForID(policyID string) (bool, *structs.ACLPolicy, error) {
 			ID:          "service-wr",
 			Name:        "service-wr",
 			Description: "service-wr",
-			Rules:       `service_prefix "" { policy = "write" }`,
+			Rules:       `service_prefix: "": policy: "write"`,
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 		}
 		p.SetHash(false)
@@ -255,7 +251,7 @@ func testPolicyForID(policyID string) (bool, *structs.ACLPolicy, error) {
 			ID:          "node-wr",
 			Name:        "node-wr",
 			Description: "node-wr",
-			Rules:       `node_prefix "" { policy = "write"}`,
+			Rules:       `node_prefix: "": policy: "write"`,
 			Datacenters: []string{"dc1"},
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 		}
@@ -266,7 +262,7 @@ func testPolicyForID(policyID string) (bool, *structs.ACLPolicy, error) {
 			ID:          "dc2-key-wr",
 			Name:        "dc2-key-wr",
 			Description: "dc2-key-wr",
-			Rules:       `key_prefix "" { policy = "write"}`,
+			Rules:       `key_prefix: "": policy: "write"`,
 			Datacenters: []string{"dc2"},
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 		}
@@ -1695,7 +1691,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "acl-ro",
 				Name:        "acl-ro",
 				Description: "acl-ro",
-				Rules:       `acl = "read"`,
+				Rules:       `acl: "read"`,
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
 		})
@@ -1728,7 +1724,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "acl-ro",
 				Name:        "acl-ro",
 				Description: "acl-ro",
-				Rules:       `acl = "read"`,
+				Rules:       `acl: "read"`,
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
 		})
@@ -1762,7 +1758,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "acl-ro",
 				Name:        "acl-ro",
 				Description: "acl-ro",
-				Rules:       `acl = "read"`,
+				Rules:       `acl: "read"`,
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
 		})
@@ -1786,7 +1782,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "node-wr",
 				Name:        "node-wr",
 				Description: "node-wr",
-				Rules:       `node_prefix "" { policy = "write"}`,
+				Rules:       `node_prefix: "": policy: "write"`,
 				Datacenters: []string{"dc1"},
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
@@ -1794,7 +1790,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "dc2-key-wr",
 				Name:        "dc2-key-wr",
 				Description: "dc2-key-wr",
-				Rules:       `key_prefix "" { policy = "write"}`,
+				Rules:       `key_prefix: "": policy: "write"`,
 				Datacenters: []string{"dc2"},
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
@@ -1827,7 +1823,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "node-wr",
 				Name:        "node-wr",
 				Description: "node-wr",
-				Rules:       `node_prefix "" { policy = "write"}`,
+				Rules:       `node_prefix: "": policy: "write"`,
 				Datacenters: []string{"dc1"},
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
@@ -1835,7 +1831,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "dc2-key-wr",
 				Name:        "dc2-key-wr",
 				Description: "dc2-key-wr",
-				Rules:       `key_prefix "" { policy = "write"}`,
+				Rules:       `key_prefix: "": policy: "write"`,
 				Datacenters: []string{"dc2"},
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
@@ -1863,7 +1859,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "node-wr",
 				Name:        "node-wr",
 				Description: "node-wr",
-				Rules:       `node_prefix "" { policy = "write"}`,
+				Rules:       `node_prefix: "": policy: "write"`,
 				Datacenters: []string{"dc1"},
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
@@ -1871,7 +1867,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "dc2-key-wr",
 				Name:        "dc2-key-wr",
 				Description: "dc2-key-wr",
-				Rules:       `key_prefix "" { policy = "write"}`,
+				Rules:       `key_prefix: "": policy: "write"`,
 				Datacenters: []string{"dc2"},
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
@@ -1888,7 +1884,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "service-ro",
 				Name:        "service-ro",
 				Description: "service-ro",
-				Rules:       `service_prefix "" { policy = "read" }`,
+				Rules:       `service_prefix: "": policy: "read"`,
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
 		})
@@ -2058,7 +2054,7 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "node-wr",
 				Name:        "node-wr",
 				Description: "node-wr",
-				Rules:       `node_prefix "" { policy = "write"}`,
+				Rules:       `node_prefix: "": policy: "write"`,
 				Datacenters: []string{"dc1"},
 				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
@@ -2083,8 +2079,13 @@ func testACLResolver_variousTokens(t *testing.T, delegate *ACLResolverTestDelega
 				ID:          "ixn-write",
 				Name:        "ixn-write",
 				Description: "ixn-write",
-				Rules:       `service_prefix "" { policy = "write" intentions = "write" }`,
-				RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
+				Rules: `
+					service_prefix: "": {
+						policy:     "write"
+						intentions: "write"
+					}
+				`,
+				RaftIndex: structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
 			},
 		})
 		authz, err := r.ResolveToken("with-intentions")
@@ -2271,7 +2272,7 @@ func TestACLResolver_ResolveToken_UpdatesPurgeTheCache(t *testing.T) {
 		Datacenter: "dc1",
 		Policy: structs.ACLPolicy{
 			Name:  "the-policy",
-			Rules: `key_prefix "" { policy = "read"}`,
+			Rules: `key_prefix: "": policy: "read"`,
 		},
 		WriteRequest: structs.WriteRequest{Token: TestDefaultInitialManagementToken},
 	}

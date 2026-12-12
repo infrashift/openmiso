@@ -1891,7 +1891,7 @@ func TestACLEndpoint_TokenList(t *testing.T) {
 
 	t.Run("filter SecretID for acl:read", func(t *testing.T) {
 		rules := `
-			acl = "read"
+			acl: "read"
 		`
 		readOnlyToken, err := upsertTestTokenWithPolicyRules(codec, TestDefaultInitialManagementToken, "dc1", rules)
 		require.NoError(t, err)
@@ -2086,7 +2086,7 @@ func TestACLEndpoint_PolicySet(t *testing.T) {
 			Policy: structs.ACLPolicy{
 				Description: "foobar",
 				Name:        "baz",
-				Rules:       "service \"\" { policy = \"read\" }",
+				Rules:       `service: "": policy: "read"`,
 			},
 			WriteRequest: structs.WriteRequest{Token: TestDefaultInitialManagementToken},
 		}
@@ -2104,7 +2104,7 @@ func TestACLEndpoint_PolicySet(t *testing.T) {
 		require.NotNil(t, policy.ID)
 		require.Equal(t, policy.Description, "foobar")
 		require.Equal(t, policy.Name, "baz")
-		require.Equal(t, policy.Rules, "service \"\" { policy = \"read\" }")
+		require.Equal(t, policy.Rules, `service: "": policy: "read"`)
 
 		policyID = policy.ID
 	})
@@ -2115,7 +2115,7 @@ func TestACLEndpoint_PolicySet(t *testing.T) {
 			Policy: structs.ACLPolicy{
 				Description: "foobar",
 				Name:        "baz",
-				Rules:       "service \"\" { policy = \"read\" }",
+				Rules:       `service: "": policy: "read"`,
 			},
 			WriteRequest: structs.WriteRequest{Token: TestDefaultInitialManagementToken},
 		}
@@ -2132,7 +2132,7 @@ func TestACLEndpoint_PolicySet(t *testing.T) {
 				ID:          policyID,
 				Description: "bat",
 				Name:        "bar",
-				Rules:       "service \"\" { policy = \"write\" }",
+				Rules:       `service: "": policy: "write"`,
 			},
 			WriteRequest: structs.WriteRequest{Token: TestDefaultInitialManagementToken},
 		}
@@ -2150,7 +2150,7 @@ func TestACLEndpoint_PolicySet(t *testing.T) {
 		require.NotNil(t, policy.ID)
 		require.Equal(t, policy.Description, "bat")
 		require.Equal(t, policy.Name, "bar")
-		require.Equal(t, policy.Rules, "service \"\" { policy = \"write\" }")
+		require.Equal(t, policy.Rules, `service: "": policy: "write"`)
 	})
 }
 
@@ -2173,7 +2173,7 @@ func TestACLEndpoint_PolicySet_CustomID(t *testing.T) {
 			ID:          "7ee166a5-b4b7-453c-bdc0-bca8ce50823e",
 			Description: "foobar",
 			Name:        "baz",
-			Rules:       "service \"\" { policy = \"read\" }",
+			Rules:       `service: "": policy: "read"`,
 		},
 		WriteRequest: structs.WriteRequest{Token: TestDefaultInitialManagementToken},
 	}
@@ -2205,7 +2205,7 @@ func TestACLEndpoint_PolicySet_builtins(t *testing.T) {
 				Policy: structs.ACLPolicy{
 					ID:    builtinPolicy.ID,
 					Name:  name,
-					Rules: "service \"\" { policy = \"write\" }",
+					Rules: `service: "": policy: "write"`,
 				},
 				WriteRequest: structs.WriteRequest{Token: TestDefaultInitialManagementToken},
 			}

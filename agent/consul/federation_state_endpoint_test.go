@@ -132,10 +132,10 @@ func TestFederationState_Apply_Upsert_ACLDeny(t *testing.T) {
 	defer codec.Close()
 
 	// Create the ACL tokens
-	opReadToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `operator = "read"`)
+	opReadToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `operator: "read"`)
 	require.NoError(t, err)
 
-	opWriteToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `operator = "write"`)
+	opWriteToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `operator: "write"`)
 	require.NoError(t, err)
 
 	expected := &structs.FederationState{
@@ -254,11 +254,13 @@ func TestFederationState_Get_ACLDeny(t *testing.T) {
 
 	// Create the ACL tokens
 	nadaToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-	service "foo" { policy = "write" }`)
+		service: foo: policy: "write"
+	`)
 	require.NoError(t, err)
 
 	opReadToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-	operator = "read"`)
+		operator: "read"
+	`)
 	require.NoError(t, err)
 
 	// create some dummy stuff to look up
@@ -447,20 +449,24 @@ func TestFederationState_List_ACLDeny(t *testing.T) {
 	require.NoError(t, err)
 
 	opReadToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-	operator = "read"`)
+		operator: "read"
+	`)
 	require.NoError(t, err)
 
 	svcReadToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-	service_prefix "" { policy = "read" }`)
+		service_prefix: "": policy: "read"
+	`)
 	require.NoError(t, err)
 
 	nodeReadToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-	node_prefix "" { policy = "read" }`)
+		node_prefix: "": policy: "read"
+	`)
 	require.NoError(t, err)
 
 	svcAndNodeReadToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-	service_prefix "" { policy = "read" }
-	node_prefix "" { policy = "read" }`)
+		service_prefix: "": policy: "read"
+		node_prefix: "": policy:    "read"
+	`)
 	require.NoError(t, err)
 
 	// create some dummy data
@@ -712,11 +718,13 @@ func TestFederationState_Apply_Delete_ACLDeny(t *testing.T) {
 
 	// Create the ACL tokens
 	opReadToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-operator = "read"`)
+		operator: "read"
+	`)
 	require.NoError(t, err)
 
 	opWriteToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `
-operator = "write"`)
+		operator: "write"
+	`)
 	require.NoError(t, err)
 
 	// Create a dummy federation state in the state store to look up.

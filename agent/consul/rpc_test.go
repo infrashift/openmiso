@@ -995,7 +995,7 @@ func TestRPC_LocalTokenStrippedOnForward(t *testing.T) {
 
 	// create simple kv policy
 	kvPolicy, err := upsertTestPolicyWithRules(codec, "root", "dc1", `
-	key_prefix "" { policy = "write" }
+		key_prefix: "": policy: "write"
 	`)
 	require.NoError(t, err)
 
@@ -1127,8 +1127,8 @@ func TestRPC_LocalTokenStrippedOnForward_GRPC(t *testing.T) {
 
 	// create simple service policy
 	policy, err := upsertTestPolicyWithRules(codec, "root", "dc1", `
-	node_prefix "" { policy = "read" }
-	service_prefix "" { policy = "read" }
+		node_prefix: "": policy:    "read"
+		service_prefix: "": policy: "read"
 	`)
 	require.NoError(t, err)
 

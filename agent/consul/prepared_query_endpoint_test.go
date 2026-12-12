@@ -242,9 +242,7 @@ func TestPreparedQuery_Apply_ACLDeny(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1", testrpc.WithToken("root"))
 
 	rules := `
-		query_prefix "redis" {
-			policy = "write"
-		}
+		query_prefix: redis: policy: "write"
 	`
 	token := createToken(t, codec, rules)
 
@@ -671,9 +669,7 @@ func TestPreparedQuery_ACLDeny_Catchall_Template(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1", testrpc.WithToken("root"))
 
 	rules := `
-		query "" {
-			policy = "write"
-		}
+		query: "": policy: "write"
 	`
 	token := createToken(t, codec, rules)
 
@@ -873,9 +869,7 @@ func TestPreparedQuery_Get(t *testing.T) {
 	testrpc.WaitForTestAgent(t, s1.RPC, "dc1", testrpc.WithToken("root"))
 
 	rules := `
-		query_prefix "redis" {
-			policy = "write"
-		}
+		query_prefix: redis: policy: "write"
 	`
 	token := createToken(t, codec, rules)
 
@@ -1114,9 +1108,7 @@ func TestPreparedQuery_List(t *testing.T) {
 	testrpc.WaitForTestAgent(t, s1.RPC, "dc1", testrpc.WithToken("root"))
 
 	rules := `
-		query_prefix "redis" {
-			policy = "write"
-		}
+		query_prefix: redis: policy: "write"
 	`
 	token := createToken(t, codec, rules)
 
@@ -1201,9 +1193,7 @@ func TestPreparedQuery_List(t *testing.T) {
 	// Same for a token without access to the query.
 	{
 		token := createTokenWithPolicyName(t, codec, "deny-queries", `
-			query_prefix "" {
-				policy = "deny"
-			}
+			query_prefix: "": policy: "deny"
 		`, "root")
 
 		req := &structs.DCSpecificRequest{
@@ -1335,9 +1325,7 @@ func TestPreparedQuery_Explain(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1", testrpc.WithToken("root"))
 
 	rules := `
-		query_prefix "prod-" {
-			policy = "write"
-		}
+		query_prefix: "prod-": policy: "write"
 	`
 	token := createToken(t, codec, rules)
 
@@ -3496,13 +3484,13 @@ func newExecuteServers(t *testing.T) *executeServers {
 }
 
 func (es *executeServers) initTokens(t *testing.T) {
-	es.execNoNodesToken = createTokenWithPolicyName(t, es.server.codec, "no-nodes", `service_prefix "foo" { policy = "read" }`, "root")
+	es.execNoNodesToken = createTokenWithPolicyName(t, es.server.codec, "no-nodes", `service_prefix: foo: policy: "read"`, "root")
 	rules := `
-		service_prefix "" { policy = "read" }
-		node_prefix "" { policy = "read" }
+		service_prefix: "": policy: "read"
+		node_prefix: "": policy:    "read"
 	`
 	es.execToken = createTokenWithPolicyName(t, es.server.codec, "with-read", rules, "root")
-	es.denyToken = createTokenWithPolicyName(t, es.server.codec, "with-deny", `service_prefix "foo" { policy = "deny" }`, "root")
+	es.denyToken = createTokenWithPolicyName(t, es.server.codec, "with-deny", `service_prefix: foo: policy: "deny"`, "root")
 }
 
 func (es *executeServers) exportPeeringServices(t *testing.T) {

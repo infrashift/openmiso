@@ -1,0 +1,42 @@
+// Copyright (c) HashiCorp, Inc.
+// SPDX-License-Identifier: MPL-2.0
+
+// The schema of the ACL policy rules (ADR-0007). The schema checks the
+// structure of the rules. acl.PolicyRules.Validate checks the access levels,
+// so the error text of an incorrect level does not change.
+package acl
+
+// #Rule is the rule of one resource name or prefix.
+#Rule: {
+	policy?: string
+}
+
+// #ServiceRule is a #Rule that can also set the access to the intentions.
+#ServiceRule: {
+	policy?:     string
+	intentions?: string
+}
+
+// #Policy is the set of rules of one ACL policy. A definition is closed, so
+// an unknown key is an error.
+#Policy: {
+	acl?:            string
+	agent?:          [string]: #Rule
+	agent_prefix?:   [string]: #Rule
+	key?:            [string]: #Rule
+	key_prefix?:     [string]: #Rule
+	node?:           [string]: #Rule
+	node_prefix?:    [string]: #Rule
+	service?:        [string]: #ServiceRule
+	service_prefix?: [string]: #ServiceRule
+	session?:        [string]: #Rule
+	session_prefix?: [string]: #Rule
+	event?:          [string]: #Rule
+	event_prefix?:   [string]: #Rule
+	query?:          [string]: #Rule
+	query_prefix?:   [string]: #Rule
+	keyring?:        string
+	operator?:       string
+	mesh?:           string
+	peering?:        string
+}

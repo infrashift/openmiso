@@ -268,13 +268,9 @@ func createToken(t *testing.T, rpc RPC, policyRules string) string {
 }
 
 const testEventPolicy = `
-event "foo" {
-	policy = "deny"
-}
-event "bar" {
-	policy = "read"
-}
-event "baz" {
-	policy = "write"
-}
+	event: {
+		foo: policy: "deny"
+		bar: policy: "read"
+		baz: policy: "write"
+	}
 `

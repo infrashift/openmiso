@@ -46,7 +46,7 @@ func TestServerIntentions(t *testing.T) {
 	}))
 
 	authz := policyAuthorizer(t, `
-		service "web" { policy = "read" }
+		service: web: policy: "read"
 	`)
 
 	logger := hclog.NewNullLogger()

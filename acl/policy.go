@@ -56,59 +56,59 @@ func AccessLevelFromString(level string) (AccessLevel, error) {
 }
 
 type PolicyRules struct {
-	ACL                   string               `hcl:"acl,expand"`
-	Agents                []*AgentRule         `hcl:"agent,expand"`
-	AgentPrefixes         []*AgentRule         `hcl:"agent_prefix,expand"`
-	Keys                  []*KeyRule           `hcl:"key,expand"`
-	KeyPrefixes           []*KeyRule           `hcl:"key_prefix,expand"`
-	Nodes                 []*NodeRule          `hcl:"node,expand"`
-	NodePrefixes          []*NodeRule          `hcl:"node_prefix,expand"`
-	Services              []*ServiceRule       `hcl:"service,expand"`
-	ServicePrefixes       []*ServiceRule       `hcl:"service_prefix,expand"`
-	Sessions              []*SessionRule       `hcl:"session,expand"`
-	SessionPrefixes       []*SessionRule       `hcl:"session_prefix,expand"`
-	Events                []*EventRule         `hcl:"event,expand"`
-	EventPrefixes         []*EventRule         `hcl:"event_prefix,expand"`
-	PreparedQueries       []*PreparedQueryRule `hcl:"query,expand"`
-	PreparedQueryPrefixes []*PreparedQueryRule `hcl:"query_prefix,expand"`
-	Keyring               string               `hcl:"keyring"`
-	Operator              string               `hcl:"operator"`
-	Mesh                  string               `hcl:"mesh"`
-	Peering               string               `hcl:"peering"`
+	ACL                   string
+	Agents                []*AgentRule
+	AgentPrefixes         []*AgentRule
+	Keys                  []*KeyRule
+	KeyPrefixes           []*KeyRule
+	Nodes                 []*NodeRule
+	NodePrefixes          []*NodeRule
+	Services              []*ServiceRule
+	ServicePrefixes       []*ServiceRule
+	Sessions              []*SessionRule
+	SessionPrefixes       []*SessionRule
+	Events                []*EventRule
+	EventPrefixes         []*EventRule
+	PreparedQueries       []*PreparedQueryRule
+	PreparedQueryPrefixes []*PreparedQueryRule
+	Keyring               string
+	Operator              string
+	Mesh                  string
+	Peering               string
 }
 
 // Policy is used to represent the policy specified by an ACL configuration.
 type Policy struct {
-	PolicyRules           `hcl:",squash"`
-	EnterprisePolicyRules `hcl:",squash"`
+	PolicyRules
+	EnterprisePolicyRules
 }
 
 // AgentRule represents a rule for working with agent endpoints on nodes
 // with specific name prefixes.
 type AgentRule struct {
-	Node   string `hcl:",key"`
+	Node   string
 	Policy string
 }
 
 // KeyRule represents a rule for a key
 type KeyRule struct {
-	Prefix string `hcl:",key"`
+	Prefix string
 	Policy string
 
-	EnterpriseRule `hcl:",squash"`
+	EnterpriseRule
 }
 
 // NodeRule represents a rule for a node
 type NodeRule struct {
-	Name   string `hcl:",key"`
+	Name   string
 	Policy string
 
-	EnterpriseRule `hcl:",squash"`
+	EnterpriseRule
 }
 
 // ServiceRule represents a policy for a service
 type ServiceRule struct {
-	Name   string `hcl:",key"`
+	Name   string
 	Policy string
 
 	// Intentions is the policy for intentions where this service is the
@@ -116,25 +116,25 @@ type ServiceRule struct {
 	// the intentions policy.
 	Intentions string
 
-	EnterpriseRule `hcl:",squash"`
+	EnterpriseRule
 }
 
 // SessionRule represents a rule for making sessions tied to specific node
 // name prefixes.
 type SessionRule struct {
-	Node   string `hcl:",key"`
+	Node   string
 	Policy string
 }
 
 // EventRule represents a user event rule.
 type EventRule struct {
-	Event  string `hcl:",key"`
+	Event  string
 	Policy string
 }
 
 // PreparedQueryRule represents a prepared query rule.
 type PreparedQueryRule struct {
-	Prefix string `hcl:",key"`
+	Prefix string
 	Policy string
 }
 

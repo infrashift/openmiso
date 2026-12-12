@@ -175,11 +175,11 @@ func TestConnectCAConfig_GetSet_ACLDeny(t *testing.T) {
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
 
 	opReadToken, err := upsertTestTokenWithPolicyRules(
-		codec, TestDefaultInitialManagementToken, "dc1", `operator = "read"`)
+		codec, TestDefaultInitialManagementToken, "dc1", `operator: "read"`)
 	require.NoError(t, err)
 
 	opWriteToken, err := upsertTestTokenWithPolicyRules(
-		codec, TestDefaultInitialManagementToken, "dc1", `operator = "write"`)
+		codec, TestDefaultInitialManagementToken, "dc1", `operator: "write"`)
 	require.NoError(t, err)
 
 	// Update a config value
@@ -1120,7 +1120,7 @@ func TestConnectCASignValidation(t *testing.T) {
 
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
 
-	webToken := createToken(t, codec, `service "web" { policy = "write" }`)
+	webToken := createToken(t, codec, `service: web: policy: "write"`)
 	testWebID := connect.TestSpiffeIDService(t, "web")
 
 	tests := []struct {

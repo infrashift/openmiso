@@ -49,7 +49,7 @@ func TestAPI_ACLPolicy_CreateReadDelete(t *testing.T) {
 	created, wm, err := acl.PolicyCreate(&ACLPolicy{
 		Name:        "test-policy",
 		Description: "test-policy description",
-		Rules:       `node_prefix "" { policy = "read" }`,
+		Rules:       `node_prefix: "": policy: "read"`,
 		Datacenters: []string{"dc1"},
 	}, nil)
 
@@ -84,7 +84,7 @@ func TestAPI_ACLPolicy_CreateReadByNameDelete(t *testing.T) {
 	created, wm, err := acl.PolicyCreate(&ACLPolicy{
 		Name:        "test-policy",
 		Description: "test-policy description",
-		Rules:       `node_prefix "" { policy = "read" }`,
+		Rules:       `node_prefix: "": policy: "read"`,
 		Datacenters: []string{"dc1"},
 	}, nil)
 
@@ -119,7 +119,7 @@ func TestAPI_ACLPolicy_CreateUpdate(t *testing.T) {
 	created, _, err := acl.PolicyCreate(&ACLPolicy{
 		Name:        "test-policy",
 		Description: "test-policy description",
-		Rules:       `node_prefix "" { policy = "read" }`,
+		Rules:       `node_prefix: "": policy: "read"`,
 		Datacenters: []string{"dc1"},
 	}, nil)
 
@@ -131,7 +131,7 @@ func TestAPI_ACLPolicy_CreateUpdate(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, created, read)
 
-	read.Rules += ` service_prefix "" { policy = "read" }`
+	read.Rules += "\n" + `service_prefix: "": policy: "read"`
 	read.Datacenters = nil
 
 	updated, wm, err := acl.PolicyUpdate(read, nil)
@@ -159,7 +159,7 @@ func TestAPI_ACLPolicy_List(t *testing.T) {
 	created1, _, err := acl.PolicyCreate(&ACLPolicy{
 		Name:        "policy1",
 		Description: "policy1 description",
-		Rules:       `node_prefix "" { policy = "read" }`,
+		Rules:       `node_prefix: "": policy: "read"`,
 		Datacenters: []string{"dc1"},
 	}, nil)
 
@@ -170,7 +170,7 @@ func TestAPI_ACLPolicy_List(t *testing.T) {
 	created2, _, err := acl.PolicyCreate(&ACLPolicy{
 		Name:        "policy2",
 		Description: "policy2 description",
-		Rules:       `service "app" { policy = "write" }`,
+		Rules:       `service: app: policy: "write"`,
 		Datacenters: []string{"dc1", "dc2"},
 	}, nil)
 
@@ -181,7 +181,7 @@ func TestAPI_ACLPolicy_List(t *testing.T) {
 	created3, _, err := acl.PolicyCreate(&ACLPolicy{
 		Name:        "policy3",
 		Description: "policy3 description",
-		Rules:       `acl = "read"`,
+		Rules:       `acl: "read"`,
 	}, nil)
 
 	require.NoError(t, err)
@@ -256,7 +256,7 @@ func prepTokenPoliciesInPartition(t *testing.T, acl *ACL, partition string) (pol
 	policy, _, err := acl.PolicyCreate(&ACLPolicy{
 		Name:        "one",
 		Description: "one description",
-		Rules:       `acl = "read"`,
+		Rules:       `acl: "read"`,
 		Datacenters: datacenters,
 	}, wqPart)
 
@@ -267,7 +267,7 @@ func prepTokenPoliciesInPartition(t *testing.T, acl *ACL, partition string) (pol
 	policy, _, err = acl.PolicyCreate(&ACLPolicy{
 		Name:        "two",
 		Description: "two description",
-		Rules:       `node_prefix "" { policy = "read" }`,
+		Rules:       `node_prefix: "": policy: "read"`,
 		Datacenters: datacenters,
 	}, wqPart)
 
@@ -278,7 +278,7 @@ func prepTokenPoliciesInPartition(t *testing.T, acl *ACL, partition string) (pol
 	policy, _, err = acl.PolicyCreate(&ACLPolicy{
 		Name:        "three",
 		Description: "three description",
-		Rules:       `service_prefix "" { policy = "read" }`,
+		Rules:       `service_prefix: "": policy: "read"`,
 	}, wqPart)
 
 	require.NoError(t, err)
@@ -288,7 +288,7 @@ func prepTokenPoliciesInPartition(t *testing.T, acl *ACL, partition string) (pol
 	policy, _, err = acl.PolicyCreate(&ACLPolicy{
 		Name:        "four",
 		Description: "four description",
-		Rules:       `agent "foo" { policy = "write" }`,
+		Rules:       `agent: foo: policy: "write"`,
 	}, wqPart)
 
 	require.NoError(t, err)

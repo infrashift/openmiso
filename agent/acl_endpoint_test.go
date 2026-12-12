@@ -244,7 +244,7 @@ func TestACL_HTTP(t *testing.T) {
 			policyInput := &structs.ACLPolicy{
 				Name:        "test",
 				Description: "test",
-				Rules:       `acl = "read"`,
+				Rules:       `acl: "read"`,
 				Datacenters: []string{"dc1"},
 			}
 
@@ -275,7 +275,7 @@ func TestACL_HTTP(t *testing.T) {
 		t.Run("Minimal", func(t *testing.T) {
 			policyInput := &structs.ACLPolicy{
 				Name:  "minimal",
-				Rules: `key_prefix "" { policy = "read" }`,
+				Rules: `key_prefix: "": policy: "read"`,
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/policy", jsonBody(policyInput))
@@ -305,7 +305,7 @@ func TestACL_HTTP(t *testing.T) {
 		t.Run("Name Chars", func(t *testing.T) {
 			policyInput := &structs.ACLPolicy{
 				Name:  "read-all_nodes-012",
-				Rules: `node_prefix "" { policy = "read" }`,
+				Rules: `node_prefix: "": policy: "read"`,
 			}
 
 			req, _ := http.NewRequest("PUT", "/v1/acl/policy", jsonBody(policyInput))
@@ -337,7 +337,7 @@ func TestACL_HTTP(t *testing.T) {
 				ID:          "ac7560be-7f11-4d6d-bfcf-15633c2090fd",
 				Name:        "read-all-nodes",
 				Description: "Can read all node information",
-				Rules:       `node_prefix "" { policy = "read" }`,
+				Rules:       `node_prefix: "": policy: "read"`,
 				Datacenters: []string{"dc1"},
 			}
 
@@ -362,7 +362,7 @@ func TestACL_HTTP(t *testing.T) {
 			policyInput := &structs.ACLPolicy{
 				Name:        "read-all-nodes",
 				Description: "Can read all node information",
-				Rules:       `node_prefix "" { policy = "read" }`,
+				Rules:       `node_prefix: "": policy: "read"`,
 				Datacenters: []string{"dc1"},
 			}
 
@@ -395,7 +395,7 @@ func TestACL_HTTP(t *testing.T) {
 				ID:          "12123d01-37f1-47e6-b55b-32328652bd38",
 				Name:        "with-id",
 				Description: "test",
-				Rules:       `acl = "read"`,
+				Rules:       `acl: "read"`,
 				Datacenters: []string{"dc1"},
 			}
 
@@ -2106,8 +2106,14 @@ func TestACL_Authorize(t *testing.T) {
 
 	policyReq := structs.ACLPolicySetRequest{
 		Policy: structs.ACLPolicy{
-			Name:  "test",
-			Rules: `acl = "read" operator = "write" service_prefix "" { policy = "read"} node_prefix "" { policy= "write" } key_prefix "/foo" { policy = "write" } `,
+			Name: "test",
+			Rules: `
+				acl:      "read"
+				operator: "write"
+				service_prefix: "": policy: "read"
+				node_prefix: "": policy:    "write"
+				key_prefix: "/foo": policy: "write"
+			`,
 		},
 		Datacenter:   "dc1",
 		WriteRequest: structs.WriteRequest{Token: TestDefaultInitialManagementToken},

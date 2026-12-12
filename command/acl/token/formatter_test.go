@@ -258,15 +258,15 @@ var expandedTokenTestCases = map[string]testCase{
 					ID:          "beb04680-815b-4d7c-9e33-3d707c24672c",
 					Name:        "foo",
 					Description: "user policy on token",
-					Rules: `service_prefix "" {
-  policy = "read"
-}`,
+					Rules: `
+						service_prefix: "": policy: "read"
+					`,
 				},
 				{
 					ID:          "18788457-584c-4812-80d3-23d403148a90",
 					Name:        "bar",
 					Description: "other user policy on token",
-					Rules:       `operator = "read"`,
+					Rules:       `operator: "read"`,
 				},
 			},
 			AgentACLDefaultPolicy: "allow",
@@ -301,41 +301,41 @@ var expandedTokenTestCases = map[string]testCase{
 					ID:          "beb04680-815b-4d7c-9e33-3d707c24672c",
 					Name:        "hobbiton",
 					Description: "user policy on token",
-					Rules: `service_prefix "" {
-  policy = "read"
-}`,
+					Rules: `
+						service_prefix: "": policy: "read"
+					`,
 				},
 				{
 					ID:          "18788457-584c-4812-80d3-23d403148a90",
 					Name:        "bywater",
 					Description: "other user policy on token",
-					Rules:       `operator = "read"`,
+					Rules:       `operator: "read"`,
 				},
 				{
 					ID:          "6204f4cd-4709-441c-ac1b-cb029e940263",
 					Name:        "shire-policy",
 					Description: "policy for shire role",
-					Rules:       `operator = "write"`,
+					Rules:       `operator: "write"`,
 				},
 				{
 					ID:          "e86f0d1f-71b1-4690-bdfd-ff8c2cd4ae93",
 					Name:        "west-farthing-policy",
 					Description: "policy for west-farthing role",
-					Rules: `service "foo" {
-  policy = "read"
-}`,
+					Rules: `
+						service: foo: policy: "read"
+					`,
 				},
 				{
 					ID:          "2b582ff1-4a43-457f-8a2b-30a8265e29a5",
 					Name:        "default-policy-1",
 					Description: "default policy 1",
-					Rules:       `key "foo" { policy = "write" }`,
+					Rules:       `key: foo: policy: "write"`,
 				},
 				{
 					ID:          "b55dce64-f2cc-4eb5-8e5f-50e90e63c6ea",
 					Name:        "default-policy-2",
 					Description: "default policy 2",
-					Rules:       `key "bar" { policy = "read" }`,
+					Rules:       `key: bar: policy: "read"`,
 				},
 			},
 			ExpandedRoles: []api.ACLRole{

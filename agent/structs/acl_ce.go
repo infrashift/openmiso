@@ -16,18 +16,10 @@ const (
 	// aclPolicyTemplateServiceIdentity is the template used for synthesizing
 	// policies for service identities.
 	aclPolicyTemplateServiceIdentity = `
-service "%[1]s" {
-	policy = "write"
-}
-service "%[1]s-sidecar-proxy" {
-	policy = "write"
-}
-service_prefix "" {
-	policy = "read"
-}
-node_prefix "" {
-	policy = "read"
-}`
+service: %[1]q: policy: "write"
+service: %[2]q: policy: "write"
+service_prefix: "": policy: "read"
+node_prefix: "": policy: "read"`
 
 	// A typical Consul node requires two permissions for itself.
 	// node:write
@@ -40,12 +32,8 @@ node_prefix "" {
 	//      its local state against an accurate depiction of the
 	//      remote state.
 	aclPolicyTemplateNodeIdentity = `
-node "%[1]s" {
-	policy = "write"
-}
-service_prefix "" {
-	policy = "read"
-}`
+node: %[1]q: policy: "write"
+service_prefix: "": policy: "read"`
 )
 
 type ACLAuthMethodEnterpriseFields struct{}
@@ -61,7 +49,7 @@ func (_ *ACLAuthMethodEnterpriseMeta) ToEnterpriseMeta() *acl.EnterpriseMeta {
 }
 
 func aclServiceIdentityRules(svc string, _ *acl.EnterpriseMeta) string {
-	return fmt.Sprintf(aclPolicyTemplateServiceIdentity, svc)
+	return fmt.Sprintf(aclPolicyTemplateServiceIdentity, svc, svc+"-sidecar-proxy")
 }
 
 func aclNodeIdentityRules(node string, _ *acl.EnterpriseMeta) string {

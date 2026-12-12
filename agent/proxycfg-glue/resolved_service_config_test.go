@@ -55,7 +55,7 @@ func TestServerResolvedServiceConfig(t *testing.T) {
 		}))
 
 		authz := newStaticResolver(
-			policyAuthorizer(t, fmt.Sprintf(`service "%s" { policy = "read" }`, serviceName)),
+			policyAuthorizer(t, fmt.Sprintf(`service: %q: policy: "read"`, serviceName)),
 		)
 
 		dataSource := ServerResolvedServiceConfig(ServerDataSourceDeps{

@@ -110,9 +110,9 @@ func TestOperatorBackend_TransferLeaderWithACL(t *testing.T) {
 	operatorClient := pboperator.NewOperatorServiceClient(conn)
 
 	codec := rpcClient(t, s1)
-	rules := `operator = "write"`
+	rules := `operator: "write"`
 	tokenWrite := createTokenWithPolicyNameFull(t, codec, "the-policy-write", rules, "root")
-	rules = `operator = "read"`
+	rules = `operator: "read"`
 	tokenRead := createToken(t, codec, rules)
 	require.NoError(t, err)
 

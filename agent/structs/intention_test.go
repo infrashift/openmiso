@@ -34,7 +34,12 @@ func TestIntention_ACLs(t *testing.T) {
 			write: false,
 		},
 		"deny-write-read-dest": {
-			rules: `service "api" { policy = "deny" intentions = "read" }`,
+			rules: `
+				service: api: {
+					policy:     "deny"
+					intentions: "read"
+				}
+			`,
 			intention: Intention{
 				SourceNS:        "default",
 				SourceName:      "web",
@@ -45,7 +50,12 @@ func TestIntention_ACLs(t *testing.T) {
 			write: false,
 		},
 		"deny-write-read-source": {
-			rules: `service "web" { policy = "deny" intentions = "read" }`,
+			rules: `
+				service: web: {
+					policy:     "deny"
+					intentions: "read"
+				}
+			`,
 			intention: Intention{
 				SourceNS:        "default",
 				SourceName:      "web",
@@ -56,7 +66,12 @@ func TestIntention_ACLs(t *testing.T) {
 			write: false,
 		},
 		"allow-write-with-dest-write": {
-			rules: `service "api" { policy = "deny" intentions = "write" }`,
+			rules: `
+				service: api: {
+					policy:     "deny"
+					intentions: "write"
+				}
+			`,
 			intention: Intention{
 				SourceNS:        "default",
 				SourceName:      "web",
@@ -67,7 +82,12 @@ func TestIntention_ACLs(t *testing.T) {
 			write: true,
 		},
 		"deny-write-with-source-write": {
-			rules: `service "web" { policy = "deny" intentions = "write" }`,
+			rules: `
+				service: web: {
+					policy:     "deny"
+					intentions: "write"
+				}
+			`,
 			intention: Intention{
 				SourceNS:        "default",
 				SourceName:      "web",
@@ -78,7 +98,12 @@ func TestIntention_ACLs(t *testing.T) {
 			write: false,
 		},
 		"deny-wildcard-write-allow-read": {
-			rules: `service "*" { policy = "deny" intentions = "write" }`,
+			rules: `
+				service: "*": {
+					policy:     "deny"
+					intentions: "write"
+				}
+			`,
 			intention: Intention{
 				SourceNS:        "default",
 				SourceName:      "*",
@@ -91,7 +116,12 @@ func TestIntention_ACLs(t *testing.T) {
 			write: false,
 		},
 		"allow-wildcard-write": {
-			rules: `service_prefix "" { policy = "deny" intentions = "write" }`,
+			rules: `
+				service_prefix: "": {
+					policy:     "deny"
+					intentions: "write"
+				}
+			`,
 			intention: Intention{
 				SourceNS:        "default",
 				SourceName:      "*",
@@ -102,7 +132,12 @@ func TestIntention_ACLs(t *testing.T) {
 			write: true,
 		},
 		"allow-wildcard-read": {
-			rules: `service "foo" { policy = "deny" intentions = "read" }`,
+			rules: `
+				service: foo: {
+					policy:     "deny"
+					intentions: "read"
+				}
+			`,
 			intention: Intention{
 				SourceNS:        "default",
 				SourceName:      "*",

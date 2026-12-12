@@ -206,6 +206,6 @@ Usage: miso acl policy update [options]
 
           # this will remove any datacenter scope if provided and will remove
           # the description
-          $miso acl policy update -id abcd -name "better-name" -rules @rules.hcl
+          $miso acl policy update -id abcd -name "better-name" -rules @rules.cue
 `
 )

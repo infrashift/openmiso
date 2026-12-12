@@ -5,8 +5,6 @@ package acl
 
 import (
 	"fmt"
-
-	"github.com/hashicorp/hcl"
 )
 
 // EnterprisePolicyMeta stub
@@ -29,11 +27,9 @@ func (r *EnterprisePolicyRules) Validate(*Config) error {
 }
 
 func decodeRules(rules string, _ *Config, _ *EnterprisePolicyMeta) (*Policy, error) {
-	p := &Policy{}
-
-	if err := hcl.Decode(p, rules); err != nil {
+	p, err := parseCUERules(rules)
+	if err != nil {
 		return nil, fmt.Errorf("Failed to parse ACL rules: %v", err)
 	}
-
 	return p, nil
 }

@@ -32,7 +32,7 @@ func TestACLReplication_diffACLPolicies(t *testing.T) {
 			ID:          "44ef9aec-7654-4401-901b-4d4a8b3c80fc",
 			Name:        "policy1",
 			Description: "policy1 - already in sync",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 			Datacenters: nil,
 			Hash:        []byte{1, 2, 3, 4},
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 2},
@@ -41,7 +41,7 @@ func TestACLReplication_diffACLPolicies(t *testing.T) {
 			ID:          "8ea41efb-8519-4091-bc91-c42da0cda9ae",
 			Name:        "policy2",
 			Description: "policy2 - updated but not changed",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 			Datacenters: nil,
 			Hash:        []byte{1, 2, 3, 4},
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 25},
@@ -50,7 +50,7 @@ func TestACLReplication_diffACLPolicies(t *testing.T) {
 			ID:          "539f1cb6-40aa-464f-ae66-a900d26bc1b2",
 			Name:        "policy3",
 			Description: "policy3 - updated and changed",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 			Datacenters: nil,
 			Hash:        []byte{1, 2, 3, 4},
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 25},
@@ -59,7 +59,7 @@ func TestACLReplication_diffACLPolicies(t *testing.T) {
 			ID:          "e9d33298-6490-4466-99cb-ba93af64fa76",
 			Name:        "policy4",
 			Description: "policy4 - needs deleting",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 			Datacenters: nil,
 			Hash:        []byte{1, 2, 3, 4},
 			RaftIndex:   structs.RaftIndex{CreateIndex: 1, ModifyIndex: 25},
@@ -552,7 +552,7 @@ func TestACLReplication_Policies(t *testing.T) {
 			Policy: structs.ACLPolicy{
 				Name:        fmt.Sprintf("token-%d", i),
 				Description: fmt.Sprintf("token-%d", i),
-				Rules:       fmt.Sprintf(`service "app-%d" { policy = "read" }`, i),
+				Rules:       fmt.Sprintf(`service: "app-%d": policy: "read"`, i),
 			},
 			WriteRequest: structs.WriteRequest{Token: "root"},
 		}
@@ -650,7 +650,7 @@ func TestACLReplication_TokensRedacted(t *testing.T) {
 		Policy: structs.ACLPolicy{
 			Name:        "token-replication-redacted",
 			Description: "token-replication-redacted",
-			Rules:       `acl = "write"`,
+			Rules:       `acl: "write"`,
 		},
 		WriteRequest: structs.WriteRequest{Token: "root"},
 	}
@@ -725,7 +725,7 @@ func TestACLReplication_TokensRedacted(t *testing.T) {
 			ID:          policy.ID,
 			Name:        "token-replication-redacted",
 			Description: "token-replication-redacted",
-			Rules:       `acl = "read"`,
+			Rules:       `acl: "read"`,
 		},
 		WriteRequest: structs.WriteRequest{Token: "root"},
 	}

@@ -132,8 +132,8 @@ func TestServerHealthBlocking(t *testing.T) {
 
 			authzDeny := policyAuthorizer(t, ``)
 			authzAllow := policyAuthorizer(t, `
-				node_prefix "" { policy = "read" }
-				service_prefix "web" { policy = "read" }
+				node_prefix: "": policy:     "read"
+				service_prefix: web: policy: "read"
 			`)
 
 			// Start a stream where insufficient permissions are denied

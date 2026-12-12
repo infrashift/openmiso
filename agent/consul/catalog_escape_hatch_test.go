@@ -25,9 +25,14 @@ func TestServicePreApply_EnvoyEscapeHatch(t *testing.T) {
 		require.NoError(t, err)
 		return resolver.Result{Authorizer: authz}
 	}
-	const rules = `service "web" { policy = "write" } service "web-sidecar-proxy" { policy = "write" }`
+	const rules = `
+		service: {
+			web: policy:                 "write"
+			"web-sidecar-proxy": policy: "write"
+		}
+	`
 	serviceWrite := newAuthz(rules)
-	meshWrite := newAuthz(rules + ` mesh = "write"`)
+	meshWrite := newAuthz(rules + `mesh: "write"`)
 
 	proxy := &structs.NodeService{
 		Kind:    structs.ServiceKindConnectProxy,

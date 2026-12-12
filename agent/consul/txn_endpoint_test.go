@@ -23,38 +23,22 @@ import (
 )
 
 var testTxnRules = `
-key "" {
-	policy = "deny"
-}
-key "foo" {
-	policy = "read"
-}
-key "test" {
-	policy = "write"
-}
-key "test/priv" {
-	policy = "read"
-}
-
-service "" {
-	policy = "deny"
-}
-service "foo-svc" {
-	policy = "read"
-}
-service "test-svc" {
-	policy = "write"
-}
-
-node "" {
-	policy = "deny"
-}
-node "foo-node" {
-	policy = "read"
-}
-node "test-node" {
-	policy = "write"
-}
+	key: {
+		"": policy:          "deny"
+		foo: policy:         "read"
+		test: policy:        "write"
+		"test/priv": policy: "read"
+	}
+	service: {
+		"": policy:         "deny"
+		"foo-svc": policy:  "read"
+		"test-svc": policy: "write"
+	}
+	node: {
+		"": policy:          "deny"
+		"foo-node": policy:  "read"
+		"test-node": policy: "write"
+	}
 `
 
 var testNodeID = "9749a7df-fac5-46b4-8078-32a3d96c59f3"
