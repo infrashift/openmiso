@@ -5,7 +5,6 @@ package cli
 
 import (
 	"github.com/fatih/color"
-	"github.com/olekukonko/tablewriter"
 )
 
 // Functions to set up colorized output.
@@ -43,29 +42,10 @@ var (
 	UiColorCyan            = UiColor{int(color.FgHiCyan), false}
 )
 
-// Functions that are useful for table output.
-const (
-	Yellow = "yellow"
-	Green  = "green"
-	Red    = "red"
-)
-
-var colorMapping = map[string]int{
-	Green:  tablewriter.FgGreenColor,
-	Yellow: tablewriter.FgYellowColor,
-	Red:    tablewriter.FgRedColor,
-}
-
 // Table is passed to UI.Table to provide a nicely formatted table.
 type Table struct {
 	Headers []string
-	Rows    [][]Cell
-}
-
-// Cell is a single entry for a table.
-type Cell struct {
-	Value string
-	Color string
+	Rows    [][]string
 }
 
 // NewTable creates a new Table structure that can be used with UI.Table.
@@ -76,16 +56,6 @@ func NewTable(headers ...string) *Table {
 }
 
 // AddRow adds a row to the table.
-func (t *Table) AddRow(cols []string, colors []string) {
-	var row []Cell
-
-	for i, col := range cols {
-		if i < len(colors) {
-			row = append(row, Cell{Value: col, Color: colors[i]})
-		} else {
-			row = append(row, Cell{Value: col})
-		}
-	}
-
-	t.Rows = append(t.Rows, row)
+func (t *Table) AddRow(cols ...string) {
+	t.Rows = append(t.Rows, cols)
 }

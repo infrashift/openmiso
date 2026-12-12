@@ -6,8 +6,8 @@ package cli
 import (
 	"fmt"
 	"io"
-
-	"github.com/olekukonko/tablewriter"
+	"strings"
+	"text/tabwriter"
 
 	mcli "github.com/hashicorp/cli"
 )
@@ -63,40 +63,25 @@ func (b *BasicUI) UnchangedOutput(s string) {
 // Command is an alias to reduce the diff. It can be removed at any time.
 type Command mcli.Command
 
-// Table implements UI.
+// Table implements UI. It writes the headers and the rows in columns that
+// line up.
 func (u *BasicUI) Table(tbl *Table) {
-	// Build our config and set our options
-
-	table := tablewriter.NewWriter(u.Stdout())
-
-	table.SetHeader(tbl.Headers)
-	table.SetBorder(false)
-	table.SetAutoWrapText(false)
-	table.SetAutoFormatHeaders(false)
-	table.SetHeaderAlignment(tablewriter.ALIGN_LEFT)
-	table.SetAlignment(tablewriter.ALIGN_LEFT)
-	table.SetCenterSeparator("")
-	table.SetColumnSeparator("")
-	table.SetRowSeparator("")
-	table.SetHeaderLine(false)
-	table.SetTablePadding("\t") // pad with tabs
-	table.SetNoWhiteSpace(true)
-
-	for _, row := range tbl.Rows {
-		colors := make([]tablewriter.Colors, len(row))
-		entries := make([]string, len(row))
-
-		for i, ent := range row {
-			entries[i] = ent.Value
-
-			color, ok := colorMapping[ent.Color]
-			if ok {
-				colors[i] = tablewriter.Colors{color}
-			}
-		}
-
-		table.Rich(entries, colors)
+	if err := writeTable(u.Stdout(), tbl); err != nil {
+		u.Error(fmt.Sprintf("Error writing table: %s", err))
 	}
+}
 
-	table.Render()
+// writeTable writes the headers and the rows of tbl to w. Two spaces
+// separate the columns.
+func writeTable(w io.Writer, tbl *Table) error {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	if _, err := fmt.Fprintln(tw, strings.Join(tbl.Headers, "\t")); err != nil {
+		return err
+	}
+	for _, row := range tbl.Rows {
+		if _, err := fmt.Fprintln(tw, strings.Join(row, "\t")); err != nil {
+			return err
+		}
+	}
+	return tw.Flush()
 }

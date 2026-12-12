@@ -84,6 +84,12 @@ change it.
 - The AWS CA provider, `miso login` with `-aws-auto-bearer-token` and the
   AWS Lambda extension use the AWS SDK for Go v2. They get the credentials
   and the region from the same standard sources as before.
+- `miso troubleshoot upstreams` writes its table with the standard
+  `text/tabwriter`. Two spaces separate the columns. OpenMiso does not use
+  `olekukonko/tablewriter`.
+- OpenMiso uses hil and consul-net-rpc of 2026. The `api` module uses
+  go-hclog 1.6.3, go-rootcerts 1.1.0 and go-uuid 1.0.4. The `sdk` module
+  uses go-version 1.9.0, testify 1.12.1 and x/sys 0.51.0.
 - The internal gRPC client retries a failed connection to a server for the
   methods that have a retry policy, for example `Subscribe`. Such a call can wait for about 12 seconds before it fails, if its
   deadline permits it. Before, the call failed at once. grpc 1.86 applies
