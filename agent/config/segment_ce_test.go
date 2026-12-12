@@ -15,9 +15,6 @@ func TestSegments(t *testing.T) {
 	tests := []testCase{
 		{
 			desc: "segment name not in CE",
-			args: []string{
-				`-data-dir=` + dataDir,
-			},
 			cue: []string{`
 				server:  true
 				segment: "a"
@@ -29,9 +26,6 @@ func TestSegments(t *testing.T) {
 		},
 		{
 			desc: "segment port must be set",
-			args: []string{
-				`-data-dir=` + dataDir,
-			},
 			cue: []string{`
 				segments: [{
 					name: "x"
@@ -44,9 +38,6 @@ func TestSegments(t *testing.T) {
 		},
 		{
 			desc: "segments not in CE",
-			args: []string{
-				`-data-dir=` + dataDir,
-			},
 			cue: []string{`
 				segments: [{
 					name: "x"

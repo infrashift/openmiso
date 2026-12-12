@@ -89,19 +89,21 @@ type Locality struct {
 
 // TestServerConfig is the main server configuration struct.
 type TestServerConfig struct {
-	NodeName           string                 `json:"node_name"`
-	NodeID             string                 `json:"node_id"`
-	NodeMeta           map[string]string      `json:"node_meta,omitempty"`
-	NodeLocality       *Locality              `json:"locality,omitempty"`
-	Performance        *TestPerformanceConfig `json:"performance,omitempty"`
-	Bootstrap          bool                   `json:"bootstrap,omitempty"`
-	Server             bool                   `json:"server,omitempty"`
-	Partition          string                 `json:"partition,omitempty"`
-	RetryJoin          []string               `json:"retry_join,omitempty"`
-	DataDir            string                 `json:"data_dir,omitempty"`
-	Datacenter         string                 `json:"datacenter,omitempty"`
-	Segments           []TestNetworkSegment   `json:"segments"`
-	LogLevel           string                 `json:"log_level,omitempty"`
+	NodeName     string                 `json:"node_name"`
+	NodeID       string                 `json:"node_id"`
+	NodeMeta     map[string]string      `json:"node_meta,omitempty"`
+	NodeLocality *Locality              `json:"locality,omitempty"`
+	Performance  *TestPerformanceConfig `json:"performance,omitempty"`
+	Bootstrap    bool                   `json:"bootstrap,omitempty"`
+	Server       bool                   `json:"server,omitempty"`
+	Partition    string                 `json:"partition,omitempty"`
+	RetryJoin    []string               `json:"retry_join,omitempty"`
+	DataDir      string                 `json:"data_dir,omitempty"`
+	Datacenter   string                 `json:"datacenter,omitempty"`
+	Segments     []TestNetworkSegment   `json:"segments"`
+	// LogLevel is the -log-level flag of the agent. The agent configuration
+	// has no log_level key.
+	LogLevel           string                 `json:"-"`
 	Bind               string                 `json:"bind_addr,omitempty"`
 	Addresses          *TestAddressConfig     `json:"addresses,omitempty"`
 	Ports              *TestPortConfig        `json:"ports,omitempty"`
@@ -324,7 +326,10 @@ func NewTestServerConfigT(t TestingTB, cb ServerConfigCallback) (*TestServer, er
 	}
 
 	// Start the server
-	args := []string{"agent", "-config-file", configFile}
+	args := []string{"agent", "-config", configFile}
+	if cfg.LogLevel != "" {
+		args = append(args, "-log-level", cfg.LogLevel)
+	}
 	args = append(args, cfg.Args...)
 	cmd := exec.Command("miso", args...)
 	cmd.Stdout = cfg.Stdout

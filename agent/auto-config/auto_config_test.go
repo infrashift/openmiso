@@ -33,7 +33,8 @@ import (
 )
 
 type configLoader struct {
-	opts config.LoadOpts
+	opts    config.LoadOpts
+	dataDir string
 }
 
 func (c *configLoader) Load(source config.Source) (config.LoadResult, error) {
@@ -205,16 +206,14 @@ func setupRuntimeConfig(t *testing.T) *configLoader {
 	dataDir := testutil.TempDir(t, "auto-config")
 
 	opts := config.LoadOpts{
-		FlagValues: config.FlagValuesTarget{
-			Config: config.Config{
-				DataDir:    &dataDir,
-				Datacenter: stringPointer("dc1"),
-				NodeName:   stringPointer("autoconf"),
-				BindAddr:   stringPointer("127.0.0.1"),
-			},
-		},
+		Defaults: []config.Source{config.LiteralSource{Name: "test", Config: config.Config{
+			DataDir:    &dataDir,
+			Datacenter: stringPointer("dc1"),
+			NodeName:   stringPointer("autoconf"),
+			BindAddr:   stringPointer("127.0.0.1"),
+		}}},
 	}
-	return &configLoader{opts: opts}
+	return &configLoader{opts: opts, dataDir: dataDir}
 }
 
 func TestInitialConfiguration_disabled(t *testing.T) {
@@ -232,7 +231,7 @@ func TestInitialConfiguration_disabled(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cfg)
 	require.Equal(t, "primary", cfg.PrimaryDatacenter)
-	require.NoFileExists(t, filepath.Join(*mcfg.loader.opts.FlagValues.DataDir, autoConfigFileName))
+	require.NoFileExists(t, filepath.Join(mcfg.loader.dataDir, autoConfigFileName))
 }
 
 func TestInitialConfiguration_cancelled(t *testing.T) {
@@ -293,7 +292,7 @@ func TestInitialConfiguration_restored(t *testing.T) {
 	indexedRoots, cert, extraCACerts := mcfg.setupInitialTLS(t, "autoconf", "dc1", "secret")
 
 	// persist an auto config response to the data dir where it is expected
-	persistedFile := filepath.Join(*loader.opts.FlagValues.DataDir, autoConfigFileName)
+	persistedFile := filepath.Join(loader.dataDir, autoConfigFileName)
 	response := &pbautoconf.AutoConfigResponse{
 		Config: &pbconfig.Config{
 			PrimaryDatacenter: "primary",
@@ -401,7 +400,7 @@ func TestInitialConfiguration_success(t *testing.T) {
 	require.Equal(t, "primary", cfg.PrimaryDatacenter)
 
 	// the file was written to.
-	persistedFile := filepath.Join(*loader.opts.FlagValues.DataDir, autoConfigFileName)
+	persistedFile := filepath.Join(loader.dataDir, autoConfigFileName)
 	require.FileExists(t, persistedFile)
 }
 
@@ -513,7 +512,7 @@ func TestInitialConfiguration_retries(t *testing.T) {
 	require.Equal(t, "primary", cfg.PrimaryDatacenter)
 
 	// the file was written to.
-	persistedFile := filepath.Join(*loader.opts.FlagValues.DataDir, autoConfigFileName)
+	persistedFile := filepath.Join(loader.dataDir, autoConfigFileName)
 	require.FileExists(t, persistedFile)
 }
 

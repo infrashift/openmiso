@@ -30,45 +30,51 @@ func TestConfigFail(t *testing.T) {
 	t.Parallel()
 
 	dataDir := testutil.TempDir(t, "consul")
+	cfg := func(text string) string {
+		return "-config=" + writeCUEFile(t, text)
+	}
+	adv := func(key, addr string) string {
+		return cfg(fmt.Sprintf("server: true\ndata_dir: %q\nbind_addr: \"10.0.0.1\"\n%s: %q", dataDir, key, addr))
+	}
 
 	tests := []struct {
 		args []string
 		out  string
 	}{
 		{
-			args: []string{"agent", "-server", "-bind=10.0.0.1", "-datacenter="},
+			args: []string{"agent", cfg("server: true\nbind_addr: \"10.0.0.1\"\ndatacenter: \"\"")},
 			out:  "==> datacenter cannot be empty\n",
 		},
 		{
-			args: []string{"agent", "-server", "-bind=10.0.0.1", "-datacenter=foo", "some-other-arg"},
+			args: []string{"agent", cfg("server: true\nbind_addr: \"10.0.0.1\"\ndatacenter: \"foo\""), "some-other-arg"},
 			out:  "==> Unexpected extra arguments: [some-other-arg]\n",
 		},
 		{
-			args: []string{"agent", "-server", "-bind=10.0.0.1"},
+			args: []string{"agent", cfg("server: true\nbind_addr: \"10.0.0.1\"")},
 			out:  "==> data_dir cannot be empty\n",
 		},
 		{
-			args: []string{"agent", "-server", "-data-dir", dataDir, "-advertise", "0.0.0.0", "-bind", "10.0.0.1"},
+			args: []string{"agent", adv("advertise_addr", "0.0.0.0")},
 			out:  "==> Advertise address cannot be 0.0.0.0, :: or [::]\n",
 		},
 		{
-			args: []string{"agent", "-server", "-data-dir", dataDir, "-advertise", "::", "-bind", "10.0.0.1"},
+			args: []string{"agent", adv("advertise_addr", "::")},
 			out:  "==> Advertise address cannot be 0.0.0.0, :: or [::]\n",
 		},
 		{
-			args: []string{"agent", "-server", "-data-dir", dataDir, "-advertise", "[::]", "-bind", "10.0.0.1"},
+			args: []string{"agent", adv("advertise_addr", "[::]")},
 			out:  "==> Advertise address cannot be 0.0.0.0, :: or [::]\n",
 		},
 		{
-			args: []string{"agent", "-server", "-data-dir", dataDir, "-advertise-wan", "0.0.0.0", "-bind", "10.0.0.1"},
+			args: []string{"agent", adv("advertise_addr_wan", "0.0.0.0")},
 			out:  "==> Advertise WAN address cannot be 0.0.0.0, :: or [::]\n",
 		},
 		{
-			args: []string{"agent", "-server", "-data-dir", dataDir, "-advertise-wan", "::", "-bind", "10.0.0.1"},
+			args: []string{"agent", adv("advertise_addr_wan", "::")},
 			out:  "==> Advertise WAN address cannot be 0.0.0.0, :: or [::]\n",
 		},
 		{
-			args: []string{"agent", "-server", "-data-dir", dataDir, "-advertise-wan", "[::]", "-bind", "10.0.0.1"},
+			args: []string{"agent", adv("advertise_addr_wan", "[::]")},
 			out:  "==> Advertise WAN address cannot be 0.0.0.0, :: or [::]\n",
 		},
 	}
@@ -128,13 +134,13 @@ func TestRetryJoinFail(t *testing.T) {
 	ui := newCaptureUI()
 	cmd := New(ui)
 
-	args := []string{
-		"-bind", "127.0.0.1",
-		"-data-dir", tmpDir,
-		"-retry-join", "127.0.0.1:99",
-		"-retry-max", "1",
-		"-retry-interval", "10ms",
-	}
+	args := []string{"-config=" + writeCUEFile(t, fmt.Sprintf(`
+		bind_addr:      "127.0.0.1"
+		data_dir:       %q
+		retry_join:     ["127.0.0.1:99"]
+		retry_max:      1
+		retry_interval: "10ms"
+	`, tmpDir))}
 
 	if code := cmd.Run(args); code == 0 {
 		t.Fatalf("bad: %d", code)
@@ -152,14 +158,14 @@ func TestRetryJoinWanFail(t *testing.T) {
 	ui := newCaptureUI()
 	cmd := New(ui)
 
-	args := []string{
-		"-server",
-		"-bind", "127.0.0.1",
-		"-data-dir", tmpDir,
-		"-retry-join-wan", "127.0.0.1:99",
-		"-retry-max-wan", "1",
-		"-retry-interval-wan", "10ms",
-	}
+	args := []string{"-config=" + writeCUEFile(t, fmt.Sprintf(`
+		server:             true
+		bind_addr:          "127.0.0.1"
+		data_dir:           %q
+		retry_join_wan:     ["127.0.0.1:99"]
+		retry_max_wan:      1
+		retry_interval_wan: "10ms"
+	`, tmpDir))}
 
 	if code := cmd.Run(args); code == 0 {
 		t.Fatalf("bad: %d", code)
@@ -190,7 +196,7 @@ func TestProtectDataDir(t *testing.T) {
 
 	ui := newCaptureUI()
 	cmd := New(ui)
-	args := []string{"-config-file=" + cfgFile.Name()}
+	args := []string{"-config=" + cfgFile.Name()}
 	if code := cmd.Run(args); code == 0 {
 		t.Fatalf("should fail")
 	}
@@ -209,7 +215,11 @@ func TestBadDataDirPermissions(t *testing.T) {
 
 	ui := newCaptureUI()
 	cmd := New(ui)
-	args := []string{"-data-dir=" + dataDir, "-server=true", "-bind=10.0.0.1"}
+	args := []string{"-config=" + writeCUEFile(t, fmt.Sprintf(`
+		data_dir:  %q
+		server:    true
+		bind_addr: "10.0.0.1"
+	`, dataDir))}
 	if code := cmd.Run(args); code == 0 {
 		t.Fatalf("Should fail with bad data directory permissions")
 	}
@@ -248,6 +258,22 @@ func (c *captureUI) UnchangedOutput(s string) {
 func (c *captureUI) Table(tbl *cli.Table) {
 }
 
+// writeCUEFile writes the CUE text to a new file and returns its path.
+func writeCUEFile(t *testing.T, text string) string {
+	t.Helper()
+	f, err := os.CreateTemp(t.TempDir(), "*.cue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return f.Name()
+}
+
 func newCaptureUI() *captureUI {
 	return &captureUI{MockUi: mcli.NewMockUi()}
 }
@@ -269,7 +295,7 @@ bind_addr: "127.0.0.1"`)
 	c := writeCUE("c.cue", `datacenter: "west"`)
 
 	ui := newCaptureUI()
-	code := New(ui).Run([]string{"-validate-only", "-config-file=" + a, "-config-file=" + b, "-tag", "dc=east"})
+	code := New(ui).Run([]string{"-validate-only", "-config=" + a, "-config=" + b, "-tag", "dc=east"})
 	if code != 0 {
 		t.Fatalf("exit code %d: %s", code, ui.ErrorWriter.String())
 	}
@@ -283,14 +309,26 @@ services: web: port: 80
 	}
 
 	ui = newCaptureUI()
-	code = New(ui).Run([]string{"-validate-only", "-config-file=" + a, "-config-file=" + c, "-tag", "dc=east"})
+	code = New(ui).Run([]string{"-validate-only", "-config=" + a, "-config=" + c, "-tag", "dc=east"})
 	if code == 0 || !strings.Contains(ui.ErrorWriter.String(), "conflicting values") {
 		t.Fatalf("want a conflict, got code %d: %s", code, ui.ErrorWriter.String())
 	}
 
 	ui = newCaptureUI()
-	code = New(ui).Run([]string{"-validate-only", "-config-file=" + b, "-tag", "dc=east"})
+	code = New(ui).Run([]string{"-validate-only", "-config=" + b, "-tag", "dc=east"})
 	if code == 0 || !strings.Contains(ui.ErrorWriter.String(), `the tag "dc" is not declared`) {
 		t.Fatalf("want an undeclared tag error, got code %d: %s", code, ui.ErrorWriter.String())
+	}
+}
+
+func TestVersionFlag(t *testing.T) {
+	t.Parallel()
+	ui := newCaptureUI()
+	c := New(ui)
+	if code := c.Run([]string{"-version"}); code != 0 {
+		t.Fatalf("exit code %d: %s", code, ui.ErrorWriter.String())
+	}
+	if got := ui.OutputWriter.String(); got != c.versionHuman+"\n" {
+		t.Fatalf("got %q, want %q", got, c.versionHuman)
 	}
 }

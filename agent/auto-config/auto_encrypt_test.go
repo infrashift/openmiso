@@ -277,7 +277,7 @@ func TestAutoEncrypt_InitialConfiguration(t *testing.T) {
 	loader.addConfigCUE(`
 		auto_encrypt: tls: true
 	`)
-	loader.opts.FlagValues.NodeName = &nodeName
+	loader.addConfigCUE(fmt.Sprintf("node_name: %q", nodeName))
 	mcfg.Config.Loader = loader.Load
 
 	indexedRoots, cert, extraCerts := mcfg.setupInitialTLS(t, nodeName, datacenter, token)

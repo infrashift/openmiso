@@ -8034,7 +8034,6 @@ func TestAgent_Self_Reload(t *testing.T) {
 
 	// create new test agent
 	a := NewTestAgent(t, `
-		log_level:               "info"
 		raft_snapshot_threshold: 100
 	`)
 	defer a.Shutdown()
@@ -8048,7 +8047,9 @@ func TestAgent_Self_Reload(t *testing.T) {
 	val := &Self{}
 	require.NoError(t, dec.Decode(val))
 
-	require.Equal(t, "info", val.DebugConfig["Logging"].(map[string]interface{})["LogLevel"])
+	logging, ok := val.DebugConfig["Logging"].(map[string]interface{})
+	require.True(t, ok)
+	logLevel := logging["LogLevel"]
 	require.Equal(t, float64(100), val.DebugConfig["RaftSnapshotThreshold"].(float64))
 
 	// reload with new config
@@ -8059,7 +8060,6 @@ func TestAgent_Self_Reload(t *testing.T) {
 		Format: "cue",
 		Data: `
 			data_dir:                "` + a.Config.DataDir + `"
-			log_level:               "debug"
 			raft_snapshot_threshold: 200
 		`,
 	})
@@ -8076,7 +8076,11 @@ func TestAgent_Self_Reload(t *testing.T) {
 	dec = json.NewDecoder(resp.Body)
 	val = &Self{}
 	require.NoError(t, dec.Decode(val))
-	require.Equal(t, "debug", val.DebugConfig["Logging"].(map[string]interface{})["LogLevel"])
+	// The log level comes only from the -log-level flag, so a reload does not
+	// change it (ADR-0008).
+	logging, ok = val.DebugConfig["Logging"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, logLevel, logging["LogLevel"])
 	require.Equal(t, float64(200), val.DebugConfig["RaftSnapshotThreshold"].(float64))
 
 }

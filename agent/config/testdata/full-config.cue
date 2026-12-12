@@ -276,7 +276,6 @@ limits: {
 		write_rate: 101.0
 	}
 }
-log_level:      "k1zo9Spt"
 log_json:       true
 max_query_time: "18237s"
 node_id:        "AsUIlw99"

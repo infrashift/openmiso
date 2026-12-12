@@ -40,11 +40,10 @@ func TestLoad_IntegrationWithFlags_CE(t *testing.T) {
 	tests := []testCase{
 		{
 			desc: "partition config on a client",
-			args: []string{
-				`-data-dir=` + dataDir,
-				`-server=false`,
-			},
-			cue: []string{`partition: "foo"`},
+			cue: []string{`
+				server:    false
+				partition: "foo"
+			`},
 			expectedWarnings: []string{
 				`"partition" is not supported yet and has no effect`,
 			},
@@ -55,11 +54,10 @@ func TestLoad_IntegrationWithFlags_CE(t *testing.T) {
 		},
 		{
 			desc: "partition config on a server",
-			args: []string{
-				`-data-dir=` + dataDir,
-				`-server`,
-			},
-			cue: []string{`partition: "foo"`},
+			cue: []string{`
+				server:    true
+				partition: "foo"
+			`},
 			expectedWarnings: []string{
 				`"partition" is not supported yet and has no effect`,
 			},
@@ -90,9 +88,9 @@ func TestLoad_ReportingConfig(t *testing.T) {
 		}`
 
 		opts := LoadOpts{
-			FlagValues: FlagValuesTarget{Config: Config{
+			Defaults: []Source{LiteralSource{Name: "test", Config: Config{
 				DataDir: &dir,
-			}},
+			}}},
 			Overrides: []Source{
 				FileSource{
 					Name:   "reporting.json",
@@ -114,9 +112,9 @@ func TestLoad_ReportingConfig(t *testing.T) {
 		`
 
 		opts := LoadOpts{
-			FlagValues: FlagValuesTarget{Config: Config{
+			Defaults: []Source{LiteralSource{Name: "test", Config: Config{
 				DataDir: &dir,
-			}},
+			}}},
 			Overrides: []Source{
 				FileSource{
 					Name:   "reporting.cue",
@@ -138,9 +136,9 @@ func TestLoad_ReportingConfig(t *testing.T) {
 		`
 
 		opts := LoadOpts{
-			FlagValues: FlagValuesTarget{Config: Config{
+			Defaults: []Source{LiteralSource{Name: "test", Config: Config{
 				DataDir: &dir,
-			}},
+			}}},
 			Overrides: []Source{
 				FileSource{
 					Name:   "reporting.cue",

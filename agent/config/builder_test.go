@@ -125,11 +125,11 @@ func TestLoad_NodeName(t *testing.T) {
 
 	fn := func(t *testing.T, tc testCase) {
 		opts := LoadOpts{
-			FlagValues: FlagValuesTarget{
-				Config: Config{
+			Defaults: []Source{
+				LiteralSource{Name: "test", Config: Config{
 					NodeName: pString(tc.nodeName),
 					DataDir:  pString("dir"),
-				},
+				}},
 			},
 		}
 		patchLoadOptsShims(&opts)
@@ -165,13 +165,12 @@ func TestLoad_NodeName(t *testing.T) {
 }
 
 func TestBuilder_unixPermissionsVal(t *testing.T) {
-
 	b, _ := newBuilder(LoadOpts{
-		FlagValues: FlagValuesTarget{
-			Config: Config{
+		Defaults: []Source{
+			LiteralSource{Name: "test", Config: Config{
 				NodeName: pString("foo"),
 				DataDir:  pString("dir"),
-			},
+			}},
 		},
 	})
 
@@ -251,11 +250,11 @@ func TestLoad_EmptyClientAddr(t *testing.T) {
 
 	fn := func(t *testing.T, tc testCase) {
 		opts := LoadOpts{
-			FlagValues: FlagValuesTarget{
-				Config: Config{
+			Defaults: []Source{
+				LiteralSource{Name: "test", Config: Config{
 					ClientAddr: tc.clientAddr,
 					DataDir:    pString("dir"),
-				},
+				}},
 			},
 		}
 		patchLoadOptsShims(&opts)

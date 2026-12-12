@@ -47,7 +47,6 @@ func DefaultSource() Source {
 			enable_central_service_config: true
 			encrypt_verify_incoming:       true
 			encrypt_verify_outgoing:       true
-			log_level:                     "INFO"
 			max_query_time:                "600s"
 			primary_gateways_interval:     "30s"
 			protocol:                      ` + strconv.Itoa(consul.DefaultRPCProtocol) + `
@@ -163,7 +162,6 @@ func DevSource() Source {
 			bind_addr:            *"127.0.0.1" | string
 			disable_keyring_file: *true | bool
 			enable_debug:         *true | bool
-			log_level:            *"DEBUG" | string
 			server:               *true | bool
 			gossip_lan: {
 				gossip_interval: *"100ms" | string

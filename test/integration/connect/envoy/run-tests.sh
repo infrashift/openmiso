@@ -98,6 +98,8 @@ function init_workdir {
   # move all of the registration files OUT of the consul config dir now
   find workdir/${CLUSTER}/consul -type f -name 'service_*.cue' -exec mv -f {} workdir/${CLUSTER}/register \;
 
+  write_start_config "$CLUSTER"
+
   # move the server.cue out of the consul dir so that it doesn't get picked up
   # by the client agent (if we're running with XDS_TARGET=client).
   if test -f "workdir/${CLUSTER}/consul/server.cue"
@@ -139,6 +141,33 @@ function docker_kill_rm {
   echo -n "Killing and removing: ${todo[@]}..."
   ce rm -v -f ${todo[@]} &> /dev/null
   echo "done"
+}
+
+# write_start_config writes the start settings of the agents of a cluster
+# as CUE files. The agent has no flags for its settings (ADR-0008).
+# start-dev is for the dev server and start-client is for a client agent.
+function write_start_config {
+  local CLUSTER="$1"
+  local DC="$CLUSTER"
+  if [[ "$CLUSTER" == "ap1" ]]; then
+    DC=primary
+  fi
+
+  mkdir -p "workdir/${CLUSTER}/start-dev" "workdir/${CLUSTER}/start-client"
+  {
+    printf 'datacenter:  "%s"\n' "$DC"
+    printf 'client_addr: "0.0.0.0"\n'
+    if [[ "$XDS_TARGET" == "client" ]]; then
+      printf 'bind_addr:   "0.0.0.0"\n'
+    fi
+  } > "workdir/${CLUSTER}/start-dev/start.cue"
+  {
+    printf 'datacenter:  "%s"\n' "$DC"
+    printf 'data_dir:    "/tmp/consul"\n'
+    printf 'client_addr: "0.0.0.0"\n'
+    printf 'ports: grpc: 8502\n'
+    printf 'retry_join:  ["consul-%s-server"]\n' "$DC"
+  } > "workdir/${CLUSTER}/start-client/start.cue"
 }
 
 function start_consul {
@@ -201,7 +230,7 @@ function start_consul {
   # modes, you can assume that this name refers to the client's container.
   #
   # Any .cue files in the case/cluster directory will be given to both clients
-  # and servers (via the -config-dir flag) *except for* server.cue which will
+  # and servers (via the -config flag) *except for* server.cue which will
   # only be applied to the server (and service registrations which will be made
   # against the client).
   if [[ "$XDS_TARGET" == "client" ]]
@@ -215,11 +244,10 @@ function start_consul {
       --hostname "consul-${DC}-server" \
       --network-alias "consul-${DC}-server" \
       miso:local \
-      agent -dev -datacenter "${DC}" \
-      -config-dir "/workdir/${DC}/consul" \
-      -config-dir "/workdir/${DC}/consul-server" \
-      -client "0.0.0.0" \
-      -bind "0.0.0.0" >/dev/null
+      agent -dev -log-level trace \
+      -config "/workdir/${DC}/consul" \
+      -config "/workdir/${DC}/consul-server" \
+      -config "/workdir/${DC}/start-dev" >/dev/null
 
     ce run -d --name envoy_consul-${DC}_1 \
       --net=envoy-tests \
@@ -228,13 +256,9 @@ function start_consul {
       --network-alias "consul-${DC}-client" \
       ${ports[@]} \
       miso:local \
-      agent -datacenter "${DC}" \
-      -config-dir "/workdir/${DC}/consul" \
-      -data-dir "/tmp/consul" \
-      -client "0.0.0.0" \
-      -grpc-port 8502 \
-      -datacenter "${DC}" \
-      -retry-join "consul-${DC}-server" >/dev/null
+      agent -log-level trace \
+      -config "/workdir/${DC}/consul" \
+      -config "/workdir/${DC}/start-client" >/dev/null
   else
     docker_kill_rm consul-${DC}
 
@@ -246,10 +270,10 @@ function start_consul {
       --network-alias "consul-${DC}-server" \
       ${ports[@]} \
       miso:local \
-      agent -dev -datacenter "${DC}" \
-      -config-dir "/workdir/${DC}/consul" \
-      -config-dir "/workdir/${DC}/consul-server" \
-      -client "0.0.0.0" >/dev/null
+      agent -dev -log-level trace \
+      -config "/workdir/${DC}/consul" \
+      -config "/workdir/${DC}/consul-server" \
+      -config "/workdir/${DC}/start-dev" >/dev/null
   fi
 }
 
@@ -270,13 +294,9 @@ function start_partitioned_client {
     $WORKDIR_SNIPPET \
     --hostname "consul-${PARTITION}-client" \
     --network-alias "consul-${PARTITION}-client" \
-    miso:local agent \
-    -datacenter "primary" \
-    -retry-join "consul-primary-server" \
-    -grpc-port 8502 \
-    -data-dir "/tmp/consul" \
-    -config-dir "/workdir/${PARTITION}/consul" \
-    -client "0.0.0.0" >/dev/null
+    miso:local agent -log-level trace \
+    -config "/workdir/${PARTITION}/consul" \
+    -config "/workdir/${PARTITION}/start-client" >/dev/null
 }
 
 function pre_service_setup {

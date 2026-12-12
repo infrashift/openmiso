@@ -44,13 +44,12 @@ import (
 	"github.com/infrashift/openmiso/types"
 )
 
-type FlagValuesTarget = decodeTarget
-
 // LoadOpts used by Load to construct and validate a RuntimeConfig.
 type LoadOpts struct {
-	// FlagValues contains the command line arguments that can also be set
-	// in a config file.
-	FlagValues FlagValuesTarget
+	// LogLevel is the log level of the agent. Only the -log-level flag sets
+	// it, and no configuration file has a log_level key (ADR-0008). When it is
+	// empty, the level is INFO, or DEBUG in dev mode.
+	LogLevel string
 
 	// ConfigFiles is a slice of paths to config files and directories that will
 	// be loaded.
@@ -181,15 +180,6 @@ func newBuilder(opts LoadOpts) (*builder, error) {
 		Head: []Source{DefaultSource(), DefaultEnterpriseSource()},
 	}
 
-	cfg := opts.FlagValues.Config
-
-	// Since the merge logic is to overwrite all fields with later
-	// values except slices which are merged by appending later values
-	// we need to merge all slice values defined in flags before we
-	// merge the config files since the flag values for slices are
-	// otherwise appended instead of prepended.
-	slices, values := splitSlicesAndValues(cfg)
-	b.Head = append(b.Head, LiteralSource{Name: "flags.slices", Config: slices})
 	if opts.DefaultConfig != nil {
 		b.Head = append(b.Head, opts.DefaultConfig)
 	}
@@ -213,7 +203,7 @@ func newBuilder(opts LoadOpts) (*builder, error) {
 			Data:   s,
 		})
 	}
-	b.Tail = append(b.Tail, LiteralSource{Name: "flags.values", Config: values}, NonUserSource(), DefaultConsulSource(), OverrideEnterpriseSource(), defaultVersionSource())
+	b.Tail = append(b.Tail, NonUserSource(), DefaultConsulSource(), OverrideEnterpriseSource(), defaultVersionSource())
 	if boolVal(opts.DevMode) {
 		b.Tail = append(b.Tail, DevConsulSource())
 	}
@@ -453,6 +443,19 @@ func (b *builder) servicesFromMap(m map[string]ServiceDefinition) []*structs.Ser
 		out = append(out, b.serviceVal(&s))
 	}
 	return out
+}
+
+// logLevel returns the log level of the -log-level flag. Without the flag,
+// it is INFO, or DEBUG in dev mode.
+func logLevel(opts *LoadOpts) string {
+	switch {
+	case opts.LogLevel != "":
+		return opts.LogLevel
+	case boolVal(opts.DevMode):
+		return "DEBUG"
+	default:
+		return "INFO"
+	}
 }
 
 // warnIf adds a warning when warn is true.
@@ -1130,7 +1133,7 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 		},
 
 		Logging: logging.Config{
-			LogLevel:          stringVal(c.LogLevel),
+			LogLevel:          logLevel(&b.opts),
 			LogJSON:           boolVal(c.LogJSON),
 			LogFilePath:       stringVal(c.LogFile),
 			EnableSyslog:      boolVal(c.EnableSyslog),
@@ -1601,23 +1604,6 @@ func addrsUnique(inuse map[string]string, name string, addrs []net.Addr) error {
 		}
 	}
 	return nil
-}
-
-// splitSlicesAndValues moves all slice values defined in c to 'slices'
-// and all other values to 'values'.
-func splitSlicesAndValues(c Config) (slices, values Config) {
-	v, t := reflect.ValueOf(c), reflect.TypeOf(c)
-	rs, rv := reflect.New(t), reflect.New(t)
-
-	for i := 0; i < t.NumField(); i++ {
-		f := t.Field(i)
-		if f.Type.Kind() == reflect.Slice {
-			rs.Elem().Field(i).Set(v.Field(i))
-		} else {
-			rv.Elem().Field(i).Set(v.Field(i))
-		}
-	}
-	return rs.Elem().Interface().(Config), rv.Elem().Interface().(Config)
 }
 
 func (b *builder) warn(msg string, args ...interface{}) {

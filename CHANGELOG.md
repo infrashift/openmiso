@@ -40,6 +40,7 @@ change it.
 
 ### Added
 
+- `miso agent -version` prints the version and stops.
 - `miso agent --tag key=value` sets each field with a `@tag(key)` attribute in the configuration files. The attribute can give a type: `@tag(port,type=int)`. A tag that no file declares is an error.
 - `miso agent --validate-only` unifies the configuration, prints it as CUE and stops. The agent does not start.
 - `retry_join` can find servers from DNS SRV records with the `srv`
@@ -56,6 +57,8 @@ change it.
 
 ### Changed
 
+- `miso agent -config <path>` replaces `-config-file` and `-config-dir`. The path is a file or a directory. You can give it more than one time.
+- The log level comes only from `miso agent -log-level`. The default is INFO, or DEBUG with `-dev`. A `log_level` key in a configuration file is an error.
 - In the agent configuration, `services` and `checks` are maps. The key is the ID: `services: web: {port: 80}`. An item without a `name` gets the key as its name. This change removes the `service` and `check` keys. So each file can add services and checks, and the files unify with no conflict.
 - `miso agent` unifies the configuration files, the CUE fragments and the dev configuration. Two sources that give different values to one key are an error with the two positions. Before, the later source overrode the earlier one. The values of the dev configuration are CUE defaults, so a file can change them.
 - ACL policy rules are CUE or JSON. HCL rules are an error. For example,
@@ -65,7 +68,7 @@ change it.
   policies for service and node identities use CUE.
 - The agent reads its configuration files in CUE or JSON. A `.cue` file is
   CUE, and a `.json` file is JSON. A file with the extension `.hcl` is an
-  error, also in a directory that `-config-dir` names. The agent skips other
+  error, also in a directory that `-config` names. The agent skips other
   files in a directory with a warning. The built-in defaults are CUE.
 - The agent configuration needs a list for `services`, `checks`, `watches`,
   `segments`, `config_entries.bootstrap` and the other list keys. Write
@@ -211,6 +214,7 @@ change it.
 
 ### Removed
 
+- `miso agent` has no flags for settings, for example `-data-dir`, `-server`, `-bind`, `-datacenter`, `-node` or `-retry-join`. Put the value in a configuration file, or use a `@tag` and `-tag key=value` (ADR-0008).
 - The `-hcl` and `-config-format` flags of `miso agent` and the
   `-config-format` flag of `miso validate`. The file extension gives the
   format.

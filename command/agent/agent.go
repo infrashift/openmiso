@@ -44,6 +44,7 @@ func New(ui cli.Ui) *cmd {
 	config.AddFlags(c.flags, &c.configLoadOpts)
 	c.flags.BoolVar(&c.validateOnly, "validate-only", false,
 		"Unify the configuration, print it as CUE and stop. The agent does not start.")
+	c.flags.BoolVar(&c.printVersion, "version", false, "Print the version and stop.")
 	c.help = flags.Usage(help, c.flags)
 	return c
 }
@@ -64,6 +65,7 @@ type cmd struct {
 	buildDate         time.Time
 	configLoadOpts    config.LoadOpts
 	validateOnly      bool
+	printVersion      bool
 	logger            hclog.InterceptLogger
 }
 
@@ -92,6 +94,10 @@ func (c *cmd) run(args []string) int {
 	if len(c.flags.Args()) > 0 {
 		ui.Error(fmt.Sprintf("Unexpected extra arguments: %v", c.flags.Args()))
 		return 1
+	}
+	if c.printVersion {
+		c.ui.Output(c.versionHuman)
+		return 0
 	}
 	if c.validateOnly {
 		return c.printUnified()

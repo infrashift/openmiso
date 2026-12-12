@@ -74,150 +74,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	//
 
 	run(t, testCase{
-		desc: "-advertise",
+		desc: "-config with a directory",
 		args: []string{
-			`-advertise=1.2.3.4`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.AdvertiseAddrLAN = ipAddr("1.2.3.4")
-			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
-			rt.RPCAdvertiseAddr = tcpAddr("1.2.3.4:8300")
-			rt.SerfAdvertiseAddrLAN = tcpAddr("1.2.3.4:8301")
-			rt.SerfAdvertiseAddrWAN = tcpAddr("1.2.3.4:8302")
-			rt.TaggedAddresses = map[string]string{
-				"lan":      "1.2.3.4",
-				"lan_ipv4": "1.2.3.4",
-				"wan":      "1.2.3.4",
-				"wan_ipv4": "1.2.3.4",
-			}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-advertise-wan",
-		args: []string{
-			`-advertise-wan=1.2.3.4`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
-			rt.SerfAdvertiseAddrWAN = tcpAddr("1.2.3.4:8302")
-			rt.TaggedAddresses = map[string]string{
-				"lan":      "10.0.0.1",
-				"lan_ipv4": "10.0.0.1",
-				"wan":      "1.2.3.4",
-				"wan_ipv4": "1.2.3.4",
-			}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-advertise and -advertise-wan",
-		args: []string{
-			`-advertise=1.2.3.4`,
-			`-advertise-wan=5.6.7.8`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.AdvertiseAddrLAN = ipAddr("1.2.3.4")
-			rt.AdvertiseAddrWAN = ipAddr("5.6.7.8")
-			rt.RPCAdvertiseAddr = tcpAddr("1.2.3.4:8300")
-			rt.SerfAdvertiseAddrLAN = tcpAddr("1.2.3.4:8301")
-			rt.SerfAdvertiseAddrWAN = tcpAddr("5.6.7.8:8302")
-			rt.TaggedAddresses = map[string]string{
-				"lan":      "1.2.3.4",
-				"lan_ipv4": "1.2.3.4",
-				"wan":      "5.6.7.8",
-				"wan_ipv4": "5.6.7.8",
-			}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-bind",
-		args: []string{
-			`-bind=1.2.3.4`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.BindAddr = ipAddr("1.2.3.4")
-			rt.AdvertiseAddrLAN = ipAddr("1.2.3.4")
-			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
-			rt.RPCAdvertiseAddr = tcpAddr("1.2.3.4:8300")
-			rt.RPCBindAddr = tcpAddr("1.2.3.4:8300")
-			rt.SerfAdvertiseAddrLAN = tcpAddr("1.2.3.4:8301")
-			rt.SerfAdvertiseAddrWAN = tcpAddr("1.2.3.4:8302")
-			rt.SerfBindAddrLAN = tcpAddr("1.2.3.4:8301")
-			rt.SerfBindAddrWAN = tcpAddr("1.2.3.4:8302")
-			rt.TaggedAddresses = map[string]string{
-				"lan":      "1.2.3.4",
-				"lan_ipv4": "1.2.3.4",
-				"wan":      "1.2.3.4",
-				"wan_ipv4": "1.2.3.4",
-			}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-bootstrap",
-		args: []string{
-			`-bootstrap`,
-			`-server`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.Bootstrap = true
-			rt.ServerMode = true
-			rt.TLS.ServerMode = true
-			rt.LeaveOnTerm = false
-			rt.SkipLeaveOnInt = true
-			rt.DataDir = dataDir
-			rt.RPCConfig.EnableStreaming = true
-			rt.GRPCTLSPort = 8503
-			rt.GRPCTLSAddrs = []net.Addr{defaultGrpcTlsAddr}
-		},
-		expectedWarnings: []string{"bootstrap = true: do not enable unless necessary"},
-	})
-	run(t, testCase{
-		desc: "-bootstrap-expect",
-		args: []string{
-			`-bootstrap-expect=3`,
-			`-server`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.BootstrapExpect = 3
-			rt.ServerMode = true
-			rt.TLS.ServerMode = true
-			rt.LeaveOnTerm = false
-			rt.SkipLeaveOnInt = true
-			rt.DataDir = dataDir
-			rt.RPCConfig.EnableStreaming = true
-			rt.GRPCTLSPort = 8503
-			rt.GRPCTLSAddrs = []net.Addr{defaultGrpcTlsAddr}
-		},
-		expectedWarnings: []string{"bootstrap_expect > 0: expecting 3 servers"},
-	})
-	run(t, testCase{
-		desc: "-client",
-		args: []string{
-			`-client=1.2.3.4`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.TLS.ServerMode = false
-			rt.ClientAddrs = []*net.IPAddr{ipAddr("1.2.3.4")}
-			rt.DNSAddrs = []net.Addr{tcpAddr("1.2.3.4:8600"), udpAddr("1.2.3.4:8600")}
-			rt.HTTPAddrs = []net.Addr{tcpAddr("1.2.3.4:8500")}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-config-dir",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-config-dir`, filepath.Join(dataDir, "conf.d"),
+			`-config`, filepath.Join(dataDir, "conf.d"),
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Datacenter = "a"
@@ -229,10 +88,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-config-file json",
+		desc: "-config with a JSON file",
 		args: []string{
-			`-data-dir=` + dataDir,
-			`-config-file`, filepath.Join(dataDir, "conf.json"),
+			`-config`, filepath.Join(dataDir, "conf.json"),
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Datacenter = "a"
@@ -244,11 +102,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-config-file cue and json with a conflict",
+		desc: "-config with CUE and JSON files with a conflict",
 		args: []string{
-			`-data-dir=` + dataDir,
-			`-config-file`, filepath.Join(dataDir, "conf.cue"),
-			`-config-file`, filepath.Join(dataDir, "conf.json"),
+			`-config`, filepath.Join(dataDir, "conf.cue"),
+			`-config`, filepath.Join(dataDir, "conf.json"),
 		},
 		expectedErr: "datacenter: conflicting values",
 		setup: func() {
@@ -257,11 +114,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-config-file cue and json unify",
+		desc: "-config with CUE and JSON files that unify",
 		args: []string{
-			`-data-dir=` + dataDir,
-			`-config-file`, filepath.Join(dataDir, "conf.cue"),
-			`-config-file`, filepath.Join(dataDir, "conf.json"),
+			`-config`, filepath.Join(dataDir, "conf.cue"),
+			`-config`, filepath.Join(dataDir, "conf.json"),
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Datacenter = "a"
@@ -276,41 +132,23 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-data-dir empty",
-		args: []string{
-			`-data-dir=`,
-		},
+		desc:        "data_dir empty",
+		cue:         []string{`data_dir: ""`},
 		expectedErr: "data_dir cannot be empty",
 	})
 	run(t, testCase{
-		desc: "-data-dir non-directory",
-		args: []string{
-			`-data-dir=runtime_test.go`,
-		},
+		desc:        "data_dir non-directory",
+		cue:         []string{`data_dir: "runtime_test.go"`},
 		expectedErr: `data_dir "runtime_test.go" is not a directory`,
 	})
 	run(t, testCase{
-		desc: "-datacenter",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.Datacenter = "a"
-			rt.PrimaryDatacenter = "a"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-datacenter empty",
-		args: []string{
-			`-datacenter=`,
-			`-data-dir=` + dataDir,
-		},
+		desc:        "datacenter empty",
+		cue:         []string{`datacenter: ""`},
 		expectedErr: "datacenter cannot be empty",
 	})
 	// devExpected sets the values of the dev configuration.
 	devExpected := func(rt *RuntimeConfig) {
+		rt.DataDir = dataDir
 		rt.AdvertiseAddrLAN = ipAddr("127.0.0.1")
 		rt.AdvertiseAddrWAN = ipAddr("127.0.0.1")
 		rt.BindAddr = ipAddr("127.0.0.1")
@@ -378,127 +216,35 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-disable-host-node-id",
-		args: []string{
-			`-disable-host-node-id`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.DisableHostNodeID = true
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-disable-keyring-file",
-		args: []string{
-			`-disable-keyring-file`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.DisableKeyringFile = true
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-dns-port",
-		args: []string{
-			`-dns-port=123`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.DNSPort = 123
-			rt.DNSAddrs = []net.Addr{tcpAddr("127.0.0.1:123"), udpAddr("127.0.0.1:123")}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-domain",
-		args: []string{
-			`-domain=a`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.DNSDomain = "a"
-			rt.TLS.Domain = "a"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-alt-domain",
-		args: []string{
-			`-alt-domain=alt`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.DNSAltDomain = "alt"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-alt-domain can't be prefixed by DC",
-		args: []string{
-			`-datacenter=a`,
-			`-alt-domain=a.alt`,
-			`-data-dir=` + dataDir,
-		},
+		desc: "alt_domain can't be prefixed by DC",
+		cue: []string{`
+			datacenter: "a"
+			alt_domain: "a.alt"
+		`},
 		expectedErr: "alt_domain cannot start with {service,connect,node,query,addr,a}",
 	})
 	run(t, testCase{
-		desc: "-alt-domain can't be prefixed by service",
-		args: []string{
-			`-alt-domain=service.alt`,
-			`-data-dir=` + dataDir,
-		},
+		desc:        "alt_domain can't be prefixed by service",
+		cue:         []string{`alt_domain: "service.alt"`},
 		expectedErr: "alt_domain cannot start with {service,connect,node,query,addr,dc1}",
 	})
 	run(t, testCase{
-		desc: "-alt-domain can be prefixed by non-keywords",
-		args: []string{
-			`-alt-domain=mydomain.alt`,
-			`-data-dir=` + dataDir,
-		},
+		desc: "alt_domain can be prefixed by non-keywords",
+		cue:  []string{`alt_domain: "mydomain.alt"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DNSAltDomain = "mydomain.alt"
 			rt.DataDir = dataDir
 		},
 	})
 	run(t, testCase{
-		desc: "-alt-domain can't be prefixed by DC",
-		args: []string{
-			`-alt-domain=dc1.alt`,
-			`-data-dir=` + dataDir,
-		},
+		desc:        "alt_domain can't be prefixed by DC",
+		cue:         []string{`alt_domain: "dc1.alt"`},
 		expectedErr: "alt_domain cannot start with {service,connect,node,query,addr,dc1}",
 	})
 	run(t, testCase{
-		desc: "-enable-script-checks",
+		desc: "-config with a directory skips unknown files",
 		args: []string{
-			`-enable-script-checks`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.EnableLocalScriptChecks = true
-			rt.EnableRemoteScriptChecks = true
-			rt.DataDir = dataDir
-		},
-		expectedWarnings: []string{remoteScriptCheckSecurityWarning},
-	})
-	run(t, testCase{
-		desc: "-encrypt",
-		args: []string{
-			`-encrypt=pUqJrVyVRj5jsiYEkM/tFQYfWyJIv4s3XkvDwy7Cu5s=`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.EncryptKey = "pUqJrVyVRj5jsiYEkM/tFQYfWyJIv4s3XkvDwy7Cu5s="
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-config-dir skips unknown files",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-config-dir`, filepath.Join(dataDir, "conf"),
+			`-config`, filepath.Join(dataDir, "conf"),
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Datacenter = "a"
@@ -514,22 +260,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-http-port",
-		args: []string{
-			`-http-port=123`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.HTTPPort = 123
-			rt.HTTPAddrs = []net.Addr{tcpAddr("127.0.0.1:123")}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
 		desc: "-log-level",
 		args: []string{
 			`-log-level=a`,
-			`-data-dir=` + dataDir,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Logging.LogLevel = "a"
@@ -537,328 +270,14 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-log-json",
-		args: []string{
-			`-log-json`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.Logging.LogJSON = true
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-log-rotate-max-files",
-		args: []string{
-			`-log-rotate-max-files=2`,
-			`-data-dir=` + dataDir,
-		},
-		cue: []string{`log_rotate_max_files: 2`},
-		expected: func(rt *RuntimeConfig) {
-			rt.Logging.LogRotateMaxFiles = 2
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-node",
-		args: []string{
-			`-node=a`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.NodeName = "a"
-			rt.TLS.NodeName = "a"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-node-id",
-		args: []string{
-			`-node-id=a`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.NodeID = "a"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-node-meta",
-		args: []string{
-			`-node-meta=a:b`,
-			`-node-meta=c:d`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.NodeMeta = map[string]string{"a": "b", "c": "d"}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-non-voting-server",
-		args: []string{
-			`-non-voting-server`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.ReadReplica = true
-			rt.DataDir = dataDir
-		},
-		expectedWarnings: enterpriseReadReplicaWarnings,
-	})
-	run(t, testCase{
-		desc: "-pid-file",
-		args: []string{
-			`-pid-file=a`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.PidFile = "a"
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-primary-gateway",
-		args: []string{
-			`-server`,
-			`-datacenter=dc2`,
-			`-primary-gateway=a`,
-			`-primary-gateway=b`,
-			`-data-dir=` + dataDir,
-		},
-		cue: []string{`primary_datacenter: "dc1"`},
-		expected: func(rt *RuntimeConfig) {
-			rt.Datacenter = "dc2"
-			rt.PrimaryDatacenter = "dc1"
-			rt.PrimaryGateways = []string{"a", "b"}
-			rt.DataDir = dataDir
-			// server things
-			rt.ServerMode = true
-			rt.TLS.ServerMode = true
-			rt.LeaveOnTerm = false
-			rt.SkipLeaveOnInt = true
-			rt.RPCConfig.EnableStreaming = true
-			rt.GRPCTLSPort = 8503
-			rt.GRPCTLSAddrs = []net.Addr{defaultGrpcTlsAddr}
-		},
-	})
-	run(t, testCase{
-		desc: "-protocol",
-		args: []string{
-			`-protocol=1`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RPCProtocol = 1
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-raft-protocol",
-		args: []string{
-			`-raft-protocol=3`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RaftProtocol = 3
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-raft-protocol unsupported",
-		args: []string{
-			`-raft-protocol=2`,
-			`-data-dir=` + dataDir,
-		},
+		desc:        "raft_protocol unsupported",
+		cue:         []string{`raft_protocol: 2`},
 		expectedErr: "raft_protocol version 2 is not supported by this version of OpenMiso",
-	})
-	run(t, testCase{
-		desc: "-recursor",
-		args: []string{
-			`-recursor=1.2.3.4`,
-			`-recursor=5.6.7.8`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.DNSRecursors = []string{"1.2.3.4", "5.6.7.8"}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-rejoin",
-		args: []string{
-			`-rejoin`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RejoinAfterLeave = true
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-retry-interval",
-		args: []string{
-			`-retry-interval=5s`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinIntervalLAN = 5 * time.Second
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-retry-interval-wan",
-		args: []string{
-			`-retry-interval-wan=5s`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinIntervalWAN = 5 * time.Second
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-retry-join",
-		args: []string{
-			`-retry-join=a`,
-			`-retry-join=b`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinLAN = []string{"a", "b"}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-retry-join-wan",
-		args: []string{
-			`-retry-join-wan=a`,
-			`-retry-join-wan=b`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinWAN = []string{"a", "b"}
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-retry-max",
-		args: []string{
-			`-retry-max=1`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinMaxAttemptsLAN = 1
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-retry-max-wan",
-		args: []string{
-			`-retry-max-wan=1`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.RetryJoinMaxAttemptsWAN = 1
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-serf-lan-bind",
-		args: []string{
-			`-serf-lan-bind=1.2.3.4`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.SerfBindAddrLAN = tcpAddr("1.2.3.4:8301")
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-serf-lan-port",
-		args: []string{
-			`-serf-lan-port=123`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.SerfPortLAN = 123
-			rt.SerfAdvertiseAddrLAN = tcpAddr("10.0.0.1:123")
-			rt.SerfBindAddrLAN = tcpAddr("0.0.0.0:123")
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-serf-wan-bind",
-		args: []string{
-			`-serf-wan-bind=1.2.3.4`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.SerfBindAddrWAN = tcpAddr("1.2.3.4:8302")
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-serf-wan-port",
-		args: []string{
-			`-serf-wan-port=123`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.SerfPortWAN = 123
-			rt.SerfAdvertiseAddrWAN = tcpAddr("10.0.0.1:123")
-			rt.SerfBindAddrWAN = tcpAddr("0.0.0.0:123")
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-server",
-		args: []string{
-			`-server`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.ServerMode = true
-			rt.TLS.ServerMode = true
-			rt.LeaveOnTerm = false
-			rt.SkipLeaveOnInt = true
-			rt.DataDir = dataDir
-			rt.RPCConfig.EnableStreaming = true
-			rt.GRPCTLSPort = 8503
-			rt.GRPCTLSAddrs = []net.Addr{defaultGrpcTlsAddr}
-		},
-	})
-	run(t, testCase{
-		desc: "-server-port",
-		args: []string{
-			`-server-port=123`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.ServerPort = 123
-			rt.RPCAdvertiseAddr = tcpAddr("10.0.0.1:123")
-			rt.RPCBindAddr = tcpAddr("0.0.0.0:123")
-			rt.DataDir = dataDir
-		},
-	})
-	run(t, testCase{
-		desc: "-syslog",
-		args: []string{
-			`-syslog`,
-			`-data-dir=` + dataDir,
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.Logging.EnableSyslog = true
-			rt.DataDir = dataDir
-		},
 	})
 
 	run(t, testCase{
-		desc: "-datacenter empty",
-		args: []string{
-			`-auto-reload-config`,
-			`-data-dir=` + dataDir,
-		},
+		desc: "auto_reload_config",
+		cue:  []string{`auto_reload_config: true`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AutoReloadConfig = true
 			rt.DataDir = dataDir
@@ -871,7 +290,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "bind addr any v4",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`bind_addr: "0.0.0.0"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrLAN = ipAddr("10.0.0.1")
@@ -894,7 +312,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "bind addr any v6",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`bind_addr: "::"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrLAN = ipAddr("dead:beef::1")
@@ -922,7 +339,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "bind addr any and advertise set should not detect",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			bind_addr:      "0.0.0.0"
 			advertise_addr: "1.2.3.4"
@@ -953,7 +369,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "client addr and ports == 0",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			client_addr: "0.0.0.0"
 			ports:       {}
@@ -967,7 +382,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "client addr and ports < 0",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			client_addr: "0.0.0.0"
 			ports: {
@@ -990,7 +404,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "client addr and ports > 0",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			client_addr: "0.0.0.0"
 			ports: {
@@ -1016,7 +429,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "client addr, addresses and ports == 0",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			client_addr: "0.0.0.0"
 			addresses: {
@@ -1038,7 +450,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "client addr, addresses and ports < 0",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			client_addr: "0.0.0.0"
 			addresses: {
@@ -1067,7 +478,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "client addr, addresses and ports",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			client_addr: "0.0.0.0"
 			addresses: {
@@ -1098,7 +508,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "client template and ports",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			client_addr: "{{ printf \"1.2.3.4 2001:db8::1\" }}"
 			ports: {
@@ -1123,7 +532,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "client, address template and ports",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			client_addr: "{{ printf \"1.2.3.4 2001:db8::1\" }}"
 			addresses: {
@@ -1154,7 +562,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "advertise address lan template",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`advertise_addr: "{{ printf \"1.2.3.4\" }}"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrLAN = ipAddr("1.2.3.4")
@@ -1173,7 +580,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "advertise address wan template",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`advertise_addr_wan: "{{ printf \"1.2.3.4\" }}"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
@@ -1189,7 +595,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "advertise address lan with ports",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			ports: {
 				server:   1000
@@ -1221,7 +626,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "advertise address wan with ports",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			ports: {
 				server:   1000
@@ -1253,7 +657,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "allow disabling serf wan port",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			ports: serf_wan: -1
 			advertise_addr_wan: "1.2.3.4"
@@ -1274,7 +677,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "serf bind address lan template",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`serf_lan: "{{ printf \"1.2.3.4\" }}"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.SerfBindAddrLAN = tcpAddr("1.2.3.4:8301")
@@ -1283,7 +685,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "serf bind address wan template",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`serf_wan: "{{ printf \"1.2.3.4\" }}"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.SerfBindAddrWAN = tcpAddr("1.2.3.4:8302")
@@ -1292,7 +693,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "dns recursor templates with deduplication",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`recursors: ["{{ printf \"5.6.7.8:9999\" }}", "{{ printf \"1.2.3.4\" }}", "{{ printf \"5.6.7.8:9999\" }}"]`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DNSRecursors = []string{"5.6.7.8:9999", "1.2.3.4"}
@@ -1301,7 +701,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "retry_join address template",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`retry_join: ["{{ printf \"1.2.3.4 4.3.2.1\" }}"]`},
 		expected: func(rt *RuntimeConfig) {
 			rt.RetryJoinLAN = []string{"1.2.3.4", "4.3.2.1"}
@@ -1310,7 +709,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "retry_join_wan address template",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`retry_join_wan: ["{{ printf \"1.2.3.4 4.3.2.1\" }}"]`},
 		expected: func(rt *RuntimeConfig) {
 			rt.RetryJoinWAN = []string{"1.2.3.4", "4.3.2.1"}
@@ -1319,7 +717,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "min/max ports for dynamic exposed listeners",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			ports: {
 				expose_min_port: 1234
@@ -1334,7 +731,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "defaults for dynamic exposed listeners",
-		args: []string{`-data-dir=` + dataDir},
 		expected: func(rt *RuntimeConfig) {
 			rt.ExposeMinPort = 21500
 			rt.ExposeMaxPort = 21755
@@ -1343,7 +739,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 
 	// ------------------------------------------------------------
-	// precedence rules
+	// Rules for the order of the sources
 	//
 
 	// ------------------------------------------------------------
@@ -1352,7 +748,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "raft performance scaling",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`performance: raft_multiplier: 9`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ConsulRaftElectionTimeout = 9 * 1000 * time.Millisecond
@@ -1363,17 +758,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 
 	run(t, testCase{
-		desc: "Serf Allowed CIDRS LAN, multiple values from flags",
-		args: []string{`-data-dir=` + dataDir, `-serf-lan-allowed-cidrs=127.0.0.0/4`, `-serf-lan-allowed-cidrs=192.168.0.0/24`},
-		cue:  []string{},
-		expected: func(rt *RuntimeConfig) {
-			rt.DataDir = dataDir
-			rt.SerfAllowedCIDRsLAN = []net.IPNet{*parseCIDR(t, "127.0.0.0/4"), *parseCIDR(t, "192.168.0.0/24")}
-		},
-	})
-	run(t, testCase{
 		desc: "Serf Allowed CIDRS LAN/WAN, multiple values from CUE",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{
 			`serf_lan_allowed_cidrs: ["127.0.0.0/4", "192.168.0.0/24"]`,
 			`serf_wan_allowed_cidrs: ["10.228.85.46/25"]`,
@@ -1384,15 +769,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			rt.SerfAllowedCIDRsWAN = []net.IPNet{*parseCIDR(t, "10.228.85.46/25")}
 		},
 	})
-	run(t, testCase{
-		desc: "Serf Allowed CIDRS WAN, multiple values from flags",
-		args: []string{`-data-dir=` + dataDir, `-serf-wan-allowed-cidrs=192.168.4.0/24`, `-serf-wan-allowed-cidrs=192.168.3.0/24`},
-		cue:  []string{},
-		expected: func(rt *RuntimeConfig) {
-			rt.DataDir = dataDir
-			rt.SerfAllowedCIDRsWAN = []net.IPNet{*parseCIDR(t, "192.168.4.0/24"), *parseCIDR(t, "192.168.3.0/24")}
-		},
-	})
 
 	// ------------------------------------------------------------
 	// validations
@@ -1400,13 +776,11 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc:        "invalid input",
-		args:        []string{`-data-dir=` + dataDir},
 		cue:         []string{`*** 0123 this is not CUE`},
 		expectedErr: "failed to parse",
 	})
 	run(t, testCase{
 		desc: "datacenter is lower-cased",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`datacenter: "A"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.Datacenter = "a"
@@ -1416,7 +790,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "acl.tokens.replace does not enable acl replication",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`acl: tokens: replication: "a"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ACLTokens.ACLReplicationToken = "a"
@@ -1426,7 +799,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "acl_enforce_version_8 is deprecated",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`acl_enforce_version_8: true`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -1436,7 +808,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "advertise address detect fails v4",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`bind_addr: "0.0.0.0"`},
 		opts: LoadOpts{
 			getPrivateIPv4: func() ([]*net.IPAddr, error) {
@@ -1447,7 +818,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "advertise address detect none v4",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`bind_addr: "0.0.0.0"`},
 		opts: LoadOpts{
 			getPrivateIPv4: func() ([]*net.IPAddr, error) {
@@ -1458,7 +828,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "advertise address detect multiple v4",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`bind_addr: "0.0.0.0"`},
 		opts: LoadOpts{
 			getPrivateIPv4: func() ([]*net.IPAddr, error) {
@@ -1469,7 +838,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "advertise address detect fails v6",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`bind_addr: "::"`},
 		opts: LoadOpts{
 			getPublicIPv6: func() ([]*net.IPAddr, error) {
@@ -1480,7 +848,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "advertise address detect none v6",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`bind_addr: "::"`},
 		opts: LoadOpts{
 			getPublicIPv6: func() ([]*net.IPAddr, error) {
@@ -1491,7 +858,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "advertise address detect multiple v6",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`bind_addr: "::"`},
 		opts: LoadOpts{
 			getPublicIPv6: func() ([]*net.IPAddr, error) {
@@ -1502,7 +868,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ae_interval is overridden by NonUserSource",
-		args: []string{`-data-dir=` + dataDir},
 		cue:  []string{`ae_interval: "-1s"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -1510,76 +875,49 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "primary_datacenter invalid",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		cue:         []string{`primary_datacenter: "%"`},
+		desc:        "primary_datacenter invalid",
+		cue:         []string{`datacenter: "a"`, `primary_datacenter: "%"`},
 		expectedErr: `primary_datacenter can only contain lowercase alphanumeric, - or _ characters.`,
 	})
 	run(t, testCase{
-		desc: "autopilot.max_trailing_logs invalid",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		cue:         []string{`autopilot: max_trailing_logs: -1`},
+		desc:        "autopilot.max_trailing_logs invalid",
+		cue:         []string{`datacenter: "a"`, `autopilot: max_trailing_logs: -1`},
 		expectedErr: "autopilot.max_trailing_logs cannot be -1. Must be greater than or equal to zero",
 	})
 	run(t, testCase{
 		desc:        "bind_addr cannot be empty",
-		args:        []string{`-data-dir=` + dataDir},
 		cue:         []string{`bind_addr: ""`},
 		expectedErr: "bind_addr cannot be empty",
 	})
 	run(t, testCase{
 		desc:        "bind_addr does not allow multiple addresses",
-		args:        []string{`-data-dir=` + dataDir},
 		cue:         []string{`bind_addr: "1.1.1.1 2.2.2.2"`},
 		expectedErr: "bind_addr cannot contain multiple addresses",
 	})
 	run(t, testCase{
 		desc:        "bind_addr cannot be a unix socket",
-		args:        []string{`-data-dir=` + dataDir},
 		cue:         []string{`bind_addr: "unix:///foo"`},
 		expectedErr: "bind_addr cannot be a unix socket",
 	})
 	run(t, testCase{
-		desc: "bootstrap without server",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		cue:         []string{`bootstrap: true`},
+		desc:        "bootstrap without server",
+		cue:         []string{`datacenter: "a"`, `bootstrap: true`},
 		expectedErr: "'bootstrap = true' requires 'server = true'",
 	})
 	run(t, testCase{
-		desc: "bootstrap-expect without server",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		cue:         []string{`bootstrap_expect: 3`},
+		desc:        "bootstrap-expect without server",
+		cue:         []string{`datacenter: "a"`, `bootstrap_expect: 3`},
 		expectedErr: "'bootstrap_expect > 0' requires 'server = true'",
 	})
 	run(t, testCase{
-		desc: "bootstrap-expect invalid",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		cue:         []string{`bootstrap_expect: -1`},
+		desc:        "bootstrap-expect invalid",
+		cue:         []string{`datacenter: "a"`, `bootstrap_expect: -1`},
 		expectedErr: "bootstrap_expect cannot be -1. Must be greater than or equal to zero",
 	})
 	run(t, testCase{
 		desc: "bootstrap-expect and dev mode",
-		args: []string{
-			`-dev`,
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		cue: []string{`
+		args: []string{`-dev`},
+		cue: []string{`datacenter: "a"`, `
 			bootstrap_expect: 3
 			server:           true
 		`},
@@ -1587,11 +925,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "bootstrap-expect and bootstrap",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		cue: []string{`
+		cue: []string{`datacenter: "a"`, `
 			bootstrap:        true
 			bootstrap_expect: 3
 			server:           true
@@ -1600,9 +934,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "bootstrap-expect=1 equals bootstrap",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			bootstrap_expect: 1
 			server:           true
@@ -1623,9 +954,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "bootstrap-expect=2 warning",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			bootstrap_expect: 2
 			server:           true
@@ -1648,9 +976,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "bootstrap-expect > 2 but even warning",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			bootstrap_expect: 4
 			server:           true
@@ -1673,10 +998,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "client mode sets LeaveOnTerm and SkipLeaveOnInt correctly",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
-		cue: []string{`server: false`},
+		cue:  []string{`server: false`},
 		expected: func(rt *RuntimeConfig) {
 			rt.LeaveOnTerm = true
 			rt.ServerMode = false
@@ -1686,102 +1008,66 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "client does not allow socket",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		cue:         []string{`client_addr: "unix:///foo"`},
+		desc:        "client does not allow socket",
+		cue:         []string{`datacenter: "a"`, `client_addr: "unix:///foo"`},
 		expectedErr: "client_addr cannot be a unix socket",
 	})
 	run(t, testCase{
 		desc:        "datacenter invalid",
-		args:        []string{`-data-dir=` + dataDir},
 		cue:         []string{`datacenter: "%"`},
 		expectedErr: `datacenter can only contain lowercase alphanumeric, - or _ characters.`,
 	})
 	run(t, testCase{
-		desc: "dns does not allow socket",
-		args: []string{
-			`-datacenter=a`,
-			`-data-dir=` + dataDir,
-		},
-		cue:         []string{`addresses: dns: "unix:///foo"`},
+		desc:        "dns does not allow socket",
+		cue:         []string{`datacenter: "a"`, `addresses: dns: "unix:///foo"`},
 		expectedErr: "DNS address cannot be a unix socket",
 	})
 
 	// test ANY address failures
-	// to avoid combinatory explosion for tests use 0.0.0.0, :: or [::] but not all of them
+	// Each test uses one of 0.0.0.0, :: or [::], so there are not too many tests.
 	run(t, testCase{
-		desc: "advertise_addr any",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "advertise_addr any",
 		cue:         []string{`advertise_addr: "0.0.0.0"`},
 		expectedErr: "Advertise address cannot be 0.0.0.0, :: or [::]",
 	})
 	run(t, testCase{
-		desc: "advertise_addr_wan any",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "advertise_addr_wan any",
 		cue:         []string{`advertise_addr_wan: "::"`},
 		expectedErr: "Advertise WAN address cannot be 0.0.0.0, :: or [::]",
 	})
 	run(t, testCase{
-		desc: "recursors any",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "recursors any",
 		cue:         []string{`recursors: ["::"]`},
 		expectedErr: "DNS recursor address cannot be 0.0.0.0, :: or [::]",
 	})
 	run(t, testCase{
-		desc: "dns_config.udp_answer_limit invalid",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "dns_config.udp_answer_limit invalid",
 		cue:         []string{`dns_config: udp_answer_limit: -1`},
 		expectedErr: "dns_config.udp_answer_limit cannot be -1. Must be greater than or equal to zero",
 	})
 	run(t, testCase{
-		desc: "dns_config.a_record_limit invalid",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "dns_config.a_record_limit invalid",
 		cue:         []string{`dns_config: a_record_limit: -1`},
 		expectedErr: "dns_config.a_record_limit cannot be -1. Must be greater than or equal to zero",
 	})
 	run(t, testCase{
-		desc: "performance.raft_multiplier < 0",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "performance.raft_multiplier < 0",
 		cue:         []string{`performance: raft_multiplier: -1`},
 		expectedErr: `performance.raft_multiplier cannot be -1. Must be between 1 and 10`,
 	})
 	run(t, testCase{
-		desc: "performance.raft_multiplier == 0",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "performance.raft_multiplier == 0",
 		cue:         []string{`performance: raft_multiplier: 0`},
 		expectedErr: `performance.raft_multiplier cannot be 0. Must be between 1 and 10`,
 	})
 	run(t, testCase{
-		desc: "performance.raft_multiplier > 10",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "performance.raft_multiplier > 10",
 		cue:         []string{`performance: raft_multiplier: 20`},
 		expectedErr: `performance.raft_multiplier cannot be 20. Must be between 1 and 10`,
 	})
 	run(t, testCase{
 		desc: "node_name invalid",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-node=`,
-		},
+		cue:  []string{`node_name: ""`},
 		opts: LoadOpts{
 			hostname: func() (string, error) { return "", nil },
 		},
@@ -1789,9 +1075,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "node_meta key too long",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`dns_config: udp_answer_limit: 1`,
 			`node_meta: "` + randomString(130) + `": "a"`,
@@ -1800,9 +1083,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "node_meta value too long",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`dns_config: udp_answer_limit: 1`,
 			`node_meta: a: "` + randomString(520) + `"`,
@@ -1811,9 +1091,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "node_meta too many keys",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`dns_config: udp_answer_limit: 1`,
 			`node_meta: {` + metaPairs(70) + ` }`,
@@ -1822,9 +1099,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "unique listeners dns vs http",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			client_addr: "1.2.3.4"
 			ports: {
@@ -1836,9 +1110,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "unique listeners dns vs https",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			client_addr: "1.2.3.4"
 			ports: {
@@ -1850,9 +1121,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "unique listeners http vs https",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			client_addr: "1.2.3.4"
 			ports: {
@@ -1864,9 +1132,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "unique advertise addresses HTTP vs RPC",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			addresses: http: "10.0.0.1"
 			ports: {
@@ -1878,9 +1143,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "unique advertise addresses RPC vs Serf LAN",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			ports: {
 				server:   1000
@@ -1891,9 +1153,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "unique advertise addresses RPC vs Serf WAN",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			ports: {
 				server:   1000
@@ -1904,9 +1163,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "http use_cache defaults to true",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			http_config: {}
 		`},
@@ -1917,9 +1173,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "http use_cache is enabled when true",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			http_config: use_cache: true
 		`},
@@ -1930,9 +1183,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "http use_cache is disabled when false",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			http_config: use_cache: false
 		`},
@@ -1943,9 +1193,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "sidecar_service can't have ID",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			services: web: {
 				port: 1234
@@ -1956,9 +1203,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "sidecar_service can't have nested sidecar",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			services: web: {
 				port: 1234
@@ -1969,9 +1213,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "telemetry.prefix_filter cannot be empty",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			telemetry: prefix_filter: [""]
 		`},
@@ -1982,9 +1223,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "telemetry.prefix_filter must start with + or -",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			telemetry: prefix_filter: ["+foo", "-bar", "nix"]
 		`},
@@ -1996,18 +1234,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		expectedWarnings: []string{`Filter rule must begin with either '+' or '-': "nix"`},
 	})
 	run(t, testCase{
-		desc: "encrypt has invalid key",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "encrypt has invalid key",
 		cue:         []string{`encrypt: "this is not a valid key"`},
 		expectedErr: "encrypt has invalid key: illegal base64 data at input byte 4",
 	})
 	run(t, testCase{
 		desc: "multiple check files",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2032,9 +1264,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "grpc check",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2053,9 +1282,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "tcp check with tcp_use_tls set",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2074,9 +1300,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "tcp check with tcp_use_tls set to false",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2095,9 +1318,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "tcp check with tcp_use_tls not set",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2115,9 +1335,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "h2ping check without h2ping_use_tls set",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2135,9 +1352,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "h2ping check with h2ping_use_tls set to false",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2156,9 +1370,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "alias check with no node",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2175,9 +1386,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "os_service check no interval",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2189,9 +1397,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "os_service check",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				checks: a: {
@@ -2210,12 +1415,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 				},
 			}
 			rt.DataDir = dataDir
-		}})
+		},
+	})
 	run(t, testCase{
 		desc: "multiple service files",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				services: a: {
@@ -2256,9 +1459,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
+		desc:        "log_level in a file",
+		cue:         []string{`log_level: "DEBUG"`},
+		expectedErr: "invalid config key log_level",
+	})
+	run(t, testCase{
 		desc: "-tag sets a field",
 		args: []string{
-			`-data-dir=` + dataDir,
 			`-tag`, `dc=east`,
 		},
 		cue: []string{`datacenter: string @tag(dc)`},
@@ -2270,9 +1477,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "a constraint in one file and the value in another",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`datacenter: "east" | "west"`,
 			`datacenter: "west"`,
@@ -2285,9 +1489,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "a value that does not match the constraint of another file",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`datacenter: "east" | "west"`,
 			`datacenter: "north"`,
@@ -2297,7 +1498,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "-tag that no file declares",
 		args: []string{
-			`-data-dir=` + dataDir,
 			`-tag`, `region=x`,
 		},
 		cue:         []string{`datacenter: "a"`},
@@ -2306,25 +1506,18 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "-tag with no file",
 		args: []string{
-			`-data-dir=` + dataDir,
 			`-tag`, `dc=east`,
 		},
 		expectedErr: "1 tags, but no configuration file declares a tag",
 	})
 	run(t, testCase{
-		desc: "services key with another id",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
+		desc:        "services key with another id",
 		cue:         []string{`services: web: {id: "other", port: 80}`},
 		expectedErr: `services.web: the id "other" must be equal to the key`,
 	})
 	run(t, testCase{
 		desc: "services key with another name",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
-		cue: []string{`services: "web-v1": {name: "web", port: 80}`},
+		cue:  []string{`services: "web-v1": {name: "web", port: 80}`},
 		expected: func(rt *RuntimeConfig) {
 			rt.Services = []*structs.ServiceDefinition{{
 				ID:      "web-v1",
@@ -2337,9 +1530,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "service with wrong meta: too long key",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`services: a: { port: 80, meta: "` + randomString(520) + `": "metaValue" }`,
 		},
@@ -2347,9 +1537,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "service with wrong meta: too long value",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`services: a: { port: 80, meta: a: "` + randomString(520) + `" }`,
 		},
@@ -2357,9 +1544,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "service with wrong meta: too many meta",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`services: a: { port: 80, meta: {` + metaPairs(70) + `} }`,
 		},
@@ -2367,9 +1551,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "verify_outgoing in the grpc stanza",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: grpc: verify_outgoing: true
 		`},
@@ -2377,9 +1558,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "verify_server_hostname in the defaults stanza",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: defaults: verify_server_hostname: true
 		`},
@@ -2387,9 +1565,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "verify_server_hostname in the grpc stanza",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: grpc: verify_server_hostname: true
 		`},
@@ -2397,9 +1572,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "verify_server_hostname in the https stanza",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: https: verify_server_hostname: true
 		`},
@@ -2407,9 +1579,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "translated keys",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`
 				services: a: {
@@ -2465,9 +1634,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ignore snapshot_agent sub-object",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			`snapshot_agent: dont: "care"`,
 		},
@@ -2479,9 +1645,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		// Test that the decoder keeps the slices in structured config.
 		desc: "services.connect.sidecar_service with checks and upstreams",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			services: web: {
 				port: 1234
@@ -2582,9 +1745,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "auto_encrypt.allow_tls works implies connect",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: internal_rpc: verify_incoming: true
 			auto_encrypt: allow_tls: true
@@ -2608,9 +1768,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "auto_encrypt.allow_tls works with tls.defaults.verify_incoming",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: defaults: verify_incoming: true
 			auto_encrypt: allow_tls: true
@@ -2637,9 +1794,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "auto_encrypt.allow_tls works with tls.internal_rpc.verify_incoming",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: internal_rpc: verify_incoming: true
 			auto_encrypt: allow_tls: true
@@ -2663,9 +1817,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "auto_encrypt.allow_tls warns without tls.defaults.verify_incoming or tls.internal_rpc.verify_incoming",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			auto_encrypt: allow_tls: true
 			server: true
@@ -2687,9 +1838,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "rpc.enable_streaming = true has no effect when not running in server mode",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			rpc: enable_streaming: true
 		`},
@@ -2704,9 +1852,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "use_streaming_backend = true requires rpc.enable_streaming on servers to work properly",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			use_streaming_backend: true
 			rpc: enable_streaming: false
@@ -2727,9 +1872,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "auto_encrypt.allow_tls errors in client mode",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			auto_encrypt: allow_tls: true
 			server: false
@@ -2738,9 +1880,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "auto_encrypt.tls errors in server mode",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			auto_encrypt: tls: true
 			server: true
@@ -2749,9 +1888,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "test connect vault provider configuration",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			connect: {
 				enabled:     true
@@ -2788,9 +1924,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "test connect vault provider configuration with root cert ttl",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			connect: {
 				enabled:     true
@@ -2829,9 +1962,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "Connect AWS CA provider configuration",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			connect: {
 				enabled:     true
@@ -2854,9 +1984,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "Connect AWS CA provider TTL validation",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			connect: {
 				enabled:     true
@@ -2868,9 +1995,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "Connect AWS CA provider EC key length validation",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			connect: {
 				enabled:     true
@@ -2882,9 +2006,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "connect.enable_mesh_gateway_wan_federation requires connect.enabled",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			connect: {
 				enabled:                            false
@@ -2895,11 +2016,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "connect.enable_mesh_gateway_wan_federation cannot use -retry-join-wan",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-retry-join-wan=1.2.3.4`,
-		},
-		cue: []string{`
+		cue: []string{`retry_join_wan: ["1.2.3.4"]`, `
 			server:             true
 			primary_datacenter: "one"
 			datacenter:         "one"
@@ -2912,9 +2029,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "connect.enable_mesh_gateway_wan_federation requires server mode",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server: false
 			connect: {
@@ -2926,9 +2040,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "connect.enable_mesh_gateway_wan_federation requires no slashes in node names",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server:    true
 			node_name: "really/why"
@@ -2941,9 +2052,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "primary_gateways requires server mode",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server:           false
 			primary_gateways: ["foo.local", "bar.local"]
@@ -2952,9 +2060,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "primary_gateways only works in a secondary datacenter",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server:             true
 			primary_datacenter: "one"
@@ -2965,9 +2070,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "connect.enable_mesh_gateway_wan_federation in secondary with primary_gateways configured",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server:             true
 			primary_datacenter: "one"
@@ -2997,11 +2099,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 
 	// ------------------------------------------------------------
-	// ConfigEntry Handling
+	// Config entries
 	//
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap doesn't parse",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			config_entries: bootstrap: [{foo: "bar"}]
 		`},
@@ -3009,7 +2110,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap unknown kind",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			config_entries: bootstrap: [{
 				kind: "foo"
@@ -3021,7 +2121,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap invalid service-defaults",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			config_entries: bootstrap: [{
 				kind:        "service-defaults"
@@ -3033,7 +2132,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap proxy-defaults (snake-case)",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			config_entries: bootstrap: [{
 				kind: "proxy-defaults"
@@ -3077,7 +2175,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap proxy-defaults (camel-case)",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			config_entries: bootstrap: [{
 				Kind: "proxy-defaults"
@@ -3121,7 +2218,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-defaults (snake-case)",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			config_entries: bootstrap: [{
 				kind: "service-defaults"
@@ -3167,7 +2263,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-defaults (camel-case)",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			config_entries: bootstrap: [{
 				Kind: "service-defaults"
@@ -3213,7 +2308,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-router (snake-case)",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{`
 			config_entries: bootstrap: [{
 				kind: "service-router"
@@ -3369,11 +2463,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			}
 		},
 	})
-	// TODO(rb): add in missing tests for ingress-gateway (snake + camel)
-	// TODO(rb): add in missing tests for terminating-gateway (snake + camel)
+	// TODO(rb): add tests for ingress-gateway (snake + camel).
+	// TODO(rb): add tests for terminating-gateway (snake + camel).
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-intentions (snake-case)",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{
 			`
 			config_entries: bootstrap: [{
@@ -3447,7 +2540,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-intentions wildcard destination (snake-case)",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{
 			`
 			config_entries: bootstrap: [{
@@ -3484,7 +2576,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap cluster (snake-case)",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{
 			`
 			config_entries: bootstrap: [{
@@ -3515,7 +2606,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap cluster (camel-case)",
-		args: []string{`-data-dir=` + dataDir},
 		cue: []string{
 			`
 			config_entries: bootstrap: [{
@@ -3550,16 +2640,11 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "default limits",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
-			// Note that in the happy case this test will pass even if you comment
-			// out all the stuff below since rt is also initialized from the
-			// defaults. But it's still valuable as it will fail as soon as the
-			// defaults are changed from these values forcing that change to be
-			// intentional.
+			// The defaults also set rt, so this test passes when you remove the
+			// lines below. But the test fails when a person changes a default.
+			// So each change of a default must be intentional.
 			rt.RPCHandshakeTimeout = 5 * time.Second
 			rt.RPCClientTimeout = 60 * time.Second
 			rt.HTTPSHandshakeTimeout = 5 * time.Second
@@ -3581,9 +2666,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	// Auto Config related tests
 	run(t, testCase{
 		desc: "auto config and auto encrypt error",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			auto_config: {
 				enabled:          true
@@ -3597,9 +2679,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "auto config not allowed for servers",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server: true
 			auto_config: {
@@ -3614,9 +2693,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config tls not enabled",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			auto_config: {
 				enabled:          true
@@ -3629,9 +2705,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config server tls not enabled",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server: true
 			auto_config: authorization: enabled: true
@@ -3641,9 +2714,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config no intro token",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			auto_config: {
 				enabled:          true
@@ -3656,9 +2726,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config no server addresses",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			auto_config: {
 				enabled:     true
@@ -3671,9 +2738,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config client",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			auto_config: {
 				enabled:          true
@@ -3705,9 +2769,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config authorizer client not allowed",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			auto_config: authorization: enabled: true
 		`},
@@ -3716,11 +2777,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config authorizer invalid config",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-server`,
-		},
-		cue: []string{`
+		cue: []string{`server: true`, `
 			auto_config: authorization: enabled: true
 			tls: internal_rpc: cert_file:        "foo"
 		`},
@@ -3729,11 +2786,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config authorizer invalid config 2",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-server`,
-		},
-		cue: []string{`
+		cue: []string{`server: true`, `
 			auto_config: authorization: {
 				enabled: true
 				static: {
@@ -3748,11 +2801,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config authorizer require token replication in secondary",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-server`,
-		},
-		cue: []string{`
+		cue: []string{`server: true`, `
 			primary_datacenter: "otherdc"
 			acl: enabled: true
 			auto_config: authorization: {
@@ -3769,11 +2818,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "auto config authorizer invalid claim assertion",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-server`,
-		},
-		cue: []string{`
+		cue: []string{`server: true`, `
 			auto_config: authorization: {
 				enabled: true
 				static: {
@@ -3787,11 +2832,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "auto config authorizer ok",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-server`,
-		},
-		cue: []string{`
+		cue: []string{`server: true`, `
 			auto_config: authorization: {
 				enabled: true
 				static: {
@@ -3825,11 +2866,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	// Per node reconnect timeout test
 	run(t, testCase{
 		desc: "server and advertised reconnect timeout error",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-server`,
-		},
-		cue: []string{`
+		cue: []string{`server: true`, `
 			advertise_reconnect_timeout: "5s"
 		`},
 		expectedErr: "advertise_reconnect_timeout can only be used on a client",
@@ -3837,9 +2874,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		desc: "TLS defaults and overrides",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			ports: https: 4321
 			tls: {
@@ -3894,9 +2928,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "tls.internal_rpc.verify_server_hostname implies tls.internal_rpc.verify_outgoing",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: internal_rpc: verify_server_hostname: true
 		`},
@@ -3912,9 +2943,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "tls.grpc.use_auto_cert defaults to false",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: grpc: {}
 		`},
@@ -3927,9 +2955,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "tls.grpc.use_auto_cert defaults to false (II)",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: {}
 		`},
@@ -3942,9 +2967,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "tls.grpc.use_auto_cert defaults to false (III)",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 		`},
 		expected: func(rt *RuntimeConfig) {
@@ -3956,9 +2978,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "tls.grpc.use_auto_cert enabled when true",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: grpc: use_auto_cert: true
 		`},
@@ -3971,9 +2990,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "tls.grpc.use_auto_cert disabled when false",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			tls: grpc: use_auto_cert: false
 		`},
@@ -3986,10 +3002,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "logstore defaults",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
-		cue: []string{``},
+		cue:  []string{``},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.RaftLogStoreConfig.Backend = consul.LogStoreBackendBoltDB
@@ -4000,9 +3013,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		// this was a bug in the initial config commit. Specifying part of this
 		// stanza should still result in sensible defaults for the other parts.
 		desc: "wal defaults",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			raft_logstore: backend: "boltdb"
 		`},
@@ -4014,9 +3024,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "wal segment size lower bound",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server: true
 			raft_logstore: wal: segment_size_mb: 0
@@ -4025,9 +3032,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "wal segment size upper bound",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server: true
 			raft_logstore: wal: segment_size_mb: 1025
@@ -4036,9 +3040,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "valid logstore backend",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{`
 			server: true
 			raft_logstore: backend: "thecloud"
@@ -4047,9 +3048,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "raft_logstore merging",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
 		cue: []string{
 			// File 1 has logstore info
 			`
@@ -4081,6 +3079,13 @@ func (tc *testCase) run(dataDir string) func(t *testing.T) {
 		}
 
 		opts := tc.opts
+		// Each case gets the data directory as a default, so a case does not
+		// need to set it.
+		opts.Defaults = append(opts.Defaults, FileSource{
+			Name:   "test-data-dir.cue",
+			Format: FormatCUE,
+			Data:   fmt.Sprintf("data_dir: %q", dataDir),
+		})
 
 		fs := flag.NewFlagSet("", flag.ContinueOnError)
 		AddFlags(fs, &opts)
@@ -4952,6 +3957,7 @@ func TestLoad_FullConfig(t *testing.T) {
 			opts := LoadOpts{
 				ConfigFiles: []string{"testdata/full-config." + format},
 				CUE:         []string{fmt.Sprintf(`data_dir: %q`, dataDir)},
+				LogLevel:    "k1zo9Spt",
 			}
 			opts.Overrides = append(opts.Overrides, versionSource("JNtPSav3", "R909Hblt", "ZT1JOQLn", "GtTCa13",
 				time.Date(2019, 11, 20, 5, 0, 0, 0, time.UTC)))

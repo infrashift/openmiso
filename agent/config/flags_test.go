@@ -11,87 +11,33 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAddFlags_WithParse tests whether command line flags are properly parsed
-// into the Flags/File structure. It contains an example for every type
-// that is parsed. It does not test the conversion into the final
-// runtime configuration. See TestConfig for that.
+// TestAddFlags_WithParse tests that the flags of the agent set the fields of
+// LoadOpts. TestLoad_IntegrationWithFlags tests the runtime configuration.
 func TestAddFlags_WithParse(t *testing.T) {
 	tests := []struct {
 		args     []string
 		expected LoadOpts
-		extra    []string
 	}{
 		{},
 		{
-			args:     []string{`-bind`, `a`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{BindAddr: pString("a")}}},
+			args:     []string{`-config`, `a`, `-config`, `b`},
+			expected: LoadOpts{ConfigFiles: []string{"a", "b"}},
 		},
 		{
-			args:     []string{`-bootstrap`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Bootstrap: pBool(true)}}},
+			args:     []string{`-dev`},
+			expected: LoadOpts{DevMode: pBool(true)},
 		},
 		{
-			args:     []string{`-bootstrap=true`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Bootstrap: pBool(true)}}},
+			args:     []string{`-dev=false`},
+			expected: LoadOpts{DevMode: pBool(false)},
 		},
 		{
-			args:     []string{`-bootstrap=false`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Bootstrap: pBool(false)}}},
+			args:     []string{`-tag`, `dc=east`, `-tag`, `port=1`},
+			expected: LoadOpts{Tags: []string{"dc=east", "port=1"}},
 		},
 		{
-			args:     []string{`-config-file`, `a`, `-config-dir`, `b`, `-config-file`, `c`, `-config-dir`, `d`},
-			expected: LoadOpts{ConfigFiles: []string{"a", "b", "c", "d"}},
-		},
-		{
-			args:     []string{`-datacenter`, `a`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Datacenter: pString("a")}}},
-		},
-		{
-			args:     []string{`-dns-port`, `1`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Ports: Ports{DNS: pInt(1)}}}},
-		},
-		{
-			args:     []string{`-grpc-port`, `1`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Ports: Ports{GRPC: pInt(1)}}}},
-		},
-		{
-			args:     []string{`-http-port`, `1`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Ports: Ports{HTTP: pInt(1)}}}},
-		},
-		{
-			args:     []string{`-https-port`, `1`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Ports: Ports{HTTPS: pInt(1)}}}},
-		},
-		{
-			args:     []string{`-serf-lan-port`, `1`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Ports: Ports{SerfLAN: pInt(1)}}}},
-		},
-		{
-			args:     []string{`-serf-wan-port`, `1`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Ports: Ports{SerfWAN: pInt(1)}}}},
-		},
-		{
-			args:     []string{`-server-port`, `1`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Ports: Ports{Server: pInt(1)}}}},
-		},
-		{
-			args:     []string{`-node-meta`, `a:b`, `-node-meta`, `c:d`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{NodeMeta: map[string]string{"a": "b", "c": "d"}}}},
-		},
-		{
-			args:     []string{`-bootstrap`, `true`},
-			expected: LoadOpts{FlagValues: FlagValuesTarget{Config: Config{Bootstrap: pBool(true)}}},
-			extra:    []string{"true"},
-		},
-		{
-			args: []string{`-primary-gateway`, `foo.local`, `-primary-gateway`, `bar.local`},
-			expected: LoadOpts{
-				FlagValues: FlagValuesTarget{
-					Config: Config{
-						PrimaryGateways: []string{"foo.local", "bar.local"},
-					},
-				},
-			},
+			args:     []string{`-log-level`, `TRACE`},
+			expected: LoadOpts{LogLevel: "TRACE"},
 		},
 	}
 
@@ -100,20 +46,20 @@ func TestAddFlags_WithParse(t *testing.T) {
 			flags := LoadOpts{}
 			fs := flag.NewFlagSet("", flag.ContinueOnError)
 			AddFlags(fs, &flags)
-
-			err := fs.Parse(tt.args)
-			require.NoError(t, err)
-
-			// Normalize the expected value because require.Equal considers
-			// empty slices/maps and nil slices/maps to be different.
-			if tt.extra == nil && fs.Args() != nil {
-				tt.extra = []string{}
-			}
-			if len(tt.expected.FlagValues.NodeMeta) == 0 {
-				tt.expected.FlagValues.NodeMeta = map[string]string{}
-			}
-			require.Equal(t, tt.extra, fs.Args())
+			require.NoError(t, fs.Parse(tt.args))
+			require.Empty(t, fs.Args())
 			require.Equal(t, tt.expected, flags)
 		})
+	}
+}
+
+// TestAddFlags_Removed tests that a removed agent flag is an error
+// (ADR-0008).
+func TestAddFlags_Removed(t *testing.T) {
+	for _, arg := range []string{"-data-dir=/tmp", "-server", "-bind=127.0.0.1", "-config-file=a.cue", "-config-dir=d"} {
+		fs := flag.NewFlagSet("", flag.ContinueOnError)
+		fs.SetOutput(&strings.Builder{})
+		AddFlags(fs, &LoadOpts{})
+		require.Error(t, fs.Parse([]string{arg}), arg)
 	}
 }

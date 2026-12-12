@@ -6,7 +6,7 @@ tags:
   - "config"
 x-okfw-created: "2026-12-10T10:46:04-06:00"
 x-okfw-timestamp: "2026-12-10T10:46:04-06:00"
-description: "How Consul 1.16.3 loads and merges the agent configuration, and what phase 5b removes."
+description: "How Consul 1.16.3 loads and merges the agent configuration, and how OpenMiso loads it after Phase 5b."
 ---
 
 # Agent configuration load path
@@ -31,6 +31,15 @@ Measured on commit `1123b47`.
 
 The agent reads `CONSUL_HCP_ENABLED` and `CONSUL_INTRO_TOKEN`. The HTTP client variables (`CONSUL_HTTP_*`) are for the other commands.
 
-## Phase 5b
+## After Phase 5b
 
-Phase 5b replaces steps 1 to 4. The agent unifies the CUE sources one time. See [ADR-0008](/decisions/adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md).
+Phase 5b replaced steps 1 to 4 ([ADR-0008](/decisions/adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md)):
+
+1. `miso agent` has the flags `-config`, `-dev`, `-tag`, `-log-level`, `-validate-only` and `-version`. No flag sets a value of a file.
+2. The builder reads each `-config` path (a file or a directory). It sorts the files of a directory by name.
+3. The builder makes three layers. A later layer overrides an earlier layer:
+   1. Head: the defaults, the Enterprise defaults, the auto-config source and `LoadOpts.Defaults` (test agents only).
+   2. The user sources: the files, the `LoadOpts.CUE` fragments and the dev configuration. `internal/cueconfig` applies the `-tag` values and unifies the sources. A conflict is an error with the two positions. The dev values are CUE defaults.
+   3. Tail: the values that a user cannot set, the version source and the overrides.
+4. `services` and `checks` are maps with the ID as the key. The builder sorts them by key.
+5. The log level comes only from `-log-level`. It is INFO, or DEBUG with `-dev`.

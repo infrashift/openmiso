@@ -99,7 +99,7 @@ func TestAPI_AgentReload(t *testing.T) {
 	}
 
 	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
-		conf.Args = []string{"-config-file", configFile.Name()}
+		conf.Args = []string{"-config", configFile.Name()}
 	})
 	defer s.Stop()
 
