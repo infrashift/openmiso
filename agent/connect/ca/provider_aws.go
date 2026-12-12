@@ -5,16 +5,18 @@ package ca
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/awserr"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/acmpca"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/acmpca"
+	pcatypes "github.com/aws/aws-sdk-go-v2/service/acmpca/types"
 
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/go-hclog"
@@ -59,14 +61,72 @@ const (
 	day = 24 * time.Hour
 )
 
+// pcaClient is the part of the ACM PCA API that the provider uses. The tests
+// replace it with a fake.
+type pcaClient interface {
+	CreateCertificateAuthority(context.Context, *acmpca.CreateCertificateAuthorityInput) (*acmpca.CreateCertificateAuthorityOutput, error)
+	DescribeCertificateAuthority(context.Context, *acmpca.DescribeCertificateAuthorityInput) (*acmpca.DescribeCertificateAuthorityOutput, error)
+	UpdateCertificateAuthority(context.Context, *acmpca.UpdateCertificateAuthorityInput) (*acmpca.UpdateCertificateAuthorityOutput, error)
+	DeleteCertificateAuthority(context.Context, *acmpca.DeleteCertificateAuthorityInput) (*acmpca.DeleteCertificateAuthorityOutput, error)
+	GetCertificateAuthorityCsr(context.Context, *acmpca.GetCertificateAuthorityCsrInput) (*acmpca.GetCertificateAuthorityCsrOutput, error)
+	GetCertificateAuthorityCertificate(context.Context, *acmpca.GetCertificateAuthorityCertificateInput) (*acmpca.GetCertificateAuthorityCertificateOutput, error)
+	ImportCertificateAuthorityCertificate(context.Context, *acmpca.ImportCertificateAuthorityCertificateInput) (*acmpca.ImportCertificateAuthorityCertificateOutput, error)
+	IssueCertificate(context.Context, *acmpca.IssueCertificateInput) (*acmpca.IssueCertificateOutput, error)
+	GetCertificate(context.Context, *acmpca.GetCertificateInput) (*acmpca.GetCertificateOutput, error)
+}
+
+// awsPCA gives the pcaClient interface to the ACM PCA client of the AWS SDK.
+type awsPCA struct {
+	client *acmpca.Client
+}
+
+func (p awsPCA) CreateCertificateAuthority(ctx context.Context, in *acmpca.CreateCertificateAuthorityInput) (*acmpca.CreateCertificateAuthorityOutput, error) {
+	return p.client.CreateCertificateAuthority(ctx, in)
+}
+
+func (p awsPCA) DescribeCertificateAuthority(ctx context.Context, in *acmpca.DescribeCertificateAuthorityInput) (*acmpca.DescribeCertificateAuthorityOutput, error) {
+	return p.client.DescribeCertificateAuthority(ctx, in)
+}
+
+func (p awsPCA) UpdateCertificateAuthority(ctx context.Context, in *acmpca.UpdateCertificateAuthorityInput) (*acmpca.UpdateCertificateAuthorityOutput, error) {
+	return p.client.UpdateCertificateAuthority(ctx, in)
+}
+
+func (p awsPCA) DeleteCertificateAuthority(ctx context.Context, in *acmpca.DeleteCertificateAuthorityInput) (*acmpca.DeleteCertificateAuthorityOutput, error) {
+	return p.client.DeleteCertificateAuthority(ctx, in)
+}
+
+func (p awsPCA) GetCertificateAuthorityCsr(ctx context.Context, in *acmpca.GetCertificateAuthorityCsrInput) (*acmpca.GetCertificateAuthorityCsrOutput, error) {
+	return p.client.GetCertificateAuthorityCsr(ctx, in)
+}
+
+func (p awsPCA) GetCertificateAuthorityCertificate(ctx context.Context, in *acmpca.GetCertificateAuthorityCertificateInput) (*acmpca.GetCertificateAuthorityCertificateOutput, error) {
+	return p.client.GetCertificateAuthorityCertificate(ctx, in)
+}
+
+func (p awsPCA) ImportCertificateAuthorityCertificate(ctx context.Context, in *acmpca.ImportCertificateAuthorityCertificateInput) (*acmpca.ImportCertificateAuthorityCertificateOutput, error) {
+	return p.client.ImportCertificateAuthorityCertificate(ctx, in)
+}
+
+func (p awsPCA) IssueCertificate(ctx context.Context, in *acmpca.IssueCertificateInput) (*acmpca.IssueCertificateOutput, error) {
+	return p.client.IssueCertificate(ctx, in)
+}
+
+func (p awsPCA) GetCertificate(ctx context.Context, in *acmpca.GetCertificateInput) (*acmpca.GetCertificateOutput, error) {
+	return p.client.GetCertificate(ctx, in)
+}
+
 // AWSProvider implements Provider for AWS ACM PCA
 type AWSProvider struct {
 	stopped uint32 // atomically accessed, at start to prevent alignment issues
 	stopCh  chan struct{}
 
+	// ctx is the context of the AWS calls. Cleanup cancels it.
+	ctx    context.Context
+	cancel context.CancelFunc
+
 	config          *structs.AWSCAProviderConfig
-	session         *session.Session
-	client          *acmpca.ACMPCA
+	client          pcaClient
 	isPrimary       bool
 	datacenter      string
 	clusterID       string
@@ -92,26 +152,33 @@ func (a *AWSProvider) Configure(cfg ProviderConfig) error {
 		return err
 	}
 
-	// We only support setting IAM credentials through the normal methods ENV,
-	// SharedCredentialsFile, IAM role. Per
-	// https://docs.aws.amazon.com/sdk-for-go/v1/developer-guide/configuring-sdk.html#specifying-credentials
-	// Putting them in CA config amounts to writing them to disk config file in
-	// another place or sending them via API call and persisting them in state
-	// store in a new place on disk. One of the existing standard solutions seems
-	// better in all cases.
-	awsSession, err := session.NewSessionWithOptions(session.Options{
-		SharedConfigState: session.SharedConfigEnable,
-	})
+	// The provider gets the IAM credentials only from the standard sources. These
+	// are the environment, the shared configuration and credentials files, and
+	// the IAM role of the host. The CA configuration does not hold credentials,
+	// because the servers write it to the state store.
+	ctx, cancel := context.WithCancel(context.Background())
+	awsCfg, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
+		cancel()
 		return err
 	}
 
+	a.configure(ctx, cancel, config, &cfg, awsPCA{client: acmpca.NewFromConfig(awsCfg)})
+	return nil
+}
+
+// configure sets the fields of the provider. The tests call it with a fake
+// client.
+func (a *AWSProvider) configure(ctx context.Context, cancel context.CancelFunc,
+	config *structs.AWSCAProviderConfig, cfg *ProviderConfig, client pcaClient,
+) {
+	a.ctx = ctx
+	a.cancel = cancel
 	a.config = config
-	a.session = awsSession
 	a.isPrimary = cfg.IsPrimary
 	a.clusterID = cfg.ClusterID
 	a.datacenter = cfg.Datacenter
-	a.client = acmpca.New(awsSession)
+	a.client = client
 	a.stopCh = make(chan struct{})
 
 	// Load the ARN from config or previous state.
@@ -123,8 +190,21 @@ func (a *AWSProvider) Configure(cfg ProviderConfig) error {
 		// "remember" previously existing resources the user configured.
 		a.caCreated = true
 	}
+}
 
-	return nil
+// isInProgress returns true if err tells that the PCA did not complete the
+// request yet.
+func isInProgress(err error) bool {
+	var inProgress *pcatypes.RequestInProgressException
+	return errors.As(err, &inProgress)
+}
+
+// caStatus returns the status of the CA in a describe output.
+func caStatus(out *acmpca.DescribeCertificateAuthorityOutput) (pcatypes.CertificateAuthorityStatus, error) {
+	if out == nil || out.CertificateAuthority == nil {
+		return "", errors.New("invalid response from AWS PCA: no certificate authority")
+	}
+	return out.CertificateAuthority.Status, nil
 }
 
 // State implements Provider
@@ -171,14 +251,18 @@ func (a *AWSProvider) ensureCA() error {
 		input := &acmpca.DescribeCertificateAuthorityInput{
 			CertificateAuthorityArn: aws.String(a.arn),
 		}
-		output, err := a.client.DescribeCertificateAuthority(input)
+		output, err := a.client.DescribeCertificateAuthority(a.ctx, input)
+		if err != nil {
+			return err
+		}
+		status, err := caStatus(output)
 		if err != nil {
 			return err
 		}
 		// Allow it to be active or pending a certificate (leadership might have
 		// changed during a secondary initialization for example).
-		if *output.CertificateAuthority.Status != acmpca.CertificateAuthorityStatusActive &&
-			*output.CertificateAuthority.Status != acmpca.CertificateAuthorityStatusPendingCertificate {
+		if status != pcatypes.CertificateAuthorityStatusActive &&
+			status != pcatypes.CertificateAuthorityStatusPendingCertificate {
 			verb := "configured"
 			if a.caCreated {
 				verb = "created"
@@ -188,8 +272,7 @@ func (a *AWSProvider) ensureCA() error {
 			// "recreate" config option to allow rotating without a manual creation
 			// but this is simpler and less surprising default behavior if user
 			// disabled a CA due to a security concern and we just work around it.
-			return fmt.Errorf("the %s PCA is not active: status is %s", verb,
-				*output.CertificateAuthority.Status)
+			return fmt.Errorf("the %s PCA is not active: status is %s", verb, status)
 		}
 
 		// Load the certs
@@ -233,7 +316,7 @@ func (a *AWSProvider) ensureCA() error {
 	}
 
 	a.logger.Debug("uploading certificate for ARN", "arn", a.arn)
-	_, err = a.client.ImportCertificateAuthorityCertificate(&input)
+	_, err = a.client.ImportCertificateAuthorityCertificate(a.ctx, &input)
 	if err != nil {
 		return err
 	}
@@ -242,14 +325,14 @@ func (a *AWSProvider) ensureCA() error {
 	return nil
 }
 
-func keyTypeToAlgos(keyType string, keyBits int) (string, string, error) {
+func keyTypeToAlgos(keyType string, keyBits int) (pcatypes.KeyAlgorithm, pcatypes.SigningAlgorithm, error) {
 	switch keyType {
 	case "rsa":
 		switch keyBits {
 		case 2048:
-			return acmpca.KeyAlgorithmRsa2048, acmpca.SigningAlgorithmSha256withrsa, nil
+			return pcatypes.KeyAlgorithmRsa2048, pcatypes.SigningAlgorithmSha256withrsa, nil
 		case 4096:
-			return acmpca.KeyAlgorithmRsa4096, acmpca.SigningAlgorithmSha256withrsa, nil
+			return pcatypes.KeyAlgorithmRsa4096, pcatypes.SigningAlgorithmSha256withrsa, nil
 		default:
 			return "", "", fmt.Errorf("AWS PCA only supports RSA key lengths 2048"+
 				" and 4096, PrivateKeyBits of %d configured", keyBits)
@@ -258,7 +341,7 @@ func keyTypeToAlgos(keyType string, keyBits int) (string, string, error) {
 		if keyBits != 256 {
 			return "", "", fmt.Errorf("AWS PCA only supports P256 EC curve, keyBits of %d configured", keyBits)
 		}
-		return acmpca.KeyAlgorithmEcPrime256v1, acmpca.SigningAlgorithmSha256withecdsa, nil
+		return pcatypes.KeyAlgorithmEcPrime256v1, pcatypes.SigningAlgorithmSha256withecdsa, nil
 	default:
 		return "", "", fmt.Errorf("AWS PCA only supports P256 EC curve, or RSA"+
 			" 2048/4096. %s, %d configured", keyType, keyBits)
@@ -266,9 +349,9 @@ func keyTypeToAlgos(keyType string, keyBits int) (string, string, error) {
 }
 
 func (a *AWSProvider) createPCA() error {
-	pcaType := "ROOT" // For some reason there is no constant for this in the SDK
+	pcaType := pcatypes.CertificateAuthorityTypeRoot
 	if !a.isPrimary {
-		pcaType = acmpca.CertificateAuthorityTypeSubordinate
+		pcaType = pcatypes.CertificateAuthorityTypeSubordinate
 	}
 
 	keyAlg, signAlg, err := keyTypeToAlgos(a.config.PrivateKeyType, a.config.PrivateKeyBits)
@@ -283,35 +366,38 @@ func (a *AWSProvider) createPCA() error {
 	commonName := connect.CACN("aws", uid, a.clusterID, a.isPrimary)
 
 	createInput := acmpca.CreateCertificateAuthorityInput{
-		CertificateAuthorityType: aws.String(pcaType),
-		CertificateAuthorityConfiguration: &acmpca.CertificateAuthorityConfiguration{
-			Subject: &acmpca.ASN1Subject{
+		CertificateAuthorityType: pcaType,
+		CertificateAuthorityConfiguration: &pcatypes.CertificateAuthorityConfiguration{
+			Subject: &pcatypes.ASN1Subject{
 				CommonName: aws.String(commonName),
 			},
-			KeyAlgorithm:     aws.String(keyAlg),
-			SigningAlgorithm: aws.String(signAlg),
+			KeyAlgorithm:     keyAlg,
+			SigningAlgorithm: signAlg,
 		},
-		RevocationConfiguration: &acmpca.RevocationConfiguration{
+		RevocationConfiguration: &pcatypes.RevocationConfiguration{
 			// TODO support CRL in future when we manage revocation in Connect more
 			// generally.
-			CrlConfiguration: &acmpca.CrlConfiguration{
+			CrlConfiguration: &pcatypes.CrlConfiguration{
 				Enabled: aws.Bool(false),
 			},
 		},
 		// uid is unique to each PCA we create so use it as an idempotency string. We
 		// don't actually retry on failure yet but might as well!
 		IdempotencyToken: aws.String(uid),
-		Tags: []*acmpca.Tag{
+		Tags: []pcatypes.Tag{
 			{Key: aws.String("consul_cluster_id"), Value: aws.String(a.clusterID)},
 			{Key: aws.String("miso_datacenter"), Value: aws.String(a.datacenter)},
 		},
 	}
 
 	a.logger.Debug("creating new PCA", "common_name", commonName)
-	createOutput, err := a.client.CreateCertificateAuthority(&createInput)
+	createOutput, err := a.client.CreateCertificateAuthority(a.ctx, &createInput)
 	if err != nil {
 		a.logger.Error("failed to create new PCA", "common_name", commonName, "error", err)
 		return err
+	}
+	if createOutput == nil || createOutput.CertificateAuthorityArn == nil {
+		return errors.New("invalid response from AWS PCA: no CA ARN")
 	}
 
 	// wait for PCA to be created
@@ -320,13 +406,18 @@ func (a *AWSProvider) createPCA() error {
 		CertificateAuthorityArn: aws.String(newARN),
 	}
 	_, err = a.pollLoop("Private CA", AWSCreateTimeout, func() (bool, string, error) {
-		describeOutput, err := a.client.DescribeCertificateAuthority(&describeInput)
-		if err != nil {
-			if err.(awserr.Error).Code() != acmpca.ErrCodeRequestInProgressException {
-				return true, "", fmt.Errorf("error waiting for PCA to be created: %s", err)
-			}
+		describeOutput, describeErr := a.client.DescribeCertificateAuthority(a.ctx, &describeInput)
+		if isInProgress(describeErr) {
+			return false, "", nil
 		}
-		if *describeOutput.CertificateAuthority.Status == acmpca.CertificateAuthorityStatusPendingCertificate {
+		if describeErr != nil {
+			return true, "", fmt.Errorf("error waiting for PCA to be created: %w", describeErr)
+		}
+		status, statusErr := caStatus(describeOutput)
+		if statusErr != nil {
+			return true, "", statusErr
+		}
+		if status == pcatypes.CertificateAuthorityStatusPendingCertificate {
 			a.logger.Debug("new PCA is ready to accept a certificate", "pca", newARN)
 			a.arn = newARN
 			// We don't need to reload this ARN since we just created it and know what
@@ -345,26 +436,27 @@ func (a *AWSProvider) getCACSR() (string, error) {
 		CertificateAuthorityArn: aws.String(a.arn),
 	}
 	a.logger.Debug("retrieving CSR for PCA", "pca", a.arn)
-	output, err := a.client.GetCertificateAuthorityCsr(input)
+	output, err := a.client.GetCertificateAuthorityCsr(a.ctx, input)
 	if err != nil {
 		return "", err
 	}
-
-	csrPEM := output.Csr
-	if csrPEM == nil {
+	if output == nil || output.Csr == nil {
 		// Probably shouldn't be able to happen but being defensive.
 		return "", fmt.Errorf("invalid response from AWS PCA: CSR is nil")
 	}
-	return *csrPEM, nil
+	return *output.Csr, nil
 }
 
 func (a *AWSProvider) loadCACerts() error {
 	input := &acmpca.GetCertificateAuthorityCertificateInput{
 		CertificateAuthorityArn: aws.String(a.arn),
 	}
-	output, err := a.client.GetCertificateAuthorityCertificate(input)
+	output, err := a.client.GetCertificateAuthorityCertificate(a.ctx, input)
 	if err != nil {
 		return err
+	}
+	if output == nil || output.Certificate == nil {
+		return fmt.Errorf("invalid response from AWS PCA: CA %s returned no certificate", a.arn)
 	}
 
 	if a.isPrimary {
@@ -458,25 +550,26 @@ func (a *AWSProvider) signCSR(csrPEM string, templateARN string, ttl time.Durati
 	issueInput := acmpca.IssueCertificateInput{
 		CertificateAuthorityArn: aws.String(a.arn),
 		Csr:                     []byte(csrPEM),
-		SigningAlgorithm:        aws.String(signAlg),
+		SigningAlgorithm:        signAlg,
 		TemplateArn:             aws.String(templateARN),
-		Validity: &acmpca.Validity{
+		Validity: &pcatypes.Validity{
 			Value: aws.Int64(int64(ttl / day)),
-			Type:  aws.String(acmpca.ValidityPeriodTypeDays),
+			Type:  pcatypes.ValidityPeriodTypeDays,
 		},
 	}
 
-	issueOutput, err := a.client.IssueCertificate(&issueInput)
-	// ErrCodeLimitExceededException is used for both hard and soft limits in AWS
-	// SDK :(. In this specific context though (issuing a certificate) there is no
-	// hard limit on number of certs so a limit exceeded here is a rate limit.
-	if aerr, ok := err.(awserr.Error); ok && err != nil {
-		if aerr.Code() == acmpca.ErrCodeLimitExceededException {
-			return "", ErrRateLimited
-		}
+	issueOutput, err := a.client.IssueCertificate(a.ctx, &issueInput)
+	// AWS uses LimitExceededException for hard and soft limits. There is no hard
+	// limit on the number of certificates, so here the error is a rate limit.
+	var limitErr *pcatypes.LimitExceededException
+	if errors.As(err, &limitErr) {
+		return "", ErrRateLimited
 	}
 	if err != nil {
-		return "", fmt.Errorf("error issuing certificate from PCA: %s", err)
+		return "", fmt.Errorf("error issuing certificate from PCA: %w", err)
+	}
+	if issueOutput == nil || issueOutput.CertificateArn == nil {
+		return "", errors.New("invalid response from AWS PCA: no certificate ARN")
 	}
 
 	// wait for certificate to be created
@@ -487,14 +580,15 @@ func (a *AWSProvider) signCSR(csrPEM string, templateARN string, ttl time.Durati
 	return a.pollLoop(fmt.Sprintf("certificate %s", *issueOutput.CertificateArn),
 		AWSSignTimeout,
 		func() (bool, string, error) {
-			certOutput, err := a.client.GetCertificate(&certInput)
+			certOutput, err := a.client.GetCertificate(a.ctx, &certInput)
+			if isInProgress(err) {
+				return false, "", nil
+			}
 			if err != nil {
-				if err.(awserr.Error).Code() != acmpca.ErrCodeRequestInProgressException {
-					return true, "", fmt.Errorf("error retrieving certificate from PCA: %s", err)
-				}
+				return true, "", fmt.Errorf("error retrieving certificate from PCA: %w", err)
 			}
 
-			if certOutput.Certificate != nil {
+			if certOutput != nil && certOutput.Certificate != nil {
 				return true, lib.EnsureTrailingNewline(*certOutput.Certificate), nil
 			}
 
@@ -533,7 +627,7 @@ func (a *AWSProvider) SetIntermediate(intermediatePEM string, rootPEM string, _ 
 		CertificateChain:        []byte(rootPEM),
 	}
 	a.logger.Debug("uploading certificate for PCA", "pca", a.arn)
-	_, err = a.client.ImportCertificateAuthorityCertificate(&input)
+	_, err = a.client.ImportCertificateAuthorityCertificate(a.ctx, &input)
 	if err != nil {
 		return err
 	}
@@ -611,10 +705,10 @@ func (a *AWSProvider) disablePCA() error {
 	}
 	input := acmpca.UpdateCertificateAuthorityInput{
 		CertificateAuthorityArn: aws.String(a.arn),
-		Status:                  aws.String(acmpca.CertificateAuthorityStatusDisabled),
+		Status:                  pcatypes.CertificateAuthorityStatusDisabled,
 	}
 	a.logger.Info("disabling PCA", "pca", a.arn)
-	_, err := a.client.UpdateCertificateAuthority(&input)
+	_, err := a.client.UpdateCertificateAuthority(a.ctx, &input)
 	return err
 }
 
@@ -626,10 +720,10 @@ func (a *AWSProvider) deletePCA() error {
 		CertificateAuthorityArn: aws.String(a.arn),
 		// We only ever use this to clean up after tests so delete as quickly as
 		// possible (7 days).
-		PermanentDeletionTimeInDays: aws.Int64(7),
+		PermanentDeletionTimeInDays: aws.Int32(7),
 	}
 	a.logger.Info("deleting PCA", "pca", a.arn)
-	_, err := a.client.DeleteCertificateAuthority(&input)
+	_, err := a.client.DeleteCertificateAuthority(a.ctx, &input)
 	return err
 }
 
@@ -638,6 +732,10 @@ func (a *AWSProvider) Cleanup(providerTypeChange bool, otherConfig map[string]in
 	old := atomic.SwapUint32(&a.stopped, 1)
 	if old == 0 {
 		close(a.stopCh)
+	}
+	// Cleanup can disable and delete the PCA. Cancel the AWS calls after that.
+	if a.cancel != nil {
+		defer a.cancel()
 	}
 
 	if !providerTypeChange {

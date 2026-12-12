@@ -5,12 +5,14 @@ package awsauth
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
-	"github.com/aws/aws-sdk-go/aws/credentials"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	iamauth "github.com/hashicorp/consul-awsauth"
 	"github.com/hashicorp/consul-awsauth/iamauthtest"
 	"github.com/hashicorp/go-hclog"
@@ -238,7 +240,7 @@ func setup(t *testing.T, config map[string]interface{}, server *iamauthtest.Serv
 
 	// Generate the login token
 	tokenData, err := iamauth.GenerateLoginData(&iamauth.LoginInput{
-		Creds:                  credentials.NewStaticCredentials("fake", "fake", ""),
+		Creds:                  credentials.NewStaticCredentialsProvider("fake", "fake", ""),
 		IncludeIAMEntity:       v.config.EnableIAMEntityDetails,
 		STSEndpoint:            v.config.STSEndpoint,
 		STSRegion:              "fake-region",
@@ -338,5 +340,29 @@ func TestNewIdentity(t *testing.T) {
 			id := v.NewIdentity()
 			authmethod.RequireIdentityMatch(t, id, c.expVars, c.expFilters...)
 		})
+	}
+}
+
+// TestLoginData_EndpointWithSlash checks that an STS endpoint that ends in a
+// slash gives a request URL without a double slash. The consul-awsauth module
+// of 2022 added the request URI to the endpoint and gave "//".
+func TestLoginData_EndpointWithSlash(t *testing.T) {
+	for _, endpoint := range []string{"http://sts-endpoint/", "http://sts-endpoint/sts/"} {
+		data, err := iamauth.GenerateLoginData(&iamauth.LoginInput{
+			Creds:       credentials.NewStaticCredentialsProvider("fake", "fake", ""),
+			STSEndpoint: endpoint,
+			STSRegion:   "fake-region",
+			Logger:      hclog.NewNullLogger(),
+		})
+		require.NoError(t, err)
+
+		encoded, ok := data["iam_request_url"].(string)
+		require.True(t, ok)
+		raw, err := base64.StdEncoding.DecodeString(encoded)
+		require.NoError(t, err)
+
+		u, err := url.Parse(string(raw))
+		require.NoError(t, err)
+		require.NotContains(t, u.Path, "//", "request URL %q", raw)
 	}
 }

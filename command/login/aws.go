@@ -4,13 +4,14 @@
 package login
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/credentials"
-	"github.com/aws/aws-sdk-go/aws/session"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 
 	iamauth "github.com/hashicorp/consul-awsauth"
 	"github.com/hashicorp/go-hclog"
@@ -93,44 +94,38 @@ func (a *AWSLogin) checkFlags() error {
 // also included. The AWS credentials are used to retrieve the current user's role
 // or user name for the iam:GetRole or iam:GetUser request.
 func (a *AWSLogin) createAWSBearerToken() (string, error) {
-	cfg := aws.Config{
-		Endpoint: aws.String(a.stsEndpoint),
-		Region:   aws.String(a.region),
-		// More detailed error message to help debug credential discovery.
-		CredentialsChainVerboseErrors: aws.Bool(true),
-	}
+	ctx := context.Background()
 
+	// Use the credentials from the flags if the operator gives them.
+	var creds aws.CredentialsProvider
 	if a.accessKeyId != "" {
-		// Use creds from flags.
-		cfg.Credentials = credentials.NewStaticCredentials(
-			a.accessKeyId, a.secretAccessKey, a.sessionToken,
-		)
+		creds = credentials.NewStaticCredentialsProvider(a.accessKeyId, a.secretAccessKey, a.sessionToken)
 	}
 
-	// Session loads creds from standard sources (env vars, file, EC2 metadata, ...)
-	sess, err := session.NewSessionWithOptions(session.Options{
-		Config: cfg,
-		// Allow loading from config files by default:
-		//   ~/.aws/config or AWS_CONFIG_FILE
-		//   ~/.aws/credentials or AWS_SHARED_CREDENTIALS_FILE
-		SharedConfigState: session.SharedConfigEnable,
-	})
+	// LoadDefaultConfig gets the region and the credentials from the standard
+	// sources: the environment, ~/.aws/config, ~/.aws/credentials and the
+	// EC2 or ECS metadata. LoadDefaultConfig ignores an empty region and a nil
+	// provider, and gets these values from the standard sources.
+	cfg, err := awsconfig.LoadDefaultConfig(ctx,
+		awsconfig.WithRegion(a.region),
+		awsconfig.WithCredentialsProvider(creds),
+	)
 	if err != nil {
 		return "", err
 	}
-	if sess.Config.Region == nil || *sess.Config.Region == "" {
+	if cfg.Region == "" {
 		return "", fmt.Errorf("AWS region not found")
 	}
-	if sess.Config.Credentials == nil {
+	if cfg.Credentials == nil {
 		return "", fmt.Errorf("AWS credentials not found")
 	}
-	creds := sess.Config.Credentials
 
 	loginData, err := iamauth.GenerateLoginData(&iamauth.LoginInput{
-		Creds:                  creds,
+		Creds:                  cfg.Credentials,
+		Config:                 &cfg,
 		IncludeIAMEntity:       a.includeEntity,
 		STSEndpoint:            a.stsEndpoint,
-		STSRegion:              a.region,
+		STSRegion:              cfg.Region,
 		Logger:                 hclog.New(nil),
 		ServerIDHeaderValue:    a.serverIDHeaderValue,
 		ServerIDHeaderName:     awsauth.IAMServerIDHeaderName,
@@ -143,9 +138,9 @@ func (a *AWSLogin) createAWSBearerToken() (string, error) {
 		return "", err
 	}
 
-	loginDataJson, err := json.Marshal(loginData)
+	loginDataJSON, err := json.Marshal(loginData)
 	if err != nil {
 		return "", err
 	}
-	return string(loginDataJson), err
+	return string(loginDataJSON), nil
 }

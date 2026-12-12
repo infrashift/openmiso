@@ -81,6 +81,9 @@ change it.
   error.
 - `/v1/agent/monitor` and `/v1/agent/metrics/stream` send a response that
   is not compressed.
+- The AWS CA provider, `miso login` with `-aws-auto-bearer-token` and the
+  AWS Lambda extension use the AWS SDK for Go v2. They get the credentials
+  and the region from the same standard sources as before.
 - The internal gRPC client retries a failed connection to a server for the
   methods that have a retry policy, for example `Subscribe`. Such a call can wait for about 12 seconds before it fails, if its
   deadline permits it. Before, the call failed at once. grpc 1.86 applies
@@ -205,6 +208,10 @@ change it.
 
 ### Fixed
 
+- The AWS IAM auth method gives a correct request URL when the STS
+  endpoint ends in `/`. Before, the URL had `//`.
+- The AWS CA provider does not stop the server with a panic when the PCA
+  answers that a request is in progress. It waits and tries again.
 - `miso operator usage instances` prints the datacenters in name order.
   Before, the order changed from run to run.
 - The test server of the `sdk` module waits for the HTTP API of the agent
