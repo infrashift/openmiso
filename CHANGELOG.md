@@ -51,6 +51,12 @@ change it.
 
 ### Changed
 
+- OpenMiso supports Envoy 1.37, 1.38, 1.39 and 1.40. The default is 1.40.2.
+  Consul 1.16.3 supported Envoy 1.23 to 1.26. `miso connect envoy` and the
+  xDS server reject an Envoy before 1.37.0.
+- `miso connect envoy` stops with an error when the gRPC connection to the
+  agent uses TLS and there is no CA. Before, it wrote an empty `trusted_ca`,
+  and Envoy did not start. Set `-grpc-ca-file` or `-grpc-ca-path`.
 - OpenMiso uses memberlist 0.7.0, serf 0.11.0, raft 1.8.0, raft-wal 0.5.0,
   raft-boltdb 2.4.2, raft-autopilot 0.3.0, go-memdb 1.3.5 and yamux 0.1.2.
   The metrics of these libraries and of OpenMiso go through
@@ -214,6 +220,12 @@ change it.
 
 ### Fixed
 
+- A `jwt-provider` config entry with a remote JWKS, `DiscoveryType = "STATIC"`
+  and a host name in the URI is now an error. Before, Envoy rejected the
+  cluster update of the proxy.
+- A `jwt-provider` config entry with a local JWKS that is not a JSON Web Key
+  Set is now an error. Before, Envoy rejected the listener update of the
+  proxy.
 - The AWS IAM auth method gives a correct request URL when the STS
   endpoint ends in `/`. Before, the URL had `//`.
 - The AWS CA provider does not stop the server with a panic when the PCA

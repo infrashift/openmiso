@@ -93,7 +93,7 @@ func (s *HTTPHandlers) AgentSelf(resp http.ResponseWriter, req *http.Request) (i
 	if s.agent.xdsServer != nil {
 		xds = &XDSSelf{
 			SupportedProxies: map[string][]string{
-				"envoy": xdscommon.EnvoyVersions,
+				"envoy": xdscommon.EnvoyVersions(),
 			},
 			// Prefer the TLS port. See comment on the XDSSelf struct for details.
 			Port: s.agent.config.GRPCTLSPort,

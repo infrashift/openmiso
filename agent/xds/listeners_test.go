@@ -153,7 +153,7 @@ func makeListenerDiscoChainTests(enterprise bool) []listenerTestCase {
 										Name: "okta",
 										JSONWebKeySet: &structs.JSONWebKeySet{
 											Local: &structs.LocalJWKS{
-												JWKS: "aGVsbG8gd29ybGQK",
+												JWKS: "eyJrZXlzIjpbeyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6ImY4M09KM0QyeEYxQmc4dnViOXRMZTFnSE16Vjc2ZThUdXM5dVBIdlJWRVUiLCJ5IjoieF9GRXpSdTltMzZITE5fdHVlNjU5TE5wWFc2cEN5U3Rpa1lqS0lXSTVhMCJ9XX0=",
 											},
 										},
 										Locations: []*structs.JWTLocation{
@@ -1219,8 +1219,8 @@ func TestListenersFromSnapshot(t *testing.T) {
 
 	tests = append(tests, makeListenerDiscoChainTests(false)...)
 
-	latestEnvoyVersion := xdscommon.EnvoyVersions[0]
-	for _, envoyVersion := range xdscommon.EnvoyVersions {
+	latestEnvoyVersion := xdscommon.EnvoyVersions()[0]
+	for _, envoyVersion := range xdscommon.EnvoyVersions() {
 		sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(envoyVersion)
 		require.NoError(t, err)
 		t.Run("envoy-"+envoyVersion, func(t *testing.T) {

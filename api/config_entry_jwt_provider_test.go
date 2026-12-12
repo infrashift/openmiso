@@ -27,7 +27,7 @@ func TestAPI_ConfigEntries_JWTProvider(t *testing.T) {
 					FetchAsynchronously: true,
 					URI:                 "https://example.com/.well-known/jwks.json",
 					JWKSCluster: &JWKSCluster{
-						DiscoveryType:  "STATIC",
+						DiscoveryType:  "STRICT_DNS",
 						ConnectTimeout: connectTimeout,
 						TLSCertificates: &JWKSTLSCertificate{
 							TrustedCA: &JWKSTLSCertTrustedCA{

@@ -529,30 +529,10 @@ func TestGenerateConfig(t *testing.T) {
 			},
 		},
 		{
-			Name:         "grpc-tls-addr-config",
-			Flags:        []string{"-proxy-id", "test-proxy"},
-			XDSPorts:     agent.GRPCPorts{Plaintext: 9997, TLS: 9998},
-			AgentSelf110: false,
-			WantArgs: BootstrapTplArgs{
-				ProxyCluster: "test-proxy",
-				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
-				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
-				GRPC: GRPC{
-					AgentAddress: "127.0.0.1",
-					AgentPort:    "9998",
-					AgentTLS:     true,
-				},
-				AdminAccessLogPath:    "/dev/null",
-				AdminBindAddress:      "127.0.0.1",
-				AdminBindPort:         "19000",
-				LocalAgentClusterName: xds.LocalAgentClusterName,
-				PrometheusScrapePath:  "/metrics",
-			},
+			Name:     "grpc-tls-addr-config",
+			Flags:    []string{"-proxy-id", "test-proxy"},
+			XDSPorts: agent.GRPCPorts{Plaintext: 9997, TLS: 9998},
+			WantErr:  "the gRPC connection to the agent uses TLS, but there is no CA to verify the agent",
 		},
 		{
 			Name:         "deprecated-grpc-addr-config",
@@ -1329,6 +1309,7 @@ func TestEnvoy_GatewayRegistration(t *testing.T) {
 				"-http-addr=" + a.HTTPAddr(),
 				"-register",
 				"-bootstrap",
+				"-grpc-ca-file", "../../../test/ca/root.cer",
 				"-gateway", "ingress",
 				"-service", "us-ingress",
 				"-proxy-id", "us-ingress-1",
@@ -1343,6 +1324,7 @@ func TestEnvoy_GatewayRegistration(t *testing.T) {
 				"-http-addr=" + a.HTTPAddr(),
 				"-register",
 				"-bootstrap",
+				"-grpc-ca-file", "../../../test/ca/root.cer",
 				"-gateway", "ingress",
 				"-service", "us-ingress",
 			},
@@ -1356,6 +1338,7 @@ func TestEnvoy_GatewayRegistration(t *testing.T) {
 				"-http-addr=" + a.HTTPAddr(),
 				"-register",
 				"-bootstrap",
+				"-grpc-ca-file", "../../../test/ca/root.cer",
 				"-gateway", "ingress",
 			},
 			kind:    api.ServiceKindIngressGateway,
@@ -1368,6 +1351,7 @@ func TestEnvoy_GatewayRegistration(t *testing.T) {
 				"-http-addr=" + a.HTTPAddr(),
 				"-register",
 				"-bootstrap",
+				"-grpc-ca-file", "../../../test/ca/root.cer",
 				"-gateway", "ingress",
 				"-proxy-id", "us-ingress-1",
 			},
@@ -1818,7 +1802,7 @@ func TestCheckEnvoyVersionCompatibility(t *testing.T) {
 	}{
 		{
 			name:            "supported-using-proxy-support-defined",
-			envoyVersion:    xdscommon.EnvoyVersions[1],
+			envoyVersion:    xdscommon.EnvoyVersions()[1],
 			unsupportedList: xdscommon.UnsupportedEnvoyVersions,
 			expectedCompat: envoyCompat{
 				isCompatible: true,
@@ -1834,7 +1818,7 @@ func TestCheckEnvoyVersionCompatibility(t *testing.T) {
 		},
 		{
 			name:            "supported-patch-higher",
-			envoyVersion:    addNPatchVersion(xdscommon.EnvoyVersions[0], 1),
+			envoyVersion:    addNPatchVersion(xdscommon.EnvoyVersions()[0], 1),
 			unsupportedList: xdscommon.UnsupportedEnvoyVersions,
 			expectedCompat: envoyCompat{
 				isCompatible: true,
@@ -1842,29 +1826,29 @@ func TestCheckEnvoyVersionCompatibility(t *testing.T) {
 		},
 		{
 			name:            "not-supported-minor-higher",
-			envoyVersion:    addNMinorVersion(xdscommon.EnvoyVersions[0], 1),
+			envoyVersion:    addNMinorVersion(xdscommon.EnvoyVersions()[0], 1),
 			unsupportedList: xdscommon.UnsupportedEnvoyVersions,
 			expectedCompat: envoyCompat{
 				isCompatible:        false,
-				versionIncompatible: replacePatchVersionWithX(addNMinorVersion(xdscommon.EnvoyVersions[0], 1)),
+				versionIncompatible: replacePatchVersionWithX(addNMinorVersion(xdscommon.EnvoyVersions()[0], 1)),
 			},
 		},
 		{
 			name:            "not-supported-minor-lower",
-			envoyVersion:    addNMinorVersion(xdscommon.EnvoyVersions[len(xdscommon.EnvoyVersions)-1], -1),
+			envoyVersion:    addNMinorVersion(xdscommon.EnvoyVersions()[len(xdscommon.EnvoyVersions())-1], -1),
 			unsupportedList: xdscommon.UnsupportedEnvoyVersions,
 			expectedCompat: envoyCompat{
 				isCompatible:        false,
-				versionIncompatible: replacePatchVersionWithX(addNMinorVersion(xdscommon.EnvoyVersions[len(xdscommon.EnvoyVersions)-1], -1)),
+				versionIncompatible: replacePatchVersionWithX(addNMinorVersion(xdscommon.EnvoyVersions()[len(xdscommon.EnvoyVersions())-1], -1)),
 			},
 		},
 		{
 			name:            "not-supported-explicitly-unsupported-version",
-			envoyVersion:    addNPatchVersion(xdscommon.EnvoyVersions[0], 1),
-			unsupportedList: []string{"1.23.1", addNPatchVersion(xdscommon.EnvoyVersions[0], 1)},
+			envoyVersion:    addNPatchVersion(xdscommon.EnvoyVersions()[0], 1),
+			unsupportedList: []string{"1.23.1", addNPatchVersion(xdscommon.EnvoyVersions()[0], 1)},
 			expectedCompat: envoyCompat{
 				isCompatible:        false,
-				versionIncompatible: addNPatchVersion(xdscommon.EnvoyVersions[0], 1),
+				versionIncompatible: addNPatchVersion(xdscommon.EnvoyVersions()[0], 1),
 			},
 		},
 		{

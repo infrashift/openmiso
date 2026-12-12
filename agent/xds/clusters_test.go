@@ -260,7 +260,7 @@ func TestClustersFromSnapshot(t *testing.T) {
 											FetchAsynchronously: true,
 											URI:                 "https://test.test.com",
 											JWKSCluster: &structs.JWKSCluster{
-												DiscoveryType:  structs.DiscoveryTypeStatic,
+												DiscoveryType:  structs.DiscoveryTypeStrictDNS,
 												ConnectTimeout: time.Duration(5) * time.Second,
 												TLSCertificates: &structs.JWKSTLSCertificate{
 													TrustedCA: &structs.JWKSTLSCertTrustedCA{
@@ -840,8 +840,8 @@ func TestClustersFromSnapshot(t *testing.T) {
 
 	tests = append(tests, makeClusterDiscoChainTests(false)...)
 
-	latestEnvoyVersion := xdscommon.EnvoyVersions[0]
-	for _, envoyVersion := range xdscommon.EnvoyVersions {
+	latestEnvoyVersion := xdscommon.EnvoyVersions()[0]
+	for _, envoyVersion := range xdscommon.EnvoyVersions() {
 		sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(envoyVersion)
 		require.NoError(t, err)
 		t.Run("envoy-"+envoyVersion, func(t *testing.T) {

@@ -5,17 +5,16 @@ package xdscommon
 
 import "strings"
 
-// EnvoyVersions lists the latest officially supported versions of envoy.
-//
-// This list must be sorted by semver descending. Only one point release for
-// each major release should be present.
-//
-// see: https://www.consul.io/docs/connect/proxies/envoy#supported-versions
-var EnvoyVersions = []string{
-	"1.26.6",
-	"1.25.11",
-	"1.24.12",
-	"1.23.12",
+// EnvoyVersions returns the supported Envoy versions, newest first. The list
+// has the latest patch release of each supported minor version. Each call
+// returns a new slice, so a caller cannot change the list.
+func EnvoyVersions() []string {
+	return []string{
+		"1.40.2",
+		"1.39.6",
+		"1.38.9",
+		"1.37.11",
+	}
 }
 
 // UnsupportedEnvoyVersions lists any unsupported Envoy versions (mainly minor versions) that fall
@@ -31,7 +30,7 @@ var UnsupportedEnvoyVersions = []string{}
 // to return the maximum supported Envoy minor version
 // For example, if the input string is "1.14.1", the function would return "1.14".
 func GetMaxEnvoyMinorVersion() string {
-	s := strings.Split(EnvoyVersions[0], ".")
+	s := strings.Split(EnvoyVersions()[0], ".")
 	return s[0] + "." + s[1]
 }
 
@@ -39,6 +38,7 @@ func GetMaxEnvoyMinorVersion() string {
 // to return the minimum supported Envoy minor version
 // For example, if the input string is "1.12.1", the function would return "1.12".
 func GetMinEnvoyMinorVersion() string {
-	s := strings.Split(EnvoyVersions[len(EnvoyVersions)-1], ".")
+	versions := EnvoyVersions()
+	s := strings.Split(versions[len(versions)-1], ".")
 	return s[0] + "." + s[1]
 }

@@ -1512,7 +1512,7 @@ func TestAgent_Self(t *testing.T) {
 			if tc.expectXDS {
 				require.NotNil(t, val.XDS, "xds component missing when gRPC is enabled")
 				require.Equal(t,
-					map[string][]string{"envoy": xdscommon.EnvoyVersions},
+					map[string][]string{"envoy": xdscommon.EnvoyVersions()},
 					val.XDS.SupportedProxies,
 				)
 				require.Equal(t, a.Config.GRPCTLSPort, val.XDS.Ports.TLS)

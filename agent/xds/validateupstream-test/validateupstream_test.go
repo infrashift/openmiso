@@ -197,7 +197,7 @@ func TestValidateUpstreams(t *testing.T) {
 		},
 	}
 
-	latestEnvoyVersion := xdscommon.EnvoyVersions[0]
+	latestEnvoyVersion := xdscommon.EnvoyVersions()[0]
 	sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(latestEnvoyVersion)
 	require.NoError(t, err)
 	for _, tt := range tests {

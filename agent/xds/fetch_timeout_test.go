@@ -42,7 +42,7 @@ func TestClustersFromSnapshot_XDSFetchTimeout(t *testing.T) {
 		ns.Proxy.Config["xds_fetch_timeout_ms"] = 45000
 	}, nil)
 	g := NewResourceGenerator(testutil.Logger(t), nil, false)
-	sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(xdscommon.EnvoyVersions[0])
+	sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(xdscommon.EnvoyVersions()[0])
 	require.NoError(t, err)
 	g.ProxyFeatures = sf
 

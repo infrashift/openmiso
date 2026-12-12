@@ -190,7 +190,7 @@ func (e *TestEnvoy) sendDeltaReq(
 
 	stringVersion := e.EnvoyVersion
 	if stringVersion == "" {
-		stringVersion = xdscommon.EnvoyVersions[0]
+		stringVersion = xdscommon.EnvoyVersions()[0]
 	}
 
 	ev, valid := stringToEnvoyVersion(stringVersion)

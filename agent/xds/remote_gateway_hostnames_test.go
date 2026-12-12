@@ -42,7 +42,7 @@ func TestRemoteGatewayHostnames(t *testing.T) {
 		}})
 
 	g := NewResourceGenerator(testutil.Logger(t), nil, false)
-	sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(xdscommon.EnvoyVersions[0])
+	sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(xdscommon.EnvoyVersions()[0])
 	require.NoError(t, err)
 	g.ProxyFeatures = sf
 

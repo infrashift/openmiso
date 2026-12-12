@@ -719,8 +719,8 @@ end`,
 		},
 	}
 
-	latestEnvoyVersion := xdscommon.EnvoyVersions[0]
-	for _, envoyVersion := range xdscommon.EnvoyVersions {
+	latestEnvoyVersion := xdscommon.EnvoyVersions()[0]
+	for _, envoyVersion := range xdscommon.EnvoyVersions() {
 		parsedEnvoyVersion, _ := goversion.NewVersion(envoyVersion)
 		sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(envoyVersion)
 		require.NoError(t, err)

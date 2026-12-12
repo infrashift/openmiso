@@ -92,8 +92,6 @@ type cmd struct {
 
 const meshGatewayVal = "mesh"
 
-var defaultEnvoyVersion = xdscommon.EnvoyVersions[0]
-
 var supportedGateways = map[string]api.ServiceKind{
 	"api":         api.ServiceKindAPIGateway,
 	"mesh":        api.ServiceKindMeshGateway,
@@ -159,7 +157,7 @@ func (c *cmd) init() {
 			"MISO_GRPC_CAPATH environment variable.")
 
 	// Deprecated, no longer needed, keeping it around to not break back compat
-	c.flags.StringVar(&c.envoyVersion, "envoy-version", defaultEnvoyVersion,
+	c.flags.StringVar(&c.envoyVersion, "envoy-version", xdscommon.EnvoyVersions()[0],
 		"This is a legacy flag that is currently not used but was formerly used to set the "+
 			"version for the envoy binary that gets invoked by OpenMiso. This is no longer "+
 			"necessary as OpenMiso will invoke the binary at a path set by -envoy-binary "+
@@ -634,6 +632,12 @@ func (c *cmd) templateArgs() (*BootstrapTplArgs, error) {
 		return nil, err
 	}
 	caPEM = strings.Replace(strings.Join(pems, ""), "\n", "\\n", -1)
+	// Envoy does not start with an empty trusted CA. Without a CA it cannot
+	// verify the certificate of the agent.
+	if xdsAddr.AgentTLS && caPEM == "" {
+		return nil, fmt.Errorf("the gRPC connection to the agent uses TLS, but there is no CA to verify the agent: " +
+			"set -grpc-ca-file or -grpc-ca-path")
+	}
 
 	return &BootstrapTplArgs{
 		GRPC:                  xdsAddr,

@@ -117,8 +117,9 @@
     {
       "@type": "type.googleapis.com/envoy.config.cluster.v3.Cluster",
       "name": "jwks_cluster_okta",
-      "type": "STATIC",
+      "type": "STRICT_DNS",
       "connectTimeout": "5s",
+      "dnsLookupFamily": "V4_PREFERRED",
       "loadAssignment": {
         "clusterName": "jwks_cluster_okta",
         "endpoints": [

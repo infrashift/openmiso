@@ -4,6 +4,7 @@
 package xdscommon
 
 import (
+	"fmt"
 	"testing"
 
 	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -79,84 +80,23 @@ func TestDetermineSupportedProxyFeaturesFromString(t *testing.T) {
 		expectErr string
 	}
 
-	// Just the bad versions
-	cases := map[string]testcase{
-		"1.9.0":   {expectErr: "the Envoy version 1.9.0 " + errTooOld},
-		"1.10.0":  {expectErr: "the Envoy version 1.10.0 " + errTooOld},
-		"1.11.0":  {expectErr: "the Envoy version 1.11.0 " + errTooOld},
-		"1.12.0":  {expectErr: "the Envoy version 1.12.0 " + errTooOld},
-		"1.12.1":  {expectErr: "the Envoy version 1.12.1 " + errTooOld},
-		"1.12.2":  {expectErr: "the Envoy version 1.12.2 " + errTooOld},
-		"1.12.3":  {expectErr: "the Envoy version 1.12.3 " + errTooOld},
-		"1.12.4":  {expectErr: "the Envoy version 1.12.4 " + errTooOld},
-		"1.12.5":  {expectErr: "the Envoy version 1.12.5 " + errTooOld},
-		"1.12.6":  {expectErr: "the Envoy version 1.12.6 " + errTooOld},
-		"1.12.7":  {expectErr: "the Envoy version 1.12.7 " + errTooOld},
-		"1.13.0":  {expectErr: "the Envoy version 1.13.0 " + errTooOld},
-		"1.13.1":  {expectErr: "the Envoy version 1.13.1 " + errTooOld},
-		"1.13.2":  {expectErr: "the Envoy version 1.13.2 " + errTooOld},
-		"1.13.3":  {expectErr: "the Envoy version 1.13.3 " + errTooOld},
-		"1.13.4":  {expectErr: "the Envoy version 1.13.4 " + errTooOld},
-		"1.13.5":  {expectErr: "the Envoy version 1.13.5 " + errTooOld},
-		"1.13.6":  {expectErr: "the Envoy version 1.13.6 " + errTooOld},
-		"1.13.7":  {expectErr: "the Envoy version 1.13.7 " + errTooOld},
-		"1.14.0":  {expectErr: "the Envoy version 1.14.0 " + errTooOld},
-		"1.14.1":  {expectErr: "the Envoy version 1.14.1 " + errTooOld},
-		"1.14.2":  {expectErr: "the Envoy version 1.14.2 " + errTooOld},
-		"1.14.3":  {expectErr: "the Envoy version 1.14.3 " + errTooOld},
-		"1.14.4":  {expectErr: "the Envoy version 1.14.4 " + errTooOld},
-		"1.14.5":  {expectErr: "the Envoy version 1.14.5 " + errTooOld},
-		"1.14.6":  {expectErr: "the Envoy version 1.14.6 " + errTooOld},
-		"1.14.7":  {expectErr: "the Envoy version 1.14.7 " + errTooOld},
-		"1.15.0":  {expectErr: "the Envoy version 1.15.0 " + errTooOld},
-		"1.15.1":  {expectErr: "the Envoy version 1.15.1 " + errTooOld},
-		"1.15.2":  {expectErr: "the Envoy version 1.15.2 " + errTooOld},
-		"1.15.3":  {expectErr: "the Envoy version 1.15.3 " + errTooOld},
-		"1.15.4":  {expectErr: "the Envoy version 1.15.4 " + errTooOld},
-		"1.15.5":  {expectErr: "the Envoy version 1.15.5 " + errTooOld},
-		"1.16.1":  {expectErr: "the Envoy version 1.16.1 " + errTooOld},
-		"1.16.2":  {expectErr: "the Envoy version 1.16.2 " + errTooOld},
-		"1.16.3":  {expectErr: "the Envoy version 1.16.3 " + errTooOld},
-		"1.16.4":  {expectErr: "the Envoy version 1.16.4 " + errTooOld},
-		"1.16.5":  {expectErr: "the Envoy version 1.16.5 " + errTooOld},
-		"1.16.6":  {expectErr: "the Envoy version 1.16.6 " + errTooOld},
-		"1.17.4":  {expectErr: "the Envoy version 1.17.4 " + errTooOld},
-		"1.18.6":  {expectErr: "the Envoy version 1.18.6 " + errTooOld},
-		"1.19.5":  {expectErr: "the Envoy version 1.19.5 " + errTooOld},
-		"1.20.7":  {expectErr: "the Envoy version 1.20.7 " + errTooOld},
-		"1.21.5":  {expectErr: "the Envoy version 1.21.5 " + errTooOld},
-		"1.22.0":  {expectErr: "the Envoy version 1.22.0 " + errTooOld},
-		"1.22.1":  {expectErr: "the Envoy version 1.22.1 " + errTooOld},
-		"1.22.2":  {expectErr: "the Envoy version 1.22.2 " + errTooOld},
-		"1.22.3":  {expectErr: "the Envoy version 1.22.3 " + errTooOld},
-		"1.22.4":  {expectErr: "the Envoy version 1.22.4 " + errTooOld},
-		"1.22.5":  {expectErr: "the Envoy version 1.22.5 " + errTooOld},
-		"1.22.6":  {expectErr: "the Envoy version 1.22.6 " + errTooOld},
-		"1.22.7":  {expectErr: "the Envoy version 1.22.7 " + errTooOld},
-		"1.22.8":  {expectErr: "the Envoy version 1.22.8 " + errTooOld},
-		"1.22.9":  {expectErr: "the Envoy version 1.22.9 " + errTooOld},
-		"1.22.10": {expectErr: "the Envoy version 1.22.10 " + errTooOld},
-		"1.22.11": {expectErr: "the Envoy version 1.22.11 " + errTooOld},
+	cases := map[string]testcase{}
+
+	// The versions before the oldest supported minor release are too old.
+	for _, v := range []string{
+		"1.9.0", "1.12.7", "1.16.6", "1.22.11", "1.23.12", "1.26.6",
+		"1.30.0", "1.35.13", "1.36.0", "1.36.13",
+	} {
+		cases[v] = testcase{expectErr: "the Envoy version " + v + " " + errTooOld}
 	}
 
-	// Insert a bunch of valid versions.
-	// Populate feature flags here when appropriate. See consul 1.10.x for reference.
-	/* Example from 1.18
-	for _, v := range []string{
-		"1.18.0", "1.18.1", "1.18.2", "1.18.3", "1.18.4", "1.18.5", "1.18.6",
-	} {
-		cases[v] = testcase{expect: SupportedProxyFeatures{
-			ForceLDSandCDSToAlwaysUseWildcardsOnReconnect: true,
-		}}
-	}
-	*/
-	for _, v := range []string{
-		"1.23.0", "1.23.1", "1.23.2", "1.23.3", "1.23.4", "1.23.5", "1.23.6", "1.23.7", "1.23.8", "1.23.9", "1.23.10", "1.23.11", "1.23.12",
-		"1.24.0", "1.24.1", "1.24.2", "1.24.3", "1.24.4", "1.24.5", "1.24.6", "1.24.7", "1.24.8", "1.24.9", "1.24.10", "1.24.11", "1.24.12",
-		"1.25.0", "1.25.1", "1.25.2", "1.25.3", "1.25.4", "1.25.5", "1.25.6", "1.25.7", "1.25.8", "1.25.9", "1.25.10", "1.25.11",
-		"1.26.0", "1.26.1", "1.26.2", "1.26.3", "1.26.4", "1.26.5", "1.26.6",
-	} {
-		cases[v] = testcase{expect: SupportedProxyFeatures{}}
+	// Each point release of a supported minor release is valid. Put feature
+	// flags here when OpenMiso needs one.
+	lastPatch := map[int]int{37: 11, 38: 9, 39: 6, 40: 2}
+	for minor, last := range lastPatch {
+		for patch := 0; patch <= last; patch++ {
+			cases[fmt.Sprintf("1.%d.%d", minor, patch)] = testcase{expect: SupportedProxyFeatures{}}
+		}
 	}
 
 	for name, tc := range cases {

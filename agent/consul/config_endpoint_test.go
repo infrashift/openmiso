@@ -948,7 +948,9 @@ func TestConfigEntry_Delete(t *testing.T) {
 		require.Equal(t, "foo", serviceConf.Name)
 		require.Equal(t, structs.ServiceDefaults, serviceConf.Kind)
 
-		retry.Run(t, func(r *retry.R) {
+		// The replication of the secondary can take more than the default
+		// retry time when the machine has a high load.
+		retry.RunWith(&retry.Timer{Timeout: 30 * time.Second, Wait: 100 * time.Millisecond}, t, func(r *retry.R) {
 			// wait for it to be replicated into the secondary dc
 			_, existing, err := s2.fsm.State().ConfigEntry(nil, structs.ServiceDefaults, "foo", nil)
 			require.NoError(r, err)

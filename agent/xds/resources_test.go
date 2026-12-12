@@ -182,8 +182,8 @@ func TestAllResourcesFromSnapshot(t *testing.T) {
 	tests = append(tests, getEnterpriseGoldenTestCases()...)
 	tests = append(tests, getAPIGatewayGoldenTestCases(t)...)
 
-	latestEnvoyVersion := xdscommon.EnvoyVersions[0]
-	for _, envoyVersion := range xdscommon.EnvoyVersions {
+	latestEnvoyVersion := xdscommon.EnvoyVersions()[0]
+	for _, envoyVersion := range xdscommon.EnvoyVersions() {
 		sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(envoyVersion)
 		require.NoError(t, err)
 		t.Run("envoy-"+envoyVersion, func(t *testing.T) {

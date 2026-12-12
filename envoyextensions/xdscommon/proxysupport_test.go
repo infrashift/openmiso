@@ -12,9 +12,9 @@ import (
 )
 
 func TestProxySupportOrder(t *testing.T) {
-	versions := make([]*version.Version, len(EnvoyVersions))
-	beforeSort := make([]*version.Version, len(EnvoyVersions))
-	for i, raw := range EnvoyVersions {
+	versions := make([]*version.Version, len(EnvoyVersions()))
+	beforeSort := make([]*version.Version, len(EnvoyVersions()))
+	for i, raw := range EnvoyVersions() {
 		v, _ := version.NewVersion(raw)
 		versions[i] = v
 		beforeSort[i] = v
@@ -27,7 +27,7 @@ func TestProxySupportOrder(t *testing.T) {
 	})
 
 	// Check that we already have a sorted list
-	for i := range EnvoyVersions {
+	for i := range EnvoyVersions() {
 		assert.True(t, versions[i].Equal(beforeSort[i]))
 	}
 }

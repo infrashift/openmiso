@@ -179,6 +179,51 @@ func TestJWTProviderConfigEntry_ValidateAndNormalize(t *testing.T) {
 			},
 			validateErr: "Remote JWKS URI is invalid",
 		},
+		"invalid jwt-provider - local JWKS is not a key set": {
+			entry: &JWTProviderConfigEntry{
+				Kind: JWTProvider,
+				Name: "okta",
+				JSONWebKeySet: &JSONWebKeySet{
+					Local: &LocalJWKS{JWKS: "aGVsbG8gd29ybGQK"},
+				},
+			},
+			validateErr: "JWKS must be a JSON Web Key Set with one or more keys",
+		},
+		"invalid jwt-provider - local JWKS has no keys": {
+			entry: &JWTProviderConfigEntry{
+				Kind: JWTProvider,
+				Name: "okta",
+				JSONWebKeySet: &JSONWebKeySet{
+					Local: &LocalJWKS{JWKS: "eyJrZXlzIjpbXX0="},
+				},
+			},
+			validateErr: "JWKS must be a JSON Web Key Set with one or more keys",
+		},
+		"invalid jwt-provider - static cluster with host name": {
+			entry: &JWTProviderConfigEntry{
+				Kind: JWTProvider,
+				Name: "okta",
+				JSONWebKeySet: &JSONWebKeySet{
+					Remote: &RemoteJWKS{
+						URI:         "https://example.com/.well-known/jwks.json",
+						JWKSCluster: &JWKSCluster{DiscoveryType: DiscoveryTypeStatic},
+					},
+				},
+			},
+			validateErr: "the remote JWKS URI must have an IP address when the JWKSCluster DiscoveryType is STATIC",
+		},
+		"valid jwt-provider - static cluster with IP address": {
+			entry: &JWTProviderConfigEntry{
+				Kind: JWTProvider,
+				Name: "okta",
+				JSONWebKeySet: &JSONWebKeySet{
+					Remote: &RemoteJWKS{
+						URI:         "https://192.0.2.10/.well-known/jwks.json",
+						JWKSCluster: &JWKSCluster{DiscoveryType: DiscoveryTypeStatic},
+					},
+				},
+			},
+		},
 		"invalid jwt-provider - JWT location with all fields": {
 			entry: &JWTProviderConfigEntry{
 				Kind: JWTProvider,
@@ -323,7 +368,7 @@ func TestJWTProviderConfigEntry_ValidateAndNormalize(t *testing.T) {
 							},
 						},
 						JWKSCluster: &JWKSCluster{
-							DiscoveryType:  "STATIC",
+							DiscoveryType:  "STRICT_DNS",
 							ConnectTimeout: connectTimeout,
 							TLSCertificates: &JWKSTLSCertificate{
 								TrustedCA: &JWKSTLSCertTrustedCA{
@@ -364,7 +409,7 @@ func TestJWTProviderConfigEntry_ValidateAndNormalize(t *testing.T) {
 							},
 						},
 						JWKSCluster: &JWKSCluster{
-							DiscoveryType:  "STATIC",
+							DiscoveryType:  "STRICT_DNS",
 							ConnectTimeout: connectTimeout,
 							TLSCertificates: &JWKSTLSCertificate{
 								TrustedCA: &JWKSTLSCertTrustedCA{

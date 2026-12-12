@@ -28,7 +28,7 @@ func main() {
 	}
 	cVersion := strings.TrimSpace(string(data))
 
-	cev.EnvoyVersions = append(cev.EnvoyVersions, xdscommon.EnvoyVersions...)
+	cev.EnvoyVersions = append(cev.EnvoyVersions, xdscommon.EnvoyVersions()...)
 
 	// ensure the versions are properly sorted latest to oldest
 	sort.Sort(sort.Reverse(sort.StringSlice(cev.EnvoyVersions)))

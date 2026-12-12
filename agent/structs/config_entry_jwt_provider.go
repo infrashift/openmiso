@@ -5,7 +5,9 @@ package structs
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"time"
 
@@ -215,8 +217,17 @@ func (ks *LocalJWKS) Validate() error {
 	}
 
 	if hasJWKS {
-		if _, err := base64.StdEncoding.DecodeString(ks.JWKS); err != nil {
+		raw, err := base64.StdEncoding.DecodeString(ks.JWKS)
+		if err != nil {
 			return fmt.Errorf("JWKS must be valid base64 encoded string")
+		}
+		// Envoy rejects a key set that is not JSON, and then it rejects the
+		// whole listener update of the proxy.
+		var set struct {
+			Keys []json.RawMessage `json:"keys"`
+		}
+		if err := json.Unmarshal(raw, &set); err != nil || len(set.Keys) == 0 {
+			return fmt.Errorf("JWKS must be a JSON Web Key Set with one or more keys")
 		}
 	}
 
@@ -261,8 +272,17 @@ func (ks *RemoteJWKS) Validate() error {
 		return fmt.Errorf("Remote JWKS URI is required")
 	}
 
-	if _, err := url.ParseRequestURI(ks.URI); err != nil {
+	u, err := url.ParseRequestURI(ks.URI)
+	if err != nil {
 		return fmt.Errorf("Remote JWKS URI is invalid: %w, uri: %s", err, ks.URI)
+	}
+
+	// Envoy rejects a STATIC cluster with a host name, and then it rejects the
+	// whole cluster update of the proxy.
+	if ks.JWKSCluster != nil && ks.JWKSCluster.DiscoveryType == DiscoveryTypeStatic &&
+		net.ParseIP(u.Hostname()) == nil {
+		return fmt.Errorf("the remote JWKS URI must have an IP address when the JWKSCluster DiscoveryType is %s, uri: %s",
+			DiscoveryTypeStatic, ks.URI)
 	}
 
 	if ks.RetryPolicy != nil && ks.RetryPolicy.RetryPolicyBackOff != nil {
