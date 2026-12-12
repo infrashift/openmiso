@@ -9,70 +9,56 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "api-gateway"
-name = "api-gateway"
-listeners = [
-  {
-    name = "listener-one"
-    port = 9999
-    protocol = "http"
-  }
-]
+kind: "api-gateway"
+name: "api-gateway"
+listeners: [{
+	name:     "listener-one"
+	port:     9999
+	protocol: "http"
+}]
 '
 
 upsert_config_entry primary '
-Kind      = "proxy-defaults"
-Name      = "global"
-Config {
-  protocol = "http"
+Kind: "proxy-defaults"
+Name: "global"
+Config: protocol: "http"
+'
+
+upsert_config_entry primary '
+kind: "service-resolver"
+name: "s1"
+failover: "*": service: "s2"
+'
+
+upsert_config_entry primary '
+kind: "http-route"
+name: "api-gateway-route-one"
+rules: [{
+	services: [{
+		name: "s1"
+	}]
+}]
+parents: [{
+	name:        "api-gateway"
+	sectionName: "listener-one"
+}]
+'
+
+upsert_config_entry primary '
+kind: "service-intentions"
+name: "s1"
+sources: {
+	name:   "api-gateway"
+	action: "allow"
 }
 '
 
 upsert_config_entry primary '
-kind = "service-resolver"
-name = "s1"
-failover = {
-  "*" = {
-    service = "s2"
-  }
-}
-'
-
-upsert_config_entry primary '
-kind = "http-route"
-name = "api-gateway-route-one"
-rules = [
-  {
-    services = [
-      {
-        name = "s1"
-      }
-    ]
-  }
-]
-parents = [
-  {
-    name = "api-gateway"
-    sectionName = "listener-one"
-  }
-]
-'
-
-upsert_config_entry primary '
-kind = "service-intentions"
-name = "s1"
-sources {
-  name = "api-gateway"
-  action = "allow"
-}
-'
-
-upsert_config_entry primary '
-kind = "service-intentions"
-name = "s2"
-sources {
-  name = "api-gateway"
-  action = "allow"
+kind: "service-intentions"
+name: "s2"
+sources: {
+	name:   "api-gateway"
+	action: "allow"
 }
 '
 

@@ -39,12 +39,12 @@ func TestConfigWrite(t *testing.T) {
 		ui := cli.NewMockUi()
 		c := New(ui)
 
-		f := testutil.TempFile(t, "config-write-svc-web.hcl")
+		f := testutil.TempFile(t, "config-write-svc-web.cue")
 		_, err := f.WriteString(`
-      Kind = "service-defaults"
-      Name = "web"
-      Protocol = "udp"
-      `)
+			Kind:     "service-defaults"
+			Name:     "web"
+			Protocol: "udp"
+		`)
 
 		require.NoError(t, err)
 
@@ -119,18 +119,14 @@ func TestConfigWrite(t *testing.T) {
 	t.Run("mesh config entry", func(t *testing.T) {
 		stdin := new(bytes.Buffer)
 		stdin.WriteString(`
-kind = "mesh"
-meta {
-	"foo" = "bar"
-	"gir" = "zim"
-}
-transparent_proxy {
-	mesh_destinations_only = true
-}
-http {
-    sanitize_x_forwarded_client_cert = true
-}
-`)
+			kind: "mesh"
+			meta: {
+				foo: "bar"
+				gir: "zim"
+			}
+			transparent_proxy: mesh_destinations_only: true
+			http: sanitize_x_forwarded_client_cert:    true
+		`)
 
 		ui := cli.NewMockUi()
 		c := New(ui)
@@ -157,8 +153,8 @@ http {
 	t.Run("proxy defaults config entry without name set", func(t *testing.T) {
 		stdin := new(bytes.Buffer)
 		stdin.WriteString(`
-kind = "proxy-defaults"
-`)
+			kind: "proxy-defaults"
+		`)
 
 		ui := cli.NewMockUi()
 		c := New(ui)
@@ -189,44 +185,44 @@ func TestConfigWrite_Warning(t *testing.T) {
 	}{
 		"service-defaults no warning": {
 			entry: `
-				Kind = "service-defaults"
-				Name = "web"
-				MutualTLSMode = "strict"
+				Kind:          "service-defaults"
+				Name:          "web"
+				MutualTLSMode: "strict"
 			`,
 		},
 		"proxy-defaults no warning": {
 			entry: `
-				Kind = "proxy-defaults"
-				Name = "global"
-				MutualTLSMode = "strict"
+				Kind:          "proxy-defaults"
+				Name:          "global"
+				MutualTLSMode: "strict"
 			`,
 		},
 		"mesh config entry no warning": {
 			entry: `
-				Kind = "mesh"
-				AllowEnablingPermissiveMutualTLS = false
+				Kind:                             "mesh"
+				AllowEnablingPermissiveMutualTLS: false
 			`,
 		},
 		"service-defaults warning on MutualTLSMode=permissive": {
 			entry: `
-				Kind = "service-defaults"
-				Name = "web"
-				MutualTLSMode = "permissive"
+				Kind:          "service-defaults"
+				Name:          "web"
+				MutualTLSMode: "permissive"
 			`,
 			warning: config.WarningServiceDefaultsPermissiveMTLS,
 		},
 		"proxy-defaults warning on MutualTLSMode=permissive": {
 			entry: `
-				Kind = "proxy-defaults"
-				Name = "global"
-				MutualTLSMode = "permissive"
+				Kind:          "proxy-defaults"
+				Name:          "global"
+				MutualTLSMode: "permissive"
 			`,
 			warning: config.WarningProxyDefaultsPermissiveMTLS,
 		},
 		"mesh config entry warning on AllowEnablingPermissiveMutualTLS=true": {
 			entry: `
-				Kind = "mesh"
-				AllowEnablingPermissiveMutualTLS = true
+				Kind:                             "mesh"
+				AllowEnablingPermissiveMutualTLS: true
 			`,
 			warning: config.WarningMeshAllowEnablingPermissiveMutualTLS,
 		},
@@ -240,7 +236,7 @@ func TestConfigWrite_Warning(t *testing.T) {
 			}, nil)
 			require.NoError(t, err)
 
-			f := testutil.TempFile(t, "config-write-warning-*.hcl")
+			f := testutil.TempFile(t, "config-write-warning-*.cue")
 			_, err = f.WriteString(c.entry)
 			require.NoError(t, err)
 

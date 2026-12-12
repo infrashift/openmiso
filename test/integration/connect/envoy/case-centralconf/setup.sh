@@ -6,23 +6,21 @@
 set -eEuo pipefail
 
 upsert_config_entry primary '
-kind = "proxy-defaults"
-name = "global"
-config {
-  envoy_prometheus_bind_addr = "0.0.0.0:1234"
-}
+kind: "proxy-defaults"
+name: "global"
+config: envoy_prometheus_bind_addr: "0.0.0.0:1234"
 '
 
 upsert_config_entry primary '
-kind     = "service-defaults"
-name     = "s1"
-protocol = "http"
+kind:     "service-defaults"
+name:     "s1"
+protocol: "http"
 '
 
 upsert_config_entry primary '
-kind     = "service-defaults"
-name     = "s2"
-protocol = "http"
+kind:     "service-defaults"
+name:     "s2"
+protocol: "http"
 '
 
 register_services primary

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/hashicorp/hcl"
 	"github.com/mitchellh/copystructure"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,6 +19,7 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/internal/cueconfig"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 )
@@ -245,30 +245,24 @@ func TestDecodeConfigEntry_ServiceDefaults(t *testing.T) {
 		{
 			name: "service-defaults-with-MaxInboundConnections",
 			snake: `
-				kind = "service-defaults"
-				name = "external"
-				protocol = "tcp"
-				destination {
-					addresses = [
-						"api.google.com",
-						"web.google.com"
-					]
-					port = 8080
+				kind:     "service-defaults"
+				name:     "external"
+				protocol: "tcp"
+				destination: {
+					addresses: ["api.google.com", "web.google.com"]
+					port:      8080
 				}
-				max_inbound_connections = 14
+				max_inbound_connections: 14
 			`,
 			camel: `
-				Kind = "service-defaults"
-				Name = "external"
-				Protocol = "tcp"
-				Destination {
-					Addresses = [
-						"api.google.com",
-						"web.google.com"
-					]
-					Port = 8080
+				Kind:     "service-defaults"
+				Name:     "external"
+				Protocol: "tcp"
+				Destination: {
+					Addresses: ["api.google.com", "web.google.com"]
+					Port:      8080
 				}
-				MaxInboundConnections = 14
+				MaxInboundConnections: 14
 			`,
 			expect: &ServiceConfigEntry{
 				Kind:     "service-defaults",
@@ -288,8 +282,7 @@ func TestDecodeConfigEntry_ServiceDefaults(t *testing.T) {
 		tc := tc
 
 		testbody := func(t *testing.T, body string) {
-			var raw map[string]interface{}
-			err := hcl.Decode(&raw, body)
+			raw, err := cueconfig.DecodeMap("config entry", body)
 			require.NoError(t, err)
 
 			got, err := DecodeConfigEntry(raw)
@@ -327,62 +320,50 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "proxy-defaults: extra fields or typo",
 			snake: `
-				kind = "proxy-defaults"
-				name = "main"
-				cornfig {
-				  "foo" = 19
-				}
+				kind: "proxy-defaults"
+				name: "main"
+				cornfig: foo: 19
 			`,
 			camel: `
-				Kind = "proxy-defaults"
-				Name = "main"
-				Cornfig {
-				  "foo" = 19
-				}
+				Kind: "proxy-defaults"
+				Name: "main"
+				Cornfig: foo: 19
 			`,
 			expectErr: `invalid config key "cornfig"`,
 		},
 		{
 			name: "proxy-defaults",
 			snake: `
-				kind = "proxy-defaults"
-				name = "main"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "proxy-defaults"
+				name: "main"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				config {
-				  "foo" = 19
-				  "bar" = "abc"
-				  "moreconfig" {
-					"moar" = "config"
-				  }
-				  "balance_inbound_connections" = "exact_balance"
+				config: {
+					foo: 19
+					bar: "abc"
+					moreconfig: moar: "config"
+					balance_inbound_connections: "exact_balance"
 				}
-				mesh_gateway {
-					mode = "remote"
-				}
-				mutual_tls_mode = "permissive"
+				mesh_gateway: mode: "remote"
+				mutual_tls_mode: "permissive"
 			`,
 			camel: `
-				Kind = "proxy-defaults"
-				Name = "main"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "proxy-defaults"
+				Name: "main"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				Config {
-				  "foo" = 19
-				  "bar" = "abc"
-				  "moreconfig" {
-					"moar" = "config"
-				  }
-				  "balance_inbound_connections" = "exact_balance"
+				Config: {
+					foo: 19
+					bar: "abc"
+					moreconfig: moar: "config"
+					balance_inbound_connections: "exact_balance"
 				}
-				MeshGateway {
-					Mode = "remote"
-				}
-				MutualTLSMode = "permissive"
+				MeshGateway: Mode: "remote"
+				MutualTLSMode: "permissive"
 			`,
 			expect: &ProxyConfigEntry{
 				Kind: "proxy-defaults",
@@ -408,96 +389,82 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-defaults",
 			snake: `
-				kind = "service-defaults"
-				name = "main"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "service-defaults"
+				name: "main"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				protocol = "http"
-				external_sni = "abc-123"
-				mesh_gateway {
-					mode = "remote"
-				}
-				mutual_tls_mode = "permissive"
-				balance_inbound_connections = "exact_balance"
-				upstream_config {
-					overrides = [
-						{
-							name = "redis"
-							passive_health_check {
-								interval = "2s"
-								max_failures = 3
-								enforcing_consecutive_5xx = 4
-								max_ejection_percent = 5
-								base_ejection_time = "6s"
-							}
-						},
-						{
-							name = "finance--billing"
-							mesh_gateway {
-								mode = "remote"
-							}
-						},
-					]
-					defaults {
-						connect_timeout_ms = 5
-						protocol = "http"
-						balance_outbound_connections = "exact_balance"
-						envoy_listener_json = "foo"
-						envoy_cluster_json = "bar"
-						limits {
-							max_connections = 3
-							max_pending_requests = 4
-							max_concurrent_requests = 5
+				protocol:     "http"
+				external_sni: "abc-123"
+				mesh_gateway: mode: "remote"
+				mutual_tls_mode:             "permissive"
+				balance_inbound_connections: "exact_balance"
+				upstream_config: {
+					overrides: [{
+						name: "redis"
+						passive_health_check: {
+							interval:                  "2s"
+							max_failures:              3
+							enforcing_consecutive_5xx: 4
+							max_ejection_percent:      5
+							base_ejection_time:        "6s"
+						}
+					}, {
+						name: "finance--billing"
+						mesh_gateway: mode: "remote"
+					}]
+					defaults: {
+						connect_timeout_ms:           5
+						protocol:                     "http"
+						balance_outbound_connections: "exact_balance"
+						envoy_listener_json:          "foo"
+						envoy_cluster_json:           "bar"
+						limits: {
+							max_connections:         3
+							max_pending_requests:    4
+							max_concurrent_requests: 5
 						}
 					}
 				}
 			`,
 			camel: `
-				Kind = "service-defaults"
-				Name = "main"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "service-defaults"
+				Name: "main"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				Protocol = "http"
-				ExternalSNI = "abc-123"
-				MeshGateway {
-					Mode = "remote"
-				}
-				MutualTLSMode = "permissive"
-				BalanceInboundConnections = "exact_balance"
-				UpstreamConfig {
-					Overrides = [
-						{
-							Name = "redis"
-							PassiveHealthCheck {
-								MaxFailures = 3
-								Interval = "2s"
-								EnforcingConsecutive5xx = 4
-								MaxEjectionPercent = 5
-								BaseEjectionTime = "6s"
-							}
-						},
-						{
-							Name = "finance--billing"
-							MeshGateway {
-								Mode = "remote"
-							}
-						},
-					]
-					Defaults {
-						EnvoyListenerJSON = "foo"
-						EnvoyClusterJSON = "bar"
-						ConnectTimeoutMs = 5
-						Protocol = "http"
-						Limits {
-							MaxConnections = 3
-							MaxPendingRequests = 4
-							MaxConcurrentRequests = 5
+				Protocol:    "http"
+				ExternalSNI: "abc-123"
+				MeshGateway: Mode: "remote"
+				MutualTLSMode:             "permissive"
+				BalanceInboundConnections: "exact_balance"
+				UpstreamConfig: {
+					Overrides: [{
+						Name: "redis"
+						PassiveHealthCheck: {
+							MaxFailures:             3
+							Interval:                "2s"
+							EnforcingConsecutive5xx: 4
+							MaxEjectionPercent:      5
+							BaseEjectionTime:        "6s"
 						}
-						BalanceOutboundConnections = "exact_balance"
+					}, {
+						Name: "finance--billing"
+						MeshGateway: Mode: "remote"
+					}]
+					Defaults: {
+						EnvoyListenerJSON: "foo"
+						EnvoyClusterJSON:  "bar"
+						ConnectTimeoutMs:  5
+						Protocol:          "http"
+						Limits: {
+							MaxConnections:        3
+							MaxPendingRequests:    4
+							MaxConcurrentRequests: 5
+						}
+						BalanceOutboundConnections: "exact_balance"
 					}
 				}
 			`,
@@ -550,27 +517,21 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-defaults-with-destination",
 			snake: `
-				kind = "service-defaults"
-				name = "external"
-				protocol = "tcp"
-				destination {
-					addresses = [
-						"api.google.com",
-						"web.google.com"
-					]
-					port = 8080
+				kind:     "service-defaults"
+				name:     "external"
+				protocol: "tcp"
+				destination: {
+					addresses: ["api.google.com", "web.google.com"]
+					port:      8080
 				}
 			`,
 			camel: `
-				Kind = "service-defaults"
-				Name = "external"
-				Protocol = "tcp"
-				Destination {
-					Addresses = [
-						"api.google.com",
-						"web.google.com"
-					]
-					Port = 8080
+				Kind:     "service-defaults"
+				Name:     "external"
+				Protocol: "tcp"
+				Destination: {
+					Addresses: ["api.google.com", "web.google.com"]
+					Port:      8080
 				}
 			`,
 			expect: &ServiceConfigEntry{
@@ -589,208 +550,146 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-router: kitchen sink",
 			snake: `
-				kind = "service-router"
-				name = "main"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "service-router"
+				name: "main"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				routes = [
-					{
-						match {
-							http {
-								path_exact = "/foo"
-								header = [
-									{
-										name = "debug1"
-										present = true
-									},
-									{
-										name = "debug2"
-										present = false
-										invert = true
-									},
-									{
-										name = "debug3"
-										exact = "1"
-									},
-									{
-										name = "debug4"
-										prefix = "aaa"
-									},
-									{
-										name = "debug5"
-										suffix = "bbb"
-									},
-									{
-										name = "debug6"
-										regex = "a.*z"
-									},
-								]
-							}
+				routes: [{
+					match: http: {
+						path_exact: "/foo"
+						header: [{
+							name:    "debug1"
+							present: true
+						}, {
+							name:    "debug2"
+							present: false
+							invert:  true
+						}, {
+							name:  "debug3"
+							exact: "1"
+						}, {
+							name:   "debug4"
+							prefix: "aaa"
+						}, {
+							name:   "debug5"
+							suffix: "bbb"
+						}, {
+							name:  "debug6"
+							regex: "a.*z"
+						}]
+					}
+					destination: {
+						service:                  "carrot"
+						service_subset:           "kale"
+						namespace:                "leek"
+						prefix_rewrite:           "/alternate"
+						request_timeout:          "99s"
+						idle_timeout:             "99s"
+						num_retries:              12345
+						retry_on_connect_failure: true
+						retry_on_status_codes:    [401, 209]
+						request_headers: {
+							add: "x-foo": "bar"
+							set: bar:     "baz"
+							remove: ["qux"]
 						}
-						destination {
-						  service               = "carrot"
-						  service_subset         = "kale"
-						  namespace             = "leek"
-						  prefix_rewrite         = "/alternate"
-						  request_timeout        = "99s"
-						  idle_timeout           = "99s"
-						  num_retries            = 12345
-						  retry_on_connect_failure = true
-						  retry_on_status_codes    = [401, 209]
-							request_headers {
-								add {
-									x-foo = "bar"
-								}
-								set {
-									bar = "baz"
-								}
-								remove = ["qux"]
-							}
-							response_headers {
-								add {
-									x-foo = "bar"
-								}
-								set {
-									bar = "baz"
-								}
-								remove = ["qux"]
-							}
+						response_headers: {
+							add: "x-foo": "bar"
+							set: bar:     "baz"
+							remove: ["qux"]
 						}
-					},
-					{
-						match {
-							http {
-								path_prefix = "/foo"
-								methods = [ "GET", "DELETE" ]
-								query_param = [
-									{
-										name = "hack1"
-										present = true
-									},
-									{
-										name = "hack2"
-										exact = "1"
-									},
-									{
-										name = "hack3"
-										regex = "a.*z"
-									},
-								]
-							}
-						}
-					},
-					{
-						match {
-							http {
-								path_regex = "/foo"
-							}
-						}
-					},
-				]
+					}
+				}, {
+					match: http: {
+						path_prefix: "/foo"
+						methods:     ["GET", "DELETE"]
+						query_param: [{
+							name:    "hack1"
+							present: true
+						}, {
+							name:  "hack2"
+							exact: "1"
+						}, {
+							name:  "hack3"
+							regex: "a.*z"
+						}]
+					}
+				}, {
+					match: http: path_regex: "/foo"
+				}]
 			`,
 			camel: `
-				Kind = "service-router"
-				Name = "main"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "service-router"
+				Name: "main"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				Routes = [
-					{
-						Match {
-							HTTP {
-								PathExact = "/foo"
-								Header = [
-									{
-										Name = "debug1"
-										Present = true
-									},
-									{
-										Name = "debug2"
-										Present = false
-										Invert = true
-									},
-									{
-										Name = "debug3"
-										Exact = "1"
-									},
-									{
-										Name = "debug4"
-										Prefix = "aaa"
-									},
-									{
-										Name = "debug5"
-										Suffix = "bbb"
-									},
-									{
-										Name = "debug6"
-										Regex = "a.*z"
-									},
-								]
-							}
+				Routes: [{
+					Match: HTTP: {
+						PathExact: "/foo"
+						Header: [{
+							Name:    "debug1"
+							Present: true
+						}, {
+							Name:    "debug2"
+							Present: false
+							Invert:  true
+						}, {
+							Name:  "debug3"
+							Exact: "1"
+						}, {
+							Name:   "debug4"
+							Prefix: "aaa"
+						}, {
+							Name:   "debug5"
+							Suffix: "bbb"
+						}, {
+							Name:  "debug6"
+							Regex: "a.*z"
+						}]
+					}
+					Destination: {
+						Service:               "carrot"
+						ServiceSubset:         "kale"
+						Namespace:             "leek"
+						PrefixRewrite:         "/alternate"
+						RequestTimeout:        "99s"
+						IdleTimeout:           "99s"
+						NumRetries:            12345
+						RetryOnConnectFailure: true
+						RetryOnStatusCodes:    [401, 209]
+						RequestHeaders: {
+							Add: "x-foo": "bar"
+							Set: bar:     "baz"
+							Remove: ["qux"]
 						}
-						Destination {
-						  Service               = "carrot"
-						  ServiceSubset         = "kale"
-						  Namespace             = "leek"
-						  PrefixRewrite         = "/alternate"
-						  RequestTimeout        = "99s"
-						  IdleTimeout           = "99s"
-						  NumRetries            = 12345
-						  RetryOnConnectFailure = true
-						  RetryOnStatusCodes    = [401, 209]
-							RequestHeaders {
-								Add {
-									x-foo = "bar"
-								}
-								Set {
-									bar = "baz"
-								}
-								Remove = ["qux"]
-							}
-							ResponseHeaders {
-								Add {
-									x-foo = "bar"
-								}
-								Set {
-									bar = "baz"
-								}
-								Remove = ["qux"]
-							}
+						ResponseHeaders: {
+							Add: "x-foo": "bar"
+							Set: bar:     "baz"
+							Remove: ["qux"]
 						}
-					},
-					{
-						Match {
-							HTTP {
-								PathPrefix = "/foo"
-								Methods = [ "GET", "DELETE" ]
-								QueryParam = [
-									{
-										Name = "hack1"
-										Present = true
-									},
-									{
-										Name = "hack2"
-										Exact = "1"
-									},
-									{
-										Name = "hack3"
-										Regex = "a.*z"
-									},
-								]
-							}
-						}
-					},
-					{
-						Match {
-							HTTP {
-								PathRegex = "/foo"
-							}
-						}
-					},
-				]
+					}
+				}, {
+					Match: HTTP: {
+						PathPrefix: "/foo"
+						Methods:    ["GET", "DELETE"]
+						QueryParam: [{
+							Name:    "hack1"
+							Present: true
+						}, {
+							Name:  "hack2"
+							Exact: "1"
+						}, {
+							Name:  "hack3"
+							Regex: "a.*z"
+						}]
+					}
+				}, {
+					Match: HTTP: PathRegex: "/foo"
+				}]
 			`,
 			expect: &ServiceRouterConfigEntry{
 				Kind: "service-router",
@@ -890,78 +789,56 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-splitter: kitchen sink",
 			snake: `
-				kind = "service-splitter"
-				name = "main"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "service-splitter"
+				name: "main"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				splits = [
-				  {
-						weight        = 99.1
-						service_subset = "v1"
-						request_headers {
-							add {
-								foo = "bar"
-							}
-							set {
-								bar = "baz"
-							}
-							remove = ["qux"]
-						}
-						response_headers {
-							add {
-								foo = "bar"
-							}
-							set {
-								bar = "baz"
-							}
-							remove = ["qux"]
-						}
-				  },
-				  {
-						weight    = 0.9
-						service   = "other"
-						namespace = "alt"
-				  },
-				]
+				splits: [{
+					weight:         99.1
+					service_subset: "v1"
+					request_headers: {
+						add: foo: "bar"
+						set: bar: "baz"
+						remove: ["qux"]
+					}
+					response_headers: {
+						add: foo: "bar"
+						set: bar: "baz"
+						remove: ["qux"]
+					}
+				}, {
+					weight:    0.9
+					service:   "other"
+					namespace: "alt"
+				}]
 			`,
 			camel: `
-				Kind = "service-splitter"
-				Name = "main"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "service-splitter"
+				Name: "main"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				Splits = [
-				  {
-						Weight        = 99.1
-						ServiceSubset = "v1"
-						RequestHeaders {
-							Add {
-								foo = "bar"
-							}
-							Set {
-								bar = "baz"
-							}
-							Remove = ["qux"]
-						}
-						ResponseHeaders {
-							Add {
-								foo = "bar"
-							}
-							Set {
-								bar = "baz"
-							}
-							Remove = ["qux"]
-						}
-				  },
-				  {
-						Weight    = 0.9
-						Service   = "other"
-						Namespace = "alt"
-				  },
-				]
+				Splits: [{
+					Weight:        99.1
+					ServiceSubset: "v1"
+					RequestHeaders: {
+						Add: foo: "bar"
+						Set: bar: "baz"
+						Remove: ["qux"]
+					}
+					ResponseHeaders: {
+						Add: foo: "bar"
+						Set: bar: "baz"
+						Remove: ["qux"]
+					}
+				}, {
+					Weight:    0.9
+					Service:   "other"
+					Namespace: "alt"
+				}]
 			`,
 			expect: &ServiceSplitterConfigEntry{
 				Kind: ServiceSplitter,
@@ -996,63 +873,57 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-resolver: subsets with failover",
 			snake: `
-				kind = "service-resolver"
-				name = "main"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "service-resolver"
+				name: "main"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				default_subset = "v1"
-				connect_timeout = "15s"
-				subsets = {
-					"v1" = {
-						filter = "Service.Meta.version == v1"
-					},
-					"v2" = {
-						filter = "Service.Meta.version == v2"
-						only_passing = true
-					},
-				}
-				failover = {
-					"v2" = {
-						service = "failcopy"
-						service_subset = "sure"
-						namespace = "neighbor"
-						datacenters = ["dc5", "dc14"]
-					},
-					"*" = {
-						datacenters = ["dc7"]
+				default_subset:  "v1"
+				connect_timeout: "15s"
+				subsets: {
+					v1: filter: "Service.Meta.version == v1"
+					v2: {
+						filter:       "Service.Meta.version == v2"
+						only_passing: true
 					}
-				}`,
+				}
+				failover: {
+					v2: {
+						service:        "failcopy"
+						service_subset: "sure"
+						namespace:      "neighbor"
+						datacenters:    ["dc5", "dc14"]
+					}
+					"*": datacenters: ["dc7"]
+				}
+			`,
 			camel: `
-				Kind = "service-resolver"
-				Name = "main"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "service-resolver"
+				Name: "main"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				DefaultSubset = "v1"
-				ConnectTimeout = "15s"
-				Subsets = {
-					"v1" = {
-						Filter = "Service.Meta.version == v1"
-					},
-					"v2" = {
-						Filter = "Service.Meta.version == v2"
-						OnlyPassing = true
-					},
-				}
-				Failover = {
-					"v2" = {
-						Service = "failcopy"
-						ServiceSubset = "sure"
-						Namespace = "neighbor"
-						Datacenters = ["dc5", "dc14"]
-					},
-					"*" = {
-						Datacenters = ["dc7"]
+				DefaultSubset:  "v1"
+				ConnectTimeout: "15s"
+				Subsets: {
+					v1: Filter: "Service.Meta.version == v1"
+					v2: {
+						Filter:      "Service.Meta.version == v2"
+						OnlyPassing: true
 					}
-				}`,
+				}
+				Failover: {
+					v2: {
+						Service:       "failcopy"
+						ServiceSubset: "sure"
+						Namespace:     "neighbor"
+						Datacenters:   ["dc5", "dc14"]
+					}
+					"*": Datacenters: ["dc7"]
+				}
+			`,
 			expect: &ServiceResolverConfigEntry{
 				Kind: "service-resolver",
 				Name: "main",
@@ -1087,23 +958,23 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-resolver: redirect",
 			snake: `
-				kind = "service-resolver"
-				name = "main"
-				redirect {
-					service = "other"
-					service_subset = "backup"
-					namespace = "alt"
-					datacenter = "dc9"
+				kind: "service-resolver"
+				name: "main"
+				redirect: {
+					service:        "other"
+					service_subset: "backup"
+					namespace:      "alt"
+					datacenter:     "dc9"
 				}
 			`,
 			camel: `
-				Kind = "service-resolver"
-				Name = "main"
-				Redirect {
-					Service = "other"
-					ServiceSubset = "backup"
-					Namespace = "alt"
-					Datacenter = "dc9"
+				Kind: "service-resolver"
+				Name: "main"
+				Redirect: {
+					Service:       "other"
+					ServiceSubset: "backup"
+					Namespace:     "alt"
+					Datacenter:    "dc9"
 				}
 			`,
 			expect: &ServiceResolverConfigEntry{
@@ -1120,12 +991,12 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-resolver: default",
 			snake: `
-				kind = "service-resolver"
-				name = "main"
+				kind: "service-resolver"
+				name: "main"
 			`,
 			camel: `
-				Kind = "service-resolver"
-				Name = "main"
+				Kind: "service-resolver"
+				Name: "main"
 			`,
 			expect: &ServiceResolverConfigEntry{
 				Kind: "service-resolver",
@@ -1135,79 +1006,69 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-resolver: envoy hash lb kitchen sink",
 			snake: `
-				kind = "service-resolver"
-				name = "main"
-				load_balancer = {
-					policy = "ring_hash"
-					ring_hash_config = {
-						minimum_ring_size = 1
-						maximum_ring_size = 2
+				kind: "service-resolver"
+				name: "main"
+				load_balancer: {
+					policy: "ring_hash"
+					ring_hash_config: {
+						minimum_ring_size: 1
+						maximum_ring_size: 2
 					}
-					hash_policies = [
-						{
-							field = "cookie"
-							field_value = "good-cookie"
-							cookie_config = {
-								ttl = "1s"
-								path = "/oven"
-							}
-							terminal = true
-						},
-						{
-							field = "cookie"
-							field_value = "less-good-cookie"
-							cookie_config = {
-								session = true
-								path = "/toaster"
-							}
-							terminal = true
-						},
-						{
-							field = "header"
-							field_value = "x-user-id"
-						},
-						{
-							source_ip = true
+					hash_policies: [{
+						field:       "cookie"
+						field_value: "good-cookie"
+						cookie_config: {
+							ttl:  "1s"
+							path: "/oven"
 						}
-					]
+						terminal: true
+					}, {
+						field:       "cookie"
+						field_value: "less-good-cookie"
+						cookie_config: {
+							session: true
+							path:    "/toaster"
+						}
+						terminal: true
+					}, {
+						field:       "header"
+						field_value: "x-user-id"
+					}, {
+						source_ip: true
+					}]
 				}
 			`,
 			camel: `
-				Kind = "service-resolver"
-				Name = "main"
-				LoadBalancer = {
-					Policy = "ring_hash"
-					RingHashConfig = {
-						MinimumRingSize = 1
-						MaximumRingSize = 2
+				Kind: "service-resolver"
+				Name: "main"
+				LoadBalancer: {
+					Policy: "ring_hash"
+					RingHashConfig: {
+						MinimumRingSize: 1
+						MaximumRingSize: 2
 					}
-					HashPolicies = [
-						{
-							Field = "cookie"
-							FieldValue = "good-cookie"
-							CookieConfig = {
-								TTL = "1s"
-								Path = "/oven"
-							}
-							Terminal = true
-						},
-						{
-							Field = "cookie"
-							FieldValue = "less-good-cookie"
-							CookieConfig = {
-								Session = true
-								Path = "/toaster"
-							}
-							Terminal = true
-						},
-						{
-							Field = "header"
-							FieldValue = "x-user-id"
-						},
-						{
-							SourceIP = true
+					HashPolicies: [{
+						Field:      "cookie"
+						FieldValue: "good-cookie"
+						CookieConfig: {
+							TTL:  "1s"
+							Path: "/oven"
 						}
-					]
+						Terminal: true
+					}, {
+						Field:      "cookie"
+						FieldValue: "less-good-cookie"
+						CookieConfig: {
+							Session: true
+							Path:    "/toaster"
+						}
+						Terminal: true
+					}, {
+						Field:      "header"
+						FieldValue: "x-user-id"
+					}, {
+						SourceIP: true
+					}]
 				}
 			`,
 			expect: &ServiceResolverConfigEntry{
@@ -1252,23 +1113,19 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-resolver: envoy least request kitchen sink",
 			snake: `
-				kind = "service-resolver"
-				name = "main"
-				load_balancer = {
-					policy = "least_request"
-					least_request_config = {
-						choice_count = 2
-					}
+				kind: "service-resolver"
+				name: "main"
+				load_balancer: {
+					policy: "least_request"
+					least_request_config: choice_count: 2
 				}
 			`,
 			camel: `
-				Kind = "service-resolver"
-				Name = "main"
-				LoadBalancer = {
-					Policy = "least_request"
-					LeastRequestConfig = {
-						ChoiceCount = 2
-					}
+				Kind: "service-resolver"
+				Name: "main"
+				LoadBalancer: {
+					Policy: "least_request"
+					LeastRequestConfig: ChoiceCount: 2
 				}
 			`,
 			expect: &ServiceResolverConfigEntry{
@@ -1286,142 +1143,96 @@ func TestDecodeConfigEntry(t *testing.T) {
 			// TODO(rb): test SDS stuff here in both places (global/service)
 			name: "ingress-gateway: kitchen sink",
 			snake: `
-				kind = "ingress-gateway"
-				name = "ingress-web"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "ingress-gateway"
+				name: "ingress-web"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-
-				tls {
-					enabled = true
-					tls_min_version = "TLSv1_1"
-					tls_max_version = "TLSv1_2"
-					cipher_suites = [
-						"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
-						"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
-					]
+				tls: {
+					enabled:         true
+					tls_min_version: "TLSv1_1"
+					tls_max_version: "TLSv1_2"
+					cipher_suites:   ["TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"]
 				}
-
-				listeners = [
-					{
-						port = 8080
-						protocol = "http"
-						services = [
-							{
-								name = "web"
-								hosts = ["test.example.com", "test2.example.com"]
-							},
-							{
-								name = "db"
-								request_headers {
-									add {
-										foo = "bar"
-									}
-									set {
-										bar = "baz"
-									}
-									remove = ["qux"]
-								}
-								response_headers {
-									add {
-										foo = "bar"
-									}
-									set {
-										bar = "baz"
-									}
-									remove = ["qux"]
-								}
-							}
-						]
-					},
-					{
-						port = 9999
-						protocol = "tcp"
-						services = [
-							{
-								name = "mysql"
-							}
-						]
-					},
-					{
-						port = 2234
-						protocol = "tcp"
-						services = [
-							{
-								name = "postgres"
-							}
-						]
-					}
-				]
+				listeners: [{
+					port:     8080
+					protocol: "http"
+					services: [{
+						name:  "web"
+						hosts: ["test.example.com", "test2.example.com"]
+					}, {
+						name: "db"
+						request_headers: {
+							add: foo: "bar"
+							set: bar: "baz"
+							remove: ["qux"]
+						}
+						response_headers: {
+							add: foo: "bar"
+							set: bar: "baz"
+							remove: ["qux"]
+						}
+					}]
+				}, {
+					port:     9999
+					protocol: "tcp"
+					services: [{
+						name: "mysql"
+					}]
+				}, {
+					port:     2234
+					protocol: "tcp"
+					services: [{
+						name: "postgres"
+					}]
+				}]
 			`,
 			camel: `
-				Kind = "ingress-gateway"
-				Name = "ingress-web"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "ingress-gateway"
+				Name: "ingress-web"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				TLS {
-					Enabled = true
-					TLSMinVersion = "TLSv1_1"
-					TLSMaxVersion = "TLSv1_2"
-					CipherSuites = [
-						"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
-						"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
-					]
+				TLS: {
+					Enabled:       true
+					TLSMinVersion: "TLSv1_1"
+					TLSMaxVersion: "TLSv1_2"
+					CipherSuites:  ["TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"]
 				}
-				Listeners = [
-					{
-						Port = 8080
-						Protocol = "http"
-						Services = [
-							{
-								Name = "web"
-								Hosts = ["test.example.com", "test2.example.com"]
-							},
-							{
-								Name = "db"
-								RequestHeaders {
-									Add {
-										foo = "bar"
-									}
-									Set {
-										bar = "baz"
-									}
-									Remove = ["qux"]
-								}
-								ResponseHeaders {
-									Add {
-										foo = "bar"
-									}
-									Set {
-										bar = "baz"
-									}
-									Remove = ["qux"]
-								}
-							}
-						]
-					},
-					{
-						Port = 9999
-						Protocol = "tcp"
-						Services = [
-							{
-								Name = "mysql"
-							}
-						]
-					},
-					{
-						Port = 2234
-						Protocol = "tcp"
-						Services = [
-							{
-								Name = "postgres"
-							}
-						]
-					}
-				]
+				Listeners: [{
+					Port:     8080
+					Protocol: "http"
+					Services: [{
+						Name:  "web"
+						Hosts: ["test.example.com", "test2.example.com"]
+					}, {
+						Name: "db"
+						RequestHeaders: {
+							Add: foo: "bar"
+							Set: bar: "baz"
+							Remove: ["qux"]
+						}
+						ResponseHeaders: {
+							Add: foo: "bar"
+							Set: bar: "baz"
+							Remove: ["qux"]
+						}
+					}]
+				}, {
+					Port:     9999
+					Protocol: "tcp"
+					Services: [{
+						Name: "mysql"
+					}]
+				}, {
+					Port:     2234
+					Protocol: "tcp"
+					Services: [{
+						Name: "postgres"
+					}]
+				}]
 			`,
 			expect: &IngressGatewayConfigEntry{
 				Kind: "ingress-gateway",
@@ -1487,52 +1298,46 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "terminating-gateway: kitchen sink",
 			snake: `
-				kind = "terminating-gateway"
-				name = "terminating-gw-west"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "terminating-gateway"
+				name: "terminating-gw-west"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				services = [
-					{
-						name = "payments",
-						ca_file = "/etc/payments/ca.pem",
-						cert_file = "/etc/payments/cert.pem",
-						key_file = "/etc/payments/tls.key",
-						sni = "mydomain",
-					},
-					{
-						name = "*",
-						ca_file = "/etc/all/ca.pem",
-						cert_file = "/etc/all/cert.pem",
-						key_file = "/etc/all/tls.key",
-						sni = "my-alt-domain",
-					},
-				]
+				services: [{
+					name:      "payments"
+					ca_file:   "/etc/payments/ca.pem"
+					cert_file: "/etc/payments/cert.pem"
+					key_file:  "/etc/payments/tls.key"
+					sni:       "mydomain"
+				}, {
+					name:      "*"
+					ca_file:   "/etc/all/ca.pem"
+					cert_file: "/etc/all/cert.pem"
+					key_file:  "/etc/all/tls.key"
+					sni:       "my-alt-domain"
+				}]
 			`,
 			camel: `
-				Kind = "terminating-gateway"
-				Name = "terminating-gw-west"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "terminating-gateway"
+				Name: "terminating-gw-west"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				Services = [
-					{
-						Name = "payments",
-						CAFile = "/etc/payments/ca.pem",
-						CertFile = "/etc/payments/cert.pem",
-						KeyFile = "/etc/payments/tls.key",
-						SNI = "mydomain",
-					},
-					{
-						Name = "*",
-						CAFile = "/etc/all/ca.pem",
-						CertFile = "/etc/all/cert.pem",
-						KeyFile = "/etc/all/tls.key",
-						SNI = "my-alt-domain",
-					},
-				]
+				Services: [{
+					Name:     "payments"
+					CAFile:   "/etc/payments/ca.pem"
+					CertFile: "/etc/payments/cert.pem"
+					KeyFile:  "/etc/payments/tls.key"
+					SNI:      "mydomain"
+				}, {
+					Name:     "*"
+					CAFile:   "/etc/all/ca.pem"
+					CertFile: "/etc/all/cert.pem"
+					KeyFile:  "/etc/all/tls.key"
+					SNI:      "my-alt-domain"
+				}]
 			`,
 			expect: &TerminatingGatewayConfigEntry{
 				Kind: "terminating-gateway",
@@ -1562,158 +1367,132 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-intentions: kitchen sink",
 			snake: `
-				kind = "service-intentions"
-				name = "web"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "service-intentions"
+				name: "web"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				sources = [
-				  {
-					name        = "foo"
-					action      = "deny"
-					type        = "miso"
-					description = "foo desc"
-				  },
-				  {
-					name        = "bar"
-					action      = "allow"
-					description = "bar desc"
-				  },
-				  {
-					name = "l7"
-					permissions = [
-					  {
-						action = "deny"
-						http {
-						  path_exact = "/admin"
-						  header = [
-							{
-							  name    = "hdr-present"
-							  present = true
-							},
-							{
-							  name  = "hdr-exact"
-							  exact = "exact"
-							},
-							{
-							  name   = "hdr-prefix"
-							  prefix = "prefix"
-							},
-							{
-							  name   = "hdr-suffix"
-							  suffix = "suffix"
-							},
-							{
-							  name  = "hdr-regex"
-							  regex = "regex"
-							},
-							{
-							  name    = "hdr-absent"
-							  present = true
-							  invert  = true
+				sources: [
+					{
+						name:        "foo"
+						action:      "deny"
+						type:        "miso"
+						description: "foo desc"
+					},
+					{
+						name:        "bar"
+						action:      "allow"
+						description: "bar desc"
+					},
+					{
+						name: "l7"
+						permissions: [{
+							action: "deny"
+							http: {
+								path_exact: "/admin"
+								header: [{
+									name:    "hdr-present"
+									present: true
+								}, {
+									name:  "hdr-exact"
+									exact: "exact"
+								}, {
+									name:   "hdr-prefix"
+									prefix: "prefix"
+								}, {
+									name:   "hdr-suffix"
+									suffix: "suffix"
+								}, {
+									name:  "hdr-regex"
+									regex: "regex"
+								}, {
+									name:    "hdr-absent"
+									present: true
+									invert:  true
+								}]
 							}
-						  ]
-						}
-					  },
-					  {
-						action = "allow"
-						http {
-						  path_prefix = "/v3/"
-						}
-					  },
-					  {
-						action = "allow"
-						http {
-						  path_regex = "/v[12]/.*"
-						  methods    = ["GET", "POST"]
-						}
-					  }
-					]
-				  }
+						}, {
+							action: "allow"
+							http: path_prefix: "/v3/"
+						}, {
+							action: "allow"
+							http: {
+								path_regex: "/v[12]/.*"
+								methods:    ["GET", "POST"]
+							}
+						}]
+					},
+					{
+						name:        "*"
+						action:      "deny"
+						description: "wild desc"
+					},
 				]
-				sources {
-				  name        = "*"
-				  action      = "deny"
-				  description = "wild desc"
-				}
 			`,
 			camel: `
-				Kind = "service-intentions"
-				Name = "web"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "service-intentions"
+				Name: "web"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				Sources = [
-				  {
-					Name        = "foo"
-					Action      = "deny"
-					Type        = "miso"
-					Description = "foo desc"
-				  },
-				  {
-					Name        = "bar"
-					Action      = "allow"
-					Description = "bar desc"
-				  },
-				  {
-					Name = "l7"
-					Permissions = [
-					  {
-						Action = "deny"
-						HTTP {
-						  PathExact = "/admin"
-						  Header = [
-							{
-							  Name    = "hdr-present"
-							  Present = true
-							},
-							{
-							  Name  = "hdr-exact"
-							  Exact = "exact"
-							},
-							{
-							  Name   = "hdr-prefix"
-							  Prefix = "prefix"
-							},
-							{
-							  Name   = "hdr-suffix"
-							  Suffix = "suffix"
-							},
-							{
-							  Name  = "hdr-regex"
-							  Regex = "regex"
-							},
-							{
-							  Name    = "hdr-absent"
-							  Present = true
-							  Invert  = true
+				Sources: [
+					{
+						Name:        "foo"
+						Action:      "deny"
+						Type:        "miso"
+						Description: "foo desc"
+					},
+					{
+						Name:        "bar"
+						Action:      "allow"
+						Description: "bar desc"
+					},
+					{
+						Name: "l7"
+						Permissions: [{
+							Action: "deny"
+							HTTP: {
+								PathExact: "/admin"
+								Header: [{
+									Name:    "hdr-present"
+									Present: true
+								}, {
+									Name:  "hdr-exact"
+									Exact: "exact"
+								}, {
+									Name:   "hdr-prefix"
+									Prefix: "prefix"
+								}, {
+									Name:   "hdr-suffix"
+									Suffix: "suffix"
+								}, {
+									Name:  "hdr-regex"
+									Regex: "regex"
+								}, {
+									Name:    "hdr-absent"
+									Present: true
+									Invert:  true
+								}]
 							}
-						  ]
-						}
-					  },
-					  {
-						Action = "allow"
-						HTTP {
-						  PathPrefix = "/v3/"
-						}
-					  },
-					  {
-						Action = "allow"
-						HTTP {
-						  PathRegex = "/v[12]/.*"
-						  Methods   = ["GET", "POST"]
-						}
-					  }
-					]
-				  }
+						}, {
+							Action: "allow"
+							HTTP: PathPrefix: "/v3/"
+						}, {
+							Action: "allow"
+							HTTP: {
+								PathRegex: "/v[12]/.*"
+								Methods:   ["GET", "POST"]
+							}
+						}]
+					},
+					{
+						Name:        "*"
+						Action:      "deny"
+						Description: "wild desc"
+					},
 				]
-				Sources {
-				  Name        = "*"
-				  Action      = "deny"
-				  Description = "wild desc"
-				}
 			`,
 			expect: &ServiceIntentionsConfigEntry{
 				Kind: "service-intentions",
@@ -1796,23 +1575,23 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "service-intentions: wildcard destination",
 			snake: `
-				kind = "service-intentions"
-				name = "*"
-				sources {
-				  name   = "foo"
-				  action = "deny"
-				  # should be parsed, but we'll ignore it later
-				  precedence = 6
+				kind: "service-intentions"
+				name: "*"
+				sources: {
+					name:   "foo"
+					action: "deny"
+					// should be parsed, but we'll ignore it later
+					precedence: 6
 				}
 			`,
 			camel: `
-				Kind = "service-intentions"
-				Name = "*"
-				Sources {
-				  Name   = "foo"
-				  Action = "deny"
-				  # should be parsed, but we'll ignore it later
-				  Precedence = 6
+				Kind: "service-intentions"
+				Name: "*"
+				Sources: {
+					Name:   "foo"
+					Action: "deny"
+					// should be parsed, but we'll ignore it later
+					Precedence: 6
 				}
 			`,
 			expect: &ServiceIntentionsConfigEntry{
@@ -1830,90 +1609,66 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "mesh",
 			snake: `
-				kind = "mesh"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "mesh"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				transparent_proxy {
-					mesh_destinations_only = true
-				}
-				allow_enabling_permissive_mutual_tls = true
-				tls {
-					incoming {
-						tls_min_version = "TLSv1_1"
-						tls_max_version = "TLSv1_2"
-						cipher_suites = [
-							"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
-							"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
-						]
+				transparent_proxy: mesh_destinations_only: true
+				allow_enabling_permissive_mutual_tls: true
+				tls: {
+					incoming: {
+						tls_min_version: "TLSv1_1"
+						tls_max_version: "TLSv1_2"
+						cipher_suites:   ["TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"]
 					}
-					outgoing {
-						tls_min_version = "TLSv1_1"
-						tls_max_version = "TLSv1_2"
-						cipher_suites = [
-							"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
-							"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
-						]
+					outgoing: {
+						tls_min_version: "TLSv1_1"
+						tls_max_version: "TLSv1_2"
+						cipher_suites:   ["TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"]
 					}
 				}
-				http {
-					sanitize_x_forwarded_client_cert = true
-					incoming {
-						request_normalization {
-							insecure_disable_path_normalization = true
-							insecure_keep_repeated_slashes = true
-							path_with_escaped_slashes_action = "REJECT_REQUEST"
-							headers_with_underscores_action = "DROP_HEADER"
-						}
+				http: {
+					sanitize_x_forwarded_client_cert: true
+					incoming: request_normalization: {
+						insecure_disable_path_normalization: true
+						insecure_keep_repeated_slashes:      true
+						path_with_escaped_slashes_action:    "REJECT_REQUEST"
+						headers_with_underscores_action:     "DROP_HEADER"
 					}
 				}
-				peering {
-					peer_through_mesh_gateways = true
-				}
+				peering: peer_through_mesh_gateways: true
 			`,
 			camel: `
-				Kind = "mesh"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "mesh"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				TransparentProxy {
-					MeshDestinationsOnly = true
-				}
-				AllowEnablingPermissiveMutualTLS = true
-				TLS {
-					Incoming {
-						TLSMinVersion = "TLSv1_1"
-						TLSMaxVersion = "TLSv1_2"
-						CipherSuites = [
-							"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
-							"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
-						]
+				TransparentProxy: MeshDestinationsOnly: true
+				AllowEnablingPermissiveMutualTLS: true
+				TLS: {
+					Incoming: {
+						TLSMinVersion: "TLSv1_1"
+						TLSMaxVersion: "TLSv1_2"
+						CipherSuites:  ["TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"]
 					}
-					Outgoing {
-						TLSMinVersion = "TLSv1_1"
-						TLSMaxVersion = "TLSv1_2"
-						CipherSuites = [
-							"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
-							"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
-						]
+					Outgoing: {
+						TLSMinVersion: "TLSv1_1"
+						TLSMaxVersion: "TLSv1_2"
+						CipherSuites:  ["TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"]
 					}
 				}
-				HTTP {
-					SanitizeXForwardedClientCert = true
-					Incoming {
-						RequestNormalization {
-							InsecureDisablePathNormalization = true
-							InsecureKeepRepeatedSlashes = true
-							PathWithEscapedSlashesAction = "REJECT_REQUEST"
-							HeadersWithUnderscoresAction = "DROP_HEADER"
-						}
+				HTTP: {
+					SanitizeXForwardedClientCert: true
+					Incoming: RequestNormalization: {
+						InsecureDisablePathNormalization: true
+						InsecureKeepRepeatedSlashes:      true
+						PathWithEscapedSlashesAction:     "REJECT_REQUEST"
+						HeadersWithUnderscoresAction:     "DROP_HEADER"
 					}
 				}
-				Peering {
-					PeerThroughMeshGateways = true
-				}
+				Peering: PeerThroughMeshGateways: true
 			`,
 			expect: &MeshConfigEntry{
 				Meta: map[string]string{
@@ -1961,19 +1716,19 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "api-gateway",
 			snake: `
-				kind = "api-gateway"
-				name = "foo"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "api-gateway"
+				name: "foo"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
 			`,
 			camel: `
-				Kind = "api-gateway"
-				Name = "foo"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "api-gateway"
+				Name: "foo"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
 			`,
 			expect: &APIGatewayConfigEntry{
@@ -1988,19 +1743,19 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "inline-certificate",
 			snake: `
-				kind = "inline-certificate"
-				name = "foo"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "inline-certificate"
+				name: "foo"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
 			`,
 			camel: `
-				Kind = "inline-certificate"
-				Name = "foo"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "inline-certificate"
+				Name: "foo"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
 			`,
 			expect: &InlineCertificateConfigEntry{
@@ -2015,19 +1770,19 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "http-route",
 			snake: `
-				kind = "http-route"
-				name = "foo"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "http-route"
+				name: "foo"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
 			`,
 			camel: `
-				Kind = "http-route"
-				Name = "foo"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "http-route"
+				Name: "foo"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
 			`,
 			expect: &HTTPRouteConfigEntry{
@@ -2042,19 +1797,19 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "tcp-route",
 			snake: `
-				kind = "tcp-route"
-				name = "foo"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "tcp-route"
+				name: "foo"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
 			`,
 			camel: `
-				Kind = "tcp-route"
-				Name = "foo"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "tcp-route"
+				Name: "foo"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
 			`,
 			expect: &TCPRouteConfigEntry{
@@ -2069,72 +1824,54 @@ func TestDecodeConfigEntry(t *testing.T) {
 		{
 			name: "exported-services",
 			snake: `
-				kind = "exported-services"
-				name = "foo"
-				meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				kind: "exported-services"
+				name: "foo"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				services = [
-					{
-						name = "web"
-						namespace = "foo"
-						consumers = [
-							{
-								partition = "bar"
-							},
-							{
-								partition = "baz"
-							},
-							{
-								peer_name = "flarm"
-							}
-						]
-					},
-					{
-						name = "db"
-						namespace = "bar"
-						consumers = [
-							{
-								partition = "zoo"
-							}
-						]
-					}
-				]
+				services: [{
+					name:      "web"
+					namespace: "foo"
+					consumers: [{
+						partition: "bar"
+					}, {
+						partition: "baz"
+					}, {
+						peer_name: "flarm"
+					}]
+				}, {
+					name:      "db"
+					namespace: "bar"
+					consumers: [{
+						partition: "zoo"
+					}]
+				}]
 			`,
 			camel: `
-				Kind = "exported-services"
-				Name = "foo"
-				Meta {
-					"foo" = "bar"
-					"gir" = "zim"
+				Kind: "exported-services"
+				Name: "foo"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-				Services = [
-					{
-						Name = "web"
-						Namespace = "foo"
-						Consumers = [
-							{
-								Partition = "bar"
-							},
-							{
-								Partition = "baz"
-							},
-							{
-								Peer = "flarm"
-							}
-						]
-					},
-					{
-						Name = "db"
-						Namespace = "bar"
-						Consumers = [
-							{
-								Partition = "zoo"
-							}
-						]
-					}
-				]
+				Services: [{
+					Name:      "web"
+					Namespace: "foo"
+					Consumers: [{
+						Partition: "bar"
+					}, {
+						Partition: "baz"
+					}, {
+						Peer: "flarm"
+					}]
+				}, {
+					Name:      "db"
+					Namespace: "bar"
+					Consumers: [{
+						Partition: "zoo"
+					}]
+				}]
 			`,
 			expect: &ExportedServicesConfigEntry{
 				Name: "foo",
@@ -2174,8 +1911,7 @@ func TestDecodeConfigEntry(t *testing.T) {
 		tc := tc
 
 		testbody := func(t *testing.T, body string) {
-			var raw map[string]interface{}
-			err := hcl.Decode(&raw, body)
+			raw, err := cueconfig.DecodeMap("config entry", body)
 			require.NoError(t, err)
 
 			got, err := DecodeConfigEntry(raw)

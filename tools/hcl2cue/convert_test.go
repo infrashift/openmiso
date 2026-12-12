@@ -102,6 +102,21 @@ node_name: "n"
 port: 1
 `,
 		},
+		"a list and a block with one key become one list": {
+			in: `
+sources = [{ name = "a" }]
+sources { name = "b" }
+`,
+			want: `sources: [
+	{
+		name: "a"
+	},
+	{
+		name: "b"
+	},
+]
+`,
+		},
 		"list of objects": {
 			in: `checks = [{ id = "a" }, { id = "b" }]`,
 			want: `checks: [{
@@ -183,4 +198,15 @@ func TestRewrite_Skip(t *testing.T) {
 	must.NoError(t, err)
 	must.Eq(t, 1, res.Changed)
 	must.StrContains(t, string(res.Source), "load_balancer { policy = \"ring_hash\" }")
+}
+
+func TestRewriteText(t *testing.T) {
+	src := "upsert_config_entry primary '\nkind = \"service-defaults\"\nname = \"s1\"\n'\n" +
+		"upsert_config_entry primary 'kind = \"mesh\"'\n"
+	res := RewriteText([]byte(src), regexp.MustCompile(`(?s)upsert_config_entry +\S+ +'([^']*)'`))
+	must.SliceEmpty(t, res.Problems)
+	must.Eq(t, 2, res.Changed)
+	want := "upsert_config_entry primary '\nkind: \"service-defaults\"\nname: \"s1\"\n'\n" +
+		"upsert_config_entry primary 'kind: \"mesh\"'\n"
+	must.Eq(t, want, string(res.Source))
 }

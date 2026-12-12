@@ -6,46 +6,36 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "api-gateway"
-name = "api-gateway"
-listeners = [
-  {
-    port = 9999
-    protocol = "tcp"
-    name = "listener"
-  }
-]
+kind: "api-gateway"
+name: "api-gateway"
+listeners: [{
+	port:     9999
+	protocol: "tcp"
+	name:     "listener"
+}]
 '
 
 upsert_config_entry primary '
-kind = "tcp-route"
-name = "api-gateway-route-1"
-services = [
-  {
-    name = "s1"
-  }
-]
-parents = [
-  {
-    name = "api-gateway"
-  }
-]
+kind: "tcp-route"
+name: "api-gateway-route-1"
+services: [{
+	name: "s1"
+}]
+parents: [{
+	name: "api-gateway"
+}]
 '
 
 upsert_config_entry primary '
-kind = "tcp-route"
-name = "api-gateway-route-2"
-services = [
-  {
-    name = "s2"
-  }
-]
-parents = [
-  {
-    kind = "api-gateway"
-    name = "api-gateway"
-  }
-]
+kind: "tcp-route"
+name: "api-gateway-route-2"
+services: [{
+	name: "s2"
+}]
+parents: [{
+	kind: "api-gateway"
+	name: "api-gateway"
+}]
 '
 
 register_services primary

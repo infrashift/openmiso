@@ -6,11 +6,9 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "proxy-defaults"
-name = "global"
-config {
-  protocol = "tcp"
-}
+kind: "proxy-defaults"
+name: "global"
+config: protocol: "tcp"
 '
 
 register_services primary

@@ -6,52 +6,37 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "proxy-defaults"
-name = "global"
-config {
-  protocol = "http"
-}
+kind: "proxy-defaults"
+name: "global"
+config: protocol: "http"
 '
 
 upsert_config_entry primary '
-kind = "service-splitter"
-name = "split-s2"
-splits = [
-  {
-    Weight  = 50
-    Service = "local-s2"
-    ResponseHeaders {
-      Set {
-        "x-test-split" = "primary"
-      }
-    }
-  },
-  {
-    Weight  = 50
-    Service = "peer-s2"
-    ResponseHeaders {
-      Set {
-        "x-test-split" = "alpha"
-      }
-    }
-  },
-]
+kind: "service-splitter"
+name: "split-s2"
+splits: [{
+	Weight:  50
+	Service: "local-s2"
+	ResponseHeaders: Set: "x-test-split": "primary"
+}, {
+	Weight:  50
+	Service: "peer-s2"
+	ResponseHeaders: Set: "x-test-split": "alpha"
+}]
 '
 
 upsert_config_entry primary '
-kind = "service-resolver"
-name = "local-s2"
-redirect = {
-  service = "s2"
-}
+kind: "service-resolver"
+name: "local-s2"
+redirect: service: "s2"
 '
 
 upsert_config_entry primary '
-kind = "service-resolver"
-name = "peer-s2"
-redirect = {
-  service = "s2"
-  peer    = "primary-to-alpha"
+kind: "service-resolver"
+name: "peer-s2"
+redirect: {
+	service: "s2"
+	peer:    "primary-to-alpha"
 }
 '
 

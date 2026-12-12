@@ -6,24 +6,18 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "proxy-defaults"
-name = "global"
-config {
-  protocol = "http"
-}
+kind: "proxy-defaults"
+name: "global"
+config: protocol: "http"
 '
 
 upsert_config_entry primary '
-kind           = "service-resolver"
-name           = "s2"
-default_subset = "v2"
-subsets = {
-  "v1" = {
-    filter = "Service.Meta.version == v1"
-  }
-  "v2" = {
-    filter = "Service.Meta.version == v2"
-  }
+kind:           "service-resolver"
+name:           "s2"
+default_subset: "v2"
+subsets: {
+	v1: filter: "Service.Meta.version == v1"
+	v2: filter: "Service.Meta.version == v2"
 }
 '
 

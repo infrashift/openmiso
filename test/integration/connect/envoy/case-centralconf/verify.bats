@@ -39,10 +39,10 @@ load helpers
     must_match_in_prometheus_response localhost:1234 \
     '^envoy_http_downstream_rq_active'
 
-  # Should be labelling with local_cluster.
+  # Should be labelling with miso_source_service.
   retry_default \
     must_match_in_prometheus_response localhost:1234 \
-    '[\{,]consul_source_service="s1"[,}] '
+    '[\{,]miso_source_service="s1"[,}] '
 
   # Ensure we have http metrics for public listener
   retry_default \
@@ -52,5 +52,5 @@ load helpers
   # Ensure we have http metrics for s2 upstream
   retry_default \
     must_match_in_prometheus_response localhost:1234 \
-    '[\{,]consul_upstream_service="s2"[,}]'
+    '[\{,]miso_upstream_service="s2"[,}]'
 }

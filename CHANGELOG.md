@@ -59,6 +59,11 @@ change it.
   The `#Policy` schema accepts no other keys, so an unknown key is an error. Two different
   values for one rule are a conflict error. The built-in policies and the
   policies for service and node identities use CUE.
+- `miso config write` and `miso config delete -filename` read config entries
+  in CUE or JSON. HCL is an error. Some config entries have a free-form map,
+  for example the `Config` of a proxy. In such a map, a CUE struct stays a map
+  and a whole number stays an integer. Before, an HCL block gave a list of one
+  map, and a JSON number gave a float.
 - The vault CA provider uses the OpenBao API client
   (`github.com/openbao/openbao/api/v2`). The provider name stays `vault`. It
   works with OpenBao servers. The tests run OpenBao 2.7.3.

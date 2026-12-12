@@ -292,3 +292,34 @@ func goLiteral(orig, cue, indent string) string {
 	}
 	return "`\n" + strings.Join(lines, "\n") + "\n" + indent + "`"
 }
+
+// RewriteText changes the HCL text in a file that is not Go, for example a
+// shell script. The first group of re selects each HCL text. The CUE text
+// gets the indent of the HCL text, and keeps the line break at the start
+// and at the end.
+func RewriteText(src []byte, re *regexp.Regexp) Result {
+	var problems []Problem
+	changed := 0
+	out := re.ReplaceAllFunc(src, func(m []byte) []byte {
+		sub := re.FindSubmatchIndex(m)
+		if len(sub) < 4 || sub[2] < 0 {
+			return m
+		}
+		body := string(m[sub[2]:sub[3]])
+		cue, err := Convert(body)
+		if err != nil {
+			line := bytes.Count(src[:bytes.Index(src, m)], []byte("\n")) + 1
+			problems = append(problems, Problem{Line: line, Err: err})
+			return m
+		}
+		if strings.HasPrefix(body, "\n") {
+			cue = "\n" + cue
+		}
+		if !strings.HasSuffix(body, "\n") {
+			cue = strings.TrimRight(cue, "\n")
+		}
+		changed++
+		return append(append(append([]byte(nil), m[:sub[2]]...), cue...), m[sub[3]:]...)
+	})
+	return Result{Source: out, Changed: changed, Problems: problems}
+}

@@ -38,7 +38,7 @@ Usage: miso config <subcommand> [options] [args]
 
   Write a config:
 
-    $ miso config write web.serviceconf.hcl
+    $ miso config write web.serviceconf.cue
 
   Read a config:
 

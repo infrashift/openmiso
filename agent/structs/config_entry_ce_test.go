@@ -6,8 +6,9 @@ package structs
 import (
 	"testing"
 
-	"github.com/hashicorp/hcl"
 	"github.com/stretchr/testify/require"
+
+	"github.com/infrashift/openmiso/internal/cueconfig"
 )
 
 func TestDecodeConfigEntry_CE(t *testing.T) {
@@ -22,53 +23,45 @@ func TestDecodeConfigEntry_CE(t *testing.T) {
 		{
 			name: "namespaces invalid top level",
 			snake: `
-				kind = "terminating-gateway"
-				name = "terminating-gateway"
-				namespace = "foo"
+				kind:      "terminating-gateway"
+				name:      "terminating-gateway"
+				namespace: "foo"
 			`,
 			camel: `
-				Kind = "terminating-gateway"
-				Name = "terminating-gateway"
-				Namespace = "foo"
+				Kind:      "terminating-gateway"
+				Name:      "terminating-gateway"
+				Namespace: "foo"
 			`,
 			expectErr: `invalid config key "namespace", namespaces are a consul enterprise feature`,
 		},
 		{
 			name: "namespaces invalid deep",
 			snake: `
-				kind = "ingress-gateway"
-				name = "ingress-web"
-				listeners = [
-					{
-						port = 8080
-						protocol = "http"
-						services = [
-							{
-								name = "web"
-								hosts = ["test.example.com", "test2.example.com"]
-								namespace = "frontend"
-							},
-						]
-					}
-				]
+				kind: "ingress-gateway"
+				name: "ingress-web"
+				listeners: [{
+					port:     8080
+					protocol: "http"
+					services: [{
+						name:      "web"
+						hosts:     ["test.example.com", "test2.example.com"]
+						namespace: "frontend"
+					}]
+				}]
 			`,
 			camel: `
-				Kind = "ingress-gateway"
-				Name = "ingress-web"
-				Namespace = "blah"
-				Listeners = [
-					{
-						Port = 8080
-						Protocol = "http"
-						Services = [
-							{
-								Name = "web"
-								Hosts = ["test.example.com", "test2.example.com"]
-								Namespace = "frontend"
-							},
-						]
-					},
-				]
+				Kind:      "ingress-gateway"
+				Name:      "ingress-web"
+				Namespace: "blah"
+				Listeners: [{
+					Port:     8080
+					Protocol: "http"
+					Services: [{
+						Name:      "web"
+						Hosts:     ["test.example.com", "test2.example.com"]
+						Namespace: "frontend"
+					}]
+				}]
 			`,
 			expectErr: `* invalid config key "listeners[0].services[0].namespace", namespaces are a consul enterprise feature`,
 		},
@@ -76,8 +69,7 @@ func TestDecodeConfigEntry_CE(t *testing.T) {
 		tc := tc
 
 		testbody := func(t *testing.T, body string) {
-			var raw map[string]interface{}
-			err := hcl.Decode(&raw, body)
+			raw, err := cueconfig.DecodeMap("config entry", body)
 			require.NoError(t, err)
 
 			got, err := DecodeConfigEntry(raw)

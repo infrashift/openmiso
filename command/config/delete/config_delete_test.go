@@ -129,12 +129,12 @@ func TestConfigDelete_CAS(t *testing.T) {
 
 		ui := cli.NewMockUi()
 		c := New(ui)
-		f := testutil.TempFile(t, "config-write-svc-web.hcl")
+		f := testutil.TempFile(t, "config-write-svc-web.cue")
 		_, err = f.WriteString(`
-	  Kind = "service-defaults"
-	  Name = "web"
-	  Protocol = "tcp"
-	  `)
+			Kind:     "service-defaults"
+			Name:     "web"
+			Protocol: "tcp"
+		`)
 		require.NoError(t, err)
 
 		args := []string{
@@ -188,15 +188,15 @@ func TestConfigDelete_InvalidArgs(t *testing.T) {
 			err:  "Cannot specify -modify-index without -cas",
 		},
 		"kind and filename": {
-			args: []string{"-kind", api.ServiceDefaults, "-filename", "config-file.hcl"},
+			args: []string{"-kind", api.ServiceDefaults, "-filename", "config-file.cue"},
 			err:  "filename can't be used with kind or name",
 		},
 		"name and filename": {
-			args: []string{"-name", "db", "-filename", "config-file.hcl"},
+			args: []string{"-name", "db", "-filename", "config-file.cue"},
 			err:  "filename can't be used with kind or name",
 		},
 		"kind, name, and filename": {
-			args: []string{"-kind", api.ServiceDefaults, "-name", "db", "-filename", "config-file.hcl"},
+			args: []string{"-kind", api.ServiceDefaults, "-name", "db", "-filename", "config-file.cue"},
 			err:  "filename can't be used with kind or name",
 		},
 	}

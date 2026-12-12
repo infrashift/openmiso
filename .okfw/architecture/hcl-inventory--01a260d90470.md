@@ -26,7 +26,7 @@ Measured on commit `1123b47`.
 |---|---|---|
 | Agent configuration | `agent/config/config.go` (`FileSource.Parse`) | `hcl.Decode` into a map, then `mapstructure` |
 | ACL policy rules | `acl/policy_ce.go` (`parse`) | Decodes into the structs of `acl/policy.go` with `hcl:` tags. The rules are stored as HCL text in Raft. Phase 5 step 2 changed this site to CUE |
-| Config entries | `command/helpers/decode_shim.go` | CLI only. The HTTP API accepts JSON |
+| Config entries | `command/helpers/decode_shim.go` | CLI only. The HTTP API accepts JSON. Phase 5 step 3 changed this site to CUE |
 
 ## Other HCL text
 

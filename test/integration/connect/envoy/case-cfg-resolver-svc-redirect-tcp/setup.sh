@@ -6,19 +6,15 @@
 set -eEuo pipefail
 
 upsert_config_entry primary '
-kind = "proxy-defaults"
-name = "global"
-config {
-  protocol = "tcp"
-}
+kind: "proxy-defaults"
+name: "global"
+config: protocol: "tcp"
 '
 
 upsert_config_entry primary '
-kind = "service-resolver"
-name = "s2"
-redirect {
-  service = "s3"
-}
+kind: "service-resolver"
+name: "s2"
+redirect: service: "s3"
 '
 
 register_services primary

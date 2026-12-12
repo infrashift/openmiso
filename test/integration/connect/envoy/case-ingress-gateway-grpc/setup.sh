@@ -6,26 +6,22 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind     = "service-defaults"
-name     = "s1"
-protocol = "grpc"
+kind:     "service-defaults"
+name:     "s1"
+protocol: "grpc"
 '
 
 upsert_config_entry primary '
-kind = "ingress-gateway"
-name = "ingress-gateway"
-listeners = [
-  {
-    port     = 9999
-    protocol = "grpc"
-    services = [
-      {
-        name  = "s1"
-        hosts = ["localhost:9999"]
-      }
-    ]
-  }
-]
+kind: "ingress-gateway"
+name: "ingress-gateway"
+listeners: [{
+	port:     9999
+	protocol: "grpc"
+	services: [{
+		name:  "s1"
+		hosts: ["localhost:9999"]
+	}]
+}]
 '
 
 register_services primary

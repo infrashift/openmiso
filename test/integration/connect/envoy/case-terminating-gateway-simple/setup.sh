@@ -6,13 +6,11 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "terminating-gateway"
-name = "terminating-gateway"
-services = [
-  {
-    name = "s2"
-  }
-]
+kind: "terminating-gateway"
+name: "terminating-gateway"
+services: [{
+	name: "s2"
+}]
 '
 
 register_services primary

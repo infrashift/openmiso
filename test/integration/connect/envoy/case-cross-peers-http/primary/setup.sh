@@ -6,11 +6,11 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "proxy-defaults"
-name = "global"
-config {
-  # This should not affect the imported listener protocol, which should be http.
-  protocol = "tcp"
+kind: "proxy-defaults"
+name: "global"
+config: {
+	// This should not affect the imported listener protocol, which should be http.
+	protocol: "tcp"
 }
 '
 

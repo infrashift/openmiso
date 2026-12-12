@@ -6,33 +6,25 @@
 set -euo pipefail
 
 upsert_config_entry alpha '
-kind = "proxy-defaults"
-name = "global"
-config {
-  protocol = "tcp"
-}
+kind: "proxy-defaults"
+name: "global"
+config: protocol: "tcp"
 '
 
 upsert_config_entry alpha '
-kind = "mesh"
-peering {
-  peer_through_mesh_gateways = true
-}
+kind: "mesh"
+peering: peer_through_mesh_gateways: true
 '
 
 upsert_config_entry alpha '
-kind = "exported-services"
-name = "default"
-services = [
-  {
-    name = "s2"
-    consumers = [
-      {
-        peer = "alpha-to-primary"
-      }
-    ]
-  }
-]
+kind: "exported-services"
+name: "default"
+services: [{
+	name: "s2"
+	consumers: [{
+		peer: "alpha-to-primary"
+	}]
+}]
 '
 
 register_services alpha

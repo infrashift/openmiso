@@ -13,6 +13,7 @@ import (
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/go-multierror"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/internal/cueconfig"
 	"github.com/infrashift/openmiso/lib/decode"
 )
 
@@ -70,8 +71,8 @@ func LoadDataSourceNoRaw(data string, testStdin io.Reader) (string, error) {
 
 func ParseConfigEntry(data string) (api.ConfigEntry, error) {
 	// parse the data
-	var raw map[string]interface{}
-	if err := hclDecode(&raw, data); err != nil {
+	raw, err := cueconfig.DecodeMap("config entry", data)
+	if err != nil {
 		return nil, fmt.Errorf("Failed to decode config entry input: %v", err)
 	}
 

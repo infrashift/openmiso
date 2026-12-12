@@ -6,22 +6,16 @@
 set -eEuo pipefail
 
 upsert_config_entry primary '
-kind     = "service-defaults"
-name     = "s2"
-protocol = "http"
-mesh_gateway {
-  mode = "none"
-}
+kind:     "service-defaults"
+name:     "s2"
+protocol: "http"
+mesh_gateway: mode: "none"
 '
 
 upsert_config_entry primary '
-kind = "service-resolver"
-name = "s2"
-failover = {
-  "*" = {
-    datacenters = ["secondary"]
-  }
-}
+kind: "service-resolver"
+name: "s2"
+failover: "*": datacenters: ["secondary"]
 '
 
 # also wait for replication to make it to the remote dc

@@ -185,12 +185,15 @@ Usage: miso config write [options] <configuration>
 
   Request a config entry to be created or updated. The configuration
   argument is either a file path or '-' to indicate that the config
-  should be read from stdin. The data should be either in HCL or
-  JSON form.
+  should be read from stdin. The data must be CUE or JSON, for example:
+
+    Kind: "service-defaults"
+    Name: "web"
+    Protocol: "http"
 
   Example (from file):
 
-    $ miso config write web.service.hcl
+    $ miso config write web.service.cue
 
   Example (from stdin):
 

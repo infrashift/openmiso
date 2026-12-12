@@ -25,6 +25,7 @@ func main() {
 	arg := flag.Int("arg", 1, "the index of the HCL argument of the functions in -calls")
 	match := flag.String("match", "", "a regular expression: change each string literal that it matches")
 	skip := flag.String("skip", "", "a regular expression: do not change a string literal that it matches")
+	text := flag.String("text", "", "a regular expression for a file that is not Go: its first group selects each HCL text")
 	dryRun := flag.Bool("n", false, "print the counts, but do not write the files")
 	flag.Parse()
 
@@ -42,7 +43,12 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		res, err := hcl2cue.Rewrite(name, src, site)
+		var res hcl2cue.Result
+		if *text != "" {
+			res = hcl2cue.RewriteText(src, regexp.MustCompile(*text))
+		} else {
+			res, err = hcl2cue.Rewrite(name, src, site)
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
 			os.Exit(1)

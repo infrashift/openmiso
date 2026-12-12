@@ -151,8 +151,10 @@ func writeNodes(b *strings.Builder, nodes []*node, depth int) error {
 			}
 			b.WriteString("\n")
 		default:
+			// The HCL decoder adds the elements of a list value and each
+			// other value to one list.
 			b.WriteString("[\n")
-			for _, v := range n.values {
+			for _, v := range listElems(n.values) {
 				if err := writeValue(b, v, depth+1); err != nil {
 					return err
 				}
@@ -185,6 +187,20 @@ func expandObject(n *node) error {
 	n.values = nil
 	n.children = sub.children
 	return nil
+}
+
+// listElems returns the values, with each list value replaced by its
+// elements.
+func listElems(values []ast.Node) []ast.Node {
+	var out []ast.Node
+	for _, v := range values {
+		if l, ok := v.(*ast.ListType); ok {
+			out = append(out, l.List...)
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // writeValue writes one HCL value.

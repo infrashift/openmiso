@@ -6,34 +6,26 @@
 set -euo pipefail
 
 upsert_config_entry alpha '
-kind = "proxy-defaults"
-name = "global"
-config {
-  protocol = "tcp"
-}
+kind: "proxy-defaults"
+name: "global"
+config: protocol: "tcp"
 '
 
 upsert_config_entry alpha '
-kind = "service-resolver"
-name = "s2"
-redirect {
-  service = "s3"
-}
+kind: "service-resolver"
+name: "s2"
+redirect: service: "s3"
 '
 
 upsert_config_entry alpha '
-kind = "exported-services"
-name = "default"
-services = [
-  {
-    name = "s2"
-    consumers = [
-      {
-        peer = "alpha-to-primary"
-      }
-    ]
-  }
-]
+kind: "exported-services"
+name: "default"
+services: [{
+	name: "s2"
+	consumers: [{
+		peer: "alpha-to-primary"
+	}]
+}]
 '
 
 register_services alpha

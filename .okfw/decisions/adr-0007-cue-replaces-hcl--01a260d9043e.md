@@ -40,4 +40,5 @@ HCL has no types and no schema. Consul merges many HCL and JSON sources, and the
 
 - Phase 5, step 1: `tools/hcl2cue` converts HCL text to CUE. It also changes the HCL string literals of Go files. It is in the `tools` module, so the main module does not import HCL for it.
 - Phase 5, step 2: `acl.NewPolicyFromSource` compiles the rules with CUE against the embedded `#Policy` schema (`acl/policy.cue`). The `hcl:` tags of `acl/policy.go` are gone. The converter changed the rules of the tests. The built-in rules are CUE text, and each name from outside the rules goes in with `%q`.
+- Phase 5, step 3: `internal/cueconfig.DecodeMap` reads CUE or JSON text into a map. `miso config write` and `miso config delete` use it, and `decode_shim.go` is gone. The converter changed the config entries of the Go tests and the 155 config entries of the Envoy cases. A check decoded each Envoy case entry from its HCL text and from its CUE text and found the same config entry.
 - The schema accepts no other keys. Before, the HCL decoder ignored an unknown key, so a misspelled key gave a rule with no effect. Now it is an error.

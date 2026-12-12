@@ -173,6 +173,6 @@ Usage: miso config delete [options] ([-kind <config kind> -name <config name>] |
   Example:
 
     $ miso config delete -kind service-defaults -name web
-    $ miso config delete -filename service-defaults-web.hcl
+    $ miso config delete -filename service-defaults-web.cue
 `
 )

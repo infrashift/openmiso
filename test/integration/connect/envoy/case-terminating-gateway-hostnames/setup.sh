@@ -6,19 +6,17 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "terminating-gateway"
-name = "terminating-gateway"
-services = [
-  {
-    name = "s4"
-  }
-]
+kind: "terminating-gateway"
+name: "terminating-gateway"
+services: [{
+	name: "s4"
+}]
 '
 
 upsert_config_entry primary '
-kind     = "service-defaults"
-name     = "s4"
-protocol = "http"
+kind:     "service-defaults"
+name:     "s4"
+protocol: "http"
 '
 
 register_services primary

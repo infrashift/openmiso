@@ -6,53 +6,41 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "proxy-defaults"
-name = "global"
-config {
-  protocol = "http"
-}
+kind: "proxy-defaults"
+name: "global"
+config: protocol: "http"
 '
 
 upsert_config_entry primary '
-kind = "ingress-gateway"
-name = "ingress-gateway"
-Defaults {
-  MaxConnections        = 10
-  MaxPendingRequests    = 20
-  MaxConcurrentRequests = 30
-
-  PassiveHealthCheck {
-    MaxFailures  = 10
-    Interval     = 5000000000
-  }
+kind: "ingress-gateway"
+name: "ingress-gateway"
+Defaults: {
+	MaxConnections:        10
+	MaxPendingRequests:    20
+	MaxConcurrentRequests: 30
+	PassiveHealthCheck: {
+		MaxFailures: 10
+		Interval:    5000000000
+	}
 }
-listeners = [
-  {
-    port     = 9999
-    protocol = "http"
-    services = [
-      {
-        name = "*"
-      }
-    ]
-  },
-  {
-    port     = 9998
-    protocol = "http"
-    services = [
-      {
-        name                  = "s1"
-        hosts                 = ["test.example.com"]
-        MaxConnections        = 100
-        MaxPendingRequests    = 200
-        MaxConcurrentRequests = 300
-        PassiveHealthCheck {
-          MaxFailures  = 15
-        }
-      }
-    ]
-  }
-]
+listeners: [{
+	port:     9999
+	protocol: "http"
+	services: [{
+		name: "*"
+	}]
+}, {
+	port:     9998
+	protocol: "http"
+	services: [{
+		name:                  "s1"
+		hosts:                 ["test.example.com"]
+		MaxConnections:        100
+		MaxPendingRequests:    200
+		MaxConcurrentRequests: 300
+		PassiveHealthCheck: MaxFailures: 15
+	}]
+}]
 '
 
 register_services primary

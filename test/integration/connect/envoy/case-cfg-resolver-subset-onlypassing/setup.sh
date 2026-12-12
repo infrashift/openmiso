@@ -6,22 +6,16 @@
 set -euo pipefail
 
 upsert_config_entry primary '
-kind = "proxy-defaults"
-name = "global"
-config {
-  protocol = "http"
-}
+kind: "proxy-defaults"
+name: "global"
+config: protocol: "http"
 '
 
 upsert_config_entry primary '
-kind           = "service-resolver"
-name           = "s2"
-default_subset = "test"
-subsets = {
-  "test" = {
-    only_passing = true
-  }
-}
+kind:           "service-resolver"
+name:           "s2"
+default_subset: "test"
+subsets: test: only_passing: true
 '
 
 register_services primary
