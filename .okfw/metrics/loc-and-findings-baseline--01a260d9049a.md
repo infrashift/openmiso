@@ -34,6 +34,7 @@ Measure at the end of each phase. Add one row to each table.
 | End of Phase 3 | `dede128` | 243,191 | 327,145 | 39,964 | 117,184 | 19 | 3,287 |
 | End of Phase 4 | `9d6d693` | 244,355 | 328,274 | 34,729 | 115,108 | 19 | 3,315 |
 | End of Phase 4b | `dd6088f` | 244,510 | 328,329 | 34,729 | 114,580 | 19 | 3,316 |
+| End of Phase 5 | `e80f51a` | 245,629 | 326,167 | 34,729 | 112,351 | 19 | 3,323 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 
@@ -56,6 +57,8 @@ Phase 4 added 1,164 lines of handwritten Go. The largest parts are:
 Generated Go went down by 5,235 lines, because the new protobuf generator makes shorter files. Other text went down by 2,076 lines, because the `go.sum` files lost the old modules.
 
 Phase 4b added 155 lines of handwritten Go. The GCP login request of the vault CA provider and the safe `Stop` of the SDK test server add lines. Phase 4b removed the AliCloud auth method, and that took lines away. `go.sum` lost 557 lines, because the Vault modules, AWS SDK v1 and the AliCloud SDK are gone.
+
+Phase 5 added 1,119 lines of handwritten Go. The converter `tools/hcl2cue` has 1,148 lines, and the gates run it only in its tests. `internal/cueconfig` (123 lines) and the CUE rules parser of `acl` (148 lines) are new. `lib/decode` lost 87 lines with the HCL hook. Without the converter, handwritten Go went down by 29 lines. Go tests went down by 2,162 lines. Each case of `runtime_test.go` has one CUE form, not an HCL form and a JSON form. Other text went down by 2,229 lines.
 
 Phase 0 added the gate tools (`tools/ratchet`, `tools/missing`, `lib/assert`: +763 lines of handwritten Go). It removed the old `docs/`, `.changelog/` and the HashiCorp workflows (1,019 files).
 
@@ -84,6 +87,7 @@ Run on commit `1123b47`, with Go 1.27.5.
 | Phase 4, after the gRPC upgrade | 0 | 0 | 0 | — | — | — |
 | End of Phase 4 (`9d6d693`) | 0 | 0 | 0 | — | — | — |
 | End of Phase 4b (`dd6088f`) | 0 | 0 | 0 | — | — | — |
+| End of Phase 5 (`e80f51a`) | 0 | 0 | 0 | — | — | — |
 
 The 8 modules of the main module are `coredns/coredns` (14), `golang.org/x/net` (9), `google.golang.org/grpc` (4), `go.opentelemetry.io/otel/sdk` (2), `go-retryablehttp`, `golang.org/x/crypto`, `golang.org/x/text` and `google.golang.org/protobuf` (1 each).
 
@@ -96,6 +100,7 @@ Phase 3 moves `envoyextensions`, `troubleshoot` and `proto-public` into the main
 | Start | 1,355 | 39 | 1,316 |
 | End of Phase 4 | 1,139 | 25 | 1,114 |
 | End of Phase 4b | 1,131 | 25 | 1,106 |
+| End of Phase 5 | 1,100 | 19 | 1,081 |
 
 Most findings are test keys, test tokens and example values in the docs and the website.
 
