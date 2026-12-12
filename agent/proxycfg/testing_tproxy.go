@@ -8,7 +8,7 @@ import (
 
 	"github.com/infrashift/openmiso/api"
 
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 
 	"github.com/infrashift/openmiso/agent/configentry"
 	"github.com/infrashift/openmiso/agent/connect"

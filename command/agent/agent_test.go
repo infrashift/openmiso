@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	mcli "github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/command/cli"
-	mcli "github.com/mitchellh/cli"
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/sdk/testutil"

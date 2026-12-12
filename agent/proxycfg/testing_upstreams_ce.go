@@ -4,7 +4,7 @@
 package proxycfg
 
 import (
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"

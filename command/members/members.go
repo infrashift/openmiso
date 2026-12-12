@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/hashicorp/cli"
 	"github.com/hashicorp/serf/serf"
-	"github.com/mitchellh/cli"
 	"github.com/ryanuber/columnize"
 
 	"github.com/infrashift/openmiso/acl"

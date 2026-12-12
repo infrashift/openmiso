@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
-	testinf "github.com/mitchellh/go-testing-interface"
+	testinf "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/proxycfg"

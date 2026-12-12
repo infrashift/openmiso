@@ -11,8 +11,8 @@ import (
 
 	"github.com/infrashift/openmiso/testrpc"
 
+	"github.com/hashicorp/cli"
 	"github.com/hashicorp/serf/coordinate"
-	"github.com/mitchellh/cli"
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/agent/structs"

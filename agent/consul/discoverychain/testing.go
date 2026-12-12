@@ -4,7 +4,7 @@
 package discoverychain
 
 import (
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/configentry"

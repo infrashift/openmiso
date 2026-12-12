@@ -7,7 +7,7 @@ import (
 	"flag"
 	"fmt"
 
-	"github.com/mitchellh/cli"
+	"github.com/hashicorp/cli"
 
 	"github.com/infrashift/openmiso/command/acl"
 	"github.com/infrashift/openmiso/command/flags"

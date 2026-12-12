@@ -20,8 +20,8 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 	proxyImpl "github.com/infrashift/openmiso/connect/proxy"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/logging"
-	"github.com/mitchellh/cli"
 )
 
 func New(ui cli.Ui, shutdownCh <-chan struct{}) *cmd {

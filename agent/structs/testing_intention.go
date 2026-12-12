@@ -4,7 +4,7 @@
 package structs
 
 import (
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 )
 
 // TestIntention returns a valid, uninserted (no ID set) intention.

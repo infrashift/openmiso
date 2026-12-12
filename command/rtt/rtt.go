@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/cli"
 	"github.com/hashicorp/serf/coordinate"
-	"github.com/mitchellh/cli"
 
 	"github.com/infrashift/openmiso/command/flags"
 	"github.com/infrashift/openmiso/lib"

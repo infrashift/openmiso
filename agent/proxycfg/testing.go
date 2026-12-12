@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-hclog"
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/cache"

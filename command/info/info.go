@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/command/flags"
-	"github.com/mitchellh/cli"
 )
 
 func New(ui cli.Ui) *cmd {

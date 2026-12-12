@@ -7,7 +7,7 @@ import (
 	"sort"
 
 	"github.com/hashicorp/go-bexpr"
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/stretchr/testify/require"
 )
 

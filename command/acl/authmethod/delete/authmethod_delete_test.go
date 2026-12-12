@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/cli"
 	"github.com/hashicorp/go-uuid"
-	"github.com/mitchellh/cli"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent"

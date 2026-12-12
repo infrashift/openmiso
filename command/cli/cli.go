@@ -9,11 +9,11 @@ import (
 
 	"github.com/olekukonko/tablewriter"
 
-	mcli "github.com/mitchellh/cli"
+	mcli "github.com/hashicorp/cli"
 )
 
-// Ui implements the mitchellh/cli.Ui interface, while exposing the underlying
-// io.Writer used for stdout and stderr.
+// Ui implements the `hashicorp/cli.Ui` interface. It also gives the io.Writer
+// that the UI uses for stdout and stderr.
 // TODO: rename to UI to match golang style guide
 type Ui interface {
 	mcli.Ui
@@ -27,7 +27,7 @@ type Ui interface {
 	Table(tbl *Table)
 }
 
-// BasicUI augments mitchellh/cli.BasicUi by exposing the underlying io.Writer.
+// BasicUI adds the io.Writer of the UI to `hashicorp/cli.BasicUi`.
 type BasicUI struct {
 	mcli.BasicUi
 }

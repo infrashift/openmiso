@@ -11,9 +11,9 @@ import (
 	"github.com/infrashift/openmiso/agent/xds"
 	"github.com/infrashift/openmiso/agent/xds/testcommon"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	testinf "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	troubleshoot "github.com/infrashift/openmiso/troubleshoot/proxy"
-	testinf "github.com/mitchellh/go-testing-interface"
 	"github.com/stretchr/testify/require"
 )
 

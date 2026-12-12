@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/sdk/testutil"
-	"github.com/mitchellh/cli"
 	require "github.com/stretchr/testify/require"
 )
 

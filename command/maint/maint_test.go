@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mitchellh/cli"
+	"github.com/hashicorp/cli"
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/agent/structs"

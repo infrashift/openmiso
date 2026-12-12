@@ -9,8 +9,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/hashicorp/cli"
 	"github.com/hashicorp/go-multierror"
-	"github.com/mitchellh/cli"
 	"github.com/mitchellh/mapstructure"
 
 	"github.com/infrashift/openmiso/api"

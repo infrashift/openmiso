@@ -129,7 +129,7 @@ import (
 	"github.com/infrashift/openmiso/command/version"
 	"github.com/infrashift/openmiso/command/watch"
 
-	mcli "github.com/mitchellh/cli"
+	mcli "github.com/hashicorp/cli"
 
 	"github.com/infrashift/openmiso/command/cli"
 )

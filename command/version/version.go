@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mitchellh/cli"
+	"github.com/hashicorp/cli"
 
 	"github.com/infrashift/openmiso/agent/consul"
 	"github.com/infrashift/openmiso/command/flags"

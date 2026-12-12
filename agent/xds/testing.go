@@ -17,7 +17,7 @@ import (
 	envoy_type_v3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
 
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 	"google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
@@ -195,7 +195,7 @@ func (e *TestEnvoy) sendDeltaReq(
 
 	ev, valid := stringToEnvoyVersion(stringVersion)
 	if !valid {
-		t.Fatal("envoy version is not valid: %s", stringVersion)
+		t.Fatalf("envoy version is not valid: %s", stringVersion)
 	}
 
 	if req == nil {

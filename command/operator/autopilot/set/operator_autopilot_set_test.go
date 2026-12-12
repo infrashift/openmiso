@@ -11,9 +11,9 @@ import (
 
 	"github.com/infrashift/openmiso/testrpc"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/mitchellh/cli"
 )
 
 func TestOperatorAutopilotSetConfigCommand_noTabs(t *testing.T) {

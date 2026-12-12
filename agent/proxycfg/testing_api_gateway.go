@@ -6,7 +6,7 @@ package proxycfg
 import (
 	"fmt"
 
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/consul/discoverychain"

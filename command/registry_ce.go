@@ -4,7 +4,7 @@
 package command
 
 import (
-	mcli "github.com/mitchellh/cli"
+	mcli "github.com/hashicorp/cli"
 
 	"github.com/infrashift/openmiso/command/cli"
 )

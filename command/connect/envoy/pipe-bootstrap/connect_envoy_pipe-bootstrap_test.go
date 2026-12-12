@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mitchellh/cli"
+	"github.com/hashicorp/cli"
 )
 
 func TestConnectEnvoyPipeBootstrapCommand_noTabs(t *testing.T) {

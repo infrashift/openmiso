@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
-	"github.com/mitchellh/cli"
 )
 
 // cmd is a Command implementation that queries a running

@@ -4,7 +4,7 @@
 package ca
 
 import (
-	"github.com/mitchellh/cli"
+	"github.com/hashicorp/cli"
 
 	"github.com/infrashift/openmiso/command/flags"
 )

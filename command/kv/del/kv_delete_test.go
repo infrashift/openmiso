@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
-	"github.com/mitchellh/cli"
 )
 
 func TestKVDeleteCommand_noTabs(t *testing.T) {

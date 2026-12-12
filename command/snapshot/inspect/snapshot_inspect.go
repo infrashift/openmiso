@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/hashicorp/cli"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-msgpack/v2/codec"
 	"github.com/hashicorp/raft"
@@ -20,7 +21,6 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/command/flags"
 	"github.com/infrashift/openmiso/snapshot"
-	"github.com/mitchellh/cli"
 )
 
 func New(ui cli.Ui) *cmd {

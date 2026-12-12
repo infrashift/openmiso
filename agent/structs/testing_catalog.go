@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/infrashift/openmiso/acl"
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 )
 
 // TestRegisterRequest returns a RegisterRequest for registering a typical service.

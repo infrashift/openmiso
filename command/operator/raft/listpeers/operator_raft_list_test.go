@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
-	"github.com/mitchellh/cli"
 )
 
 func TestOperatorRaftListPeersCommand_noTabs(t *testing.T) {

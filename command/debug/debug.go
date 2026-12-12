@@ -20,8 +20,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hashicorp/cli"
 	"github.com/hashicorp/go-multierror"
-	"github.com/mitchellh/cli"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/infrashift/openmiso/api"

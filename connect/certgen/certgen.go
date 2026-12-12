@@ -36,8 +36,7 @@ import (
 	"fmt"
 	"log"
 	"os"
-
-	"github.com/mitchellh/go-testing-interface"
+	"testing"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -66,7 +65,7 @@ func main() {
 	// Create CA certs
 	var prevCA *structs.CARoot
 	for i := 1; i <= numCAs; i++ {
-		ca := connect.TestCAWithKeyType(&testing.RuntimeT{}, prevCA, keyType, keyBits)
+		ca := connect.TestCAWithKeyType(newRuntimeT(), prevCA, keyType, keyBits)
 		prefix := fmt.Sprintf("%s/ca%d-ca", outDir, i)
 		writeFile(prefix+".cert.pem", ca.RootCert)
 		writeFile(prefix+".key.pem", ca.SigningKey)
@@ -78,7 +77,7 @@ func main() {
 
 		// Create service certs for each CA
 		for _, svc := range services {
-			certPEM, keyPEM := connect.TestLeaf(&testing.RuntimeT{}, svc, ca)
+			certPEM, keyPEM := connect.TestLeaf(newRuntimeT(), svc, ca)
 			prefix := fmt.Sprintf("%s/ca%d-svc-%s", outDir, i, svc)
 			writeFile(prefix+".cert.pem", certPEM)
 			writeFile(prefix+".key.pem", keyPEM)
@@ -93,3 +92,28 @@ func writeFile(name, content string) {
 		log.Fatalf("failed writing file: %s", err)
 	}
 }
+
+// runtimeT gives the `testing.TB` interface to the CA test helpers outside of
+// a test. A failure stops the program. The embedded `testing.TB` is nil, so
+// this type has its own method for each method that the helpers call. The
+// helpers do not call Cleanup or TempDir.
+type runtimeT struct {
+	testing.TB
+}
+
+func newRuntimeT() *runtimeT { return &runtimeT{} }
+
+func (*runtimeT) Helper()                         {}
+func (*runtimeT) Name() string                    { return "certgen" }
+func (*runtimeT) Log(args ...any)                 { log.Print(args...) }
+func (*runtimeT) Logf(format string, args ...any) { log.Printf(format, args...) }
+func (*runtimeT) Error(args ...any)               { log.Fatal(args...) }
+func (*runtimeT) Errorf(format string, args ...any) {
+	log.Fatalf(format, args...)
+}
+func (*runtimeT) Fatal(args ...any)                 { log.Fatal(args...) }
+func (*runtimeT) Fatalf(format string, args ...any) { log.Fatalf(format, args...) }
+func (*runtimeT) Fail()                             { log.Fatal("certgen: failure") }
+func (*runtimeT) FailNow()                          { log.Fatal("certgen: failure") }
+func (*runtimeT) Failed() bool                      { return false }
+func (*runtimeT) Skipped() bool                     { return false }

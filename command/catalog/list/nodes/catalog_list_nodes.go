@@ -10,10 +10,10 @@ import (
 
 	"github.com/infrashift/openmiso/command/catalog"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
 	"github.com/infrashift/openmiso/command/helpers"
-	"github.com/mitchellh/cli"
 	"github.com/ryanuber/columnize"
 )
 

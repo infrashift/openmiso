@@ -9,9 +9,9 @@ import (
 
 	"github.com/infrashift/openmiso/testrpc"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
-	"github.com/mitchellh/cli"
 )
 
 func TestCatalogListServicesCommand_noTabs(t *testing.T) {

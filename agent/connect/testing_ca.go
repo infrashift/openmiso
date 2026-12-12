@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-uuid"
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -298,7 +298,7 @@ func TestLeafWithNamespace(t testing.T, service, namespace string, root *structs
 	// package) and Go's TLS verification.
 	certPEM, keyPEM, err := testLeaf(t, service, namespace, root, DefaultPrivateKeyType, DefaultPrivateKeyBits)
 	if err != nil {
-		t.Fatalf(err.Error())
+		t.Fatal(err)
 	}
 	return certPEM, keyPEM
 }
@@ -313,7 +313,7 @@ func TestMeshGatewayLeaf(t testing.T, partition string, root *structs.CARoot) (s
 
 	certPEM, keyPEM, err := testLeafWithID(t, spiffeId, "", root, DefaultPrivateKeyType, DefaultPrivateKeyBits, 0)
 	if err != nil {
-		t.Fatalf(err.Error())
+		t.Fatal(err)
 	}
 	return certPEM, keyPEM
 }
@@ -329,7 +329,7 @@ func TestServerLeaf(t testing.T, dc string, root *structs.CARoot) (string, strin
 
 	certPEM, keyPEM, err := testLeafWithID(t, spiffeID, san, root, DefaultPrivateKeyType, DefaultPrivateKeyBits, 0)
 	if err != nil {
-		t.Fatalf(err.Error())
+		t.Fatal(err)
 	}
 	return certPEM, keyPEM
 }

@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mitchellh/cli"
+	"github.com/hashicorp/cli"
 	"github.com/rboyer/safeio"
 
 	"github.com/infrashift/openmiso/api"

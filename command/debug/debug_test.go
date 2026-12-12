@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/google/pprof/profile"
-	"github.com/mitchellh/cli"
+	"github.com/hashicorp/cli"
 	"github.com/stretchr/testify/require"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"

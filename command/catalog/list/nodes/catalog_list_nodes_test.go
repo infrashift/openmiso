@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/testrpc"
-	"github.com/mitchellh/cli"
 )
 
 func TestCatalogListNodesCommand_noTabs(t *testing.T) {

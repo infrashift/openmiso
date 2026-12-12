@@ -11,9 +11,9 @@ import (
 	"sort"
 	"time"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/command/flags"
 	"github.com/infrashift/openmiso/command/intention"
-	"github.com/mitchellh/cli"
 	"github.com/ryanuber/columnize"
 )
 

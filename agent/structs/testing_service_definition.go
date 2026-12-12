@@ -4,7 +4,7 @@
 package structs
 
 import (
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 )
 
 // TestServiceDefinition returns a ServiceDefinition for a typical service.

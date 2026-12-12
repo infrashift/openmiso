@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/testrpc"
-	"github.com/mitchellh/cli"
 )
 
 func argFail(t *testing.T, args []string, expected string) {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
-	"github.com/mitchellh/cli"
 )
 
 func TestMonitorCommand_exitsOnSignalBeforeLinesArrive(t *testing.T) {

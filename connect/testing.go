@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 
 	"github.com/hashicorp/go-hclog"
-	testing "github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/structs"

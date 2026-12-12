@@ -12,8 +12,8 @@ import (
 	envoy_endpoint_v3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
 	"github.com/infrashift/openmiso/agent/xds/testcommon"
 
+	testinf "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/mitchellh/copystructure"
-	testinf "github.com/mitchellh/go-testing-interface"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/proxycfg"

@@ -10,10 +10,10 @@ import (
 
 	"github.com/infrashift/openmiso/testrpc"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	consulapi "github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
-	"github.com/mitchellh/cli"
 )
 
 func TestExecCommand_noTabs(t *testing.T) {

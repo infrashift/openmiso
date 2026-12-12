@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/mitchellh/cli"
+	"github.com/hashicorp/cli"
 	"github.com/mitchellh/mapstructure"
 
 	"github.com/infrashift/openmiso/agent/config"

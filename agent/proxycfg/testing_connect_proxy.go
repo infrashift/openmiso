@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/infrashift/openmiso/acl"

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
-	"github.com/mitchellh/cli"
 )
 
 func TestOperatorRaftRemovePeerCommand_noTabs(t *testing.T) {

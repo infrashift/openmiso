@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/cli"
 	"github.com/hashicorp/serf/serf"
-	"github.com/mitchellh/cli"
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"

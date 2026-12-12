@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/connect/proxy"
-	"github.com/mitchellh/cli"
 	"github.com/stretchr/testify/require"
 )
 

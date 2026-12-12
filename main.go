@@ -9,7 +9,7 @@ import (
 	"log"
 	"os"
 
-	mcli "github.com/mitchellh/cli"
+	mcli "github.com/hashicorp/cli"
 
 	"github.com/infrashift/openmiso/command"
 	"github.com/infrashift/openmiso/command/cli"

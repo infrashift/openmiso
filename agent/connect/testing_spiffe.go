@@ -4,7 +4,7 @@
 package connect
 
 import (
-	"github.com/mitchellh/go-testing-interface"
+	testing "github.com/infrashift/openmiso/lib/testinf"
 )
 
 // TestSpiffeIDService returns a SPIFFE ID representing a service.
