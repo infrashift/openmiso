@@ -9,15 +9,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
-	"strconv"
 	"testing"
 
-	"github.com/aws/aws-sdk-go/aws/credentials"
-	"github.com/hashicorp/go-secure-stdlib/awsutil"
-	"github.com/hashicorp/vault/api/auth/gcp"
-	"github.com/hashicorp/vault/sdk/helper/jsonutil"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/stretchr/testify/require"
 )
@@ -64,7 +59,7 @@ func TestVaultCAProvider_GCPAuthClient(t *testing.T) {
 					"type": "gce",
 				},
 			},
-			expErr: fmt.Errorf("failed to create a new Vault GCP auth client"),
+			expErr: fmt.Errorf("failed to create a new GCP auth client"),
 		},
 		"invalid config": {
 			authMethod: &structs.VaultAuthMethod{
@@ -93,8 +88,9 @@ func TestVaultCAProvider_GCPAuthClient(t *testing.T) {
 				// in this case a JWT is provided so we'll call the login API directly using a VaultAuthClient.
 				_ = auth.(*VaultAuthClient)
 			} else {
-				// in this case we delegate to gcp.GCPAuth to perform the login.
-				_ = auth.(*gcp.GCPAuth)
+				// in this case gcpAuth gets the JWT and sends the login request.
+				_, ok := auth.(*gcpAuth)
+				require.True(t, ok)
 			}
 		})
 	}
@@ -161,18 +157,16 @@ func TestVaultCAProvider_AWSAuthClient(t *testing.T) {
 
 func TestVaultCAProvider_AWSCredentialsConfig(t *testing.T) {
 	cases := map[string]struct {
-		params    map[string]interface{}
-		envVars   map[string]string
-		expCreds  *awsutil.CredentialsConfig
-		expErr    error
-		expRegion string
+		params   map[string]interface{}
+		envVars  map[string]string
+		expCreds *awsAuthConfig
+		expErr   string
 	}{
 		"valid config": {
 			params: map[string]interface{}{
 				"access_key":              "access key",
 				"secret_key":              "secret key",
 				"session_token":           "session token",
-				"iam_endpoint":            "iam endpoint",
 				"sts_endpoint":            "sts endpoint",
 				"region":                  "region",
 				"filename":                "filename",
@@ -183,11 +177,10 @@ func TestVaultCAProvider_AWSCredentialsConfig(t *testing.T) {
 				"header_value":            "header value",
 				"max_retries":             "13",
 			},
-			expCreds: &awsutil.CredentialsConfig{
+			expCreds: &awsAuthConfig{
 				AccessKey:            "access key",
 				SecretKey:            "secret key",
 				SessionToken:         "session token",
-				IAMEndpoint:          "iam endpoint",
 				STSEndpoint:          "sts endpoint",
 				Region:               "region",
 				Filename:             "filename",
@@ -195,24 +188,23 @@ func TestVaultCAProvider_AWSCredentialsConfig(t *testing.T) {
 				RoleARN:              "role arn",
 				RoleSessionName:      "role session name",
 				WebIdentityTokenFile: "web identity token file",
+				HeaderValue:          "header value",
+				MaxRetries:           13,
 			},
 		},
 		"default region": {
-			params:    map[string]interface{}{},
-			expCreds:  &awsutil.CredentialsConfig{},
-			expRegion: "us-east-1",
+			params:   map[string]interface{}{},
+			expCreds: &awsAuthConfig{Region: "us-east-1", MaxRetries: -1},
 		},
 		"env AWS_REGION": {
-			params:    map[string]interface{}{},
-			envVars:   map[string]string{"AWS_REGION": "us-west-1"},
-			expCreds:  &awsutil.CredentialsConfig{},
-			expRegion: "us-west-1",
+			params:   map[string]interface{}{},
+			envVars:  map[string]string{"AWS_REGION": "us-west-1"},
+			expCreds: &awsAuthConfig{Region: "us-west-1", MaxRetries: -1},
 		},
 		"env AWS_DEFAULT_REGION": {
-			params:    map[string]interface{}{},
-			envVars:   map[string]string{"AWS_DEFAULT_REGION": "us-west-2"},
-			expCreds:  &awsutil.CredentialsConfig{},
-			expRegion: "us-west-2",
+			params:   map[string]interface{}{},
+			envVars:  map[string]string{"AWS_DEFAULT_REGION": "us-west-2"},
+			expCreds: &awsAuthConfig{Region: "us-west-2", MaxRetries: -1},
 		},
 		"both AWS_REGION and AWS_DEFAULT_REGION": {
 			params: map[string]interface{}{},
@@ -220,57 +212,34 @@ func TestVaultCAProvider_AWSCredentialsConfig(t *testing.T) {
 				"AWS_REGION":         "us-west-1",
 				"AWS_DEFAULT_REGION": "us-west-2",
 			},
-			expCreds:  &awsutil.CredentialsConfig{},
-			expRegion: "us-west-1",
+			expCreds: &awsAuthConfig{Region: "us-west-1", MaxRetries: -1},
+		},
+		"zero retries": {
+			params:   map[string]interface{}{"region": "eu-west-1", "max_retries": "0"},
+			expCreds: &awsAuthConfig{Region: "eu-west-1", MaxRetries: 0},
+		},
+		"invalid max_retries": {
+			params: map[string]interface{}{"max_retries": "many"},
+			expErr: "max_retries must be a number of 0 or more",
 		},
 		"invalid config": {
 			params: map[string]interface{}{
 				"invalid": true,
 			},
-			expErr: fmt.Errorf("misconfiguration of AWS auth parameters: invalid type for field"),
+			expErr: "misconfiguration of AWS auth parameters: invalid type for field",
 		},
 	}
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			if c.envVars != nil {
-				for k, v := range c.envVars {
-					require.NoError(t, os.Setenv(k, v))
-				}
-				t.Cleanup(func() {
-					for k := range c.envVars {
-						os.Unsetenv(k)
-					}
-				})
-			}
-			creds, headerValue, err := newAWSCredentialsConfig(c.params)
-			if c.expErr != nil {
-				require.Error(t, err)
-				require.Contains(t, err.Error(), c.expErr.Error())
+			t.Setenv("AWS_REGION", c.envVars["AWS_REGION"])
+			t.Setenv("AWS_DEFAULT_REGION", c.envVars["AWS_DEFAULT_REGION"])
+			creds, err := newAWSAuthConfig(c.params)
+			if c.expErr != "" {
+				require.ErrorContains(t, err, c.expErr)
 				return
 			}
-
-			// If a header value was provided in the params then make sure it was returned.
-			if val, ok := c.params["header_value"]; ok {
-				require.Equal(t, val, headerValue)
-			} else {
-				require.Empty(t, headerValue)
-			}
-
-			if val, ok := c.params["max_retries"]; ok {
-				mr, err := strconv.Atoi(val.(string))
-				require.NoError(t, err)
-				c.expCreds.MaxRetries = &mr
-			} else {
-				creds.MaxRetries = nil
-			}
-
-			require.NotNil(t, creds.HTTPClient)
-			creds.HTTPClient = nil
-
-			if c.expRegion != "" {
-				c.expCreds.Region = c.expRegion
-			}
+			require.NoError(t, err)
 			require.Equal(t, *c.expCreds, *creds)
 		})
 	}
@@ -278,8 +247,9 @@ func TestVaultCAProvider_AWSCredentialsConfig(t *testing.T) {
 
 func TestVaultCAProvider_AWSLoginDataGenerator(t *testing.T) {
 	cases := map[string]struct {
-		expErr     error
-		authMethod structs.VaultAuthMethod
+		expErr      error
+		authMethod  structs.VaultAuthMethod
+		expServerID string
 	}{
 		"valid login data": {
 			authMethod: structs.VaultAuthMethod{},
@@ -288,11 +258,15 @@ func TestVaultCAProvider_AWSLoginDataGenerator(t *testing.T) {
 			expErr:     nil,
 			authMethod: structs.VaultAuthMethod{Type: "aws", MountPath: "", Params: map[string]interface{}{"role": "test-role"}},
 		},
+		"with server ID header": {
+			authMethod:  structs.VaultAuthMethod{Type: "aws", Params: map[string]interface{}{"header_value": "miso.example.com"}},
+			expServerID: "miso.example.com",
+		},
 	}
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			ldg := &AWSLoginDataGenerator{credentials: credentials.AnonymousCredentials}
+			ldg := &AWSLoginDataGenerator{credentials: credentials.NewStaticCredentialsProvider("AKIDEXAMPLE", "test-secret", "")}
 			loginData, err := ldg.GenerateLoginData(&c.authMethod)
 			if c.expErr != nil {
 				require.Error(t, err)
@@ -318,6 +292,21 @@ func TestVaultCAProvider_AWSLoginDataGenerator(t *testing.T) {
 			if c.authMethod.Params["role"] != nil {
 				require.Equal(t, c.authMethod.Params["role"], loginData["role"])
 			}
+
+			// The request is a signed STS GetCallerIdentity request.
+			encHeaders, ok := loginData["iam_request_headers"].(string)
+			require.True(t, ok)
+			rawHeaders, err := base64.StdEncoding.DecodeString(encHeaders)
+			require.NoError(t, err)
+			var headers http.Header
+			require.NoError(t, json.Unmarshal(rawHeaders, &headers))
+			require.Contains(t, headers.Get("Authorization"), "Credential=AKIDEXAMPLE/")
+			require.Equal(t, c.expServerID, headers.Get("X-Vault-AWS-IAM-Server-ID"))
+			encBody, ok := loginData["iam_request_body"].(string)
+			require.True(t, ok)
+			rawBody, err := base64.StdEncoding.DecodeString(encBody)
+			require.NoError(t, err)
+			require.Contains(t, string(rawBody), "Action=GetCallerIdentity")
 		})
 	}
 }
@@ -356,7 +345,7 @@ func TestVaultCAProvider_AzureAuthClient(t *testing.T) {
 		md, err := getMetadataInfo(instanceEndpoint, nil)
 		require.NoError(t, err)
 		var testInstance instanceData
-		err = jsonutil.DecodeJSON(md, &testInstance)
+		err = json.Unmarshal(md, &testInstance)
 		require.NoError(t, err)
 		require.Equal(t, testInstance, instance)
 	})
@@ -365,7 +354,7 @@ func TestVaultCAProvider_AzureAuthClient(t *testing.T) {
 		md, err := getMetadataInfo(identityEndpoint, nil)
 		require.NoError(t, err)
 		var testIdentity identityData
-		err = jsonutil.DecodeJSON(md, &testIdentity)
+		err = json.Unmarshal(md, &testIdentity)
 		require.NoError(t, err)
 		require.Equal(t, testIdentity, identity)
 	})
@@ -674,105 +663,6 @@ func TestVaultCAProvider_AppRoleAuthClient(t *testing.T) {
 				data, err := auth.LoginDataGen(c.authMethod)
 				require.NoError(t, err)
 				require.Equal(t, c.expData, data)
-			}
-		})
-	}
-}
-
-func TestVaultCAProvider_AliCloudAuthClient(t *testing.T) {
-	// required as login parameters, will hang if not set
-	os.Setenv("ALICLOUD_ACCESS_KEY", "test-access-key")
-	os.Setenv("ALICLOUD_SECRET_KEY", "test-secret-key")
-	os.Setenv("ALICLOUD_ACCESS_KEY_STS_TOKEN", "test-access-token")
-	defer func() {
-		os.Unsetenv("ALICLOUD_ACCESS_KEY")
-		os.Unsetenv("ALICLOUD_SECRET_KEY")
-		os.Unsetenv("ALICLOUD_ACCESS_KEY_STS_TOKEN")
-	}()
-	cases := map[string]struct {
-		authMethod *structs.VaultAuthMethod
-		expQry     map[string][]string
-		expErr     error
-	}{
-		"base-case": {
-			authMethod: &structs.VaultAuthMethod{
-				Type: VaultAuthMethodTypeAliCloud,
-				Params: map[string]interface{}{
-					"role":   "test-role",
-					"region": "test-region",
-				},
-			},
-			expQry: map[string][]string{
-				"Action":      {"GetCallerIdentity"},
-				"AccessKeyId": {"test-access-key"},
-				"RegionId":    {"test-region"},
-			},
-		},
-		"no-role": {
-			authMethod: &structs.VaultAuthMethod{
-				Type: VaultAuthMethodTypeAliCloud,
-				Params: map[string]interface{}{
-					"region": "test-region",
-				},
-			},
-			expErr: fmt.Errorf("role is required for AliCloud login"),
-		},
-		"no-region": {
-			authMethod: &structs.VaultAuthMethod{
-				Type: VaultAuthMethodTypeAliCloud,
-				Params: map[string]interface{}{
-					"role": "test-role",
-				},
-			},
-			expErr: fmt.Errorf("region is required for AliCloud login"),
-		},
-		"legacy-case": {
-			authMethod: &structs.VaultAuthMethod{
-				Type: VaultAuthMethodTypeAliCloud,
-				Params: map[string]interface{}{
-					"access_key":   "test-key",
-					"access_token": "test-token",
-					"secret_key":   "test-secret-key",
-				},
-			},
-		},
-	}
-
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			auth, err := NewAliCloudAuthClient(c.authMethod)
-			if c.expErr != nil {
-				require.Error(t, err)
-				require.EqualError(t, c.expErr, err.Error())
-				return
-			}
-			require.NotNil(t, auth)
-
-			if auth.LoginDataGen != nil {
-				encodedData, err := auth.LoginDataGen(c.authMethod)
-				require.NoError(t, err)
-
-				// identity_request_headers (json encoded headers)
-				rawheaders, err := base64.StdEncoding.DecodeString(
-					encodedData["identity_request_headers"].(string))
-				require.NoError(t, err)
-				headers := string(rawheaders)
-				require.Contains(t, headers, "User-Agent")
-				require.Contains(t, headers, "AlibabaCloud")
-				require.Contains(t, headers, "Content-Type")
-				require.Contains(t, headers, "x-acs-action")
-				require.Contains(t, headers, "GetCallerIdentity")
-
-				// identity_request_url (w/ query params)
-				rawurl, err := base64.StdEncoding.DecodeString(
-					encodedData["identity_request_url"].(string))
-				require.NoError(t, err)
-				requrl, err := url.Parse(string(rawurl))
-				require.NoError(t, err)
-
-				queries := requrl.Query()
-				require.Subset(t, queries, c.expQry, "query missing fields")
-				require.Equal(t, requrl.Hostname(), "sts.test-region.aliyuncs.com")
 			}
 		})
 	}

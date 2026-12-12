@@ -85,8 +85,8 @@ for gen in mog:MOG_VERSION deep-copy:DEEP_COPY_VERSION; do
   if [[ "$have_gen" == "$want_gen" && -x "$tools/bin/$name" ]]; then pass "$name $have_gen"; else bad "$name '${have_gen:-absent}' != '$want_gen'"; fi
 done
 
-want_vault="$(lock VAULT_VERSION)"
-have_vault="$("$tools/bin/vault" version 2>/dev/null | sed -n '1s/^[A-Za-z]* v\([0-9.]*\).*/\1/p' || true)"
-if [[ "$have_vault" == "$want_vault" ]]; then pass "vault $have_vault"; else bad "vault '${have_vault:-absent}' != '$want_vault'"; fi
+want_bao="$(lock BAO_VERSION)"
+have_bao="$("$tools/bin/bao" version 2>/dev/null | sed -n '1s/^[A-Za-z]* v\([0-9.]*\).*/\1/p' || true)"
+if [[ "$have_bao" == "$want_bao" ]]; then pass "bao $have_bao"; else bad "bao '${have_bao:-absent}' != '$want_bao'"; fi
 
 exit "$fail"

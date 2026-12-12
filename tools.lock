@@ -56,11 +56,10 @@ MOG_VERSION=v0.4.3
 DEEP_COPY_VERSION=bc3f5aa5735d8a54961580a3a24422c308c831c2
 GENERATOR_X_TOOLS_VERSION=v0.54.0
 
-# Test server. The Vault CA provider tests run the "vault" binary on PATH.
-# Vault 1.12 is a version that Consul 1.16.3 CI tested. The release comes
-# before the BUSL license change. OpenBao replaces Vault in a later phase.
-VAULT_VERSION=1.12.2
-VAULT_SHA256=116c143de377a77a7ea455a367d5e9fe5290458e8a941a6e2dd85d92aaedba67
+# Test server. The tests of the vault CA provider run the OpenBao "bao"
+# binary on PATH (ADR-0017). The SHA-256 is from checksums.txt of the release.
+BAO_VERSION=2.7.3
+BAO_SHA256=131df9a21cf3dd2dff47107110b369c9974cbdaa482bcbc723b81b3403c68ecd
 
 # Test OpenID Connect provider. scripts/oidc-test-idp.sh runs this Ory Hydra
 # image (v26.2.0) for the OIDC and JWT auth method tests (zmake test-oidc).

@@ -29,7 +29,7 @@ HCL has no types and no schema. Consul merges many HCL and JSON sources, and the
 - The agent configuration, the ACL policy rules, the config entries and the service definitions use CUE.
 - The server stores the ACL policy rules as CUE text. It checks each rule against the embedded `#Policy` schema before it stores it.
 - The HTTP API for config entries accepts JSON only. The CLI reads CUE files and sends JSON.
-- Phase 5 removes `hashicorp/hcl`, the HCL hooks of `lib/decode` and the `hcl:` struct tags. `go mod why` must find no HCL module after phase 5.
+- Phase 5 removes `hashicorp/hcl`, the HCL hooks of `lib/decode` and the `hcl:` struct tags. After phase 5, no package of OpenMiso imports an HCL module. The OpenBao client still requires `hashicorp/hcl` v1 for its SSH agent code, so `go mod why` finds that one path ([ADR-0017](/decisions/adr-0017-the-openbao-api-client-replaces-the-vault-api-client--01a26117e0c7.md)).
 
 ## Consequences
 

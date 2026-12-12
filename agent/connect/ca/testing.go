@@ -14,8 +14,8 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
-	vaultapi "github.com/hashicorp/vault/api"
 	testing "github.com/infrashift/openmiso/lib/testinf"
+	vaultapi "github.com/openbao/openbao/api/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/connect"
@@ -61,10 +61,6 @@ type CASigningKeyTypes struct {
 	CSRKeyBits     int
 }
 
-type vaultRequirements struct {
-	Enterprise bool
-}
-
 // CASigningKeyTypeCases returns the cross-product of the important supported CA
 // key types for generating table tests for CA signing tests (CrossSignCA and
 // SignIntermediate).
@@ -93,11 +89,18 @@ func TestConsulProvider(t testing.T, d ConsulProviderStateDelegate) *ConsulProvi
 	return provider
 }
 
-// SkipIfVaultNotPresent skips the test if the vault binary is not in PATH.
-//
-// These tests may be skipped in CI. They are run as part of a separate
-// integration test suite.
-func SkipIfVaultNotPresent(t testing.T, reqs ...vaultRequirements) {
+// testServerBinary returns the name of the OpenBao server binary of the
+// tests. MISO_TEST_BAO_BINARY can give another name or path.
+func testServerBinary() string {
+	if name := os.Getenv("MISO_TEST_BAO_BINARY"); name != "" {
+		return name
+	}
+	return "bao"
+}
+
+// SkipIfVaultNotPresent skips the test if the OpenBao server binary is not on
+// the PATH. The vault CA provider works with OpenBao (ADR-0017).
+func SkipIfVaultNotPresent(t testing.T) {
 	// Try to safeguard against tests that will never run in CI.
 	// This substring should match the pattern used by the
 	// test-connect-ca-providers CI job.
@@ -105,33 +108,14 @@ func SkipIfVaultNotPresent(t testing.T, reqs ...vaultRequirements) {
 		t.Fatalf("test name must contain Vault, otherwise CI will never run it")
 	}
 
-	vaultBinaryName := os.Getenv("VAULT_BINARY_NAME")
-	if vaultBinaryName == "" {
-		vaultBinaryName = "vault"
-	}
-
-	path, err := exec.LookPath(vaultBinaryName)
+	path, err := exec.LookPath(testServerBinary())
 	if err != nil || path == "" {
-		t.Skipf("%q not found on $PATH - download and install to run this test", vaultBinaryName)
-	}
-
-	// Check for any additional Vault requirements.
-	for _, r := range reqs {
-		if r.Enterprise {
-			ver := vaultVersion(t, vaultBinaryName)
-			if !strings.Contains(ver, "+ent") {
-				t.Skipf("%q is not a Vault Enterprise version", ver)
-			}
-		}
+		t.Skipf("%q not found on $PATH - run 'zmake tools-install' to run this test", testServerBinary())
 	}
 }
 
 func NewTestVaultServer(t testing.T) *TestVaultServer {
-	vaultBinaryName := os.Getenv("VAULT_BINARY_NAME")
-	if vaultBinaryName == "" {
-		vaultBinaryName = "vault"
-	}
-
+	vaultBinaryName := testServerBinary()
 	path, err := exec.LookPath(vaultBinaryName)
 	if err != nil || path == "" {
 		t.Fatalf("%q not found on $PATH", vaultBinaryName)
@@ -198,7 +182,6 @@ type TestVaultServer struct {
 }
 
 var printedVaultVersion sync.Once
-var vaultTestVersion string
 
 func (v *TestVaultServer) Client() *vaultapi.Client {
 	return v.client
@@ -220,8 +203,7 @@ func (v *TestVaultServer) WaitUntilReady(t testing.T) {
 		version = resp.Version
 	})
 	printedVaultVersion.Do(func() {
-		vaultTestVersion = version
-		fmt.Fprintf(os.Stderr, "[INFO] agent/connect/ca: testing with vault server version: %s\n", version)
+		fmt.Fprintf(os.Stderr, "[INFO] agent/connect/ca: testing with OpenBao server version: %s\n", version)
 	})
 }
 
@@ -380,11 +362,4 @@ func createVaultTokenAndPolicy(t testing.T, client *vaultapi.Client, policyName,
 	})
 	require.NoError(t, err)
 	return tok.Auth.ClientToken
-}
-
-func vaultVersion(t testing.T, vaultBinaryName string) string {
-	cmd := exec.Command(vaultBinaryName, []string{"version"}...)
-	output, err := cmd.Output()
-	require.NoError(t, err)
-	return string(output[:len(output)-1])
 }

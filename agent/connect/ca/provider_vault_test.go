@@ -9,16 +9,13 @@ import (
 	"fmt"
 	"io"
 	"runtime/pprof"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/go-hclog"
-	vaultapi "github.com/hashicorp/vault/api"
-	"github.com/hashicorp/vault/api/auth/gcp"
-	vaultconst "github.com/hashicorp/vault/sdk/helper/consts"
+	vaultapi "github.com/openbao/openbao/api/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -111,13 +108,13 @@ func TestVaultCAProvider_configureVaultAuthMethod(t *testing.T) {
 		expError     string
 		hasLDG       bool
 	}{
-		"alicloud":    {expLoginPath: "auth/alicloud/login", params: map[string]any{"role": "test-role", "region": "test-region"}, hasLDG: true},
+		"alicloud":    {expError: "auth method \"alicloud\" is not supported"},
 		"approle":     {expLoginPath: "auth/approle/login", params: map[string]any{"role_id_file_path": "test-path"}, hasLDG: true},
 		"aws":         {expLoginPath: "auth/aws/login", params: map[string]interface{}{"type": "iam"}, hasLDG: true},
 		"azure":       {expLoginPath: "auth/azure/login", params: map[string]interface{}{"role": "test-role", "resource": "test-resource"}, hasLDG: true},
 		"cf":          {expLoginPath: "auth/cf/login"},
 		"github":      {expLoginPath: "auth/github/login"},
-		"gcp":         {expLoginPath: "auth/gcp/login", params: map[string]interface{}{"type": "iam", "role": "test-role"}},
+		"gcp":         {expLoginPath: "auth/gcp/login", params: map[string]interface{}{"type": "iam", "role": "test-role", "service_account_email": "test@google.cloud"}},
 		"jwt":         {expLoginPath: "auth/jwt/login", params: map[string]any{"role": "test-role", "path": "test-path"}, hasLDG: true},
 		"kerberos":    {expLoginPath: "auth/kerberos/login"},
 		"kubernetes":  {expLoginPath: "auth/kubernetes/login", params: map[string]interface{}{"role": "test-role"}, hasLDG: true},
@@ -147,7 +144,8 @@ func TestVaultCAProvider_configureVaultAuthMethod(t *testing.T) {
 
 			switch authMethodType {
 			case VaultAuthMethodTypeGCP:
-				_ = authIF.(*gcp.GCPAuth)
+				_, ok := authIF.(*gcpAuth)
+				require.True(t, ok)
 			default:
 				auth := authIF.(*VaultAuthClient)
 				require.Equal(t, authMethod, auth.AuthMethod)
@@ -180,8 +178,12 @@ func TestVaultCAProvider_Configure(t *testing.T) {
 	SkipIfVaultNotPresent(t)
 
 	testcases := []struct {
-		name          string
-		rawConfig     map[string]any
+		name      string
+		rawConfig map[string]any
+		// namespace is a namespace that the test makes before the provider
+		// starts. The test then uses the root token, because the policies of
+		// the scoped token name paths in the root namespace.
+		namespace     string
 		expectedValue func(t *testing.T, v *VaultProvider)
 	}{
 		{
@@ -192,7 +194,7 @@ func TestVaultCAProvider_Configure(t *testing.T) {
 			},
 			expectedValue: func(t *testing.T, v *VaultProvider) {
 				headers := v.client.Headers()
-				require.Equal(t, "", headers.Get(vaultconst.NamespaceHeaderName))
+				require.Equal(t, "", headers.Get(vaultapi.NamespaceHeaderName))
 				require.Equal(t, "pki-root/", v.config.RootPKIPath)
 				require.Equal(t, "pki-intermediate/", v.config.IntermediatePKIPath)
 			},
@@ -204,9 +206,10 @@ func TestVaultCAProvider_Configure(t *testing.T) {
 				"RootPKIPath":         "pki-root/",
 				"IntermediatePKIPath": "pki-intermediate/",
 			},
+			namespace: "ns1",
 			expectedValue: func(t *testing.T, v *VaultProvider) {
 				h := v.client.Headers()
-				require.Equal(t, "ns1", h.Get(vaultconst.NamespaceHeaderName))
+				require.Equal(t, "ns1", h.Get(vaultapi.NamespaceHeaderName))
 			},
 		},
 	}
@@ -221,6 +224,11 @@ func TestVaultCAProvider_Configure(t *testing.T) {
 				ConsulManaged:    true,
 			}
 			token := CreateVaultTokenWithAttrs(t, testVault.client, attr)
+			if testcase.namespace != "" {
+				_, err := testVault.client.Logical().Write("sys/namespaces/"+testcase.namespace, map[string]any{})
+				require.NoError(t, err)
+				token = "root"
+			}
 
 			provider := createVaultProvider(t, true, testVault.Addr, token, testcase.rawConfig)
 			testcase.expectedValue(t, provider)
@@ -1224,21 +1232,9 @@ func TestVaultCAProvider_AutoTidyExpiredIssuers(t *testing.T) {
 			"IntermediatePKIPath": "pki-intermediate/",
 		})
 
-	version := strings.Split(vaultTestVersion, ".")
-	require.Len(t, version, 3)
-	minorVersion, err := strconv.Atoi(version[1])
-	require.NoError(t, err)
+	// Each OpenBao release has the auto-tidy setting tidy_expired_issuers.
 	expIssSet, errStr := provider.autotidyIssuers("pki-intermediate/")
-	switch {
-	case minorVersion <= 11:
-		require.False(t, expIssSet)
-		require.Contains(t, errStr, "auto-tidy")
-	case minorVersion == 12:
-		require.False(t, expIssSet)
-		require.Contains(t, errStr, "tidy_expired_issuers")
-	default: // Consul 1.13+
-		require.True(t, expIssSet)
-	}
+	require.True(t, expIssSet, errStr)
 
 	// check permission denied
 	expIssSet, errStr = provider.autotidyIssuers("pki-bad/")
@@ -1476,8 +1472,9 @@ func TestVaultCAProvider_ConsulManaged(t *testing.T) {
 	})
 }
 
-func TestVaultCAProvider_EnterpriseNamespace(t *testing.T) {
-	SkipIfVaultNotPresent(t, vaultRequirements{Enterprise: true})
+// OpenBao has namespaces in each release, so this test always runs.
+func TestVaultCAProvider_Namespace(t *testing.T) {
+	SkipIfVaultNotPresent(t)
 	t.Parallel()
 
 	cases := map[string]struct {

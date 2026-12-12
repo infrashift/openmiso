@@ -54,6 +54,13 @@ change it.
 
 ### Changed
 
+- The vault CA provider uses the OpenBao API client
+  (`github.com/openbao/openbao/api/v2`). The provider name stays `vault`. It
+  works with OpenBao servers. The tests run OpenBao 2.7.3.
+- The `gcp` auth method of the vault CA provider makes its own login request.
+  The `iam` type now needs `service_account_email`.
+- The `aws` auth method of the vault CA provider uses the AWS SDK v2. An
+  incorrect `max_retries` value is now an error.
 - OpenMiso supports Envoy 1.37, 1.38, 1.39 and 1.40. The default is 1.40.2.
   Consul 1.16.3 supported Envoy 1.23 to 1.26. `miso connect envoy` and the
   xDS server reject an Envoy before 1.37.0.
@@ -178,6 +185,8 @@ change it.
 
 ### Removed
 
+- The `alicloud` auth method of the vault CA provider. OpenBao has no
+  AliCloud auth plugin.
 - The agent no longer sends the deprecated copies of metrics that had a
   second `consul` element, for example `consul.consul.cache.bypass` and
   `consul.consul.state.nodes`. Use the metric without the second element,
@@ -229,6 +238,9 @@ change it.
 
 ### Fixed
 
+- `sdk/testutil.TestServer` stops its `miso agent` process at the cleanup of
+  the test and when the test binary stops. Before, the agent could continue
+  after a failed test. A second call to `Stop` returns the result of the first.
 - A `jwt-provider` config entry with a remote JWKS, `DiscoveryType = "STATIC"`
   and a host name in the URI is now an error. Before, Envoy rejected the
   cluster update of the proxy.

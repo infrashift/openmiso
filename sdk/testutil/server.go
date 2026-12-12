@@ -28,6 +28,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -264,6 +265,11 @@ type TestServer struct {
 	HTTPClient *http.Client
 
 	tmpdir string
+
+	// stopOnce makes Stop safe to call more than one time. The cleanup of
+	// the test calls Stop, and most tests call it too.
+	stopOnce sync.Once
+	stopErr  error
 }
 
 // NewTestServerConfigT creates a new TestServer, and makes a call to an optional
@@ -271,6 +277,11 @@ type TestServer struct {
 // configuring or starting the server, the server will NOT be running when the
 // function returns (thus you do not need to stop it).
 // This function runs the `miso` binary that it finds on PATH.
+//
+// When t is not nil, the cleanup of the test stops the server. So the server
+// stops when a test fails before its own call to Stop.
+// The kernel also stops the server when the test binary stops, for example
+// at the test timeout.
 func NewTestServerConfigT(t TestingTB, cb ServerConfigCallback) (*TestServer, error) {
 	path, err := exec.LookPath("miso")
 	if err != nil || path == "" {
@@ -318,6 +329,9 @@ func NewTestServerConfigT(t TestingTB, cb ServerConfigCallback) (*TestServer, er
 	cmd := exec.Command("miso", args...)
 	cmd.Stdout = cfg.Stdout
 	cmd.Stderr = cfg.Stderr
+	// Linux sends SIGKILL to the server when the test binary stops
+	// (ADR-0003: OpenMiso supports only Linux).
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	if err := cmd.Start(); err != nil {
 		os.RemoveAll(tmpdir)
 		return nil, errors.Wrap(err, "failed starting command")
@@ -358,12 +372,25 @@ func NewTestServerConfigT(t TestingTB, cb ServerConfigCallback) (*TestServer, er
 		return nil, err
 	}
 
+	if t != nil {
+		t.Cleanup(func() {
+			if err := server.Stop(); err != nil {
+				t.Logf("server stop failed with: %v", err)
+			}
+		})
+	}
 	return server, nil
 }
 
-// Stop stops the test Consul server, and removes the Consul data
-// directory once we are done.
+// Stop stops the test server and removes its data directory. Stop does the
+// work one time. Later calls return the result of the first call.
 func (s *TestServer) Stop() error {
+	s.stopOnce.Do(func() { s.stopErr = s.stop() })
+	return s.stopErr
+}
+
+// stop stops the test server and removes its data directory.
+func (s *TestServer) stop() error {
 	defer func() {
 		if noCleanup {
 			fmt.Println("skipping cleanup because TEST_NOCLEANUP was enabled")

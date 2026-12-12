@@ -4,13 +4,13 @@
 package ca
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/hashicorp/go-cleanhttp"
-	"github.com/hashicorp/vault/sdk/helper/jsonutil"
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
@@ -78,7 +78,7 @@ func AzureLoginDataGen(authMethod *structs.VaultAuthMethod) (map[string]any, err
 	if err != nil {
 		return nil, err
 	}
-	err = jsonutil.DecodeJSON(body, &instance)
+	err = json.Unmarshal(body, &instance)
 	if err != nil {
 		return nil, fmt.Errorf("error parsing instance metadata response: %w", err)
 	}
@@ -89,7 +89,7 @@ func AzureLoginDataGen(authMethod *structs.VaultAuthMethod) (map[string]any, err
 	if err != nil {
 		return nil, err
 	}
-	err = jsonutil.DecodeJSON(body, &identity)
+	err = json.Unmarshal(body, &identity)
 	if err != nil {
 		return nil, fmt.Errorf("error parsing instance metadata response: %w", err)
 	}

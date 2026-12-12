@@ -5,7 +5,7 @@
 #
 # With no TOOL, the script installs every tool: zmake, go, golangci-lint,
 # the shell linter, okfw, semscope, lexiscope, whac, govulncheck, gotestsum,
-# and the Vault test server. The
+# and the OpenBao test server. The
 # bootstrap step of a CI runner installs only zmake. The script downloads the
 # Linux amd64 release of each tool, checks it against the *_SHA256 value in
 # tools.lock, and skips a tool that is already in place at that SHA-256.
@@ -23,7 +23,6 @@ repo="$(cd "$here/.." && pwd)"
 tools_dir="${TOOLS_DIR:-$repo/.tools}"
 gh_url="${TOOLS_GITHUB_URL:-https://github.com}"
 go_url="${TOOLS_GO_URL:-https://go.dev/dl}"
-hc_url="${TOOLS_HASHICORP_URL:-https://releases.hashicorp.com}"
 bin_dir="$tools_dir/bin"
 stamps="$tools_dir/.stamps"
 lock() { "$here/lock-value.sh" "$1" "$repo/tools.lock"; }
@@ -161,9 +160,10 @@ install_one() {
       v="$(lock WHAC_VERSION)"
       release whac WHAC_SHA256 "$gh_url/infrashift/whac-a-leak/releases/download/$v/whac_${v#v}_linux_amd64.tar.gz" \
         whac.tgz "whac_${v#v}_linux_amd64/whac" ;;
-    vault)
-      v="$(lock VAULT_VERSION)"
-      release vault VAULT_SHA256 "$hc_url/vault/$v/vault_${v}_linux_amd64.zip" vault.zip vault ;;
+    bao)
+      v="$(lock BAO_VERSION)"
+      release bao BAO_SHA256 "$gh_url/openbao/openbao/releases/download/v$v/openbao_${v}_linux_amd64.tar.gz" \
+        bao.tgz bao ;;
     govulncheck) go_tool govulncheck GOVULNCHECK_VERSION golang.org/x/vuln/cmd/govulncheck ;;
     buf) go_tool buf BUF_VERSION github.com/bufbuild/buf/cmd/buf ;;
     protoc-gen-go) go_tool protoc-gen-go PROTOC_GEN_GO_VERSION google.golang.org/protobuf/cmd/protoc-gen-go ;;
@@ -179,7 +179,7 @@ install_one() {
   esac
 }
 
-all=(zmake go golangci-lint shellcheck okfw semscope lexiscope whac govulncheck gotestsum vault
+all=(zmake go golangci-lint shellcheck okfw semscope lexiscope whac govulncheck gotestsum bao
   buf protoc-gen-go protoc-gen-go-grpc protoc-go-inject-tag protoc-gen-go-binary mog deep-copy)
 if [[ $# -eq 0 ]]; then
   set -- "${all[@]}"

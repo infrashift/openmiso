@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
-	vaultapi "github.com/hashicorp/vault/api"
 	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
+	vaultapi "github.com/openbao/openbao/api/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"

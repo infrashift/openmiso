@@ -19,9 +19,9 @@ for group in "$@"; do
 done
 
 # sdk/testutil.NewTestServerConfigT runs the "miso" binary that it finds on
-# PATH. The Vault CA provider tests run "vault" from PATH. Put the binary of
-# this tree and the pinned Vault test server first, so that the tests never
-# run a different build.
+# PATH. The tests of the vault CA provider run the OpenBao "bao" binary from
+# PATH. Put the binary of this tree and the pinned OpenBao test server first,
+# so that the tests never run a different build.
 [[ -x bin/miso ]] || { echo "bin/miso is missing: run 'zmake dev' first" >&2; exit 2; }
 export PATH="$root/bin:${TOOLS:-$root/.tools}/bin:$PATH"
 
