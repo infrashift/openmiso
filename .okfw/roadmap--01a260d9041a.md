@@ -66,7 +66,7 @@ Phase 5b removes the merge of the user sources and the agent flags ([ADR-0008](/
 
 1. Unify the user sources with CUE: the files, the CUE fragments and the dev configuration. A conflict is an error with the two positions. The built-in defaults and the internal overrides stay layers under and over the user sources. Done. The values of the dev configuration are CUE defaults (`*x | y`), so a file can change them.
 2. `services` and `checks` become maps, with the ID as the key. The `service` and `check` keys go away. Done. `hcl2cue -mapkeys` changed the texts of the tests and the 126 `.cue` files of the Envoy cases.
-3. The `--tag key=val` flag sets a CUE `@tag`. A tag that no file declares is an error. `--validate-only` prints the unified configuration.
+3. The `--tag key=val` flag sets a CUE `@tag`. A tag that no file declares is an error. `--validate-only` prints the unified configuration. Done. `internal/cueconfig` applies the tags itself, because `cue/load` reads packages from the disk and not texts.
 4. Remove the other agent flags, `flags.go` and `flagset.go`. `log_level` becomes a flag only. Change the tests, the SDK test server and the Envoy cases to CUE files.
 5. Secrets come only from `*_file` fields. The agent reads no environment variable for its settings.
 6. A reload unifies the same files and tags. Auto-config gives one more unified source. Remove `miso validate`.

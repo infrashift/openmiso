@@ -69,6 +69,15 @@ type LoadOpts struct {
 	// sources that give different values to one field are a conflict.
 	CUE []string
 
+	// Tags set the fields of the user sources that have a @tag attribute
+	// (ADR-0008). Each tag has the form key=value. A tag that no user source
+	// declares is an error.
+	Tags []string
+
+	// UnifiedText selects that Load returns the unified user sources as CUE
+	// text in LoadResult.UnifiedText.
+	UnifiedText bool
+
 	// DefaultConfig is an optional source that is applied after other defaults
 	// but before ConfigFiles and all other user specified config.
 	DefaultConfig Source
@@ -116,7 +125,7 @@ func Load(opts LoadOpts) (LoadResult, error) {
 		return r, err
 	}
 	watcherFiles := stringslice.CloneStringSlice(opts.ConfigFiles)
-	return LoadResult{RuntimeConfig: &cfg, Warnings: b.Warnings, WatchedFiles: watcherFiles}, nil
+	return LoadResult{RuntimeConfig: &cfg, Warnings: b.Warnings, WatchedFiles: watcherFiles, UnifiedText: b.unifiedText}, nil
 }
 
 // LoadResult is the result returned from Load. The caller is responsible for
@@ -125,6 +134,9 @@ type LoadResult struct {
 	RuntimeConfig *RuntimeConfig
 	Warnings      []string
 	WatchedFiles  []string
+	// UnifiedText is the unified user sources as CUE text, when
+	// LoadOpts.UnifiedText is true.
+	UnifiedText string
 }
 
 // builder constructs and validates a runtime configuration from multiple
@@ -152,6 +164,10 @@ type builder struct {
 	// Warnings contains the warnings encountered when
 	// parsing the configuration.
 	Warnings []string
+
+	// unifiedText is the unified user sources as CUE text, when
+	// opts.UnifiedText is true.
+	unifiedText string
 
 	// err contains the first error that occurred during
 	// building the runtime configuration.
@@ -332,18 +348,24 @@ func (b *builder) mergeSources() (Config, error) {
 func (b *builder) unifyUserSources() (Config, error) {
 	files := make([]FileSource, 0, len(b.Sources))
 	for _, s := range b.Sources {
-		if _, _, err := b.parseSource(s, true); err != nil {
-			return Config{}, err
-		}
 		f, ok := s.(FileSource)
 		if !ok {
 			return Config{}, fmt.Errorf("config: source %v is not CUE or JSON text", s.Source())
 		}
+		if _, _, err := b.parseSource(checkSource{File: f, Tags: b.opts.Tags}, true); err != nil {
+			return Config{}, err
+		}
 		files = append(files, f)
 	}
-	c, ok, err := b.parseSource(UnifiedSource{Name: "the unified configuration", Sources: files}, false)
+	u := UnifiedSource{Name: "the unified configuration", Sources: files, Tags: b.opts.Tags}
+	c, ok, err := b.parseSource(u, false)
 	if err != nil || !ok {
 		return Config{}, err
+	}
+	if b.opts.UnifiedText {
+		if b.unifiedText, err = u.Text(); err != nil {
+			return Config{}, err
+		}
 	}
 	return c, nil
 }

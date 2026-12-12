@@ -251,3 +251,46 @@ func (c *captureUI) Table(tbl *cli.Table) {
 func newCaptureUI() *captureUI {
 	return &captureUI{MockUi: mcli.NewMockUi()}
 }
+
+func TestValidateOnly(t *testing.T) {
+	t.Parallel()
+	dir := testutil.TempDir(t, "miso-config")
+	writeCUE := func(name, text string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a := writeCUE("a.cue", `datacenter: string @tag(dc)
+data_dir:  "/tmp/miso"
+bind_addr: "127.0.0.1"`)
+	b := writeCUE("b.cue", `services: web: port: 80`)
+	c := writeCUE("c.cue", `datacenter: "west"`)
+
+	ui := newCaptureUI()
+	code := New(ui).Run([]string{"-validate-only", "-config-file=" + a, "-config-file=" + b, "-tag", "dc=east"})
+	if code != 0 {
+		t.Fatalf("exit code %d: %s", code, ui.ErrorWriter.String())
+	}
+	want := `datacenter: "east" @tag(dc)
+data_dir:   "/tmp/miso"
+bind_addr:  "127.0.0.1"
+services: web: port: 80
+`
+	if got := ui.OutputWriter.String(); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	ui = newCaptureUI()
+	code = New(ui).Run([]string{"-validate-only", "-config-file=" + a, "-config-file=" + c, "-tag", "dc=east"})
+	if code == 0 || !strings.Contains(ui.ErrorWriter.String(), "conflicting values") {
+		t.Fatalf("want a conflict, got code %d: %s", code, ui.ErrorWriter.String())
+	}
+
+	ui = newCaptureUI()
+	code = New(ui).Run([]string{"-validate-only", "-config-file=" + b, "-tag", "dc=east"})
+	if code == 0 || !strings.Contains(ui.ErrorWriter.String(), `the tag "dc" is not declared`) {
+		t.Fatalf("want an undeclared tag error, got code %d: %s", code, ui.ErrorWriter.String())
+	}
+}

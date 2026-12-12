@@ -46,6 +46,7 @@ func AddFlags(fs *flag.FlagSet, f *LoadOpts) {
 	add(&f.FlagValues.Datacenter, "datacenter", "Datacenter of the agent.")
 	add(&f.FlagValues.DefaultQueryTime, "default-query-time", "the amount of time a blocking query will wait before OpenMiso will force a response. This value can be overridden by the 'wait' query parameter.")
 	add(&f.DevMode, "dev", "Starts the agent in development mode.")
+	add(&f.Tags, "tag", "Sets a CUE @tag of the configuration files, in the form key=value. A tag that no file declares is an error. Can be specified multiple times.")
 	add(&f.FlagValues.DisableHostNodeID, "disable-host-node-id", "Setting this to true will prevent OpenMiso from using information from the host to generate a node ID, and will cause OpenMiso to generate a random node ID instead.")
 	add(&f.FlagValues.DisableKeyringFile, "disable-keyring-file", "Disables the backing up of the keyring to a file.")
 	add(&f.FlagValues.Ports.DNS, "dns-port", "DNS port to use.")

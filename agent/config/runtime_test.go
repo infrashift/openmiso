@@ -2256,6 +2256,62 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
+		desc: "-tag sets a field",
+		args: []string{
+			`-data-dir=` + dataDir,
+			`-tag`, `dc=east`,
+		},
+		cue: []string{`datacenter: string @tag(dc)`},
+		expected: func(rt *RuntimeConfig) {
+			rt.Datacenter = "east"
+			rt.PrimaryDatacenter = "east"
+			rt.DataDir = dataDir
+		},
+	})
+	run(t, testCase{
+		desc: "a constraint in one file and the value in another",
+		args: []string{
+			`-data-dir=` + dataDir,
+		},
+		cue: []string{
+			`datacenter: "east" | "west"`,
+			`datacenter: "west"`,
+		},
+		expected: func(rt *RuntimeConfig) {
+			rt.Datacenter = "west"
+			rt.PrimaryDatacenter = "west"
+			rt.DataDir = dataDir
+		},
+	})
+	run(t, testCase{
+		desc: "a value that does not match the constraint of another file",
+		args: []string{
+			`-data-dir=` + dataDir,
+		},
+		cue: []string{
+			`datacenter: "east" | "west"`,
+			`datacenter: "north"`,
+		},
+		expectedErr: "datacenter: 2 errors in empty disjunction",
+	})
+	run(t, testCase{
+		desc: "-tag that no file declares",
+		args: []string{
+			`-data-dir=` + dataDir,
+			`-tag`, `region=x`,
+		},
+		cue:         []string{`datacenter: "a"`},
+		expectedErr: `the tag "region" is not declared in a configuration file`,
+	})
+	run(t, testCase{
+		desc: "-tag with no file",
+		args: []string{
+			`-data-dir=` + dataDir,
+			`-tag`, `dc=east`,
+		},
+		expectedErr: "1 tags, but no configuration file declares a tag",
+	})
+	run(t, testCase{
 		desc: "services key with another id",
 		args: []string{
 			`-data-dir=` + dataDir,

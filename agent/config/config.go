@@ -67,6 +67,9 @@ func (f FileSource) Parse() (Config, Metadata, error) {
 type UnifiedSource struct {
 	Name    string
 	Sources []FileSource
+	// Tags set the fields with a @tag attribute. Each tag has the form
+	// key=value.
+	Tags []string
 }
 
 // Source returns the name of the unified source.
@@ -76,6 +79,29 @@ func (u UnifiedSource) Source() string {
 
 // Parse unifies the sources and decodes the result.
 func (u UnifiedSource) Parse() (Config, Metadata, error) {
+	texts, err := u.texts()
+	if err != nil || len(texts) == 0 {
+		return Config{}, Metadata{}, err
+	}
+	raw, err := cueconfig.UnifyMap(u.Name, texts, u.Tags)
+	if err != nil {
+		return Config{}, Metadata{}, err
+	}
+	return decodeConfig(raw)
+}
+
+// Text returns the unified sources as CUE text.
+func (u UnifiedSource) Text() (string, error) {
+	texts, err := u.texts()
+	if err != nil || len(texts) == 0 {
+		return "", err
+	}
+	return cueconfig.UnifyText(u.Name, texts, u.Tags)
+}
+
+// texts returns the sources with data. With no such source, it returns
+// ErrNoData, or an error when there are tags.
+func (u UnifiedSource) texts() ([]cueconfig.Text, error) {
 	texts := make([]cueconfig.Text, 0, len(u.Sources))
 	for _, f := range u.Sources {
 		if f.Data == "" {
@@ -83,10 +109,38 @@ func (u UnifiedSource) Parse() (Config, Metadata, error) {
 		}
 		texts = append(texts, cueconfig.Text{Name: f.Name, Data: f.Data})
 	}
-	if len(texts) == 0 {
+	switch {
+	case len(texts) > 0:
+		return texts, nil
+	case len(u.Tags) > 0:
+		return nil, fmt.Errorf("%d tags, but no configuration file declares a tag", len(u.Tags))
+	default:
+		return nil, ErrNoData
+	}
+}
+
+// checkSource implements Source. It checks one user source before the
+// builder unifies it with the other user sources. It applies the tags, and it
+// leaves out each value that is not concrete, because another source can set
+// that value.
+type checkSource struct {
+	File FileSource
+	Tags []string
+}
+
+func (c checkSource) Source() string {
+	return c.File.Name
+}
+
+// Parse decodes the concrete values of the source.
+func (c checkSource) Parse() (Config, Metadata, error) {
+	if c.File.Name == "" || c.File.Data == "" {
 		return Config{}, Metadata{}, ErrNoData
 	}
-	raw, err := cueconfig.UnifyMap(u.Name, texts)
+	if c.File.Format != FormatCUE && c.File.Format != FormatJSON {
+		return Config{}, Metadata{}, fmt.Errorf("invalid format: %s", c.File.Format)
+	}
+	raw, err := cueconfig.PartialMap(c.File.Name, c.File.Data, c.Tags)
 	if err != nil {
 		return Config{}, Metadata{}, err
 	}

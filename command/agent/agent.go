@@ -42,6 +42,8 @@ func New(ui cli.Ui) *cmd {
 		flags:             flag.NewFlagSet("", flag.ContinueOnError),
 	}
 	config.AddFlags(c.flags, &c.configLoadOpts)
+	c.flags.BoolVar(&c.validateOnly, "validate-only", false,
+		"Unify the configuration, print it as CUE and stop. The agent does not start.")
 	c.help = flags.Usage(help, c.flags)
 	return c
 }
@@ -61,6 +63,7 @@ type cmd struct {
 	versionHuman      string
 	buildDate         time.Time
 	configLoadOpts    config.LoadOpts
+	validateOnly      bool
 	logger            hclog.InterceptLogger
 }
 
@@ -89,6 +92,9 @@ func (c *cmd) run(args []string) int {
 	if len(c.flags.Args()) > 0 {
 		ui.Error(fmt.Sprintf("Unexpected extra arguments: %v", c.flags.Args()))
 		return 1
+	}
+	if c.validateOnly {
+		return c.printUnified()
 	}
 
 	// FIXME: logs should always go to stderr, but previously they were sent to
@@ -282,6 +288,23 @@ func handleStartupSignals(ctx context.Context, cancel func(), signalCh chan os.S
 			return
 		}
 	}
+}
+
+// printUnified loads the configuration and prints the unified user sources
+// as CUE text. It returns the exit code.
+func (c *cmd) printUnified() int {
+	opts := c.configLoadOpts
+	opts.UnifiedText = true
+	result, err := config.Load(opts)
+	if err != nil {
+		c.ui.Error(err.Error())
+		return 1
+	}
+	for _, w := range result.Warnings {
+		c.ui.Warn(w)
+	}
+	c.ui.Output(strings.TrimRight(result.UnifiedText, "\n"))
+	return 0
 }
 
 func (c *cmd) Synopsis() string {

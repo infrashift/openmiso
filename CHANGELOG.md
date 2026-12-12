@@ -40,6 +40,8 @@ change it.
 
 ### Added
 
+- `miso agent --tag key=value` sets each field with a `@tag(key)` attribute in the configuration files. The attribute can give a type: `@tag(port,type=int)`. A tag that no file declares is an error.
+- `miso agent --validate-only` unifies the configuration, prints it as CUE and stops. The agent does not start.
 - `retry_join` can find servers from DNS SRV records with the `srv`
   provider of go-discover 1.5.0.
 - `zmake dist` builds the release archives `miso_<version>_linux_amd64.tar.gz`
