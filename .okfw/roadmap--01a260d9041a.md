@@ -60,6 +60,17 @@ Phase 5 changes the format of each configuration from HCL to CUE. It keeps the m
 4. Agent configuration: the CUE files, the CUE defaults, the test agents and `full-config.cue`. Remove `-hcl` and `-config-format`. Done. The `ratelimit` test of `test/integration/consul-container` still gives `-hcl`, and Phase 5b changes it.
 5. Remove the HCL import, the HCL hooks of `lib/decode` and the `hcl:` struct tags. Done. The OpenBao API client keeps `hcl` as an indirect module.
 
+## Phase 5b: steps
+
+Phase 5b removes the merge of the user sources and the agent flags ([ADR-0008](/decisions/adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md)). Each step ends with `zmake verify` and the test groups.
+
+1. Unify the user sources with CUE: the files, the CUE fragments and the dev configuration. A conflict is an error with the two positions. The built-in defaults and the internal overrides stay layers under and over the user sources.
+2. `services` and `checks` become maps, with the name or the ID as the key. The `service` and `check` keys go away.
+3. The `--tag key=val` flag sets a CUE `@tag`. A tag that no file declares is an error. `--validate-only` prints the unified configuration.
+4. Remove the other agent flags, `flags.go` and `flagset.go`. `log_level` becomes a flag only. Change the tests, the SDK test server and the Envoy cases to CUE files.
+5. Secrets come only from `*_file` fields. The agent reads no environment variable for its settings.
+6. A reload unifies the same files and tags. Auto-config gives one more unified source. Remove `miso validate`.
+
 ## Phase 7: clean-room features (public documents only)
 
 [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules. Each feature gets its own ADR before the work starts.
