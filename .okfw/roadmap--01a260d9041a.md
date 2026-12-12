@@ -50,6 +50,16 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 - Done in Phase 4: the Envoy integration tests run with Podman (`zmake test-envoy-integ`). The cold-start crash of the API gateway Envoy in the [bug register](/bugs/bug-register--01a260d90487.md) does not occur with Envoy 1.37 or 1.40.
 - Phase 7 writes the automated upgrades of autopilot again. Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it.
 
+## Phase 5: steps
+
+Phase 5 changes the format of each configuration from HCL to CUE. It keeps the merge rules of the agent: a later source still overrides an earlier source. Phase 5b removes the merge, because CUE unifies the sources. It also removes the agent flags ([ADR-0008](/decisions/adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md)). Each step ends with `zmake verify` and the test groups.
+
+1. `tools/hcl2cue`: a converter from HCL to CUE in the `tools` module. It also changes the HCL text in the Go tests.
+2. ACL policy rules: the `#Policy` schema, a CUE parser in `acl`, and the rules of the server and the tests.
+3. Config entries: `miso config write` and the other commands read CUE files.
+4. Agent configuration: the CUE files, the CUE defaults, the test agents and `full-config.cue`. Remove `-hcl` and `-config-format`.
+5. Remove the HCL import, the HCL hooks of `lib/decode` and the `hcl:` struct tags.
+
 ## Phase 7: clean-room features (public documents only)
 
 [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules. Each feature gets its own ADR before the work starts.
