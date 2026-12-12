@@ -75,8 +75,7 @@ cache: {
 	entry_fetch_rate:      0.334
 }
 use_streaming_backend: true
-check: {
-	id:         "fZaCAXww"
+checks: fZaCAXww: {
 	name:       "OOM2eo0f"
 	notes:      "zXzXI9Gt"
 	service_id: "L8G0QNmR"
@@ -104,63 +103,64 @@ check: {
 	timeout:                           "5954s"
 	deregister_critical_service_after: "13209s"
 }
-checks: [{
-	id:         "uAjE6m9Z"
-	name:       "QsZRGpYr"
-	notes:      "VJ7Sk4BY"
-	service_id: "lSulPcyz"
-	token:      "toO59sh8"
-	status:     "9RlWsXMV"
-	args:       ["4BAJttck", "4D2NPtTQ"]
-	http:       "dohLcyQ2"
-	header: {
-		ZBfTin3L: ["1sDbEqYG", "lJGASsWK"]
-		Ui0nU99X: ["LMccm3Qe", "k5H5RggQ"]
+checks: {
+	uAjE6m9Z: {
+		name:       "QsZRGpYr"
+		notes:      "VJ7Sk4BY"
+		service_id: "lSulPcyz"
+		token:      "toO59sh8"
+		status:     "9RlWsXMV"
+		args:       ["4BAJttck", "4D2NPtTQ"]
+		http:       "dohLcyQ2"
+		header: {
+			ZBfTin3L: ["1sDbEqYG", "lJGASsWK"]
+			Ui0nU99X: ["LMccm3Qe", "k5H5RggQ"]
+		}
+		method:                            "aldrIQ4l"
+		body:                              "wSjTy7dg"
+		disable_redirects:                 true
+		tcp:                               "RJQND605"
+		h2ping:                            "9N1cSb5B"
+		h2ping_use_tls:                    false
+		interval:                          "22164s"
+		output_max_size:                   4096
+		docker_container_id:               "ipgdFtjd"
+		shell:                             "qAeOYy0M"
+		os_service:                        "aAjE6m9Z"
+		tls_server_name:                   "bdeb5f6a"
+		tls_skip_verify:                   true
+		timeout:                           "1813s"
+		deregister_critical_service_after: "14232s"
 	}
-	method:                            "aldrIQ4l"
-	body:                              "wSjTy7dg"
-	disable_redirects:                 true
-	tcp:                               "RJQND605"
-	h2ping:                            "9N1cSb5B"
-	h2ping_use_tls:                    false
-	interval:                          "22164s"
-	output_max_size:                   4096
-	docker_container_id:               "ipgdFtjd"
-	shell:                             "qAeOYy0M"
-	os_service:                        "aAjE6m9Z"
-	tls_server_name:                   "bdeb5f6a"
-	tls_skip_verify:                   true
-	timeout:                           "1813s"
-	deregister_critical_service_after: "14232s"
-}, {
-	id:         "Cqq95BhP"
-	name:       "3qXpkS0i"
-	notes:      "sb5qLTex"
-	service_id: "CmUUcRna"
-	token:      "a3nQzHuy"
-	status:     "irj26nf3"
-	args:       ["9s526ogY", "gSlOHj1w"]
-	http:       "yzhgsQ7Y"
-	header: {
-		zcqwA8dO: ["qb1zx0DL", "sXCxPFsD"]
-		qxvdnSE9: ["6wBPUYdF", "YYh8wtSZ"]
+	Cqq95BhP: {
+		name:       "3qXpkS0i"
+		notes:      "sb5qLTex"
+		service_id: "CmUUcRna"
+		token:      "a3nQzHuy"
+		status:     "irj26nf3"
+		args:       ["9s526ogY", "gSlOHj1w"]
+		http:       "yzhgsQ7Y"
+		header: {
+			zcqwA8dO: ["qb1zx0DL", "sXCxPFsD"]
+			qxvdnSE9: ["6wBPUYdF", "YYh8wtSZ"]
+		}
+		method:                            "gLrztrNw"
+		body:                              "0jkKgGUC"
+		disable_redirects:                 false
+		tcp:                               "4jG5casb"
+		h2ping:                            "HCHU7gEb"
+		h2ping_use_tls:                    false
+		interval:                          "28767s"
+		output_max_size:                   4096
+		docker_container_id:               "THW6u7rL"
+		shell:                             "C1Zt3Zwh"
+		os_service:                        "aqq95BhP"
+		tls_server_name:                   "6adc3bfb"
+		tls_skip_verify:                   true
+		timeout:                           "18506s"
+		deregister_critical_service_after: "2366s"
 	}
-	method:                            "gLrztrNw"
-	body:                              "0jkKgGUC"
-	disable_redirects:                 false
-	tcp:                               "4jG5casb"
-	h2ping:                            "HCHU7gEb"
-	h2ping_use_tls:                    false
-	interval:                          "28767s"
-	output_max_size:                   4096
-	docker_container_id:               "THW6u7rL"
-	shell:                             "C1Zt3Zwh"
-	os_service:                        "aqq95BhP"
-	tls_server_name:                   "6adc3bfb"
-	tls_skip_verify:                   true
-	timeout:                           "18506s"
-	deregister_critical_service_after: "2366s"
-}]
+}
 check_update_interval: "16507s"
 client_addr:           "93.83.18.19"
 config_entries: {
@@ -347,8 +347,7 @@ serf_wan:              "67.88.33.19"
 server:                true
 server_name:           "Oerr9n1G"
 server_rejoin_age_max: "604800s"
-service: {
-	id:   "dLOXpSCI"
+services: dLOXpSCI: {
 	name: "o1ynPkp0"
 	meta: mymeta: "data"
 	tagged_addresses: {
@@ -451,143 +450,144 @@ service: {
 	}]
 	connect: native: true
 }
-services: [{
-	id:                  "wI1dzxS4"
-	name:                "7IszXMQ1"
-	tags:                ["0Zwg8l6v", "zebELdN5"]
-	address:             "9RhqPSPB"
-	token:               "myjKJkWH"
-	port:                72219
-	enable_tag_override: true
-	check: {
-		id:     "qmfeO5if"
-		name:   "atDGP7n5"
-		status: "pDQKEhWL"
-		notes:  "Yt8EDLev"
-		args:   ["81EDZLPa", "bPY5X8xd"]
-		http:   "qzHYvmJO"
-		header: {
-			UkpmZ3a3: ["2dfzXuxZ"]
-			cVFpko4u: ["gGqdEB6k", "9LsRo22u"]
+services: {
+	wI1dzxS4: {
+		name:                "7IszXMQ1"
+		tags:                ["0Zwg8l6v", "zebELdN5"]
+		address:             "9RhqPSPB"
+		token:               "myjKJkWH"
+		port:                72219
+		enable_tag_override: true
+		check: {
+			id:     "qmfeO5if"
+			name:   "atDGP7n5"
+			status: "pDQKEhWL"
+			notes:  "Yt8EDLev"
+			args:   ["81EDZLPa", "bPY5X8xd"]
+			http:   "qzHYvmJO"
+			header: {
+				UkpmZ3a3: ["2dfzXuxZ"]
+				cVFpko4u: ["gGqdEB6k", "9LsRo22u"]
+			}
+			method:                            "X5DrovFc"
+			body:                              "WeikigLh"
+			disable_redirects:                 true
+			tcp:                               "ICbxkpSF"
+			h2ping:                            "7s7BbMyb"
+			h2ping_use_tls:                    false
+			interval:                          "24392s"
+			output_max_size:                   4096
+			docker_container_id:               "ZKXr68Yb"
+			shell:                             "CEfzx0Fo"
+			os_service:                        "amfeO5if"
+			tls_server_name:                   "4f191d4F"
+			tls_skip_verify:                   true
+			timeout:                           "38333s"
+			deregister_critical_service_after: "44214s"
 		}
-		method:                            "X5DrovFc"
-		body:                              "WeikigLh"
-		disable_redirects:                 true
-		tcp:                               "ICbxkpSF"
-		h2ping:                            "7s7BbMyb"
-		h2ping_use_tls:                    false
-		interval:                          "24392s"
-		output_max_size:                   4096
-		docker_container_id:               "ZKXr68Yb"
-		shell:                             "CEfzx0Fo"
-		os_service:                        "amfeO5if"
-		tls_server_name:                   "4f191d4F"
-		tls_skip_verify:                   true
-		timeout:                           "38333s"
-		deregister_critical_service_after: "44214s"
+		connect: sidecar_service: {}
 	}
-	connect: sidecar_service: {}
-}, {
-	id:      "MRHVMZuD"
-	name:    "6L6BVfgH"
-	tags:    ["7Ale4y6o", "PMBW08hy"]
-	address: "R6H6g8h0"
-	token:   "ZgY8gjMI"
-	port:    38292
-	weights: {
-		passing: 1979
-		warning: 6
-	}
-	enable_tag_override: true
-	checks: [{
-		id:     "GTti9hCo"
-		name:   "9OOS93ne"
-		notes:  "CQy86DH0"
-		status: "P0SWDvrk"
-		args:   ["EXvkYIuG", "BATOyt6h"]
-		http:   "u97ByEiW"
-		header: {
-			MUlReo8L:   ["AUZG7wHG", "gsN0Dc2N"]
-			"1UJXjVrT": ["OJgxzTfk", "xZZrFsq7"]
+	MRHVMZuD: {
+		name:    "6L6BVfgH"
+		tags:    ["7Ale4y6o", "PMBW08hy"]
+		address: "R6H6g8h0"
+		token:   "ZgY8gjMI"
+		port:    38292
+		weights: {
+			passing: 1979
+			warning: 6
 		}
-		method:                            "5wkAxCUE"
-		body:                              "7CRjCJyz"
-		disable_redirects:                 false
-		tcp:                               "MN3oA9D2"
-		h2ping:                            "OV6Q2XEg"
-		h2ping_use_tls:                    false
-		interval:                          "32718s"
-		output_max_size:                   4096
-		docker_container_id:               "cU15LMet"
-		shell:                             "nEz9qz2l"
-		os_service:                        "GTti9hCA"
-		tls_server_name:                   "f43ouY7a"
-		tls_skip_verify:                   true
-		timeout:                           "34738s"
-		deregister_critical_service_after: "84282s"
-	}, {
-		id:                                "UHsDeLxG"
-		name:                              "PQSaPWlT"
-		notes:                             "jKChDOdl"
-		status:                            "5qFz6OZn"
-		output_max_size:                   4096
-		timeout:                           "4868s"
-		ttl:                               "11222s"
-		deregister_critical_service_after: "68482s"
-	}]
-	connect: {}
-}, {
-	id:   "Kh81CPF6"
-	name: "Kh81CPF6-proxy"
-	port: 31471
-	kind: "connect-proxy"
-	proxy: {
-		destination_service_name: "6L6BVfgH"
-		destination_service_id:   "6L6BVfgH-id"
-		local_service_address:    "127.0.0.2"
-		local_service_port:       23759
-		config: cedGGtZf: "pWrUNiWw"
-		upstreams: [{
-			destination_name: "KPtAj2cb"
-			local_bind_port:  4051
-			config: kzRnZOyd: "nUNKoL8H"
+		enable_tag_override: true
+		checks: [{
+			id:     "GTti9hCo"
+			name:   "9OOS93ne"
+			notes:  "CQy86DH0"
+			status: "P0SWDvrk"
+			args:   ["EXvkYIuG", "BATOyt6h"]
+			http:   "u97ByEiW"
+			header: {
+				MUlReo8L:   ["AUZG7wHG", "gsN0Dc2N"]
+				"1UJXjVrT": ["OJgxzTfk", "xZZrFsq7"]
+			}
+			method:                            "5wkAxCUE"
+			body:                              "7CRjCJyz"
+			disable_redirects:                 false
+			tcp:                               "MN3oA9D2"
+			h2ping:                            "OV6Q2XEg"
+			h2ping_use_tls:                    false
+			interval:                          "32718s"
+			output_max_size:                   4096
+			docker_container_id:               "cU15LMet"
+			shell:                             "nEz9qz2l"
+			os_service:                        "GTti9hCA"
+			tls_server_name:                   "f43ouY7a"
+			tls_skip_verify:                   true
+			timeout:                           "34738s"
+			deregister_critical_service_after: "84282s"
 		}, {
-			destination_type:      "prepared_query"
-			destination_namespace: "9nakw0td"
-			destination_partition: "part-9nakw0td"
-			destination_name:      "KSd8HsRl"
-			local_bind_port:       11884
-			local_bind_address:    "127.24.88.0"
-		}, {
-			destination_type:       "prepared_query"
-			destination_namespace:  "9nakw0td"
-			destination_partition:  "part-9nakw0td"
-			destination_name:       "placeholder"
-			local_bind_socket_path: "/foo/bar/upstream"
-			local_bind_socket_mode: "0600"
+			id:                                "UHsDeLxG"
+			name:                              "PQSaPWlT"
+			notes:                             "jKChDOdl"
+			status:                            "5qFz6OZn"
+			output_max_size:                   4096
+			timeout:                           "4868s"
+			ttl:                               "11222s"
+			deregister_critical_service_after: "68482s"
 		}]
-		expose: {
-			checks: true
-			paths: [{
-				path:            "/health"
-				local_path_port: 8080
-				listener_port:   21500
-				protocol:        "http"
+		connect: {}
+	}
+	Kh81CPF6: {
+		name: "Kh81CPF6-proxy"
+		port: 31471
+		kind: "connect-proxy"
+		proxy: {
+			destination_service_name: "6L6BVfgH"
+			destination_service_id:   "6L6BVfgH-id"
+			local_service_address:    "127.0.0.2"
+			local_service_port:       23759
+			config: cedGGtZf: "pWrUNiWw"
+			upstreams: [{
+				destination_name: "KPtAj2cb"
+				local_bind_port:  4051
+				config: kzRnZOyd: "nUNKoL8H"
+			}, {
+				destination_type:      "prepared_query"
+				destination_namespace: "9nakw0td"
+				destination_partition: "part-9nakw0td"
+				destination_name:      "KSd8HsRl"
+				local_bind_port:       11884
+				local_bind_address:    "127.24.88.0"
+			}, {
+				destination_type:       "prepared_query"
+				destination_namespace:  "9nakw0td"
+				destination_partition:  "part-9nakw0td"
+				destination_name:       "placeholder"
+				local_bind_socket_path: "/foo/bar/upstream"
+				local_bind_socket_mode: "0600"
 			}]
-		}
-		mode: "transparent"
-		transparent_proxy: {
-			outbound_listener_port: 10101
-			dialed_directly:        true
+			expose: {
+				checks: true
+				paths: [{
+					path:            "/health"
+					local_path_port: 8080
+					listener_port:   21500
+					protocol:        "http"
+				}]
+			}
+			mode: "transparent"
+			transparent_proxy: {
+				outbound_listener_port: 10101
+				dialed_directly:        true
+			}
 		}
 	}
-}, {
-	id:   "kvVqbwSE"
-	kind: "mesh-gateway"
-	name: "gw-primary-dc"
-	port: 27147
-	proxy: config: "1CuJHVfw": "Kzqsa7yc"
-}]
+	kvVqbwSE: {
+		kind: "mesh-gateway"
+		name: "gw-primary-dc"
+		port: 27147
+		proxy: config: "1CuJHVfw": "Kzqsa7yc"
+	}
+}
 session_ttl_min:         "26627s"
 skip_leave_on_interrupt: true
 syslog_facility:         "hHv79Uia"

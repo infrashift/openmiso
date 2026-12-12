@@ -130,31 +130,27 @@ func TestCommandConfigWatcher(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			// Register a few services with 0, 1 and 2 sidecars
 			a := agent.NewTestAgent(t, `
-				services: [
-					{
-						name: "no-sidecar"
+				services: {
+					"no-sidecar": {
 						port: 1111
-					},
-					{
-						name: "one-sidecar"
+					}
+					"one-sidecar": {
 						port: 2222
 						connect: sidecar_service: port: 9999
-					},
-					{
-						name: "two-sidecars"
+					}
+					"two-sidecars": {
 						port: 3333
 						connect: sidecar_service: {}
-					},
-					{
+					}
+					"other-sidecar-for-two-sidecars": {
 						kind: "connect-proxy"
-						name: "other-sidecar-for-two-sidecars"
 						port: 4444
 						proxy: {
 							destination_service_id:   "two-sidecars"
 							destination_service_name: "two-sidecars"
 						}
-					},
-				]
+					}
+				}
 			`)
 			defer a.Shutdown()
 			client := a.Client()

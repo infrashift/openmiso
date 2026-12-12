@@ -66,7 +66,11 @@ func NewTestACLAgent(t *testing.T, name, cue string, resolveAuthz authzResolver,
 	loader := func(source config.Source) (config.LoadResult, error) {
 		dataDirCUE := fmt.Sprintf(`data_dir: %q`, dataDir)
 		opts := config.LoadOpts{
-			CUE:           []string{TestConfigCUE(NodeID()), cue, dataDirCUE},
+			Defaults: []config.Source{
+				config.FileSource{Name: "test-base.cue", Format: config.FormatCUE, Data: TestConfigCUE(NodeID())},
+				config.FileSource{Name: "test-data-dir.cue", Format: config.FormatCUE, Data: dataDirCUE},
+			},
+			CUE:           []string{cue},
 			DefaultConfig: source,
 		}
 		result, err := config.Load(opts)

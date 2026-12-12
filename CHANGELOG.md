@@ -54,6 +54,8 @@ change it.
 
 ### Changed
 
+- In the agent configuration, `services` and `checks` are maps. The key is the ID: `services: web: {port: 80}`. An item without a `name` gets the key as its name. This change removes the `service` and `check` keys. So each file can add services and checks, and the files unify with no conflict.
+- `miso agent` unifies the configuration files, the CUE fragments and the dev configuration. Two sources that give different values to one key are an error with the two positions. Before, the later source overrode the earlier one. The values of the dev configuration are CUE defaults, so a file can change them.
 - ACL policy rules are CUE or JSON. HCL rules are an error. For example,
   `service "web" { policy = "read" }` becomes `service: web: policy: "read"`.
   The `#Policy` schema accepts no other keys, so an unknown key is an error. Two different

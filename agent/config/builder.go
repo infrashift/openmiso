@@ -64,14 +64,19 @@ type LoadOpts struct {
 	// mode. This cannot be configured in a config file.
 	DevMode *bool
 
-	// CUE is a slice of config data in CUE format. The builder loads each one
-	// as a config file. Values from CUE override values from ConfigFiles and
-	// FlagValues.
+	// CUE is a slice of config data in CUE format. The builder unifies each
+	// one with the ConfigFiles and the dev configuration (ADR-0008). Two
+	// sources that give different values to one field are a conflict.
 	CUE []string
 
 	// DefaultConfig is an optional source that is applied after other defaults
 	// but before ConfigFiles and all other user specified config.
 	DefaultConfig Source
+
+	// Defaults are optional sources that the builder applies after
+	// DefaultConfig, as defaults. A value of the user sources overrides a
+	// value of Defaults. The test agent puts its base configuration here.
+	Defaults []Source
 
 	// Overrides are optional config sources that are applied as the very last
 	// config source so they can override any previous values.
@@ -160,10 +165,6 @@ func newBuilder(opts LoadOpts) (*builder, error) {
 		Head: []Source{DefaultSource(), DefaultEnterpriseSource()},
 	}
 
-	if boolVal(opts.DevMode) {
-		b.Head = append(b.Head, DevSource())
-	}
-
 	cfg := opts.FlagValues.Config
 
 	// Since the merge logic is to overwrite all fields with later
@@ -176,8 +177,12 @@ func newBuilder(opts LoadOpts) (*builder, error) {
 	if opts.DefaultConfig != nil {
 		b.Head = append(b.Head, opts.DefaultConfig)
 	}
+	b.Head = append(b.Head, opts.Defaults...)
 
 	b.Sources = opts.sources
+	if boolVal(opts.DevMode) {
+		b.Sources = append(b.Sources, DevSource())
+	}
 	for _, path := range opts.ConfigFiles {
 		sources, err := b.sourcesFromPath(path)
 		if err != nil {
@@ -185,15 +190,14 @@ func newBuilder(opts LoadOpts) (*builder, error) {
 		}
 		b.Sources = append(b.Sources, sources...)
 	}
-	b.Tail = append(b.Tail, LiteralSource{Name: "flags.values", Config: values})
 	for i, s := range opts.CUE {
-		b.Tail = append(b.Tail, FileSource{
+		b.Sources = append(b.Sources, FileSource{
 			Name:   fmt.Sprintf("flags-%d.cue", i),
 			Format: FormatCUE,
 			Data:   s,
 		})
 	}
-	b.Tail = append(b.Tail, NonUserSource(), DefaultConsulSource(), OverrideEnterpriseSource(), defaultVersionSource())
+	b.Tail = append(b.Tail, LiteralSource{Name: "flags.values", Config: values}, NonUserSource(), DefaultConsulSource(), OverrideEnterpriseSource(), defaultVersionSource())
 	if boolVal(opts.DevMode) {
 		b.Tail = append(b.Tail, DevConsulSource())
 	}
@@ -292,6 +296,150 @@ func resolveDirEntry(dir string, fi os.FileInfo) (fp string, isDir bool, err err
 	return fp, target.IsDir(), nil
 }
 
+// mergeSources merges the Head sources, the unified user sources and the
+// Tail sources, in that order. A later layer overrides an earlier layer.
+// The user sources unify: no user source overrides another (ADR-0008).
+func (b *builder) mergeSources() (Config, error) {
+	var c Config
+	for _, s := range b.Head {
+		c2, ok, err := b.parseSource(s, true)
+		if err != nil {
+			return Config{}, err
+		}
+		if ok {
+			c = Merge(c, c2)
+		}
+	}
+	user, err := b.unifyUserSources()
+	if err != nil {
+		return Config{}, err
+	}
+	c = Merge(c, user)
+	for _, s := range b.Tail {
+		c2, ok, err := b.parseSource(s, true)
+		if err != nil {
+			return Config{}, err
+		}
+		if ok {
+			c = Merge(c, c2)
+		}
+	}
+	return c, nil
+}
+
+// unifyUserSources checks each user source alone, so an error names its
+// file. Then it unifies the user sources and returns the result.
+func (b *builder) unifyUserSources() (Config, error) {
+	files := make([]FileSource, 0, len(b.Sources))
+	for _, s := range b.Sources {
+		if _, _, err := b.parseSource(s, true); err != nil {
+			return Config{}, err
+		}
+		f, ok := s.(FileSource)
+		if !ok {
+			return Config{}, fmt.Errorf("config: source %v is not CUE or JSON text", s.Source())
+		}
+		files = append(files, f)
+	}
+	c, ok, err := b.parseSource(UnifiedSource{Name: "the unified configuration", Sources: files}, false)
+	if err != nil || !ok {
+		return Config{}, err
+	}
+	return c, nil
+}
+
+// parseSource parses the source s and checks its keys. It returns false when
+// s has no data. With warn, it keeps the warnings of s.
+func (b *builder) parseSource(s Source, warn bool) (Config, bool, error) {
+	c2, md, err := s.Parse()
+	switch {
+	case errors.Is(err, ErrNoData):
+		return Config{}, false, nil
+	case err != nil:
+		return Config{}, false, fmt.Errorf("failed to parse %v: %w", s.Source(), err)
+	}
+
+	var unusedErr error
+	for _, k := range md.Unused {
+		switch {
+		case k == "acl_enforce_version_8":
+			b.warnIf(warn, "config key %q is deprecated and should be removed", k)
+		case strings.HasPrefix(k, "audit.sink[") && strings.HasSuffix(k, "].name"):
+			b.warnIf(warn, "config key audit.sink[].name is deprecated and should be removed")
+		default:
+			unusedErr = multierror.Append(unusedErr, fmt.Errorf("invalid config key %s", k))
+		}
+	}
+	if unusedErr != nil {
+		return Config{}, false, fmt.Errorf("failed to parse %v: %w", s.Source(), unusedErr)
+	}
+
+	if warn {
+		for _, err := range validateEnterpriseConfigKeys(&c2) {
+			b.warn("%s", err)
+		}
+		b.Warnings = append(b.Warnings, md.Warnings...)
+	}
+	return c2, true, nil
+}
+
+// mapKey returns the ID and the name of an item of the services or checks
+// map (ADR-0008). The key is the ID. An item without a name gets the key as
+// its name. An ID that is not equal to the key is an error.
+func (b *builder) mapKey(kind, key string, id, name *string) (outID, outName *string) {
+	outID, outName = id, name
+	switch {
+	case id == nil:
+		outID = &key
+	case *id != key:
+		b.err = multierror.Append(b.err, fmt.Errorf("%s.%s: the id %q must be equal to the key", kind, key, *id))
+	}
+	if name == nil {
+		outName = &key
+	}
+	return outID, outName
+}
+
+// checksFromMap returns the checks of the map m, in the order of the keys.
+func (b *builder) checksFromMap(m map[string]CheckDefinition) []*structs.CheckDefinition {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]*structs.CheckDefinition, 0, len(keys))
+	for _, k := range keys {
+		c := m[k]
+		c.ID, c.Name = b.mapKey("checks", k, c.ID, c.Name)
+		out = append(out, b.checkVal(&c))
+	}
+	return out
+}
+
+// servicesFromMap returns the services of the map m, in the order of the
+// keys.
+func (b *builder) servicesFromMap(m map[string]ServiceDefinition) []*structs.ServiceDefinition {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]*structs.ServiceDefinition, 0, len(keys))
+	for _, k := range keys {
+		s := m[k]
+		s.ID, s.Name = b.mapKey("services", k, s.ID, s.Name)
+		out = append(out, b.serviceVal(&s))
+	}
+	return out
+}
+
+// warnIf adds a warning when warn is true.
+func (b *builder) warnIf(warn bool, msg string, args ...interface{}) {
+	if warn {
+		b.warn(msg, args...)
+	}
+}
+
 // newSourceFromFile creates a Source from the contents of the file at path.
 func newSourceFromFile(path string) (Source, error) {
 	data, err := os.ReadFile(path)
@@ -337,56 +485,9 @@ func (a byName) Less(i, j int) bool { return a[i].Name() < a[j].Name() }
 // warnings can still contain deprecation or format warnings that should
 // be presented to the user.
 func (b *builder) build() (rt RuntimeConfig, err error) {
-	srcs := make([]Source, 0, len(b.Head)+len(b.Sources)+len(b.Tail))
-	srcs = append(srcs, b.Head...)
-	srcs = append(srcs, b.Sources...)
-	srcs = append(srcs, b.Tail...)
-
-	// parse the config sources into a configuration
-	var c Config
-	for _, s := range srcs {
-
-		c2, md, err := s.Parse()
-		switch {
-		case err == ErrNoData:
-			continue
-		case err != nil:
-			return RuntimeConfig{}, fmt.Errorf("failed to parse %v: %w", s.Source(), err)
-		}
-
-		var unusedErr error
-		for _, k := range md.Unused {
-			switch {
-			case k == "acl_enforce_version_8":
-				b.warn("config key %q is deprecated and should be removed", k)
-			case strings.HasPrefix(k, "audit.sink[") && strings.HasSuffix(k, "].name"):
-				b.warn("config key audit.sink[].name is deprecated and should be removed")
-			default:
-				unusedErr = multierror.Append(unusedErr, fmt.Errorf("invalid config key %s", k))
-			}
-		}
-		if unusedErr != nil {
-			return RuntimeConfig{}, fmt.Errorf("failed to parse %v: %s", s.Source(), unusedErr)
-		}
-
-		for _, err := range validateEnterpriseConfigKeys(&c2) {
-			b.warn("%s", err)
-		}
-		b.Warnings = append(b.Warnings, md.Warnings...)
-
-		// if we have a single 'check' or 'service' we need to add them to the
-		// list of checks and services first since we cannot merge them
-		// generically and later values would clobber earlier ones.
-		// TODO: move to applyDeprecatedConfig
-		if c2.Check != nil {
-			c2.Checks = append(c2.Checks, *c2.Check)
-			c2.Check = nil
-		}
-		if c2.Service != nil {
-			c2.Services = append(c2.Services, *c2.Service)
-			c2.Service = nil
-		}
-		c = Merge(c, c2)
+	c, err := b.mergeSources()
+	if err != nil {
+		return RuntimeConfig{}, err
 	}
 
 	// ----------------------------------------------------------------
@@ -428,21 +529,8 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 	// checks and services
 	//
 
-	var checks []*structs.CheckDefinition
-	if c.Check != nil {
-		checks = append(checks, b.checkVal(c.Check))
-	}
-	for _, check := range c.Checks {
-		checks = append(checks, b.checkVal(&check))
-	}
-
-	var services []*structs.ServiceDefinition
-	for _, service := range c.Services {
-		services = append(services, b.serviceVal(&service))
-	}
-	if c.Service != nil {
-		services = append(services, b.serviceVal(c.Service))
-	}
+	checkDefs := b.checksFromMap(c.Checks)
+	services := b.servicesFromMap(c.Services)
 
 	// ----------------------------------------------------------------
 	// addresses
@@ -965,7 +1053,7 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 		AutoReloadConfig:                       boolVal(c.AutoReloadConfig),
 		CheckUpdateInterval:                    b.durationVal("check_update_interval", c.CheckUpdateInterval),
 		CheckOutputMaxSize:                     intValWithDefault(c.CheckOutputMaxSize, 4096),
-		Checks:                                 checks,
+		Checks:                                 checkDefs,
 		ClientAddrs:                            clientAddrs,
 		ConfigEntryBootstrap:                   configEntries,
 		AutoEncryptTLS:                         boolVal(c.AutoEncrypt.TLS),

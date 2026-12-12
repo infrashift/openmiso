@@ -25,9 +25,50 @@ const maxDepth = 64
 // point becomes a float64, a struct becomes a map[string]interface{} and a list
 // becomes a []interface{}. The name goes in the error text.
 func DecodeMap(name, src string) (map[string]interface{}, error) {
-	v := cuecontext.New().CompileString(src, cue.Filename(name))
+	return UnifyMap(name, []Text{{Name: name, Data: src}})
+}
+
+// Text is a named CUE or JSON text.
+type Text struct {
+	Name string
+	Data string
+}
+
+// maxTexts is the maximum count of texts that UnifyMap unifies.
+const maxTexts = 4096
+
+// UnifyMap compiles each text, unifies the values and returns the result as a
+// map, as DecodeMap does. Two texts that give different values to one field
+// are a conflict, and the error gives the position in each text. No text
+// overrides another. The name goes in the error text when the result is not
+// a struct.
+func UnifyMap(name string, texts []Text) (map[string]interface{}, error) {
+	if len(texts) > maxTexts {
+		return nil, fmt.Errorf("%s: %d texts; the limit is %d", name, len(texts), maxTexts)
+	}
+	ctx := cuecontext.New()
+	if len(texts) == 0 {
+		return concreteMap(name, ctx.CompileString("{}"))
+	}
+	var v cue.Value
+	for i, t := range texts {
+		tv := ctx.CompileString(t.Data, cue.Filename(t.Name))
+		if err := tv.Err(); err != nil {
+			return nil, fmt.Errorf("the text must be CUE or JSON: %s", details(err))
+		}
+		if i == 0 {
+			v = tv
+			continue
+		}
+		v = v.Unify(tv)
+	}
+	return concreteMap(name, v)
+}
+
+// concreteMap returns the value v as a map. Each value of v must be concrete.
+func concreteMap(name string, v cue.Value) (map[string]interface{}, error) {
 	if err := v.Err(); err != nil {
-		return nil, fmt.Errorf("the text must be CUE or JSON: %s", details(err))
+		return nil, errors.New(details(err))
 	}
 	if err := v.Validate(cue.Concrete(true)); err != nil {
 		return nil, errors.New(details(err))
@@ -55,6 +96,11 @@ func details(err error) string {
 func toGo(v cue.Value, depth int) (interface{}, error) {
 	if depth > maxDepth {
 		return nil, fmt.Errorf("%s: the value is more than %d levels deep", v.Pos(), maxDepth)
+	}
+	// A field with a default (*x | y) and no other concrete value gets the
+	// default.
+	if d, ok := v.Default(); ok {
+		v = d
 	}
 	switch v.Kind() {
 	case cue.StructKind:

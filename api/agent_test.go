@@ -106,7 +106,7 @@ func TestAPI_AgentReload(t *testing.T) {
 	agent := c.Agent()
 
 	// Update the config file with a service definition
-	config := `{"service":{"name":"redis", "port":1234, "Meta": {"some": "meta"}}}`
+	config := `{"services":{"redis":{"port":1234, "Meta": {"some": "meta"}}}}`
 	err = os.WriteFile(configFile.Name(), []byte(config), 0644)
 	if err != nil {
 		t.Fatalf("err: %v", err)

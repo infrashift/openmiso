@@ -65,3 +65,50 @@ func TestDecodeMap_Errors(t *testing.T) {
 		})
 	}
 }
+
+func TestUnifyMap(t *testing.T) {
+	got, err := UnifyMap("cfg", []Text{
+		{Name: "a.cue", Data: `datacenter: "dc1"
+services: web: port: 80`},
+		{Name: "b.json", Data: `{"datacenter": "dc1", "services": {"db": {"port": 5432}}}`},
+	})
+	require.NoError(t, err)
+	require.Equal(t, map[string]interface{}{
+		"datacenter": "dc1",
+		"services": map[string]interface{}{
+			"web": map[string]interface{}{"port": 80},
+			"db":  map[string]interface{}{"port": 5432},
+		},
+	}, got)
+}
+
+func TestUnifyMap_Conflict(t *testing.T) {
+	_, err := UnifyMap("cfg", []Text{
+		{Name: "a.cue", Data: `datacenter: "dc1"`},
+		{Name: "b.cue", Data: `datacenter: "dc2"`},
+	})
+	require.ErrorContains(t, err, "conflicting values")
+	require.ErrorContains(t, err, "a.cue:1:")
+	require.ErrorContains(t, err, "b.cue:1:")
+}
+
+func TestUnifyMap_Empty(t *testing.T) {
+	got, err := UnifyMap("cfg", nil)
+	require.NoError(t, err)
+	require.Empty(t, got)
+}
+
+func TestUnifyMap_Defaults(t *testing.T) {
+	got, err := UnifyMap("cfg", []Text{
+		{Name: "dev", Data: `log_level: *"DEBUG" | string
+server: *true | bool
+gossip_lan: probe_timeout: *"100ms" | string`},
+		{Name: "a.cue", Data: `log_level: "trace"`},
+	})
+	require.NoError(t, err)
+	require.Equal(t, map[string]interface{}{
+		"log_level":  "trace",
+		"server":     true,
+		"gossip_lan": map[string]interface{}{"probe_timeout": "100ms"},
+	}, got)
+}

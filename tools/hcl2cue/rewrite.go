@@ -28,6 +28,9 @@ type Site struct {
 	// ListKeys selects the CUE mode: the literals hold CUE, and the rewriter
 	// changes them with ListKeys. It is nil in the HCL mode.
 	ListKeys []string
+	// MapKeys selects the CUE mode: the literals hold CUE, and the rewriter
+	// changes them with MapKeys.
+	MapKeys bool
 	// Vars are the names of variables. The value of an assignment or a
 	// declaration of one of them holds HCL.
 	Vars []string
@@ -174,7 +177,7 @@ func (r *rewriter) changeJoin(join *ast.BinaryExpr) bool {
 		return true
 	case joinOK:
 	}
-	cue, err := transform(hcl, r.site.ListKeys)
+	cue, err := transform(hcl, &r.site)
 	if err != nil || strings.Contains(cue, "`") || cue == hcl {
 		return false
 	}
@@ -368,7 +371,7 @@ func (r *rewriter) change(expr ast.Expr) {
 			return
 		}
 	}
-	text, err := convertLiteral(r.src, r.fset, lit, template, r.site.ListKeys)
+	text, err := convertLiteral(r.src, r.fset, lit, template, &r.site)
 	if err != nil {
 		r.problems = append(r.problems, Problem{Line: r.fset.Position(lit.Pos()).Line, Err: err})
 		return
@@ -456,7 +459,7 @@ func hclLiteral(expr ast.Expr) (*ast.BasicLit, bool) {
 
 // convertLiteral returns the Go literal of the CUE text, or "" when the
 // literal has no HCL to change.
-func convertLiteral(src []byte, fset *token.FileSet, lit *ast.BasicLit, template bool, listKeys []string) (string, error) {
+func convertLiteral(src []byte, fset *token.FileSet, lit *ast.BasicLit, template bool, site *Site) (string, error) {
 	value, err := strconv.Unquote(lit.Value)
 	if err != nil {
 		return "", err
@@ -467,11 +470,11 @@ func convertLiteral(src []byte, fset *token.FileSet, lit *ast.BasicLit, template
 	}
 
 	hcl, verbs := protectVerbs(value, template)
-	cue, err := transform(hcl, listKeys)
+	cue, err := transform(hcl, site)
 	if err != nil {
 		return "", err
 	}
-	if listKeys != nil && cue == hcl {
+	if site.cueMode() && cue == hcl {
 		return "", nil
 	}
 	cue = restoreVerbs(cue, verbs)
@@ -481,12 +484,28 @@ func convertLiteral(src []byte, fset *token.FileSet, lit *ast.BasicLit, template
 }
 
 // transform returns the CUE text of the HCL text src. In the CUE mode
-// (listKeys is not nil), src is CUE, and transform changes it with ListKeys.
-func transform(src string, listKeys []string) (string, error) {
-	if listKeys == nil {
+// (see Site.cueMode), src is CUE, and transform changes it with ListKeys and
+// MapKeys.
+func transform(src string, site *Site) (string, error) {
+	if !site.cueMode() {
 		return Convert(src)
 	}
-	return ListKeys(src, listKeys)
+	out := src
+	if site.ListKeys != nil {
+		var err error
+		if out, err = ListKeys(out, site.ListKeys); err != nil {
+			return "", err
+		}
+	}
+	if site.MapKeys {
+		return MapKeys(out)
+	}
+	return out, nil
+}
+
+// cueMode reports whether the literals of the site hold CUE.
+func (s *Site) cueMode() bool {
+	return s.ListKeys != nil || s.MapKeys
 }
 
 // protectVerbs replaces each fmt verb with a token that HCL accepts. A verb

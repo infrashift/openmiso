@@ -2693,9 +2693,7 @@ func testAgent_PurgeServiceOnDuplicate(t *testing.T, extraHCL string) {
 	// Try bringing the agent back up with the service already
 	// existing in the config
 	a2 := StartTestAgent(t, TestAgent{Name: "Agent2", CUE: cfg + `
-		service: {
-			id:   "redis"
-			name: "redis"
+		services: redis: {
 			tags: ["bar"]
 			port: 9000
 		}
@@ -2872,8 +2870,7 @@ func TestAgent_PurgeCheckOnDuplicate(t *testing.T) {
 			server:               false
 			bootstrap:            false
 			enable_script_checks: true
-			check: {
-				id:       "mem"
+			checks: mem: {
 				name:     "memory check"
 				notes:    "my cool notes"
 				args:     ["/bin/check-redis.py"]
@@ -2985,9 +2982,7 @@ func TestAgent_loadChecks_token(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		check: {
-			id:    "rabbitmq"
-			name:  "rabbitmq"
+		checks: rabbitmq: {
 			token: "abc123"
 			ttl:   "10s"
 		}
@@ -3061,9 +3056,7 @@ func testAgent_loadServices_token(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service: {
-			id:    "rabbitmq"
-			name:  "rabbitmq"
+		services: rabbitmq: {
 			port:  5672
 			token: "abc123"
 		}
@@ -3095,9 +3088,7 @@ func testAgent_loadServices_sidecar(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service: {
-			id:    "rabbitmq"
-			name:  "rabbitmq"
+		services: rabbitmq: {
 			port:  5672
 			token: "abc123"
 			connect: sidecar_service: {}
@@ -3151,9 +3142,7 @@ func testAgent_loadServices_sidecarSeparateToken(t *testing.T, extraHCL string) 
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service: {
-			id:    "rabbitmq"
-			name:  "rabbitmq"
+		services: rabbitmq: {
 			port:  5672
 			token: "abc123"
 			connect: sidecar_service: token: "789xyz"
@@ -3190,9 +3179,7 @@ func testAgent_loadServices_sidecarInheritMeta(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service: {
-			id:   "rabbitmq"
-			name: "rabbitmq"
+		services: rabbitmq: {
 			port: 5672
 			tags: ["a", "b"]
 			meta: environment:        "prod"
@@ -3232,9 +3219,7 @@ func testAgent_loadServices_sidecarOverrideMeta(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service: {
-			id:   "rabbitmq"
-			name: "rabbitmq"
+		services: rabbitmq: {
 			port: 5672
 			tags: ["a", "b"]
 			meta: environment: "prod"
@@ -4132,10 +4117,9 @@ func testAgent_ReloadConfigAndKeepChecksStatus(t *testing.T, extraHCL string) {
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `data_dir: "` + dataDir + `"
 		enable_local_script_checks: true
-		services: [{
-			name: "webserver1"
+		services: webserver1: {
 			check: {id: "check1", ttl: "30s"}
-		}]
+		}
 		` + extraHCL
 	a := NewTestAgent(t, hcl)
 	defer a.Shutdown()
@@ -4890,21 +4874,19 @@ func TestAgentCache_serviceInConfigFile_initialFetchErrors_Issue6521(t *testing.
 	a2 := StartTestAgent(t, TestAgent{Name: "Agent2", CUE: `
 		server:    false
 		bootstrap: false
-		services: [
-			{
-				name: "echo-client"
+		services: {
+			"echo-client": {
 				port: 8080
 				connect: sidecar_service: proxy: upstreams: [{
 					destination_name: "echo"
 					local_bind_port:  9191
 				}]
-			},
-			{
-				name: "echo"
+			}
+			echo: {
 				port: 9090
 				connect: sidecar_service: {}
-			},
-		]
+			}
+		}
 	`})
 	defer a2.Shutdown()
 

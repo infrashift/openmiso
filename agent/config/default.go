@@ -151,35 +151,36 @@ func DefaultSource() Source {
 	}
 }
 
-// DevSource is the additional default configuration for dev mode.
-// This should be merged in the head after the default configuration.
-// TODO: return a LiteralSource (no decoding) instead of a FileSource
+// DevSource is the configuration of dev mode. The builder unifies it with the
+// user sources (ADR-0008).
 func DevSource() Source {
 	return FileSource{
 		Name:   "dev",
 		Format: FormatCUE,
+		// Each value is a CUE default (*x | y), so a config file can give
+		// another value with no conflict (ADR-0008).
 		Data: `
-			bind_addr:            "127.0.0.1"
-			disable_keyring_file: true
-			enable_debug:         true
-			log_level:            "DEBUG"
-			server:               true
+			bind_addr:            *"127.0.0.1" | string
+			disable_keyring_file: *true | bool
+			enable_debug:         *true | bool
+			log_level:            *"DEBUG" | string
+			server:               *true | bool
 			gossip_lan: {
-				gossip_interval: "100ms"
-				probe_interval:  "100ms"
-				probe_timeout:   "100ms"
-				suspicion_mult:  3
+				gossip_interval: *"100ms" | string
+				probe_interval:  *"100ms" | string
+				probe_timeout:   *"100ms" | string
+				suspicion_mult:  *3 | int
 			}
 			gossip_wan: {
-				gossip_interval: "100ms"
-				probe_interval:  "100ms"
-				probe_timeout:   "100ms"
-				suspicion_mult:  3
+				gossip_interval: *"100ms" | string
+				probe_interval:  *"100ms" | string
+				probe_timeout:   *"100ms" | string
+				suspicion_mult:  *3 | int
 			}
-			connect: enabled:             true
-			peering: enabled:             true
-			performance: raft_multiplier: 1
-			ports: grpc:                  8502
+			connect: enabled:             *true | bool
+			peering: enabled:             *true | bool
+			performance: raft_multiplier: *1 | int
+			ports: grpc:                  *8502 | int
 		`,
 	}
 }

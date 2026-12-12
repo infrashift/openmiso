@@ -1017,17 +1017,14 @@ func TestAgentAntiEntropy_ConfigFileRegistrationToken(t *testing.T) {
 	// The "api" service and checks are able to register because the config_file_service_registration token
 	// has service:write for the "api" service.
 	require.NoError(t, os.WriteFile(apiFile, []byte(`
-		service: {
-			name: "api"
-			id:   "api"
+		services: api: {
 			check: {
 				id:     "api inline check"
 				status: "passing"
 				ttl:    "99999h"
 			}
 		}
-		check: {
-			id:         "api standalone check"
+		checks: "api standalone check": {
 			status:     "passing"
 			service_id: "api"
 			ttl:        "99999h"
@@ -1037,12 +1034,8 @@ func TestAgentAntiEntropy_ConfigFileRegistrationToken(t *testing.T) {
 	// The "db" service and check is unable to register because the config_file_service_registration token
 	// does not have service:write for "db" and there are no inline tokens.
 	require.NoError(t, os.WriteFile(dbFile, []byte(`
-		service: {
-			name: "db"
-			id:   "db"
-		}
-		check: {
-			id:         "db standalone check"
+		services: db: {}
+		checks: "db standalone check": {
 			service_id: "db"
 			status:     "passing"
 			ttl:        "99999h"
@@ -1052,13 +1045,10 @@ func TestAgentAntiEntropy_ConfigFileRegistrationToken(t *testing.T) {
 	// The "web" service is able to register because the inline tokens have service:write for "web".
 	// This tests that inline tokens take precedence over the config_file_service_registration token.
 	require.NoError(t, os.WriteFile(webFile, []byte(fmt.Sprintf(`
-		service: {
-			name:  "web"
-			id:    "web"
+		services: web: {
 			token: "%[1]s"
 		}
-		check: {
-			id:         "web standalone check"
+		checks: "web standalone check": {
 			service_id: "web"
 			status:     "passing"
 			ttl:        "99999h"

@@ -24,6 +24,7 @@ func main() {
 	fields := flag.String("fields", "", "comma-separated struct fields that hold HCL")
 	calls := flag.String("calls", "", "comma-separated functions with an HCL argument")
 	listKeys := flag.String("listkeys", "", "CUE mode: comma-separated labels whose struct value becomes a list of one struct")
+	mapKeys := flag.Bool("mapkeys", false, "CUE mode: change the top-level services and checks to the map form of ADR-0008")
 	vars := flag.String("vars", "", "comma-separated variables whose assigned value holds HCL")
 	arg := flag.Int("arg", 1, "the index of the HCL argument of the functions in -calls")
 	match := flag.String("match", "", "a regular expression: change each string literal that it matches")
@@ -34,11 +35,11 @@ func main() {
 	flag.Parse()
 
 	if *stdin {
-		runStdin(*listKeys)
+		runStdin(*listKeys, *mapKeys)
 		return
 	}
 
-	site := hcl2cue.Site{Fields: split(*fields), Calls: split(*calls), ArgIndex: *arg, Vars: split(*vars), ListKeys: split(*listKeys)}
+	site := hcl2cue.Site{Fields: split(*fields), Calls: split(*calls), ArgIndex: *arg, Vars: split(*vars), ListKeys: split(*listKeys), MapKeys: *mapKeys}
 	if *match != "" {
 		site.Match = regexp.MustCompile(*match)
 	}
@@ -54,17 +55,20 @@ func main() {
 }
 
 // runStdin converts the HCL text of stdin, or changes the CUE text of stdin
-// with hcl2cue.ListKeys, and writes the result to stdout.
-func runStdin(listKeys string) {
+// with hcl2cue.ListKeys or hcl2cue.MapKeys, and writes the result to stdout.
+func runStdin(listKeys string, mapKeys bool) {
 	src, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	var out string
-	if listKeys != "" {
+	switch {
+	case mapKeys:
+		out, err = hcl2cue.MapKeys(string(src))
+	case listKeys != "":
 		out, err = hcl2cue.ListKeys(string(src), split(listKeys))
-	} else {
+	default:
 		out, err = hcl2cue.Convert(string(src))
 	}
 	if err != nil {

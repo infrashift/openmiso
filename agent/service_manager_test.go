@@ -552,10 +552,8 @@ func TestServiceManager_PersistService_ConfigFiles(t *testing.T) {
 
 	// Now launch a single client agent
 	serviceSnippet := `
-		service: {
+		services: "web-sidecar-proxy": {
 			kind:  "connect-proxy"
-			id:    "web-sidecar-proxy"
-			name:  "web-sidecar-proxy"
 			port:  21000
 			token: "mytoken"
 			proxy: {

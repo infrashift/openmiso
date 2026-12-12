@@ -1,8 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
-services: [{
-	name: "s1"
+services: s1: {
 	port: 8080
 	connect: sidecar_service: proxy: {
 		upstreams: [{
@@ -15,4 +14,4 @@ services: [{
 			envoy_statsd_url: "udp://127.0.0.1:8125"
 		}
 	}
-}]
+}

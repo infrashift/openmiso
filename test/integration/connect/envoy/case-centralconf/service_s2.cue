@@ -1,8 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
-services: [{
-	name: "s2"
+services: s2: {
 	port: 8181
 	connect: sidecar_service: proxy: config: {
 		// We need to override this because both proxies run in same network
@@ -11,4 +10,4 @@ services: [{
 		// that s1's proxy is configured from global config.
 		envoy_prometheus_bind_addr: "0.0.0.0:2345"
 	}
-}]
+}

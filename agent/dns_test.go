@@ -473,8 +473,9 @@ func TestDNSCycleRecursorCheck(t *testing.T) {
 	m := new(dns.Msg)
 	m.SetQuestion("google.com.", dns.TypeA)
 	// Agent request
-	client := new(dns.Client)
-	in, _, _ := client.Exchange(m, agent.DNSAddr())
+	client := &dns.Client{Timeout: 10 * time.Second}
+	in, _, err := client.Exchange(m, agent.DNSAddr())
+	require.NoError(t, err)
 	wantAnswer := []dns.RR{
 		&dns.A{
 			Hdr: dns.RR_Header{Name: "www.google.com.", Rrtype: dns.TypeA, Class: dns.ClassINET, Rdlength: 0x4},
@@ -509,10 +510,12 @@ func TestDNSCycleRecursorCheckAllFail(t *testing.T) {
 	// DNS dummy message initialization
 	m := new(dns.Msg)
 	m.SetQuestion("google.com.", dns.TypeA)
-	// Agent request
-	client := new(dns.Client)
-	in, _, _ := client.Exchange(m, agent.DNSAddr())
-	// Verify if we hit SERVFAIL from Consul
+	// Agent request. The agent asks each recursor, so give it more time than
+	// the default when the machine has a high load.
+	client := &dns.Client{Timeout: 10 * time.Second}
+	in, _, err := client.Exchange(m, agent.DNSAddr())
+	require.NoError(t, err)
+	// Verify if we hit SERVFAIL from the agent
 	require.Equal(t, dns.RcodeServerFailure, in.Rcode)
 }
 func TestDNS_NodeLookup_CNAME(t *testing.T) {

@@ -193,7 +193,12 @@ func (a *TestAgent) Start(t *testing.T) error {
 	loader := func(source config.Source) (config.LoadResult, error) {
 		opts := config.LoadOpts{
 			DefaultConfig: source,
-			CUE:           []string{testCUEConfig, portsConfig, a.CUE, cueDataDir},
+			Defaults: []config.Source{
+				config.FileSource{Name: "test-base.cue", Format: config.FormatCUE, Data: testCUEConfig},
+				config.FileSource{Name: "test-ports.cue", Format: config.FormatCUE, Data: portsConfig},
+				config.FileSource{Name: "test-data-dir.cue", Format: config.FormatCUE, Data: cueDataDir},
+			},
+			CUE: []string{a.CUE},
 			Overrides: []config.Source{
 				config.FileSource{
 					Name:   "test-overrides",

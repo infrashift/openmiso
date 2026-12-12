@@ -442,14 +442,13 @@ func TestAgent_Service(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, TestACLConfig()+`
-		services: [{
-			name: "web"
+		services: web: {
 			port: 8181
 			tagged_addresses: wan: {
 				address: "198.18.0.1"
 				port:    1818
 			}
-		}]
+		}
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1696,9 +1695,7 @@ func TestAgent_Reload(t *testing.T) {
 
 	dc1 := "dc1"
 	a := NewTestAgent(t, `
-		services: [{
-			name: "redis"
-		}]
+		services: redis: {}
 		watches: [{
 			datacenter: "`+dc1+`"
 			type:       "key"
@@ -1724,9 +1721,7 @@ func TestAgent_Reload(t *testing.T) {
 			data_dir:  "` + a.Config.DataDir + `"
 			node_id:   "` + string(a.Config.NodeID) + `"
 			node_name: "` + a.Config.NodeName + `"
-			services: [{
-				name: "redis-reloaded"
-			}]
+			services: "redis-reloaded": {}
 			limits: {
 				rpc_rate:      2
 				rpc_max_burst: 200
@@ -1779,14 +1774,13 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 	handlerShell := fmt.Sprintf("(cat ; echo MISO_INDEX $MISO_INDEX) | tee '%s.atomic' ; mv '%s.atomic' '%s'", tmpFile, tmpFile, tmpFile)
 
 	a := NewTestAgent(t, `
-		services: [{
-			name: "redis"
+		services: redis: {
 			checks: [{
 				id:    "red-is-dead"
 				ttl:   "30s"
 				notes: "initial check"
 			}]
-		}]
+		}
 		watches: [{
 			datacenter: "`+dc1+`"
 			type:       "service"
@@ -1861,14 +1855,13 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 			data_dir:  "` + a.Config.DataDir + `"
 			node_id:   "` + string(a.Config.NodeID) + `"
 			node_name: "` + a.Config.NodeName + `"
-			services: [{
-				name: "redis"
+			services: redis: {
 				checks: [{
 					id:    "red-is-dead"
 					ttl:   "30s"
 					notes: "initial check"
 				}]
-			}]
+			}
 			watches: [{
 				datacenter: "` + dc1 + `"
 				type:       "service"

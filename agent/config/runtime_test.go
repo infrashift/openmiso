@@ -244,20 +244,35 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-config-file cue and json",
+		desc: "-config-file cue and json with a conflict",
+		args: []string{
+			`-data-dir=` + dataDir,
+			`-config-file`, filepath.Join(dataDir, "conf.cue"),
+			`-config-file`, filepath.Join(dataDir, "conf.json"),
+		},
+		expectedErr: "datacenter: conflicting values",
+		setup: func() {
+			writeFile(filepath.Join(dataDir, "conf.cue"), []byte(`datacenter: "a"`))
+			writeFile(filepath.Join(dataDir, "conf.json"), []byte(`{"datacenter":"b"}`))
+		},
+	})
+	run(t, testCase{
+		desc: "-config-file cue and json unify",
 		args: []string{
 			`-data-dir=` + dataDir,
 			`-config-file`, filepath.Join(dataDir, "conf.cue"),
 			`-config-file`, filepath.Join(dataDir, "conf.json"),
 		},
 		expected: func(rt *RuntimeConfig) {
-			rt.Datacenter = "b"
-			rt.PrimaryDatacenter = "b"
+			rt.Datacenter = "a"
+			rt.PrimaryDatacenter = "a"
+			rt.NodeName = "n1"
+			rt.TLS.NodeName = "n1"
 			rt.DataDir = dataDir
 		},
 		setup: func() {
 			writeFile(filepath.Join(dataDir, "conf.cue"), []byte(`datacenter: "a"`))
-			writeFile(filepath.Join(dataDir, "conf.json"), []byte(`{"datacenter":"b"}`))
+			writeFile(filepath.Join(dataDir, "conf.json"), []byte(`{"datacenter":"a","node_name":"n1"}`))
 		},
 	})
 	run(t, testCase{
@@ -294,54 +309,72 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expectedErr: "datacenter cannot be empty",
 	})
+	// devExpected sets the values of the dev configuration.
+	devExpected := func(rt *RuntimeConfig) {
+		rt.AdvertiseAddrLAN = ipAddr("127.0.0.1")
+		rt.AdvertiseAddrWAN = ipAddr("127.0.0.1")
+		rt.BindAddr = ipAddr("127.0.0.1")
+		rt.ConnectEnabled = true
+		rt.DevMode = true
+		rt.DisableKeyringFile = true
+		rt.EnableDebug = true
+		rt.LeaveOnTerm = false
+		rt.Logging.LogLevel = "DEBUG"
+		rt.RPCAdvertiseAddr = tcpAddr("127.0.0.1:8300")
+		rt.RPCBindAddr = tcpAddr("127.0.0.1:8300")
+		rt.SerfAdvertiseAddrLAN = tcpAddr("127.0.0.1:8301")
+		rt.SerfAdvertiseAddrWAN = tcpAddr("127.0.0.1:8302")
+		rt.SerfBindAddrLAN = tcpAddr("127.0.0.1:8301")
+		rt.SerfBindAddrWAN = tcpAddr("127.0.0.1:8302")
+		rt.ServerMode = true
+		rt.TLS.ServerMode = true
+		rt.SkipLeaveOnInt = true
+		rt.TaggedAddresses = map[string]string{
+			"lan":      "127.0.0.1",
+			"lan_ipv4": "127.0.0.1",
+			"wan":      "127.0.0.1",
+			"wan_ipv4": "127.0.0.1",
+		}
+		rt.ConsulCoordinateUpdatePeriod = 100 * time.Millisecond
+		rt.ConsulRaftElectionTimeout = 52 * time.Millisecond
+		rt.ConsulRaftHeartbeatTimeout = 35 * time.Millisecond
+		rt.ConsulRaftLeaderLeaseTimeout = 20 * time.Millisecond
+		rt.GossipLANGossipInterval = 100 * time.Millisecond
+		rt.GossipLANProbeInterval = 100 * time.Millisecond
+		rt.GossipLANProbeTimeout = 100 * time.Millisecond
+		rt.GossipLANSuspicionMult = 3
+		rt.GossipWANGossipInterval = 100 * time.Millisecond
+		rt.GossipWANProbeInterval = 100 * time.Millisecond
+		rt.GossipWANProbeTimeout = 100 * time.Millisecond
+		rt.GossipWANSuspicionMult = 3
+		rt.ConsulServerHealthInterval = 10 * time.Millisecond
+		rt.GRPCPort = 8502
+		rt.GRPCAddrs = []net.Addr{tcpAddr("127.0.0.1:8502")}
+		rt.RPCConfig.EnableStreaming = true
+		rt.GRPCTLSPort = 8503
+		rt.GRPCTLSAddrs = []net.Addr{defaultGrpcTlsAddr}
+	}
 	run(t, testCase{
 		desc: "-dev",
 		args: []string{
 			`-dev`,
 		},
+		expected: devExpected,
+	})
+	run(t, testCase{
+		desc: "-dev with a file that chooses other values",
+		args: []string{
+			`-dev`,
+		},
+		cue: []string{`
+			enable_debug: false
+			ports: grpc:  9502
+		`},
 		expected: func(rt *RuntimeConfig) {
-			rt.AdvertiseAddrLAN = ipAddr("127.0.0.1")
-			rt.AdvertiseAddrWAN = ipAddr("127.0.0.1")
-			rt.BindAddr = ipAddr("127.0.0.1")
-			rt.ConnectEnabled = true
-			rt.DevMode = true
-			rt.DisableKeyringFile = true
-			rt.EnableDebug = true
-			rt.LeaveOnTerm = false
-			rt.Logging.LogLevel = "DEBUG"
-			rt.RPCAdvertiseAddr = tcpAddr("127.0.0.1:8300")
-			rt.RPCBindAddr = tcpAddr("127.0.0.1:8300")
-			rt.SerfAdvertiseAddrLAN = tcpAddr("127.0.0.1:8301")
-			rt.SerfAdvertiseAddrWAN = tcpAddr("127.0.0.1:8302")
-			rt.SerfBindAddrLAN = tcpAddr("127.0.0.1:8301")
-			rt.SerfBindAddrWAN = tcpAddr("127.0.0.1:8302")
-			rt.ServerMode = true
-			rt.TLS.ServerMode = true
-			rt.SkipLeaveOnInt = true
-			rt.TaggedAddresses = map[string]string{
-				"lan":      "127.0.0.1",
-				"lan_ipv4": "127.0.0.1",
-				"wan":      "127.0.0.1",
-				"wan_ipv4": "127.0.0.1",
-			}
-			rt.ConsulCoordinateUpdatePeriod = 100 * time.Millisecond
-			rt.ConsulRaftElectionTimeout = 52 * time.Millisecond
-			rt.ConsulRaftHeartbeatTimeout = 35 * time.Millisecond
-			rt.ConsulRaftLeaderLeaseTimeout = 20 * time.Millisecond
-			rt.GossipLANGossipInterval = 100 * time.Millisecond
-			rt.GossipLANProbeInterval = 100 * time.Millisecond
-			rt.GossipLANProbeTimeout = 100 * time.Millisecond
-			rt.GossipLANSuspicionMult = 3
-			rt.GossipWANGossipInterval = 100 * time.Millisecond
-			rt.GossipWANProbeInterval = 100 * time.Millisecond
-			rt.GossipWANProbeTimeout = 100 * time.Millisecond
-			rt.GossipWANSuspicionMult = 3
-			rt.ConsulServerHealthInterval = 10 * time.Millisecond
-			rt.GRPCPort = 8502
-			rt.GRPCAddrs = []net.Addr{tcpAddr("127.0.0.1:8502")}
-			rt.RPCConfig.EnableStreaming = true
-			rt.GRPCTLSPort = 8503
-			rt.GRPCTLSAddrs = []net.Addr{defaultGrpcTlsAddr}
+			devExpected(rt)
+			rt.EnableDebug = false
+			rt.GRPCPort = 9502
+			rt.GRPCAddrs = []net.Addr{tcpAddr("127.0.0.1:9502")}
 		},
 	})
 	run(t, testCase{
@@ -1914,8 +1947,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 		},
 		cue: []string{`
-			service: {
-				name: "web"
+			services: web: {
 				port: 1234
 				connect: sidecar_service: ID: "random-sidecar-id"
 			}
@@ -1928,8 +1960,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 		},
 		cue: []string{`
-			service: {
-				name: "web"
+			services: web: {
 				port: 1234
 				connect: sidecar_service: connect: sidecar_service: {}
 			}
@@ -1979,15 +2010,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:     "a"
+				checks: a: {
 					args:     ["/bin/true"]
 					interval: "1s"
 				}
 			`,
 			`
-				check: {
-					name:     "b"
+				checks: b: {
 					args:     ["/bin/false"]
 					interval: "1s"
 				}
@@ -1995,8 +2024,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
-				{Name: "a", ScriptArgs: []string{"/bin/true"}, OutputMaxSize: checks.DefaultBufSize, Interval: time.Second},
-				{Name: "b", ScriptArgs: []string{"/bin/false"}, OutputMaxSize: checks.DefaultBufSize, Interval: time.Second},
+				{ID: "a", Name: "a", ScriptArgs: []string{"/bin/true"}, OutputMaxSize: checks.DefaultBufSize, Interval: time.Second},
+				{ID: "b", Name: "b", ScriptArgs: []string{"/bin/false"}, OutputMaxSize: checks.DefaultBufSize, Interval: time.Second},
 			}
 			rt.DataDir = dataDir
 		},
@@ -2008,8 +2037,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:         "a"
+				checks: a: {
 					grpc:         "localhost:12345/foo"
 					grpc_use_tls: true
 					interval:     "1s"
@@ -2018,7 +2046,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
-				{Name: "a", GRPC: "localhost:12345/foo", GRPCUseTLS: true, OutputMaxSize: checks.DefaultBufSize, Interval: time.Second},
+				{ID: "a", Name: "a", GRPC: "localhost:12345/foo", GRPCUseTLS: true, OutputMaxSize: checks.DefaultBufSize, Interval: time.Second},
 			}
 			rt.DataDir = dataDir
 		},
@@ -2030,8 +2058,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:        "a"
+				checks: a: {
 					tcp:         "localhost:55555"
 					tcp_use_tls: true
 					interval:    "5s"
@@ -2040,7 +2067,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
-				{Name: "a", TCP: "localhost:55555", TCPUseTLS: true, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
+				{ID: "a", Name: "a", TCP: "localhost:55555", TCPUseTLS: true, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
 			}
 			rt.DataDir = dataDir
 		},
@@ -2052,8 +2079,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:        "a"
+				checks: a: {
 					tcp:         "localhost:55555"
 					tcp_use_tls: false
 					interval:    "5s"
@@ -2062,7 +2088,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
-				{Name: "a", TCP: "localhost:55555", TCPUseTLS: false, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
+				{ID: "a", Name: "a", TCP: "localhost:55555", TCPUseTLS: false, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
 			}
 			rt.DataDir = dataDir
 		},
@@ -2074,8 +2100,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:     "a"
+				checks: a: {
 					tcp:      "localhost:55555"
 					interval: "5s"
 				}
@@ -2083,7 +2108,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
-				{Name: "a", TCP: "localhost:55555", TCPUseTLS: false, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
+				{ID: "a", Name: "a", TCP: "localhost:55555", TCPUseTLS: false, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
 			}
 			rt.DataDir = dataDir
 		},
@@ -2095,8 +2120,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:     "a"
+				checks: a: {
 					h2ping:   "localhost:55555"
 					interval: "5s"
 				}
@@ -2104,7 +2128,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
-				{Name: "a", H2PING: "localhost:55555", H2PingUseTLS: true, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
+				{ID: "a", Name: "a", H2PING: "localhost:55555", H2PingUseTLS: true, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
 			}
 			rt.DataDir = dataDir
 		},
@@ -2116,8 +2140,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:           "a"
+				checks: a: {
 					h2ping:         "localhost:55555"
 					h2ping_use_tls: false
 					interval:       "5s"
@@ -2126,7 +2149,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
-				{Name: "a", H2PING: "localhost:55555", H2PingUseTLS: false, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
+				{ID: "a", Name: "a", H2PING: "localhost:55555", H2PingUseTLS: false, OutputMaxSize: checks.DefaultBufSize, Interval: 5 * time.Second},
 			}
 			rt.DataDir = dataDir
 		},
@@ -2138,15 +2161,14 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:          "a"
+				checks: a: {
 					alias_service: "foo"
 				}
 			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
-				{Name: "a", AliasService: "foo", OutputMaxSize: checks.DefaultBufSize},
+				{ID: "a", Name: "a", AliasService: "foo", OutputMaxSize: checks.DefaultBufSize},
 			}
 			rt.DataDir = dataDir
 		},
@@ -2158,8 +2180,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:       "a"
+				checks: a: {
 					os_service: "foo"
 				}
 			`,
@@ -2173,8 +2194,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				check: {
-					name:       "a"
+				checks: a: {
 					os_service: "foo"
 					interval:   "30s"
 				}
@@ -2182,7 +2202,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
-				{Name: "a",
+				{
+					ID: "a", Name: "a",
 					OSService:     "foo",
 					Interval:      30 * time.Second,
 					OutputMaxSize: checks.DefaultBufSize,
@@ -2197,14 +2218,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				service: {
-					name: "a"
+				services: a: {
 					port: 80
 				}
 			`,
 			`
-				service: {
-					name: "b"
+				services: b: {
 					port: 90
 					meta: my:         "value"
 					weights: passing: 13
@@ -2214,6 +2233,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		expected: func(rt *RuntimeConfig) {
 			rt.Services = []*structs.ServiceDefinition{
 				{
+					ID:   "a",
 					Name: "a",
 					Port: 80,
 					Weights: &structs.Weights{
@@ -2222,6 +2242,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 					},
 				},
 				{
+					ID:   "b",
 					Name: "b",
 					Port: 90,
 					Meta: map[string]string{"my": "value"},
@@ -2235,12 +2256,36 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
+		desc: "services key with another id",
+		args: []string{
+			`-data-dir=` + dataDir,
+		},
+		cue:         []string{`services: web: {id: "other", port: 80}`},
+		expectedErr: `services.web: the id "other" must be equal to the key`,
+	})
+	run(t, testCase{
+		desc: "services key with another name",
+		args: []string{
+			`-data-dir=` + dataDir,
+		},
+		cue: []string{`services: "web-v1": {name: "web", port: 80}`},
+		expected: func(rt *RuntimeConfig) {
+			rt.Services = []*structs.ServiceDefinition{{
+				ID:      "web-v1",
+				Name:    "web",
+				Port:    80,
+				Weights: &structs.Weights{Passing: 1, Warning: 1},
+			}}
+			rt.DataDir = dataDir
+		},
+	})
+	run(t, testCase{
 		desc: "service with wrong meta: too long key",
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
 		cue: []string{
-			`service: { name: "a", port: 80, meta: "` + randomString(520) + `": "metaValue" }`,
+			`services: a: { port: 80, meta: "` + randomString(520) + `": "metaValue" }`,
 		},
 		expectedErr: `Key is too long`,
 	})
@@ -2250,7 +2295,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 		},
 		cue: []string{
-			`service: { name: "a", port: 80, meta: a: "` + randomString(520) + `" }`,
+			`services: a: { port: 80, meta: a: "` + randomString(520) + `" }`,
 		},
 		expectedErr: `Value is too long`,
 	})
@@ -2260,7 +2305,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 		},
 		cue: []string{
-			`service: { name: "a", port: 80, meta: {` + metaPairs(70) + `} }`,
+			`services: a: { port: 80, meta: {` + metaPairs(70) + `} }`,
 		},
 		expectedErr: `invalid meta for service a: Node metadata cannot contain more than 64 key`,
 	})
@@ -2311,8 +2356,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 		cue: []string{
 			`
-				service: {
-					name:                "a"
+				services: a: {
 					port:                80
 					enable_tag_override: true
 					tagged_addresses: wan: {
@@ -2333,6 +2377,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		expected: func(rt *RuntimeConfig) {
 			rt.Services = []*structs.ServiceDefinition{
 				{
+					ID:   "a",
 					Name: "a",
 					Port: 80,
 					TaggedAddresses: map[string]structs.ServiceAddress{
@@ -2377,13 +2422,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run(t, testCase{
 		// Test that the decoder keeps the slices in structured config.
-		desc: "service.connectsidecar_service with checks and upstreams",
+		desc: "services.connect.sidecar_service with checks and upstreams",
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
 		cue: []string{`
-			service: {
-				name: "web"
+			services: web: {
 				port: 1234
 				connect: sidecar_service: {
 					port: 2345
@@ -2422,6 +2466,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			rt.DataDir = dataDir
 			rt.Services = []*structs.ServiceDefinition{
 				{
+					ID:   "web",
 					Name: "web",
 					Port: 1234,
 					Connect: &structs.ServiceConnect{
@@ -2462,100 +2507,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 										DestinationName:     "db2",
 										LocalBindSocketPath: "/tmp/socketpath",
 										LocalBindSocketMode: "0644",
-									},
-								},
-							},
-							Weights: &structs.Weights{
-								Passing: 1,
-								Warning: 1,
-							},
-						},
-					},
-					Weights: &structs.Weights{
-						Passing: 1,
-						Warning: 1,
-					},
-				},
-			}
-		},
-	})
-	run(t, testCase{
-		// Test that the decoder keeps the slices in structured config.
-		desc: "services.connect.sidecar_service with checks and upstreams",
-		args: []string{
-			`-data-dir=` + dataDir,
-		},
-		cue: []string{`
-			services: [{
-				name: "web"
-				port: 1234
-				connect: sidecar_service: {
-					port: 2345
-					checks: [{
-						tcp:      "127.0.0.1:2345"
-						interval: "10s"
-					}]
-					proxy: {
-						expose: {
-							checks: true
-							paths: [{
-								path:            "/health"
-								local_path_port: 8080
-								listener_port:   21500
-								protocol:        "http"
-							}]
-						}
-						mode: "transparent"
-						transparent_proxy: {
-							outbound_listener_port: 10101
-							dialed_directly:        true
-						}
-						upstreams: [{
-							destination_name: "db"
-							local_bind_port:  7000
-						}]
-					}
-				}
-			}]
-		`},
-		expected: func(rt *RuntimeConfig) {
-			rt.DataDir = dataDir
-			rt.Services = []*structs.ServiceDefinition{
-				{
-					Name: "web",
-					Port: 1234,
-					Connect: &structs.ServiceConnect{
-						SidecarService: &structs.ServiceDefinition{
-							Port: 2345,
-							Checks: structs.CheckTypes{
-								{
-									TCP:           "127.0.0.1:2345",
-									Interval:      10 * time.Second,
-									OutputMaxSize: checks.DefaultBufSize,
-								},
-							},
-							Proxy: &structs.ConnectProxyConfig{
-								Expose: structs.ExposeConfig{
-									Checks: true,
-									Paths: []structs.ExposePath{
-										{
-											Path:          "/health",
-											LocalPathPort: 8080,
-											ListenerPort:  21500,
-											Protocol:      "http",
-										},
-									},
-								},
-								Mode: structs.ProxyModeTransparent,
-								TransparentProxy: structs.TransparentProxyConfig{
-									OutboundListenerPort: 10101,
-									DialedDirectly:       true,
-								},
-								Upstreams: structs.Upstreams{
-									structs.Upstream{
-										DestinationType: "service",
-										DestinationName: "db",
-										LocalBindPort:   7000,
 									},
 								},
 							},
@@ -4242,36 +4193,6 @@ func TestLoad_FullConfig(t *testing.T) {
 		CheckOutputMaxSize: checks.DefaultBufSize,
 		Checks: []*structs.CheckDefinition{
 			{
-				ID:         "uAjE6m9Z",
-				Name:       "QsZRGpYr",
-				Notes:      "VJ7Sk4BY",
-				ServiceID:  "lSulPcyz",
-				Token:      "toO59sh8",
-				Status:     "9RlWsXMV",
-				ScriptArgs: []string{"4BAJttck", "4D2NPtTQ"},
-				HTTP:       "dohLcyQ2",
-				Header: map[string][]string{
-					"ZBfTin3L": {"1sDbEqYG", "lJGASsWK"},
-					"Ui0nU99X": {"LMccm3Qe", "k5H5RggQ"},
-				},
-				Method:                         "aldrIQ4l",
-				Body:                           "wSjTy7dg",
-				DisableRedirects:               true,
-				TCP:                            "RJQND605",
-				TCPUseTLS:                      false,
-				H2PING:                         "9N1cSb5B",
-				H2PingUseTLS:                   false,
-				OSService:                      "aAjE6m9Z",
-				Interval:                       22164 * time.Second,
-				OutputMaxSize:                  checks.DefaultBufSize,
-				DockerContainerID:              "ipgdFtjd",
-				Shell:                          "qAeOYy0M",
-				TLSServerName:                  "bdeb5f6a",
-				TLSSkipVerify:                  true,
-				Timeout:                        1813 * time.Second,
-				DeregisterCriticalServiceAfter: 14232 * time.Second,
-			},
-			{
 				ID:         "Cqq95BhP",
 				Name:       "3qXpkS0i",
 				Notes:      "sb5qLTex",
@@ -4330,6 +4251,36 @@ func TestLoad_FullConfig(t *testing.T) {
 				TLSSkipVerify:                  true,
 				Timeout:                        5954 * time.Second,
 				DeregisterCriticalServiceAfter: 13209 * time.Second,
+			},
+			{
+				ID:         "uAjE6m9Z",
+				Name:       "QsZRGpYr",
+				Notes:      "VJ7Sk4BY",
+				ServiceID:  "lSulPcyz",
+				Token:      "toO59sh8",
+				Status:     "9RlWsXMV",
+				ScriptArgs: []string{"4BAJttck", "4D2NPtTQ"},
+				HTTP:       "dohLcyQ2",
+				Header: map[string][]string{
+					"ZBfTin3L": {"1sDbEqYG", "lJGASsWK"},
+					"Ui0nU99X": {"LMccm3Qe", "k5H5RggQ"},
+				},
+				Method:                         "aldrIQ4l",
+				Body:                           "wSjTy7dg",
+				DisableRedirects:               true,
+				TCP:                            "RJQND605",
+				TCPUseTLS:                      false,
+				H2PING:                         "9N1cSb5B",
+				H2PingUseTLS:                   false,
+				OSService:                      "aAjE6m9Z",
+				Interval:                       22164 * time.Second,
+				OutputMaxSize:                  checks.DefaultBufSize,
+				DockerContainerID:              "ipgdFtjd",
+				Shell:                          "qAeOYy0M",
+				TLSServerName:                  "bdeb5f6a",
+				TLSSkipVerify:                  true,
+				Timeout:                        1813 * time.Second,
+				DeregisterCriticalServiceAfter: 14232 * time.Second,
 			},
 		},
 		CheckUpdateInterval: 16507 * time.Second,
@@ -4515,112 +4466,6 @@ func TestLoad_FullConfig(t *testing.T) {
 		ServerPort:              3757,
 		Services: []*structs.ServiceDefinition{
 			{
-				ID:      "wI1dzxS4",
-				Name:    "7IszXMQ1",
-				Tags:    []string{"0Zwg8l6v", "zebELdN5"},
-				Address: "9RhqPSPB",
-				Token:   "myjKJkWH",
-				Port:    72219,
-				Weights: &structs.Weights{
-					Passing: 1,
-					Warning: 1,
-				},
-				EnableTagOverride: true,
-				Checks: []*structs.CheckType{
-					{
-						CheckID:    "qmfeO5if",
-						Name:       "atDGP7n5",
-						Status:     "pDQKEhWL",
-						Notes:      "Yt8EDLev",
-						ScriptArgs: []string{"81EDZLPa", "bPY5X8xd"},
-						HTTP:       "qzHYvmJO",
-						Header: map[string][]string{
-							"UkpmZ3a3": {"2dfzXuxZ"},
-							"cVFpko4u": {"gGqdEB6k", "9LsRo22u"},
-						},
-						Method:                         "X5DrovFc",
-						Body:                           "WeikigLh",
-						DisableRedirects:               true,
-						OutputMaxSize:                  checks.DefaultBufSize,
-						TCP:                            "ICbxkpSF",
-						H2PING:                         "7s7BbMyb",
-						H2PingUseTLS:                   false,
-						OSService:                      "amfeO5if",
-						Interval:                       24392 * time.Second,
-						DockerContainerID:              "ZKXr68Yb",
-						Shell:                          "CEfzx0Fo",
-						TLSServerName:                  "4f191d4F",
-						TLSSkipVerify:                  true,
-						Timeout:                        38333 * time.Second,
-						DeregisterCriticalServiceAfter: 44214 * time.Second,
-					},
-				},
-				// Note that although this SidecarService is only syntax sugar for
-				// registering another service, that has to happen in the agent code so
-				// it can make intelligent decisions about automatic port assignments
-				// etc. So we expect config just to pass it through verbatim.
-				Connect: &structs.ServiceConnect{
-					SidecarService: &structs.ServiceDefinition{
-						Weights: &structs.Weights{
-							Passing: 1,
-							Warning: 1,
-						},
-					},
-				},
-			},
-			{
-				ID:      "MRHVMZuD",
-				Name:    "6L6BVfgH",
-				Tags:    []string{"7Ale4y6o", "PMBW08hy"},
-				Address: "R6H6g8h0",
-				Token:   "ZgY8gjMI",
-				Port:    38292,
-				Weights: &structs.Weights{
-					Passing: 1979,
-					Warning: 6,
-				},
-				EnableTagOverride: true,
-				Checks: structs.CheckTypes{
-					&structs.CheckType{
-						CheckID:    "GTti9hCo",
-						Name:       "9OOS93ne",
-						Notes:      "CQy86DH0",
-						Status:     "P0SWDvrk",
-						ScriptArgs: []string{"EXvkYIuG", "BATOyt6h"},
-						HTTP:       "u97ByEiW",
-						Header: map[string][]string{
-							"MUlReo8L": {"AUZG7wHG", "gsN0Dc2N"},
-							"1UJXjVrT": {"OJgxzTfk", "xZZrFsq7"},
-						},
-						Method:                         "5wkAxCUE",
-						Body:                           "7CRjCJyz",
-						OutputMaxSize:                  checks.DefaultBufSize,
-						TCP:                            "MN3oA9D2",
-						H2PING:                         "OV6Q2XEg",
-						H2PingUseTLS:                   false,
-						OSService:                      "GTti9hCA",
-						Interval:                       32718 * time.Second,
-						DockerContainerID:              "cU15LMet",
-						Shell:                          "nEz9qz2l",
-						TLSServerName:                  "f43ouY7a",
-						TLSSkipVerify:                  true,
-						Timeout:                        34738 * time.Second,
-						DeregisterCriticalServiceAfter: 84282 * time.Second,
-					},
-					&structs.CheckType{
-						CheckID:                        "UHsDeLxG",
-						Name:                           "PQSaPWlT",
-						Notes:                          "jKChDOdl",
-						Status:                         "5qFz6OZn",
-						OutputMaxSize:                  checks.DefaultBufSize,
-						Timeout:                        4868 * time.Second,
-						TTL:                            11222 * time.Second,
-						DeregisterCriticalServiceAfter: 68482 * time.Second,
-					},
-				},
-				Connect: &structs.ServiceConnect{},
-			},
-			{
 				ID:   "Kh81CPF6",
 				Name: "Kh81CPF6-proxy",
 				Port: 31471,
@@ -4684,20 +4529,56 @@ func TestLoad_FullConfig(t *testing.T) {
 				},
 			},
 			{
-				ID:   "kvVqbwSE",
-				Kind: "mesh-gateway",
-				Name: "gw-primary-dc",
-				Port: 27147,
-				Proxy: &structs.ConnectProxyConfig{
-					Config: map[string]interface{}{
-						"1CuJHVfw": "Kzqsa7yc",
-					},
-					Upstreams: structs.Upstreams{},
-				},
+				ID:      "MRHVMZuD",
+				Name:    "6L6BVfgH",
+				Tags:    []string{"7Ale4y6o", "PMBW08hy"},
+				Address: "R6H6g8h0",
+				Token:   "ZgY8gjMI",
+				Port:    38292,
 				Weights: &structs.Weights{
-					Passing: 1,
-					Warning: 1,
+					Passing: 1979,
+					Warning: 6,
 				},
+				EnableTagOverride: true,
+				Checks: structs.CheckTypes{
+					&structs.CheckType{
+						CheckID:    "GTti9hCo",
+						Name:       "9OOS93ne",
+						Notes:      "CQy86DH0",
+						Status:     "P0SWDvrk",
+						ScriptArgs: []string{"EXvkYIuG", "BATOyt6h"},
+						HTTP:       "u97ByEiW",
+						Header: map[string][]string{
+							"MUlReo8L": {"AUZG7wHG", "gsN0Dc2N"},
+							"1UJXjVrT": {"OJgxzTfk", "xZZrFsq7"},
+						},
+						Method:                         "5wkAxCUE",
+						Body:                           "7CRjCJyz",
+						OutputMaxSize:                  checks.DefaultBufSize,
+						TCP:                            "MN3oA9D2",
+						H2PING:                         "OV6Q2XEg",
+						H2PingUseTLS:                   false,
+						OSService:                      "GTti9hCA",
+						Interval:                       32718 * time.Second,
+						DockerContainerID:              "cU15LMet",
+						Shell:                          "nEz9qz2l",
+						TLSServerName:                  "f43ouY7a",
+						TLSSkipVerify:                  true,
+						Timeout:                        34738 * time.Second,
+						DeregisterCriticalServiceAfter: 84282 * time.Second,
+					},
+					&structs.CheckType{
+						CheckID:                        "UHsDeLxG",
+						Name:                           "PQSaPWlT",
+						Notes:                          "jKChDOdl",
+						Status:                         "5qFz6OZn",
+						OutputMaxSize:                  checks.DefaultBufSize,
+						Timeout:                        4868 * time.Second,
+						TTL:                            11222 * time.Second,
+						DeregisterCriticalServiceAfter: 68482 * time.Second,
+					},
+				},
+				Connect: &structs.ServiceConnect{},
 			},
 			{
 				ID:   "dLOXpSCI",
@@ -4806,6 +4687,75 @@ func TestLoad_FullConfig(t *testing.T) {
 						TLSSkipVerify:                  true,
 						Timeout:                        38483 * time.Second,
 						DeregisterCriticalServiceAfter: 68787 * time.Second,
+					},
+				},
+			},
+			{
+				ID:   "kvVqbwSE",
+				Kind: "mesh-gateway",
+				Name: "gw-primary-dc",
+				Port: 27147,
+				Proxy: &structs.ConnectProxyConfig{
+					Config: map[string]interface{}{
+						"1CuJHVfw": "Kzqsa7yc",
+					},
+					Upstreams: structs.Upstreams{},
+				},
+				Weights: &structs.Weights{
+					Passing: 1,
+					Warning: 1,
+				},
+			},
+			{
+				ID:      "wI1dzxS4",
+				Name:    "7IszXMQ1",
+				Tags:    []string{"0Zwg8l6v", "zebELdN5"},
+				Address: "9RhqPSPB",
+				Token:   "myjKJkWH",
+				Port:    72219,
+				Weights: &structs.Weights{
+					Passing: 1,
+					Warning: 1,
+				},
+				EnableTagOverride: true,
+				Checks: []*structs.CheckType{
+					{
+						CheckID:    "qmfeO5if",
+						Name:       "atDGP7n5",
+						Status:     "pDQKEhWL",
+						Notes:      "Yt8EDLev",
+						ScriptArgs: []string{"81EDZLPa", "bPY5X8xd"},
+						HTTP:       "qzHYvmJO",
+						Header: map[string][]string{
+							"UkpmZ3a3": {"2dfzXuxZ"},
+							"cVFpko4u": {"gGqdEB6k", "9LsRo22u"},
+						},
+						Method:                         "X5DrovFc",
+						Body:                           "WeikigLh",
+						DisableRedirects:               true,
+						OutputMaxSize:                  checks.DefaultBufSize,
+						TCP:                            "ICbxkpSF",
+						H2PING:                         "7s7BbMyb",
+						H2PingUseTLS:                   false,
+						OSService:                      "amfeO5if",
+						Interval:                       24392 * time.Second,
+						DockerContainerID:              "ZKXr68Yb",
+						Shell:                          "CEfzx0Fo",
+						TLSServerName:                  "4f191d4F",
+						TLSSkipVerify:                  true,
+						Timeout:                        38333 * time.Second,
+						DeregisterCriticalServiceAfter: 44214 * time.Second,
+					},
+				},
+				// A SidecarService is a short form of a second service. The agent
+				// code registers that service, because it selects the ports. So
+				// the config keeps the SidecarService as it is.
+				Connect: &structs.ServiceConnect{
+					SidecarService: &structs.ServiceDefinition{
+						Weights: &structs.Weights{
+							Passing: 1,
+							Warning: 1,
+						},
 					},
 				},
 			},
