@@ -40,9 +40,9 @@ func TestStatusLeaderSecondary(t *testing.T) {
 	}
 
 	t.Parallel()
-	a1 := NewTestAgent(t, "datacenter = \"primary\"")
+	a1 := NewTestAgent(t, `datacenter: "primary"`)
 	defer a1.Shutdown()
-	a2 := NewTestAgent(t, "datacenter = \"secondary\"")
+	a2 := NewTestAgent(t, `datacenter: "secondary"`)
 	defer a2.Shutdown()
 
 	testrpc.WaitForTestAgent(t, a1.RPC, "primary")
@@ -104,9 +104,9 @@ func TestStatusPeersSecondary(t *testing.T) {
 	}
 
 	t.Parallel()
-	a1 := NewTestAgent(t, "datacenter = \"primary\"")
+	a1 := NewTestAgent(t, `datacenter: "primary"`)
 	defer a1.Shutdown()
-	a2 := NewTestAgent(t, "datacenter = \"secondary\"")
+	a2 := NewTestAgent(t, `datacenter: "secondary"`)
 	defer a2.Shutdown()
 
 	testrpc.WaitForTestAgent(t, a1.RPC, "primary")

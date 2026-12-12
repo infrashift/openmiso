@@ -482,7 +482,7 @@ func TestSessionCustomTTL(t *testing.T) {
 	t.Parallel()
 	ttl := 250 * time.Millisecond
 	a := NewTestAgent(t, `
-		session_ttl_min = "250ms"
+		session_ttl_min: "250ms"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -529,7 +529,7 @@ func TestSessionTTLRenew(t *testing.T) {
 	// t.Parallel() // timing test. no parallel
 	ttl := 250 * time.Millisecond
 	a := NewTestAgent(t, `
-		session_ttl_min = "250ms"
+		session_ttl_min: "250ms"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")

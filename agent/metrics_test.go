@@ -180,14 +180,14 @@ func TestAgent_OneTwelveRPCMetrics(t *testing.T) {
 	t.Run("Check that 1.12 rpc metrics are not emitted by default.", func(t *testing.T) {
 		metricsPrefix := "new_rpc_metrics"
 		hcl := fmt.Sprintf(`
-		telemetry = {
-			prometheus_retention_time = "5s"
-			disable_hostname = true
-			metrics_prefix = "%s"
-		}
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "%s"
+			}
 		`, metricsPrefix)
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 
 		var out struct{}
@@ -204,15 +204,15 @@ func TestAgent_OneTwelveRPCMetrics(t *testing.T) {
 		metricsPrefix := "new_rpc_metrics_2"
 		allowRPCMetricRule := metricsPrefix + "." + strings.Join(middleware.OneTwelveRPCSummary[0].Name, ".")
 		hcl := fmt.Sprintf(`
-		telemetry = {
-			prometheus_retention_time = "5s"
-			disable_hostname = true
-			metrics_prefix = "%s"
-			prefix_filter = ["+%s"]
-		}
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "%s"
+				prefix_filter:             ["+%s"]
+			}
 		`, metricsPrefix, allowRPCMetricRule)
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 
 		var out struct{}
@@ -241,13 +241,13 @@ func TestHTTPHandlers_AgentMetrics_LeaderShipMetrics(t *testing.T) {
 
 	t.Run("check that metric isLeader is set properly on server", func(t *testing.T) {
 		hcl := `
-		telemetry = {
-			prometheus_retention_time = "5s",
-			metrics_prefix = "agent_is_leader"
-		}
+			telemetry: {
+				prometheus_retention_time: "5s"
+				metrics_prefix:            "agent_is_leader"
+			}
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 
 		retryWithBackoff := func(expectedStr string) error {
@@ -289,16 +289,16 @@ func TestHTTPHandlers_AgentMetrics_ConsulAutopilot_Prometheus(t *testing.T) {
 
 	t.Run("Check consul_autopilot_* are not emitted metrics on clients", func(t *testing.T) {
 		hcl := `
-		telemetry = {
-			prometheus_retention_time = "5s"
-			disable_hostname = true
-			metrics_prefix = "agent_1"
-		}
-		bootstrap = false
-		server = false
-	`
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_1"
+			}
+			bootstrap: false
+			server:    false
+		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 
 		respRec := httptest.NewRecorder()
@@ -312,15 +312,15 @@ func TestHTTPHandlers_AgentMetrics_ConsulAutopilot_Prometheus(t *testing.T) {
 		// don't bootstrap agent so as not to
 		// become a leader
 		hcl := `
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_2"
-		}
-		bootstrap = false
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_2"
+			}
+			bootstrap: false
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 
 		respRec := httptest.NewRecorder()
@@ -364,21 +364,19 @@ func TestHTTPHandlers_AgentMetrics_TLSCertExpiry_Prometheus(t *testing.T) {
 	require.NoError(t, err)
 
 	hcl := fmt.Sprintf(`
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_3"
+		telemetry: {
+			prometheus_retention_time: "5s"
+			disable_hostname:          true
+			metrics_prefix:            "agent_3"
 		}
-		tls {
-			defaults {
-				ca_file = "%s"
-				cert_file = "%s"
-				key_file = "%s"
-			}
+		tls: defaults: {
+			ca_file:   "%s"
+			cert_file: "%s"
+			key_file:  "%s"
 		}
 	`, caPath, certPath, keyPath)
 
-	a := StartTestAgent(t, TestAgent{HCL: hcl})
+	a := StartTestAgent(t, TestAgent{CUE: hcl})
 	defer a.Shutdown()
 
 	respRec := httptest.NewRecorder()
@@ -393,18 +391,16 @@ func TestHTTPHandlers_AgentMetrics_CACertExpiry_Prometheus(t *testing.T) {
 
 	t.Run("non-leader emits NaN", func(t *testing.T) {
 		hcl := `
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_4"
-		}
-		connect {
-			enabled = true
-		}
-		bootstrap = false
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_4"
+			}
+			connect: enabled: true
+			bootstrap: false
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 
 		respRec := httptest.NewRecorder()
@@ -416,17 +412,15 @@ func TestHTTPHandlers_AgentMetrics_CACertExpiry_Prometheus(t *testing.T) {
 
 	t.Run("leader emits a value", func(t *testing.T) {
 		hcl := `
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_5"
-		}
-		connect {
-			enabled = true
-		}
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_5"
+			}
+			connect: enabled: true
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 		testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -446,19 +440,17 @@ func TestHTTPHandlers_AgentMetrics_WAL_Prometheus(t *testing.T) {
 
 	t.Run("client agent emits nothing", func(t *testing.T) {
 		hcl := `
-		server = false
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_7"
-		}
-		raft_logstore {
-			backend = "wal"
-		}
-		bootstrap = false
+			server: false
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_7"
+			}
+			raft_logstore: backend: "wal"
+			bootstrap: false
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 
 		respRec := httptest.NewRecorder()
@@ -469,22 +461,18 @@ func TestHTTPHandlers_AgentMetrics_WAL_Prometheus(t *testing.T) {
 
 	t.Run("server with WAL enabled emits WAL metrics", func(t *testing.T) {
 		hcl := `
-		server = true
-		bootstrap = true
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_8"
-		}
-		connect {
-			enabled = true
-		}
-		raft_logstore {
-			backend = "wal"
-		}
+			server:    true
+			bootstrap: true
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_8"
+			}
+			connect: enabled:       true
+			raft_logstore: backend: "wal"
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 		testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -514,22 +502,18 @@ func TestHTTPHandlers_AgentMetrics_WAL_Prometheus(t *testing.T) {
 
 	t.Run("server without WAL enabled emits no WAL metrics", func(t *testing.T) {
 		hcl := `
-		server = true
-		bootstrap = true
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_9"
-		}
-		connect {
-			enabled = true
-		}
-		raft_logstore {
-			backend = "boltdb"
-		}
+			server:    true
+			bootstrap: true
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_9"
+			}
+			connect: enabled:       true
+			raft_logstore: backend: "boltdb"
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 		testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -547,22 +531,20 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 
 	t.Run("client agent emits nothing", func(t *testing.T) {
 		hcl := `
-		server = false
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_10"
-		}
-		raft_logstore {
-			verification {
-				enabled = true
-				interval = "1s"
+			server: false
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_10"
 			}
-		}
-		bootstrap = false
+			raft_logstore: verification: {
+				enabled:  true
+				interval: "1s"
+			}
+			bootstrap: false
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 
 		respRec := httptest.NewRecorder()
@@ -573,25 +555,21 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 
 	t.Run("server with verifier enabled emits all metrics", func(t *testing.T) {
 		hcl := `
-		server = true
-		bootstrap = true
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_11"
-		}
-		connect {
-			enabled = true
-		}
-		raft_logstore {
-			verification {
-				enabled = true
-				interval = "1s"
+			server:    true
+			bootstrap: true
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_11"
 			}
-		}
+			connect: enabled: true
+			raft_logstore: verification: {
+				enabled:  true
+				interval: "1s"
+			}
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 		testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -615,24 +593,18 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 
 	t.Run("server with verifier disabled emits no extra metrics", func(t *testing.T) {
 		hcl := `
-		server = true
-		bootstrap = true
-		telemetry = {
-			prometheus_retention_time = "5s",
-			disable_hostname = true
-			metrics_prefix = "agent_12"
-		}
-		connect {
-			enabled = true
-		}
-		raft_logstore {
-			verification {
-				enabled = false
+			server:    true
+			bootstrap: true
+			telemetry: {
+				prometheus_retention_time: "5s"
+				disable_hostname:          true
+				metrics_prefix:            "agent_12"
 			}
-		}
+			connect: enabled: true
+			raft_logstore: verification: enabled: false
 		`
 
-		a := StartTestAgent(t, TestAgent{HCL: hcl})
+		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 		testrpc.WaitForLeader(t, a.RPC, "dc1")
 

@@ -210,3 +210,76 @@ func TestRewriteText(t *testing.T) {
 		"upsert_config_entry primary 'kind: \"mesh\"'\n"
 	must.Eq(t, want, string(res.Source))
 }
+
+func TestRewrite_PartsOfValues(t *testing.T) {
+	src := "package p\n\nvar a = tc{hcl: []string{`a = 1`, `b = \"x\"`}}\n" +
+		"var b = tc{hcl: []string{base() + `c = 2`}}\n"
+	res, err := Rewrite("p.go", []byte(src), Site{Fields: []string{"hcl"}})
+	must.NoError(t, err)
+	must.SliceEmpty(t, res.Problems)
+	must.Eq(t, 3, res.Changed)
+	want := "package p\n\nvar a = tc{hcl: []string{`a: 1`, `b: \"x\"`}}\n" +
+		"var b = tc{hcl: []string{base() + `c: 2`}}\n"
+	must.Eq(t, want, string(res.Source))
+}
+
+func TestRewrite_Join(t *testing.T) {
+	src := "package p\n\nfunc f() {\n" +
+		"\ta := NewTestAgent(t, `node_name = \"`+name+`\"\n\tports { http = ` + port + ` }`)\n" +
+		"\tb := NewTestAgent(t, TestACLConfig()+`\n\t\tnode_name = \"x\"\n\t`)\n}\n"
+	res, err := Rewrite("p.go", []byte(src), Site{Calls: []string{"NewTestAgent"}, ArgIndex: 1})
+	must.NoError(t, err)
+	must.SliceEmpty(t, res.Problems)
+	must.Eq(t, 2, res.Changed)
+	want := "package p\n\nfunc f() {\n" +
+		"\ta := NewTestAgent(t, `\n\t\tnode_name: \"` + name + `\"\n\t\tports: http: ` + port + `\n\t`)\n" +
+		"\tb := NewTestAgent(t, TestACLConfig()+`\n\t\tnode_name: \"x\"\n\t`)\n}\n"
+	must.Eq(t, want, string(res.Source))
+}
+
+func TestRewrite_Vars(t *testing.T) {
+	src := "package p\n\nconst hcl = `a = 1`\n\nfunc f() {\n\thcl := `b = 2`\n\tother := `c = 3`\n}\n"
+	res, err := Rewrite("p.go", []byte(src), Site{Vars: []string{"hcl"}})
+	must.NoError(t, err)
+	must.Eq(t, 2, res.Changed)
+	must.Eq(t, "package p\n\nconst hcl = `a: 1`\n\nfunc f() {\n\thcl := `b: 2`\n\tother := `c = 3`\n}\n", string(res.Source))
+}
+
+func TestListKeys(t *testing.T) {
+	got, err := ListKeys("config_entries: bootstrap: {\n\tkind: \"mesh\"\n}\nservices: [{name: \"a\"}]\nnode_name: \"n\"\n",
+		[]string{"bootstrap", "services"})
+	must.NoError(t, err)
+	must.Eq(t, "config_entries: bootstrap: [{\n\tkind: \"mesh\"\n}]\nservices:  [{name: \"a\"}]\nnode_name: \"n\"\n", got)
+}
+
+func TestRewrite_ListKeys(t *testing.T) {
+	src := "package p\n\nvar a = NewTestAgent(t, `\n\tservices: {\n\t\tname: \"web\"\n\t}\n`)\nvar b = NewTestAgent(t, `node_name: \"x\"`)\n"
+	res, err := Rewrite("p.go", []byte(src), Site{Calls: []string{"NewTestAgent"}, ArgIndex: 1, ListKeys: []string{"services"}})
+	must.NoError(t, err)
+	must.SliceEmpty(t, res.Problems)
+	must.Eq(t, 1, res.Changed)
+	must.StrContains(t, string(res.Source), "services: [{\n\t\tname: \"web\"\n\t}]")
+}
+
+func TestRewrite_JoinEnds(t *testing.T) {
+	src := "package p\n\nvar a = NewTestAgent(t, acl()+`\n\tnode_name = \"` + n + `\"\n\t`+extra)\n"
+	res, err := Rewrite("p.go", []byte(src), Site{Calls: []string{"NewTestAgent"}, ArgIndex: 1})
+	must.NoError(t, err)
+	must.SliceEmpty(t, res.Problems)
+	must.Eq(t, "package p\n\nvar a = NewTestAgent(t, acl() + `\n\tnode_name: \"` + n + `\"\n` + extra)\n", string(res.Source))
+}
+
+func TestRewrite_JoinStatement(t *testing.T) {
+	src := "package p\n\nvar a = NewTestAgent(t, `\n\ta = 1\n\t`+acl()+` services { name = \"web\" }`)\n"
+	res, err := Rewrite("p.go", []byte(src), Site{Calls: []string{"NewTestAgent"}, ArgIndex: 1})
+	must.NoError(t, err)
+	must.Eq(t, src, string(res.Source))
+	must.Len(t, 1, res.Problems)
+}
+
+func TestRewrite_Bytes(t *testing.T) {
+	src := "package p\n\nvar e = os.WriteFile(p, []byte(`a = 1`), 0o600)\n"
+	res, err := Rewrite("p.go", []byte(src), Site{Calls: []string{"WriteFile"}, ArgIndex: 1})
+	must.NoError(t, err)
+	must.Eq(t, "package p\n\nvar e = os.WriteFile(p, []byte(`a: 1`), 0o600)\n", string(res.Source))
+}

@@ -51,93 +51,78 @@ func TestGRPCWithTLSConfigs(t *testing.T) {
 		{
 			name: "tls-all-enabled",
 			config: `
-				# tls
-				tls {
-					defaults {
-						ca_file = "../test/hostname/CertAuth.crt"
-						cert_file = "../test/hostname/Bob.crt"
-						key_file = "../test/hostname/Bob.key"
-						verify_incoming = true
-						verify_outgoing = true
+				// tls
+				tls: {
+					defaults: {
+						ca_file:         "../test/hostname/CertAuth.crt"
+						cert_file:       "../test/hostname/Bob.crt"
+						key_file:        "../test/hostname/Bob.key"
+						verify_incoming: true
+						verify_outgoing: true
 					}
-					internal_rpc {
-						verify_server_hostname = true
-					}
-					grpc {
-						verify_incoming = false
-					}
+					internal_rpc: verify_server_hostname: true
+					grpc: verify_incoming:                false
 				}
-				`,
+			`,
 		},
 		{
 			name: "tls ready no verify incoming",
 			config: `
-				# tls
-				tls {
-					defaults {
-						ca_file = "../test/hostname/CertAuth.crt"
-						cert_file = "../test/hostname/Bob.crt"
-						key_file = "../test/hostname/Bob.key"
-						verify_incoming = false
-						verify_outgoing = true
+				// tls
+				tls: {
+					defaults: {
+						ca_file:         "../test/hostname/CertAuth.crt"
+						cert_file:       "../test/hostname/Bob.crt"
+						key_file:        "../test/hostname/Bob.key"
+						verify_incoming: false
+						verify_outgoing: true
 					}
-					internal_rpc {
-						verify_server_hostname = false
-					}
-					grpc {
-						verify_incoming = false
-					}
+					internal_rpc: verify_server_hostname: false
+					grpc: verify_incoming:                false
 				}
-				`,
+			`,
 		},
 		{
 			name: "tls ready no verify outgoing and incoming",
 			config: `
-				# tls
-				tls {
-					defaults {
-						ca_file = "../test/hostname/CertAuth.crt"
-						cert_file = "../test/hostname/Bob.crt"
-						key_file = "../test/hostname/Bob.key"
-						verify_incoming = false
-						verify_outgoing = false
+				// tls
+				tls: {
+					defaults: {
+						ca_file:         "../test/hostname/CertAuth.crt"
+						cert_file:       "../test/hostname/Bob.crt"
+						key_file:        "../test/hostname/Bob.key"
+						verify_incoming: false
+						verify_outgoing: false
 					}
-					internal_rpc {
-						verify_server_hostname = false
-					}
-					grpc {
-						verify_incoming = false
-					}
+					internal_rpc: verify_server_hostname: false
+					grpc: verify_incoming:                false
 				}
-				`,
+			`,
 		},
 		{
 			name: "tls ready, all defaults",
 			config: `
-				# tls
-				tls {
-					defaults {
-						ca_file = "../test/hostname/CertAuth.crt"
-						cert_file = "../test/hostname/Bob.crt"
-						key_file = "../test/hostname/Bob.key"
-					}
+				// tls
+				tls: defaults: {
+					ca_file:   "../test/hostname/CertAuth.crt"
+					cert_file: "../test/hostname/Bob.crt"
+					key_file:  "../test/hostname/Bob.key"
 				}
-				`,
+			`,
 		},
 	}
 	for _, tt := range testCases {
 		t.Run(tt.name, func(t *testing.T) {
 			dataDir := testutil.TempDir(t, "agent") // we manage the data dir
-			cfg := `data_dir = "` + dataDir + `"
-					domain = "miso"
-					node_name = "my-fancy-server"
-					datacenter = "dc1"
-					primary_datacenter = "dc1"
-					rpc {
-						enable_streaming = true
-					}
-					use_streaming_backend = true
-			       ` + tt.config
+			cfg := `
+				data_dir:           "` + dataDir + `"
+				domain:             "miso"
+				node_name:          "my-fancy-server"
+				datacenter:         "dc1"
+				primary_datacenter: "dc1"
+				rpc: enable_streaming: true
+				use_streaming_backend: true
+			` + tt.config
 			testGRPCStreamingWorking(t, cfg)
 		})
 	}

@@ -16,11 +16,7 @@ func TestAgent_consulConfig_Reporting(t *testing.T) {
 
 	t.Parallel()
 	hcl := `
-		reporting {
-			license {
-				enabled = true
-			}
-		}
+		reporting: license: enabled: true
 	`
 	a := NewTestAgent(t, hcl)
 	defer a.Shutdown()
@@ -34,8 +30,7 @@ func TestAgent_consulConfig_Reporting_Default(t *testing.T) {
 
 	t.Parallel()
 	hcl := `
-		reporting {
-		}
+		reporting: {}
 	`
 	a := NewTestAgent(t, hcl)
 	defer a.Shutdown()

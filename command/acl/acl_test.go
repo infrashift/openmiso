@@ -20,13 +20,11 @@ func Test_GetPolicyIDByName_Builtins(t *testing.T) {
 	a := agent.StartTestAgent(t,
 		agent.TestAgent{
 			LogOutput: io.Discard,
-			HCL: `
-				primary_datacenter = "dc1"
-				acl {
-					enabled = true
-					tokens {
-						initial_management = "root"
-					}
+			CUE: `
+				primary_datacenter: "dc1"
+				acl: {
+					enabled: true
+					tokens: initial_management: "root"
 				}
 			`,
 		},
@@ -54,13 +52,11 @@ func Test_GetPolicyIDFromPartial_Builtins(t *testing.T) {
 	a := agent.StartTestAgent(t,
 		agent.TestAgent{
 			LogOutput: io.Discard,
-			HCL: `
-				primary_datacenter = "dc1"
-				acl {
-					enabled = true
-					tokens {
-						initial_management = "root"
-					}
+			CUE: `
+				primary_datacenter: "dc1"
+				acl: {
+					enabled: true
+					tokens: initial_management: "root"
 				}
 			`,
 		},

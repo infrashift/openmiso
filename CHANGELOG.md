@@ -59,6 +59,15 @@ change it.
   The `#Policy` schema accepts no other keys, so an unknown key is an error. Two different
   values for one rule are a conflict error. The built-in policies and the
   policies for service and node identities use CUE.
+- The agent reads its configuration files in CUE or JSON. A `.cue` file is
+  CUE, and a `.json` file is JSON. A file with the extension `.hcl` is an
+  error, also in a directory that `-config-dir` names. The agent skips other
+  files in a directory with a warning. The built-in defaults are CUE.
+- The agent configuration needs a list for `services`, `checks`, `watches`,
+  `segments`, `config_entries.bootstrap` and the other list keys. Write
+  `services: [{name: "web"}]`. A struct is an error. Before, an HCL block for
+  a list key gave a list of one item.
+- `miso services register` reads CUE or JSON service definitions.
 - `miso config write` and `miso config delete -filename` read config entries
   in CUE or JSON. HCL is an error. Some config entries have a free-form map,
   for example the `Config` of a proxy. In such a map, a CUE struct stays a map
@@ -195,6 +204,9 @@ change it.
 
 ### Removed
 
+- The `-hcl` and `-config-format` flags of `miso agent` and the
+  `-config-format` flag of `miso validate`. The file extension gives the
+  format.
 - The `alicloud` auth method of the vault CA provider. OpenBao has no
   AliCloud auth plugin.
 - The agent no longer sends the deprecated copies of metrics that had a

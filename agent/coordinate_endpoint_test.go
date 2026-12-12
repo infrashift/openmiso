@@ -27,8 +27,8 @@ func TestCoordinate_Disabled_Response(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		disable_coordinates = true
-`)
+		disable_coordinates: true
+	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 

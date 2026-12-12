@@ -680,13 +680,12 @@ func TestLoginCommand_aws_iam(t *testing.T) {
 
 func newTestAgent(t *testing.T) *agent.TestAgent {
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-		tokens {
-			initial_management = "root"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
 		}
-	}`)
+	`)
 	t.Cleanup(func() { _ = a.Shutdown() })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 	return a

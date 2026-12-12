@@ -42,8 +42,8 @@ func (c *configLoader) Load(source config.Source) (config.LoadResult, error) {
 	return config.Load(opts)
 }
 
-func (c *configLoader) addConfigHCL(cfg string) {
-	c.opts.HCL = append(c.opts.HCL, cfg)
+func (c *configLoader) addConfigCUE(cfg string) {
+	c.opts.CUE = append(c.opts.CUE, cfg)
 }
 
 func requireChanNotReady(t *testing.T, ch <-chan struct{}) {
@@ -219,11 +219,9 @@ func setupRuntimeConfig(t *testing.T) *configLoader {
 
 func TestInitialConfiguration_disabled(t *testing.T) {
 	mcfg := newMockedConfig(t)
-	mcfg.loader.addConfigHCL(`
-		primary_datacenter = "primary"
-		auto_config = {
-			enabled = false
-		}
+	mcfg.loader.addConfigCUE(`
+		primary_datacenter: "primary"
+		auto_config: enabled: false
 	`)
 
 	ac, err := New(mcfg.Config)
@@ -245,18 +243,14 @@ func TestInitialConfiguration_cancelled(t *testing.T) {
 	mcfg := newMockedConfig(t)
 
 	loader := setupRuntimeConfig(t)
-	loader.addConfigHCL(`
-		primary_datacenter = "primary"
-		auto_config = {
-			enabled = true
-			intro_token = "blarg"
-			server_addresses = ["127.0.0.1:8300"]
+	loader.addConfigCUE(`
+		primary_datacenter: "primary"
+		auto_config: {
+			enabled:          true
+			intro_token:      "blarg"
+			server_addresses: ["127.0.0.1:8300"]
 		}
-		tls {
-			defaults {
-				verify_outgoing = true
-			}
-		}
+		tls: defaults: verify_outgoing: true
 	`)
 	mcfg.Config.Loader = loader.Load
 
@@ -285,17 +279,13 @@ func TestInitialConfiguration_restored(t *testing.T) {
 	mcfg := newMockedConfig(t)
 
 	loader := setupRuntimeConfig(t)
-	loader.addConfigHCL(`
-		auto_config = {
-			enabled = true
-			intro_token ="blarg"
-			server_addresses = ["127.0.0.1:8300"]
+	loader.addConfigCUE(`
+		auto_config: {
+			enabled:          true
+			intro_token:      "blarg"
+			server_addresses: ["127.0.0.1:8300"]
 		}
-		tls {
-			defaults {
-				verify_outgoing = true
-			}
-		}
+		tls: defaults: verify_outgoing: true
 	`)
 
 	mcfg.Config.Loader = loader.Load
@@ -344,17 +334,13 @@ func TestInitialConfiguration_restored(t *testing.T) {
 func TestInitialConfiguration_success(t *testing.T) {
 	mcfg := newMockedConfig(t)
 	loader := setupRuntimeConfig(t)
-	loader.addConfigHCL(`
-		auto_config = {
-			enabled = true
-			intro_token ="blarg"
-			server_addresses = ["127.0.0.1:8300"]
+	loader.addConfigCUE(`
+		auto_config: {
+			enabled:          true
+			intro_token:      "blarg"
+			server_addresses: ["127.0.0.1:8300"]
 		}
-		tls {
-			defaults {
-				verify_outgoing = true
-			}
-		}
+		tls: defaults: verify_outgoing: true
 	`)
 	mcfg.Config.Loader = loader.Load
 
@@ -422,22 +408,13 @@ func TestInitialConfiguration_success(t *testing.T) {
 func TestInitialConfiguration_retries(t *testing.T) {
 	mcfg := newMockedConfig(t)
 	loader := setupRuntimeConfig(t)
-	loader.addConfigHCL(`
-		auto_config = {
-			enabled = true
-			intro_token ="blarg"
-			server_addresses = [
-				"198.18.0.1:8300",
-				"198.18.0.2:8398",
-				"198.18.0.3:8399",
-				"127.0.0.1:1234"
-			]
+	loader.addConfigCUE(`
+		auto_config: {
+			enabled:          true
+			intro_token:      "blarg"
+			server_addresses: ["198.18.0.1:8300", "198.18.0.2:8398", "198.18.0.3:8399", "127.0.0.1:1234"]
 		}
-		tls {
-			defaults {
-				verify_outgoing = true
-			}
-		}
+		tls: defaults: verify_outgoing: true
 	`)
 	mcfg.Config.Loader = loader.Load
 
@@ -543,17 +520,13 @@ func TestInitialConfiguration_retries(t *testing.T) {
 func TestGoRoutineManagement(t *testing.T) {
 	mcfg := newMockedConfig(t)
 	loader := setupRuntimeConfig(t)
-	loader.addConfigHCL(`
-		auto_config = {
-			enabled = true
-			intro_token ="blarg"
-			server_addresses = ["127.0.0.1:8300"]
+	loader.addConfigCUE(`
+		auto_config: {
+			enabled:          true
+			intro_token:      "blarg"
+			server_addresses: ["127.0.0.1:8300"]
 		}
-		tls {
-			defaults {
-				verify_outgoing = true
-			}
-		}
+		tls: defaults: verify_outgoing: true
 	`)
 	mcfg.Config.Loader = loader.Load
 
@@ -680,28 +653,18 @@ func startedAutoConfig(t *testing.T, autoEncrypt bool) testAutoConfig {
 	mcfg := newMockedConfig(t)
 	loader := setupRuntimeConfig(t)
 	if !autoEncrypt {
-		loader.addConfigHCL(`
-			auto_config = {
-				enabled = true
-				intro_token ="blarg"
-				server_addresses = ["127.0.0.1:8300"]
+		loader.addConfigCUE(`
+			auto_config: {
+				enabled:          true
+				intro_token:      "blarg"
+				server_addresses: ["127.0.0.1:8300"]
 			}
-			tls {
-				defaults {
-					verify_outgoing = true
-				}
-			}
+			tls: defaults: verify_outgoing: true
 		`)
 	} else {
-		loader.addConfigHCL(`
-			auto_encrypt {
-				tls = true
-			}
-			tls {
-				defaults {
-					verify_outgoing = true
-				}
-			}
+		loader.addConfigCUE(`
+			auto_encrypt: tls: true
+			tls: defaults: verify_outgoing: true
 		`)
 	}
 	mcfg.Config.Loader = loader.Load

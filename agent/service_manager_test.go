@@ -312,10 +312,10 @@ func TestServiceManager_PersistService_API(t *testing.T) {
 
 	// Now launch a single client agent
 	cfg := `
-		server = false
-		bootstrap = false
+		server:    false
+		bootstrap: false
 	`
-	a := StartTestAgent(t, TestAgent{HCL: cfg})
+	a := StartTestAgent(t, TestAgent{CUE: cfg})
 	defer a.Shutdown()
 
 	// Join first
@@ -502,7 +502,7 @@ func TestServiceManager_PersistService_API(t *testing.T) {
 	serverAgent.Shutdown()
 
 	// Should load it back during later start.
-	a2 := StartTestAgent(t, TestAgent{HCL: cfg, DataDir: a.DataDir})
+	a2 := StartTestAgent(t, TestAgent{CUE: cfg, DataDir: a.DataDir})
 	defer a2.Shutdown()
 
 	{
@@ -552,33 +552,33 @@ func TestServiceManager_PersistService_ConfigFiles(t *testing.T) {
 
 	// Now launch a single client agent
 	serviceSnippet := `
-		service = {
-		  kind  = "connect-proxy"
-		  id    = "web-sidecar-proxy"
-		  name  = "web-sidecar-proxy"
-		  port  = 21000
-		  token = "mytoken"
-		  proxy {
-			destination_service_name = "web"
-			destination_service_id   = "web"
-			local_service_address    = "127.0.0.1"
-			local_service_port       = 8000
-			upstreams = [{
-			  destination_name = "redis"
-			  destination_namespace = "default"
-              destination_partition = "default"
-			  local_bind_port  = 5000
-			}]
-		  }
+		service: {
+			kind:  "connect-proxy"
+			id:    "web-sidecar-proxy"
+			name:  "web-sidecar-proxy"
+			port:  21000
+			token: "mytoken"
+			proxy: {
+				destination_service_name: "web"
+				destination_service_id:   "web"
+				local_service_address:    "127.0.0.1"
+				local_service_port:       8000
+				upstreams: [{
+					destination_name:      "redis"
+					destination_namespace: "default"
+					destination_partition: "default"
+					local_bind_port:       5000
+				}]
+			}
 		}
 	`
 
 	cfg := `
-		server = false
-		bootstrap = false
+		server:    false
+		bootstrap: false
 	` + serviceSnippet
 
-	a := StartTestAgent(t, TestAgent{HCL: cfg})
+	a := StartTestAgent(t, TestAgent{CUE: cfg})
 	defer a.Shutdown()
 
 	// Join first
@@ -681,7 +681,7 @@ func TestServiceManager_PersistService_ConfigFiles(t *testing.T) {
 	serverAgent.Shutdown()
 
 	// Should load it back during later start.
-	a2 := StartTestAgent(t, TestAgent{HCL: cfg, DataDir: a.DataDir})
+	a2 := StartTestAgent(t, TestAgent{CUE: cfg, DataDir: a.DataDir})
 	defer a2.Shutdown()
 
 	{
@@ -701,7 +701,7 @@ func TestServiceManager_Disabled(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := NewTestAgent(t, "enable_central_service_config = false")
+	a := NewTestAgent(t, `enable_central_service_config: false`)
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")

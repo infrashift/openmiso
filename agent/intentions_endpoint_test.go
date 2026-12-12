@@ -412,14 +412,14 @@ func TestIntentionGetExact(t *testing.T) {
 	t.Parallel()
 
 	a1 := NewTestAgent(t, `
-		bootstrap = true
-		server = true
+		bootstrap: true
+		server:    true
 	`)
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1")
 
 	a2 := NewTestAgent(t, `
-		bootstrap = false
-		server = true
+		bootstrap: false
+		server:    true
 	`)
 
 	_, err := a2.JoinLAN([]string{fmt.Sprintf("127.0.0.1:%d", a1.Config.SerfPortLAN)}, nil)

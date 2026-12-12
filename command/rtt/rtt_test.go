@@ -56,11 +56,7 @@ func TestRTTCommand_LAN(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		consul = {
-			coordinate = {
-				update_period = "10ms"
-			}
-		}
+		consul: coordinate: update_period: "10ms"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")

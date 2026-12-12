@@ -29,7 +29,7 @@ func TestConnectCARoots_empty(t *testing.T) {
 
 	t.Parallel()
 
-	a := NewTestAgent(t, "connect { enabled = false }")
+	a := NewTestAgent(t, `connect: enabled: false`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -188,7 +188,7 @@ func TestConnectCAConfig(t *testing.T) {
 		},
 		{
 			name:         "updating config with same state",
-			initialState: `foo = "bar"`,
+			initialState: `foo: "bar"`,
 			body: `
 			{
 				"Provider": "miso",
@@ -221,12 +221,12 @@ func TestConnectCAConfig(t *testing.T) {
 			hcl := ""
 			if tc.initialState != "" {
 				hcl = `
-				connect {
-					enabled = true
-					ca_provider = "miso"
-					ca_config {
-						intermediate_cert_ttl = "288h"
-						test_state {
+				connect: {
+					enabled:     true
+					ca_provider: "miso"
+					ca_config: {
+						intermediate_cert_ttl: "288h"
+						test_state: {
 							` + tc.initialState + `
 						}
 					}
@@ -275,9 +275,9 @@ func TestConnectCARoots_PEMEncoding(t *testing.T) {
 	testrpc.WaitForActiveCARoot(t, primary.RPC, "dc1", nil)
 
 	secondary := NewTestAgent(t, `
-		primary_datacenter = "dc1"
-		datacenter = "dc2"
-		retry_join_wan = ["`+primary.Config.SerfBindAddrWAN.String()+`"]
+		primary_datacenter: "dc1"
+		datacenter:         "dc2"
+		retry_join_wan:     ["`+primary.Config.SerfBindAddrWAN.String()+`"]
 	`)
 	defer secondary.Shutdown()
 	testrpc.WaitForActiveCARoot(t, secondary.RPC, "dc2", nil)

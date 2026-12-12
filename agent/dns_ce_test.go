@@ -19,7 +19,7 @@ func TestDNS_CE_PeeredServices(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := StartTestAgent(t, TestAgent{HCL: ``, Overrides: `peering = { test_allow_peer_registrations = true }`})
+	a := StartTestAgent(t, TestAgent{CUE: ``, Overrides: `peering: test_allow_peer_registrations: true`})
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 

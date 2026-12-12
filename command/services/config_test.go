@@ -21,7 +21,7 @@ func TestDevModeHasNoServices(t *testing.T) {
 	devMode := true
 	opts := config.LoadOpts{
 		DevMode: &devMode,
-		HCL:     []string{`node_name = "dummy"`},
+		CUE:     []string{`node_name: "dummy"`},
 	}
 	result, err := config.Load(opts)
 	require.NoError(t, err)
@@ -33,7 +33,7 @@ func TestInvalidNodeNameWarning(t *testing.T) {
 	devMode := true
 	opts := config.LoadOpts{
 		DevMode: &devMode,
-		HCL:     []string{`node_name = "dummy.local"`},
+		CUE:     []string{`node_name: "dummy.local"`},
 	}
 	result, err := config.Load(opts)
 	require.NoError(t, err)

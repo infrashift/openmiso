@@ -467,8 +467,7 @@ func TestDNSCycleRecursorCheck(t *testing.T) {
 	defer server2.Shutdown()
 	// Mock the agent startup with the necessary configs
 	agent := NewTestAgent(t,
-		`recursors = ["`+server1.Addr+`", "`+server2.Addr+`"]
-		`)
+		`recursors: ["`+server1.Addr+`", "`+server2.Addr+`"]`)
 	defer agent.Shutdown()
 	// DNS Message init
 	m := new(dns.Msg)
@@ -505,8 +504,7 @@ func TestDNSCycleRecursorCheckAllFail(t *testing.T) {
 	defer server3.Shutdown()
 	// Mock the agent startup with the necessary configs
 	agent := NewTestAgent(t,
-		`recursors = ["`+server1.Addr+`", "`+server2.Addr+`","`+server3.Addr+`"]
-		`)
+		`recursors: ["`+server1.Addr+`", "`+server2.Addr+`", "`+server3.Addr+`"]`)
 	defer agent.Shutdown()
 	// DNS dummy message initialization
 	m := new(dns.Msg)
@@ -532,9 +530,7 @@ func TestDNS_NodeLookup_CNAME(t *testing.T) {
 	})
 	defer recursor.Shutdown()
 
-	a := NewTestAgent(t, `
-		recursors = ["`+recursor.Addr+`"]
-	`)
+	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -636,7 +632,7 @@ func TestDNS_NodeLookup_TXT_DontSuppress(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := NewTestAgent(t, `dns_config = { enable_additional_node_meta_txt = false }`)
+	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: false`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -731,7 +727,7 @@ func TestDNS_NodeLookup_ANY_DontSuppressTXT(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := NewTestAgent(t, `dns_config = { enable_additional_node_meta_txt = false }`)
+	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: false`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -776,7 +772,7 @@ func TestDNS_NodeLookup_A_SuppressTXT(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := NewTestAgent(t, `dns_config = { enable_additional_node_meta_txt = false }`)
+	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: false`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -1001,7 +997,7 @@ func TestDNS_ReverseLookup_CustomDomain(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "custom"
+		domain: "custom"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1195,7 +1191,7 @@ func TestDNS_ServiceReverseLookup_CustomDomain(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "custom"
+		domain: "custom"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1272,11 +1268,28 @@ func TestDNS_SOA_Settings(t *testing.T) {
 	// Default configuration
 	testSoaWithConfig("", 0, 86400, 3600, 600)
 	// Override all settings
-	testSoaWithConfig("dns_config={soa={min_ttl=60,expire=43200,refresh=1800,retry=300}}", 60, 43200, 1800, 300)
+	testSoaWithConfig(`
+		dns_config: soa: {
+			min_ttl: 60
+			expire:  43200
+			refresh: 1800
+			retry:   300
+		}
+	`, 60, 43200, 1800, 300)
 	// Override partial settings
-	testSoaWithConfig("dns_config={soa={min_ttl=60,expire=43200}}", 60, 43200, 3600, 600)
+	testSoaWithConfig(`
+		dns_config: soa: {
+			min_ttl: 60
+			expire:  43200
+		}
+	`, 60, 43200, 3600, 600)
 	// Override partial settings, part II
-	testSoaWithConfig("dns_config={soa={refresh=1800,retry=300}}", 0, 86400, 1800, 300)
+	testSoaWithConfig(`
+		dns_config: soa: {
+			refresh: 1800
+			retry:   300
+		}
+	`, 0, 86400, 1800, 300)
 }
 
 func TestDNS_ServiceReverseLookupNodeAddress(t *testing.T) {
@@ -1662,7 +1675,7 @@ func TestDNS_ServiceLookupWithInternalServiceAddress(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		node_name = "my.test-node"
+		node_name: "my.test-node"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1772,7 +1785,7 @@ func TestDNS_VirtualIPLookup(t *testing.T) {
 
 	t.Parallel()
 
-	a := StartTestAgent(t, TestAgent{HCL: ``, Overrides: `peering = { test_allow_peer_registrations = true }`})
+	a := StartTestAgent(t, TestAgent{CUE: ``, Overrides: `peering: test_allow_peer_registrations: true`})
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -2036,8 +2049,8 @@ func TestDNS_InifiniteRecursion(t *testing.T) {
 	// This test should not create an infinite recursion
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "MISO."
-		node_name = "test node"
+		domain:    "MISO."
+		node_name: "test node"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -2094,8 +2107,8 @@ func TestDNS_ExternalServiceToConsulCNAMELookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "MISO."
-		node_name = "test node"
+		domain:    "MISO."
+		node_name: "test node"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -2197,8 +2210,8 @@ func TestDNS_NSRecords(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "MISO."
-		node_name = "server1"
+		domain:    "MISO."
+		node_name: "server1"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -2236,9 +2249,9 @@ func TestDNS_AltDomain_NSRecords(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "MISO."
-		node_name = "server1"
-		alt_domain = "test-domain."
+		domain:     "MISO."
+		node_name:  "server1"
+		alt_domain: "test-domain."
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -2288,10 +2301,10 @@ func TestDNS_NSRecords_IPV6(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
- 		domain = "MISO."
- 		node_name = "server1"
- 		advertise_addr = "::1"
- 	`)
+		domain:         "MISO."
+		node_name:      "server1"
+		advertise_addr: "::1"
+	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -2329,10 +2342,10 @@ func TestDNS_AltDomain_NSRecords_IPV6(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		domain = "MISO."
-		node_name = "server1"
-		advertise_addr = "::1"
-		alt_domain = "test-domain."
+		domain:         "MISO."
+		node_name:      "server1"
+		advertise_addr: "::1"
+		alt_domain:     "test-domain."
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -2382,7 +2395,7 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		node_name = "test-node"
+		node_name: "test-node"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -2610,7 +2623,7 @@ func TestDNS_AltDomain_ServiceLookup_ServiceAddress_A(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		alt_domain = "test-domain"
+		alt_domain: "test-domain"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -2721,9 +2734,7 @@ func TestDNS_ServiceLookup_ServiceAddress_SRV(t *testing.T) {
 	})
 	defer recursor.Shutdown()
 
-	a := NewTestAgent(t, `
-		               recursors = ["`+recursor.Addr+`"]
-		       `)
+	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -2928,7 +2939,7 @@ func TestDNS_AltDomain_ServiceLookup_ServiceAddressIPV6(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		alt_domain = "test-domain"
+		alt_domain: "test-domain"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -3032,14 +3043,14 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 
 	t.Parallel()
 	a1 := NewTestAgent(t, `
-		datacenter = "dc1"
-		translate_wan_addrs = true
+		datacenter:          "dc1"
+		translate_wan_addrs: true
 	`)
 	defer a1.Shutdown()
 
 	a2 := NewTestAgent(t, `
-		datacenter = "dc2"
-		translate_wan_addrs = true
+		datacenter:          "dc2"
+		translate_wan_addrs: true
 	`)
 	defer a2.Shutdown()
 
@@ -3441,14 +3452,12 @@ func TestDNS_CaseInsensitiveServiceLookup(t *testing.T) {
 	}{
 		// UDP + EDNS
 		{"normal", ""},
-		{"cache", `dns_config{ allow_stale=true, max_stale="3h", use_cache=true, "cache_max_age"="3h"}`},
+		{"cache", `dns_config: {allow_stale: true, max_stale: "3h", use_cache: true, cache_max_age: "3h"}`},
 		{"cache-with-streaming", `
-			rpc{
-				enable_streaming=true
-			}
-			use_streaming_backend=true
-			dns_config{ allow_stale=true, max_stale="3h", use_cache=true, "cache_max_age"="3h"}
-		    `},
+			rpc: enable_streaming: true
+			use_streaming_backend: true
+			dns_config: {allow_stale: true, max_stale: "3h", use_cache: true, cache_max_age: "3h"}
+		`},
 	}
 	for _, tst := range tests {
 		t.Run(fmt.Sprintf("A lookup %v", tst.name), func(t *testing.T) {
@@ -4190,9 +4199,7 @@ func TestDNS_Recurse(t *testing.T) {
 	})
 	defer recursor.Shutdown()
 
-	a := NewTestAgent(t, `
-		recursors = ["`+recursor.Addr+`"]
-	`)
+	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -4226,9 +4233,7 @@ func TestDNS_Recurse_Truncation(t *testing.T) {
 	})
 	defer recursor.Shutdown()
 
-	a := NewTestAgent(t, `
-		recursors = ["`+recursor.Addr+`"]
-	`)
+	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -4272,10 +4277,8 @@ func TestDNS_RecursorTimeout(t *testing.T) {
 	defer resolver.Close()
 
 	a := NewTestAgent(t, `
-		recursors = ["`+resolver.LocalAddr().String()+`"] // host must cause a connection|read|write timeout
-		dns_config {
-			recursor_timeout = "`+serverClientTimeout.String()+`"
-		}
+		recursors: ["`+resolver.LocalAddr().String()+`"]
+		dns_config: recursor_timeout: "`+serverClientTimeout.String()+`"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -4592,9 +4595,7 @@ func TestDNS_ServiceLookup_OnlyPassing(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		dns_config {
-			only_passing = true
-		}
+		dns_config: only_passing: true
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -4875,9 +4876,7 @@ func TestDNS_TCP_and_UDP_Truncate(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		dns_config {
-			enable_truncate = true
-		}
+		dns_config: enable_truncate: true
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -4988,9 +4987,7 @@ func TestDNS_ServiceLookup_Truncate(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		dns_config {
-			enable_truncate = true
-		}
+		dns_config: enable_truncate: true
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -5061,9 +5058,7 @@ func TestDNS_ServiceLookup_LargeResponses(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		dns_config {
-			enable_truncate = true
-		}
+		dns_config: enable_truncate: true
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -5170,12 +5165,11 @@ func TestDNS_ServiceLookup_LargeResponses(t *testing.T) {
 const dnsHeavyTestTimeout = 10 * time.Second
 
 func testDNSServiceLookupResponseLimits(t *testing.T, answerLimit int, qType uint16,
-	expectedService, expectedQuery, expectedQueryID int) (bool, error) {
+	expectedService, expectedQuery, expectedQueryID int,
+) (bool, error) {
 	a := NewTestAgent(t, `
-		node_name = "test-node"
-		dns_config {
-			udp_answer_limit = `+fmt.Sprintf("%d", answerLimit)+`
-		}
+		node_name: "test-node"
+		dns_config: udp_answer_limit: `+fmt.Sprintf("%d", answerLimit)+`
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -5268,10 +5262,10 @@ func checkDNSService(
 	udpSize uint16,
 ) {
 	a := NewTestAgent(t, `
-		node_name = "test-node"
-		dns_config {
-			a_record_limit = `+fmt.Sprintf("%d", aRecordLimit)+`
-			udp_answer_limit = `+fmt.Sprintf("%d", aRecordLimit)+`
+		node_name: "test-node"
+		dns_config: {
+			a_record_limit:   `+fmt.Sprintf("%d", aRecordLimit)+`
+			udp_answer_limit: `+fmt.Sprintf("%d", aRecordLimit)+`
 		}
 	`)
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -5513,9 +5507,7 @@ func TestDNS_ServiceLookup_CNAME(t *testing.T) {
 	})
 	defer recursor.Shutdown()
 
-	a := NewTestAgent(t, `
-		recursors = ["`+recursor.Addr+`"]
-	`)
+	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -5614,9 +5606,7 @@ func TestDNS_ServiceLookup_ServiceAddress_CNAME(t *testing.T) {
 	})
 	defer recursor.Shutdown()
 
-	a := NewTestAgent(t, `
-		recursors = ["`+recursor.Addr+`"]
-	`)
+	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -5717,11 +5707,11 @@ func TestDNS_NodeLookup_TTL(t *testing.T) {
 	defer recursor.Shutdown()
 
 	a := NewTestAgent(t, `
-		recursors = ["`+recursor.Addr+`"]
-		dns_config {
-			node_ttl = "10s"
-			allow_stale = true
-			max_stale = "1s"
+		recursors: ["`+recursor.Addr+`"]
+		dns_config: {
+			node_ttl:    "10s"
+			allow_stale: true
+			max_stale:   "1s"
 		}
 	`)
 	defer a.Shutdown()
@@ -5839,15 +5829,15 @@ func TestDNS_ServiceLookup_TTL(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		dns_config {
-			service_ttl = {
-				"d*" = "42s"
-				"db" = "10s"
-				"db*" = "66s"
-				"*" = "5s"
+		dns_config: {
+			service_ttl: {
+				"d*":  "42s"
+				db:    "10s"
+				"db*": "66s"
+				"*":   "5s"
 			}
-		allow_stale = true
-		max_stale = "1s"
+			allow_stale: true
+			max_stale:   "1s"
 		}
 	`)
 	defer a.Shutdown()
@@ -5921,15 +5911,15 @@ func TestDNS_PreparedQuery_TTL(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		dns_config {
-			service_ttl = {
-				"d*" = "42s"
-				"db" = "10s"
-				"db*" = "66s"
-				"*" = "5s"
+		dns_config: {
+			service_ttl: {
+				"d*":  "42s"
+				db:    "10s"
+				"db*": "66s"
+				"*":   "5s"
 			}
-		allow_stale = true
-		max_stale = "1s"
+			allow_stale: true
+			max_stale:   "1s"
 		}
 	`)
 	defer a.Shutdown()
@@ -6045,14 +6035,14 @@ func TestDNS_PreparedQuery_Failover(t *testing.T) {
 
 	t.Parallel()
 	a1 := NewTestAgent(t, `
-		datacenter = "dc1"
-		translate_wan_addrs = true
+		datacenter:          "dc1"
+		translate_wan_addrs: true
 	`)
 	defer a1.Shutdown()
 
 	a2 := NewTestAgent(t, `
-		datacenter = "dc2"
-		translate_wan_addrs = true
+		datacenter:          "dc2"
+		translate_wan_addrs: true
 	`)
 	defer a2.Shutdown()
 
@@ -6326,16 +6316,14 @@ func TestDNS_ServiceLookup_FilterACL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run("ACLToken == "+tt.token, func(t *testing.T) {
 			a := NewTestAgent(t, `
-				primary_datacenter = "dc1"
-
-				acl {
-					enabled = true
-					default_policy = "deny"
-					down_policy = "deny"
-
-					tokens {
-						initial_management = "root"
-						default = "`+tt.token+`"
+				primary_datacenter: "dc1"
+				acl: {
+					enabled:        true
+					default_policy: "deny"
+					down_policy:    "deny"
+					tokens: {
+						initial_management: "root"
+						default:            "`+tt.token+`"
 					}
 				}
 			`)
@@ -6378,7 +6366,7 @@ func TestDNS_ServiceLookup_MetaTXT(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := NewTestAgent(t, `dns_config = { enable_additional_node_meta_txt = true }`)
+	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: true`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -6428,7 +6416,7 @@ func TestDNS_ServiceLookup_SuppressTXT(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := NewTestAgent(t, `dns_config = { enable_additional_node_meta_txt = false }`)
+	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: false`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -6677,14 +6665,14 @@ func TestDNS_NonExistentDC_RPC(t *testing.T) {
 
 	t.Parallel()
 	s := NewTestAgent(t, `
-		node_name = "test-server"
+		node_name: "test-server"
 	`)
 
 	defer s.Shutdown()
 	c := NewTestAgent(t, `
-		node_name = "test-client"
-		bootstrap = false
-		server = false
+		node_name: "test-client"
+		bootstrap: false
+		server:    false
 	`)
 	defer c.Shutdown()
 
@@ -6886,7 +6874,7 @@ func TestDNS_AltDomains_Service(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		alt_domain = "test-domain."
+		alt_domain: "test-domain."
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -6981,8 +6969,8 @@ func TestDNS_AltDomains_SOA(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		node_name = "test-node"
-		alt_domain = "test-domain."
+		node_name:  "test-node"
+		alt_domain: "test-domain."
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -7033,8 +7021,8 @@ func TestDNS_AltDomains_Overlap(t *testing.T) {
 	// it should select the longer matching domain when dispatching
 	t.Parallel()
 	a := NewTestAgent(t, `
-		node_name = "test-node"
-		alt_domain = "test.miso."
+		node_name:  "test-node"
+		alt_domain: "test.miso."
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -7080,9 +7068,9 @@ func TestDNS_AltDomain_DCName_Overlap(t *testing.T) {
 	// we should get response when DC suffix is a prefix of consul alt-domain
 	t.Parallel()
 	a := NewTestAgent(t, `
-		datacenter = "dc-test"
-		node_name = "test-node"
-		alt_domain = "test.miso."
+		datacenter: "dc-test"
+		node_name:  "test-node"
+		alt_domain: "test.miso."
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc-test")
@@ -7117,9 +7105,9 @@ func TestDNS_PreparedQuery_AllowStale(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		dns_config {
-			allow_stale = true
-			max_stale = "1s"
+		dns_config: {
+			allow_stale: true
+			max_stale:   "1s"
 		}
 	`)
 	defer a.Shutdown()
@@ -7254,9 +7242,7 @@ func TestDNS_EDNS_Truncate_AgentSource(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		dns_config {
-			enable_truncate = true
-		}
+		dns_config: enable_truncate: true
 	`)
 	defer a.Shutdown()
 	a.DNSDisableCompression(true)
@@ -7318,7 +7304,11 @@ func TestDNS_trimUDPResponse_NoTrim(t *testing.T) {
 		},
 	}
 
-	cfg := loadRuntimeConfig(t, `node_name = "test" data_dir = "a" bind_addr = "127.0.0.1" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t, `
+		node_name: "dummy"
+		data_dir:  "a"
+		bind_addr: "127.0.0.1"
+	`)
 	if trimmed := trimUDPResponse(req, resp, cfg.DNSUDPAnswerLimit); trimmed {
 		t.Fatalf("Bad %#v", *resp)
 	}
@@ -7352,7 +7342,11 @@ func TestDNS_trimUDPResponse_NoTrim(t *testing.T) {
 
 func TestDNS_trimUDPResponse_TrimLimit(t *testing.T) {
 	t.Parallel()
-	cfg := loadRuntimeConfig(t, `node_name = "test" data_dir = "a" bind_addr = "127.0.0.1" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t, `
+		node_name: "dummy"
+		data_dir:  "a"
+		bind_addr: "127.0.0.1"
+	`)
 
 	req, resp, expected := &dns.Msg{}, &dns.Msg{}, &dns.Msg{}
 	for i := 0; i < cfg.DNSUDPAnswerLimit+1; i++ {
@@ -7392,7 +7386,11 @@ func TestDNS_trimUDPResponse_TrimLimit(t *testing.T) {
 
 func TestDNS_trimUDPResponse_TrimLimitWithNS(t *testing.T) {
 	t.Parallel()
-	cfg := loadRuntimeConfig(t, `node_name = "test" data_dir = "a" bind_addr = "127.0.0.1" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t, `
+		node_name: "dummy"
+		data_dir:  "a"
+		bind_addr: "127.0.0.1"
+	`)
 
 	req, resp, expected := &dns.Msg{}, &dns.Msg{}, &dns.Msg{}
 	for i := 0; i < cfg.DNSUDPAnswerLimit+1; i++ {
@@ -7440,7 +7438,11 @@ func TestDNS_trimUDPResponse_TrimLimitWithNS(t *testing.T) {
 
 func TestDNS_trimTCPResponse_TrimLimitWithNS(t *testing.T) {
 	t.Parallel()
-	cfg := loadRuntimeConfig(t, `node_name = "test" data_dir = "a" bind_addr = "127.0.0.1" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t, `
+		node_name: "dummy"
+		data_dir:  "a"
+		bind_addr: "127.0.0.1"
+	`)
 
 	req, resp, expected := &dns.Msg{}, &dns.Msg{}, &dns.Msg{}
 	for i := 0; i < 5000; i++ {
@@ -7487,9 +7489,9 @@ func TestDNS_trimTCPResponse_TrimLimitWithNS(t *testing.T) {
 	require.Len(t, resp.Ns, 0)
 }
 
-func loadRuntimeConfig(t *testing.T, hcl string) *config.RuntimeConfig {
+func loadRuntimeConfig(t *testing.T, cue string) *config.RuntimeConfig {
 	t.Helper()
-	result, err := config.Load(config.LoadOpts{HCL: []string{hcl}})
+	result, err := config.Load(config.LoadOpts{CUE: []string{cue}})
 	require.NoError(t, err)
 	require.Len(t, result.Warnings, 0)
 	return result.RuntimeConfig
@@ -7497,7 +7499,11 @@ func loadRuntimeConfig(t *testing.T, hcl string) *config.RuntimeConfig {
 
 func TestDNS_trimUDPResponse_TrimSize(t *testing.T) {
 	t.Parallel()
-	cfg := loadRuntimeConfig(t, `node_name = "test" data_dir = "a" bind_addr = "127.0.0.1" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t, `
+		node_name: "dummy"
+		data_dir:  "a"
+		bind_addr: "127.0.0.1"
+	`)
 
 	req, resp := &dns.Msg{}, &dns.Msg{}
 	for i := 0; i < 100; i++ {
@@ -7550,7 +7556,11 @@ func TestDNS_trimUDPResponse_TrimSize(t *testing.T) {
 
 func TestDNS_trimUDPResponse_TrimSizeEDNS(t *testing.T) {
 	t.Parallel()
-	cfg := loadRuntimeConfig(t, `node_name = "test" data_dir = "a" bind_addr = "127.0.0.1" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t, `
+		node_name: "dummy"
+		data_dir:  "a"
+		bind_addr: "127.0.0.1"
+	`)
 
 	req, resp := &dns.Msg{}, &dns.Msg{}
 
@@ -7629,7 +7639,11 @@ func TestDNS_trimUDPResponse_TrimSizeEDNS(t *testing.T) {
 
 func TestDNS_trimUDPResponse_TrimSizeMaxSize(t *testing.T) {
 	t.Parallel()
-	cfg := loadRuntimeConfig(t, `node_name = "test" data_dir = "a" bind_addr = "127.0.0.1" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t, `
+		node_name: "dummy"
+		data_dir:  "a"
+		bind_addr: "127.0.0.1"
+	`)
 
 	resp := &dns.Msg{}
 
@@ -7902,7 +7916,11 @@ func TestDNS_syncExtra(t *testing.T) {
 
 func TestDNS_Compression_trimUDPResponse(t *testing.T) {
 	t.Parallel()
-	cfg := loadRuntimeConfig(t, `data_dir = "a" bind_addr = "127.0.0.1" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t, `
+		data_dir:  "a"
+		bind_addr: "127.0.0.1"
+		node_name: "dummy"
+	`)
 
 	req, m := dns.Msg{}, dns.Msg{}
 	trimUDPResponse(&req, &m, cfg.DNSUDPAnswerLimit)
@@ -8077,9 +8095,7 @@ func TestDNS_Compression_Recurse(t *testing.T) {
 	})
 	defer recursor.Shutdown()
 
-	a := NewTestAgent(t, `
-		recursors = ["`+recursor.Addr+`"]
-	`)
+	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -8149,27 +8165,27 @@ func TestDNS_ConfigReload(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-		recursors = ["8.8.8.8:53"]
-		dns_config = {
-			allow_stale = false
-			max_stale = "20s"
-			node_ttl = "10s"
-			service_ttl = {
-				"my_services*" = "5s"
-				"my_specific_service" = "30s"
+		recursors: ["8.8.8.8:53"]
+		dns_config: {
+			allow_stale: false
+			max_stale:   "20s"
+			node_ttl:    "10s"
+			service_ttl: {
+				"my_services*":      "5s"
+				my_specific_service: "30s"
 			}
-			enable_truncate = false
-			only_passing = false
-			recursor_strategy = "sequential"
-			recursor_timeout = "15s"
-			disable_compression = false
-			a_record_limit = 1
-			enable_additional_node_meta_txt = false
-			soa = {
-				refresh = 1
-				retry = 2
-				expire = 3
-				min_ttl = 4
+			enable_truncate:                 false
+			only_passing:                    false
+			recursor_strategy:               "sequential"
+			recursor_timeout:                "15s"
+			disable_compression:             false
+			a_record_limit:                  1
+			enable_additional_node_meta_txt: false
+			soa: {
+				refresh: 1
+				retry:   2
+				expire:  3
+				min_ttl: 4
 			}
 		}
 	`)

@@ -4,14 +4,20 @@
 package config
 
 import (
-	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/hashicorp/hcl"
 
+	"github.com/infrashift/openmiso/internal/cueconfig"
 	"github.com/infrashift/openmiso/lib/decode"
+)
+
+// The formats of a FileSource. CUE also reads JSON, so both formats use the
+// same reader. The format of a file comes from the extension of its name.
+const (
+	FormatCUE  = "cue"
+	FormatJSON = "json"
 )
 
 // Source parses configuration from some source.
@@ -26,7 +32,8 @@ type Source interface {
 // it can be skipped.
 var ErrNoData = fmt.Errorf("config source contained no data")
 
-// FileSource implements Source and parses a config from a file.
+// FileSource implements Source and parses a config from a file. Format is
+// FormatCUE or FormatJSON.
 type FileSource struct {
 	Name   string
 	Format string
@@ -37,24 +44,18 @@ func (f FileSource) Source() string {
 	return f.Name
 }
 
-// Parse a config file in either JSON or HCL format.
+// Parse a config file in CUE or JSON format.
 func (f FileSource) Parse() (Config, Metadata, error) {
 	m := Metadata{}
 	if f.Name == "" || f.Data == "" {
 		return Config{}, m, ErrNoData
 	}
 
-	var raw map[string]interface{}
-	var err error
-	var md mapstructure.Metadata
-	switch f.Format {
-	case "json":
-		err = json.Unmarshal([]byte(f.Data), &raw)
-	case "hcl":
-		err = hcl.Decode(&raw, f.Data)
-	default:
-		err = fmt.Errorf("invalid format: %s", f.Format)
+	if f.Format != FormatCUE && f.Format != FormatJSON {
+		return Config{}, m, fmt.Errorf("invalid format: %s", f.Format)
 	}
+	var md mapstructure.Metadata
+	raw, err := cueconfig.DecodeMap(f.Name, f.Data)
 	if err != nil {
 		return Config{}, m, err
 	}
@@ -62,11 +63,7 @@ func (f FileSource) Parse() (Config, Metadata, error) {
 	var target decodeTarget
 	d, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		DecodeHook: mapstructure.ComposeDecodeHookFunc(
-			// decode.HookWeakDecodeFromSlice is only necessary when reading from
-			// an HCL config file. In the future we could omit it when reading from
-			// JSON configs. It is left here for now to maintain backwards compat
-			// for the unlikely scenario that someone is using malformed JSON configs
-			// and expecting this behaviour to correct their config.
+			// TODO(ADR-0007): Phase 5 step 5 removes this HCL hook.
 			decode.HookWeakDecodeFromSlice,
 			decode.HookTranslateKeys,
 		),
@@ -121,8 +118,8 @@ type Cache struct {
 	EntryFetchRate *float64 `mapstructure:"entry_fetch_rate"`
 }
 
-// Config defines the format of a configuration file in either JSON or
-// HCL format.
+// Config defines the format of a configuration file in CUE or JSON
+// format.
 //
 // It must contain only pointer values, slices and maps to support
 // standardized merging of multiple Config structs into one.

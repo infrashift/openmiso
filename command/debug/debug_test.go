@@ -44,7 +44,7 @@ func TestDebugCommand(t *testing.T) {
 	testDir := testutil.TempDir(t, "debug")
 
 	a := agent.NewTestAgent(t, `
-	enable_debug = true
+		enable_debug: true
 	`)
 
 	defer a.Shutdown()
@@ -153,7 +153,7 @@ func TestDebugCommand_Archive(t *testing.T) {
 	testDir := testutil.TempDir(t, "debug")
 
 	a := agent.NewTestAgent(t, `
-	enable_debug = true
+		enable_debug: true
 	`)
 
 	defer a.Shutdown()
@@ -365,7 +365,7 @@ func TestDebugCommand_CaptureTargets(t *testing.T) {
 		testDir := testutil.TempDir(t, "debug")
 
 		a := agent.NewTestAgent(t, `
-		enable_debug = true
+			enable_debug: true
 		`)
 
 		defer a.Shutdown()
@@ -491,7 +491,7 @@ func TestDebugCommand_DebugDisabled(t *testing.T) {
 	testDir := testutil.TempDir(t, "debug")
 
 	a := agent.NewTestAgent(t, `
-	enable_debug = false
+		enable_debug: false
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")

@@ -32,13 +32,12 @@ func TestPolicyReadCommand(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-		tokens {
-			initial_management = "root"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
 		}
-	}`)
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
@@ -106,13 +105,12 @@ func TestPolicyReadCommand_JSON(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-		tokens {
-			initial_management = "root"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
 		}
-	}`)
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))

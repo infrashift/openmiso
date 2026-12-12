@@ -47,7 +47,7 @@ func TestCatalogRegister_PeeringRegistration(t *testing.T) {
 
 	t.Run("cannot hcl set the peer registrations config", func(t *testing.T) {
 		// this will have no effect, as the value is overriden in non user source
-		a := NewTestAgent(t, "peering = { test_allow_peer_registrations = true }")
+		a := NewTestAgent(t, `peering: test_allow_peer_registrations: true`)
 		defer a.Shutdown()
 
 		// Register request with peer
@@ -62,7 +62,7 @@ func TestCatalogRegister_PeeringRegistration(t *testing.T) {
 
 	t.Run("allow peer registrations with test overrides", func(t *testing.T) {
 		// the only way to set the config in the agent is via the overrides
-		a := StartTestAgent(t, TestAgent{HCL: ``, Overrides: `peering = { test_allow_peer_registrations = true }`})
+		a := StartTestAgent(t, TestAgent{CUE: ``, Overrides: `peering: test_allow_peer_registrations: true`})
 		defer a.Shutdown()
 
 		// Register request with peer
@@ -283,15 +283,15 @@ func TestCatalogNodes_WanTranslation(t *testing.T) {
 
 	t.Parallel()
 	a1 := NewTestAgent(t, `
-		datacenter = "dc1"
-		translate_wan_addrs = true
+		datacenter:          "dc1"
+		translate_wan_addrs: true
 	`)
 	defer a1.Shutdown()
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1")
 
 	a2 := NewTestAgent(t, `
-		datacenter = "dc2"
-		translate_wan_addrs = true
+		datacenter:          "dc2"
+		translate_wan_addrs: true
 	`)
 	defer a2.Shutdown()
 	testrpc.WaitForTestAgent(t, a2.RPC, "dc2")
@@ -963,14 +963,14 @@ func TestCatalogServiceNodes_WanTranslation(t *testing.T) {
 
 	t.Parallel()
 	a1 := NewTestAgent(t, `
-		datacenter = "dc1"
-		translate_wan_addrs = true
+		datacenter:          "dc1"
+		translate_wan_addrs: true
 	`)
 	defer a1.Shutdown()
 
 	a2 := NewTestAgent(t, `
-		datacenter = "dc2"
-		translate_wan_addrs = true
+		datacenter:          "dc2"
+		translate_wan_addrs: true
 	`)
 	defer a2.Shutdown()
 
@@ -1767,15 +1767,15 @@ func TestCatalogNodeServices_WanTranslation(t *testing.T) {
 
 	t.Parallel()
 	a1 := NewTestAgent(t, `
-		datacenter = "dc1"
-		translate_wan_addrs = true
+		datacenter:          "dc1"
+		translate_wan_addrs: true
 	`)
 	defer a1.Shutdown()
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1")
 
 	a2 := NewTestAgent(t, `
-		datacenter = "dc2"
-		translate_wan_addrs = true
+		datacenter:          "dc2"
+		translate_wan_addrs: true
 	`)
 	defer a2.Shutdown()
 	testrpc.WaitForTestAgent(t, a2.RPC, "dc2")

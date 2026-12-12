@@ -104,9 +104,7 @@ func TestHTTPHandlers_RequestBodyLimit(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-		limits {
-			kv_max_value_size = 1024
-		}
+		limits: kv_max_value_size: 1024
 	`)
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 

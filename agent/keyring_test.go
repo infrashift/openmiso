@@ -93,9 +93,9 @@ func TestAgent_LoadKeyrings(t *testing.T) {
 		writeKeyRings(t, key, dataDir)
 
 		a3 := StartTestAgent(t, TestAgent{
-			HCL: `
-			server = false
-			bootstrap = false
+			CUE: `
+				server:    false
+				bootstrap: false
 			`,
 			DataDir: dataDir,
 		})
@@ -161,8 +161,8 @@ func TestAgent_InmemKeyrings(t *testing.T) {
 	// Server should auto-load LAN and WAN keyring
 	t.Run("server with keys", func(t *testing.T) {
 		a2 := NewTestAgent(t, `
-			encrypt = "`+key+`"
-			disable_keyring_file = true
+			encrypt:              "`+key+`"
+			disable_keyring_file: true
 		`)
 		defer a2.Shutdown()
 
@@ -190,10 +190,10 @@ func TestAgent_InmemKeyrings(t *testing.T) {
 	// Client should auto-load only the LAN keyring
 	t.Run("client with keys", func(t *testing.T) {
 		a3 := NewTestAgent(t, `
-			encrypt = "`+key+`"
-			server = false
-			bootstrap = false
-			disable_keyring_file = true
+			encrypt:              "`+key+`"
+			server:               false
+			bootstrap:            false
+			disable_keyring_file: true
 		`)
 		defer a3.Shutdown()
 
@@ -228,9 +228,9 @@ func TestAgent_InmemKeyrings(t *testing.T) {
 		}
 
 		a4 := NewTestAgent(t, `
-			encrypt = "`+key+`"
-			disable_keyring_file = true
-			data_dir = "`+dir+`"
+			encrypt:              "`+key+`"
+			disable_keyring_file: true
+			data_dir:             "`+dir+`"
 		`)
 		defer a4.Shutdown()
 
@@ -305,16 +305,12 @@ func TestAgentKeyring_ACL(t *testing.T) {
 	dataDir := testutil.TempDir(t, "keyfile")
 	writeKeyRings(t, key1, dataDir)
 
-	a := StartTestAgent(t, TestAgent{HCL: `
-		primary_datacenter = "dc1"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
-
-			tokens {
-				initial_management = "root"
-			}
+	a := StartTestAgent(t, TestAgent{CUE: `
+		primary_datacenter: "dc1"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
+			tokens: initial_management: "root"
 		}
 	`, DataDir: dataDir})
 	defer a.Shutdown()

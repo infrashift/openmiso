@@ -43,13 +43,12 @@ func TestAuthMethodCreateCommand(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-		tokens {
-			initial_management = "root"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
 		}
-	}`)
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
@@ -197,13 +196,12 @@ func TestAuthMethodCreateCommand_JSON(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-		tokens {
-			initial_management = "root"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
 		}
-	}`)
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
@@ -370,13 +368,12 @@ func TestAuthMethodCreateCommand_k8s(t *testing.T) {
 	testDir := testutil.TempDir(t, "acl")
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-		tokens {
-			initial_management = "root"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
 		}
-	}`)
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
@@ -516,13 +513,12 @@ func TestAuthMethodCreateCommand_config(t *testing.T) {
 	testDir := testutil.TempDir(t, "auth-method")
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-		tokens {
-			initial_management = "root"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
 		}
-	}`)
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))

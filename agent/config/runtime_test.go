@@ -50,15 +50,7 @@ type testCase struct {
 	expectedErr      string
 	expectedWarnings []string
 	opts             LoadOpts
-	json             []string
-	hcl              []string
-}
-
-func (tc testCase) source(format string) []string {
-	if format == "hcl" {
-		return tc.hcl
-	}
-	return tc.json
+	cue              []string
 }
 
 var defaultGrpcTlsAddr = net.TCPAddrFromAddrPort(netip.MustParseAddrPort("127.0.0.1:8503"))
@@ -72,15 +64,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 
 	run := func(t *testing.T, tc testCase) {
 		t.Helper()
-		if len(tc.json) == 0 && len(tc.hcl) == 0 {
-			runCase(t, tc.desc, tc.run("", dataDir))
-			return
-		}
-
-		for _, format := range []string{"json", "hcl"} {
-			name := fmt.Sprintf("%v_%v", tc.desc, format)
-			runCase(t, name, tc.run(format, dataDir))
-		}
+		runCase(t, tc.desc, tc.run(dataDir))
 	}
 
 	defaultEntMeta := structs.DefaultEnterpriseMetaInDefaultPartition()
@@ -260,10 +244,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-config-file hcl and json",
+		desc: "-config-file cue and json",
 		args: []string{
 			`-data-dir=` + dataDir,
-			`-config-file`, filepath.Join(dataDir, "conf.hcl"),
+			`-config-file`, filepath.Join(dataDir, "conf.cue"),
 			`-config-file`, filepath.Join(dataDir, "conf.json"),
 		},
 		expected: func(rt *RuntimeConfig) {
@@ -272,7 +256,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			rt.DataDir = dataDir
 		},
 		setup: func() {
-			writeFile(filepath.Join(dataDir, "conf.hcl"), []byte(`datacenter = "a"`))
+			writeFile(filepath.Join(dataDir, "conf.cue"), []byte(`datacenter: "a"`))
 			writeFile(filepath.Join(dataDir, "conf.json"), []byte(`{"datacenter":"b"}`))
 		},
 	})
@@ -478,7 +462,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "-config-format disabled, skip unknown files",
+		desc: "-config-dir skips unknown files",
 		args: []string{
 			`-data-dir=` + dataDir,
 			`-config-dir`, filepath.Join(dataDir, "conf"),
@@ -493,39 +477,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			writeFile(filepath.Join(dataDir, "conf", "invalid.skip"), []byte(`NOPE`))
 		},
 		expectedWarnings: []string{
-			"skipping file " + filepath.Join(dataDir, "conf", "invalid.skip") + ", extension must be .hcl or .json, or config format must be set",
-		},
-	})
-	run(t, testCase{
-		desc: "-config-format=json",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-config-format=json`,
-			`-config-file`, filepath.Join(dataDir, "conf"),
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.Datacenter = "a"
-			rt.PrimaryDatacenter = "a"
-			rt.DataDir = dataDir
-		},
-		setup: func() {
-			writeFile(filepath.Join(dataDir, "conf"), []byte(`{"datacenter":"a"}`))
-		},
-	})
-	run(t, testCase{
-		desc: "-config-format=hcl",
-		args: []string{
-			`-data-dir=` + dataDir,
-			`-config-format=hcl`,
-			`-config-file`, filepath.Join(dataDir, "conf"),
-		},
-		expected: func(rt *RuntimeConfig) {
-			rt.Datacenter = "a"
-			rt.PrimaryDatacenter = "a"
-			rt.DataDir = dataDir
-		},
-		setup: func() {
-			writeFile(filepath.Join(dataDir, "conf"), []byte(`datacenter = "a"`))
+			"skipping file " + filepath.Join(dataDir, "conf", "invalid.skip") + ", extension must be .cue or .json",
 		},
 	})
 	run(t, testCase{
@@ -568,8 +520,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-log-rotate-max-files=2`,
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{ "log_rotate_max_files": 2 }`},
-		hcl:  []string{`log_rotate_max_files = 2`},
+		cue: []string{`log_rotate_max_files: 2`},
 		expected: func(rt *RuntimeConfig) {
 			rt.Logging.LogRotateMaxFiles = 2
 			rt.DataDir = dataDir
@@ -642,8 +593,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-primary-gateway=b`,
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{ "primary_datacenter": "dc1" }`},
-		hcl:  []string{`primary_datacenter = "dc1"`},
+		cue: []string{`primary_datacenter: "dc1"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.Datacenter = "dc2"
 			rt.PrimaryDatacenter = "dc1"
@@ -889,8 +839,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "bind addr any v4",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "bind_addr":"0.0.0.0" }`},
-		hcl:  []string{`bind_addr = "0.0.0.0"`},
+		cue:  []string{`bind_addr: "0.0.0.0"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrLAN = ipAddr("10.0.0.1")
 			rt.AdvertiseAddrWAN = ipAddr("10.0.0.1")
@@ -913,8 +862,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "bind addr any v6",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "bind_addr":"::" }`},
-		hcl:  []string{`bind_addr = "::"`},
+		cue:  []string{`bind_addr: "::"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrLAN = ipAddr("dead:beef::1")
 			rt.AdvertiseAddrWAN = ipAddr("dead:beef::1")
@@ -942,8 +890,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "bind addr any and advertise set should not detect",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "bind_addr":"0.0.0.0", "advertise_addr": "1.2.3.4" }`},
-		hcl:  []string{`bind_addr = "0.0.0.0" advertise_addr = "1.2.3.4"`},
+		cue: []string{`
+			bind_addr:      "0.0.0.0"
+			advertise_addr: "1.2.3.4"
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrLAN = ipAddr("1.2.3.4")
 			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
@@ -971,14 +921,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "client addr and ports == 0",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-					"client_addr":"0.0.0.0",
-					"ports":{}
-				}`},
-		hcl: []string{`
-					client_addr = "0.0.0.0"
-					ports {}
-				`},
+		cue: []string{`
+			client_addr: "0.0.0.0"
+			ports:       {}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ClientAddrs = []*net.IPAddr{ipAddr("0.0.0.0")}
 			rt.DNSAddrs = []net.Addr{tcpAddr("0.0.0.0:8600"), udpAddr("0.0.0.0:8600")}
@@ -989,14 +935,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "client addr and ports < 0",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-					"client_addr":"0.0.0.0",
-					"ports": { "dns":-1, "http":-2, "https":-3, "grpc":-4 }
-				}`},
-		hcl: []string{`
-					client_addr = "0.0.0.0"
-					ports { dns = -1 http = -2 https = -3 grpc = -4 }
-				`},
+		cue: []string{`
+			client_addr: "0.0.0.0"
+			ports: {
+				dns:   -1
+				http:  -2
+				https: -3
+				grpc:  -4
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ClientAddrs = []*net.IPAddr{ipAddr("0.0.0.0")}
 			rt.DNSPort = -1
@@ -1011,14 +958,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "client addr and ports > 0",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-					"client_addr":"0.0.0.0",
-					"ports":{ "dns": 1, "http": 2, "https": 3, "grpc": 4 }
-				}`},
-		hcl: []string{`
-					client_addr = "0.0.0.0"
-					ports { dns = 1 http = 2 https = 3 grpc = 4 }
-				`},
+		cue: []string{`
+			client_addr: "0.0.0.0"
+			ports: {
+				dns:   1
+				http:  2
+				https: 3
+				grpc:  4
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ClientAddrs = []*net.IPAddr{ipAddr("0.0.0.0")}
 			rt.DNSPort = 1
@@ -1036,16 +984,16 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "client addr, addresses and ports == 0",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-					"client_addr":"0.0.0.0",
-					"addresses": { "dns": "1.1.1.1", "http": "2.2.2.2", "https": "3.3.3.3", "grpc": "4.4.4.4" },
-					"ports":{}
-				}`},
-		hcl: []string{`
-					client_addr = "0.0.0.0"
-					addresses = { dns = "1.1.1.1" http = "2.2.2.2" https = "3.3.3.3" grpc = "4.4.4.4" }
-					ports {}
-				`},
+		cue: []string{`
+			client_addr: "0.0.0.0"
+			addresses: {
+				dns:   "1.1.1.1"
+				http:  "2.2.2.2"
+				https: "3.3.3.3"
+				grpc:  "4.4.4.4"
+			}
+			ports: {}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ClientAddrs = []*net.IPAddr{ipAddr("0.0.0.0")}
 			rt.DNSAddrs = []net.Addr{tcpAddr("1.1.1.1:8600"), udpAddr("1.1.1.1:8600")}
@@ -1058,16 +1006,21 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "client addr, addresses and ports < 0",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-					"client_addr":"0.0.0.0",
-					"addresses": { "dns": "1.1.1.1", "http": "2.2.2.2", "https": "3.3.3.3", "grpc": "4.4.4.4" },
-					"ports": { "dns":-1, "http":-2, "https":-3, "grpc":-4 }
-				}`},
-		hcl: []string{`
-					client_addr = "0.0.0.0"
-					addresses = { dns = "1.1.1.1" http = "2.2.2.2" https = "3.3.3.3" grpc = "4.4.4.4" }
-					ports { dns = -1 http = -2 https = -3 grpc = -4 }
-				`},
+		cue: []string{`
+			client_addr: "0.0.0.0"
+			addresses: {
+				dns:   "1.1.1.1"
+				http:  "2.2.2.2"
+				https: "3.3.3.3"
+				grpc:  "4.4.4.4"
+			}
+			ports: {
+				dns:   -1
+				http:  -2
+				https: -3
+				grpc:  -4
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ClientAddrs = []*net.IPAddr{ipAddr("0.0.0.0")}
 			rt.DNSPort = -1
@@ -1082,16 +1035,21 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "client addr, addresses and ports",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-					"client_addr": "0.0.0.0",
-					"addresses": { "dns": "1.1.1.1", "http": "2.2.2.2", "https": "3.3.3.3", "grpc": "4.4.4.4" },
-					"ports":{ "dns":1, "http":2, "https":3, "grpc":4 }
-				}`},
-		hcl: []string{`
-					client_addr = "0.0.0.0"
-					addresses = { dns = "1.1.1.1" http = "2.2.2.2" https = "3.3.3.3" grpc = "4.4.4.4" }
-					ports { dns = 1 http = 2 https = 3 grpc = 4 }
-				`},
+		cue: []string{`
+			client_addr: "0.0.0.0"
+			addresses: {
+				dns:   "1.1.1.1"
+				http:  "2.2.2.2"
+				https: "3.3.3.3"
+				grpc:  "4.4.4.4"
+			}
+			ports: {
+				dns:   1
+				http:  2
+				https: 3
+				grpc:  4
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ClientAddrs = []*net.IPAddr{ipAddr("0.0.0.0")}
 			rt.DNSPort = 1
@@ -1108,14 +1066,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "client template and ports",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-					"client_addr": "{{ printf \"1.2.3.4 2001:db8::1\" }}",
-					"ports":{ "dns":1, "http":2, "https":3, "grpc":4 }
-				}`},
-		hcl: []string{`
-					client_addr = "{{ printf \"1.2.3.4 2001:db8::1\" }}"
-					ports { dns = 1 http = 2 https = 3 grpc = 4 }
-				`},
+		cue: []string{`
+			client_addr: "{{ printf \"1.2.3.4 2001:db8::1\" }}"
+			ports: {
+				dns:   1
+				http:  2
+				https: 3
+				grpc:  4
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ClientAddrs = []*net.IPAddr{ipAddr("1.2.3.4"), ipAddr("2001:db8::1")}
 			rt.DNSPort = 1
@@ -1132,26 +1091,21 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "client, address template and ports",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-					"client_addr": "{{ printf \"1.2.3.4 2001:db8::1\" }}",
-					"addresses": {
-						"dns": "{{ printf \"1.1.1.1 2001:db8::10 \" }}",
-						"http": "{{ printf \"2.2.2.2 unix://http 2001:db8::20 \" }}",
-						"https": "{{ printf \"3.3.3.3 unix://https 2001:db8::30 \" }}",
-						"grpc": "{{ printf \"4.4.4.4 unix://grpc 2001:db8::40 \" }}"
-					},
-					"ports":{ "dns":1, "http":2, "https":3, "grpc":4 }
-				}`},
-		hcl: []string{`
-					client_addr = "{{ printf \"1.2.3.4 2001:db8::1\" }}"
-					addresses = {
-						dns = "{{ printf \"1.1.1.1 2001:db8::10 \" }}"
-						http = "{{ printf \"2.2.2.2 unix://http 2001:db8::20 \" }}"
-						https = "{{ printf \"3.3.3.3 unix://https 2001:db8::30 \" }}"
-						grpc = "{{ printf \"4.4.4.4 unix://grpc 2001:db8::40 \" }}"
-					}
-					ports { dns = 1 http = 2 https = 3 grpc = 4 }
-				`},
+		cue: []string{`
+			client_addr: "{{ printf \"1.2.3.4 2001:db8::1\" }}"
+			addresses: {
+				dns:   "{{ printf \"1.1.1.1 2001:db8::10 \" }}"
+				http:  "{{ printf \"2.2.2.2 unix://http 2001:db8::20 \" }}"
+				https: "{{ printf \"3.3.3.3 unix://https 2001:db8::30 \" }}"
+				grpc:  "{{ printf \"4.4.4.4 unix://grpc 2001:db8::40 \" }}"
+			}
+			ports: {
+				dns:   1
+				http:  2
+				https: 3
+				grpc:  4
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ClientAddrs = []*net.IPAddr{ipAddr("1.2.3.4"), ipAddr("2001:db8::1")}
 			rt.DNSPort = 1
@@ -1168,8 +1122,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address lan template",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "advertise_addr": "{{ printf \"1.2.3.4\" }}" }`},
-		hcl:  []string{`advertise_addr = "{{ printf \"1.2.3.4\" }}"`},
+		cue:  []string{`advertise_addr: "{{ printf \"1.2.3.4\" }}"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrLAN = ipAddr("1.2.3.4")
 			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
@@ -1188,8 +1141,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address wan template",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "advertise_addr_wan": "{{ printf \"1.2.3.4\" }}" }`},
-		hcl:  []string{`advertise_addr_wan = "{{ printf \"1.2.3.4\" }}"`},
+		cue:  []string{`advertise_addr_wan: "{{ printf \"1.2.3.4\" }}"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
 			rt.SerfAdvertiseAddrWAN = tcpAddr("1.2.3.4:8302")
@@ -1205,22 +1157,14 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address lan with ports",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ports": {
-					"server": 1000,
-					"serf_lan": 2000,
-					"serf_wan": 3000
-				},
-				"advertise_addr": "1.2.3.4"
-			}`},
-		hcl: []string{`
-				ports {
-					server = 1000
-					serf_lan = 2000
-					serf_wan = 3000
-				}
-				advertise_addr = "1.2.3.4"
-			`},
+		cue: []string{`
+			ports: {
+				server:   1000
+				serf_lan: 2000
+				serf_wan: 3000
+			}
+			advertise_addr: "1.2.3.4"
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrLAN = ipAddr("1.2.3.4")
 			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
@@ -1245,22 +1189,14 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address wan with ports",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ports": {
-					"server": 1000,
-					"serf_lan": 2000,
-					"serf_wan": 3000
-				},
-				"advertise_addr_wan": "1.2.3.4"
-			}`},
-		hcl: []string{`
-				ports {
-					server = 1000
-					serf_lan = 2000
-					serf_wan = 3000
-				}
-				advertise_addr_wan = "1.2.3.4"
-			`},
+		cue: []string{`
+			ports: {
+				server:   1000
+				serf_lan: 2000
+				serf_wan: 3000
+			}
+			advertise_addr_wan: "1.2.3.4"
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrLAN = ipAddr("10.0.0.1")
 			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
@@ -1285,18 +1221,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "allow disabling serf wan port",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ports": {
-					"serf_wan": -1
-				},
-				"advertise_addr_wan": "1.2.3.4"
-			}`},
-		hcl: []string{`
-				ports {
-					serf_wan = -1
-				}
-				advertise_addr_wan = "1.2.3.4"
-			`},
+		cue: []string{`
+			ports: serf_wan: -1
+			advertise_addr_wan: "1.2.3.4"
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AdvertiseAddrWAN = ipAddr("1.2.3.4")
 			rt.SerfAdvertiseAddrWAN = nil
@@ -1314,8 +1242,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "serf bind address lan template",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "serf_lan": "{{ printf \"1.2.3.4\" }}" }`},
-		hcl:  []string{`serf_lan = "{{ printf \"1.2.3.4\" }}"`},
+		cue:  []string{`serf_lan: "{{ printf \"1.2.3.4\" }}"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.SerfBindAddrLAN = tcpAddr("1.2.3.4:8301")
 			rt.DataDir = dataDir
@@ -1324,8 +1251,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "serf bind address wan template",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "serf_wan": "{{ printf \"1.2.3.4\" }}" }`},
-		hcl:  []string{`serf_wan = "{{ printf \"1.2.3.4\" }}"`},
+		cue:  []string{`serf_wan: "{{ printf \"1.2.3.4\" }}"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.SerfBindAddrWAN = tcpAddr("1.2.3.4:8302")
 			rt.DataDir = dataDir
@@ -1334,8 +1260,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "dns recursor templates with deduplication",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "recursors": [ "{{ printf \"5.6.7.8:9999\" }}", "{{ printf \"1.2.3.4\" }}", "{{ printf \"5.6.7.8:9999\" }}" ] }`},
-		hcl:  []string{`recursors = [ "{{ printf \"5.6.7.8:9999\" }}", "{{ printf \"1.2.3.4\" }}", "{{ printf \"5.6.7.8:9999\" }}" ] `},
+		cue:  []string{`recursors: ["{{ printf \"5.6.7.8:9999\" }}", "{{ printf \"1.2.3.4\" }}", "{{ printf \"5.6.7.8:9999\" }}"]`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DNSRecursors = []string{"5.6.7.8:9999", "1.2.3.4"}
 			rt.DataDir = dataDir
@@ -1344,8 +1269,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "retry_join address template",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "retry_join": ["{{ printf \"1.2.3.4 4.3.2.1\" }}"] }`},
-		hcl:  []string{`retry_join = ["{{ printf \"1.2.3.4 4.3.2.1\" }}"]`},
+		cue:  []string{`retry_join: ["{{ printf \"1.2.3.4 4.3.2.1\" }}"]`},
 		expected: func(rt *RuntimeConfig) {
 			rt.RetryJoinLAN = []string{"1.2.3.4", "4.3.2.1"}
 			rt.DataDir = dataDir
@@ -1354,8 +1278,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "retry_join_wan address template",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "retry_join_wan": ["{{ printf \"1.2.3.4 4.3.2.1\" }}"] }`},
-		hcl:  []string{`retry_join_wan = ["{{ printf \"1.2.3.4 4.3.2.1\" }}"]`},
+		cue:  []string{`retry_join_wan: ["{{ printf \"1.2.3.4 4.3.2.1\" }}"]`},
 		expected: func(rt *RuntimeConfig) {
 			rt.RetryJoinWAN = []string{"1.2.3.4", "4.3.2.1"}
 			rt.DataDir = dataDir
@@ -1364,18 +1287,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "min/max ports for dynamic exposed listeners",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"ports": {
-					"expose_min_port": 1234,
-					"expose_max_port": 5678
-				}
-			}`},
-		hcl: []string{`
-				ports {
-					expose_min_port = 1234
-					expose_max_port = 5678
-				}
-			`},
+		cue: []string{`
+			ports: {
+				expose_min_port: 1234
+				expose_max_port: 5678
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ExposeMinPort = 1234
 			rt.ExposeMaxPort = 5678
@@ -1403,8 +1320,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "raft performance scaling",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "performance": { "raft_multiplier": 9} }`},
-		hcl:  []string{`performance = { raft_multiplier=9 }`},
+		cue:  []string{`performance: raft_multiplier: 9`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ConsulRaftElectionTimeout = 9 * 1000 * time.Millisecond
 			rt.ConsulRaftHeartbeatTimeout = 9 * 1000 * time.Millisecond
@@ -1416,34 +1332,32 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "Serf Allowed CIDRS LAN, multiple values from flags",
 		args: []string{`-data-dir=` + dataDir, `-serf-lan-allowed-cidrs=127.0.0.0/4`, `-serf-lan-allowed-cidrs=192.168.0.0/24`},
-		json: []string{},
-		hcl:  []string{},
+		cue:  []string{},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
-			rt.SerfAllowedCIDRsLAN = []net.IPNet{*(parseCIDR(t, "127.0.0.0/4")), *(parseCIDR(t, "192.168.0.0/24"))}
+			rt.SerfAllowedCIDRsLAN = []net.IPNet{*parseCIDR(t, "127.0.0.0/4"), *parseCIDR(t, "192.168.0.0/24")}
 		},
 	})
 	run(t, testCase{
-		desc: "Serf Allowed CIDRS LAN/WAN, multiple values from HCL/JSON",
+		desc: "Serf Allowed CIDRS LAN/WAN, multiple values from CUE",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{"serf_lan_allowed_cidrs": ["127.0.0.0/4", "192.168.0.0/24"]}`,
-			`{"serf_wan_allowed_cidrs": ["10.228.85.46/25"]}`},
-		hcl: []string{`serf_lan_allowed_cidrs=["127.0.0.0/4", "192.168.0.0/24"]`,
-			`serf_wan_allowed_cidrs=["10.228.85.46/25"]`},
+		cue: []string{
+			`serf_lan_allowed_cidrs: ["127.0.0.0/4", "192.168.0.0/24"]`,
+			`serf_wan_allowed_cidrs: ["10.228.85.46/25"]`,
+		},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
-			rt.SerfAllowedCIDRsLAN = []net.IPNet{*(parseCIDR(t, "127.0.0.0/4")), *(parseCIDR(t, "192.168.0.0/24"))}
-			rt.SerfAllowedCIDRsWAN = []net.IPNet{*(parseCIDR(t, "10.228.85.46/25"))}
+			rt.SerfAllowedCIDRsLAN = []net.IPNet{*parseCIDR(t, "127.0.0.0/4"), *parseCIDR(t, "192.168.0.0/24")}
+			rt.SerfAllowedCIDRsWAN = []net.IPNet{*parseCIDR(t, "10.228.85.46/25")}
 		},
 	})
 	run(t, testCase{
 		desc: "Serf Allowed CIDRS WAN, multiple values from flags",
 		args: []string{`-data-dir=` + dataDir, `-serf-wan-allowed-cidrs=192.168.4.0/24`, `-serf-wan-allowed-cidrs=192.168.3.0/24`},
-		json: []string{},
-		hcl:  []string{},
+		cue:  []string{},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
-			rt.SerfAllowedCIDRsWAN = []net.IPNet{*(parseCIDR(t, "192.168.4.0/24")), *(parseCIDR(t, "192.168.3.0/24"))}
+			rt.SerfAllowedCIDRsWAN = []net.IPNet{*parseCIDR(t, "192.168.4.0/24"), *parseCIDR(t, "192.168.3.0/24")}
 		},
 	})
 
@@ -1454,15 +1368,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc:        "invalid input",
 		args:        []string{`-data-dir=` + dataDir},
-		json:        []string{`this is not JSON`},
-		hcl:         []string{`*** 0123 this is not HCL`},
+		cue:         []string{`*** 0123 this is not CUE`},
 		expectedErr: "failed to parse",
 	})
 	run(t, testCase{
 		desc: "datacenter is lower-cased",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "datacenter": "A" }`},
-		hcl:  []string{`datacenter = "A"`},
+		cue:  []string{`datacenter: "A"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.Datacenter = "a"
 			rt.PrimaryDatacenter = "a"
@@ -1472,8 +1384,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "acl.tokens.replace does not enable acl replication",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "acl": { "tokens": { "replication": "a" }}}`},
-		hcl:  []string{`acl { tokens { replication = "a"}}`},
+		cue:  []string{`acl: tokens: replication: "a"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ACLTokens.ACLReplicationToken = "a"
 			rt.ACLTokenReplication = false
@@ -1483,8 +1394,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "acl_enforce_version_8 is deprecated",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "acl_enforce_version_8": true }`},
-		hcl:  []string{`acl_enforce_version_8 = true`},
+		cue:  []string{`acl_enforce_version_8: true`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 		},
@@ -1494,8 +1404,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address detect fails v4",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "bind_addr": "0.0.0.0"}`},
-		hcl:  []string{`bind_addr = "0.0.0.0"`},
+		cue:  []string{`bind_addr: "0.0.0.0"`},
 		opts: LoadOpts{
 			getPrivateIPv4: func() ([]*net.IPAddr, error) {
 				return nil, errors.New("some error")
@@ -1506,8 +1415,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address detect none v4",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "bind_addr": "0.0.0.0"}`},
-		hcl:  []string{`bind_addr = "0.0.0.0"`},
+		cue:  []string{`bind_addr: "0.0.0.0"`},
 		opts: LoadOpts{
 			getPrivateIPv4: func() ([]*net.IPAddr, error) {
 				return nil, nil
@@ -1518,8 +1426,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address detect multiple v4",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "bind_addr": "0.0.0.0"}`},
-		hcl:  []string{`bind_addr = "0.0.0.0"`},
+		cue:  []string{`bind_addr: "0.0.0.0"`},
 		opts: LoadOpts{
 			getPrivateIPv4: func() ([]*net.IPAddr, error) {
 				return []*net.IPAddr{ipAddr("1.1.1.1"), ipAddr("2.2.2.2")}, nil
@@ -1530,8 +1437,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address detect fails v6",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "bind_addr": "::"}`},
-		hcl:  []string{`bind_addr = "::"`},
+		cue:  []string{`bind_addr: "::"`},
 		opts: LoadOpts{
 			getPublicIPv6: func() ([]*net.IPAddr, error) {
 				return nil, errors.New("some error")
@@ -1542,8 +1448,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address detect none v6",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "bind_addr": "::"}`},
-		hcl:  []string{`bind_addr = "::"`},
+		cue:  []string{`bind_addr: "::"`},
 		opts: LoadOpts{
 			getPublicIPv6: func() ([]*net.IPAddr, error) {
 				return nil, nil
@@ -1554,8 +1459,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "advertise address detect multiple v6",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "bind_addr": "::"}`},
-		hcl:  []string{`bind_addr = "::"`},
+		cue:  []string{`bind_addr: "::"`},
 		opts: LoadOpts{
 			getPublicIPv6: func() ([]*net.IPAddr, error) {
 				return []*net.IPAddr{ipAddr("dead:beef::1"), ipAddr("dead:beef::2")}, nil
@@ -1566,8 +1470,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ae_interval is overridden by NonUserSource",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{ "ae_interval": "-1s" }`},
-		hcl:  []string{`ae_interval = "-1s"`},
+		cue:  []string{`ae_interval: "-1s"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.AEInterval = time.Minute
@@ -1579,8 +1482,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-datacenter=a`,
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "primary_datacenter": "%" }`},
-		hcl:         []string{`primary_datacenter = "%"`},
+		cue:         []string{`primary_datacenter: "%"`},
 		expectedErr: `primary_datacenter can only contain lowercase alphanumeric, - or _ characters.`,
 	})
 	run(t, testCase{
@@ -1589,29 +1491,25 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-datacenter=a`,
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "autopilot": { "max_trailing_logs": -1 } }`},
-		hcl:         []string{`autopilot = { max_trailing_logs = -1 }`},
+		cue:         []string{`autopilot: max_trailing_logs: -1`},
 		expectedErr: "autopilot.max_trailing_logs cannot be -1. Must be greater than or equal to zero",
 	})
 	run(t, testCase{
 		desc:        "bind_addr cannot be empty",
 		args:        []string{`-data-dir=` + dataDir},
-		json:        []string{`{ "bind_addr": "" }`},
-		hcl:         []string{`bind_addr = ""`},
+		cue:         []string{`bind_addr: ""`},
 		expectedErr: "bind_addr cannot be empty",
 	})
 	run(t, testCase{
 		desc:        "bind_addr does not allow multiple addresses",
 		args:        []string{`-data-dir=` + dataDir},
-		json:        []string{`{ "bind_addr": "1.1.1.1 2.2.2.2" }`},
-		hcl:         []string{`bind_addr = "1.1.1.1 2.2.2.2"`},
+		cue:         []string{`bind_addr: "1.1.1.1 2.2.2.2"`},
 		expectedErr: "bind_addr cannot contain multiple addresses",
 	})
 	run(t, testCase{
 		desc:        "bind_addr cannot be a unix socket",
 		args:        []string{`-data-dir=` + dataDir},
-		json:        []string{`{ "bind_addr": "unix:///foo" }`},
-		hcl:         []string{`bind_addr = "unix:///foo"`},
+		cue:         []string{`bind_addr: "unix:///foo"`},
 		expectedErr: "bind_addr cannot be a unix socket",
 	})
 	run(t, testCase{
@@ -1620,8 +1518,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-datacenter=a`,
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "bootstrap": true }`},
-		hcl:         []string{`bootstrap = true`},
+		cue:         []string{`bootstrap: true`},
 		expectedErr: "'bootstrap = true' requires 'server = true'",
 	})
 	run(t, testCase{
@@ -1630,8 +1527,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-datacenter=a`,
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "bootstrap_expect": 3 }`},
-		hcl:         []string{`bootstrap_expect = 3`},
+		cue:         []string{`bootstrap_expect: 3`},
 		expectedErr: "'bootstrap_expect > 0' requires 'server = true'",
 	})
 	run(t, testCase{
@@ -1640,8 +1536,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-datacenter=a`,
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "bootstrap_expect": -1 }`},
-		hcl:         []string{`bootstrap_expect = -1`},
+		cue:         []string{`bootstrap_expect: -1`},
 		expectedErr: "bootstrap_expect cannot be -1. Must be greater than or equal to zero",
 	})
 	run(t, testCase{
@@ -1651,8 +1546,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-datacenter=a`,
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "bootstrap_expect": 3, "server": true }`},
-		hcl:         []string{`bootstrap_expect = 3 server = true`},
+		cue: []string{`
+			bootstrap_expect: 3
+			server:           true
+		`},
 		expectedErr: "'bootstrap_expect > 0' not allowed in dev mode",
 	})
 	run(t, testCase{
@@ -1661,8 +1558,11 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-datacenter=a`,
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "bootstrap": true, "bootstrap_expect": 3, "server": true }`},
-		hcl:         []string{`bootstrap = true bootstrap_expect = 3 server = true`},
+		cue: []string{`
+			bootstrap:        true
+			bootstrap_expect: 3
+			server:           true
+		`},
 		expectedErr: "'bootstrap_expect > 0' and 'bootstrap = true' are mutually exclusive",
 	})
 	run(t, testCase{
@@ -1670,8 +1570,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{ "bootstrap_expect": 1, "server": true }`},
-		hcl:  []string{`bootstrap_expect = 1 server = true`},
+		cue: []string{`
+			bootstrap_expect: 1
+			server:           true
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.Bootstrap = true
 			rt.BootstrapExpect = 0
@@ -1691,8 +1593,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{ "bootstrap_expect": 2, "server": true }`},
-		hcl:  []string{`bootstrap_expect = 2 server = true`},
+		cue: []string{`
+			bootstrap_expect: 2
+			server:           true
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.BootstrapExpect = 2
 			rt.LeaveOnTerm = false
@@ -1714,8 +1618,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{ "bootstrap_expect": 4, "server": true }`},
-		hcl:  []string{`bootstrap_expect = 4 server = true`},
+		cue: []string{`
+			bootstrap_expect: 4
+			server:           true
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.BootstrapExpect = 4
 			rt.LeaveOnTerm = false
@@ -1737,8 +1643,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{ "server": false }`},
-		hcl:  []string{` server = false`},
+		cue: []string{`server: false`},
 		expected: func(rt *RuntimeConfig) {
 			rt.LeaveOnTerm = true
 			rt.ServerMode = false
@@ -1753,15 +1658,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-datacenter=a`,
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "client_addr": "unix:///foo" }`},
-		hcl:         []string{`client_addr = "unix:///foo"`},
+		cue:         []string{`client_addr: "unix:///foo"`},
 		expectedErr: "client_addr cannot be a unix socket",
 	})
 	run(t, testCase{
 		desc:        "datacenter invalid",
 		args:        []string{`-data-dir=` + dataDir},
-		json:        []string{`{ "datacenter": "%" }`},
-		hcl:         []string{`datacenter = "%"`},
+		cue:         []string{`datacenter: "%"`},
 		expectedErr: `datacenter can only contain lowercase alphanumeric, - or _ characters.`,
 	})
 	run(t, testCase{
@@ -1770,8 +1673,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-datacenter=a`,
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "addresses": {"dns": "unix:///foo" } }`},
-		hcl:         []string{`addresses = { dns = "unix:///foo" }`},
+		cue:         []string{`addresses: dns: "unix:///foo"`},
 		expectedErr: "DNS address cannot be a unix socket",
 	})
 
@@ -1782,8 +1684,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "advertise_addr": "0.0.0.0" }`},
-		hcl:         []string{`advertise_addr = "0.0.0.0"`},
+		cue:         []string{`advertise_addr: "0.0.0.0"`},
 		expectedErr: "Advertise address cannot be 0.0.0.0, :: or [::]",
 	})
 	run(t, testCase{
@@ -1791,8 +1692,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "advertise_addr_wan": "::" }`},
-		hcl:         []string{`advertise_addr_wan = "::"`},
+		cue:         []string{`advertise_addr_wan: "::"`},
 		expectedErr: "Advertise WAN address cannot be 0.0.0.0, :: or [::]",
 	})
 	run(t, testCase{
@@ -1800,8 +1700,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "recursors": ["::"] }`},
-		hcl:         []string{`recursors = ["::"]`},
+		cue:         []string{`recursors: ["::"]`},
 		expectedErr: "DNS recursor address cannot be 0.0.0.0, :: or [::]",
 	})
 	run(t, testCase{
@@ -1809,8 +1708,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "dns_config": { "udp_answer_limit": -1 } }`},
-		hcl:         []string{`dns_config = { udp_answer_limit = -1 }`},
+		cue:         []string{`dns_config: udp_answer_limit: -1`},
 		expectedErr: "dns_config.udp_answer_limit cannot be -1. Must be greater than or equal to zero",
 	})
 	run(t, testCase{
@@ -1818,8 +1716,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "dns_config": { "a_record_limit": -1 } }`},
-		hcl:         []string{`dns_config = { a_record_limit = -1 }`},
+		cue:         []string{`dns_config: a_record_limit: -1`},
 		expectedErr: "dns_config.a_record_limit cannot be -1. Must be greater than or equal to zero",
 	})
 	run(t, testCase{
@@ -1827,8 +1724,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "performance": { "raft_multiplier": -1 } }`},
-		hcl:         []string{`performance = { raft_multiplier = -1 }`},
+		cue:         []string{`performance: raft_multiplier: -1`},
 		expectedErr: `performance.raft_multiplier cannot be -1. Must be between 1 and 10`,
 	})
 	run(t, testCase{
@@ -1836,8 +1732,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "performance": { "raft_multiplier": 0 } }`},
-		hcl:         []string{`performance = { raft_multiplier = 0 }`},
+		cue:         []string{`performance: raft_multiplier: 0`},
 		expectedErr: `performance.raft_multiplier cannot be 0. Must be between 1 and 10`,
 	})
 	run(t, testCase{
@@ -1845,8 +1740,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "performance": { "raft_multiplier": 20 } }`},
-		hcl:         []string{`performance = { raft_multiplier = 20 }`},
+		cue:         []string{`performance: raft_multiplier: 20`},
 		expectedErr: `performance.raft_multiplier cannot be 20. Must be between 1 and 10`,
 	})
 	run(t, testCase{
@@ -1865,13 +1759,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "dns_config": { "udp_answer_limit": 1 } }`,
-			`{ "node_meta": { "` + randomString(130) + `": "a" } }`,
-		},
-		hcl: []string{
-			`dns_config = { udp_answer_limit = 1 }`,
-			`node_meta = { "` + randomString(130) + `" = "a" }`,
+		cue: []string{
+			`dns_config: udp_answer_limit: 1`,
+			`node_meta: "` + randomString(130) + `": "a"`,
 		},
 		expectedErr: "Key is too long (limit: 128 characters)",
 	})
@@ -1880,13 +1770,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "dns_config": { "udp_answer_limit": 1 } }`,
-			`{ "node_meta": { "a": "` + randomString(520) + `" } }`,
-		},
-		hcl: []string{
-			`dns_config = { udp_answer_limit = 1 }`,
-			`node_meta = { "a" = "` + randomString(520) + `" }`,
+		cue: []string{
+			`dns_config: udp_answer_limit: 1`,
+			`node_meta: a: "` + randomString(520) + `"`,
 		},
 		expectedErr: "Value is too long (limit: 512 characters)",
 	})
@@ -1895,13 +1781,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "dns_config": { "udp_answer_limit": 1 } }`,
-			`{ "node_meta": {` + metaPairs(70, "json") + `} }`,
-		},
-		hcl: []string{
-			`dns_config = { udp_answer_limit = 1 }`,
-			`node_meta = {` + metaPairs(70, "hcl") + ` }`,
+		cue: []string{
+			`dns_config: udp_answer_limit: 1`,
+			`node_meta: {` + metaPairs(70) + ` }`,
 		},
 		expectedErr: "Node metadata cannot contain more than 64 key/value pairs",
 	})
@@ -1910,14 +1792,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-					"client_addr": "1.2.3.4",
-					"ports": { "dns": 1000, "http": 1000 }
-				}`},
-		hcl: []string{`
-					client_addr = "1.2.3.4"
-					ports = { dns = 1000 http = 1000 }
-				`},
+		cue: []string{`
+			client_addr: "1.2.3.4"
+			ports: {
+				dns:  1000
+				http: 1000
+			}
+		`},
 		expectedErr: "HTTP address 1.2.3.4:1000 already configured for DNS",
 	})
 	run(t, testCase{
@@ -1925,14 +1806,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-					"client_addr": "1.2.3.4",
-					"ports": { "dns": 1000, "https": 1000 }
-				}`},
-		hcl: []string{`
-					client_addr = "1.2.3.4"
-					ports = { dns = 1000 https = 1000 }
-				`},
+		cue: []string{`
+			client_addr: "1.2.3.4"
+			ports: {
+				dns:   1000
+				https: 1000
+			}
+		`},
 		expectedErr: "HTTPS address 1.2.3.4:1000 already configured for DNS",
 	})
 	run(t, testCase{
@@ -1940,14 +1820,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-					"client_addr": "1.2.3.4",
-					"ports": { "http": 1000, "https": 1000 }
-				}`},
-		hcl: []string{`
-					client_addr = "1.2.3.4"
-					ports = { http = 1000 https = 1000 }
-				`},
+		cue: []string{`
+			client_addr: "1.2.3.4"
+			ports: {
+				http:  1000
+				https: 1000
+			}
+		`},
 		expectedErr: "HTTPS address 1.2.3.4:1000 already configured for HTTP",
 	})
 	run(t, testCase{
@@ -1955,14 +1834,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-					"addresses": { "http": "10.0.0.1" },
-					"ports": { "http": 1000, "server": 1000 }
-				}`},
-		hcl: []string{`
-					addresses = { http = "10.0.0.1" }
-					ports = { http = 1000 server = 1000 }
-				`},
+		cue: []string{`
+			addresses: http: "10.0.0.1"
+			ports: {
+				http:   1000
+				server: 1000
+			}
+		`},
 		expectedErr: "RPC Advertise address 10.0.0.1:1000 already configured for HTTP",
 	})
 	run(t, testCase{
@@ -1970,12 +1848,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-					"ports": { "server": 1000, "serf_lan": 1000 }
-				}`},
-		hcl: []string{`
-					ports = { server = 1000 serf_lan = 1000 }
-				`},
+		cue: []string{`
+			ports: {
+				server:   1000
+				serf_lan: 1000
+			}
+		`},
 		expectedErr: "Serf Advertise LAN address 10.0.0.1:1000 already configured for RPC Advertise",
 	})
 	run(t, testCase{
@@ -1983,12 +1861,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-					"ports": { "server": 1000, "serf_wan": 1000 }
-				}`},
-		hcl: []string{`
-					ports = { server = 1000 serf_wan = 1000 }
-				`},
+		cue: []string{`
+			ports: {
+				server:   1000
+				serf_wan: 1000
+			}
+		`},
 		expectedErr: "Serf Advertise WAN address 10.0.0.1:1000 already configured for RPC Advertise",
 	})
 	run(t, testCase{
@@ -1996,12 +1874,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				"http_config": {}
-			}`},
-		hcl: []string{`
-				http_config = {}
-			`},
+		cue: []string{`
+			http_config: {}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.HTTPUseCache = true
@@ -2012,12 +1887,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				"http_config": { "use_cache": true }
-			}`},
-		hcl: []string{`
-				http_config = { use_cache = true }
-			`},
+		cue: []string{`
+			http_config: use_cache: true
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.HTTPUseCache = true
@@ -2028,12 +1900,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				"http_config": { "use_cache": false }
-			}`},
-		hcl: []string{`
-				http_config = { use_cache = false }
-			`},
+		cue: []string{`
+			http_config: use_cache: false
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.HTTPUseCache = false
@@ -2044,28 +1913,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				  "service": {
-						"name": "web",
-						"port": 1234,
-						"connect": {
-							"sidecar_service": {
-								"ID": "random-sidecar-id"
-							}
-						}
-					}
-				}`},
-		hcl: []string{`
-				service {
-					name = "web"
-					port = 1234
-					connect {
-						sidecar_service {
-							ID = "random-sidecar-id"
-						}
-					}
-				}
-			`},
+		cue: []string{`
+			service: {
+				name: "web"
+				port: 1234
+				connect: sidecar_service: ID: "random-sidecar-id"
+			}
+		`},
 		expectedErr: "sidecar_service can't specify an ID",
 	})
 	run(t, testCase{
@@ -2073,33 +1927,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				  "service": {
-						"name": "web",
-						"port": 1234,
-						"connect": {
-							"sidecar_service": {
-								"connect": {
-									"sidecar_service": {}
-								}
-							}
-						}
-					}
-				}`},
-		hcl: []string{`
-				service {
-					name = "web"
-					port = 1234
-					connect {
-						sidecar_service {
-							connect {
-								sidecar_service {
-								}
-							}
-						}
-					}
-				}
-			`},
+		cue: []string{`
+			service: {
+				name: "web"
+				port: 1234
+				connect: sidecar_service: connect: sidecar_service: {}
+			}
+		`},
 		expectedErr: "sidecar_service can't have a nested sidecar_service",
 	})
 	run(t, testCase{
@@ -2107,12 +1941,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-					"telemetry": { "prefix_filter": [""] }
-				}`},
-		hcl: []string{`
-					telemetry = { prefix_filter = [""] }
-				`},
+		cue: []string{`
+			telemetry: prefix_filter: [""]
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 		},
@@ -2123,12 +1954,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-					"telemetry": { "prefix_filter": ["+foo", "-bar", "nix"] }
-				}`},
-		hcl: []string{`
-					telemetry = { prefix_filter = ["+foo", "-bar", "nix"] }
-				`},
+		cue: []string{`
+			telemetry: prefix_filter: ["+foo", "-bar", "nix"]
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.Telemetry.AllowedPrefixes = []string{"foo"}
@@ -2141,8 +1969,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json:        []string{`{ "encrypt": "this is not a valid key" }`},
-		hcl:         []string{` encrypt = "this is not a valid key" `},
+		cue:         []string{`encrypt: "this is not a valid key"`},
 		expectedErr: "encrypt has invalid key: illegal base64 data at input byte 4",
 	})
 	run(t, testCase{
@@ -2150,13 +1977,21 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "args": ["/bin/true"], "interval": "1s" } }`,
-			`{ "check": { "name": "b", "args": ["/bin/false"], "interval": "1s" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a" args = ["/bin/true"] interval = "1s"}`,
-			`check = { name = "b" args = ["/bin/false"] interval = "1s" }`,
+		cue: []string{
+			`
+				check: {
+					name:     "a"
+					args:     ["/bin/true"]
+					interval: "1s"
+				}
+			`,
+			`
+				check: {
+					name:     "b"
+					args:     ["/bin/false"]
+					interval: "1s"
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
@@ -2171,11 +2006,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "grpc": "localhost:12345/foo", "grpc_use_tls": true, "interval": "1s" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a" grpc = "localhost:12345/foo", grpc_use_tls = true interval = "1s" }`,
+		cue: []string{
+			`
+				check: {
+					name:         "a"
+					grpc:         "localhost:12345/foo"
+					grpc_use_tls: true
+					interval:     "1s"
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
@@ -2189,11 +2028,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "tcp": "localhost:55555", "tcp_use_tls": true, "interval": "5s" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a" tcp = "localhost:55555" tcp_use_tls = true interval = "5s" }`,
+		cue: []string{
+			`
+				check: {
+					name:        "a"
+					tcp:         "localhost:55555"
+					tcp_use_tls: true
+					interval:    "5s"
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
@@ -2207,11 +2050,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "tcp": "localhost:55555", "tcp_use_tls": false, "interval": "5s" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a" tcp = "localhost:55555" tcp_use_tls = false interval = "5s" }`,
+		cue: []string{
+			`
+				check: {
+					name:        "a"
+					tcp:         "localhost:55555"
+					tcp_use_tls: false
+					interval:    "5s"
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
@@ -2225,11 +2072,14 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "tcp": "localhost:55555", "interval": "5s" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a" tcp = "localhost:55555" interval = "5s" }`,
+		cue: []string{
+			`
+				check: {
+					name:     "a"
+					tcp:      "localhost:55555"
+					interval: "5s"
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
@@ -2243,11 +2093,14 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "h2ping": "localhost:55555", "interval": "5s" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a" h2ping = "localhost:55555" interval = "5s" }`,
+		cue: []string{
+			`
+				check: {
+					name:     "a"
+					h2ping:   "localhost:55555"
+					interval: "5s"
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
@@ -2261,11 +2114,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "h2ping": "localhost:55555", "h2ping_use_tls": false, "interval": "5s" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a" h2ping = "localhost:55555" h2ping_use_tls = false interval = "5s" }`,
+		cue: []string{
+			`
+				check: {
+					name:           "a"
+					h2ping:         "localhost:55555"
+					h2ping_use_tls: false
+					interval:       "5s"
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
@@ -2279,11 +2136,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "alias_service": "foo" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a", alias_service = "foo" }`,
+		cue: []string{
+			`
+				check: {
+					name:          "a"
+					alias_service: "foo"
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
@@ -2297,11 +2156,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "os_service": "foo" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a", os_service = "foo" }`,
+		cue: []string{
+			`
+				check: {
+					name:       "a"
+					os_service: "foo"
+				}
+			`,
 		},
 		expectedErr: `Interval must be > 0 for Script, HTTP, H2PING, TCP, UDP or OSService checks`,
 	})
@@ -2310,11 +2171,14 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "check": { "name": "a", "os_service": "foo", "interval": "30s" } }`,
-		},
-		hcl: []string{
-			`check = { name = "a", os_service = "foo", interval = "30s" }`,
+		cue: []string{
+			`
+				check: {
+					name:       "a"
+					os_service: "foo"
+					interval:   "30s"
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Checks = []*structs.CheckDefinition{
@@ -2331,13 +2195,21 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "service": { "name": "a", "port": 80 } }`,
-			`{ "service": { "name": "b", "port": 90, "meta": {"my": "value"}, "weights": {"passing": 13} } }`,
-		},
-		hcl: []string{
-			`service = { name = "a" port = 80 }`,
-			`service = { name = "b" port = 90 meta={my="value"}, weights={passing=13}}`,
+		cue: []string{
+			`
+				service: {
+					name: "a"
+					port: 80
+				}
+			`,
+			`
+				service: {
+					name: "b"
+					port: 90
+					meta: my:         "value"
+					weights: passing: 13
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Services = []*structs.ServiceDefinition{
@@ -2367,11 +2239,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "service": { "name": "a", "port": 80, "meta": { "` + randomString(520) + `": "metaValue" } } }`,
-		},
-		hcl: []string{
-			`service = { name = "a" port = 80, meta={` + randomString(520) + `="metaValue"} }`,
+		cue: []string{
+			`service: { name: "a", port: 80, meta: "` + randomString(520) + `": "metaValue" }`,
 		},
 		expectedErr: `Key is too long`,
 	})
@@ -2380,11 +2249,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "service": { "name": "a", "port": 80, "meta": { "a": "` + randomString(520) + `" } } }`,
-		},
-		hcl: []string{
-			`service = { name = "a" port = 80, meta={a="` + randomString(520) + `"} }`,
+		cue: []string{
+			`service: { name: "a", port: 80, meta: a: "` + randomString(520) + `" }`,
 		},
 		expectedErr: `Value is too long`,
 	})
@@ -2393,11 +2259,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "service": { "name": "a", "port": 80, "meta": { ` + metaPairs(70, "json") + `} } }`,
-		},
-		hcl: []string{
-			`service = { name = "a" port = 80 meta={` + metaPairs(70, "hcl") + `} }`,
+		cue: []string{
+			`service: { name: "a", port: 80, meta: {` + metaPairs(70) + `} }`,
 		},
 		expectedErr: `invalid meta for service a: Node metadata cannot contain more than 64 key`,
 	})
@@ -2406,21 +2269,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-			tls {
-				grpc {
-					verify_outgoing = true
-				}
-			}
-		`},
-		json: []string{`
-			{
-				"tls": {
-					"grpc": {
-						"verify_outgoing": true
-					}
-				}
-			}
+		cue: []string{`
+			tls: grpc: verify_outgoing: true
 		`},
 		expectedErr: "verify_outgoing is not valid in the tls.grpc stanza",
 	})
@@ -2429,21 +2279,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-			tls {
-				defaults {
-					verify_server_hostname = true
-				}
-			}
-		`},
-		json: []string{`
-			{
-				"tls": {
-					"defaults": {
-						"verify_server_hostname": true
-					}
-				}
-			}
+		cue: []string{`
+			tls: defaults: verify_server_hostname: true
 		`},
 		expectedErr: "verify_server_hostname is only valid in the tls.internal_rpc stanza",
 	})
@@ -2452,21 +2289,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-			tls {
-				grpc {
-					verify_server_hostname = true
-				}
-			}
-		`},
-		json: []string{`
-			{
-				"tls": {
-					"grpc": {
-						"verify_server_hostname": true
-					}
-				}
-			}
+		cue: []string{`
+			tls: grpc: verify_server_hostname: true
 		`},
 		expectedErr: "verify_server_hostname is only valid in the tls.internal_rpc stanza",
 	})
@@ -2475,21 +2299,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-			tls {
-				https {
-					verify_server_hostname = true
-				}
-			}
-		`},
-		json: []string{`
-			{
-				"tls": {
-					"https": {
-						"verify_server_hostname": true
-					}
-				}
-			}
+		cue: []string{`
+			tls: https: verify_server_hostname: true
 		`},
 		expectedErr: "verify_server_hostname is only valid in the tls.internal_rpc stanza",
 	})
@@ -2498,49 +2309,26 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{
-					"service": {
-						"name": "a",
-						"port": 80,
-						"tagged_addresses": {
-							"wan": {
-								"address": "198.18.3.4",
-								"port": 443
-							}
-						},
-						"enable_tag_override": true,
-						"check": {
-							"id": "x",
-							"name": "y",
-							"DockerContainerID": "z",
-							"DeregisterCriticalServiceAfter": "10s",
-							"ScriptArgs": ["a", "b"],
-							"Interval": "2s"
-						}
+		cue: []string{
+			`
+				service: {
+					name:                "a"
+					port:                80
+					enable_tag_override: true
+					tagged_addresses: wan: {
+						address: "198.18.3.4"
+						port:    443
 					}
-				}`,
-		},
-		hcl: []string{
-			`service = {
-					name = "a"
-					port = 80
-					enable_tag_override = true
-					tagged_addresses = {
-						wan = {
-							address = "198.18.3.4"
-							port = 443
-						}
+					check: {
+						id:                             "x"
+						name:                           "y"
+						DockerContainerID:              "z"
+						DeregisterCriticalServiceAfter: "10s"
+						ScriptArgs:                     ["a", "b"]
+						Interval:                       "2s"
 					}
-					check = {
-						id = "x"
-						name = "y"
-						DockerContainerID = "z"
-						DeregisterCriticalServiceAfter = "10s"
-						ScriptArgs = ["a", "b"]
-						Interval = "2s"
-					}
-				}`,
+				}
+			`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.Services = []*structs.ServiceDefinition{
@@ -2579,11 +2367,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			`{ "snapshot_agent": { "dont": "care" } }`,
-		},
-		hcl: []string{
-			`snapshot_agent = { dont = "care" }`,
+		cue: []string{
+			`snapshot_agent: dont: "care"`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -2597,98 +2382,43 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				  "service": {
-						"name": "web",
-						"port": 1234,
-						"connect": {
-							"sidecar_service": {
-								"port": 2345,
-								"checks": [
-									{
-										"TCP": "127.0.0.1:2345",
-										"Interval": "10s"
-									}
-								],
-								"proxy": {
-									"expose": {
-										"checks": true,
-										"paths": [
-											{
-												"path": "/health",
-												"local_path_port": 8080,
-												"listener_port": 21500,
-												"protocol": "http"
-											}
-										]
-									},
-									"mode": "transparent",
-									"transparent_proxy": {
-										"outbound_listener_port": 10101,
-										"dialed_directly": true
-									},
-									"upstreams": [
-										{
-											"destination_name": "db",
-											"local_bind_port": 7000
-										},
-										{
-											"destination_name": "db2",
-											"local_bind_socket_path": "/tmp/socketpath",
-											"local_bind_socket_mode": "0644"
-										}
-									]
-								}
-							}
+		cue: []string{`
+			service: {
+				name: "web"
+				port: 1234
+				connect: sidecar_service: {
+					port: 2345
+					checks: [{
+						tcp:      "127.0.0.1:2345"
+						interval: "10s"
+					}]
+					proxy: {
+						expose: {
+							checks: true
+							paths: [{
+								path:            "/health"
+								local_path_port: 8080
+								listener_port:   21500
+								protocol:        "http"
+							}]
 						}
-					}
-				}`},
-		hcl: []string{`
-				service {
-					name = "web"
-					port = 1234
-					connect {
-						sidecar_service {
-							port = 2345
-							checks = [
-								{
-									tcp = "127.0.0.1:2345"
-									interval = "10s"
-								}
-							]
-							proxy {
-								expose {
-									checks = true
-									paths = [
-										{
-											path = "/health"
-											local_path_port = 8080
-											listener_port = 21500
-											protocol = "http"
-										}
-									]
-								}
-								mode = "transparent"
-								transparent_proxy = {
-									outbound_listener_port = 10101
-									dialed_directly = true
-								}
-								upstreams = [
-									{
-										destination_name = "db"
-										local_bind_port = 7000
-									},
-									{
-									    destination_name = "db2",
-									    local_bind_socket_path = "/tmp/socketpath",
-									    local_bind_socket_mode = "0644"
-									}
-								]
-							}
+						mode: "transparent"
+						transparent_proxy: {
+							outbound_listener_port: 10101
+							dialed_directly:        true
 						}
+						upstreams: [{
+							destination_name: "db"
+							local_bind_port:  7000
+						}, {
+							destination_name:       "db2"
+							local_bind_socket_path: "/tmp/socketpath"
+							local_bind_socket_mode: "0644"
+						}]
 					}
 				}
-			`},
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.Services = []*structs.ServiceDefinition{
@@ -2757,88 +2487,39 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				  "services": [{
-						"name": "web",
-						"port": 1234,
-						"connect": {
-							"sidecar_service": {
-								"port": 2345,
-								"checks": [
-									{
-										"TCP": "127.0.0.1:2345",
-										"Interval": "10s"
-									}
-								],
-								"proxy": {
-									"expose": {
-										"checks": true,
-										"paths": [
-											{
-												"path": "/health",
-												"local_path_port": 8080,
-												"listener_port": 21500,
-												"protocol": "http"
-											}
-										]
-									},
-									"mode": "transparent",
-									"transparent_proxy": {
-										"outbound_listener_port": 10101,
-										"dialed_directly": true
-									},
-									"upstreams": [
-										{
-											"destination_name": "db",
-											"local_bind_port": 7000
-										}
-									]
-								}
-							}
-						}
+		cue: []string{`
+			services: [{
+				name: "web"
+				port: 1234
+				connect: sidecar_service: {
+					port: 2345
+					checks: [{
+						tcp:      "127.0.0.1:2345"
+						interval: "10s"
 					}]
-				}`},
-		hcl: []string{`
-				services = [{
-					name = "web"
-					port = 1234
-					connect {
-						sidecar_service {
-							port = 2345
-							checks = [
-								{
-									tcp = "127.0.0.1:2345"
-									interval = "10s"
-								}
-							]
-							proxy {
-								expose {
-									checks = true
-									paths = [
-										{
-											path = "/health"
-											local_path_port = 8080
-											listener_port = 21500
-											protocol = "http"
-										}
-									]
-								}
-								mode = "transparent"
-								transparent_proxy = {
-									outbound_listener_port = 10101
-									dialed_directly = true
-								}
-								upstreams = [
-									{
-										destination_name = "db"
-										local_bind_port = 7000
-									},
-								]
-							}
+					proxy: {
+						expose: {
+							checks: true
+							paths: [{
+								path:            "/health"
+								local_path_port: 8080
+								listener_port:   21500
+								protocol:        "http"
+							}]
 						}
+						mode: "transparent"
+						transparent_proxy: {
+							outbound_listener_port: 10101
+							dialed_directly:        true
+						}
+						upstreams: [{
+							destination_name: "db"
+							local_bind_port:  7000
+						}]
 					}
-				}]
-			`},
+				}
+			}]
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.Services = []*structs.ServiceDefinition{
@@ -2899,16 +2580,11 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "tls": { "internal_rpc": { "verify_incoming": true } },
-			  "auto_encrypt": { "allow_tls": true },
-			  "server": true
-			}`},
-		hcl: []string{`
-			  tls { internal_rpc { verify_incoming = true } }
-			  auto_encrypt { allow_tls = true }
-			  server = true
-			`},
+		cue: []string{`
+			tls: internal_rpc: verify_incoming: true
+			auto_encrypt: allow_tls: true
+			server: true
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.TLS.InternalRPC.VerifyIncoming = true
@@ -2930,16 +2606,11 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "tls": { "defaults": { "verify_incoming": true } },
-			  "auto_encrypt": { "allow_tls": true },
-			  "server": true
-			}`},
-		hcl: []string{`
-			  tls { defaults { verify_incoming = true } }
-			  auto_encrypt { allow_tls = true }
-			  server = true
-			`},
+		cue: []string{`
+			tls: defaults: verify_incoming: true
+			auto_encrypt: allow_tls: true
+			server: true
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.AutoEncryptAllowTLS = true
@@ -2964,16 +2635,11 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "tls": { "internal_rpc": { "verify_incoming": true } },
-			  "auto_encrypt": { "allow_tls": true },
-			  "server": true
-			}`},
-		hcl: []string{`
-			  tls { internal_rpc { verify_incoming = true } }
-			  auto_encrypt { allow_tls = true }
-			  server = true
-			`},
+		cue: []string{`
+			tls: internal_rpc: verify_incoming: true
+			auto_encrypt: allow_tls: true
+			server: true
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.AutoEncryptAllowTLS = true
@@ -2995,14 +2661,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "auto_encrypt": { "allow_tls": true },
-			  "server": true
-			}`},
-		hcl: []string{`
-			  auto_encrypt { allow_tls = true }
-			  server = true
-			`},
+		cue: []string{`
+			auto_encrypt: allow_tls: true
+			server: true
+		`},
 		expectedWarnings: []string{"if auto_encrypt.allow_tls is turned on, tls.internal_rpc.verify_incoming should be enabled (either explicitly or via tls.defaults.verify_incoming). It is necessary to turn it off during a migration to TLS, but it should definitely be turned on afterwards."},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -3023,12 +2685,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "rpc": { "enable_streaming": true }
-			}`},
-		hcl: []string{`
-			  rpc { enable_streaming = true }
-			`},
+		cue: []string{`
+			rpc: enable_streaming: true
+		`},
 		expectedWarnings: []string{"rpc.enable_streaming = true has no effect when not running in server mode"},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -3043,16 +2702,11 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "use_streaming_backend": true,
-              "rpc": {"enable_streaming": false},
-			  "server": true
-			}`},
-		hcl: []string{`
-			  use_streaming_backend = true
-              rpc { enable_streaming = false }
-			  server = true
-			`},
+		cue: []string{`
+			use_streaming_backend: true
+			rpc: enable_streaming: false
+			server: true
+		`},
 		expectedWarnings: []string{"use_streaming_backend = true requires rpc.enable_streaming on servers to work properly"},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -3071,14 +2725,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "auto_encrypt": { "allow_tls": true },
-			  "server": false
-			}`},
-		hcl: []string{`
-			  auto_encrypt { allow_tls = true }
-			  server = false
-			`},
+		cue: []string{`
+			auto_encrypt: allow_tls: true
+			server: false
+		`},
 		expectedErr: "auto_encrypt.allow_tls can only be used on a server.",
 	})
 	run(t, testCase{
@@ -3086,14 +2736,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "auto_encrypt": { "tls": true },
-			  "server": true
-			}`},
-		hcl: []string{`
-			  auto_encrypt { tls = true }
-			  server = true
-			`},
+		cue: []string{`
+			auto_encrypt: tls: true
+			server: true
+		`},
 		expectedErr: "auto_encrypt.tls can only be used on a client.",
 	})
 	run(t, testCase{
@@ -3101,40 +2747,23 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				"connect": {
-					"enabled": true,
-					"ca_provider": "vault",
-					"ca_config": {
-						"ca_file": "/capath/ca.pem",
-						"ca_path": "/capath/",
-						"cert_file": "/certpath/cert.pem",
-						"key_file": "/certpath/key.pem",
-						"tls_server_name": "server.name",
-						"tls_skip_verify": true,
-						"token": "abc",
-						"root_pki_path": "consul-vault",
-						"intermediate_pki_path": "connect-intermediate"
-					}
+		cue: []string{`
+			connect: {
+				enabled:     true
+				ca_provider: "vault"
+				ca_config: {
+					ca_file:               "/capath/ca.pem"
+					ca_path:               "/capath/"
+					cert_file:             "/certpath/cert.pem"
+					key_file:              "/certpath/key.pem"
+					tls_server_name:       "server.name"
+					tls_skip_verify:       true
+					token:                 "abc"
+					root_pki_path:         "consul-vault"
+					intermediate_pki_path: "connect-intermediate"
 				}
-			}`},
-		hcl: []string{`
-			  connect {
-					enabled = true
-					ca_provider = "vault"
-					ca_config {
-						ca_file = "/capath/ca.pem"
-						ca_path = "/capath/"
-						cert_file = "/certpath/cert.pem"
-						key_file = "/certpath/key.pem"
-						tls_server_name = "server.name"
-						tls_skip_verify = true
-						token = "abc"
-						root_pki_path = "consul-vault"
-						intermediate_pki_path = "connect-intermediate"
-					}
-				}
-			`},
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.ConnectEnabled = true
@@ -3157,42 +2786,24 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				"connect": {
-					"enabled": true,
-					"ca_provider": "vault",
-					"ca_config": {
-						"ca_file": "/capath/ca.pem",
-						"ca_path": "/capath/",
-						"cert_file": "/certpath/cert.pem",
-						"key_file": "/certpath/key.pem",
-						"tls_server_name": "server.name",
-						"tls_skip_verify": true,
-						"token": "abc",
-						"root_pki_path": "consul-vault",
-						"root_cert_ttl": "96360h",
-						"intermediate_pki_path": "connect-intermediate"
-					}
+		cue: []string{`
+			connect: {
+				enabled:     true
+				ca_provider: "vault"
+				ca_config: {
+					ca_file:               "/capath/ca.pem"
+					ca_path:               "/capath/"
+					cert_file:             "/certpath/cert.pem"
+					key_file:              "/certpath/key.pem"
+					tls_server_name:       "server.name"
+					tls_skip_verify:       true
+					root_pki_path:         "consul-vault"
+					token:                 "abc"
+					intermediate_pki_path: "connect-intermediate"
+					root_cert_ttl:         "96360h"
 				}
-			}`},
-		hcl: []string{`
-			  connect {
-					enabled = true
-					ca_provider = "vault"
-					ca_config {
-						ca_file = "/capath/ca.pem"
-						ca_path = "/capath/"
-						cert_file = "/certpath/cert.pem"
-						key_file = "/certpath/key.pem"
-						tls_server_name = "server.name"
-						tls_skip_verify = true
-						root_pki_path = "consul-vault"
-						token = "abc"
-						intermediate_pki_path = "connect-intermediate"
-						root_cert_ttl = "96360h"
-					}
-				}
-			`},
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.ConnectEnabled = true
@@ -3216,26 +2827,16 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				"connect": {
-					"enabled": true,
-					"ca_provider": "aws-pca",
-					"ca_config": {
-						"existing_arn": "foo",
-						"delete_on_exit": true
-					}
+		cue: []string{`
+			connect: {
+				enabled:     true
+				ca_provider: "aws-pca"
+				ca_config: {
+					existing_arn:   "foo"
+					delete_on_exit: true
 				}
-			}`},
-		hcl: []string{`
-			  connect {
-					enabled = true
-					ca_provider = "aws-pca"
-					ca_config {
-						existing_arn = "foo"
-						delete_on_exit = true
-					}
-				}
-			`},
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.ConnectEnabled = true
@@ -3251,24 +2852,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				"connect": {
-					"enabled": true,
-					"ca_provider": "aws-pca",
-					"ca_config": {
-						"leaf_cert_ttl": "1h"
-					}
-				}
-			}`},
-		hcl: []string{`
-			  connect {
-					enabled = true
-					ca_provider = "aws-pca"
-					ca_config {
-						leaf_cert_ttl = "1h"
-					}
-				}
-			`},
+		cue: []string{`
+			connect: {
+				enabled:     true
+				ca_provider: "aws-pca"
+				ca_config: leaf_cert_ttl: "1h"
+			}
+		`},
 		expectedErr: "AWS PCA doesn't support certificates that are valid for less than 24 hours",
 	})
 	run(t, testCase{
@@ -3276,24 +2866,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-				"connect": {
-					"enabled": true,
-					"ca_provider": "aws-pca",
-					"ca_config": {
-						"private_key_bits": 521
-					}
-				}
-			}`},
-		hcl: []string{`
-			  connect {
-					enabled = true
-					ca_provider = "aws-pca"
-					ca_config {
-						private_key_bits = 521
-					}
-				}
-			`},
+		cue: []string{`
+			connect: {
+				enabled:     true
+				ca_provider: "aws-pca"
+				ca_config: private_key_bits: 521
+			}
+		`},
 		expectedErr: "AWS PCA only supports P256 EC curve",
 	})
 	run(t, testCase{
@@ -3301,18 +2880,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "connect": {
-				"enabled": false,
-				"enable_mesh_gateway_wan_federation": true
-			  }
-			}`},
-		hcl: []string{`
-			  connect {
-			    enabled = false
-			    enable_mesh_gateway_wan_federation = true
-			  }
-			`},
+		cue: []string{`
+			connect: {
+				enabled:                            false
+				enable_mesh_gateway_wan_federation: true
+			}
+		`},
 		expectedErr: "'connect.enable_mesh_gateway_wan_federation=true' requires 'connect.enabled=true'",
 	})
 	run(t, testCase{
@@ -3321,24 +2894,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 			`-retry-join-wan=1.2.3.4`,
 		},
-		json: []string{`{
-			  "server": true,
-			  "primary_datacenter": "one",
-			  "datacenter": "one",
-			  "connect": {
-				"enabled": true,
-				"enable_mesh_gateway_wan_federation": true
-			  }
-			}`},
-		hcl: []string{`
-			  server = true
-			  primary_datacenter = "one"
-			  datacenter = "one"
-			  connect {
-			    enabled = true
-			    enable_mesh_gateway_wan_federation = true
-			  }
-			`},
+		cue: []string{`
+			server:             true
+			primary_datacenter: "one"
+			datacenter:         "one"
+			connect: {
+				enabled:                            true
+				enable_mesh_gateway_wan_federation: true
+			}
+		`},
 		expectedErr: "'retry_join_wan' is incompatible with 'connect.enable_mesh_gateway_wan_federation = true'",
 	})
 	run(t, testCase{
@@ -3346,20 +2910,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "server": false,
-			  "connect": {
-				"enabled": true,
-				"enable_mesh_gateway_wan_federation": true
-			  }
-			}`},
-		hcl: []string{`
-			  server = false
-			  connect {
-			    enabled = true
-			    enable_mesh_gateway_wan_federation = true
-			  }
-			`},
+		cue: []string{`
+			server: false
+			connect: {
+				enabled:                            true
+				enable_mesh_gateway_wan_federation: true
+			}
+		`},
 		expectedErr: "'connect.enable_mesh_gateway_wan_federation = true' requires 'server = true'",
 	})
 	run(t, testCase{
@@ -3367,22 +2924,14 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "server": true,
-			  "node_name": "really/why",
-			  "connect": {
-				"enabled": true,
-				"enable_mesh_gateway_wan_federation": true
-			  }
-			}`},
-		hcl: []string{`
-			  server = true
-			  node_name = "really/why"
-			  connect {
-			    enabled = true
-			    enable_mesh_gateway_wan_federation = true
-			  }
-			`},
+		cue: []string{`
+			server:    true
+			node_name: "really/why"
+			connect: {
+				enabled:                            true
+				enable_mesh_gateway_wan_federation: true
+			}
+		`},
 		expectedErr: "'connect.enable_mesh_gateway_wan_federation = true' requires that 'node_name' not contain '/' characters",
 	})
 	run(t, testCase{
@@ -3390,14 +2939,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "server": false,
-			  "primary_gateways": [ "foo.local", "bar.local" ]
-			}`},
-		hcl: []string{`
-			  server = false
-			  primary_gateways = [ "foo.local", "bar.local" ]
-			`},
+		cue: []string{`
+			server:           false
+			primary_gateways: ["foo.local", "bar.local"]
+		`},
 		expectedErr: "'primary_gateways' requires 'server = true'",
 	})
 	run(t, testCase{
@@ -3405,18 +2950,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "server": true,
-			  "primary_datacenter": "one",
-			  "datacenter": "one",
-			  "primary_gateways": [ "foo.local", "bar.local" ]
-			}`},
-		hcl: []string{`
-			  server = true
-			  primary_datacenter = "one"
-			  datacenter = "one"
-			  primary_gateways = [ "foo.local", "bar.local" ]
-			`},
+		cue: []string{`
+			server:             true
+			primary_datacenter: "one"
+			datacenter:         "one"
+			primary_gateways:   ["foo.local", "bar.local"]
+		`},
 		expectedErr: "'primary_gateways' should only be configured in a secondary datacenter",
 	})
 	run(t, testCase{
@@ -3424,26 +2963,16 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			  "server": true,
-			  "primary_datacenter": "one",
-			  "datacenter": "two",
-			  "primary_gateways": [ "foo.local", "bar.local" ],
-			  "connect": {
-				"enabled": true,
-				"enable_mesh_gateway_wan_federation": true
-			  }
-			}`},
-		hcl: []string{`
-			  server = true
-			  primary_datacenter = "one"
-			  datacenter = "two"
-			  primary_gateways = [ "foo.local", "bar.local" ]
-			  connect {
-			    enabled = true
-			    enable_mesh_gateway_wan_federation = true
-			  }
-			`},
+		cue: []string{`
+			server:             true
+			primary_datacenter: "one"
+			datacenter:         "two"
+			primary_gateways:   ["foo.local", "bar.local"]
+			connect: {
+				enabled:                            true
+				enable_mesh_gateway_wan_federation: true
+			}
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.Datacenter = "two"
@@ -3468,119 +2997,54 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap doesn't parse",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"foo": "bar"
-						}
-					]
-				}
-			}`},
-		hcl: []string{`
-			config_entries {
-				bootstrap {
-					foo = "bar"
-				}
-			}`},
+		cue: []string{`
+			config_entries: bootstrap: [{foo: "bar"}]
+		`},
 		expectedErr: "config_entries.bootstrap[0]: Payload does not contain a kind/Kind",
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap unknown kind",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"kind": "foo",
-							"name": "bar",
-							"baz": 1
-						}
-					]
-				}
-			}`},
-		hcl: []string{`
-			config_entries {
-				bootstrap {
-					kind = "foo"
-					name = "bar"
-					baz = 1
-				}
-			}`},
+		cue: []string{`
+			config_entries: bootstrap: [{
+				kind: "foo"
+				name: "bar"
+				baz:  1
+			}]
+		`},
 		expectedErr: "config_entries.bootstrap[0]: invalid config entry kind: foo",
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap invalid service-defaults",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"kind": "service-defaults",
-							"name": "web",
-							"made_up_key": "blah"
-						}
-					]
-				}
-			}`},
-		hcl: []string{`
-			config_entries {
-				bootstrap {
-					kind = "service-defaults"
-					name = "web"
-					made_up_key = "blah"
-				}
-			}`},
+		cue: []string{`
+			config_entries: bootstrap: [{
+				kind:        "service-defaults"
+				name:        "web"
+				made_up_key: "blah"
+			}]
+		`},
 		expectedErr: "config_entries.bootstrap[0]: 1 error occurred:\n\t* invalid config key \"made_up_key\"\n\n",
 	})
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap proxy-defaults (snake-case)",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"kind": "proxy-defaults",
-							"name": "global",
-							"config": {
-								"bar": "abc",
-								"moreconfig": {
-									"moar": "config"
-								}
-							},
-							"mesh_gateway": {
-								"mode": "remote"
-							},
-							"mode": "transparent",
-							"transparent_proxy": {
-								"outbound_listener_port": 10101,
-								"dialed_directly": true
-							}
-						}
-					]
+		cue: []string{`
+			config_entries: bootstrap: [{
+				kind: "proxy-defaults"
+				name: "global"
+				config: {
+					bar: "abc"
+					moreconfig: moar: "config"
 				}
-			}`},
-		hcl: []string{`
-				config_entries {
-					bootstrap {
-						kind = "proxy-defaults"
-						name = "global"
-						config {
-						  "bar" = "abc"
-						  "moreconfig" {
-							"moar" = "config"
-						  }
-						}
-						mesh_gateway {
-							mode = "remote"
-						}
-						mode = "transparent"
-						transparent_proxy = {
-							outbound_listener_port = 10101
-							dialed_directly = true
-						}
-					}
-				}`},
+				mesh_gateway: mode: "remote"
+				mode: "transparent"
+				transparent_proxy: {
+					outbound_listener_port: 10101
+					dialed_directly:        true
+				}
+			}]
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.ConfigEntryBootstrap = []structs.ConfigEntry{
@@ -3609,51 +3073,22 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap proxy-defaults (camel-case)",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"Kind": "proxy-defaults",
-							"Name": "global",
-							"Config": {
-								"bar": "abc",
-								"moreconfig": {
-									"moar": "config"
-								}
-							},
-							"MeshGateway": {
-								"Mode": "remote"
-							},
-							"Mode": "transparent",
-							"TransparentProxy": {
-								"OutboundListenerPort": 10101,
-								"DialedDirectly": true
-							}
-						}
-					]
+		cue: []string{`
+			config_entries: bootstrap: [{
+				Kind: "proxy-defaults"
+				Name: "global"
+				Config: {
+					bar: "abc"
+					moreconfig: moar: "config"
 				}
-			}`},
-		hcl: []string{`
-				config_entries {
-					bootstrap {
-						Kind = "proxy-defaults"
-						Name = "global"
-						Config {
-						  "bar" = "abc"
-						  "moreconfig" {
-							"moar" = "config"
-						  }
-						}
-						MeshGateway {
-							Mode = "remote"
-						}
-						Mode = "transparent"
-						TransparentProxy = {
-							OutboundListenerPort = 10101
-							DialedDirectly = true
-						}
-					}
-				}`},
+				MeshGateway: Mode: "remote"
+				Mode: "transparent"
+				TransparentProxy: {
+					OutboundListenerPort: 10101
+					DialedDirectly:       true
+				}
+			}]
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.ConfigEntryBootstrap = []structs.ConfigEntry{
@@ -3682,51 +3117,24 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-defaults (snake-case)",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"kind": "service-defaults",
-							"name": "web",
-							"meta" : {
-								"foo": "bar",
-								"gir": "zim"
-							},
-							"protocol": "http",
-							"external_sni": "abc-123",
-							"mesh_gateway": {
-								"mode": "remote"
-							},
-							"mode": "transparent",
-							"transparent_proxy": {
-								"outbound_listener_port": 10101,
-								"dialed_directly": true
-							}
-						}
-					]
+		cue: []string{`
+			config_entries: bootstrap: [{
+				kind: "service-defaults"
+				name: "web"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-			}`},
-		hcl: []string{`
-				config_entries {
-					bootstrap {
-						kind = "service-defaults"
-						name = "web"
-						meta {
-							"foo" = "bar"
-							"gir" = "zim"
-						}
-						protocol = "http"
-						external_sni = "abc-123"
-						mesh_gateway {
-							mode = "remote"
-						}
-						mode = "transparent"
-						transparent_proxy = {
-							outbound_listener_port = 10101
-							dialed_directly = true
-						}
-					}
-				}`},
+				protocol:     "http"
+				external_sni: "abc-123"
+				mesh_gateway: mode: "remote"
+				mode: "transparent"
+				transparent_proxy: {
+					outbound_listener_port: 10101
+					dialed_directly:        true
+				}
+			}]
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.ConfigEntryBootstrap = []structs.ConfigEntry{
@@ -3755,51 +3163,24 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-defaults (camel-case)",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"Kind": "service-defaults",
-							"Name": "web",
-							"Meta" : {
-								"foo": "bar",
-								"gir": "zim"
-							},
-							"Protocol": "http",
-							"ExternalSNI": "abc-123",
-							"MeshGateway": {
-								"Mode": "remote"
-							},
-							"Mode": "transparent",
-							"TransparentProxy": {
-								"OutboundListenerPort": 10101,
-								"DialedDirectly": true
-							}
-						}
-					]
+		cue: []string{`
+			config_entries: bootstrap: [{
+				Kind: "service-defaults"
+				Name: "web"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-			}`},
-		hcl: []string{`
-				config_entries {
-					bootstrap {
-						Kind = "service-defaults"
-						Name = "web"
-						Meta {
-							"foo" = "bar"
-							"gir" = "zim"
-						}
-						Protocol = "http"
-						ExternalSNI = "abc-123"
-						MeshGateway {
-							Mode = "remote"
-						}
-						Mode = "transparent"
-						TransparentProxy = {
-							OutboundListenerPort = 10101
-							DialedDirectly = true
-						}
-					}
-				}`},
+				Protocol:    "http"
+				ExternalSNI: "abc-123"
+				MeshGateway: Mode: "remote"
+				Mode: "transparent"
+				TransparentProxy: {
+					OutboundListenerPort: 10101
+					DialedDirectly:       true
+				}
+			}]
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.ConfigEntryBootstrap = []structs.ConfigEntry{
@@ -3828,183 +3209,69 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-router (snake-case)",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"kind": "service-router",
-							"name": "main",
-							"meta" : {
-								"foo": "bar",
-								"gir": "zim"
-							},
-							"routes": [
-								{
-									"match": {
-										"http": {
-											"path_exact": "/foo",
-											"header": [
-												{
-													"name": "debug1",
-													"present": true
-												},
-												{
-													"name": "debug2",
-													"present": true,
-													"invert": true
-												},
-												{
-													"name": "debug3",
-													"exact": "1"
-												},
-												{
-													"name": "debug4",
-													"prefix": "aaa"
-												},
-												{
-													"name": "debug5",
-													"suffix": "bbb"
-												},
-												{
-													"name": "debug6",
-													"regex": "a.*z"
-												}
-											]
-										}
-									},
-									"destination": {
-									  "service"                 : "carrot",
-									  "service_subset"          : "kale",
-									  "namespace"               : "leek",
-									  "prefix_rewrite"          : "/alternate",
-									  "request_timeout"         : "99s",
-									  "idle_timeout"            : "99s",
-									  "num_retries"             : 12345,
-									  "retry_on_connect_failure": true,
-									  "retry_on_status_codes"   : [401, 209]
-									}
-								},
-								{
-									"match": {
-										"http": {
-											"path_prefix": "/foo",
-											"methods": [ "GET", "DELETE" ],
-											"query_param": [
-												{
-													"name": "hack1",
-													"present": true
-												},
-												{
-													"name": "hack2",
-													"exact": "1"
-												},
-												{
-													"name": "hack3",
-													"regex": "a.*z"
-												}
-											]
-										}
-									}
-								},
-								{
-									"match": {
-										"http": {
-											"path_regex": "/foo"
-										}
-									}
-								}
-							]
-						}
-					]
+		cue: []string{`
+			config_entries: bootstrap: [{
+				kind: "service-router"
+				name: "main"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-			}`},
-		hcl: []string{`
-				config_entries {
-					bootstrap {
-						kind = "service-router"
-						name = "main"
-						meta {
-							"foo" = "bar"
-							"gir" = "zim"
-						}
-						routes = [
-							{
-								match {
-									http {
-										path_exact = "/foo"
-										header = [
-											{
-												name = "debug1"
-												present = true
-											},
-											{
-												name = "debug2"
-												present = true
-												invert = true
-											},
-											{
-												name = "debug3"
-												exact = "1"
-											},
-											{
-												name = "debug4"
-												prefix = "aaa"
-											},
-											{
-												name = "debug5"
-												suffix = "bbb"
-											},
-											{
-												name = "debug6"
-												regex = "a.*z"
-											},
-										]
-									}
-								}
-								destination {
-								  service               = "carrot"
-								  service_subset         = "kale"
-								  namespace             = "leek"
-								  prefix_rewrite         = "/alternate"
-								  request_timeout        = "99s"
-								  idle_timeout           = "99s"
-								  num_retries            = 12345
-								  retry_on_connect_failure = true
-								  retry_on_status_codes    = [401, 209]
-								}
-							},
-							{
-								match {
-									http {
-										path_prefix = "/foo"
-										methods = [ "GET", "DELETE" ]
-										query_param = [
-											{
-												name = "hack1"
-												present = true
-											},
-											{
-												name = "hack2"
-												exact = "1"
-											},
-											{
-												name = "hack3"
-												regex = "a.*z"
-											},
-										]
-									}
-								}
-							},
-							{
-								match {
-									http {
-										path_regex = "/foo"
-									}
-								}
-							},
-						]
+				routes: [{
+					match: http: {
+						path_exact: "/foo"
+						header: [{
+							name:    "debug1"
+							present: true
+						}, {
+							name:    "debug2"
+							present: true
+							invert:  true
+						}, {
+							name:  "debug3"
+							exact: "1"
+						}, {
+							name:   "debug4"
+							prefix: "aaa"
+						}, {
+							name:   "debug5"
+							suffix: "bbb"
+						}, {
+							name:  "debug6"
+							regex: "a.*z"
+						}]
 					}
-				}`},
+					destination: {
+						service:                  "carrot"
+						service_subset:           "kale"
+						namespace:                "leek"
+						prefix_rewrite:           "/alternate"
+						request_timeout:          "99s"
+						idle_timeout:             "99s"
+						num_retries:              12345
+						retry_on_connect_failure: true
+						retry_on_status_codes:    [401, 209]
+					}
+				}, {
+					match: http: {
+						path_prefix: "/foo"
+						methods:     ["GET", "DELETE"]
+						query_param: [{
+							name:    "hack1"
+							present: true
+						}, {
+							name:  "hack2"
+							exact: "1"
+						}, {
+							name:  "hack3"
+							regex: "a.*z"
+						}]
+					}
+				}, {
+					match: http: path_regex: "/foo"
+				}]
+			}]
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.ConfigEntryBootstrap = []structs.ConfigEntry{
@@ -4102,69 +3369,35 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-intentions (snake-case)",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"kind": "service-intentions",
-							"name": "web",
-							"meta" : {
-								"foo": "bar",
-								"gir": "zim"
-							},
-							"sources": [
-								{
-									"name": "foo",
-									"action": "deny",
-									"type": "miso",
-									"description": "foo desc"
-								},
-								{
-									"name": "bar",
-									"action": "allow",
-									"description": "bar desc"
-								},
-								{
-									"name": "*",
-									"action": "deny",
-									"description": "wild desc"
-								}
-							]
-						}
-					]
+		cue: []string{
+			`
+			config_entries: bootstrap: [{
+				kind: "service-intentions"
+				name: "web"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-			}`,
-		},
-		hcl: []string{`
-				config_entries {
-				  bootstrap {
-					kind = "service-intentions"
-					name = "web"
-					meta {
-						"foo" = "bar"
-						"gir" = "zim"
-					}
-					sources = [
-					  {
-						name        = "foo"
-						action      = "deny"
-						type        = "miso"
-						description = "foo desc"
-					  },
-					  {
-						name        = "bar"
-						action      = "allow"
-						description = "bar desc"
-					  }
-					]
-					sources {
-					  name        = "*"
-					  action      = "deny"
-					  description = "wild desc"
-					}
-				  }
-				}
-			`,
+				sources: [
+					{
+						name:        "foo"
+						action:      "deny"
+						type:        "miso"
+						description: "foo desc"
+					},
+					{
+						name:        "bar"
+						action:      "allow"
+						description: "bar desc"
+					},
+					{
+						name:        "*"
+						action:      "deny"
+						description: "wild desc"
+					},
+				]
+			}]
+		`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -4210,38 +3443,19 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap service-intentions wildcard destination (snake-case)",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"kind": "service-intentions",
-							"name": "*",
-							"sources": [
-								{
-									"name": "foo",
-									"action": "deny",
-									"precedence": 6
-								}
-							]
-						}
-					]
+		cue: []string{
+			`
+			config_entries: bootstrap: [{
+				kind: "service-intentions"
+				name: "*"
+				sources: {
+					name:   "foo"
+					action: "deny"
+					// should be parsed, but we'll ignore it later
+					precedence: 6
 				}
-			}`,
-		},
-		hcl: []string{`
-				config_entries {
-				  bootstrap {
-					kind = "service-intentions"
-					name = "*"
-					sources {
-					  name   = "foo"
-					  action = "deny"
-					  # should be parsed, but we'll ignore it later
-					  precedence = 6
-					}
-				  }
-				}
-			`,
+			}]
+		`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -4266,37 +3480,17 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap cluster (snake-case)",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"kind": "mesh",
-							"meta" : {
-								"foo": "bar",
-								"gir": "zim"
-							},
-							"transparent_proxy": {
-								"mesh_destinations_only": true
-							}
-						}
-					]
+		cue: []string{
+			`
+			config_entries: bootstrap: [{
+				kind: "mesh"
+				meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-			}`,
-		},
-		hcl: []string{`
-				config_entries {
-				  bootstrap {
-					kind = "mesh"
-					meta {
-						"foo" = "bar"
-						"gir" = "zim"
-					}
-					transparent_proxy {
-						mesh_destinations_only = true
-					}
-				  }
-				}
-			`,
+				transparent_proxy: mesh_destinations_only: true
+			}]
+		`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -4317,37 +3511,17 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc: "ConfigEntry bootstrap cluster (camel-case)",
 		args: []string{`-data-dir=` + dataDir},
-		json: []string{`{
-				"config_entries": {
-					"bootstrap": [
-						{
-							"Kind": "mesh",
-							"Meta" : {
-								"foo": "bar",
-								"gir": "zim"
-							},
-							"TransparentProxy": {
-								"MeshDestinationsOnly": true
-							}
-						}
-					]
+		cue: []string{
+			`
+			config_entries: bootstrap: [{
+				Kind: "mesh"
+				Meta: {
+					foo: "bar"
+					gir: "zim"
 				}
-			}`,
-		},
-		hcl: []string{`
-				config_entries {
-				  bootstrap {
-					Kind = "mesh"
-					Meta {
-						"foo" = "bar"
-						"gir" = "zim"
-					}
-					TransparentProxy {
-						MeshDestinationsOnly = true
-					}
-				  }
-				}
-			`,
+				TransparentProxy: MeshDestinationsOnly: true
+			}]
+		`,
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -4405,36 +3579,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-				auto_config {
-					enabled = true
-					intro_token = "blah"
-					server_addresses = ["198.18.0.1"]
-				}
-				auto_encrypt {
-					tls = true
-				}
-				tls {
-					internal_rpc {
-						verify_outgoing = true
-					}
-				}
-			`},
-		json: []string{`{
-				"auto_config": {
-					"enabled": true,
-					"intro_token": "blah",
-					"server_addresses": ["198.18.0.1"]
-				},
-				"auto_encrypt": {
-					"tls": true
-				},
-				"tls": {
-					"internal_rpc": {
-						"verify_outgoing": true
-					}
-				}
-			}`},
+		cue: []string{`
+			auto_config: {
+				enabled:          true
+				intro_token:      "blah"
+				server_addresses: ["198.18.0.1"]
+			}
+			auto_encrypt: tls: true
+			tls: internal_rpc: verify_outgoing: true
+		`},
 		expectedErr: "both auto_encrypt.tls and auto_config.enabled cannot be set to true.",
 	})
 	run(t, testCase{
@@ -4442,33 +3595,15 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-				server = true
-				auto_config {
-					enabled = true
-					intro_token = "blah"
-					server_addresses = ["198.18.0.1"]
-				}
-				tls {
-					internal_rpc {
-						verify_outgoing = true
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"server": true,
-				"auto_config": {
-					"enabled": true,
-					"intro_token": "blah",
-					"server_addresses": ["198.18.0.1"]
-				},
-				"tls": {
-					"internal_rpc": {
-						"verify_outgoing": true
-					}
-				}
-			}`},
+		cue: []string{`
+			server: true
+			auto_config: {
+				enabled:          true
+				intro_token:      "blah"
+				server_addresses: ["198.18.0.1"]
+			}
+			tls: internal_rpc: verify_outgoing: true
+		`},
 		expectedErr: "auto_config.enabled cannot be set to true for server agents",
 	})
 
@@ -4477,21 +3612,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-				auto_config {
-					enabled = true
-					server_addresses = ["198.18.0.1"]
-					intro_token = "foo"
-				}
-			`},
-		json: []string{`
-			{
-				"auto_config": {
-					"enabled": true,
-					"server_addresses": ["198.18.0.1"],
-					"intro_token": "foo"
-				}
-			}`},
+		cue: []string{`
+			auto_config: {
+				enabled:          true
+				server_addresses: ["198.18.0.1"]
+				intro_token:      "foo"
+			}
+		`},
 		expectedErr: "auto_config.enabled cannot be set without configuring TLS for server communications",
 	})
 
@@ -4500,23 +3627,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-				server = true
-				auto_config {
-					authorization {
-						enabled = true
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"server": true,
-				"auto_config": {
-					"authorization": {
-						"enabled": true
-					}
-				}
-			}`},
+		cue: []string{`
+			server: true
+			auto_config: authorization: enabled: true
+		`},
 		expectedErr: "auto_config.authorization.enabled cannot be set without providing a TLS certificate for the server",
 	})
 
@@ -4525,29 +3639,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-				auto_config {
-					enabled = true
-				 	server_addresses = ["198.18.0.1"]
-				}
-				tls {
-					internal_rpc {
-						verify_outgoing = true
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"auto_config": {
-					"enabled": true,
-					"server_addresses": ["198.18.0.1"]
-				},
-				"tls": {
-					"internal_rpc": {
-						"verify_outgoing": true
-					}
-				}
-			}`},
+		cue: []string{`
+			auto_config: {
+				enabled:          true
+				server_addresses: ["198.18.0.1"]
+			}
+			tls: internal_rpc: verify_outgoing: true
+		`},
 		expectedErr: "auto_config needs auto_config.intro_token, auto_config.intro_token_file or the MISO_INTRO_TOKEN environment variable",
 	})
 
@@ -4556,29 +3654,13 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-				auto_config {
-					enabled = true
-					intro_token = "blah"
-				}
-				tls {
-					internal_rpc {
-						verify_outgoing = true
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"auto_config": {
-					"enabled": true,
-					"intro_token": "blah"
-				},
-				"tls": {
-					"internal_rpc": {
-						"verify_outgoing": true
-					}
-				}
-			}`},
+		cue: []string{`
+			auto_config: {
+				enabled:     true
+				intro_token: "blah"
+			}
+			tls: internal_rpc: verify_outgoing: true
+		`},
 		expectedErr: "auto_config.enabled is set without providing a list of addresses",
 	})
 
@@ -4587,37 +3669,17 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-				auto_config {
-					enabled = true
-					intro_token = "blah"
-					intro_token_file = "blah"
-					server_addresses = ["198.18.0.1"]
-					dns_sans = ["foo"]
-					ip_sans = ["invalid", "127.0.0.1"]
-				}
-				tls {
-					internal_rpc {
-						verify_outgoing = true
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"auto_config": {
-					"enabled": true,
-					"intro_token": "blah",
-					"intro_token_file": "blah",
-					"server_addresses": ["198.18.0.1"],
-					"dns_sans": ["foo"],
-					"ip_sans": ["invalid", "127.0.0.1"]
-				},
-				"tls": {
-					"internal_rpc": {
-						"verify_outgoing": true
-					}
-				}
-			}`},
+		cue: []string{`
+			auto_config: {
+				enabled:          true
+				intro_token:      "blah"
+				intro_token_file: "blah"
+				server_addresses: ["198.18.0.1"]
+				dns_sans:         ["foo"]
+				ip_sans:          ["invalid", "127.0.0.1"]
+			}
+			tls: internal_rpc: verify_outgoing: true
+		`},
 		expectedWarnings: []string{
 			"Cannot parse ip \"invalid\" from auto_config.ip_sans",
 			"Both an intro token and intro token file are set. The intro token will be used instead of the file",
@@ -4641,21 +3703,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-				auto_config {
-					authorization {
-						enabled = true
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"auto_config": {
-					"authorization": {
-						"enabled": true
-					}
-				}
-			}`},
+		cue: []string{`
+			auto_config: authorization: enabled: true
+		`},
 		expectedErr: "auto_config.authorization.enabled cannot be set to true for client agents",
 	})
 
@@ -4665,31 +3715,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 			`-server`,
 		},
-		hcl: []string{`
-				auto_config {
-					authorization {
-						enabled = true
-					}
-				}
-				tls {
-					internal_rpc {
-						cert_file = "foo"
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"auto_config": {
-					"authorization": {
-						"enabled": true
-					}
-				},
-				"tls": {
-					"internal_rpc": {
-						"cert_file": "foo"
-					}
-				}
-			}`},
+		cue: []string{`
+			auto_config: authorization: enabled: true
+			tls: internal_rpc: cert_file:        "foo"
+		`},
 		expectedErr: `auto_config.authorization.static has invalid configuration: exactly one of 'JWTValidationPubKeys', 'JWKSURL', or 'OIDCDiscoveryURL' must be set for type "jwt"`,
 	})
 
@@ -4699,39 +3728,16 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 			`-server`,
 		},
-		hcl: []string{`
-				auto_config {
-					authorization {
-						enabled = true
-						static {
-							jwks_url = "https://fake.uri.local"
-							oidc_discovery_url = "https://fake.uri.local"
-						}
-					}
+		cue: []string{`
+			auto_config: authorization: {
+				enabled: true
+				static: {
+					jwks_url:           "https://fake.uri.local"
+					oidc_discovery_url: "https://fake.uri.local"
 				}
-				tls {
-					internal_rpc {
-						cert_file = "foo"
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"auto_config": {
-					"authorization": {
-						"enabled": true,
-						"static": {
-							"jwks_url": "https://fake.uri.local",
-							"oidc_discovery_url": "https://fake.uri.local"
-						}
-					}
-				},
-				"tls": {
-					"internal_rpc": {
-						"cert_file": "foo"
-					}
-				}
-			}`},
+			}
+			tls: internal_rpc: cert_file: "foo"
+		`},
 		expectedErr: `auto_config.authorization.static has invalid configuration: exactly one of 'JWTValidationPubKeys', 'JWKSURL', or 'OIDCDiscoveryURL' must be set for type "jwt"`,
 	})
 
@@ -4741,47 +3747,18 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 			`-server`,
 		},
-		hcl: []string{`
-				primary_datacenter = "otherdc"
-				acl {
-					enabled = true
+		cue: []string{`
+			primary_datacenter: "otherdc"
+			acl: enabled: true
+			auto_config: authorization: {
+				enabled: true
+				static: {
+					jwks_url:           "https://fake.uri.local"
+					oidc_discovery_url: "https://fake.uri.local"
 				}
-				auto_config {
-					authorization {
-						enabled = true
-						static {
-							jwks_url = "https://fake.uri.local"
-							oidc_discovery_url = "https://fake.uri.local"
-						}
-					}
-				}
-				tls {
-					internal_rpc {
-						cert_file = "foo"
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"primary_datacenter": "otherdc",
-				"acl": {
-					"enabled": true
-				},
-				"auto_config": {
-					"authorization": {
-						"enabled": true,
-						"static": {
-							"jwks_url": "https://fake.uri.local",
-							"oidc_discovery_url": "https://fake.uri.local"
-						}
-					}
-				},
-				"tls": {
-					"internal_rpc": {
-						"cert_file": "foo"
-					}
-				}
-			}`},
+			}
+			tls: internal_rpc: cert_file: "foo"
+		`},
 		expectedErr: `Enabling auto-config authorization (auto_config.authorization.enabled) in non primary datacenters with ACLs enabled (acl.enabled) requires also enabling ACL token replication (acl.enable_token_replication)`,
 	})
 
@@ -4791,43 +3768,16 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 			`-server`,
 		},
-		hcl: []string{`
-				auto_config {
-					authorization {
-						enabled = true
-						static {
-							jwt_validation_pub_keys = ["-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERVchfCZng4mmdvQz1+sJHRN40snC\nYt8NjYOnbnScEXMkyoUmASr88gb7jaVAVt3RYASAbgBjB2Z+EUizWkx5Tg==\n-----END PUBLIC KEY-----"]
-							claim_assertions = [
-								"values.node == ${node}"
-							]
-						}
-					}
+		cue: []string{`
+			auto_config: authorization: {
+				enabled: true
+				static: {
+					jwt_validation_pub_keys: ["-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERVchfCZng4mmdvQz1+sJHRN40snC\nYt8NjYOnbnScEXMkyoUmASr88gb7jaVAVt3RYASAbgBjB2Z+EUizWkx5Tg==\n-----END PUBLIC KEY-----"]
+					claim_assertions:        ["values.node == ${node}"]
 				}
-				tls {
-					internal_rpc {
-						cert_file = "foo"
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"auto_config": {
-					"authorization": {
-						"enabled": true,
-						"static": {
-							"jwt_validation_pub_keys": ["-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERVchfCZng4mmdvQz1+sJHRN40snC\nYt8NjYOnbnScEXMkyoUmASr88gb7jaVAVt3RYASAbgBjB2Z+EUizWkx5Tg==\n-----END PUBLIC KEY-----"],
-							"claim_assertions": [
-								"values.node == ${node}"
-							]
-						}
-					}
-				},
-				"tls": {
-					"internal_rpc": {
-						"cert_file": "foo"
-					}
-				}
-			}`},
+			}
+			tls: internal_rpc: cert_file: "foo"
+		`},
 		expectedErr: `auto_config.authorization.static.claim_assertion "values.node == ${node}" is invalid: Selector "values" is not valid`,
 	})
 	run(t, testCase{
@@ -4836,49 +3786,17 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 			`-server`,
 		},
-		hcl: []string{`
-				auto_config {
-					authorization {
-						enabled = true
-						static {
-							jwt_validation_pub_keys = ["-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERVchfCZng4mmdvQz1+sJHRN40snC\nYt8NjYOnbnScEXMkyoUmASr88gb7jaVAVt3RYASAbgBjB2Z+EUizWkx5Tg==\n-----END PUBLIC KEY-----"]
-							claim_assertions = [
-								"value.node == ${node}"
-							]
-							claim_mappings = {
-								node = "node"
-							}
-						}
-					}
+		cue: []string{`
+			auto_config: authorization: {
+				enabled: true
+				static: {
+					jwt_validation_pub_keys: ["-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERVchfCZng4mmdvQz1+sJHRN40snC\nYt8NjYOnbnScEXMkyoUmASr88gb7jaVAVt3RYASAbgBjB2Z+EUizWkx5Tg==\n-----END PUBLIC KEY-----"]
+					claim_assertions:        ["value.node == ${node}"]
+					claim_mappings: node: "node"
 				}
-				tls {
-					internal_rpc {
-						cert_file = "foo"
-					}
-				}
-			`},
-		json: []string{`
-			{
-				"auto_config": {
-					"authorization": {
-						"enabled": true,
-						"static": {
-							"jwt_validation_pub_keys": ["-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERVchfCZng4mmdvQz1+sJHRN40snC\nYt8NjYOnbnScEXMkyoUmASr88gb7jaVAVt3RYASAbgBjB2Z+EUizWkx5Tg==\n-----END PUBLIC KEY-----"],
-							"claim_assertions": [
-								"value.node == ${node}"
-							],
-							"claim_mappings": {
-								"node": "node"
-							}
-						}
-					}
-				},
-				"tls": {
-					"internal_rpc": {
-						"cert_file": "foo"
-					}
-				}
-			}`},
+			}
+			tls: internal_rpc: cert_file: "foo"
+		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.AutoConfig.Authorizer.Enabled = true
 			rt.AutoConfig.Authorizer.AuthMethod.Config["ClaimMappings"] = map[string]string{
@@ -4906,13 +3824,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			`-data-dir=` + dataDir,
 			`-server`,
 		},
-		hcl: []string{`
-				advertise_reconnect_timeout = "5s"
-			`},
-		json: []string{`
-			{
-				"advertise_reconnect_timeout": "5s"
-			}`},
+		cue: []string{`
+			advertise_reconnect_timeout: "5s"
+		`},
 		expectedErr: "advertise_reconnect_timeout can only be used on a client",
 	})
 
@@ -4921,61 +3835,25 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		hcl: []string{`
-			ports {
-				https = 4321
-			}
-
-			tls {
-				defaults {
-					ca_file = "default_ca_file"
-					ca_path = "default_ca_path"
-					cert_file = "default_cert_file"
-					tls_min_version = "TLSv1_2"
-					tls_cipher_suites = "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
-					verify_incoming = true
+		cue: []string{`
+			ports: https: 4321
+			tls: {
+				defaults: {
+					ca_file:           "default_ca_file"
+					ca_path:           "default_ca_path"
+					cert_file:         "default_cert_file"
+					tls_min_version:   "TLSv1_2"
+					tls_cipher_suites: "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
+					verify_incoming:   true
 				}
-
-				internal_rpc {
-					ca_file = "internal_rpc_ca_file"
+				internal_rpc: ca_file: "internal_rpc_ca_file"
+				https: {
+					cert_file:       "https_cert_file"
+					tls_min_version: "TLSv1_3"
 				}
-
-				https {
-					cert_file = "https_cert_file"
-					tls_min_version = "TLSv1_3"
-				}
-
-				grpc {
-					verify_incoming = false
-					tls_cipher_suites = "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"
-				}
-			}
-		`},
-		json: []string{`
-			{
-				"ports": {
-					"https": 4321
-				},
-				"tls": {
-					"defaults": {
-						"ca_file": "default_ca_file",
-						"ca_path": "default_ca_path",
-						"cert_file": "default_cert_file",
-						"tls_min_version": "TLSv1_2",
-						"tls_cipher_suites": "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
-						"verify_incoming": true
-					},
-					"internal_rpc": {
-						"ca_file": "internal_rpc_ca_file"
-					},
-					"https": {
-						"cert_file": "https_cert_file",
-						"tls_min_version": "TLSv1_3"
-					},
-					"grpc": {
-						"verify_incoming": false,
-						"tls_cipher_suites": "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"
-					}
+				grpc: {
+					verify_incoming:   false
+					tls_cipher_suites: "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"
 				}
 			}
 		`},
@@ -5014,21 +3892,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`
-			{
-				"tls": {
-					"internal_rpc": {
-						"verify_server_hostname": true
-					}
-				}
-			}
-		`},
-		hcl: []string{`
-			tls {
-				internal_rpc {
-					verify_server_hostname = true
-				}
-			}
+		cue: []string{`
+			tls: internal_rpc: verify_server_hostname: true
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -5045,17 +3910,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`
-			{
-				"tls": {
-					"grpc": {}
-				}
-			}
-		`},
-		hcl: []string{`
-			tls {
-				grpc {}
-			}
+		cue: []string{`
+			tls: grpc: {}
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -5069,14 +3925,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`
-			{
-				"tls": {}
-			}
-		`},
-		hcl: []string{`
-			tls {
-			}
+		cue: []string{`
+			tls: {}
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -5090,11 +3940,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`
-			{
-			}
-		`},
-		hcl: []string{`
+		cue: []string{`
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -5108,21 +3954,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`
-			{
-				"tls": {
-					"grpc": {
-						"use_auto_cert": true
-					}
-				}
-			}
-		`},
-		hcl: []string{`
-			tls {
-				grpc {
-					use_auto_cert = true
-				}
-			}
+		cue: []string{`
+			tls: grpc: use_auto_cert: true
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -5136,21 +3969,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`
-			{
-				"tls": {
-					"grpc": {
-						"use_auto_cert": false
-					}
-				}
-			}
-		`},
-		hcl: []string{`
-			tls {
-				grpc {
-					use_auto_cert = false
-				}
-			}
+		cue: []string{`
+			tls: grpc: use_auto_cert: false
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -5164,8 +3984,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{``},
-		hcl:  []string{``},
+		cue: []string{``},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
 			rt.RaftLogStoreConfig.Backend = consul.LogStoreBackendBoltDB
@@ -5179,15 +3998,8 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`{
-			"raft_logstore": {
-				"backend": "boltdb"
-			}
-		}`},
-		hcl: []string{`
-			raft_logstore {
-				backend = "boltdb"
-			}
+		cue: []string{`
+			raft_logstore: backend: "boltdb"
 		`},
 		expected: func(rt *RuntimeConfig) {
 			rt.DataDir = dataDir
@@ -5200,22 +4012,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`
-			{
-				"server": true,
-				"raft_logstore": {
-					"wal":{
-						"segment_size_mb": 0
-					}
-				}
-			}`},
-		hcl: []string{`
-			server = true
-			raft_logstore {
-				wal {
-					segment_size_mb = 0
-				}
-			}`},
+		cue: []string{`
+			server: true
+			raft_logstore: wal: segment_size_mb: 0
+		`},
 		expectedErr: "raft_logstore.wal.segment_size_mb cannot be less than",
 	})
 	run(t, testCase{
@@ -5223,22 +4023,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`
-			{
-				"server": true,
-				"raft_logstore": {
-					"wal":{
-						"segment_size_mb": 1025
-					}
-				}
-			}`},
-		hcl: []string{`
-			server = true
-			raft_logstore {
-				wal {
-					segment_size_mb = 1025
-				}
-			}`},
+		cue: []string{`
+			server: true
+			raft_logstore: wal: segment_size_mb: 1025
+		`},
 		expectedErr: "raft_logstore.wal.segment_size_mb cannot be greater than",
 	})
 	run(t, testCase{
@@ -5246,18 +4034,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{`
-			{
-				"server": true,
-				"raft_logstore": {
-					"backend": "thecloud"
-				}
-			}`},
-		hcl: []string{`
-			server = true
-			raft_logstore {
-				backend = "thecloud"
-			}`},
+		cue: []string{`
+			server: true
+			raft_logstore: backend: "thecloud"
+		`},
 		expectedErr: "raft_logstore.backend must be one of 'boltdb' or 'wal'",
 	})
 	run(t, testCase{
@@ -5265,27 +4045,14 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		args: []string{
 			`-data-dir=` + dataDir,
 		},
-		json: []string{
-			// File 1 has logstore info
-			`{
-				"raft_logstore": {
-					"backend": "wal"
-				}
-			}`,
-			// File 2 doesn't have anything for logstore
-			`{
-				"enable_debug": true
-			}`,
-		},
-		hcl: []string{
+		cue: []string{
 			// File 1 has logstore info
 			`
-			raft_logstore {
-				backend = "wal"
-			}`,
+				raft_logstore: backend: "wal"
+			`,
 			// File 2 doesn't have anything for logstore
 			`
-			enable_debug = true
+				enable_debug: true
 			`,
 		},
 		expected: func(rt *RuntimeConfig) {
@@ -5298,7 +4065,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 }
 
-func (tc testCase) run(format string, dataDir string) func(t *testing.T) {
+func (tc *testCase) run(dataDir string) func(t *testing.T) {
 	return func(t *testing.T) {
 		// clean data dir before every test
 		os.RemoveAll(dataDir)
@@ -5315,10 +4082,10 @@ func (tc testCase) run(format string, dataDir string) func(t *testing.T) {
 		require.NoError(t, fs.Parse(tc.args))
 		require.Len(t, fs.Args(), 0)
 
-		for i, data := range tc.source(format) {
+		for i, data := range tc.cue {
 			opts.sources = append(opts.sources, FileSource{
-				Name:   fmt.Sprintf("src-%d.%s", i, format),
-				Format: format,
+				Name:   fmt.Sprintf("src-%d.cue", i),
+				Format: "cue",
 				Data:   data,
 			})
 		}
@@ -5380,15 +4147,9 @@ func runCase(t *testing.T, name string, fn func(t *testing.T)) {
 	})
 }
 
-func TestLoad_InvalidConfigFormat(t *testing.T) {
-	_, err := Load(LoadOpts{ConfigFormat: "yaml"})
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "-config-format must be either 'hcl' or 'json'")
-}
-
-// TestFullConfig tests the conversion from a fully populated JSON or
-// HCL config file to a RuntimeConfig structure. All fields must be set
-// to a unique non-zero value.
+// TestFullConfig tests the conversion from a fully populated CUE config
+// file to a RuntimeConfig structure. Each field has a unique value that is
+// not zero.
 func TestLoad_FullConfig(t *testing.T) {
 	dataDir := testutil.TempDir(t, "consul")
 
@@ -6182,11 +4943,11 @@ func TestLoad_FullConfig(t *testing.T) {
 		t.Log(err)
 	}
 
-	for _, format := range []string{"json", "hcl"} {
+	for _, format := range []string{FormatCUE} {
 		t.Run(format, func(t *testing.T) {
 			opts := LoadOpts{
 				ConfigFiles: []string{"testdata/full-config." + format},
-				HCL:         []string{fmt.Sprintf(`data_dir = "%s"`, dataDir)},
+				CUE:         []string{fmt.Sprintf(`data_dir: %q`, dataDir)},
 			}
 			opts.Overrides = append(opts.Overrides, versionSource("JNtPSav3", "R909Hblt", "ZT1JOQLn", "GtTCa13",
 				time.Date(2019, 11, 20, 5, 0, 0, 0, time.UTC)))
@@ -6701,26 +5462,12 @@ func randomString(n int) string {
 	return s
 }
 
-func metaPairs(n int, format string) string {
+func metaPairs(n int) string {
 	var s []string
 	for i := 0; i < n; i++ {
-		switch format {
-		case "json":
-			s = append(s, fmt.Sprintf(`"%d":"%d"`, i, i))
-		case "hcl":
-			s = append(s, fmt.Sprintf(`"%d"="%d"`, i, i))
-		default:
-			panic("invalid format: " + format)
-		}
+		s = append(s, fmt.Sprintf(`"%d": "%d"`, i, i))
 	}
-	switch format {
-	case "json":
-		return strings.Join(s, ",")
-	case "hcl":
-		return strings.Join(s, " ")
-	default:
-		panic("invalid format: " + format)
-	}
+	return strings.Join(s, ", ")
 }
 
 func TestConnectCAConfiguration(t *testing.T) {

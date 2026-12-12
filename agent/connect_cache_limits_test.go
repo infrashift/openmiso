@@ -22,7 +22,7 @@ func TestAgentConnectCARoots_oneCacheEntry(t *testing.T) {
 	t.Parallel()
 
 	// Disable peering, so that no roots watch fills the cache before the test.
-	a := NewTestAgent(t, "peering { enabled = false }")
+	a := NewTestAgent(t, `peering: enabled: false`)
 	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 	testrpc.WaitForActiveCARoot(t, a.RPC, "dc1", nil)
@@ -80,8 +80,8 @@ func TestAgentConnect_useCacheFalse(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-		peering { enabled = false }
-		http_config { use_cache = false }
+		peering: enabled:       false
+		http_config: use_cache: false
 	`)
 	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")

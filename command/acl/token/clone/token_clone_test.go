@@ -69,13 +69,12 @@ func TestTokenCloneCommand_Pretty(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-   primary_datacenter = "dc1"
-   acl {
-      enabled = true
-      tokens {
-         initial_management = "root"
-      }
-   }`)
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
+		}
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -176,13 +175,12 @@ func TestTokenCloneCommand_JSON(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-   primary_datacenter = "dc1"
-   acl {
-      enabled = true
-      tokens {
-         initial_management = "root"
-      }
-   }`)
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
+		}
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")

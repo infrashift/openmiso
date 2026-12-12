@@ -846,15 +846,11 @@ func TestAgentAntiEntropy_Services_ACLDeny(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		primary_datacenter = "dc1"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
-
-			tokens {
-				initial_management = "root"
-			}
+		primary_datacenter: "dc1"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
+			tokens: initial_management: "root"
 		}
 	`)
 	defer a.Shutdown()
@@ -1001,79 +997,74 @@ func TestAgentAntiEntropy_ConfigFileRegistrationToken(t *testing.T) {
 
 	// Configure the agent with the config_file_service_registration token.
 	agentConfig := fmt.Sprintf(`
-		primary_datacenter = "dc1"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
-			tokens {
-				initial_management = "root"
-				config_file_service_registration = "%s"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
+			tokens: {
+				initial_management:               "root"
+				config_file_service_registration: "%s"
 			}
 		}
 	`, tokens["api"])
 
 	// We need separate files because we can't put multiple 'service' stanzas in one config string/file.
 	dir := testutil.TempDir(t, "config")
-	apiFile := filepath.Join(dir, "api.hcl")
-	dbFile := filepath.Join(dir, "db.hcl")
-	webFile := filepath.Join(dir, "web.hcl")
+	apiFile := filepath.Join(dir, "api.cue")
+	dbFile := filepath.Join(dir, "db.cue")
+	webFile := filepath.Join(dir, "web.cue")
 
 	// The "api" service and checks are able to register because the config_file_service_registration token
 	// has service:write for the "api" service.
 	require.NoError(t, os.WriteFile(apiFile, []byte(`
-		service {
-			name = "api"
-			id = "api"
-
-			check {
-				id = "api inline check"
-				status = "passing"
-				ttl = "99999h"
+		service: {
+			name: "api"
+			id:   "api"
+			check: {
+				id:     "api inline check"
+				status: "passing"
+				ttl:    "99999h"
 			}
 		}
-
-		check {
-			id = "api standalone check"
-			status = "passing"
-			service_id = "api"
-			ttl = "99999h"
+		check: {
+			id:         "api standalone check"
+			status:     "passing"
+			service_id: "api"
+			ttl:        "99999h"
 		}
-	`), 0600))
+	`), 0o600))
 
 	// The "db" service and check is unable to register because the config_file_service_registration token
 	// does not have service:write for "db" and there are no inline tokens.
 	require.NoError(t, os.WriteFile(dbFile, []byte(`
-		service {
-			name = "db"
-			id = "db"
+		service: {
+			name: "db"
+			id:   "db"
 		}
-
-		check {
-			id = "db standalone check"
-			service_id = "db"
-			status = "passing"
-			ttl = "99999h"
+		check: {
+			id:         "db standalone check"
+			service_id: "db"
+			status:     "passing"
+			ttl:        "99999h"
 		}
-	`), 0600))
+	`), 0o600))
 
 	// The "web" service is able to register because the inline tokens have service:write for "web".
 	// This tests that inline tokens take precedence over the config_file_service_registration token.
 	require.NoError(t, os.WriteFile(webFile, []byte(fmt.Sprintf(`
-		service {
-			name = "web"
-			id = "web"
-			token = "%[1]s"
+		service: {
+			name:  "web"
+			id:    "web"
+			token: "%[1]s"
 		}
-
-		check {
-			id = "web standalone check"
-			service_id = "web"
-			status = "passing"
-			ttl = "99999h"
-			token = "%[1]s"
+		check: {
+			id:         "web standalone check"
+			service_id: "web"
+			status:     "passing"
+			ttl:        "99999h"
+			token:      "%[1]s"
 		}
-	`, tokens["web"])), 0600))
+	`, tokens["web"])), 0o600))
 
 	a := agent.NewTestAgentWithConfigFile(t, agentConfig, []string{apiFile, dbFile, webFile})
 	defer a.Shutdown()
@@ -1484,16 +1475,12 @@ func TestAgentAntiEntropy_Checks_ACLDeny(t *testing.T) {
 
 	t.Parallel()
 	dc := "dc1"
-	a := &agent.TestAgent{HCL: `
-		primary_datacenter = "` + dc + `"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
-
-			tokens {
-				initial_management = "root"
-			}
+	a := &agent.TestAgent{CUE: `
+		primary_datacenter: "` + dc + `"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
+			tokens: initial_management: "root"
 		}
 	`}
 	if err := a.Start(t); err != nil {
@@ -1702,8 +1689,8 @@ func TestAgent_UpdateCheck_DiscardOutput(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		discard_check_output = true
-		check_update_interval = "0s" # set to "0s" since otherwise output checks are deferred
+		discard_check_output:  true
+		check_update_interval: "0s"
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1756,8 +1743,8 @@ func TestAgentAntiEntropy_Check_DeferSync(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := &agent.TestAgent{HCL: `
-		check_update_interval = "500ms"
+	a := &agent.TestAgent{CUE: `
+		check_update_interval: "500ms"
 	`}
 	if err := a.Start(t); err != nil {
 		t.Fatal(err)
@@ -1968,15 +1955,14 @@ func TestAgentAntiEntropy_NodeInfo(t *testing.T) {
 	nodeMeta := map[string]string{
 		"somekey": "somevalue",
 	}
-	a := &agent.TestAgent{HCL: `
-		node_id = "40e4a748-2192-161a-0510-9bf59fe950b5"
-		node_meta {
-			somekey = "somevalue"
+	a := &agent.TestAgent{CUE: `
+		node_id: "40e4a748-2192-161a-0510-9bf59fe950b5"
+		node_meta: somekey: "somevalue"
+		locality: {
+			region: "us-west-1"
+			zone:   "us-west-1a"
 		}
-		locality {
-			region = "us-west-1"
-			zone = "us-west-1a"
-		}`}
+	`}
 	if err := a.Start(t); err != nil {
 		t.Fatal(err)
 	}
@@ -2048,7 +2034,7 @@ func TestAgentAntiEntropy_NodeInfo(t *testing.T) {
 
 func TestState_ServiceTokens(t *testing.T) {
 	tokens := new(token.Store)
-	cfg := loadRuntimeConfig(t, `bind_addr = "127.0.0.1" data_dir = "dummy" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t)
 	l := local.NewState(agent.LocalConfig(cfg), nil, tokens)
 	l.TriggerSyncChanges = func() {}
 
@@ -2080,9 +2066,16 @@ func TestState_ServiceTokens(t *testing.T) {
 	})
 }
 
-func loadRuntimeConfig(t *testing.T, hcl string) *config.RuntimeConfig {
+// minimalCUE is the configuration of loadRuntimeConfig.
+const minimalCUE = `
+	bind_addr: "127.0.0.1"
+	data_dir:  "dummy"
+	node_name: "dummy"
+`
+
+func loadRuntimeConfig(t *testing.T) *config.RuntimeConfig {
 	t.Helper()
-	result, err := config.Load(config.LoadOpts{HCL: []string{hcl}})
+	result, err := config.Load(config.LoadOpts{CUE: []string{minimalCUE}})
 	require.NoError(t, err)
 	require.Len(t, result.Warnings, 0)
 	return result.RuntimeConfig
@@ -2090,7 +2083,7 @@ func loadRuntimeConfig(t *testing.T, hcl string) *config.RuntimeConfig {
 
 func TestState_CheckTokens(t *testing.T) {
 	tokens := new(token.Store)
-	cfg := loadRuntimeConfig(t, `bind_addr = "127.0.0.1" data_dir = "dummy" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t)
 	l := local.NewState(agent.LocalConfig(cfg), nil, tokens)
 	l.TriggerSyncChanges = func() {}
 
@@ -2124,7 +2117,7 @@ func TestState_CheckTokens(t *testing.T) {
 
 func TestAgent_CheckCriticalTime(t *testing.T) {
 	t.Parallel()
-	cfg := loadRuntimeConfig(t, `bind_addr = "127.0.0.1" data_dir = "dummy" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t)
 	l := local.NewState(agent.LocalConfig(cfg), nil, new(token.Store))
 	l.TriggerSyncChanges = func() {}
 
@@ -2188,7 +2181,7 @@ func TestAgent_CheckCriticalTime(t *testing.T) {
 
 func TestAgent_AddCheckFailure(t *testing.T) {
 	t.Parallel()
-	cfg := loadRuntimeConfig(t, `bind_addr = "127.0.0.1" data_dir = "dummy" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t)
 	l := local.NewState(agent.LocalConfig(cfg), nil, new(token.Store))
 	l.TriggerSyncChanges = func() {}
 
@@ -2210,7 +2203,7 @@ func TestAgent_AddCheckFailure(t *testing.T) {
 func TestAgent_AliasCheck(t *testing.T) {
 	t.Parallel()
 
-	cfg := loadRuntimeConfig(t, `bind_addr = "127.0.0.1" data_dir = "dummy" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t)
 	l := local.NewState(agent.LocalConfig(cfg), nil, new(token.Store))
 	l.TriggerSyncChanges = func() {}
 
@@ -2260,7 +2253,7 @@ func TestAgent_AliasCheck(t *testing.T) {
 func TestAgent_AliasCheck_ServiceNotification(t *testing.T) {
 	t.Parallel()
 
-	cfg := loadRuntimeConfig(t, `bind_addr = "127.0.0.1" data_dir = "dummy" node_name = "dummy"`)
+	cfg := loadRuntimeConfig(t)
 	l := local.NewState(agent.LocalConfig(cfg), nil, new(token.Store))
 	l.TriggerSyncChanges = func() {}
 
@@ -2317,14 +2310,12 @@ func TestAgent_sendCoordinate(t *testing.T) {
 	t.Parallel()
 
 	a := agent.StartTestAgent(t, agent.TestAgent{Overrides: `
-		sync_coordinate_interval_min = "1ms"
-		sync_coordinate_rate_target = 10.0
-		consul = {
-			coordinate = {
-				update_period = "100ms"
-				update_batch_size = 10
-				update_max_batches = 1
-			}
+		sync_coordinate_interval_min: "1ms"
+		sync_coordinate_rate_target:  10.0
+		consul: coordinate: {
+			update_period:      "100ms"
+			update_batch_size:  10
+			update_max_batches: 1
 		}
 	`})
 	defer a.Shutdown()

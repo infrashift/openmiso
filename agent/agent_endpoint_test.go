@@ -442,16 +442,14 @@ func TestAgent_Service(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, TestACLConfig()+`
-	services {
-		name = "web"
-		port = 8181
-		tagged_addresses {
-			wan {
-				address = "198.18.0.1"
-				port = 1818
+		services: [{
+			name: "web"
+			port: 8181
+			tagged_addresses: wan: {
+				address: "198.18.0.1"
+				port:    1818
 			}
-		}
-	}
+		}]
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1442,47 +1440,39 @@ func TestAgent_Self(t *testing.T) {
 	}{
 		"no grpc": {
 			hcl: `
-			node_meta {
-				somekey = "somevalue"
-			}
-			ports = {
-				grpc = -1
-				grpc_tls = -1
-			}`,
+				node_meta: somekey: "somevalue"
+				ports: {
+					grpc:     -1
+					grpc_tls: -1
+				}
+			`,
 			expectXDS: false,
 			grpcTLS:   false,
 		},
 		"plaintext grpc": {
 			hcl: `
-			node_meta {
-				somekey = "somevalue"
-			}
-			ports = {
-				grpc_tls = -1
-			}`,
+				node_meta: somekey: "somevalue"
+				ports: grpc_tls:    -1
+			`,
 			expectXDS: true,
 			grpcTLS:   false,
 		},
 		"tls grpc port without a certificate": {
 			hcl: `
-				node_meta {
-					somekey = "somevalue"
-				}`,
+				node_meta: somekey: "somevalue"
+			`,
 			expectXDS: true,
 			grpcTLS:   true,
 		},
 		"tls grpc": {
 			hcl: `
-				node_meta {
-					somekey = "somevalue"
+				node_meta: somekey: "somevalue"
+				tls: grpc: {
+					ca_file:   "../test/ca/root.cer"
+					cert_file: "../test/key/ourdomain_server.cer"
+					key_file:  "../test/key/ourdomain_server.key"
 				}
-				tls {
-					grpc {
-						ca_file   = "../test/ca/root.cer"
-						cert_file = "../test/key/ourdomain_server.cer"
-						key_file  = "../test/key/ourdomain_server.key"
-					}
-				}`,
+			`,
 			expectXDS:  true,
 			grpcTLS:    true,
 			grpcTLSUse: true,
@@ -1493,7 +1483,7 @@ func TestAgent_Self(t *testing.T) {
 		tc := tc
 		t.Run(name, func(t *testing.T) {
 			a := StartTestAgent(t, TestAgent{
-				HCL:        tc.hcl,
+				CUE:        tc.hcl,
 				UseGRPCTLS: tc.grpcTLS,
 			})
 			defer a.Shutdown()
@@ -1706,23 +1696,19 @@ func TestAgent_Reload(t *testing.T) {
 
 	dc1 := "dc1"
 	a := NewTestAgent(t, `
-		services = [
-			{
-				name = "redis"
-			}
-		]
-		watches = [
-			{
-				datacenter = "`+dc1+`"
-				type = "key"
-				key = "test"
-				handler = "true"
-			}
-		]
-    limits = {
-      rpc_rate=1
-      rpc_max_burst=100
-    }
+		services: [{
+			name: "redis"
+		}]
+		watches: [{
+			datacenter: "`+dc1+`"
+			type:       "key"
+			key:        "test"
+			handler:    "true"
+		}]
+		limits: {
+			rpc_rate:      1
+			rpc_max_burst: 100
+		}
 	`)
 	defer a.Shutdown()
 
@@ -1733,21 +1719,18 @@ func TestAgent_Reload(t *testing.T) {
 
 	cfg2 := TestConfig(testutil.Logger(t), config.FileSource{
 		Name:   "reload",
-		Format: "hcl",
+		Format: "cue",
 		Data: `
-			data_dir = "` + a.Config.DataDir + `"
-			node_id = "` + string(a.Config.NodeID) + `"
-			node_name = "` + a.Config.NodeName + `"
-
-			services = [
-				{
-					name = "redis-reloaded"
-				}
-			]
-      limits = {
-        rpc_rate=2
-        rpc_max_burst=200
-      }
+			data_dir:  "` + a.Config.DataDir + `"
+			node_id:   "` + string(a.Config.NodeID) + `"
+			node_name: "` + a.Config.NodeName + `"
+			services: [{
+				name: "redis-reloaded"
+			}]
+			limits: {
+				rpc_rate:      2
+				rpc_max_burst: 200
+			}
 		`,
 	})
 
@@ -1796,26 +1779,20 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 	handlerShell := fmt.Sprintf("(cat ; echo MISO_INDEX $MISO_INDEX) | tee '%s.atomic' ; mv '%s.atomic' '%s'", tmpFile, tmpFile, tmpFile)
 
 	a := NewTestAgent(t, `
-		services = [
-			{
-				name = "redis"
-				checks = [
-					{
-						id =  "red-is-dead"
-						ttl = "30s"
-						notes = "initial check"
-					}
-				]
-			}
-		]
-		watches = [
-			{
-				datacenter = "`+dc1+`"
-				type = "service"
-				service = "redis"
-				args = ["bash", "-c", "`+handlerShell+`"]
-			}
-		]
+		services: [{
+			name: "redis"
+			checks: [{
+				id:    "red-is-dead"
+				ttl:   "30s"
+				notes: "initial check"
+			}]
+		}]
+		watches: [{
+			datacenter: "`+dc1+`"
+			type:       "service"
+			service:    "redis"
+			args:       ["bash", "-c", "`+handlerShell+`"]
+		}]
 	`)
 	checkID := structs.NewCheckID("red-is-dead", nil)
 	defer a.Shutdown()
@@ -1879,32 +1856,25 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 	// Let's take almost the same config
 	cfg2 := TestConfig(testutil.Logger(t), config.FileSource{
 		Name:   "reload",
-		Format: "hcl",
+		Format: "cue",
 		Data: `
-			data_dir = "` + a.Config.DataDir + `"
-			node_id = "` + string(a.Config.NodeID) + `"
-			node_name = "` + a.Config.NodeName + `"
-
-			services = [
-				{
-					name = "redis"
-					checks = [
-						{
-							id  = "red-is-dead"
-							ttl = "30s"
-							notes = "initial check"
-						}
-					]
-				}
-			]
-			watches = [
-				{
-					datacenter = "` + dc1 + `"
-					type = "service"
-					service = "redis"
-					args = ["bash", "-c", "` + handlerShell + `"]
-				}
-			]
+			data_dir:  "` + a.Config.DataDir + `"
+			node_id:   "` + string(a.Config.NodeID) + `"
+			node_name: "` + a.Config.NodeName + `"
+			services: [{
+				name: "redis"
+				checks: [{
+					id:    "red-is-dead"
+					ttl:   "30s"
+					notes: "initial check"
+				}]
+			}]
+			watches: [{
+				datacenter: "` + dc1 + `"
+				type:       "service"
+				service:    "redis"
+				args:       ["bash", "-c", "` + handlerShell + `"]
+			}]
 		`,
 	})
 
@@ -2213,8 +2183,8 @@ func TestAgent_JoinLANNotify(t *testing.T) {
 	testrpc.WaitForLeader(t, a1.RPC, "dc1")
 
 	a2 := NewTestAgent(t, `
-		server = false
-		bootstrap = false
+		server:    false
+		bootstrap: false
 	`)
 	defer a2.Shutdown()
 
@@ -2243,9 +2213,9 @@ func TestAgent_Leave(t *testing.T) {
 	testrpc.WaitForLeader(t, a1.RPC, "dc1")
 
 	a2 := NewTestAgent(t, `
- 		server = false
- 		bootstrap = false
- 	`)
+		server:    false
+		bootstrap: false
+	`)
 	defer a2.Shutdown()
 
 	// Join first
@@ -2471,19 +2441,19 @@ func TestAgent_ForceLeavePrune_WAN(t *testing.T) {
 
 	t.Parallel()
 
-	a1 := StartTestAgent(t, TestAgent{Name: "dc1", HCL: `
-		datacenter = "dc1"
-		primary_datacenter = "dc1"
-		gossip_wan {
-			probe_interval = "50ms"
-			suspicion_mult = 2
+	a1 := StartTestAgent(t, TestAgent{Name: "dc1", CUE: `
+		datacenter:         "dc1"
+		primary_datacenter: "dc1"
+		gossip_wan: {
+			probe_interval: "50ms"
+			suspicion_mult: 2
 		}
 	`})
 	defer a1.Shutdown()
 
-	a2 := StartTestAgent(t, TestAgent{Name: "dc2", HCL: `
-		datacenter = "dc2"
-		primary_datacenter = "dc1"
+	a2 := StartTestAgent(t, TestAgent{Name: "dc2", CUE: `
+		datacenter:         "dc2"
+		primary_datacenter: "dc1"
 	`})
 	defer a2.Shutdown()
 
@@ -2626,8 +2596,8 @@ func TestAgent_RegisterCheck_Scripts(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		enable_script_checks = true
-`)
+		enable_script_checks: true
+	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -2738,7 +2708,7 @@ func TestAgent_RegisterCheckScriptsExecRemoteDisable(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		enable_local_script_checks = true
+		enable_local_script_checks: true
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -3261,7 +3231,7 @@ func TestAgent_UpdateCheck(t *testing.T) {
 
 	t.Parallel()
 	maxChecksSize := 256
-	a := NewTestAgent(t, fmt.Sprintf("check_output_max_size=%d", maxChecksSize))
+	a := NewTestAgent(t, fmt.Sprintf(`check_output_max_size: %d`, maxChecksSize))
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -3366,11 +3336,11 @@ func TestAgent_RegisterService(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService(t, "enable_central_service_config = false")
+		testAgent_RegisterService(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService(t, "enable_central_service_config = true")
+		testAgent_RegisterService(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3458,11 +3428,11 @@ func TestAgent_RegisterService_ReRegister(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ReRegister(t, "enable_central_service_config = false")
+		testAgent_RegisterService_ReRegister(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ReRegister(t, "enable_central_service_config = true")
+		testAgent_RegisterService_ReRegister(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3550,11 +3520,11 @@ func TestAgent_RegisterService_ReRegister_ReplaceExistingChecks(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ReRegister_ReplaceExistingChecks(t, "enable_central_service_config = false")
+		testAgent_RegisterService_ReRegister_ReplaceExistingChecks(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ReRegister_ReplaceExistingChecks(t, "enable_central_service_config = true")
+		testAgent_RegisterService_ReRegister_ReplaceExistingChecks(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3631,11 +3601,11 @@ func TestAgent_RegisterService_TranslateKeys(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_TranslateKeys(t, "enable_central_service_config = false")
+		testAgent_RegisterService_TranslateKeys(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_TranslateKeys(t, "enable_central_service_config = true")
+		testAgent_RegisterService_TranslateKeys(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3652,8 +3622,8 @@ func testAgent_RegisterService_TranslateKeys(t *testing.T, extraHCL string) {
 	for _, tt := range tests {
 		t.Run(tt.ip, func(t *testing.T) {
 			a := NewTestAgent(t, `
-	connect {}
-`+extraHCL)
+				connect: {}
+			`+extraHCL)
 			defer a.Shutdown()
 			testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -3856,11 +3826,11 @@ func TestAgent_RegisterService_TranslateKeys_UDP(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_TranslateKeys(t, "enable_central_service_config = false")
+		testAgent_RegisterService_TranslateKeys(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_TranslateKeys(t, "enable_central_service_config = true")
+		testAgent_RegisterService_TranslateKeys(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3877,8 +3847,8 @@ func testAgent_RegisterService_TranslateKeys_UDP(t *testing.T, extraHCL string) 
 	for _, tt := range tests {
 		t.Run(tt.ip, func(t *testing.T) {
 			a := NewTestAgent(t, `
-	connect {}
-`+extraHCL)
+				connect: {}
+			`+extraHCL)
 			defer a.Shutdown()
 			testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -4081,11 +4051,11 @@ func TestAgent_RegisterService_ACLDeny(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ACLDeny(t, "enable_central_service_config = false")
+		testAgent_RegisterService_ACLDeny(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ACLDeny(t, "enable_central_service_config = true")
+		testAgent_RegisterService_ACLDeny(t, "enable_central_service_config: true")
 	})
 }
 
@@ -4136,11 +4106,11 @@ func TestAgent_RegisterService_InvalidAddress(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_InvalidAddress(t, "enable_central_service_config = false")
+		testAgent_RegisterService_InvalidAddress(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_InvalidAddress(t, "enable_central_service_config = true")
+		testAgent_RegisterService_InvalidAddress(t, "enable_central_service_config: true")
 	})
 }
 
@@ -4179,11 +4149,11 @@ func TestAgent_RegisterService_UnmanagedConnectProxy(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_UnmanagedConnectProxy(t, "enable_central_service_config = false")
+		testAgent_RegisterService_UnmanagedConnectProxy(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_UnmanagedConnectProxy(t, "enable_central_service_config = true")
+		testAgent_RegisterService_UnmanagedConnectProxy(t, "enable_central_service_config: true")
 	})
 }
 
@@ -4345,11 +4315,11 @@ func TestAgent_RegisterServiceDeregisterService_Sidecar(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterServiceDeregisterService_Sidecar(t, "enable_central_service_config = false")
+		testAgent_RegisterServiceDeregisterService_Sidecar(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterServiceDeregisterService_Sidecar(t, "enable_central_service_config = true")
+		testAgent_RegisterServiceDeregisterService_Sidecar(t, "enable_central_service_config: true")
 	})
 }
 
@@ -4722,12 +4692,12 @@ func testAgent_RegisterServiceDeregisterService_Sidecar(t *testing.T, extraHCL s
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-
 			// Constrain auto ports to 1 available to make it deterministic
-			hcl := `ports {
-				sidecar_min_port = 2222
-				sidecar_max_port = 2222
-			}
+			hcl := `
+				ports: {
+					sidecar_min_port: 2222
+					sidecar_max_port: 2222
+				}
 			`
 			if tt.enableACL {
 				hcl = hcl + TestACLConfig()
@@ -4837,11 +4807,11 @@ func TestAgent_RegisterServiceDeregisterService_Sidecar_UDP(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t, "enable_central_service_config = false")
+		testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t, "enable_central_service_config = true")
+		testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t, "enable_central_service_config: true")
 	})
 }
 
@@ -5214,12 +5184,12 @@ func testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t *testing.T, extraH
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-
 			// Constrain auto ports to 1 available to make it deterministic
-			hcl := `ports {
-				sidecar_min_port = 2222
-				sidecar_max_port = 2222
-			}
+			hcl := `
+				ports: {
+					sidecar_min_port: 2222
+					sidecar_max_port: 2222
+				}
 			`
 			if tt.enableACL {
 				hcl = hcl + TestACLConfig()
@@ -5329,11 +5299,11 @@ func TestAgent_RegisterService_UnmanagedConnectProxyInvalid(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_UnmanagedConnectProxyInvalid(t, "enable_central_service_config = false")
+		testAgent_RegisterService_UnmanagedConnectProxyInvalid(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_UnmanagedConnectProxyInvalid(t, "enable_central_service_config = true")
+		testAgent_RegisterService_UnmanagedConnectProxyInvalid(t, "enable_central_service_config: true")
 	})
 }
 
@@ -5374,11 +5344,11 @@ func TestAgent_RegisterService_ConnectNative(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ConnectNative(t, "enable_central_service_config = false")
+		testAgent_RegisterService_ConnectNative(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ConnectNative(t, "enable_central_service_config = true")
+		testAgent_RegisterService_ConnectNative(t, "enable_central_service_config: true")
 	})
 }
 
@@ -5421,11 +5391,11 @@ func TestAgent_RegisterService_ScriptCheck_ExecDisable(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ScriptCheck_ExecDisable(t, "enable_central_service_config = false")
+		testAgent_RegisterService_ScriptCheck_ExecDisable(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ScriptCheck_ExecDisable(t, "enable_central_service_config = true")
+		testAgent_RegisterService_ScriptCheck_ExecDisable(t, "enable_central_service_config: true")
 	})
 }
 
@@ -5472,11 +5442,11 @@ func TestAgent_RegisterService_ScriptCheck_ExecRemoteDisable(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ScriptCheck_ExecRemoteDisable(t, "enable_central_service_config = false")
+		testAgent_RegisterService_ScriptCheck_ExecRemoteDisable(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RegisterService_ScriptCheck_ExecRemoteDisable(t, "enable_central_service_config = true")
+		testAgent_RegisterService_ScriptCheck_ExecRemoteDisable(t, "enable_central_service_config: true")
 	})
 }
 
@@ -5484,7 +5454,7 @@ func testAgent_RegisterService_ScriptCheck_ExecRemoteDisable(t *testing.T, extra
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		enable_local_script_checks = true
+		enable_local_script_checks: true
 	`+extraHCL)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -6221,18 +6191,16 @@ func TestAgent_TokenTriggersFullSync(t *testing.T) {
 			url := fmt.Sprintf("/v1/agent/token/%s", tt.path)
 
 			a := NewTestAgent(t, `
-				primary_datacenter = "dc1"
-
-				acl {
-					enabled = true
-					default_policy = "deny"
-
-					tokens {
-						initial_management = "root"
-						default = ""
-						agent = ""
-						agent_recovery = ""
-						replication = ""
+				primary_datacenter: "dc1"
+				acl: {
+					enabled:        true
+					default_policy: "deny"
+					tokens: {
+						initial_management: "root"
+						default:            ""
+						agent:              ""
+						agent_recovery:     ""
+						replication:        ""
 					}
 				}
 			`)
@@ -6270,19 +6238,17 @@ func TestAgent_Token(t *testing.T) {
 	// in TestACL_Disabled_Response since there's already good infra set
 	// up over there to test this, and it calls the common function.
 	a := NewTestAgent(t, `
-		primary_datacenter = "dc1"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
-
-			tokens {
-				initial_management = "root"
-				default = ""
-				agent = ""
-				agent_recovery = ""
-				replication = ""
-				config_file_service_registration = ""
+		primary_datacenter: "dc1"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
+			tokens: {
+				initial_management:               "root"
+				default:                          ""
+				agent:                            ""
+				agent_recovery:                   ""
+				replication:                      ""
+				config_file_service_registration: ""
 			}
 		}
 	`)
@@ -6499,7 +6465,7 @@ func TestAgentConnectCARoots_empty(t *testing.T) {
 
 	t.Parallel()
 
-	a := NewTestAgent(t, "connect { enabled = false }")
+	a := NewTestAgent(t, `connect: enabled: false`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -6517,7 +6483,7 @@ func TestAgentConnectCARoots_list(t *testing.T) {
 
 	// Disable peering to avoid setting up a roots watch for the server certificate,
 	// which leads to cache hit on the first query below.
-	a := NewTestAgent(t, "peering { enabled = false }")
+	a := NewTestAgent(t, `peering: enabled: false`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -6755,9 +6721,7 @@ func TestAgentConnectCALeafCert_good(t *testing.T) {
 	}
 
 	a := StartTestAgent(t, TestAgent{Overrides: `
-		connect {
-			test_ca_leaf_root_change_spread = "1ns"
-		}
+		connect: test_ca_leaf_root_change_spread: "1ns"
 	`})
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -6904,9 +6868,7 @@ func TestAgentConnectCALeafCert_goodNotLocal(t *testing.T) {
 	t.Parallel()
 
 	a := StartTestAgent(t, TestAgent{Overrides: `
-		connect {
-			test_ca_leaf_root_change_spread = "1ns"
-		}
+		connect: test_ca_leaf_root_change_spread: "1ns"
 	`})
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -7122,14 +7084,14 @@ func TestAgentConnectCALeafCert_Vault_doesNotChurnLeafCertsAtIdle(t *testing.T) 
 	})
 
 	a := StartTestAgent(t, TestAgent{Overrides: fmt.Sprintf(`
-		connect {
-			test_ca_leaf_root_change_spread = "1ns"
-			ca_provider = "vault"
-			ca_config {
-				address = %[1]q
-				token = %[2]q
-				root_pki_path = "pki-root/"
-				intermediate_pki_path = "pki-intermediate/"
+		connect: {
+			test_ca_leaf_root_change_spread: "1ns"
+			ca_provider:                     "vault"
+			ca_config: {
+				address:               %[1]q
+				token:                 %[2]q
+				root_pki_path:         "pki-root/"
+				intermediate_pki_path: "pki-intermediate/"
 			}
 		}
 	`, testVault.Addr, vaultToken)})
@@ -7242,24 +7204,20 @@ func TestAgentConnectCALeafCert_secondaryDC_good(t *testing.T) {
 
 	t.Parallel()
 
-	a1 := StartTestAgent(t, TestAgent{Name: "dc1", HCL: `
-		datacenter = "dc1"
-		primary_datacenter = "dc1"
+	a1 := StartTestAgent(t, TestAgent{Name: "dc1", CUE: `
+		datacenter:         "dc1"
+		primary_datacenter: "dc1"
 	`, Overrides: `
-		connect {
-			test_ca_leaf_root_change_spread = "1ns"
-		}
+		connect: test_ca_leaf_root_change_spread: "1ns"
 	`})
 	defer a1.Shutdown()
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1")
 
-	a2 := StartTestAgent(t, TestAgent{Name: "dc2", HCL: `
-		datacenter = "dc2"
-		primary_datacenter = "dc1"
+	a2 := StartTestAgent(t, TestAgent{Name: "dc2", CUE: `
+		datacenter:         "dc2"
+		primary_datacenter: "dc1"
 	`, Overrides: `
-		connect {
-			test_ca_leaf_root_change_spread = "1ns"
-		}
+		connect: test_ca_leaf_root_change_spread: "1ns"
 	`})
 	defer a2.Shutdown()
 	testrpc.WaitForTestAgent(t, a2.RPC, "dc2")
@@ -7900,16 +7858,14 @@ func TestAgentConnectAuthorize_defaultAllow(t *testing.T) {
 
 	dc1 := "dc1"
 	a := NewTestAgent(t, `
-		primary_datacenter = "`+dc1+`"
-
-		acl {
-			enabled = true
-			default_policy = "allow"
-
-			tokens {
-				initial_management = "root"
-				agent = "root"
-				agent_recovery = "towel"
+		primary_datacenter: "`+dc1+`"
+		acl: {
+			enabled:        true
+			default_policy: "allow"
+			tokens: {
+				initial_management: "root"
+				agent:              "root"
+				agent_recovery:     "towel"
 			}
 		}
 	`)
@@ -7942,16 +7898,14 @@ func TestAgent_Host(t *testing.T) {
 
 	dc1 := "dc1"
 	a := NewTestAgent(t, `
-		primary_datacenter = "`+dc1+`"
-
-		acl {
-			enabled = true
-			default_policy = "allow"
-
-			tokens {
-				initial_management = "initial-management"
-				agent = "agent"
-				agent_recovery = "towel"
+		primary_datacenter: "`+dc1+`"
+		acl: {
+			enabled:        true
+			default_policy: "allow"
+			tokens: {
+				initial_management: "initial-management"
+				agent:              "agent"
+				agent_recovery:     "towel"
 			}
 		}
 	`)
@@ -7981,16 +7935,14 @@ func TestAgent_HostBadACL(t *testing.T) {
 
 	dc1 := "dc1"
 	a := NewTestAgent(t, `
-		primary_datacenter = "`+dc1+`"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
-
-			tokens {
-				initial_management = "root"
-				agent = "agent"
-				agent_recovery = "towel"
+		primary_datacenter: "`+dc1+`"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
+			tokens: {
+				initial_management: "root"
+				agent:              "agent"
+				agent_recovery:     "towel"
 			}
 		}
 	`)
@@ -8014,9 +7966,7 @@ func TestAgent_Version(t *testing.T) {
 	t.Parallel()
 
 	dc1 := "dc1"
-	a := NewTestAgent(t, `
-		primary_datacenter = "`+dc1+`"
-	`)
+	a := NewTestAgent(t, `primary_datacenter: "`+dc1+`"`)
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -8091,8 +8041,8 @@ func TestAgent_Self_Reload(t *testing.T) {
 
 	// create new test agent
 	a := NewTestAgent(t, `
-		log_level = "info"
-		raft_snapshot_threshold = 100
+		log_level:               "info"
+		raft_snapshot_threshold: 100
 	`)
 	defer a.Shutdown()
 
@@ -8113,11 +8063,11 @@ func TestAgent_Self_Reload(t *testing.T) {
 	a.delegate = shim
 	newCfg := TestConfig(testutil.Logger(t), config.FileSource{
 		Name:   "Reload",
-		Format: "hcl",
+		Format: "cue",
 		Data: `
-			data_dir = "` + a.Config.DataDir + `"
-			log_level = "debug"
-			raft_snapshot_threshold = 200	
+			data_dir:                "` + a.Config.DataDir + `"
+			log_level:               "debug"
+			raft_snapshot_threshold: 200
 		`,
 	})
 	if err := a.reloadConfigInternal(newCfg); err != nil {

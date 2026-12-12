@@ -11,8 +11,6 @@ import (
 	"io"
 	"net"
 	"net/http/httptest"
-	"path/filepath"
-	"strconv"
 	"testing"
 	"text/template"
 	"time"
@@ -43,7 +41,8 @@ type TestAgent struct {
 	Name string
 
 	configFiles []string
-	HCL         string
+	// CUE is the CUE text of the agent configuration of the test.
+	CUE string
 
 	// Config is the agent configuration. If Config is nil then
 	// TestConfig() is used. If Config.DataDir is set then it is
@@ -79,7 +78,7 @@ type TestAgent struct {
 	// srv is an HTTPHandlers that may be used to test http endpoints.
 	srv *HTTPHandlers
 
-	// overrides is an hcl config source to use to override otherwise
+	// overrides is a CUE config source to use to override otherwise
 	// non-user settable configurations
 	Overrides string
 
@@ -93,8 +92,8 @@ type TestAgent struct {
 
 // NewTestAgent returns a started agent with the given configuration. It fails
 // the test if the Agent could not be started.
-func NewTestAgent(t *testing.T, hcl string) *TestAgent {
-	a := StartTestAgent(t, TestAgent{HCL: hcl})
+func NewTestAgent(t *testing.T, cue string) *TestAgent {
+	a := StartTestAgent(t, TestAgent{CUE: cue})
 	t.Cleanup(func() { a.Shutdown() })
 	return a
 }
@@ -103,8 +102,8 @@ func NewTestAgent(t *testing.T, hcl string) *TestAgent {
 // the test if the Agent could not be started.
 // The caller is responsible for calling Shutdown() to stop the agent and remove
 // temporary directories.
-func NewTestAgentWithConfigFile(t *testing.T, hcl string, configFiles []string) *TestAgent {
-	a := StartTestAgent(t, TestAgent{configFiles: configFiles, HCL: hcl})
+func NewTestAgentWithConfigFile(t *testing.T, cue string, configFiles []string) *TestAgent {
+	a := StartTestAgent(t, TestAgent{configFiles: configFiles, CUE: cue})
 	t.Cleanup(func() { a.Shutdown() })
 	return a
 }
@@ -131,27 +130,24 @@ func StartTestAgent(t *testing.T, a TestAgent) *TestAgent {
 	return &a
 }
 
-func TestConfigHCL(nodeID string) string {
+// TestConfigCUE returns the CUE text of the base configuration of a test
+// agent with the node ID.
+func TestConfigCUE(nodeID string) string {
 	return fmt.Sprintf(`
-		bind_addr = "127.0.0.1"
-		advertise_addr = "127.0.0.1"
-		datacenter = "dc1"
-		bootstrap = true
-		server = true
-		node_id = "%[1]s"
-		node_name = "Node-%[1]s"
-		connect {
-			enabled = true
-			ca_config {
-				cluster_id = "%[2]s"
-			}
+		bind_addr:      "127.0.0.1"
+		advertise_addr: "127.0.0.1"
+		datacenter:     "dc1"
+		bootstrap:      true
+		server:         true
+		node_id:        %[1]q
+		node_name:      "Node-%[1]s"
+		connect: {
+			enabled: true
+			ca_config: cluster_id: %[2]q
 		}
-		performance {
-			raft_multiplier = 1
-		}
-		peering {
-			enabled = true
-		}`, nodeID, connect.TestClusterID,
+		performance: raft_multiplier: 1
+		peering: enabled: true
+	`, nodeID, connect.TestClusterID,
 	)
 }
 
@@ -172,10 +168,7 @@ func (a *TestAgent) Start(t *testing.T) error {
 		dirname := name + "-agent"
 		a.DataDir = testutil.TempDir(t, dirname)
 	}
-	// Convert windows style path to posix style path to avoid illegal char escape
-	// error when hcl parsing.
-	d := filepath.ToSlash(a.DataDir)
-	hclDataDir := fmt.Sprintf(`data_dir = "%s"`, d)
+	cueDataDir := fmt.Sprintf(`data_dir: %q`, a.DataDir)
 
 	logOutput := a.LogOutput
 	if logOutput == nil {
@@ -196,16 +189,17 @@ func (a *TestAgent) Start(t *testing.T) error {
 	portsConfig := randomPortsSource(t, a.UseHTTPS)
 
 	// Create NodeID outside the closure, so that it does not change
-	testHCLConfig := TestConfigHCL(NodeID())
+	testCUEConfig := TestConfigCUE(NodeID())
 	loader := func(source config.Source) (config.LoadResult, error) {
 		opts := config.LoadOpts{
 			DefaultConfig: source,
-			HCL:           []string{testHCLConfig, portsConfig, a.HCL, hclDataDir},
+			CUE:           []string{testCUEConfig, portsConfig, a.CUE, cueDataDir},
 			Overrides: []config.Source{
 				config.FileSource{
 					Name:   "test-overrides",
-					Format: "hcl",
-					Data:   a.Overrides},
+					Format: config.FormatCUE,
+					Data:   a.Overrides,
+				},
 				config.DefaultConsulSource(),
 				config.DevConsulSource(),
 			},
@@ -461,18 +455,18 @@ func randomPortsSource(t *testing.T, useHTTPS bool) string {
 		https = -1
 	}
 
-	return `
-		ports = {
-			dns = ` + strconv.Itoa(ports[0]) + `
-			http = ` + strconv.Itoa(http) + `
-			https = ` + strconv.Itoa(https) + `
-			serf_lan = ` + strconv.Itoa(ports[3]) + `
-			serf_wan = ` + strconv.Itoa(ports[4]) + `
-			server = ` + strconv.Itoa(ports[5]) + `
-			grpc = ` + strconv.Itoa(ports[6]) + `
-			grpc_tls = ` + strconv.Itoa(ports[7]) + `
+	return fmt.Sprintf(`
+		ports: {
+			dns:      %d
+			http:     %d
+			https:    %d
+			serf_lan: %d
+			serf_wan: %d
+			server:   %d
+			grpc:     %d
+			grpc_tls: %d
 		}
-	`
+	`, ports[0], http, https, ports[3], ports[4], ports[5], ports[6], ports[7])
 }
 
 func NodeID() string {
@@ -488,25 +482,21 @@ func TestConfig(logger hclog.Logger, sources ...config.Source) *config.RuntimeCo
 	nodeID := NodeID()
 	testsrc := config.FileSource{
 		Name:   "test",
-		Format: "hcl",
-		Data: `
-			bind_addr = "127.0.0.1"
-			advertise_addr = "127.0.0.1"
-			datacenter = "dc1"
-			bootstrap = true
-			server = true
-			node_id = "` + nodeID + `"
-			node_name = "Node-` + nodeID + `"
-			connect {
-				enabled = true
-				ca_config {
-					cluster_id = "` + connect.TestClusterID + `"
-				}
+		Format: config.FormatCUE,
+		Data: fmt.Sprintf(`
+			bind_addr:      "127.0.0.1"
+			advertise_addr: "127.0.0.1"
+			datacenter:     "dc1"
+			bootstrap:      true
+			server:         true
+			node_id:        %[1]q
+			node_name:      "Node-%[1]s"
+			connect: {
+				enabled: true
+				ca_config: cluster_id: %[2]q
 			}
-			performance {
-				raft_multiplier = 1
-			}
-		`,
+			performance: raft_multiplier: 1
+		`, nodeID, connect.TestClusterID),
 	}
 
 	opts := config.LoadOpts{
@@ -537,16 +527,14 @@ func TestConfig(logger hclog.Logger, sources ...config.Source) *config.RuntimeCo
 // with ACLs.
 func TestACLConfig() string {
 	return `
-		primary_datacenter = "dc1"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
-
-			tokens {
-				initial_management = "root"
-				agent = "root"
-				agent_recovery = "towel"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
+			tokens: {
+				initial_management: "root"
+				agent:              "root"
+				agent_recovery:     "towel"
 			}
 		}
 	`
@@ -596,37 +584,38 @@ func TestACLConfigNew() string {
 	})
 }
 
-var aclConfigTpl = template.Must(template.New("ACL Config").Parse(`
+// aclConfigText is the template of TestACLConfigWithParams.
+const aclConfigText = `
    {{- if ne .PrimaryDatacenter "" -}}
-	primary_datacenter = "{{ .PrimaryDatacenter }}"
+	primary_datacenter: {{ printf "%q" .PrimaryDatacenter }}
 	{{end -}}
-	acl {
-		enabled = true
+	acl: {
+		enabled: true
 		{{- if ne .DefaultPolicy ""}}
-		default_policy = "{{ .DefaultPolicy }}"
+		default_policy: {{ printf "%q" .DefaultPolicy }}
 		{{- end}}
-		enable_token_replication = {{printf "%t" .EnableTokenReplication }}
+		enable_token_replication: {{printf "%t" .EnableTokenReplication }}
 		{{- if .HasConfiguredTokens}}
-		tokens {
+		tokens: {
 			{{- if ne .InitialManagementToken ""}}
-			initial_management = "{{ .InitialManagementToken }}"
+			initial_management: {{ printf "%q" .InitialManagementToken }}
 			{{- end}}
 			{{- if ne .AgentToken ""}}
-			agent = "{{ .AgentToken }}"
+			agent: {{ printf "%q" .AgentToken }}
 			{{- end}}
 			{{- if ne .AgentRecoveryToken "" }}
-			agent_recovery = "{{ .AgentRecoveryToken }}"
+			agent_recovery: {{ printf "%q" .AgentRecoveryToken }}
 			{{- end}}
 			{{- if ne .DefaultToken "" }}
-			default = "{{ .DefaultToken }}"
+			default: {{ printf "%q" .DefaultToken }}
 			{{- end}}
 			{{- if ne .ReplicationToken ""  }}
-			replication = "{{ .ReplicationToken }}"
+			replication: {{ printf "%q" .ReplicationToken }}
 			{{- end}}
 		}
 		{{- end}}
 	}
-`))
+`
 
 func TestACLConfigWithParams(params *TestACLConfigParams) string {
 	var buf bytes.Buffer
@@ -636,7 +625,8 @@ func TestACLConfigWithParams(params *TestACLConfigParams) string {
 		cfg = DefaultTestACLConfigParams()
 	}
 
-	err := aclConfigTpl.Execute(&buf, &cfg)
+	tpl := template.Must(template.New("ACL Config").Parse(aclConfigText))
+	err := tpl.Execute(&buf, &cfg)
 	if err != nil {
 		panic(fmt.Sprintf("Failed to generate test ACL config: %v", err))
 	}

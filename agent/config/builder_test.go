@@ -4,7 +4,6 @@
 package config
 
 import (
-	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -28,8 +27,8 @@ func TestLoad(t *testing.T) {
 		DevMode: &devMode,
 		DefaultConfig: FileSource{
 			Name:   "test",
-			Format: "hcl",
-			Data:   `node_name = "hobbiton"`,
+			Format: FormatCUE,
+			Data:   `node_name: "hobbiton"`,
 		},
 		Overrides: []Source{
 			FileSource{
@@ -49,55 +48,44 @@ func TestLoad(t *testing.T) {
 	require.Equal(t, 1*time.Millisecond, cfg.CheckReapInterval)
 }
 
-func TestShouldParseFile(t *testing.T) {
-	var testcases = []struct {
-		filename     string
-		configFormat string
-		expected     bool
+func TestFormatFromFileExtension(t *testing.T) {
+	testcases := []struct {
+		filename string
+		expected string
 	}{
-		{filename: "config.json", expected: true},
-		{filename: "config.hcl", expected: true},
-		{filename: "config", configFormat: "hcl", expected: true},
-		{filename: "config.js", configFormat: "json", expected: true},
-		{filename: "config.yaml", expected: false},
+		{filename: "config.json", expected: FormatJSON},
+		{filename: "config.cue", expected: FormatCUE},
+		{filename: "config.hcl", expected: ""},
+		{filename: "config", expected: ""},
+		{filename: "config.yaml", expected: ""},
 	}
 
 	for _, tc := range testcases {
-		name := fmt.Sprintf("filename=%s, format=%s", tc.filename, tc.configFormat)
-		t.Run(name, func(t *testing.T) {
-			require.Equal(t, tc.expected, shouldParseFile(tc.filename, tc.configFormat))
+		t.Run(tc.filename, func(t *testing.T) {
+			require.Equal(t, tc.expected, formatFromFileExtension(tc.filename))
 		})
 	}
 }
 
 func TestNewBuilder_PopulatesSourcesFromConfigFiles(t *testing.T) {
-	path, err := os.MkdirTemp("", t.Name())
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(path) })
-
+	path := t.TempDir()
 	subpath := filepath.Join(path, "sub")
-	err = os.Mkdir(subpath, 0755)
-	require.NoError(t, err)
+	require.NoError(t, os.Mkdir(subpath, 0o750))
 
 	for _, dir := range []string{path, subpath} {
-		err = os.WriteFile(filepath.Join(dir, "a.hcl"), []byte("content a"), 0644)
-		require.NoError(t, err)
-
-		err = os.WriteFile(filepath.Join(dir, "b.json"), []byte("content b"), 0644)
-		require.NoError(t, err)
-
-		err = os.WriteFile(filepath.Join(dir, "c.yaml"), []byte("content c"), 0644)
-		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "a.cue"), []byte("content a"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "b.json"), []byte("content b"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "c.yaml"), []byte("content c"), 0o600))
 	}
 	paths := []string{
-		filepath.Join(path, "a.hcl"),
+		filepath.Join(path, "a.cue"),
 		filepath.Join(path, "b.json"),
 		filepath.Join(path, "c.yaml"),
 	}
 
 	t.Run("fail on unknown files", func(t *testing.T) {
 		_, err := newBuilder(LoadOpts{ConfigFiles: append(paths, subpath)})
-		require.Error(t, err)
+		require.ErrorContains(t, err, "unknown extension; must be .cue or .json")
 	})
 
 	t.Run("skip on unknown files in dir", func(t *testing.T) {
@@ -105,26 +93,26 @@ func TestNewBuilder_PopulatesSourcesFromConfigFiles(t *testing.T) {
 		require.NoError(t, err)
 
 		expected := []Source{
-			FileSource{Name: filepath.Join(subpath, "a.hcl"), Format: "hcl", Data: "content a"},
-			FileSource{Name: filepath.Join(subpath, "b.json"), Format: "json", Data: "content b"},
+			FileSource{Name: filepath.Join(subpath, "a.cue"), Format: FormatCUE, Data: "content a"},
+			FileSource{Name: filepath.Join(subpath, "b.json"), Format: FormatJSON, Data: "content b"},
 		}
 		require.Equal(t, expected, b.Sources)
 		require.Len(t, b.Warnings, 1)
 	})
 
-	t.Run("force config format", func(t *testing.T) {
-		b, err := newBuilder(LoadOpts{ConfigFiles: append(paths, subpath), ConfigFormat: "hcl"})
-		require.NoError(t, err)
+	t.Run("an HCL file is an error", func(t *testing.T) {
+		hcl := filepath.Join(path, "old.hcl")
+		require.NoError(t, os.WriteFile(hcl, []byte(`node_name = "a"`), 0o600))
+		_, err := newBuilder(LoadOpts{ConfigFiles: []string{hcl}})
+		require.ErrorContains(t, err, "is HCL")
+	})
 
-		expected := []Source{
-			FileSource{Name: paths[0], Format: "hcl", Data: "content a"},
-			FileSource{Name: paths[1], Format: "hcl", Data: "content b"},
-			FileSource{Name: paths[2], Format: "hcl", Data: "content c"},
-			FileSource{Name: filepath.Join(subpath, "a.hcl"), Format: "hcl", Data: "content a"},
-			FileSource{Name: filepath.Join(subpath, "b.json"), Format: "hcl", Data: "content b"},
-			FileSource{Name: filepath.Join(subpath, "c.yaml"), Format: "hcl", Data: "content c"},
-		}
-		require.Equal(t, expected, b.Sources)
+	t.Run("an HCL file in a directory is an error", func(t *testing.T) {
+		dir := filepath.Join(path, "withhcl")
+		require.NoError(t, os.Mkdir(dir, 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "old.hcl"), []byte(`node_name = "a"`), 0o600))
+		_, err := newBuilder(LoadOpts{ConfigFiles: []string{dir}})
+		require.ErrorContains(t, err, "is HCL")
 	})
 }
 
@@ -222,29 +210,30 @@ func patchLoadOptsShims(opts *LoadOpts) {
 
 func TestLoad_HTTPMaxConnsPerClientExceedsRLimit(t *testing.T) {
 	hcl := `
-		limits{
-			# We put a very high value to be sure to fail
-			# This value is more than max on Windows as well
-			http_max_conns_per_client = 16777217
-		}`
+		limits: {
+			// We put a very high value to be sure to fail
+			// This value is more than max on Windows as well
+			http_max_conns_per_client: 16777217
+		}
+	`
 
 	opts := LoadOpts{
 		DefaultConfig: FileSource{
 			Name:   "test",
-			Format: "hcl",
+			Format: "cue",
 			Data: `
-		    ae_interval = "1m"
-		    data_dir="/tmp/00000000001979"
-			bind_addr = "127.0.0.1"
-			advertise_addr = "127.0.0.1"
-			datacenter = "dc1"
-			bootstrap = true
-			server = true
-			node_id = "00000000001979"
-			node_name = "Node-00000000001979"
-		`,
+				ae_interval:    "1m"
+				data_dir:       "/tmp/00000000001979"
+				bind_addr:      "127.0.0.1"
+				advertise_addr: "127.0.0.1"
+				datacenter:     "dc1"
+				bootstrap:      true
+				server:         true
+				node_id:        "00000000001979"
+				node_name:      "Node-00000000001979"
+			`,
 		},
-		HCL: []string{hcl},
+		CUE: []string{hcl},
 	}
 
 	_, err := Load(opts)
@@ -388,19 +377,19 @@ func TestBuilder_tlsVersion(t *testing.T) {
 func TestBuilder_WarnGRPCTLS(t *testing.T) {
 	tests := []struct {
 		name      string
-		hcl       string
+		cue       string
 		expectErr bool
 	}{
 		{
 			name:      "success",
-			hcl:       ``,
+			cue:       ``,
 			expectErr: false,
 		},
 		{
 			name: "grpc_tls is disabled but explicitly defined",
-			hcl: `
-			ports { grpc_tls = -1 }
-			tls { grpc { cert_file = "defined" }}
+			cue: `
+				ports: grpc_tls: -1
+				tls: grpc: cert_file: "defined"
 			`,
 			// This behavior is a little strange, but it allows users
 			// to setup TLS and disable the port if they wish.
@@ -408,39 +397,39 @@ func TestBuilder_WarnGRPCTLS(t *testing.T) {
 		},
 		{
 			name: "grpc is disabled",
-			hcl: `
-			ports { grpc = -1 }
-			tls { grpc { cert_file = "defined" }}
+			cue: `
+				ports: grpc: -1
+				tls: grpc: cert_file: "defined"
 			`,
 			expectErr: false,
 		},
 		{
 			name: "grpc_tls is undefined with default manual cert",
-			hcl: `
-			tls { defaults { cert_file = "defined" }}
+			cue: `
+				tls: defaults: cert_file: "defined"
 			`,
 			expectErr: true,
 		},
 		{
 			name: "grpc_tls is undefined with manual cert",
-			hcl: `
-			tls { grpc { cert_file = "defined" }}
+			cue: `
+				tls: grpc: cert_file: "defined"
 			`,
 			expectErr: true,
 		},
 		{
 			name: "grpc_tls is undefined with auto encrypt",
-			hcl: `
-			auto_encrypt { tls = true }
-			tls { grpc { use_auto_cert = true }}
+			cue: `
+				auto_encrypt: tls: true
+				tls: grpc: use_auto_cert: true
 			`,
 			expectErr: true,
 		},
 		{
 			name: "grpc_tls is undefined with auto config",
-			hcl: `
-			auto_config { enabled = true }
-			tls { grpc { use_auto_cert = true }}
+			cue: `
+				auto_config: enabled: true
+				tls: grpc: use_auto_cert: true
 			`,
 			expectErr: true,
 		},
@@ -454,8 +443,8 @@ func TestBuilder_WarnGRPCTLS(t *testing.T) {
 			Overrides: []Source{
 				FileSource{
 					Name:   "overrides",
-					Format: "hcl",
-					Data:   tc.hcl,
+					Format: "cue",
+					Data:   tc.cue,
 				},
 			},
 		}

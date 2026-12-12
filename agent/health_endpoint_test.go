@@ -612,7 +612,7 @@ func TestHealthServiceNodes(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := StartTestAgent(t, TestAgent{HCL: ``, Overrides: `peering = { test_allow_peer_registrations = true }`})
+	a := StartTestAgent(t, TestAgent{CUE: ``, Overrides: `peering: test_allow_peer_registrations: true`})
 	defer a.Shutdown()
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -787,15 +787,15 @@ func testHealthServiceNodes_Blocking(t *testing.T, peerName string) {
 		{
 			name:         "no streaming",
 			queryBackend: "blocking-query",
-			hcl:          `use_streaming_backend = false`,
+			hcl:          `use_streaming_backend: false`,
 		},
 		{
 			name:        "streaming",
 			grpcMetrics: true,
 			hcl: `
-rpc { enable_streaming = true }
-use_streaming_backend = true
-`,
+				rpc: enable_streaming: true
+				use_streaming_backend: true
+			`,
 			queryBackend: "streaming",
 		},
 	}
@@ -823,7 +823,7 @@ use_streaming_backend = true
 				AllowedPrefixes: []string{"testing.grpc."},
 			}, sink)
 
-			a := StartTestAgent(t, TestAgent{HCL: tc.hcl, Overrides: `peering = { test_allow_peer_registrations = true }`})
+			a := StartTestAgent(t, TestAgent{CUE: tc.hcl, Overrides: `peering: test_allow_peer_registrations: true`})
 			defer a.Shutdown()
 
 			testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -985,14 +985,14 @@ func testHealthServiceNodes_Blocking_withFilter(t *testing.T, peerName string) {
 		{
 			name:         "no streaming",
 			queryBackend: "blocking-query",
-			hcl:          `use_streaming_backend = false`,
+			hcl:          `use_streaming_backend: false`,
 		},
 		{
 			name: "streaming",
 			hcl: `
-rpc { enable_streaming = true }
-use_streaming_backend = true
-`,
+				rpc: enable_streaming: true
+				use_streaming_backend: true
+			`,
 			queryBackend: "streaming",
 		},
 	}
@@ -1020,7 +1020,7 @@ use_streaming_backend = true
 	for _, tc := range cases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			a := StartTestAgent(t, TestAgent{HCL: tc.hcl, Overrides: `peering = { test_allow_peer_registrations = true }`})
+			a := StartTestAgent(t, TestAgent{CUE: tc.hcl, Overrides: `peering: test_allow_peer_registrations: true`})
 			defer a.Shutdown()
 
 			testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -1116,17 +1116,15 @@ func TestHealthServiceNodes_NodeMetaFilter(t *testing.T) {
 	}{
 		{
 			name:         "blocking-query",
-			config:       `use_streaming_backend=false`,
+			config:       `use_streaming_backend: false`,
 			queryBackend: "blocking-query",
 		},
 		{
 			name: "cache-with-streaming",
 			config: `
-			rpc{
-				enable_streaming=true
-			}
-			use_streaming_backend=true
-		    `,
+				rpc: enable_streaming: true
+				use_streaming_backend: true
+			`,
 			queryBackend: "streaming",
 		},
 	}
@@ -1521,14 +1519,14 @@ func TestHealthServiceNodes_WanTranslation(t *testing.T) {
 
 	t.Parallel()
 	a1 := NewTestAgent(t, `
-		datacenter = "dc1"
-		translate_wan_addrs = true
+		datacenter:          "dc1"
+		translate_wan_addrs: true
 	`)
 	defer a1.Shutdown()
 
 	a2 := NewTestAgent(t, `
-		datacenter = "dc2"
-		translate_wan_addrs = true
+		datacenter:          "dc2"
+		translate_wan_addrs: true
 	`)
 	defer a2.Shutdown()
 
@@ -1633,10 +1631,10 @@ func TestHealthConnectServiceNodes(t *testing.T) {
 
 func TestHealthIngressServiceNodes(t *testing.T) {
 	t.Run("no streaming", func(t *testing.T) {
-		testHealthIngressServiceNodes(t, ` rpc { enable_streaming = false } use_streaming_backend = false `)
+		testHealthIngressServiceNodes(t, "rpc: enable_streaming: false\nuse_streaming_backend: false")
 	})
 	t.Run("cache with streaming", func(t *testing.T) {
-		testHealthIngressServiceNodes(t, ` rpc { enable_streaming = true } use_streaming_backend = true `)
+		testHealthIngressServiceNodes(t, "rpc: enable_streaming: true\nuse_streaming_backend: true")
 	})
 }
 

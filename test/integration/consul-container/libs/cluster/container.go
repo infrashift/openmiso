@@ -676,16 +676,16 @@ func readLicense() (string, error) {
 func createConfigFile(scratchDir string, JSON string) (string, error) {
 	configDir := filepath.Join(scratchDir, "config")
 
-	if err := os.MkdirAll(configDir, 0777); err != nil {
+	if err := os.MkdirAll(configDir, 0o777); err != nil {
 		return "", err
 	}
-	if err := os.Chmod(configDir, 0777); err != nil {
+	if err := os.Chmod(configDir, 0o777); err != nil {
 		return "", err
 	}
 
-	configFile := filepath.Join(configDir, "config.hcl")
+	configFile := filepath.Join(configDir, "config.json")
 
-	if err := os.WriteFile(configFile, []byte(JSON), 0644); err != nil {
+	if err := os.WriteFile(configFile, []byte(JSON), 0o644); err != nil {
 		return "", err
 	}
 	return configFile, nil

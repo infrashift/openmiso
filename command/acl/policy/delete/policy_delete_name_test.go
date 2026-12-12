@@ -22,13 +22,12 @@ func TestPolicyDeleteCommand_UnknownName(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-		tokens {
-			initial_management = "root"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management: "root"
 		}
-	}`)
+	`)
 	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 

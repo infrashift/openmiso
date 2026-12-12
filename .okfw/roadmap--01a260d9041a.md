@@ -57,7 +57,7 @@ Phase 5 changes the format of each configuration from HCL to CUE. It keeps the m
 1. `tools/hcl2cue`: a converter from HCL to CUE in the `tools` module. It also changes the HCL text in the Go tests.
 2. ACL policy rules: the `#Policy` schema, a CUE parser in `acl`, and the rules of the server and the tests.
 3. Config entries: `miso config write` and the other commands read CUE files.
-4. Agent configuration: the CUE files, the CUE defaults, the test agents and `full-config.cue`. Remove `-hcl` and `-config-format`.
+4. Agent configuration: the CUE files, the CUE defaults, the test agents and `full-config.cue`. Remove `-hcl` and `-config-format`. Done. The `ratelimit` test of `test/integration/consul-container` still gives `-hcl`, and Phase 5b changes it.
 5. Remove the HCL import, the HCL hooks of `lib/decode` and the `hcl:` struct tags.
 
 ## Phase 7: clean-room features (public documents only)

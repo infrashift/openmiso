@@ -24,16 +24,18 @@ Measured on commit `1123b47`.
 
 | Use | File | Note |
 |---|---|---|
-| Agent configuration | `agent/config/config.go` (`FileSource.Parse`) | `hcl.Decode` into a map, then `mapstructure` |
+| Agent configuration | `agent/config/config.go` (`FileSource.Parse`) | `hcl.Decode` into a map, then `mapstructure`. Phase 5 step 4 changed this site to CUE |
 | ACL policy rules | `acl/policy_ce.go` (`parse`) | Decodes into the structs of `acl/policy.go` with `hcl:` tags. The rules are stored as HCL text in Raft. Phase 5 step 2 changed this site to CUE |
 | Config entries | `command/helpers/decode_shim.go` | CLI only. The HTTP API accepts JSON. Phase 5 step 3 changed this site to CUE |
 
 ## Other HCL text
 
-- `agent/config/default.go` holds the defaults and the dev configuration as HCL text.
+- `agent/config/default.go` holds the defaults and the dev configuration as HCL text. Phase 5 step 4 changed them to CUE.
 - `agent/consul/acl.go` makes an HCL rule with `fmt.Sprintf`. Phase 5 step 2 changed it to CUE.
-- `agent/testagent.go` and 407 test call sites give HCL text to a test agent.
-- `agent/config/runtime_test.go` (7,651 lines) has an HCL form and a JSON form for about 190 cases.
+- `agent/testagent.go` and 407 test call sites give HCL text to a test agent. Phase 5 step 4 changed them to CUE.
+- `agent/config/runtime_test.go` (7,651 lines) has an HCL form and a JSON form for about 190 cases. Phase 5 step 4 left one CUE form for each case.
+- The Envoy integration cases have 208 `.hcl` files. Phase 5 step 4 changed the 206 agent files to `.cue`. The 2 Packer files in `test/load/packer` are HCL2 for Packer, not agent configuration, and they stay.
+- `test/integration/consul-container` gives `-hcl` to the agent in `test/ratelimit/ratelimit_test.go`. The gates do not run this suite (ADR-0005). Phase 5b changes how the agent gets its configuration, and it must change this test.
 - 82 `hcl:` struct tags in 18 files outside `acl/` have no use.
 - `lib/decode/decode.go` has hooks for HCL blocks and for key aliases.
 

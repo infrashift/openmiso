@@ -20,15 +20,15 @@ func TestHTTPHandlers_AgentMetrics_ClientVersion_Prometheus(t *testing.T) {
 	// Do not use t.Parallel. The test changes the global metrics instance.
 
 	hcl := `
-	telemetry = {
-		prometheus_retention_time = "5s"
-		disable_hostname = true
-		metrics_prefix = "client_version"
-	}
-	bootstrap = false
-	server = false
+		telemetry: {
+			prometheus_retention_time: "5s"
+			disable_hostname:          true
+			metrics_prefix:            "client_version"
+		}
+		bootstrap: false
+		server:    false
 	`
-	a := StartTestAgent(t, TestAgent{HCL: hcl})
+	a := StartTestAgent(t, TestAgent{CUE: hcl})
 	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	retry.Run(t, func(r *retry.R) {

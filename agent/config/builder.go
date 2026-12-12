@@ -55,23 +55,19 @@ type LoadOpts struct {
 	// ConfigFiles is a slice of paths to config files and directories that will
 	// be loaded.
 	//
-	// It is an error for any config files to have an extension other than `hcl`
-	// or `json`, unless ConfigFormat is also set. However, non-HCL/JSON files in
-	// a config directory are merely skipped, with a warning.
+	// A config file must have the extension `.cue` or `.json`. The builder
+	// skips a file with another extension in a config directory, and writes a
+	// warning. A file with the extension `.hcl` is an error (ADR-0007).
 	ConfigFiles []string
-
-	// ConfigFormat forces all config files to be interpreted as this format
-	// independent of their extension. Value may be `hcl` or `json`.
-	ConfigFormat string
 
 	// DevMode indicates whether the agent should be started in development
 	// mode. This cannot be configured in a config file.
 	DevMode *bool
 
-	// HCL is a slice of config data in hcl format. Each one will be loaded as
-	// if it were the source of a config file. Values from HCL will override
-	// values from ConfigFiles and FlagValues.
-	HCL []string
+	// CUE is a slice of config data in CUE format. The builder loads each one
+	// as a config file. Values from CUE override values from ConfigFiles and
+	// FlagValues.
+	CUE []string
 
 	// DefaultConfig is an optional source that is applied after other defaults
 	// but before ConfigFiles and all other user specified config.
@@ -159,11 +155,6 @@ type builder struct {
 
 // newBuilder returns a new configuration Builder from the LoadOpts.
 func newBuilder(opts LoadOpts) (*builder, error) {
-	configFormat := opts.ConfigFormat
-	if configFormat != "" && configFormat != "json" && configFormat != "hcl" {
-		return nil, fmt.Errorf("config: -config-format must be either 'hcl' or 'json'")
-	}
-
 	b := &builder{
 		opts: opts,
 		Head: []Source{DefaultSource(), DefaultEnterpriseSource()},
@@ -188,17 +179,17 @@ func newBuilder(opts LoadOpts) (*builder, error) {
 
 	b.Sources = opts.sources
 	for _, path := range opts.ConfigFiles {
-		sources, err := b.sourcesFromPath(path, opts.ConfigFormat)
+		sources, err := b.sourcesFromPath(path)
 		if err != nil {
 			return nil, err
 		}
 		b.Sources = append(b.Sources, sources...)
 	}
 	b.Tail = append(b.Tail, LiteralSource{Name: "flags.values", Config: values})
-	for i, s := range opts.HCL {
+	for i, s := range opts.CUE {
 		b.Tail = append(b.Tail, FileSource{
-			Name:   fmt.Sprintf("flags-%d.hcl", i),
-			Format: "hcl",
+			Name:   fmt.Sprintf("flags-%d.cue", i),
+			Format: FormatCUE,
 			Data:   s,
 		})
 	}
@@ -215,7 +206,7 @@ func newBuilder(opts LoadOpts) (*builder, error) {
 // sourcesFromPath reads a single config file or all files in a directory (but
 // not its sub-directories) and returns Sources created from the
 // files.
-func (b *builder) sourcesFromPath(path string, format string) ([]Source, error) {
+func (b *builder) sourcesFromPath(path string) ([]Source, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("config: Open failed on %s. %s", path, err)
@@ -226,52 +217,55 @@ func (b *builder) sourcesFromPath(path string, format string) ([]Source, error) 
 	if err != nil {
 		return nil, fmt.Errorf("config: Stat failed on %s. %s", path, err)
 	}
-
 	if !fi.IsDir() {
-		if !shouldParseFile(path, format) {
-			return nil, fmt.Errorf("file %v has unknown extension; must be .hcl or .json, or config format must be set", path)
-		}
-
-		src, err := newSourceFromFile(path, format)
-		if err != nil {
-			return nil, err
-		}
-		return []Source{src}, nil
+		return sourceFromFile(path)
 	}
 
 	fis, err := f.Readdir(-1)
 	if err != nil {
 		return nil, fmt.Errorf("config: Readdir failed on %s. %s", path, err)
 	}
-
-	// sort files by name
 	sort.Sort(byName(fis))
+	return b.sourcesFromDir(path, fis)
+}
 
+// sourceFromFile returns the Source of a single config file. A file with an
+// unknown extension is an error.
+func sourceFromFile(path string) ([]Source, error) {
+	if err := checkHCLFile(path); err != nil {
+		return nil, err
+	}
+	if formatFromFileExtension(path) == "" {
+		return nil, fmt.Errorf("file %v has unknown extension; must be .cue or .json", path)
+	}
+	src, err := newSourceFromFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return []Source{src}, nil
+}
+
+// sourcesFromDir returns the Sources of the files fis in the directory path.
+// It does not go into sub-directories, and it skips a file with an unknown
+// extension with a warning.
+func (b *builder) sourcesFromDir(path string, fis []os.FileInfo) ([]Source, error) {
 	var sources []Source
 	for _, fi := range fis {
-		fp := filepath.Join(path, fi.Name())
-		// check for a symlink and resolve the path
-		if fi.Mode()&os.ModeSymlink > 0 {
-			var err error
-			fp, err = filepath.EvalSymlinks(fp)
-			if err != nil {
-				return nil, err
-			}
-			fi, err = os.Stat(fp)
-			if err != nil {
-				return nil, err
-			}
+		fp, isDir, err := resolveDirEntry(path, fi)
+		if err != nil {
+			return nil, err
 		}
-		// do not recurse into sub dirs
-		if fi.IsDir() {
+		if isDir {
 			continue
 		}
-
-		if !shouldParseFile(fp, format) {
-			b.warn("skipping file %v, extension must be .hcl or .json, or config format must be set", fp)
+		if hclErr := checkHCLFile(fp); hclErr != nil {
+			return nil, hclErr
+		}
+		if formatFromFileExtension(fp) == "" {
+			b.warn("skipping file %v, extension must be .cue or .json", fp)
 			continue
 		}
-		src, err := newSourceFromFile(fp, format)
+		src, err := newSourceFromFile(fp)
 		if err != nil {
 			return nil, err
 		}
@@ -280,30 +274,51 @@ func (b *builder) sourcesFromPath(path string, format string) ([]Source, error) 
 	return sources, nil
 }
 
+// resolveDirEntry returns the path of the directory entry fi, with a symlink
+// resolved, and reports whether the entry is a directory.
+func resolveDirEntry(dir string, fi os.FileInfo) (fp string, isDir bool, err error) {
+	fp = filepath.Join(dir, fi.Name())
+	if fi.Mode()&os.ModeSymlink == 0 {
+		return fp, fi.IsDir(), nil
+	}
+	fp, err = filepath.EvalSymlinks(fp)
+	if err != nil {
+		return "", false, err
+	}
+	target, err := os.Stat(fp)
+	if err != nil {
+		return "", false, err
+	}
+	return fp, target.IsDir(), nil
+}
+
 // newSourceFromFile creates a Source from the contents of the file at path.
-func newSourceFromFile(path string, format string) (Source, error) {
+func newSourceFromFile(path string) (Source, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("config: failed to read %s: %s", path, err)
 	}
-	if format == "" {
-		format = formatFromFileExtension(path)
+	return FileSource{Name: path, Data: string(data), Format: formatFromFileExtension(path)}, nil
+}
+
+// checkHCLFile returns an error for a file with the extension ".hcl". The
+// agent does not read HCL (ADR-0007). The error stops the start, so the agent
+// does not run without the settings of the file.
+func checkHCLFile(path string) error {
+	if strings.HasSuffix(path, ".hcl") {
+		return fmt.Errorf("config: file %v is HCL; the agent reads only .cue and .json files. Change the file to CUE", path)
 	}
-	return FileSource{Name: path, Data: string(data), Format: format}, nil
+	return nil
 }
 
-// shouldParse file determines whether the file to be read is of a supported extension
-func shouldParseFile(path string, configFormat string) bool {
-	srcFormat := formatFromFileExtension(path)
-	return configFormat != "" || srcFormat == "hcl" || srcFormat == "json"
-}
-
+// formatFromFileExtension returns the format of a file from the extension of
+// its name, or "" for another extension.
 func formatFromFileExtension(name string) string {
 	switch {
 	case strings.HasSuffix(name, ".json"):
-		return "json"
-	case strings.HasSuffix(name, ".hcl"):
-		return "hcl"
+		return FormatJSON
+	case strings.HasSuffix(name, ".cue"):
+		return FormatCUE
 	default:
 		return ""
 	}

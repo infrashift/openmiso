@@ -25,6 +25,12 @@ type Site struct {
 	Calls []string
 	// ArgIndex is the index of the HCL argument of a call in Calls.
 	ArgIndex int
+	// ListKeys selects the CUE mode: the literals hold CUE, and the rewriter
+	// changes them with ListKeys. It is nil in the HCL mode.
+	ListKeys []string
+	// Vars are the names of variables. The value of an assignment or a
+	// declaration of one of them holds HCL.
+	Vars []string
 	// Match selects each string literal, or fmt.Sprintf format, whose text
 	// it matches. It is nil when only Fields and Calls select literals.
 	Match *regexp.Regexp
@@ -59,6 +65,7 @@ type rewriter struct {
 	site     Site
 	fields   map[string]bool
 	calls    map[string]bool
+	vars     map[string]bool
 	done     map[token.Pos]bool
 	edits    []edit
 	problems []Problem
@@ -73,7 +80,11 @@ func Rewrite(filename string, src []byte, site Site) (Result, error) {
 	}
 	r := &rewriter{
 		src: src, fset: fset, site: site,
-		fields: map[string]bool{}, calls: map[string]bool{}, done: map[token.Pos]bool{},
+		fields: map[string]bool{}, calls: map[string]bool{}, vars: map[string]bool{},
+		done: map[token.Pos]bool{},
+	}
+	for _, v := range site.Vars {
+		r.vars[v] = true
 	}
 	for _, f := range site.Fields {
 		r.fields[f] = true
@@ -97,20 +108,270 @@ func (r *rewriter) visit(n ast.Node) bool {
 	if expr == nil {
 		return true
 	}
+	for _, part := range elems(expr) {
+		if join, ok := part.(*ast.BinaryExpr); ok && r.changeJoin(join) {
+			continue
+		}
+		for _, p := range parts(part) {
+			r.change(p)
+		}
+	}
+	return true
+}
+
+// elems returns the elements of a composite literal, or the expression
+// itself.
+func elems(expr ast.Expr) []ast.Expr {
+	expr = unwrapBytes(expr)
+	if cl, ok := expr.(*ast.CompositeLit); ok {
+		return cl.Elts
+	}
+	return []ast.Expr{expr}
+}
+
+// unwrapBytes returns the argument of a "[]byte(x)" conversion, or expr.
+func unwrapBytes(expr ast.Expr) ast.Expr {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return expr
+	}
+	arr, ok := call.Fun.(*ast.ArrayType)
+	if !ok || arr.Len != nil {
+		return expr
+	}
+	if id, ok := arr.Elt.(*ast.Ident); ok && id.Name == "byte" {
+		return call.Args[0]
+	}
+	return expr
+}
+
+// changeJoin converts a "+" expression of string literals and other Go
+// expressions as one HCL text. Each other expression gets a token in the
+// HCL text, and the converter puts it back in the CUE text. It returns false
+// when the expression has no literal, or when the text is not HCL.
+func (r *rewriter) changeJoin(join *ast.BinaryExpr) bool {
+	if join.Op != token.ADD {
+		return false
+	}
+	ops := parts(join)
+	head, mid, tail := splitEnds(ops)
+	if len(mid) == 0 {
+		return false
+	}
+	hcl, exprs, state := r.joinText(mid)
+	switch state {
+	case joinSkip:
+		return false
+	case joinStatement:
+		// The expression is in the place of a statement. The HCL parser
+		// reads a token there as a label, so the result is wrong. Leave
+		// the whole join to a person.
+		r.markDone(ops)
+		r.problems = append(r.problems, Problem{
+			Line: r.fset.Position(join.Pos()).Line,
+			Err:  fmt.Errorf("a Go expression is in the place of a statement; change the text by hand"),
+		})
+		return true
+	case joinOK:
+	}
+	cue, err := transform(hcl, r.site.ListKeys)
+	if err != nil || strings.Contains(cue, "`") || cue == hcl {
+		return false
+	}
+	block := len(head) > 0 || len(tail) > 0
+	text := joinLiteral(cue, exprs, literalIndent(r.src, r.fset, join), block)
+	text = r.wrapEnds(head, text, tail)
+	r.markDone(ops)
+	r.edits = append(r.edits, edit{
+		start: r.fset.Position(join.Pos()).Offset,
+		end:   r.fset.Position(join.End()).Offset,
+		text:  text,
+	})
+	return true
+}
+
+// splitEnds splits the operands of a "+" expression into 3 parts. The head
+// is the Go expressions before the first string literal. The tail is the Go
+// expressions after the last string literal. The converter keeps the head and
+// the tail as they are.
+func splitEnds(ops []ast.Expr) (head, mid, tail []ast.Expr) {
+	first, last := -1, -1
+	for i, op := range ops {
+		if lit, ok := op.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 0 {
+		return ops, nil, nil
+	}
+	return ops[:first], ops[first : last+1], ops[last+1:]
+}
+
+// wrapEnds puts the Go expressions head and tail back around the Go source
+// text of the converted middle.
+func (r *rewriter) wrapEnds(head []ast.Expr, text string, tail []ast.Expr) string {
+	var b strings.Builder
+	for _, e := range head {
+		b.WriteString(r.exprText(e) + " + ")
+	}
+	b.WriteString(text)
+	for _, e := range tail {
+		b.WriteString(" + " + r.exprText(e))
+	}
+	return b.String()
+}
+
+// exprText returns the Go source text of expr.
+func (r *rewriter) exprText(expr ast.Expr) string {
+	return string(r.src[r.fset.Position(expr.Pos()).Offset:r.fset.Position(expr.End()).Offset])
+}
+
+// joinState is the result of joinText.
+type joinState int
+
+const (
+	joinOK joinState = iota
+	joinSkip
+	joinStatement
+)
+
+// joinText returns the HCL text of the operands ops of a "+" expression. Each
+// operand that is not a string literal gets a token in the text.
+func (r *rewriter) joinText(ops []ast.Expr) (string, []joinExpr, joinState) {
+	var hcl strings.Builder
+	var exprs []joinExpr
+	lits := 0
+	for _, op := range ops {
+		if lit, ok := op.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			value, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return "", nil, joinSkip
+			}
+			hcl.WriteString(value)
+			lits++
+			continue
+		}
+		tok := fmt.Sprintf("__G%d__", len(exprs))
+		text := r.exprText(op)
+		inQuote := strings.Count(hcl.String(), `"`)%2 == 1
+		if !inQuote && !valuePosition(hcl.String()) && lits > 0 {
+			return "", nil, joinStatement
+		}
+		if inQuote {
+			hcl.WriteString(tok)
+		} else {
+			hcl.WriteString(`"` + tok + `"`)
+		}
+		exprs = append(exprs, joinExpr{tok: tok, text: text, inQuote: inQuote})
+	}
+	if lits == 0 || len(exprs) == 0 {
+		return "", nil, joinSkip
+	}
+	return hcl.String(), exprs, joinOK
+}
+
+// joinLiteral returns the Go source of the CUE text cue, with each token of
+// exprs changed back to its Go expression. With block, the text starts and
+// ends with a new line, so it stays apart from the Go expressions around it.
+func joinLiteral(cue string, exprs []joinExpr, indent string, block bool) string {
+	cue = strings.TrimRight(cue, "\n")
+	for _, e := range exprs {
+		repl := "` + " + e.text + " + `"
+		if e.inQuote {
+			cue = strings.ReplaceAll(cue, e.tok, repl)
+		} else {
+			cue = strings.ReplaceAll(cue, `"`+e.tok+`"`, repl)
+		}
+	}
+	var text string
+	if block || strings.Contains(cue, "\n") {
+		lines := strings.Split(cue, "\n")
+		for i, l := range lines {
+			if l != "" {
+				lines[i] = indent + "\t" + l
+			}
+		}
+		text = "`\n" + strings.Join(lines, "\n") + "\n" + indent + "`"
+	} else {
+		text = "`" + cue + "`"
+	}
+	text = strings.TrimPrefix(text, "`` + ")
+	return strings.TrimSuffix(text, " + ``")
+}
+
+// markDone marks each operand of ops, so the rewriter does not change it
+// again.
+func (r *rewriter) markDone(ops []ast.Expr) {
+	for _, op := range ops {
+		r.done[op.Pos()] = true
+	}
+}
+
+// valuePosition reports whether the HCL text before a Go expression ends at
+// the place of a value: after "=", "[", "," or "(".
+func valuePosition(before string) bool {
+	t := strings.TrimRight(before, " \t\n")
+	if t == "" {
+		return false
+	}
+	return strings.ContainsRune("=[,(", rune(t[len(t)-1]))
+}
+
+// joinExpr is a Go expression in a "+" expression of HCL text.
+type joinExpr struct {
+	tok     string
+	text    string
+	inQuote bool
+}
+
+// parts returns the elements of a composite literal, the operands of a "+"
+// expression, or the expression itself. A part can be a composite literal or
+// a "+" expression too.
+func parts(expr ast.Expr) []ast.Expr {
+	var out []ast.Expr
+	todo := []ast.Expr{expr}
+	for len(todo) > 0 {
+		e := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		switch x := e.(type) {
+		case *ast.CompositeLit:
+			for i := len(x.Elts) - 1; i >= 0; i-- {
+				todo = append(todo, x.Elts[i])
+			}
+		case *ast.BinaryExpr:
+			if x.Op != token.ADD {
+				out = append(out, e)
+				continue
+			}
+			todo = append(todo, x.Y, x.X)
+		case *ast.ParenExpr:
+			todo = append(todo, x.X)
+		default:
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// change converts the HCL literal of expr, if it has one.
+func (r *rewriter) change(expr ast.Expr) {
 	lit, template := hclLiteral(expr)
 	if lit == nil || r.done[lit.Pos()] {
-		return true
+		return
 	}
 	r.done[lit.Pos()] = true
 	if r.site.Skip != nil {
 		if value, err := strconv.Unquote(lit.Value); err == nil && r.site.Skip.MatchString(value) {
-			return true
+			return
 		}
 	}
-	text, err := convertLiteral(r.src, r.fset, lit, template)
+	text, err := convertLiteral(r.src, r.fset, lit, template, r.site.ListKeys)
 	if err != nil {
 		r.problems = append(r.problems, Problem{Line: r.fset.Position(lit.Pos()).Line, Err: err})
-		return true
+		return
 	}
 	if text != "" {
 		r.edits = append(r.edits, edit{
@@ -119,7 +380,6 @@ func (r *rewriter) visit(n ast.Node) bool {
 			text:  text,
 		})
 	}
-	return true
 }
 
 // selected returns the expression of n that holds HCL, or nil.
@@ -132,6 +392,16 @@ func (r *rewriter) selected(n ast.Node) ast.Expr {
 	case *ast.CallExpr:
 		if r.calls[callName(n)] && len(n.Args) > r.site.ArgIndex {
 			return n.Args[r.site.ArgIndex]
+		}
+	case *ast.AssignStmt:
+		if len(n.Lhs) == 1 && len(n.Rhs) == 1 {
+			if id, ok := n.Lhs[0].(*ast.Ident); ok && r.vars[id.Name] {
+				return n.Rhs[0]
+			}
+		}
+	case *ast.ValueSpec:
+		if len(n.Names) == 1 && len(n.Values) == 1 && r.vars[n.Names[0].Name] {
+			return n.Values[0]
 		}
 	}
 	if r.site.Match == nil {
@@ -186,7 +456,7 @@ func hclLiteral(expr ast.Expr) (*ast.BasicLit, bool) {
 
 // convertLiteral returns the Go literal of the CUE text, or "" when the
 // literal has no HCL to change.
-func convertLiteral(src []byte, fset *token.FileSet, lit *ast.BasicLit, template bool) (string, error) {
+func convertLiteral(src []byte, fset *token.FileSet, lit *ast.BasicLit, template bool, listKeys []string) (string, error) {
 	value, err := strconv.Unquote(lit.Value)
 	if err != nil {
 		return "", err
@@ -197,14 +467,26 @@ func convertLiteral(src []byte, fset *token.FileSet, lit *ast.BasicLit, template
 	}
 
 	hcl, verbs := protectVerbs(value, template)
-	cue, err := Convert(hcl)
+	cue, err := transform(hcl, listKeys)
 	if err != nil {
 		return "", err
+	}
+	if listKeys != nil && cue == hcl {
+		return "", nil
 	}
 	cue = restoreVerbs(cue, verbs)
 
 	indent := literalIndent(src, fset, lit)
 	return goLiteral(value, cue, indent), nil
+}
+
+// transform returns the CUE text of the HCL text src. In the CUE mode
+// (listKeys is not nil), src is CUE, and transform changes it with ListKeys.
+func transform(src string, listKeys []string) (string, error) {
+	if listKeys == nil {
+		return Convert(src)
+	}
+	return ListKeys(src, listKeys)
 }
 
 // protectVerbs replaces each fmt verb with a token that HCL accepts. A verb
@@ -263,7 +545,7 @@ func restoreVerbs(s string, verbs []string) string {
 }
 
 // literalIndent returns the indent of the line of the literal.
-func literalIndent(src []byte, fset *token.FileSet, lit *ast.BasicLit) string {
+func literalIndent(src []byte, fset *token.FileSet, lit ast.Node) string {
 	off := fset.Position(lit.Pos()).Offset
 	start := bytes.LastIndexByte(src[:off], '\n') + 1
 	line := src[start:off]

@@ -111,7 +111,7 @@ Usage: miso services deregister [options] [FILE...]
   Deregister one or more services that were previously registered with
   the local agent.
 
-      $ miso services deregister web.json db.json
+      $ miso services deregister web.cue db.cue
 
   The -id flag may be used to deregister a single service by ID:
 

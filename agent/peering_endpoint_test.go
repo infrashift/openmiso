@@ -44,11 +44,12 @@ func TestHTTP_Peering_Integration(t *testing.T) {
 	const ip = "192.0.2.2"
 
 	connectivityConfig := `
-ports { serf_wan = -1 }
-bind_addr = "0.0.0.0"
-client_addr = "0.0.0.0"
-advertise_addr = "127.0.0.1"
-advertise_addr_wan = "` + ip + `" `
+		ports: serf_wan: -1
+		bind_addr:          "0.0.0.0"
+		client_addr:        "0.0.0.0"
+		advertise_addr:     "127.0.0.1"
+		advertise_addr_wan: "` + ip + `"
+	`
 
 	var (
 		buf1, buf2, buf3 bytes.Buffer
@@ -59,24 +60,24 @@ advertise_addr_wan = "` + ip + `" `
 		log3 = io.MultiWriter(testLog, &buf3)
 	)
 
-	a1 := StartTestAgent(t, TestAgent{LogOutput: log1, HCL: `
-		server = true
-		bootstrap = false
-		bootstrap_expect = 3
+	a1 := StartTestAgent(t, TestAgent{LogOutput: log1, CUE: `
+		server:           true
+		bootstrap:        false
+		bootstrap_expect: 3
 	` + connectivityConfig})
 	t.Cleanup(func() { a1.Shutdown() })
 
-	a2 := StartTestAgent(t, TestAgent{LogOutput: log2, HCL: `
-		server = true
-		bootstrap = false
-		bootstrap_expect = 3
+	a2 := StartTestAgent(t, TestAgent{LogOutput: log2, CUE: `
+		server:           true
+		bootstrap:        false
+		bootstrap_expect: 3
 	` + connectivityConfig})
 	t.Cleanup(func() { a2.Shutdown() })
 
-	a3 := StartTestAgent(t, TestAgent{LogOutput: log3, HCL: `
-		server = true
-		bootstrap = false
-		bootstrap_expect = 3
+	a3 := StartTestAgent(t, TestAgent{LogOutput: log3, CUE: `
+		server:           true
+		bootstrap:        false
+		bootstrap_expect: 3
 	` + connectivityConfig})
 	t.Cleanup(func() { a3.Shutdown() })
 
@@ -443,7 +444,7 @@ func TestHTTP_Peering_Establish(t *testing.T) {
 	})
 
 	t.Run("Success", func(t *testing.T) {
-		a2 := NewTestAgent(t, `datacenter = "dc2"`)
+		a2 := NewTestAgent(t, `datacenter: "dc2"`)
 		testrpc.WaitForTestAgent(t, a2.RPC, "dc2")
 
 		bodyBytes, err := json.Marshal(&pbpeering.GenerateTokenRequest{

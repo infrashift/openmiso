@@ -55,12 +55,8 @@ func TestHTTPServer_UnixSocket(t *testing.T) {
 	// Only testing mode, since uid/gid might not be settable
 	// from test environment.
 	a := NewTestAgent(t, `
-		addresses {
-			http = "unix://`+socket+`"
-		}
-		unix_sockets {
-			mode = "0777"
-		}
+		addresses: http:    "unix://`+socket+`"
+		unix_sockets: mode: "0777"
 	`)
 	defer a.Shutdown()
 
@@ -126,11 +122,7 @@ func TestHTTPServer_UnixSocket_FileExists(t *testing.T) {
 		t.Fatalf("not a regular file: %s", socket)
 	}
 
-	a := NewTestAgent(t, `
-		addresses {
-			http = "unix://`+socket+`"
-		}
-	`)
+	a := NewTestAgent(t, `addresses: http: "unix://`+socket+`"`)
 	defer a.Shutdown()
 
 	// Ensure the file was replaced by the socket
@@ -158,20 +150,14 @@ func TestHTTPSServer_UnixSocket(t *testing.T) {
 
 	a := StartTestAgent(t, TestAgent{
 		UseHTTPS: true,
-		HCL: `
-			addresses {
-				https = "unix://` + socket + `"
+		CUE: `
+			addresses: https:   "unix://` + socket + `"
+			unix_sockets: mode: "0777"
+			tls: defaults: {
+				ca_file:   "../test/client_certs/rootca.crt"
+				cert_file: "../test/client_certs/server.crt"
+				key_file:  "../test/client_certs/server.key"
 			}
-			unix_sockets {
-				mode = "0777"
-			}
-			tls {
-				defaults {
-					  ca_file = "../test/client_certs/rootca.crt"
-					  cert_file = "../test/client_certs/server.crt"
-					  key_file = "../test/client_certs/server.key"
-				}
-		  	}
 		`,
 	})
 	defer a.Shutdown()
@@ -242,14 +228,12 @@ func TestSetupHTTPServer_HTTP2(t *testing.T) {
 	// Fire up an agent with TLS enabled.
 	a := StartTestAgent(t, TestAgent{
 		UseHTTPS: true,
-		HCL: `
-			tls {
-				defaults {
-				  ca_file = "../test/client_certs/rootca.crt"
-				  cert_file = "../test/client_certs/server.crt"
-				  key_file = "../test/client_certs/server.key"
-				}
-		  	}
+		CUE: `
+			tls: defaults: {
+				ca_file:   "../test/client_certs/rootca.crt"
+				cert_file: "../test/client_certs/server.crt"
+				key_file:  "../test/client_certs/server.key"
+			}
 		`,
 	})
 	defer a.Shutdown()
@@ -436,9 +420,7 @@ func TestHTTPAPI_BlockEndpoints(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-		http_config {
-			block_endpoints = ["/v1/agent/self"]
-		}
+		http_config: block_endpoints: ["/v1/agent/self"]
 	`)
 	defer a.Shutdown()
 
@@ -497,7 +479,7 @@ func TestHTTPAPI_Allow_Nonprintable_Characters_With_Flag(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := NewTestAgent(t, "disable_http_unprintable_char_filter = true")
+	a := NewTestAgent(t, `disable_http_unprintable_char_filter: true`)
 	defer a.Shutdown()
 
 	_, err := http.NewRequest("GET", "/v1/kv/bad\x00ness", nil)
@@ -546,7 +528,7 @@ func TestHTTPAPI_TranslateAddrHeader(t *testing.T) {
 	// Header should be set to true if it's turned on.
 	{
 		a := NewTestAgent(t, `
-			translate_wan_addrs = true
+			translate_wan_addrs: true
 		`)
 		defer a.Shutdown()
 
@@ -586,12 +568,12 @@ func TestHTTPAPI_DefaultACLPolicy(t *testing.T) {
 		},
 		{
 			name:   "explicit allow",
-			hcl:    `acl { default_policy = "allow" }`,
+			hcl:    `acl: default_policy: "allow"`,
 			expect: "allow",
 		},
 		{
 			name:   "explicit deny",
-			hcl:    `acl { default_policy = "deny" }`,
+			hcl:    `acl: default_policy: "deny"`,
 			expect: "deny",
 		},
 	}
@@ -624,12 +606,10 @@ func TestHTTPAPIResponseHeaders(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		http_config {
-			response_headers = {
-				"Access-Control-Allow-Origin" = "*"
-				"X-XSS-Protection" = "1; mode=block"
-				"X-Frame-Options" = "SAMEORIGIN"
-			}
+		http_config: response_headers: {
+			"Access-Control-Allow-Origin": "*"
+			"X-XSS-Protection":            "1; mode=block"
+			"X-Frame-Options":             "SAMEORIGIN"
 		}
 	`)
 	defer a.Shutdown()
@@ -1114,20 +1094,17 @@ func TestHTTPServer_PProfHandlers_ACLs(t *testing.T) {
 	dc1 := "dc1"
 
 	a := NewTestAgent(t, `
-		primary_datacenter = "`+dc1+`"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
-
-			tokens {
-				initial_management = "root"
-				agent = "agent"
-				agent_recovery = "towel"
+		primary_datacenter: "`+dc1+`"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
+			tokens: {
+				initial_management: "root"
+				agent:              "agent"
+				agent_recovery:     "towel"
 			}
 		}
-
-		enable_debug = false
+		enable_debug: false
 	`)
 
 	cases := []struct {
@@ -1621,18 +1598,13 @@ func TestHTTPServer_HandshakeTimeout(t *testing.T) {
 	// Fire up an agent with TLS enabled.
 	a := StartTestAgent(t, TestAgent{
 		UseHTTPS: true,
-		HCL: `
-			tls {
-				defaults {
-					key_file = "../test/client_certs/server.key"
-					cert_file = "../test/client_certs/server.crt"
-					ca_file = "../test/client_certs/rootca.crt"
-				}
+		CUE: `
+			tls: defaults: {
+				key_file:  "../test/client_certs/server.key"
+				cert_file: "../test/client_certs/server.crt"
+				ca_file:   "../test/client_certs/rootca.crt"
 			}
-
-			limits {
-				https_handshake_timeout = "10ms"
-			}
+			limits: https_handshake_timeout: "10ms"
 		`,
 	})
 	defer a.Shutdown()
@@ -1688,24 +1660,18 @@ func TestRPC_HTTPSMaxConnsPerClient(t *testing.T) {
 			hclPrefix := ""
 			if tc.tlsEnabled {
 				hclPrefix = `
-				tls {
-					defaults {
-						key_file = "../test/client_certs/server.key"
-						cert_file = "../test/client_certs/server.crt"
-						ca_file = "../test/client_certs/rootca.crt"
+					tls: defaults: {
+						key_file:  "../test/client_certs/server.key"
+						cert_file: "../test/client_certs/server.crt"
+						ca_file:   "../test/client_certs/rootca.crt"
 					}
-				}
 				`
 			}
 
 			// Fire up an agent with TLS enabled.
 			a := StartTestAgent(t, TestAgent{
 				UseHTTPS: tc.tlsEnabled,
-				HCL: hclPrefix + `
-					limits {
-						http_max_conns_per_client = 2
-					}
-				`,
+				CUE:      hclPrefix + "\nlimits: http_max_conns_per_client: 2",
 			})
 			defer a.Shutdown()
 

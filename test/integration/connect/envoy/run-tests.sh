@@ -78,10 +78,10 @@ function init_workdir {
   mkdir -p workdir/${CLUSTER}/{consul,consul-server,register,envoy,bats,statsd,data}
 
   # Reload consul config from defaults
-  cp consul-base-cfg/*.hcl workdir/${CLUSTER}/consul/
+  cp consul-base-cfg/*.cue workdir/${CLUSTER}/consul/
 
   # Add any overrides if there are any (no op if not)
-  find ${CASE_DIR} -maxdepth 1 -name '*.hcl' -type f -exec cp -f {} workdir/${CLUSTER}/consul \;
+  find ${CASE_DIR} -maxdepth 1 -name '*.cue' -type f -exec cp -f {} workdir/${CLUSTER}/consul \;
 
   # Copy all the test files
   find ${CASE_DIR} -maxdepth 1 -name '*.bats' -type f -exec cp -f {} workdir/${CLUSTER}/bats \;
@@ -91,18 +91,18 @@ function init_workdir {
   # Add any CLUSTER overrides
   if test -d "${CASE_DIR}/${CLUSTER}"
   then
-    find ${CASE_DIR}/${CLUSTER} -type f -name '*.hcl' -exec cp -f {} workdir/${CLUSTER}/consul \;
+    find ${CASE_DIR}/${CLUSTER} -type f -name '*.cue' -exec cp -f {} workdir/${CLUSTER}/consul \;
     find ${CASE_DIR}/${CLUSTER} -type f -name '*.bats' -exec cp -f {} workdir/${CLUSTER}/bats \;
   fi
 
   # move all of the registration files OUT of the consul config dir now
-  find workdir/${CLUSTER}/consul -type f -name 'service_*.hcl' -exec mv -f {} workdir/${CLUSTER}/register \;
+  find workdir/${CLUSTER}/consul -type f -name 'service_*.cue' -exec mv -f {} workdir/${CLUSTER}/register \;
 
-  # move the server.hcl out of the consul dir so that it doesn't get picked up
+  # move the server.cue out of the consul dir so that it doesn't get picked up
   # by the client agent (if we're running with XDS_TARGET=client).
-  if test -f "workdir/${CLUSTER}/consul/server.hcl"
+  if test -f "workdir/${CLUSTER}/consul/server.cue"
   then
-    mv workdir/${CLUSTER}/consul/server.hcl workdir/${CLUSTER}/consul-server/server.hcl
+    mv workdir/${CLUSTER}/consul/server.cue workdir/${CLUSTER}/consul-server/server.cue
   fi
 
   # copy the ca-certs for SDS so we can verify the right ones are served
@@ -200,8 +200,8 @@ function start_consul {
   # places (see: network_snippet) so that we can curl localhost etc. In both
   # modes, you can assume that this name refers to the client's container.
   #
-  # Any .hcl files in the case/cluster directory will be given to both clients
-  # and servers (via the -config-dir flag) *except for* server.hcl which will
+  # Any .cue files in the case/cluster directory will be given to both clients
+  # and servers (via the -config-dir flag) *except for* server.cue which will
   # only be applied to the server (and service registrations which will be made
   # against the client).
   if [[ "$XDS_TARGET" == "client" ]]

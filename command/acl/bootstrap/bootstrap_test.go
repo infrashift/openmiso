@@ -33,10 +33,9 @@ func TestBootstrapCommand_Pretty(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-	}`)
+		primary_datacenter: "dc1"
+		acl: enabled: true
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -64,10 +63,9 @@ func TestBootstrapCommand_JSON(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-	}`)
+		primary_datacenter: "dc1"
+		acl: enabled: true
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -100,10 +98,9 @@ func TestBootstrapCommand_Initial(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled = true
-	}`)
+		primary_datacenter: "dc1"
+		acl: enabled: true
+	`)
 
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")

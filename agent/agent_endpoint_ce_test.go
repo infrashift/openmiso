@@ -25,7 +25,7 @@ func TestAgent_Self_VersionLacksEnt(t *testing.T) {
 		expectXDS bool
 	}{
 		"normal": {
-			hcl: "primary_datacenter = \"dc1\"",
+			hcl: `primary_datacenter: "dc1"`,
 		},
 	}
 

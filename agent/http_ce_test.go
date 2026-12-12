@@ -70,15 +70,15 @@ func TestHTTPAPI_MethodNotAllowed_CE(t *testing.T) {
 	// To avoid actually triggering RPCs that are allowed, lock everything down
 	// with default-deny ACLs. This drops the test runtime from 11s to 0.6s.
 	a := NewTestAgent(t, `
-	primary_datacenter = "dc1"
-	acl {
-		enabled        = true
-		default_policy = "deny"
-		tokens {
-			initial_management = "sekrit"
-			agent              = "sekrit"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
+			tokens: {
+				initial_management: "sekrit"
+				agent:              "sekrit"
+			}
 		}
-	}
 	`)
 	defer a.Shutdown()
 	// Use the initial management token here so the wait actually works.
@@ -136,10 +136,8 @@ func TestHTTPAPI_OptionMethod_CE(t *testing.T) {
 	}
 
 	a := NewTestAgent(t, `
-		primary_datacenter = "dc1"
-		acl {
-			enabled = true
-		}
+		primary_datacenter: "dc1"
+		acl: enabled: true
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -182,13 +180,9 @@ func TestHTTPAPI_AllowedNets_CE(t *testing.T) {
 	}
 
 	a := NewTestAgent(t, `
-		primary_datacenter = "dc1"
-		acl {
-			enabled = true
-		}
-		http_config {
-			allow_write_http_from = ["127.0.0.1/8"]
-		}
+		primary_datacenter: "dc1"
+		acl: enabled:                       true
+		http_config: allow_write_http_from: ["127.0.0.1/8"]
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")

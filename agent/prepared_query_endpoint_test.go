@@ -523,8 +523,8 @@ func TestPreparedQuery_Execute(t *testing.T) {
 	// Ensure WAN translation occurs for a response outside of the local DC.
 	t.Run("", func(t *testing.T) {
 		a := NewTestAgent(t, `
-			datacenter = "dc1"
-			translate_wan_addrs = true
+			datacenter:          "dc1"
+			translate_wan_addrs: true
 		`)
 		defer a.Shutdown()
 
@@ -577,8 +577,8 @@ func TestPreparedQuery_Execute(t *testing.T) {
 	// Ensure WAN translation doesn't occur for the local DC.
 	t.Run("", func(t *testing.T) {
 		a := NewTestAgent(t, `
-			datacenter = "dc1"
-			translate_wan_addrs = true
+			datacenter:          "dc1"
+			translate_wan_addrs: true
 		`)
 		defer a.Shutdown()
 

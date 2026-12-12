@@ -40,9 +40,8 @@ func AddFlags(fs *flag.FlagSet, f *LoadOpts) {
 	add(&f.FlagValues.BootstrapExpect, "bootstrap-expect", "Sets server to expect bootstrap mode.")
 	add(&f.FlagValues.ClientAddr, "client", "Sets the address to bind for client access. This includes RPC, DNS, HTTP, HTTPS and gRPC (if configured).")
 	add(&f.FlagValues.CheckOutputMaxSize, "check_output_max_size", "Sets the maximum output size for checks on this agent")
-	add(&f.ConfigFiles, "config-dir", "Path to a directory to read configuration files from. This will read every file ending in '.json' as configuration in this directory in alphabetical order. Can be specified multiple times.")
-	add(&f.ConfigFiles, "config-file", "Path to a file in JSON or HCL format with a matching file extension. Can be specified multiple times.")
-	fs.StringVar(&f.ConfigFormat, "config-format", "", "Config files are in this format irrespective of their extension. Must be 'hcl' or 'json'")
+	add(&f.ConfigFiles, "config-dir", "Path to a directory to read configuration files from. The agent reads each file that ends in '.cue' or '.json' in alphabetical order. Can be specified multiple times.")
+	add(&f.ConfigFiles, "config-file", "Path to a file in CUE or JSON format with a matching file extension (.cue or .json). Can be specified multiple times.")
 	add(&f.FlagValues.DataDir, "data-dir", "Path to a data directory to store agent state.")
 	add(&f.FlagValues.Datacenter, "datacenter", "Datacenter of the agent.")
 	add(&f.FlagValues.DefaultQueryTime, "default-query-time", "the amount of time a blocking query will wait before OpenMiso will force a response. This value can be overridden by the 'wait' query parameter.")
@@ -94,5 +93,4 @@ func AddFlags(fs *flag.FlagSet, f *LoadOpts) {
 	add(&f.FlagValues.Ports.SerfWAN, "serf-wan-port", "Sets the Serf WAN port to listen on.")
 	add(&f.FlagValues.ServerMode, "server", "Switches agent to server mode.")
 	add(&f.FlagValues.EnableSyslog, "syslog", "Enables logging to syslog.")
-	add(&f.HCL, "hcl", "hcl config fragment. Can be specified multiple times.")
 }

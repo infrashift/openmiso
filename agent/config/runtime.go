@@ -39,13 +39,13 @@ type StaticRuntimeConfig struct {
 	// EncryptVerifyIncoming enforces incoming gossip encryption and can be
 	// used to upshift to encrypted gossip on a running cluster.
 	//
-	// hcl: encrypt_verify_incoming = (true|false)
+	// cue: encrypt_verify_incoming: (true|false)
 	EncryptVerifyIncoming bool
 
 	// EncryptVerifyOutgoing enforces outgoing gossip encryption and can be
 	// used to upshift to encrypted gossip on a running cluster.
 	//
-	// hcl: encrypt_verify_outgoing = (true|false)
+	// cue: encrypt_verify_outgoing: (true|false)
 	EncryptVerifyOutgoing bool
 }
 
@@ -79,7 +79,7 @@ type RuntimeConfig struct {
 
 	// ACLsEnabled is used to determine whether ACLs should be enabled
 	//
-	// hcl: acl.enabled = boolean
+	// cue: acl.enabled: boolean
 	ACLsEnabled bool
 
 	ACLTokens token.Config
@@ -92,65 +92,65 @@ type RuntimeConfig struct {
 	// See https://www.consul.io/docs/guides/acl.html#list-policy-for-keys for
 	// more details.
 	//
-	// hcl: acl.enable_key_list_policy = (true|false)
+	// cue: acl.enable_key_list_policy: (true|false)
 	ACLEnableKeyListPolicy bool
 
 	// ACLInitialManagementToken is used to bootstrap the ACL system. It should be specified
 	// on the servers in the PrimaryDatacenter. When the leader comes online, it ensures
 	// that the initial management token is available. This provides the initial token.
 	//
-	// hcl: acl.tokens.initial_management = string
+	// cue: acl.tokens.initial_management: string
 	ACLInitialManagementToken string
 
 	// ACLtokenReplication is used to indicate that both tokens and policies
 	// should be replicated instead of just policies
 	//
-	// hcl: acl.token_replication = boolean
+	// cue: acl.token_replication: boolean
 	ACLTokenReplication bool
 
 	// AutopilotCleanupDeadServers enables the automatic cleanup of dead servers when new ones
 	// are added to the peer list. Defaults to true.
 	//
-	// hcl: autopilot { cleanup_dead_servers = (true|false) }
+	// cue: autopilot: cleanup_dead_servers: (true|false)
 	AutopilotCleanupDeadServers bool
 
 	// AutopilotDisableUpgradeMigration will disable Autopilot's upgrade migration
 	// strategy of waiting until enough newer-versioned servers have been added to the
 	// cluster before promoting them to voters. (Enterprise-only)
 	//
-	// hcl: autopilot { disable_upgrade_migration = (true|false)
+	// cue: autopilot: disable_upgrade_migration: (true|false)
 	AutopilotDisableUpgradeMigration bool
 
 	// AutopilotLastContactThreshold is the limit on the amount of time a server can go
 	// without leader contact before being considered unhealthy.
 	//
-	// hcl: autopilot { last_contact_threshold = "duration" }
+	// cue: autopilot: last_contact_threshold: "duration"
 	AutopilotLastContactThreshold time.Duration
 
 	// AutopilotMaxTrailingLogs is the amount of entries in the Raft Log that a server can
 	// be behind before being considered unhealthy. The value must be positive.
 	//
-	// hcl: autopilot { max_trailing_logs = int }
+	// cue: autopilot: max_trailing_logs: int
 	AutopilotMaxTrailingLogs int
 
 	// AutopilotMinQuorum sets the minimum number of servers required in a cluster
 	// before autopilot can prune dead servers.
 	//
-	// hcl: autopilot { min_quorum = int }
+	// cue: autopilot: min_quorum: int
 	AutopilotMinQuorum uint
 
 	// AutopilotRedundancyZoneTag is the Meta tag to use for separating servers
 	// into zones for redundancy. If left blank, this feature will be disabled.
 	// (Enterprise-only)
 	//
-	// hcl: autopilot { redundancy_zone_tag = string }
+	// cue: autopilot: redundancy_zone_tag: string
 	AutopilotRedundancyZoneTag string
 
 	// AutopilotServerStabilizationTime is the minimum amount of time a server must be
 	// in a stable, healthy state before it can be added to the cluster. Only
 	// applicable with Raft protocol version 3 or higher.
 	//
-	// hcl: autopilot { server_stabilization_time = "duration" }
+	// cue: autopilot: server_stabilization_time: "duration"
 	AutopilotServerStabilizationTime time.Duration
 
 	// AutopilotUpgradeVersionTag is the node tag to use for version info when
@@ -158,7 +158,7 @@ type RuntimeConfig struct {
 	//
 	// (Enterprise-only)
 	//
-	// hcl: autopilot { upgrade_version_tag = string }
+	// cue: autopilot: upgrade_version_tag: string
 	AutopilotUpgradeVersionTag string
 
 	// DNSAllowStale is used to enable lookups with stale
@@ -166,7 +166,7 @@ type RuntimeConfig struct {
 	// any Consul server can service the query instead of
 	// only the leader.
 	//
-	// hcl: dns_config { allow_stale = (true|false) }
+	// cue: dns_config: allow_stale: (true|false)
 	DNSAllowStale bool
 
 	// DNSARecordLimit is used to limit the maximum number of DNS Resource
@@ -185,20 +185,20 @@ type RuntimeConfig struct {
 	// implemented §6 Rule 9 and may need this option (e.g. CentOS 5-6,
 	// Debian Squeeze, etc).
 	//
-	// hcl: dns_config { a_record_limit = int }
+	// cue: dns_config: a_record_limit: int
 	DNSARecordLimit int
 
 	// DNSDisableCompression is used to control whether DNS responses are
 	// compressed. In Consul 0.7 this was turned on by default and this
 	// config was added as an opt-out.
 	//
-	// hcl: dns_config { disable_compression = (true|false) }
+	// cue: dns_config: disable_compression: (true|false)
 	DNSDisableCompression bool
 
 	// DNSDomain is the DNS domain for the records. Should end with a dot.
 	// Defaults to "miso."
 	//
-	// hcl: domain = string
+	// cue: domain: string
 	// flag: -domain string
 	DNSDomain string
 
@@ -206,7 +206,7 @@ type RuntimeConfig struct {
 	// consul domain. Should end with a dot.
 	// If left blank, only the primary domain will be used.
 	//
-	// hcl: alt_domain = string
+	// cue: alt_domain: string
 	// flag: -alt-domain string
 	DNSAltDomain string
 
@@ -216,7 +216,7 @@ type RuntimeConfig struct {
 	// when the total number of records exceeds the number
 	// returned by default for UDP.
 	//
-	// hcl: dns_config { enable_truncate = (true|false) }
+	// cue: dns_config: enable_truncate: (true|false)
 	DNSEnableTruncate bool
 
 	// DNSMaxStale is used to bound how stale of a result is
@@ -225,19 +225,19 @@ type RuntimeConfig struct {
 	// If the stale result exceeds this, another non-stale
 	// stale read is performed.
 	//
-	// hcl: dns_config { max_stale = "duration" }
+	// cue: dns_config: max_stale: "duration"
 	DNSMaxStale time.Duration
 
 	// DNSNodeTTL provides the TTL value for a node query.
 	//
-	// hcl: dns_config { node_ttl = "duration" }
+	// cue: dns_config: node_ttl: "duration"
 	DNSNodeTTL time.Duration
 
 	// DNSOnlyPassing is used to determine whether to filter nodes
 	// whose health checks are in any non-passing state. By
 	// default, only nodes in a critical state are excluded.
 	//
-	// hcl: dns_config { only_passing = (true|false) }
+	// cue: dns_config: only_passing: (true|false)
 	DNSOnlyPassing bool
 
 	// DNSRecursorStrategy controls the order in which DNS recursors are queried.
@@ -246,21 +246,21 @@ type RuntimeConfig struct {
 	// spreading the query load among all listed servers, rather than having
 	// client agents try the first server in the list every time.
 	//
-	// hcl: dns_config { recursor_strategy = "(random|sequential)" }
+	// cue: dns_config: recursor_strategy: "(random|sequential)"
 	DNSRecursorStrategy dns.RecursorStrategy
 
 	// DNSRecursorTimeout specifies the timeout in seconds
 	// for Consul's internal dns client used for recursion.
 	// This value is used for the connection, read and write timeout.
 	//
-	// hcl: dns_config { recursor_timeout = "duration" }
+	// cue: dns_config: recursor_timeout: "duration"
 	DNSRecursorTimeout time.Duration
 
 	// DNSServiceTTL provides the TTL value for a service
 	// query for given service. The "*" wildcard can be used
 	// to set a default for all services.
 	//
-	// hcl: dns_config { service_ttl = map[string]"duration" }
+	// cue: dns_config: service_ttl: map[string]"duration"
 	DNSServiceTTL map[string]time.Duration
 
 	// DNSUDPAnswerLimit is used to limit the maximum number of DNS Resource
@@ -270,7 +270,7 @@ type RuntimeConfig struct {
 	// records returned by A or AAAA questions, please use DNSARecordLimit
 	// instead.
 	//
-	// hcl: dns_config { udp_answer_limit = int }
+	// cue: dns_config: udp_answer_limit: int
 	DNSUDPAnswerLimit int
 
 	// DNSNodeMetaTXT controls whether DNS queries will synthesize
@@ -281,30 +281,30 @@ type RuntimeConfig struct {
 	// DNSRecursors can be set to allow the DNS servers to recursively
 	// resolve non-consul domains.
 	//
-	// hcl: recursors = []string
+	// cue: recursors: []string
 	// flag: -recursor string [-recursor string]
 	DNSRecursors []string
 
 	// DNSUseCache whether or not to use cache for dns queries
 	//
-	// hcl: dns_config { use_cache = (true|false) }
+	// cue: dns_config: use_cache: (true|false)
 	DNSUseCache bool
 
 	// DNSUseCache whether or not to use cache for dns queries
 	//
-	// hcl: dns_config { cache_max_age = "duration" }
+	// cue: dns_config: cache_max_age: "duration"
 	DNSCacheMaxAge time.Duration
 
 	// HTTPUseCache whether or not to use cache for http queries. Defaults
 	// to true.
 	//
-	// hcl: http_config { use_cache = (true|false) }
+	// cue: http_config: use_cache: (true|false)
 	HTTPUseCache bool
 
 	// HTTPBlockEndpoints is a list of endpoint prefixes to block in the
 	// HTTP API. Any requests to these will get a 403 response.
 	//
-	// hcl: http_config { block_endpoints = []string }
+	// cue: http_config: block_endpoints: []string
 	HTTPBlockEndpoints []string
 
 	// AllowWriteHTTPFrom restricts the agent write endpoints to the given
@@ -312,12 +312,12 @@ type RuntimeConfig struct {
 	// by one of these networks will get a 403 response.
 	// An empty slice means no restriction.
 	//
-	// hcl: http_config { allow_write_http_from = []string }
+	// cue: http_config: allow_write_http_from: []string
 	AllowWriteHTTPFrom []*net.IPNet
 
 	// HTTPResponseHeaders are used to add HTTP header response fields to the HTTP API responses.
 	//
-	// hcl: http_config { response_headers = map[string]string }
+	// cue: http_config: response_headers: map[string]string
 	HTTPResponseHeaders map[string]string
 
 	// Embed Telemetry Config
@@ -329,7 +329,7 @@ type RuntimeConfig struct {
 	// used in lots of places like CLI commands. Treat this as an interface
 	// that must be stable.
 	//
-	// hcl: datacenter = string
+	// cue: datacenter: string
 	// flag: -datacenter string
 	Datacenter string
 
@@ -338,7 +338,7 @@ type RuntimeConfig struct {
 	//
 	// If not set to 0, it will try to perform stale read and perform only a
 	// consistent read whenever the value is too old.
-	// hcl: discovery_max_stale = "duration"
+	// cue: discovery_max_stale: "duration"
 	DiscoveryMaxStale time.Duration
 
 	// Node name is the name we use to advertise. Defaults to hostname.
@@ -347,7 +347,7 @@ type RuntimeConfig struct {
 	// used in lots of places like CLI commands. Treat this as an interface
 	// that must be stable.
 	//
-	// hcl: node_name = string
+	// cue: node_name: string
 	// flag: -node string
 	NodeName string
 
@@ -356,7 +356,7 @@ type RuntimeConfig struct {
 	// go-sockaddr template which resolves to a single ip address. If not
 	// specified, the bind address is used.
 	//
-	// hcl: advertise_addr = string
+	// cue: advertise_addr: string
 	AdvertiseAddrLAN *net.IPAddr
 
 	// AdvertiseAddrWAN is the address we use for advertising our Serf, and
@@ -364,7 +364,7 @@ type RuntimeConfig struct {
 	// go-sockaddr template which resolves to a single ip address. If not
 	// specified, the bind address is used.
 	//
-	// hcl: advertise_addr_wan = string
+	// cue: advertise_addr_wan: string
 	AdvertiseAddrWAN *net.IPAddr
 
 	// BindAddr is used to control the address we bind to.
@@ -375,14 +375,14 @@ type RuntimeConfig struct {
 	// The value can be either an ip address or a go-sockaddr
 	// template which resolves to a single ip address.
 	//
-	// hcl: bind_addr = string
+	// cue: bind_addr: string
 	// flag: -bind string
 	BindAddr *net.IPAddr
 
 	// Bootstrap is used to bring up the first Consul server, and
 	// permits that node to elect itself leader
 	//
-	// hcl: bootstrap = (true|false)
+	// cue: bootstrap: (true|false)
 	// flag: -bootstrap
 	Bootstrap bool
 
@@ -392,7 +392,7 @@ type RuntimeConfig struct {
 	// automatic bootstrap process if they detect any servers that are part of
 	// an existing cluster, so it's safe to leave this set to a non-zero value.
 	//
-	// hcl: bootstrap_expect = int
+	// cue: bootstrap_expect: int
 	// flag: -bootstrap-expect=int
 	BootstrapExpect int
 
@@ -407,7 +407,7 @@ type RuntimeConfig struct {
 	//
 	// See also: DiscardCheckOutput
 	//
-	// hcl: check_update_interval = "duration"
+	// cue: check_update_interval: "duration"
 	CheckUpdateInterval time.Duration
 
 	// Maximum size for the output of a healtcheck
@@ -417,7 +417,7 @@ type RuntimeConfig struct {
 
 	// Checks contains the provided check definitions.
 	//
-	// hcl: checks = [
+	// cue: checks: [
 	//   {
 	//     id = string
 	//     name = string
@@ -460,7 +460,7 @@ type RuntimeConfig struct {
 	// cannot be shared across multiple endpoints (no ports). To use UNIX
 	// sockets configure it in 'addresses'.
 	//
-	// hcl: client_addr = string
+	// cue: client_addr: string
 	// flag: -client string
 	ClientAddrs []*net.IPAddr
 
@@ -523,7 +523,7 @@ type RuntimeConfig struct {
 	// ConnectCAAuthFileDirs lists the directories that a Vault CA auth method
 	// can read files from.
 	//
-	// hcl: connect { ca_auth_file_dirs = [string] }
+	// cue: connect: ca_auth_file_dirs: [string]
 	ConnectCAAuthFileDirs []string
 
 	// ConnectTestCALeafRootChangeSpread is used to control how long the CA leaf
@@ -545,23 +545,23 @@ type RuntimeConfig struct {
 	//
 	// The DNS server cannot be bound to UNIX sockets.
 	//
-	// hcl: client_addr = string addresses { dns = string } ports { dns = int }
+	// cue: client_addr: string, addresses: dns: string, ports: dns: int
 	DNSAddrs []net.Addr
 
 	// DNSPort is the port the DNS server listens on. The default is 8600.
 	// Setting this to a value <= 0 disables the endpoint.
 	//
-	// hcl: ports { dns = int }
+	// cue: ports: dns: int
 	// flags: -dns-port int
 	DNSPort int
 
 	// DNSSOA is the settings applied for DNS SOA
-	// hcl: soa {}
+	// cue: soa: {}
 	DNSSOA RuntimeSOAConfig
 
 	// DataDir is the path to the directory where the local state is stored.
 	//
-	// hcl: data_dir = string
+	// cue: data_dir: string
 	// flag: -data-dir string
 	DataDir string
 
@@ -569,7 +569,7 @@ type RuntimeConfig struct {
 	// Consul will force a response. This value can be overridden by the 'wait'
 	// query parameter.
 	//
-	// hcl: default_query_time = "duration"
+	// cue: default_query_time: "duration"
 	// flag: -default-query-time string
 	DefaultQueryTime time.Duration
 
@@ -581,14 +581,14 @@ type RuntimeConfig struct {
 
 	// DisableCoordinates controls features related to network coordinates.
 	//
-	// hcl: disable_coordinates = (true|false)
+	// cue: disable_coordinates: (true|false)
 	DisableCoordinates bool
 
 	// DisableHostNodeID will prevent Consul from using information from the
 	// host to generate a node ID, and will cause Consul to generate a
 	// random ID instead.
 	//
-	// hcl: disable_host_node_id = (true|false)
+	// cue: disable_host_node_id: (true|false)
 	// flag: -disable-host-node-id
 	DisableHostNodeID bool
 
@@ -599,19 +599,19 @@ type RuntimeConfig struct {
 	// Consul may use this to temporarily disable the filter such that they can
 	// delete those keys again! We do not recommend leaving it disabled long term.
 	//
-	// hcl: disable_http_unprintable_char_filter
+	// cue: disable_http_unprintable_char_filter: true
 	DisableHTTPUnprintableCharFilter bool
 
 	// DisableKeyringFile disables writing the keyring to a file.
 	//
-	// hcl: disable_keyring_file = (true|false)
+	// cue: disable_keyring_file: (true|false)
 	// flag: -disable-keyring-file
 	DisableKeyringFile bool
 
 	// DisableRemoteExec is used to turn off the remote execution
 	// feature. This is for security to prevent unknown scripts from running.
 	//
-	// hcl: disable_remote_exec = (true|false)
+	// cue: disable_remote_exec: (true|false)
 	DisableRemoteExec bool
 
 	// DiscardCheckOutput is used to turn off storing and comparing the
@@ -620,7 +620,7 @@ type RuntimeConfig struct {
 	//
 	// See also: CheckUpdateInterval
 	//
-	// hcl: discard_check_output = (true|false)
+	// cue: discard_check_output: (true|false)
 	DiscardCheckOutput bool
 
 	// EnableAgentTLSForChecks is used to apply the agent's TLS settings in
@@ -633,19 +633,19 @@ type RuntimeConfig struct {
 	// EnableCentralServiceConfig controls whether the agent should incorporate
 	// centralized config such as service-defaults into local service registrations.
 	//
-	// hcl: enable_central_service_config = (true|false)
+	// cue: enable_central_service_config: (true|false)
 	EnableCentralServiceConfig bool
 
 	// EnableDebug is used to enable various debugging features.
 	//
-	// hcl: enable_debug = (true|false)
+	// cue: enable_debug: (true|false)
 	EnableDebug bool
 
 	// EnableLocalScriptChecks controls whether health checks declared from the local
 	// config file which execute scripts are enabled. This includes regular script
 	// checks and Docker checks.
 	//
-	// hcl: (enable_script_checks|enable_local_script_checks) = (true|false)
+	// cue: (enable_script_checks|enable_local_script_checks): (true|false)
 	// flag: -enable-script-checks, -enable-local-script-checks
 	EnableLocalScriptChecks bool
 
@@ -653,25 +653,25 @@ type RuntimeConfig struct {
 	// which execute scripts are enabled. This includes regular script checks and Docker
 	// checks.
 	//
-	// hcl: enable_script_checks = (true|false)
+	// cue: enable_script_checks: (true|false)
 	// flag: -enable-script-checks
 	EnableRemoteScriptChecks bool
 
 	// EncryptKey contains the encryption key to use for the Serf communication.
 	//
-	// hcl: encrypt = string
+	// cue: encrypt: string
 	// flag: -encrypt string
 	EncryptKey string
 
 	// GRPCPort is the port the gRPC server listens on. It is disabled by default.
 	//
-	// hcl: ports { grpc = int }
+	// cue: ports: grpc: int
 	// flags: -grpc-port int
 	GRPCPort int
 
 	// GRPCTLSPort is the port the gRPC server listens on. It is disabled by default.
 	//
-	// hcl: ports { grpc_tls = int }
+	// cue: ports: grpc_tls: int
 	// flags: -grpc-tls-port int
 	GRPCTLSPort int
 
@@ -687,7 +687,7 @@ type RuntimeConfig struct {
 	// If 'addresses.grpc' was not provided the 'client_addr' addresses are
 	// used.
 	//
-	// hcl: client_addr = string addresses { grpc = string } ports { grpc = int }
+	// cue: client_addr: string, addresses: grpc: string, ports: grpc: int
 	GRPCAddrs []net.Addr
 
 	// GRPCTLSAddrs contains the list of TCP addresses and UNIX sockets the gRPC
@@ -702,7 +702,7 @@ type RuntimeConfig struct {
 	// If 'addresses.grpc_tls' was not provided the 'client_addr' addresses are
 	// used.
 	//
-	// hcl: client_addr = string addresses { grpc_tls = string } ports { grpc_tls = int }
+	// cue: client_addr: string, addresses: grpc_tls: string, ports: grpc_tls: int
 	GRPCTLSAddrs []net.Addr
 
 	// GRPCKeepaliveInterval determines how frequently an HTTP2 keepalive will be broadcast
@@ -730,13 +730,13 @@ type RuntimeConfig struct {
 	// If 'addresses.http' was not provided the 'client_addr' addresses are
 	// used.
 	//
-	// hcl: client_addr = string addresses { http = string } ports { http = int }
+	// cue: client_addr: string, addresses: http: string, ports: http: int
 	HTTPAddrs []net.Addr
 
 	// HTTPPort is the port the HTTP server listens on. The default is 8500.
 	// Setting this to a value <= 0 disables the endpoint.
 	//
-	// hcl: ports { http = int }
+	// cue: ports: http: int
 	// flags: -http-port int
 	HTTPPort int
 
@@ -752,13 +752,13 @@ type RuntimeConfig struct {
 	// If 'addresses.https' was not provided the 'client_addr' addresses are
 	// used.
 	//
-	// hcl: client_addr = string addresses { https = string } ports { https = int }
+	// cue: client_addr: string, addresses: https: string, ports: https: int
 	HTTPSAddrs []net.Addr
 
 	// HTTPMaxConnsPerClient limits the number of concurrent TCP connections the
 	// HTTP(S) server will accept from any single source IP address.
 	//
-	// hcl: limits{ http_max_conns_per_client = 200 }
+	// cue: limits: http_max_conns_per_client: 200
 	HTTPMaxConnsPerClient int
 
 	// HTTPMaxHeaderBytes controls the maximum number of bytes the
@@ -772,45 +772,45 @@ type RuntimeConfig struct {
 	// HTTPSHandshakeTimeout is the time allowed for HTTPS client to complete the
 	// TLS handshake and send first bytes of the request.
 	//
-	// hcl: limits{ https_handshake_timeout = "5s" }
+	// cue: limits: https_handshake_timeout: "5s"
 	HTTPSHandshakeTimeout time.Duration
 
 	// GRPCMaxConnsPerClient limits the number of TCP connections that the
 	// external gRPC server accepts from one client IP address. Zero means no
 	// limit.
 	//
-	// hcl: limits{ grpc_max_conns_per_client = 200 }
+	// cue: limits: grpc_max_conns_per_client: 200
 	GRPCMaxConnsPerClient int
 
 	// GRPCHandshakeTimeout is the time that a gRPC client has to complete the
 	// TLS and HTTP/2 handshakes on the external gRPC ports.
 	//
-	// hcl: limits{ grpc_handshake_timeout = "5s" }
+	// cue: limits: grpc_handshake_timeout: "5s"
 	GRPCHandshakeTimeout time.Duration
 
 	// HTTPSPort is the port the HTTP server listens on. The default is -1.
 	// Setting this to a value <= 0 disables the endpoint.
 	//
-	// hcl: ports { https = int }
+	// cue: ports: https: int
 	// flags: -https-port int
 	HTTPSPort int
 
 	// KVMaxValueSize controls the max allowed value size. If not set defaults
 	// to raft's suggested max value size.
 	//
-	// hcl: limits { kv_max_value_size = uint64 }
+	// cue: limits: kv_max_value_size: uint64
 	KVMaxValueSize uint64
 
 	// LeaveDrainTime is used to wait after a server has left the LAN Serf
 	// pool for RPCs to drain and new requests to be sent to other servers.
 	//
-	// hcl: performance { leave_drain_time = "duration" }
+	// cue: `performance: leave_drain_time: "duration"`
 	LeaveDrainTime time.Duration
 
 	// LeaveOnTerm controls if Serf does a graceful leave when receiving
 	// the TERM signal. Defaults true on clients, false on servers. (reloadable)
 	//
-	// hcl: leave_on_terminate = (true|false)
+	// cue: leave_on_terminate: (true|false)
 	LeaveOnTerm bool
 
 	Locality *Locality
@@ -822,7 +822,7 @@ type RuntimeConfig struct {
 	// before Consul will force a response. Consul applies jitter to the wait
 	// time. The jittered time will be capped to MaxQueryTime.
 	//
-	// hcl: max_query_time = "duration"
+	// cue: max_query_time: "duration"
 	// flags: -max-query-time string
 	MaxQueryTime time.Duration
 
@@ -831,7 +831,7 @@ type RuntimeConfig struct {
 	//
 	// todo(fs): don't we have a requirement for this to be a UUID in a specific format?
 	//
-	// hcl: node_id = string
+	// cue: node_id: string
 	// flag: -node-id string
 	NodeID types.NodeID
 
@@ -840,14 +840,14 @@ type RuntimeConfig struct {
 	// config instead of the local state.
 	// todo(fs): should the sanitizer omit them from output as well since they could be stale?
 	//
-	// hcl: node_meta = map[string]string
+	// cue: node_meta: map[string]string
 	// flag: -node-meta "key:value" -node-meta "key:value" ...
 	NodeMeta map[string]string
 
 	// ReadReplica is whether this server will act as a non-voting member
 	// of the cluster to help provide read scalability. (Enterprise-only)
 	//
-	// hcl: non_voting_server = (true|false)
+	// cue: non_voting_server: (true|false)
 	// flag: -non-voting-server
 	ReadReplica bool
 
@@ -856,7 +856,7 @@ type RuntimeConfig struct {
 	// peering requests from other clusters will receive errors, and any peerings already stored in this server's
 	// state will be ignored.
 	//
-	// hcl: peering { enabled = (true|false) }
+	// cue: peering: enabled: (true|false)
 	PeeringEnabled bool
 
 	// TestAllowPeerRegistrations controls whether CatalogRegister endpoints allow
@@ -865,14 +865,14 @@ type RuntimeConfig struct {
 
 	// PidFile is the file to store our PID in.
 	//
-	// hcl: pid_file = string
+	// cue: pid_file: string
 	PidFile string
 
 	// PrimaryDatacenter is the central datacenter that holds authoritative
 	// ACL records, replicates intentions and holds the root CA for Connect.
 	// This must be the same for the entire cluster. Off by default.
 	//
-	// hcl: primary_datacenter = string
+	// cue: primary_datacenter: string
 	PrimaryDatacenter string
 
 	// PrimaryGateways is a list of addresses and/or go-discover expressions to
@@ -880,7 +880,7 @@ type RuntimeConfig struct {
 	// https://www.consul.io/docs/agent/config/cli-flags#cloud-auto-joining for
 	// details.
 	//
-	// hcl: primary_gateways = []string
+	// cue: primary_gateways: []string
 	// flag: -primary-gateway string -primary-gateway string
 	PrimaryGateways []string
 
@@ -888,20 +888,20 @@ type RuntimeConfig struct {
 	// attempts on agent start. The minimum allowed value is 1 second and
 	// the default is 30s.
 	//
-	// hcl: primary_gateways_interval = "duration"
+	// cue: primary_gateways_interval: "duration"
 	PrimaryGatewaysInterval time.Duration
 
 	// RPCAdvertiseAddr is the TCP address Consul advertises for its RPC endpoint.
 	// By default this is the bind address on the default RPC Server port. If the
 	// advertise address is specified then it is used.
 	//
-	// hcl: bind_addr = string advertise_addr = string ports { server = int }
+	// cue: bind_addr: string, advertise_addr: string, ports: server: int
 	RPCAdvertiseAddr *net.TCPAddr
 
 	// RPCBindAddr is the TCP address Consul will bind to for its RPC endpoint.
 	// By default this is the bind address on the default RPC Server port.
 	//
-	// hcl: bind_addr = string ports { server = int }
+	// cue: bind_addr: string, ports: server: int
 	RPCBindAddr *net.TCPAddr
 
 	// RPCHandshakeTimeout is the timeout for reading the initial magic byte on a
@@ -910,7 +910,7 @@ type RuntimeConfig struct {
 	// enforced. It may be set to 0 explicitly to disable the timeout but this
 	// should never be used in production. Default is 5 seconds.
 	//
-	// hcl: limits { rpc_handshake_timeout = "duration" }
+	// cue: limits: rpc_handshake_timeout: "duration"
 	RPCHandshakeTimeout time.Duration
 
 	// RPCHoldTimeout is how long an RPC can be "held" before it is errored.
@@ -919,7 +919,7 @@ type RuntimeConfig struct {
 	// This period is meant to be long enough for a leader election to take
 	// place, and a small jitter is applied to avoid a thundering herd.
 	//
-	// hcl: performance { rpc_hold_timeout = "duration" }
+	// cue: `performance: rpc_hold_timeout: "duration"`
 	RPCHoldTimeout time.Duration
 
 	// RPCClientTimeout limits how long a client is allowed to read from an RPC
@@ -931,7 +931,7 @@ type RuntimeConfig struct {
 	// Note: Blocking queries use MaxQueryTime and DefaultQueryTime to calculate
 	// timeouts.
 	//
-	// hcl: limits { rpc_client_timeout = "duration" }
+	// cue: limits: rpc_client_timeout: "duration"
 	RPCClientTimeout time.Duration
 
 	// RPCRateLimit and RPCMaxBurst control how frequently RPC calls are allowed
@@ -943,19 +943,19 @@ type RuntimeConfig struct {
 	// See https://en.wikipedia.org/wiki/Token_bucket for more about token
 	// buckets.
 	//
-	// hcl: limits { rpc_rate = (float64|MaxFloat64) rpc_max_burst = int }
+	// cue: limits: rpc_rate: (float64|MaxFloat64), limits: rpc_max_burst: int
 	RPCRateLimit rate.Limit
 	RPCMaxBurst  int
 
 	// RPCMaxConnsPerClient limits the number of concurrent TCP connections the
 	// RPC server will accept from any single source IP address.
 	//
-	// hcl: limits { rpc_max_conns_per_client = 100 }
+	// cue: limits: rpc_max_conns_per_client: 100
 	RPCMaxConnsPerClient int
 
 	// RPCProtocol is the Consul protocol version to use.
 	//
-	// hcl: protocol = int
+	// cue: protocol: int
 	RPCProtocol int
 
 	RPCConfig consul.RPCConfig
@@ -967,18 +967,18 @@ type RuntimeConfig struct {
 	// RaftProtocol sets the Raft protocol version to use on this server.
 	// Defaults to 3.
 	//
-	// hcl: raft_protocol = int
+	// cue: raft_protocol: int
 	RaftProtocol int
 
 	// RaftSnapshotThreshold sets the minimum threshold of raft commits after which
 	// a snapshot is created. Defaults to 8192
 	//
-	// hcl: raft_snapshot_threshold = int
+	// cue: raft_snapshot_threshold: int
 	RaftSnapshotThreshold int
 
 	// RaftSnapshotInterval sets the interval to use when checking whether to create
 	// a new snapshot. Defaults to 5 seconds.
-	// hcl: raft_snapshot_threshold = int
+	// cue: raft_snapshot_threshold: int
 	RaftSnapshotInterval time.Duration
 
 	// RaftTrailingLogs sets the number of log entries that will be left in the
@@ -994,7 +994,7 @@ type RuntimeConfig struct {
 	// as it is not designed to store multiple-gigabyte data sets with high write
 	// throughput. Defaults to 10000.
 	//
-	// hcl: raft_trailing_logs = int
+	// cue: raft_trailing_logs: int
 	RaftTrailingLogs int
 
 	RaftLogStoreConfig consul.RaftLogStoreConfig
@@ -1003,14 +1003,14 @@ type RuntimeConfig struct {
 	// another agent before deciding it's permanently gone. This can be used to
 	// control the time it takes to reap failed nodes from the cluster.
 	//
-	// hcl: reconnect_timeout = "duration"
+	// cue: reconnect_timeout: "duration"
 	ReconnectTimeoutLAN time.Duration
 
 	// ReconnectTimeoutWAN specifies the amount of time to wait to reconnect with
 	// another agent before deciding it's permanently gone. This can be used to
 	// control the time it takes to reap failed nodes from the cluster.
 	//
-	// hcl: reconnect_timeout = "duration"
+	// cue: reconnect_timeout: "duration"
 	ReconnectTimeoutWAN time.Duration
 
 	// AdvertiseReconnectTimeout specifies the amount of time other agents should
@@ -1025,7 +1025,7 @@ type RuntimeConfig struct {
 	// the cluster until an explicit join is received. If this is set to
 	// true, we ignore the leave, and rejoin the cluster on start.
 	//
-	// hcl: rejoin_after_leave = (true|false)
+	// cue: rejoin_after_leave: (true|false)
 	// flag: -rejoin
 	RejoinAfterLeave bool
 
@@ -1037,7 +1037,7 @@ type RuntimeConfig struct {
 	// "permissive" will not block the request and will allow the request to
 	// continue processing.
 	//
-	// hcl: limits { request_limits { mode = "permissive" } }
+	// cue: limits: request_limits: mode: "permissive"
 	RequestLimitsMode consulrate.Mode
 
 	// RequestLimitsReadRate controls how frequently RPC, gRPC, and HTTP
@@ -1047,7 +1047,7 @@ type RuntimeConfig struct {
 	// See https://en.wikipedia.org/wiki/Token_bucket for more about token
 	// buckets.
 	//
-	// hcl: limits { request_limits { read_rate = (float64|MaxFloat64) } }
+	// cue: limits: request_limits: read_rate: (float64|MaxFloat64)
 	RequestLimitsReadRate rate.Limit
 
 	// RequestLimitsWriteRate controls how frequently RPC, gRPC, and HTTP
@@ -1057,21 +1057,21 @@ type RuntimeConfig struct {
 	// See https://en.wikipedia.org/wiki/Token_bucket for more about token
 	// buckets.
 	//
-	// hcl: limits { request_limits { write_rate = (float64|MaxFloat64) } }
+	// cue: limits: request_limits: write_rate: (float64|MaxFloat64)
 	RequestLimitsWriteRate rate.Limit
 
 	// RetryJoinIntervalLAN specifies the amount of time to wait in between join
 	// attempts on agent start. The minimum allowed value is 1 second and
 	// the default is 30s.
 	//
-	// hcl: retry_interval = "duration"
+	// cue: retry_interval: "duration"
 	RetryJoinIntervalLAN time.Duration
 
 	// RetryJoinIntervalWAN specifies the amount of time to wait in between join
 	// attempts on agent start. The minimum allowed value is 1 second and
 	// the default is 30s.
 	//
-	// hcl: retry_interval_wan = "duration"
+	// cue: retry_interval_wan: "duration"
 	RetryJoinIntervalWAN time.Duration
 
 	// RetryJoinLAN is a list of addresses and/or go-discover expressions to
@@ -1079,7 +1079,7 @@ type RuntimeConfig struct {
 	// https://www.consul.io/docs/agent/config/cli-flags#cloud-auto-joining for
 	// details.
 	//
-	// hcl: retry_join = []string
+	// cue: retry_join: []string
 	// flag: -retry-join string -retry-join string
 	RetryJoinLAN []string
 
@@ -1087,7 +1087,7 @@ type RuntimeConfig struct {
 	// joining a host on startup. This is useful for cases where we know the
 	// node will be online eventually.
 	//
-	// hcl: retry_max = int
+	// cue: retry_max: int
 	// flag: -retry-max int
 	RetryJoinMaxAttemptsLAN int
 
@@ -1095,7 +1095,7 @@ type RuntimeConfig struct {
 	// joining a host on startup. This is useful for cases where we know the
 	// node will be online eventually.
 	//
-	// hcl: retry_max_wan = int
+	// cue: retry_max_wan: int
 	// flag: -retry-max-wan int
 	RetryJoinMaxAttemptsWAN int
 
@@ -1104,20 +1104,20 @@ type RuntimeConfig struct {
 	// https://www.consul.io/docs/agent/config/cli-flags#cloud-auto-joining for
 	// details.
 	//
-	// hcl: retry_join_wan = []string
+	// cue: retry_join_wan: []string
 	// flag: -retry-join-wan string -retry-join-wan string
 	RetryJoinWAN []string
 
 	// SegmentName is the network segment for this client to join.
 	// (Enterprise-only)
 	//
-	// hcl: segment = string
+	// cue: segment: string
 	SegmentName string
 
 	// Segments is the list of network segments for this server to
 	// initialize.
 	//
-	// hcl: segment = [
+	// cue: segment: [
 	//   {
 	//     # name is the name of the segment
 	//     name = string
@@ -1145,7 +1145,7 @@ type RuntimeConfig struct {
 	// combination of AdvertiseAddrLAN and the SerfPortLAN. If the advertise
 	// address is not given the bind address is used.
 	//
-	// hcl: bind_addr = string advertise_addr = string ports { serf_lan = int }
+	// cue: bind_addr: string, advertise_addr: string, ports: serf_lan: int
 	SerfAdvertiseAddrLAN *net.TCPAddr
 
 	// SerfAdvertiseAddrWAN is the TCP address which is used for advertising
@@ -1153,18 +1153,18 @@ type RuntimeConfig struct {
 	// of AdvertiseAddrWAN and the SerfPortWAN. If the advertise address is not
 	// given the bind address is used.
 	//
-	// hcl: bind_addr = string advertise_addr_wan = string ports { serf_wan = int }
+	// cue: bind_addr: string, advertise_addr_wan: string, ports: serf_wan: int
 	SerfAdvertiseAddrWAN *net.TCPAddr
 
 	// SerfAllowedCIDRsLAN if set to a non-empty value, will restrict which networks
 	// are allowed to connect to Serf on the LAN.
-	// hcl: serf_lan_allowed_cidrs = []string
+	// cue: serf_lan_allowed_cidrs: []string
 	// flag: serf-lan-allowed-cidrs string (can be specified multiple times)
 	SerfAllowedCIDRsLAN []net.IPNet
 
 	// SerfAllowedCIDRsWAN if set to a non-empty value, will restrict which networks
 	// are allowed to connect to Serf on the WAN.
-	// hcl: serf_wan_allowed_cidrs = []string
+	// cue: serf_wan_allowed_cidrs: []string
 	// flag: serf-wan-allowed-cidrs string (can be specified multiple times)
 	SerfAllowedCIDRsWAN []net.IPNet
 
@@ -1173,7 +1173,7 @@ type RuntimeConfig struct {
 	// 'serf_lan' address which can be either an ip address or a go-sockaddr
 	// template which resolves to a single ip address.
 	//
-	// hcl: bind_addr = string serf_lan = string ports { serf_lan = int }
+	// cue: bind_addr: string, serf_lan: string, ports: serf_lan: int
 	// flag: -serf-lan string
 	SerfBindAddrLAN *net.TCPAddr
 
@@ -1182,20 +1182,20 @@ type RuntimeConfig struct {
 	// 'serf_wan' address which can be either an ip address or a go-sockaddr
 	// template which resolves to a single ip address.
 	//
-	// hcl: bind_addr = string serf_wan = string ports { serf_wan = int }
+	// cue: bind_addr: string, serf_wan: string, ports: serf_wan: int
 	// flag: -serf-wan string
 	SerfBindAddrWAN *net.TCPAddr
 
 	// SerfPortLAN is the port used for the LAN Gossip pool for both client and server.
 	// The default is 8301.
 	//
-	// hcl: ports { serf_lan = int }
+	// cue: ports: serf_lan: int
 	SerfPortLAN int
 
 	// SerfPortWAN is the port used for the WAN Gossip pool for the server only.
 	// The default is 8302.
 	//
-	// hcl: ports { serf_wan = int }
+	// cue: ports: serf_wan: int
 	SerfPortWAN int
 
 	// GossipLANGossipInterval is the interval between sending messages that need
@@ -1207,7 +1207,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 200ms
 	//
-	// hcl: gossip_lan { gossip_interval = duration}
+	// cue: gossip_lan: gossip_interval: duration
 	GossipLANGossipInterval time.Duration
 
 	// GossipLANGossipNodes is the number of random nodes to send gossip messages to
@@ -1217,7 +1217,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 3
 	//
-	// hcl: gossip_lan { gossip_nodes = int }
+	// cue: gossip_lan: gossip_nodes: int
 	GossipLANGossipNodes int
 
 	// GossipLANProbeInterval is the interval between random node probes. Setting
@@ -1227,7 +1227,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 1s
 	//
-	// hcl: gossip_lan { probe_interval = duration }
+	// cue: gossip_lan: probe_interval: duration
 	GossipLANProbeInterval time.Duration
 
 	// GossipLANProbeTimeout is the timeout to wait for an ack from a probed node
@@ -1237,7 +1237,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 500ms
 	//
-	// hcl: gossip_lan { probe_timeout = duration }
+	// cue: gossip_lan: probe_timeout: duration
 	GossipLANProbeTimeout time.Duration
 
 	// GossipLANSuspicionMult is the multiplier for determining the time an
@@ -1256,7 +1256,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 4
 	//
-	// hcl: gossip_lan { suspicion_mult = int }
+	// cue: gossip_lan: suspicion_mult: int
 	GossipLANSuspicionMult int
 
 	// GossipLANRetransmitMult is the multiplier for the number of retransmissions
@@ -1272,7 +1272,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 4
 	//
-	// hcl: gossip_lan { retransmit_mult = int }
+	// cue: gossip_lan: retransmit_mult: int
 	GossipLANRetransmitMult int
 
 	// GossipWANGossipInterval  is the interval between sending messages that need
@@ -1284,7 +1284,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 500ms
 	//
-	// hcl: gossip_wan { gossip_interval = duration}
+	// cue: gossip_wan: gossip_interval: duration
 	GossipWANGossipInterval time.Duration
 
 	// GossipWANGossipNodes is the number of random nodes to send gossip messages to
@@ -1294,7 +1294,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 4
 	//
-	// hcl: gossip_wan { gossip_nodes = int }
+	// cue: gossip_wan: gossip_nodes: int
 	GossipWANGossipNodes int
 
 	// GossipWANProbeInterval is the interval between random node probes. Setting
@@ -1304,7 +1304,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 5s
 	//
-	// hcl: gossip_wan { probe_interval = duration }
+	// cue: gossip_wan: probe_interval: duration
 	GossipWANProbeInterval time.Duration
 
 	// GossipWANProbeTimeout is the timeout to wait for an ack from a probed node
@@ -1314,7 +1314,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 3s
 	//
-	// hcl: gossip_wan { probe_timeout = duration }
+	// cue: gossip_wan: probe_timeout: duration
 	GossipWANProbeTimeout time.Duration
 
 	// GossipWANSuspicionMult is the multiplier for determining the time an
@@ -1333,7 +1333,7 @@ type RuntimeConfig struct {
 	//
 	// The default is: 6
 	//
-	// hcl: gossip_wan { suspicion_mult = int }
+	// cue: gossip_wan: suspicion_mult: int
 	GossipWANSuspicionMult int
 
 	// GossipWANRetransmitMult is the multiplier for the number of retransmissions
@@ -1349,27 +1349,27 @@ type RuntimeConfig struct {
 	//
 	// The default is: 4
 	//
-	// hcl: gossip_wan { retransmit_mult = int }
+	// cue: gossip_wan: retransmit_mult: int
 	GossipWANRetransmitMult int
 
 	// ServerMode controls if this agent acts like a Consul server,
 	// or merely as a client. Servers have more state, take part
 	// in leader election, etc.
 	//
-	// hcl: server = (true|false)
+	// cue: server: (true|false)
 	// flag: -server
 	ServerMode bool
 
 	// ServerName is used with the TLS certificates to ensure the name we
 	// provide matches the certificate.
 	//
-	// hcl: server_name = string
+	// cue: server_name: string
 	ServerName string
 
 	// ServerPort is the port the RPC server will bind to.
 	// The default is 8300.
 	//
-	// hcl: ports { server = int }
+	// cue: ports: server: int
 	ServerPort int
 
 	// ServerRejoinAgeMax is used to specify the duration of time a server
@@ -1381,12 +1381,12 @@ type RuntimeConfig struct {
 	//
 	// The default is: 7 days
 	//
-	// hcl: server_rejoin_age_max = "duration"
+	// cue: server_rejoin_age_max: "duration"
 	ServerRejoinAgeMax time.Duration
 
 	// Services contains the provided service definitions:
 	//
-	// hcl: services = [
+	// cue: services: [
 	//   {
 	//     id = string
 	//     name = string
@@ -1403,25 +1403,25 @@ type RuntimeConfig struct {
 
 	// Minimum Session TTL.
 	//
-	// hcl: session_ttl_min = "duration"
+	// cue: session_ttl_min: "duration"
 	SessionTTLMin time.Duration
 
 	// SkipLeaveOnInt controls if Serf skips a graceful leave when
 	// receiving the INT signal. Defaults false on clients, true on
 	// servers. (reloadable)
 	//
-	// hcl: skip_leave_on_interrupt = (true|false)
+	// cue: skip_leave_on_interrupt: (true|false)
 	SkipLeaveOnInt bool
 
 	// AutoReloadConfig indicate if the config will be
 	// auto reloaded bases on config file modification
-	// hcl: auto_reload_config = (true|false)
+	// cue: auto_reload_config: (true|false)
 	AutoReloadConfig bool
 
 	// TLS configures certificates, CA, cipher suites, and other TLS settings
 	// on Consul's listeners (i.e. Internal multiplexed RPC, HTTPS and gRPC).
 	//
-	// hcl: tls { ... }
+	// cue: tls: { ... }
 	TLS tlsutil.Config
 
 	// TaggedAddresses are used to publish a set of addresses for
@@ -1431,38 +1431,38 @@ type RuntimeConfig struct {
 	// user-defined tags. The "wan" tag will be used by remote agents if
 	// they are configured with TranslateWANAddrs set to true.
 	//
-	// hcl: tagged_addresses = map[string]string
+	// cue: tagged_addresses: map[string]string
 	TaggedAddresses map[string]string
 
 	// TranslateWANAddrs controls whether or not Consul should prefer
 	// the "wan" tagged address when doing lookups in remote datacenters.
 	// See TaggedAddresses below for more details.
 	//
-	// hcl: translate_wan_addrs = (true|false)
+	// cue: translate_wan_addrs: (true|false)
 	TranslateWANAddrs bool
 
 	// TxnMaxReqLen configures the upper limit for the size (in bytes) of the
 	// incoming request bodies for transactions to the /txn endpoint.
 	//
-	// hcl: limits { txn_max_req_len = uint64 }
+	// cue: limits: txn_max_req_len: uint64
 	TxnMaxReqLen uint64
 
 	// UnixSocketGroup contains the group of the file permissions when
 	// Consul binds to UNIX sockets.
 	//
-	// hcl: unix_sockets { group = string }
+	// cue: unix_sockets: group: string
 	UnixSocketGroup string
 
 	// UnixSocketMode contains the mode of the file permissions when
 	// Consul binds to UNIX sockets.
 	//
-	// hcl: unix_sockets { mode = string }
+	// cue: unix_sockets: mode: string
 	UnixSocketMode string
 
 	// UnixSocketUser contains the user of the file permissions when
 	// Consul binds to UNIX sockets.
 	//
-	// hcl: unix_sockets { user = string }
+	// cue: unix_sockets: user: string
 	UnixSocketUser string
 
 	StaticRuntimeConfig StaticRuntimeConfig
@@ -1473,7 +1473,7 @@ type RuntimeConfig struct {
 	//
 	// See https://www.consul.io/docs/agent/watches.html for details.
 	//
-	// hcl: watches = [
+	// cue: watches: [
 	//   { type=string ... },
 	//   { type=string ... },
 	//   ...
@@ -1487,7 +1487,7 @@ type RuntimeConfig struct {
 	// system resources at the expense of other work, such as raft and gossip,
 	// which could cause general cluster instability.
 	//
-	// hcl: xds { update_max_per_second = (float64|MaxFloat64) }
+	// cue: xds: update_max_per_second: (float64|MaxFloat64)
 	XDSUpdateRateLimit rate.Limit
 
 	// AutoReloadConfigCoalesceInterval Coalesce Interval for auto reload config

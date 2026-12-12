@@ -30,7 +30,7 @@ func TestExecCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		disable_remote_exec = false
+		disable_remote_exec: false
 	`)
 	defer a.Shutdown()
 
@@ -57,7 +57,7 @@ func TestExecCommand_NoShell(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		disable_remote_exec = false
+		disable_remote_exec: false
 	`)
 	defer a.Shutdown()
 
@@ -84,15 +84,15 @@ func TestExecCommand_CrossDC(t *testing.T) {
 
 	t.Parallel()
 	a1 := agent.NewTestAgent(t, `
-		disable_remote_exec = false
+		disable_remote_exec: false
 	`)
 	defer a1.Shutdown()
 
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1")
 
 	a2 := agent.NewTestAgent(t, `
-		datacenter = "dc2"
-		disable_remote_exec = false
+		datacenter:          "dc2"
+		disable_remote_exec: false
 	`)
 	defer a2.Shutdown()
 
@@ -170,7 +170,7 @@ func TestExecCommand_Sessions(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		disable_remote_exec = false
+		disable_remote_exec: false
 	`)
 	defer a.Shutdown()
 
@@ -214,7 +214,7 @@ func TestExecCommand_Sessions_Foreign(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		disable_remote_exec = false
+		disable_remote_exec: false
 	`)
 	defer a.Shutdown()
 
@@ -268,7 +268,7 @@ func TestExecCommand_UploadDestroy(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		disable_remote_exec = false
+		disable_remote_exec: false
 	`)
 	defer a.Shutdown()
 
@@ -329,7 +329,7 @@ func TestExecCommand_StreamResults(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		disable_remote_exec = false
+		disable_remote_exec: false
 	`)
 	defer a.Shutdown()
 

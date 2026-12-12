@@ -47,49 +47,43 @@ func TestValidateCommand_SucceedOnMinimalConfigFile(t *testing.T) {
 	require.Equal(t, 0, code)
 }
 
-func TestValidateCommand_SucceedWithMinimalJSONConfigFormat(t *testing.T) {
+func TestValidateCommand_SucceedWithMinimalCUEConfig(t *testing.T) {
+	t.Parallel()
+	td := testutil.TempDir(t, "consul")
+
+	fp := filepath.Join(td, "config.cue")
+	err := os.WriteFile(fp, []byte("bind_addr: \"10.0.0.1\"\ndata_dir: \""+td+"\""), 0o600)
+	require.Nilf(t, err, "err: %s", err)
+
+	cmd := New(cli.NewMockUi())
+	code := cmd.Run([]string{fp})
+	require.Equal(t, 0, code)
+}
+
+func TestValidateCommand_FailForHCLFile(t *testing.T) {
+	t.Parallel()
+	td := testutil.TempDir(t, "consul")
+
+	fp := filepath.Join(td, "config.hcl")
+	err := os.WriteFile(fp, []byte("bind_addr = \"10.0.0.1\"\ndata_dir = \""+td+"\""), 0o600)
+	require.Nilf(t, err, "err: %s", err)
+
+	ui := cli.NewMockUi()
+	code := New(ui).Run([]string{fp})
+	require.NotEqual(t, 0, code)
+	require.Contains(t, ui.ErrorWriter.String(), "is HCL")
+}
+
+func TestValidateCommand_FailForUnknownExtension(t *testing.T) {
 	t.Parallel()
 	td := testutil.TempDir(t, "consul")
 
 	fp := filepath.Join(td, "json.conf")
-	err := os.WriteFile(fp, []byte(`{"bind_addr":"10.0.0.1", "data_dir":"`+td+`"}`), 0644)
+	err := os.WriteFile(fp, []byte(`{"bind_addr":"10.0.0.1", "data_dir":"`+td+`"}`), 0o600)
 	require.Nilf(t, err, "err: %s", err)
 
-	cmd := New(cli.NewMockUi())
-	args := []string{"--config-format", "json", fp}
-
-	code := cmd.Run(args)
-	require.Equal(t, 0, code)
-}
-
-func TestValidateCommand_SucceedWithMinimalHCLConfigFormat(t *testing.T) {
-	t.Parallel()
-	td := testutil.TempDir(t, "consul")
-
-	fp := filepath.Join(td, "hcl.conf")
-	err := os.WriteFile(fp, []byte("bind_addr = \"10.0.0.1\"\ndata_dir = \""+td+"\""), 0644)
-	require.Nilf(t, err, "err: %s", err)
-
-	cmd := New(cli.NewMockUi())
-	args := []string{"--config-format", "hcl", fp}
-
-	code := cmd.Run(args)
-	require.Equal(t, 0, code)
-}
-
-func TestValidateCommand_SucceedWithJSONAsHCL(t *testing.T) {
-	t.Parallel()
-	td := testutil.TempDir(t, "consul")
-
-	fp := filepath.Join(td, "json.conf")
-	err := os.WriteFile(fp, []byte(`{"bind_addr":"10.0.0.1", "data_dir":"`+td+`"}`), 0644)
-	require.Nilf(t, err, "err: %s", err)
-
-	cmd := New(cli.NewMockUi())
-	args := []string{"--config-format", "hcl", fp}
-
-	code := cmd.Run(args)
-	require.Equal(t, 0, code)
+	code := New(cli.NewMockUi()).Run([]string{fp})
+	require.NotEqual(t, 0, code)
 }
 
 func TestValidateCommand_SucceedOnMinimalConfigDir(t *testing.T) {
@@ -106,18 +100,15 @@ func TestValidateCommand_SucceedOnMinimalConfigDir(t *testing.T) {
 	require.Equal(t, 0, code)
 }
 
-func TestValidateCommand_FailForInvalidJSONConfigFormat(t *testing.T) {
+func TestValidateCommand_FailForInvalidCUE(t *testing.T) {
 	t.Parallel()
 	td := testutil.TempDir(t, "consul")
 
-	fp := filepath.Join(td, "hcl.conf")
-	err := os.WriteFile(fp, []byte(`bind_addr = "10.0.0.1"\ndata_dir = "`+td+`"`), 0644)
+	fp := filepath.Join(td, "config.cue")
+	err := os.WriteFile(fp, []byte(`bind_addr = "10.0.0.1"`), 0o600)
 	require.Nilf(t, err, "err: %s", err)
 
-	cmd := New(cli.NewMockUi())
-	args := []string{"--config-format", "json", fp}
-
-	code := cmd.Run(args)
+	code := New(cli.NewMockUi()).Run([]string{fp})
 	require.NotEqual(t, 0, code)
 }
 

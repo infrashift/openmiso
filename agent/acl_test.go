@@ -41,7 +41,7 @@ type TestACLAgent struct {
 // NewTestACLAgent does just enough so that all the code within agent/acl.go can work
 // Basically it needs a local state for some of the vet* functions, a logger and a delegate.
 // The key is that we are the delegate so we can control the ResolveToken responses
-func NewTestACLAgent(t *testing.T, name string, hcl string, resolveAuthz authzResolver, resolveIdent identResolver) *TestACLAgent {
+func NewTestACLAgent(t *testing.T, name, cue string, resolveAuthz authzResolver, resolveIdent identResolver) *TestACLAgent {
 	t.Helper()
 
 	if resolveIdent == nil {
@@ -64,9 +64,9 @@ func NewTestACLAgent(t *testing.T, name string, hcl string, resolveAuthz authzRe
 	})
 
 	loader := func(source config.Source) (config.LoadResult, error) {
-		dataDir := fmt.Sprintf(`data_dir = "%s"`, dataDir)
+		dataDirCUE := fmt.Sprintf(`data_dir: %q`, dataDir)
 		opts := config.LoadOpts{
-			HCL:           []string{TestConfigHCL(NodeID()), hcl, dataDir},
+			CUE:           []string{TestConfigCUE(NodeID()), cue, dataDirCUE},
 			DefaultConfig: source,
 		}
 		result, err := config.Load(opts)

@@ -100,9 +100,7 @@ func TestOperator_KeyringInstall(t *testing.T) {
 	t.Parallel()
 	oldKey := "H3/9gBxcKKRf45CaI2DlRg=="
 	newKey := "z90lFx3sZZLtTOkutXcwYg=="
-	a := NewTestAgent(t, `
-		encrypt = "`+oldKey+`"
-	`)
+	a := NewTestAgent(t, `encrypt: "`+oldKey+`"`)
 	defer a.Shutdown()
 
 	body := bytes.NewBufferString(fmt.Sprintf("{\"Key\":\"%s\"}", newKey))
@@ -139,9 +137,7 @@ func TestOperator_KeyringList(t *testing.T) {
 
 	t.Parallel()
 	key := "H3/9gBxcKKRf45CaI2DlRg=="
-	a := NewTestAgent(t, `
-		encrypt = "`+key+`"
-	`)
+	a := NewTestAgent(t, `encrypt: "`+key+`"`)
 	defer a.Shutdown()
 
 	req, _ := http.NewRequest("GET", "/v1/operator/keyring", nil)
@@ -190,9 +186,7 @@ func TestOperator_KeyringListLocalOnly(t *testing.T) {
 
 	t.Parallel()
 	key := "H3/9gBxcKKRf45CaI2DlRg=="
-	a := NewTestAgent(t, `
-		encrypt = "`+key+`"
-	`)
+	a := NewTestAgent(t, `encrypt: "`+key+`"`)
 	defer a.Shutdown()
 
 	req, _ := http.NewRequest("GET", "/v1/operator/keyring?local-only=1", nil)
@@ -234,9 +228,7 @@ func TestOperator_KeyringRemove(t *testing.T) {
 	t.Parallel()
 	key := "H3/9gBxcKKRf45CaI2DlRg=="
 	tempKey := "z90lFx3sZZLtTOkutXcwYg=="
-	a := NewTestAgent(t, `
-		encrypt = "`+key+`"
-	`)
+	a := NewTestAgent(t, `encrypt: "`+key+`"`)
 	defer a.Shutdown()
 
 	_, err := a.InstallKey(tempKey, "", 0)
@@ -296,9 +288,7 @@ func TestOperator_KeyringUse(t *testing.T) {
 	t.Parallel()
 	oldKey := "H3/9gBxcKKRf45CaI2DlRg=="
 	newKey := "z90lFx3sZZLtTOkutXcwYg=="
-	a := NewTestAgent(t, `
-		encrypt = "`+oldKey+`"
-	`)
+	a := NewTestAgent(t, `encrypt: "`+oldKey+`"`)
 	defer a.Shutdown()
 
 	if _, err := a.InstallKey(newKey, "", 0); err != nil {
@@ -343,9 +333,7 @@ func TestOperator_Keyring_InvalidRelayFactor(t *testing.T) {
 
 	t.Parallel()
 	key := "H3/9gBxcKKRf45CaI2DlRg=="
-	a := NewTestAgent(t, `
-		encrypt = "`+key+`"
-	`)
+	a := NewTestAgent(t, `encrypt: "`+key+`"`)
 	defer a.Shutdown()
 
 	cases := map[string]string{
@@ -369,9 +357,7 @@ func TestOperator_Keyring_LocalOnly(t *testing.T) {
 
 	t.Parallel()
 	key := "H3/9gBxcKKRf45CaI2DlRg=="
-	a := NewTestAgent(t, `
-		encrypt = "`+key+`"
-	`)
+	a := NewTestAgent(t, `encrypt: "`+key+`"`)
 	defer a.Shutdown()
 
 	cases := []struct {
@@ -557,7 +543,7 @@ func TestOperator_ServerHealth(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		raft_protocol = 3
+		raft_protocol: 3
 	`)
 	defer a.Shutdown()
 
@@ -593,10 +579,8 @@ func TestOperator_ServerHealth_Unhealthy(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		raft_protocol = 3
-		autopilot {
-			last_contact_threshold = "-1s"
-		}
+		raft_protocol: 3
+		autopilot: last_contact_threshold: "-1s"
 	`)
 	defer a.Shutdown()
 

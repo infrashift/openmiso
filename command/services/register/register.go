@@ -152,12 +152,12 @@ const (
 Usage: miso services register [options] [FILE...]
 
   Register one or more services using the local agent API. Services can
-  be registered from standard OpenMiso configuration files (HCL or JSON) or
+  be registered from standard OpenMiso configuration files (CUE or JSON) or
   using flags. The service is registered and the command returns. The caller
   must remember to call "miso services deregister" or a similar API to
   deregister the service when complete.
 
-      $ miso services register web.json
+      $ miso services register web.cue
 
   Additional flags and more advanced use cases are detailed below.
 `

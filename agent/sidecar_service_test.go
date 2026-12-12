@@ -370,17 +370,17 @@ func TestAgent_SidecarPortFromServiceID(t *testing.T) {
 				tt.maxPort = 2222
 			}
 			hcl := fmt.Sprintf(`
-			ports {
-				sidecar_min_port = 2222
-				sidecar_max_port = %d
-			}
+				ports: {
+					sidecar_min_port: 2222
+					sidecar_max_port: %d
+				}
 			`, tt.maxPort)
 			if tt.autoPortsDisabled {
 				hcl = `
-				ports {
-					sidecar_min_port = 0
-					sidecar_max_port = 0
-				}
+					ports: {
+						sidecar_min_port: 0
+						sidecar_max_port: 0
+					}
 				`
 			}
 			a := NewTestAgent(t, hcl)

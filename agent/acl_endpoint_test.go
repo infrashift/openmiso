@@ -104,11 +104,10 @@ func TestACL_Bootstrap(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		primary_datacenter = "dc1"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
 		}
 	`)
 	defer a.Shutdown()
@@ -158,11 +157,10 @@ func TestACL_BootstrapWithToken(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		primary_datacenter = "dc1"
-
-		acl {
-			enabled = true
-			default_policy = "deny"
+		primary_datacenter: "dc1"
+		acl: {
+			enabled:        true
+			default_policy: "deny"
 		}
 	`)
 	defer a.Shutdown()
@@ -2141,7 +2139,7 @@ func TestACL_Authorize(t *testing.T) {
 	secondaryParams.ReplicationToken = secondaryParams.InitialManagementToken
 	secondaryParams.EnableTokenReplication = true
 
-	a2 := NewTestAgent(t, `datacenter = "dc2" `+TestACLConfigWithParams(secondaryParams))
+	a2 := NewTestAgent(t, "datacenter: \"dc2\"\n"+TestACLConfigWithParams(secondaryParams))
 	defer a2.Shutdown()
 
 	addr := fmt.Sprintf("127.0.0.1:%d", a1.Config.SerfPortWAN)

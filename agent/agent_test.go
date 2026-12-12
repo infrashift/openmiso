@@ -140,17 +140,17 @@ func TestAgent_ConnectClusterIDConfig(t *testing.T) {
 		},
 		{
 			name:          "no cluster ID specified sets to test ID",
-			hcl:           "connect { enabled = true }",
+			hcl:           `connect: enabled: true`,
 			wantClusterID: connect.TestClusterID,
 		},
 		{
 			name: "non-UUID cluster_id is fatal",
-			hcl: `connect {
-	   enabled = true
-	   ca_config {
-	     cluster_id = "fake-id"
-	   }
-	 }`,
+			hcl: `
+				connect: {
+					enabled: true
+					ca_config: cluster_id: "fake-id"
+				}
+			`,
 			wantClusterID: "",
 			wantErr:       true,
 		},
@@ -158,7 +158,7 @@ func TestAgent_ConnectClusterIDConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := TestAgent{HCL: tt.hcl}
+			a := TestAgent{CUE: tt.hcl}
 			err := a.Start(t)
 			if tt.wantErr {
 				if err == nil {
@@ -224,12 +224,10 @@ func TestAgent_TokenStore(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-		acl {
-			tokens {
-				default = "user"
-				agent = "agent"
-				agent_recovery = "recovery"
-			}
+		acl: tokens: {
+			default:        "user"
+			agent:          "agent"
+			agent_recovery: "recovery"
 		}
 	`)
 	defer a.Shutdown()
@@ -268,8 +266,8 @@ func TestAgent_ReconnectConfigSettings(t *testing.T) {
 
 	func() {
 		a := NewTestAgent(t, `
-			reconnect_timeout = "24h"
-			reconnect_timeout_wan = "36h"
+			reconnect_timeout:     "24h"
+			reconnect_timeout_wan: "36h"
 		`)
 		defer a.Shutdown()
 
@@ -402,8 +400,8 @@ func TestAgent_ReconnectConfigWanDisabled(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-		ports { serf_wan = -1 }
-		reconnect_timeout_wan = "36h"
+		ports: serf_wan: -1
+		reconnect_timeout_wan: "36h"
 	`)
 	defer a.Shutdown()
 
@@ -418,11 +416,11 @@ func TestAgent_AddService(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddService(t, "enable_central_service_config = false")
+		testAgent_AddService(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddService(t, "enable_central_service_config = true")
+		testAgent_AddService(t, "enable_central_service_config: true")
 	})
 }
 
@@ -430,7 +428,7 @@ func testAgent_AddService(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		node_name = "node1"
+		node_name: "node1"
 	`+extraHCL)
 	defer a.Shutdown()
 
@@ -690,11 +688,11 @@ func TestAgent_AddServices_AliasUpdateCheckNotReverted(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddServices_AliasUpdateCheckNotReverted(t, "enable_central_service_config = false")
+		testAgent_AddServices_AliasUpdateCheckNotReverted(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddServices_AliasUpdateCheckNotReverted(t, "enable_central_service_config = true")
+		testAgent_AddServices_AliasUpdateCheckNotReverted(t, "enable_central_service_config: true")
 	})
 }
 
@@ -702,7 +700,7 @@ func testAgent_AddServices_AliasUpdateCheckNotReverted(t *testing.T, extraHCL st
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		node_name = "node1"
+		node_name: "node1"
 	`+extraHCL)
 	defer a.Shutdown()
 
@@ -810,7 +808,7 @@ func TestAgent_CheckAliasRPC(t *testing.T) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		node_name = "node1"
+		node_name: "node1"
 	`)
 
 	srv := &structs.NodeService{
@@ -994,15 +992,13 @@ func TestAgent_AddServiceWithTCPTLSCheck(t *testing.T) {
 	t.Parallel()
 	dataDir := testutil.TempDir(t, "agent")
 	a := NewTestAgent(t, `
-		data_dir = "`+dataDir+`"
-		enable_agent_tls_for_checks = true
-		datacenter = "dc1"
-		tls {
-			defaults {
-				ca_file   = "../test/ca/root.cer"
-				cert_file = "../test/key/ourdomain_server.cer"
-				key_file  = "../test/key/ourdomain_server.key"
-			}
+		data_dir:                    "`+dataDir+`"
+		enable_agent_tls_for_checks: true
+		datacenter:                  "dc1"
+		tls: defaults: {
+			ca_file:   "../test/ca/root.cer"
+			cert_file: "../test/key/ourdomain_server.cer"
+			key_file:  "../test/key/ourdomain_server.key"
 		}
 	`)
 	defer a.Shutdown()
@@ -1040,11 +1036,11 @@ func TestAgent_AddServiceNoExec(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddServiceNoExec(t, "enable_central_service_config = false")
+		testAgent_AddServiceNoExec(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddServiceNoExec(t, "enable_central_service_config = true")
+		testAgent_AddServiceNoExec(t, "enable_central_service_config: true")
 	})
 }
 
@@ -1052,7 +1048,7 @@ func testAgent_AddServiceNoExec(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		node_name = "node1"
+		node_name: "node1"
 	`+extraHCL)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -1086,11 +1082,11 @@ func TestAgent_AddServiceNoRemoteExec(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddServiceNoRemoteExec(t, "enable_central_service_config = false")
+		testAgent_AddServiceNoRemoteExec(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddServiceNoRemoteExec(t, "enable_central_service_config = true")
+		testAgent_AddServiceNoRemoteExec(t, "enable_central_service_config: true")
 	})
 }
 
@@ -1098,8 +1094,8 @@ func testAgent_AddServiceNoRemoteExec(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		node_name = "node1"
-		enable_local_script_checks = true
+		node_name:                  "node1"
+		enable_local_script_checks: true
 	`+extraHCL)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -1272,11 +1268,11 @@ func TestAgent_RemoveService(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RemoveService(t, "enable_central_service_config = false")
+		testAgent_RemoveService(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RemoveService(t, "enable_central_service_config = true")
+		testAgent_RemoveService(t, "enable_central_service_config: true")
 	})
 }
 
@@ -1387,11 +1383,11 @@ func TestAgent_RemoveServiceRemovesAllChecks(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RemoveServiceRemovesAllChecks(t, "enable_central_service_config = false")
+		testAgent_RemoveServiceRemovesAllChecks(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_RemoveServiceRemovesAllChecks(t, "enable_central_service_config = true")
+		testAgent_RemoveServiceRemovesAllChecks(t, "enable_central_service_config: true")
 	})
 }
 
@@ -1399,7 +1395,7 @@ func testAgent_RemoveServiceRemovesAllChecks(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		node_name = "node1"
+		node_name: "node1"
 	`+extraHCL)
 	defer a.Shutdown()
 	svc := &structs.NodeService{ID: "redis", Service: "redis", Port: 8000, EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition()}
@@ -1572,7 +1568,7 @@ func TestAgent_AddCheck(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		enable_script_checks = true
+		enable_script_checks: true
 	`)
 	defer a.Shutdown()
 
@@ -1610,7 +1606,7 @@ func TestAgent_AddCheck_StartPassing(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		enable_script_checks = true
+		enable_script_checks: true
 	`)
 	defer a.Shutdown()
 
@@ -1648,7 +1644,7 @@ func TestAgent_AddCheck_MinInterval(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		enable_script_checks = true
+		enable_script_checks: true
 	`)
 	defer a.Shutdown()
 
@@ -1685,7 +1681,7 @@ func TestAgent_AddCheck_MissingService(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		enable_script_checks = true
+		enable_script_checks: true
 	`)
 	defer a.Shutdown()
 
@@ -1793,7 +1789,7 @@ func TestAgent_AddCheck_ExecRemoteDisable(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-		enable_local_script_checks = true
+		enable_local_script_checks: true
 	`)
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -1882,11 +1878,11 @@ func TestAgent_RestoreServiceWithAliasCheck(t *testing.T) {
 	}
 
 	cfg := `
-		server = false
-		bootstrap = false
-	    enable_central_service_config = false
+		server:                        false
+		bootstrap:                     false
+		enable_central_service_config: false
 	`
-	a := StartTestAgent(t, TestAgent{HCL: cfg})
+	a := StartTestAgent(t, TestAgent{CUE: cfg})
 	defer a.Shutdown()
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -1959,15 +1955,15 @@ func TestAgent_RestoreServiceWithAliasCheck(t *testing.T) {
 	time.Sleep(1 * time.Second)
 
 	futureHCL := cfg + `
-node_id = "` + string(a.Config.NodeID) + `"
-node_name = "` + a.Config.NodeName + `"
+		node_id:   "` + string(a.Config.NodeID) + `"
+		node_name: "` + a.Config.NodeName + `"
 	`
 
 	restartOnce := func(idx int, t *testing.T) {
 		t.Helper()
 
 		// Reload and retain former NodeID and data directory.
-		a2 := StartTestAgent(t, TestAgent{HCL: futureHCL, DataDir: a.DataDir})
+		a2 := StartTestAgent(t, TestAgent{CUE: futureHCL, DataDir: a.DataDir})
 		defer a2.Shutdown()
 		a = nil
 
@@ -2083,7 +2079,7 @@ func TestAgent_AddCheck_Alias_userToken(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-acl { tokens { default = "hello" } }
+		acl: tokens: default: "hello"
 	`)
 	defer a.Shutdown()
 
@@ -2116,7 +2112,7 @@ func TestAgent_AddCheck_Alias_userAndSetToken(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-acl { tokens { default = "hello" } }
+		acl: tokens: default: "hello"
 	`)
 	defer a.Shutdown()
 
@@ -2148,7 +2144,7 @@ func TestAgent_RemoveCheck(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		enable_script_checks = true
+		enable_script_checks: true
 	`)
 	defer a.Shutdown()
 
@@ -2244,21 +2240,18 @@ func TestAgent_HTTPCheck_EnableAgentTLSForChecks(t *testing.T) {
 	run := func(t *testing.T, ca string) {
 		a := StartTestAgent(t, TestAgent{
 			UseHTTPS: true,
-			HCL: `
-				enable_agent_tls_for_checks = true
-
-				tls {
-					defaults {
-						verify_incoming = true
-						key_file = "../test/client_certs/server.key"
-						cert_file = "../test/client_certs/server.crt"
+			CUE: `
+				enable_agent_tls_for_checks: true
+				tls: {
+					defaults: {
+						verify_incoming: true
+						key_file:        "../test/client_certs/server.key"
+						cert_file:       "../test/client_certs/server.crt"
 						` + ca + `
 					}
-					grpc {
-						verify_incoming = false
-					}
+					grpc: verify_incoming: false
 				}
-				server_name = "consul.test"
+				server_name: "consul.test"
 			`,
 		})
 		defer a.Shutdown()
@@ -2295,14 +2288,14 @@ func TestAgent_HTTPCheck_EnableAgentTLSForChecks(t *testing.T) {
 	}
 
 	// We need to test both methods of passing the CA info to ensure that
-	// we propagate all the fields correctly. All the other fields are
-	// covered by the HCL in the test run function.
+	// we propagate all the fields correctly. The CUE in the test run
+	// function sets all the other fields.
 	tests := []struct {
 		desc   string
 		config string
 	}{
-		{"ca_file", `ca_file = "../test/client_certs/rootca.crt"`},
-		{"ca_path", `ca_path = "../test/client_certs/path"`},
+		{"ca_file", `ca_file: "../test/client_certs/rootca.crt"`},
+		{"ca_path", `ca_path: "../test/client_certs/path"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
@@ -2370,11 +2363,11 @@ func TestAgent_PersistService(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_PersistService(t, "enable_central_service_config = false")
+		testAgent_PersistService(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_PersistService(t, "enable_central_service_config = true")
+		testAgent_PersistService(t, "enable_central_service_config: true")
 	})
 }
 
@@ -2382,10 +2375,10 @@ func testAgent_PersistService(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	cfg := `
-		server = false
-		bootstrap = false
+		server:    false
+		bootstrap: false
 	` + extraHCL
-	a := StartTestAgent(t, TestAgent{HCL: cfg})
+	a := StartTestAgent(t, TestAgent{CUE: cfg})
 	defer a.Shutdown()
 
 	svc := &structs.NodeService{
@@ -2451,7 +2444,7 @@ func testAgent_PersistService(t *testing.T, extraHCL string) {
 	a.Shutdown()
 
 	// Should load it back during later start
-	a2 := StartTestAgent(t, TestAgent{HCL: cfg, DataDir: a.DataDir})
+	a2 := StartTestAgent(t, TestAgent{CUE: cfg, DataDir: a.DataDir})
 	defer a2.Shutdown()
 
 	restored := a2.State.ServiceState(structs.NewServiceID(svc.ID, nil))
@@ -2473,11 +2466,11 @@ func TestAgent_persistedService_compat(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_persistedService_compat(t, "enable_central_service_config = false")
+		testAgent_persistedService_compat(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_persistedService_compat(t, "enable_central_service_config = true")
+		testAgent_persistedService_compat(t, "enable_central_service_config: true")
 	})
 }
 
@@ -2527,13 +2520,12 @@ func testAgent_persistedService_compat(t *testing.T, extraHCL string) {
 func TestAgent_persistedService_compat_hash(t *testing.T) {
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_persistedService_compat_hash(t, "enable_central_service_config = false")
+		testAgent_persistedService_compat_hash(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_persistedService_compat_hash(t, "enable_central_service_config = true")
+		testAgent_persistedService_compat_hash(t, "enable_central_service_config: true")
 	})
-
 }
 
 func testAgent_persistedService_compat_hash(t *testing.T, extraHCL string) {
@@ -2610,11 +2602,11 @@ func TestAgent_PurgeService(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_PurgeService(t, "enable_central_service_config = false")
+		testAgent_PurgeService(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_PurgeService(t, "enable_central_service_config = true")
+		testAgent_PurgeService(t, "enable_central_service_config: true")
 	})
 }
 
@@ -2669,11 +2661,11 @@ func TestAgent_PurgeServiceOnDuplicate(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_PurgeServiceOnDuplicate(t, "enable_central_service_config = false")
+		testAgent_PurgeServiceOnDuplicate(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_PurgeServiceOnDuplicate(t, "enable_central_service_config = true")
+		testAgent_PurgeServiceOnDuplicate(t, "enable_central_service_config: true")
 	})
 }
 
@@ -2681,10 +2673,10 @@ func testAgent_PurgeServiceOnDuplicate(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	cfg := `
-		server = false
-		bootstrap = false
+		server:    false
+		bootstrap: false
 	` + extraHCL
-	a := StartTestAgent(t, TestAgent{HCL: cfg})
+	a := StartTestAgent(t, TestAgent{CUE: cfg})
 	defer a.Shutdown()
 
 	svc1 := &structs.NodeService{
@@ -2700,12 +2692,12 @@ func testAgent_PurgeServiceOnDuplicate(t *testing.T, extraHCL string) {
 
 	// Try bringing the agent back up with the service already
 	// existing in the config
-	a2 := StartTestAgent(t, TestAgent{Name: "Agent2", HCL: cfg + `
-		service = {
-			id = "redis"
-			name = "redis"
-			tags = ["bar"]
-			port = 9000
+	a2 := StartTestAgent(t, TestAgent{Name: "Agent2", CUE: cfg + `
+		service: {
+			id:   "redis"
+			name: "redis"
+			tags: ["bar"]
+			port: 9000
 		}
 	`, DataDir: a.DataDir})
 	defer a2.Shutdown()
@@ -2726,11 +2718,11 @@ func TestAgent_PersistCheck(t *testing.T) {
 
 	t.Parallel()
 	cfg := `
-		server = false
-		bootstrap = false
-		enable_script_checks = true
+		server:               false
+		bootstrap:            false
+		enable_script_checks: true
 	`
-	a := StartTestAgent(t, TestAgent{HCL: cfg})
+	a := StartTestAgent(t, TestAgent{CUE: cfg})
 	defer a.Shutdown()
 
 	check := &structs.HealthCheck{
@@ -2786,7 +2778,7 @@ func TestAgent_PersistCheck(t *testing.T) {
 	a.Shutdown()
 
 	// Should load it back during later start
-	a2 := StartTestAgent(t, TestAgent{Name: "Agent2", HCL: cfg, DataDir: a.DataDir})
+	a2 := StartTestAgent(t, TestAgent{Name: "Agent2", CUE: cfg, DataDir: a.DataDir})
 	defer a2.Shutdown()
 
 	result := requireCheckExists(t, a2, check.CheckID)
@@ -2846,13 +2838,14 @@ func TestAgent_PurgeCheckOnDuplicate(t *testing.T) {
 	t.Parallel()
 	nodeID := NodeID()
 	a := StartTestAgent(t, TestAgent{
-		HCL: `
-	    node_id = "` + nodeID + `"
-	    node_name = "Node ` + nodeID + `"
-		server = false
-		bootstrap = false
-		enable_script_checks = true
-	`})
+		CUE: `
+			node_id:              "` + nodeID + `"
+			node_name:            "Node ` + nodeID + `"
+			server:               false
+			bootstrap:            false
+			enable_script_checks: true
+		`,
+	})
 	defer a.Shutdown()
 
 	check1 := &structs.HealthCheck{
@@ -2873,21 +2866,22 @@ func TestAgent_PurgeCheckOnDuplicate(t *testing.T) {
 	a2 := StartTestAgent(t, TestAgent{
 		Name:    "Agent2",
 		DataDir: a.DataDir,
-		HCL: `
-	    node_id = "` + nodeID + `"
-	    node_name = "Node ` + nodeID + `"
-		server = false
-		bootstrap = false
-		enable_script_checks = true
-		check = {
-			id = "mem"
-			name = "memory check"
-			notes = "my cool notes"
-			args = ["/bin/check-redis.py"]
-			interval = "30s"
-			timeout = "5s"
-		}
-	`})
+		CUE: `
+			node_id:              "` + nodeID + `"
+			node_name:            "Node ` + nodeID + `"
+			server:               false
+			bootstrap:            false
+			enable_script_checks: true
+			check: {
+				id:       "mem"
+				name:     "memory check"
+				notes:    "my cool notes"
+				args:     ["/bin/check-redis.py"]
+				interval: "30s"
+				timeout:  "5s"
+			}
+		`,
+	})
 	defer a2.Shutdown()
 
 	cid := check1.CompoundCheckID()
@@ -2917,13 +2911,14 @@ func TestAgent_DeregisterPersistedSidecarAfterRestart(t *testing.T) {
 	t.Parallel()
 	nodeID := NodeID()
 	a := StartTestAgent(t, TestAgent{
-		HCL: `
-	    node_id = "` + nodeID + `"
-	    node_name = "Node ` + nodeID + `"
-		server = false
-		bootstrap = false
-		enable_central_service_config = false
-	`})
+		CUE: `
+			node_id:                       "` + nodeID + `"
+			node_name:                     "Node ` + nodeID + `"
+			server:                        false
+			bootstrap:                     false
+			enable_central_service_config: false
+		`,
+	})
 	defer a.Shutdown()
 
 	srv := &structs.NodeService{
@@ -2961,13 +2956,14 @@ func TestAgent_DeregisterPersistedSidecarAfterRestart(t *testing.T) {
 	a2 := StartTestAgent(t, TestAgent{
 		Name:    "Agent2",
 		DataDir: a.DataDir,
-		HCL: `
-	    node_id = "` + nodeID + `"
-	    node_name = "Node ` + nodeID + `"
-		server = false
-		bootstrap = false
-		enable_central_service_config = false
-	`})
+		CUE: `
+			node_id:                       "` + nodeID + `"
+			node_name:                     "Node ` + nodeID + `"
+			server:                        false
+			bootstrap:                     false
+			enable_central_service_config: false
+		`,
+	})
 	defer a2.Shutdown()
 
 	// check both services were restored
@@ -2989,11 +2985,11 @@ func TestAgent_loadChecks_token(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, `
-		check = {
-			id = "rabbitmq"
-			name = "rabbitmq"
-			token = "abc123"
-			ttl = "10s"
+		check: {
+			id:    "rabbitmq"
+			name:  "rabbitmq"
+			token: "abc123"
+			ttl:   "10s"
 		}
 	`)
 	defer a.Shutdown()
@@ -3053,11 +3049,11 @@ func TestAgent_loadServices_token(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_token(t, "enable_central_service_config = false")
+		testAgent_loadServices_token(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_token(t, "enable_central_service_config = true")
+		testAgent_loadServices_token(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3065,11 +3061,11 @@ func testAgent_loadServices_token(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service = {
-			id = "rabbitmq"
-			name = "rabbitmq"
-			port = 5672
-			token = "abc123"
+		service: {
+			id:    "rabbitmq"
+			name:  "rabbitmq"
+			port:  5672
+			token: "abc123"
 		}
 	`+extraHCL)
 	defer a.Shutdown()
@@ -3087,11 +3083,11 @@ func TestAgent_loadServices_sidecar(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_sidecar(t, "enable_central_service_config = false")
+		testAgent_loadServices_sidecar(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_sidecar(t, "enable_central_service_config = true")
+		testAgent_loadServices_sidecar(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3099,14 +3095,12 @@ func testAgent_loadServices_sidecar(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service = {
-			id = "rabbitmq"
-			name = "rabbitmq"
-			port = 5672
-			token = "abc123"
-			connect = {
-				sidecar_service {}
-			}
+		service: {
+			id:    "rabbitmq"
+			name:  "rabbitmq"
+			port:  5672
+			token: "abc123"
+			connect: sidecar_service: {}
 		}
 	`+extraHCL)
 	defer a.Shutdown()
@@ -3145,11 +3139,11 @@ func TestAgent_loadServices_sidecarSeparateToken(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_sidecarSeparateToken(t, "enable_central_service_config = false")
+		testAgent_loadServices_sidecarSeparateToken(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_sidecarSeparateToken(t, "enable_central_service_config = true")
+		testAgent_loadServices_sidecarSeparateToken(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3157,16 +3151,12 @@ func testAgent_loadServices_sidecarSeparateToken(t *testing.T, extraHCL string) 
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service = {
-			id = "rabbitmq"
-			name = "rabbitmq"
-			port = 5672
-			token = "abc123"
-			connect = {
-				sidecar_service {
-					token = "789xyz"
-				}
-			}
+		service: {
+			id:    "rabbitmq"
+			name:  "rabbitmq"
+			port:  5672
+			token: "abc123"
+			connect: sidecar_service: token: "789xyz"
 		}
 	`+extraHCL)
 	defer a.Shutdown()
@@ -3188,11 +3178,11 @@ func TestAgent_loadServices_sidecarInheritMeta(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_sidecarInheritMeta(t, "enable_central_service_config = false")
+		testAgent_loadServices_sidecarInheritMeta(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_sidecarInheritMeta(t, "enable_central_service_config = true")
+		testAgent_loadServices_sidecarInheritMeta(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3200,19 +3190,13 @@ func testAgent_loadServices_sidecarInheritMeta(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service = {
-			id = "rabbitmq"
-			name = "rabbitmq"
-			port = 5672
-			tags = ["a", "b"],
-			meta = {
-				environment = "prod"
-			}
-			connect = {
-				sidecar_service {
-
-				}
-			}
+		service: {
+			id:   "rabbitmq"
+			name: "rabbitmq"
+			port: 5672
+			tags: ["a", "b"]
+			meta: environment:        "prod"
+			connect: sidecar_service: {}
 		}
 	`+extraHCL)
 	defer a.Shutdown()
@@ -3236,11 +3220,11 @@ func TestAgent_loadServices_sidecarOverrideMeta(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_sidecarOverrideMeta(t, "enable_central_service_config = false")
+		testAgent_loadServices_sidecarOverrideMeta(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_loadServices_sidecarOverrideMeta(t, "enable_central_service_config = true")
+		testAgent_loadServices_sidecarOverrideMeta(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3248,21 +3232,15 @@ func testAgent_loadServices_sidecarOverrideMeta(t *testing.T, extraHCL string) {
 	t.Helper()
 
 	a := NewTestAgent(t, `
-		service = {
-			id = "rabbitmq"
-			name = "rabbitmq"
-			port = 5672
-			tags = ["a", "b"],
-			meta = {
-				environment = "prod"
-			}
-			connect = {
-				sidecar_service {
-					tags = ["foo"],
-					meta = {
-						environment = "qa"
-					}
-				}
+		service: {
+			id:   "rabbitmq"
+			name: "rabbitmq"
+			port: 5672
+			tags: ["a", "b"]
+			meta: environment: "prod"
+			connect: sidecar_service: {
+				tags: ["foo"]
+				meta: environment: "qa"
 			}
 		}
 	`+extraHCL)
@@ -3288,11 +3266,11 @@ func TestAgent_unloadServices(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_unloadServices(t, "enable_central_service_config = false")
+		testAgent_unloadServices(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_unloadServices(t, "enable_central_service_config = true")
+		testAgent_unloadServices(t, "enable_central_service_config: true")
 	})
 }
 
@@ -3402,8 +3380,8 @@ func TestAgent_Service_Reap(t *testing.T) {
 
 	// t.Parallel() // timing test. no parallel
 	a := StartTestAgent(t, TestAgent{Overrides: `
-		check_reap_interval = "50ms"
-		check_deregister_interval_min = "0s"
+		check_reap_interval:           "50ms"
+		check_deregister_interval_min: "0s"
 	`})
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -3461,8 +3439,8 @@ func TestAgent_Service_NoReap(t *testing.T) {
 
 	// t.Parallel() // timing test. no parallel
 	a := StartTestAgent(t, TestAgent{Overrides: `
-		check_reap_interval = "50ms"
-		check_deregister_interval_min = "0s"
+		check_reap_interval:           "50ms"
+		check_deregister_interval_min: "0s"
 	`})
 	defer a.Shutdown()
 
@@ -3506,11 +3484,11 @@ func TestAgent_AddService_restoresSnapshot(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddService_restoresSnapshot(t, "enable_central_service_config = false")
+		testAgent_AddService_restoresSnapshot(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_AddService_restoresSnapshot(t, "enable_central_service_config = true")
+		testAgent_AddService_restoresSnapshot(t, "enable_central_service_config: true")
 	})
 }
 
@@ -4056,9 +4034,9 @@ func TestAgent_SecurityChecks(t *testing.T) {
 
 	t.Parallel()
 	hcl := `
-		enable_script_checks = true
+		enable_script_checks: true
 	`
-	a := &TestAgent{Name: t.Name(), HCL: hcl}
+	a := &TestAgent{Name: t.Name(), CUE: hcl}
 	defer a.Shutdown()
 
 	data := make([]byte, 0, 8192)
@@ -4093,17 +4071,15 @@ func TestAgent_ReloadConfigOutgoingRPCConfig(t *testing.T) {
 	t.Parallel()
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `
-		data_dir = "` + dataDir + `"
-		tls {
-			defaults {
-				verify_outgoing = true
-				ca_file = "../test/ca/root.cer"
-				cert_file = "../test/key/ourdomain.cer"
-				key_file = "../test/key/ourdomain.key"
+		data_dir: "` + dataDir + `"
+		tls: {
+			defaults: {
+				verify_outgoing: true
+				ca_file:         "../test/ca/root.cer"
+				cert_file:       "../test/key/ourdomain.cer"
+				key_file:        "../test/key/ourdomain.key"
 			}
-			internal_rpc {
-				verify_server_hostname = false
-			}
+			internal_rpc: verify_server_hostname: false
 		}
 	`
 	a := NewTestAgent(t, hcl)
@@ -4116,20 +4092,18 @@ func TestAgent_ReloadConfigOutgoingRPCConfig(t *testing.T) {
 	assertDeepEqual(t, expectedCaPoolByFile, tlsConf.ClientCAs, cmpCertPool)
 
 	hcl = `
-		data_dir = "` + dataDir + `"
-		tls {
-			defaults {
-				verify_outgoing = true
-				ca_path = "../test/ca_path"
-				cert_file = "../test/key/ourdomain.cer"
-				key_file = "../test/key/ourdomain.key"
+		data_dir: "` + dataDir + `"
+		tls: {
+			defaults: {
+				verify_outgoing: true
+				ca_path:         "../test/ca_path"
+				cert_file:       "../test/key/ourdomain.cer"
+				key_file:        "../test/key/ourdomain.key"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
+			internal_rpc: verify_server_hostname: true
 		}
 	`
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "hcl", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 	tlsConf = a.tlsConfigurator.OutgoingRPCConfig()
 
@@ -4146,22 +4120,23 @@ func TestAgent_ReloadConfigAndKeepChecksStatus(t *testing.T) {
 
 	t.Run("normal", func(t *testing.T) {
 		t.Parallel()
-		testAgent_ReloadConfigAndKeepChecksStatus(t, "enable_central_service_config = false")
+		testAgent_ReloadConfigAndKeepChecksStatus(t, "enable_central_service_config: false")
 	})
 	t.Run("service manager", func(t *testing.T) {
 		t.Parallel()
-		testAgent_ReloadConfigAndKeepChecksStatus(t, "enable_central_service_config = true")
+		testAgent_ReloadConfigAndKeepChecksStatus(t, "enable_central_service_config: true")
 	})
 }
 
 func testAgent_ReloadConfigAndKeepChecksStatus(t *testing.T, extraHCL string) {
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
-	hcl := `data_dir = "` + dataDir + `"
-		enable_local_script_checks=true
-		services=[{
-		  name="webserver1",
-		  check{id="check1", ttl="30s"}
-		}] ` + extraHCL
+	hcl := `data_dir: "` + dataDir + `"
+		enable_local_script_checks: true
+		services: [{
+			name: "webserver1"
+			check: {id: "check1", ttl: "30s"}
+		}]
+		` + extraHCL
 	a := NewTestAgent(t, hcl)
 	defer a.Shutdown()
 
@@ -4174,7 +4149,7 @@ func testAgent_ReloadConfigAndKeepChecksStatus(t *testing.T, extraHCL string) {
 		require.Equal(t, "passing", check.Status, "check %q is wrong", id)
 	}
 
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "hcl", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 
 	// After reload, should be passing directly (no critical state)
@@ -4191,17 +4166,15 @@ func TestAgent_ReloadConfigIncomingRPCConfig(t *testing.T) {
 	t.Parallel()
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `
-		data_dir = "` + dataDir + `"
-		tls {
-			defaults {
-				verify_outgoing = true
-				ca_file = "../test/ca/root.cer"
-				cert_file = "../test/key/ourdomain.cer"
-				key_file = "../test/key/ourdomain.key"
+		data_dir: "` + dataDir + `"
+		tls: {
+			defaults: {
+				verify_outgoing: true
+				ca_file:         "../test/ca/root.cer"
+				cert_file:       "../test/key/ourdomain.cer"
+				key_file:        "../test/key/ourdomain.key"
 			}
-			internal_rpc {
-				verify_server_hostname = false
-			}
+			internal_rpc: verify_server_hostname: false
 		}
 	`
 	a := NewTestAgent(t, hcl)
@@ -4217,20 +4190,18 @@ func TestAgent_ReloadConfigIncomingRPCConfig(t *testing.T) {
 	assertDeepEqual(t, expectedCaPoolByFile, tlsConf.ClientCAs, cmpCertPool)
 
 	hcl = `
-		data_dir = "` + dataDir + `"
-		tls {
-			defaults {
-				verify_outgoing = true
-				ca_path = "../test/ca_path"
-				cert_file = "../test/key/ourdomain.cer"
-				key_file = "../test/key/ourdomain.key"
+		data_dir: "` + dataDir + `"
+		tls: {
+			defaults: {
+				verify_outgoing: true
+				ca_path:         "../test/ca_path"
+				cert_file:       "../test/key/ourdomain.cer"
+				key_file:        "../test/key/ourdomain.key"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
+			internal_rpc: verify_server_hostname: true
 		}
 	`
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "hcl", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 	tlsConf, err = tlsConf.GetConfigForClient(nil)
 	require.NoError(t, err)
@@ -4248,17 +4219,15 @@ func TestAgent_ReloadConfigTLSConfigFailure(t *testing.T) {
 	t.Parallel()
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `
-		data_dir = "` + dataDir + `"
-		tls {
-			defaults {
-				verify_outgoing = true
-				ca_file = "../test/ca/root.cer"
-				cert_file = "../test/key/ourdomain.cer"
-				key_file = "../test/key/ourdomain.key"
+		data_dir: "` + dataDir + `"
+		tls: {
+			defaults: {
+				verify_outgoing: true
+				ca_file:         "../test/ca/root.cer"
+				cert_file:       "../test/key/ourdomain.cer"
+				key_file:        "../test/key/ourdomain.key"
 			}
-			internal_rpc {
-				verify_server_hostname = false
-			}
+			internal_rpc: verify_server_hostname: false
 		}
 	`
 	a := NewTestAgent(t, hcl)
@@ -4266,17 +4235,13 @@ func TestAgent_ReloadConfigTLSConfigFailure(t *testing.T) {
 	tlsConf := a.tlsConfigurator.IncomingRPCConfig()
 
 	hcl = `
-		data_dir = "` + dataDir + `"
-		tls {
-			defaults {
-				verify_incoming = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+		data_dir: "` + dataDir + `"
+		tls: {
+			defaults: verify_incoming: true
+			grpc: verify_incoming:     false
 		}
 	`
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "hcl", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.Error(t, a.reloadConfigInternal(c))
 	tlsConf, err := tlsConf.GetConfigForClient(nil)
 	require.NoError(t, err)
@@ -4292,7 +4257,7 @@ func TestAgent_ReloadConfig_XDSUpdateRateLimit(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	cfg := fmt.Sprintf(`data_dir = %q`, testutil.TempDir(t, "agent"))
+	cfg := fmt.Sprintf(`data_dir: %q`, testutil.TempDir(t, "agent"))
 
 	a := NewTestAgent(t, cfg)
 	defer a.Shutdown()
@@ -4301,8 +4266,8 @@ func TestAgent_ReloadConfig_XDSUpdateRateLimit(t *testing.T) {
 		testutil.Logger(t),
 		config.FileSource{
 			Name:   t.Name(),
-			Format: "hcl",
-			Data:   cfg + ` xds { update_max_per_second = 1000 }`,
+			Format: "cue",
+			Data:   cfg + "\nxds: update_max_per_second: 1000",
 		},
 	)
 	require.NoError(t, a.reloadConfigInternal(c))
@@ -4314,7 +4279,7 @@ func TestAgent_ReloadConfig_EnableDebug(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	cfg := fmt.Sprintf(`data_dir = %q`, testutil.TempDir(t, "agent"))
+	cfg := fmt.Sprintf(`data_dir: %q`, testutil.TempDir(t, "agent"))
 
 	a := NewTestAgent(t, cfg)
 	defer a.Shutdown()
@@ -4323,8 +4288,8 @@ func TestAgent_ReloadConfig_EnableDebug(t *testing.T) {
 		testutil.Logger(t),
 		config.FileSource{
 			Name:   t.Name(),
-			Format: "hcl",
-			Data:   cfg + ` enable_debug = true`,
+			Format: "cue",
+			Data:   cfg + "\nenable_debug: true",
 		},
 	)
 	require.NoError(t, a.reloadConfigInternal(c))
@@ -4334,8 +4299,8 @@ func TestAgent_ReloadConfig_EnableDebug(t *testing.T) {
 		testutil.Logger(t),
 		config.FileSource{
 			Name:   t.Name(),
-			Format: "hcl",
-			Data:   cfg + ` enable_debug = false`,
+			Format: "cue",
+			Data:   cfg + "\nenable_debug: false",
 		},
 	)
 	require.NoError(t, a.reloadConfigInternal(c))
@@ -4350,19 +4315,17 @@ func TestAgent_consulConfig_AutoEncryptAllowTLS(t *testing.T) {
 	t.Parallel()
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `
-		data_dir = "` + dataDir + `"
-		tls {
-			defaults {
-				verify_incoming = true
-				ca_file = "../test/ca/root.cer"
-				cert_file = "../test/key/ourdomain.cer"
-				key_file = "../test/key/ourdomain.key"
+		data_dir: "` + dataDir + `"
+		tls: {
+			defaults: {
+				verify_incoming: true
+				ca_file:         "../test/ca/root.cer"
+				cert_file:       "../test/key/ourdomain.cer"
+				key_file:        "../test/key/ourdomain.key"
 			}
-			grpc {
-				verify_incoming = false
-			}
+			grpc: verify_incoming: false
 		}
-		auto_encrypt { allow_tls = true }
+		auto_encrypt: allow_tls: true
 	`
 	a := NewTestAgent(t, hcl)
 	defer a.Shutdown()
@@ -4376,9 +4339,9 @@ func TestAgent_ReloadConfigRPCClientConfig(t *testing.T) {
 
 	dataDir := testutil.TempDir(t, "agent") // we manage the data dir
 	hcl := `
-		data_dir = "` + dataDir + `"
-		server = false
-		bootstrap = false
+		data_dir:  "` + dataDir + `"
+		server:    false
+		bootstrap: false
 	`
 	a := NewTestAgent(t, hcl)
 
@@ -4386,14 +4349,12 @@ func TestAgent_ReloadConfigRPCClientConfig(t *testing.T) {
 	require.Equal(t, defaultRPCTimeout, a.baseDeps.ConnPool.RPCClientTimeout())
 
 	hcl = `
-		data_dir = "` + dataDir + `"
-		server = false
-		bootstrap = false
-		limits {
-			rpc_client_timeout = "2m"
-		}
+		data_dir:  "` + dataDir + `"
+		server:    false
+		bootstrap: false
+		limits: rpc_client_timeout: "2m"
 	`
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "hcl", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 
 	require.Equal(t, 2*time.Minute, a.baseDeps.ConnPool.RPCClientTimeout())
@@ -4406,7 +4367,7 @@ func TestAgent_consulConfig_RaftTrailingLogs(t *testing.T) {
 
 	t.Parallel()
 	hcl := `
-		raft_trailing_logs = 812345
+		raft_trailing_logs: 812345
 	`
 	a := NewTestAgent(t, hcl)
 	defer a.Shutdown()
@@ -4420,12 +4381,10 @@ func TestAgent_consulConfig_RequestLimits(t *testing.T) {
 
 	t.Parallel()
 	hcl := `
-		limits {
-			request_limits {
-				mode = "enforcing"
-				read_rate = 8888
-				write_rate = 9999
-			}
+		limits: request_limits: {
+			mode:       "enforcing"
+			read_rate:  8888
+			write_rate: 9999
 		}
 	`
 	a := NewTestAgent(t, hcl)
@@ -4928,31 +4887,24 @@ func TestAgentCache_serviceInConfigFile_initialFetchErrors_Issue6521(t *testing.
 	defer a1.Shutdown()
 	testrpc.WaitForLeader(t, a1.RPC, "dc1")
 
-	a2 := StartTestAgent(t, TestAgent{Name: "Agent2", HCL: `
-		server = false
-		bootstrap = false
-services {
-  name = "echo-client"
-  port = 8080
-  connect {
-    sidecar_service {
-      proxy {
-        upstreams {
-          destination_name = "echo"
-          local_bind_port  = 9191
-        }
-      }
-    }
-  }
-}
-
-services {
-  name = "echo"
-  port = 9090
-  connect {
-    sidecar_service {}
-  }
-}
+	a2 := StartTestAgent(t, TestAgent{Name: "Agent2", CUE: `
+		server:    false
+		bootstrap: false
+		services: [
+			{
+				name: "echo-client"
+				port: 8080
+				connect: sidecar_service: proxy: upstreams: [{
+					destination_name: "echo"
+					local_bind_port:  9191
+				}]
+			},
+			{
+				name: "echo"
+				port: 9090
+				connect: sidecar_service: {}
+			},
+		]
 	`})
 	defer a2.Shutdown()
 
@@ -5027,31 +4979,27 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 	// advance.
 	secondaryRPCPorts := freeport.GetN(t, 2)
 
-	a1 := StartTestAgent(t, TestAgent{Name: "bob", HCL: `
-		domain = "miso"
-		node_name = "bob"
-		datacenter = "dc1"
-		primary_datacenter = "dc1"
-		# tls
-		tls {
-			defaults {
-				ca_file = "../test/hostname/CertAuth.crt"
-				cert_file = "../test/hostname/Bob.crt"
-				key_file = "../test/hostname/Bob.key"
-				verify_incoming = true
-				verify_outgoing = true
+	a1 := StartTestAgent(t, TestAgent{Name: "bob", CUE: `
+		domain:             "miso"
+		node_name:          "bob"
+		datacenter:         "dc1"
+		primary_datacenter: "dc1"
+		// tls
+		tls: {
+			defaults: {
+				ca_file:         "../test/hostname/CertAuth.crt"
+				cert_file:       "../test/hostname/Bob.crt"
+				key_file:        "../test/hostname/Bob.key"
+				verify_incoming: true
+				verify_outgoing: true
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		# wanfed
-		connect {
-			enabled = true
-			enable_mesh_gateway_wan_federation = true
+		// wanfed
+		connect: {
+			enabled:                            true
+			enable_mesh_gateway_wan_federation: true
 		}
 	`})
 	defer a1.Shutdown()
@@ -5120,71 +5068,59 @@ func TestAgent_JoinWAN_viaMeshGateway(t *testing.T) {
 		require.NotEmpty(r, a1.PickRandomMeshGatewaySuitableForDialing("dc1"))
 	})
 
-	a2 := StartTestAgent(t, TestAgent{Name: "betty", HCL: `
-		domain = "miso"
-		node_name = "betty"
-		datacenter = "dc2"
-		primary_datacenter = "dc1"
-		# tls
-		tls {
-			defaults {
-				ca_file = "../test/hostname/CertAuth.crt"
-				cert_file = "../test/hostname/Betty.crt"
-				key_file = "../test/hostname/Betty.key"
-				verify_incoming = true
-				verify_outgoing = true
+	a2 := StartTestAgent(t, TestAgent{Name: "betty", CUE: `
+		domain:             "miso"
+		node_name:          "betty"
+		datacenter:         "dc2"
+		primary_datacenter: "dc1"
+		// tls
+		tls: {
+			defaults: {
+				ca_file:         "../test/hostname/CertAuth.crt"
+				cert_file:       "../test/hostname/Betty.crt"
+				key_file:        "../test/hostname/Betty.key"
+				verify_incoming: true
+				verify_outgoing: true
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		ports {
-			server = ` + strconv.Itoa(secondaryRPCPorts[0]) + `
-		}
-		# wanfed
-		primary_gateways = ["` + gwAddr + `"]
-		retry_interval_wan = "250ms"
-		connect {
-			enabled = true
-			enable_mesh_gateway_wan_federation = true
+		ports: server: ` + strconv.Itoa(secondaryRPCPorts[0]) + `
+		// wanfed
+		primary_gateways:   ["` + gwAddr + `"]
+		retry_interval_wan: "250ms"
+		connect: {
+			enabled:                            true
+			enable_mesh_gateway_wan_federation: true
 		}
 	`})
 	defer a2.Shutdown()
 	testrpc.WaitForTestAgent(t, a2.RPC, "dc2")
 
-	a3 := StartTestAgent(t, TestAgent{Name: "bonnie", HCL: `
-		domain = "miso"
-		node_name = "bonnie"
-		datacenter = "dc3"
-		primary_datacenter = "dc1"
-		# tls
-		tls {
-			defaults {
-				ca_file = "../test/hostname/CertAuth.crt"
-				cert_file = "../test/hostname/Bonnie.crt"
-				key_file = "../test/hostname/Bonnie.key"
-				verify_incoming = true
-				verify_outgoing = true
+	a3 := StartTestAgent(t, TestAgent{Name: "bonnie", CUE: `
+		domain:             "miso"
+		node_name:          "bonnie"
+		datacenter:         "dc3"
+		primary_datacenter: "dc1"
+		// tls
+		tls: {
+			defaults: {
+				ca_file:         "../test/hostname/CertAuth.crt"
+				cert_file:       "../test/hostname/Bonnie.crt"
+				key_file:        "../test/hostname/Bonnie.key"
+				verify_incoming: true
+				verify_outgoing: true
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		ports {
-			server = ` + strconv.Itoa(secondaryRPCPorts[1]) + `
-		}
-		# wanfed
-		primary_gateways = ["` + gwAddr + `"]
-		retry_interval_wan = "250ms"
-		connect {
-			enabled = true
-			enable_mesh_gateway_wan_federation = true
+		ports: server: ` + strconv.Itoa(secondaryRPCPorts[1]) + `
+		// wanfed
+		primary_gateways:   ["` + gwAddr + `"]
+		retry_interval_wan: "250ms"
+		connect: {
+			enabled:                            true
+			enable_mesh_gateway_wan_federation: true
 		}
 	`})
 	defer a3.Shutdown()
@@ -5371,46 +5307,34 @@ func TestAutoConfig_Integration(t *testing.T) {
 	require.NoError(t, err)
 
 	hclConfig := TestACLConfigWithParams(nil) + `
-		encrypt = "` + gossipKeyEncoded + `"
-		encrypt_verify_incoming = true
-		encrypt_verify_outgoing = true
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "` + caFile + `"
-				cert_file = "` + certFile + `"
-				key_file = "` + keyFile + `"
+		encrypt:                 "` + gossipKeyEncoded + `"
+		encrypt_verify_incoming: true
+		encrypt_verify_outgoing: true
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "` + caFile + `"
+				cert_file:       "` + certFile + `"
+				key_file:        "` + keyFile + `"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_config {
-			authorization {
-				enabled = true
-				static {
-					claim_mappings = {
-						consul_node_name = "node"
-					}
-					claim_assertions = [
-						"value.node == \"${node}\""
-					]
-					bound_issuer = "consul"
-					bound_audiences = [
-						"consul"
-					]
-					jwt_validation_pub_keys = ["` + strings.ReplaceAll(pub, "\n", "\\n") + `"]
-				}
+		connect: enabled: true
+		auto_config: authorization: {
+			enabled: true
+			static: {
+				claim_mappings: consul_node_name: "node"
+				claim_assertions:        ["value.node == \"${node}\""]
+				bound_issuer:            "consul"
+				bound_audiences:         ["consul"]
+				jwt_validation_pub_keys: ["` + strings.ReplaceAll(pub, "\n", "\\n") + `"]
 			}
 		}
 	`
 
-	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", HCL: hclConfig})
+	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", CUE: hclConfig})
 	defer srv.Shutdown()
 
 	testrpc.WaitForTestAgent(t, srv.RPC, "dc1", testrpc.WithToken(TestDefaultInitialManagementToken))
@@ -5428,33 +5352,29 @@ func TestAutoConfig_Integration(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	client := StartTestAgent(t, TestAgent{Name: "test-client",
+	client := StartTestAgent(t, TestAgent{
+		Name: "test-client",
 		Overrides: `
-			connect {
-				test_ca_leaf_root_change_spread = "1ns"
+			connect: test_ca_leaf_root_change_spread: "1ns"
+		`,
+		CUE: `
+			bootstrap: false
+			server:    false
+			tls: {
+				defaults: {
+					ca_file:         "` + caFile + `"
+					verify_outgoing: true
+				}
+				internal_rpc: verify_server_hostname: true
+			}
+			node_name: "test-client"
+			ports: server: ` + strconv.Itoa(srv.Config.RPCBindAddr.Port) + `
+			auto_config: {
+				enabled:          true
+				intro_token:      "` + token + `"
+				server_addresses: ["` + srv.Config.RPCBindAddr.String() + `"]
 			}
 		`,
-		HCL: `
-			bootstrap = false
-			server = false
-			tls {
-				defaults {
-					ca_file = "` + caFile + `"
-					verify_outgoing = true
-				}
-				internal_rpc {
-					verify_server_hostname = true
-				}
-			}
-			node_name = "test-client"
-			ports {
-				server = ` + strconv.Itoa(srv.Config.RPCBindAddr.Port) + `
-			}
-			auto_config {
-				enabled = true
-				intro_token = "` + token + `"
-				server_addresses = ["` + srv.Config.RPCBindAddr.String() + `"]
-			}`,
 	})
 
 	defer client.Shutdown()
@@ -5538,50 +5458,42 @@ func TestAgent_AutoEncrypt(t *testing.T) {
 	require.NoError(t, os.WriteFile(keyFile, []byte(key), 0600))
 
 	hclConfig := TestACLConfigWithParams(nil) + `
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "` + caFile + `"
-				cert_file = "` + certFile + `"
-				key_file = "` + keyFile + `"
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "` + caFile + `"
+				cert_file:       "` + certFile + `"
+				key_file:        "` + keyFile + `"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_encrypt { allow_tls = true }
+		connect: enabled:        true
+		auto_encrypt: allow_tls: true
 	`
 
-	srv := StartTestAgent(t, TestAgent{Name: "test-server", HCL: hclConfig})
+	srv := StartTestAgent(t, TestAgent{Name: "test-server", CUE: hclConfig})
 	defer srv.Shutdown()
 
 	testrpc.WaitForTestAgent(t, srv.RPC, "dc1", testrpc.WithToken(TestDefaultInitialManagementToken))
 
-	client := StartTestAgent(t, TestAgent{Name: "test-client", HCL: TestACLConfigWithParams(nil) + `
-	   bootstrap = false
-		server = false
-		tls {
-			defaults {
-				ca_file = "` + caFile + `"
-				verify_outgoing = true
+	client := StartTestAgent(t, TestAgent{
+		Name: "test-client", CUE: TestACLConfigWithParams(nil) + `
+			bootstrap: false
+			server:    false
+			tls: {
+				defaults: {
+					ca_file:         "` + caFile + `"
+					verify_outgoing: true
+				}
+				internal_rpc: verify_server_hostname: true
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-		}
-		node_name = "test-client"
-		auto_encrypt {
-			tls = true
-		}
-		ports {
-			server = ` + strconv.Itoa(srv.Config.RPCBindAddr.Port) + `
-		}
-		retry_join = ["` + srv.Config.SerfBindAddrLAN.String() + `"]`,
+			node_name: "test-client"
+			auto_encrypt: tls: true
+			ports: server:     ` + strconv.Itoa(srv.Config.RPCBindAddr.Port) + `
+			retry_join: ["` + srv.Config.SerfBindAddrLAN.String() + `"]
+		`,
 		UseHTTPS: true,
 	})
 
@@ -5629,9 +5541,9 @@ func TestSharedRPCRouter(t *testing.T) {
 	require.NotNil(t, server)
 
 	client := NewTestAgent(t, `
-		server = false
-		bootstrap = false
-		retry_join = ["`+srv.Config.SerfBindAddrLAN.String()+`"]
+		server:     false
+		bootstrap:  false
+		retry_join: ["`+srv.Config.SerfBindAddrLAN.String()+`"]
 	`)
 
 	testrpc.WaitForTestAgent(t, client.RPC, "dc1")
@@ -5763,29 +5675,25 @@ func TestAgent_AutoReloadDoReload_WhenCertAndKeyUpdated(t *testing.T) {
 	gossipKeyEncoded := base64.StdEncoding.EncodeToString(gossipKey)
 
 	hclConfig := TestACLConfigWithParams(nil) + `
-		encrypt = "` + gossipKeyEncoded + `"
-		encrypt_verify_incoming = true
-		encrypt_verify_outgoing = true
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "` + caFile + `"
-				cert_file = "` + certFile + `"
-				key_file = "` + keyFile + `"
+		encrypt:                 "` + gossipKeyEncoded + `"
+		encrypt_verify_incoming: true
+		encrypt_verify_outgoing: true
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "` + caFile + `"
+				cert_file:       "` + certFile + `"
+				key_file:        "` + keyFile + `"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_reload_config = true
+		connect: enabled: true
+		auto_reload_config: true
 	`
 
-	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", HCL: hclConfig})
+	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", CUE: hclConfig})
 	defer srv.Shutdown()
 
 	testrpc.WaitForTestAgent(t, srv.RPC, "dc1", testrpc.WithToken(TestDefaultInitialManagementToken))
@@ -5853,29 +5761,25 @@ func TestAgent_AutoReloadDoNotReload_WhenCaUpdated(t *testing.T) {
 	gossipKeyEncoded := base64.StdEncoding.EncodeToString(gossipKey)
 
 	hclConfig := TestACLConfigWithParams(nil) + `
-		encrypt = "` + gossipKeyEncoded + `"
-		encrypt_verify_incoming = true
-		encrypt_verify_outgoing = true
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "` + caFile + `"
-				cert_file = "` + certFile + `"
-				key_file = "` + keyFile + `"
+		encrypt:                 "` + gossipKeyEncoded + `"
+		encrypt_verify_incoming: true
+		encrypt_verify_outgoing: true
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "` + caFile + `"
+				cert_file:       "` + certFile + `"
+				key_file:        "` + keyFile + `"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_reload_config = true
+		connect: enabled: true
+		auto_reload_config: true
 	`
 
-	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", HCL: hclConfig})
+	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", CUE: hclConfig})
 	defer srv.Shutdown()
 
 	testrpc.WaitForTestAgent(t, srv.RPC, "dc1", testrpc.WithToken(TestDefaultInitialManagementToken))
@@ -5924,9 +5828,9 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 	caFile := filepath.Join(certsDir, "cacert.pem")
 	keyFile := filepath.Join(certsDir, "key.pem")
 
-	require.NoError(t, os.WriteFile(certFile, []byte(cert), 0600))
-	require.NoError(t, os.WriteFile(caFile, []byte(ca), 0600))
-	require.NoError(t, os.WriteFile(keyFile, []byte(privateKey), 0600))
+	require.NoError(t, os.WriteFile(certFile, []byte(cert), 0o600))
+	require.NoError(t, os.WriteFile(caFile, []byte(ca), 0o600))
+	require.NoError(t, os.WriteFile(keyFile, []byte(privateKey), 0o600))
 
 	// generate a gossip key
 	gossipKey := make([]byte, 32)
@@ -5937,31 +5841,27 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 
 	hclConfig := TestACLConfigWithParams(nil)
 
-	configFile := testutil.TempDir(t, "config") + "/config.hcl"
+	configFile := testutil.TempDir(t, "config") + "/config.cue"
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt = "`+gossipKeyEncoded+`"
-		encrypt_verify_incoming = true
-		encrypt_verify_outgoing = true
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "`+caFile+`"
-				cert_file = "`+certFile+`"
-				key_file = "`+keyFile+`"
+		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_verify_incoming: true
+		encrypt_verify_outgoing: true
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "`+caFile+`"
+				cert_file:       "`+certFile+`"
+				key_file:        "`+keyFile+`"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_reload_config = true
-	`), 0600))
+		connect: enabled: true
+		auto_reload_config: true
+	`), 0o600))
 
-	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", HCL: hclConfig, configFiles: []string{configFile}})
+	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", CUE: hclConfig, configFiles: []string{configFile}})
 	defer srv.Shutdown()
 
 	testrpc.WaitForTestAgent(t, srv.RPC, "dc1", testrpc.WithToken(TestDefaultInitialManagementToken))
@@ -5979,29 +5879,25 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 	})
 	require.NoError(t, err)
 	certFileNew := filepath.Join(certsDir, "cert_new.pem")
-	require.NoError(t, os.WriteFile(certFileNew, []byte(certNew), 0600))
+	require.NoError(t, os.WriteFile(certFileNew, []byte(certNew), 0o600))
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt = "`+gossipKeyEncoded+`"
-		encrypt_verify_incoming = true
-		encrypt_verify_outgoing = true
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "`+caFile+`"
-				cert_file = "`+certFileNew+`"
-				key_file = "`+keyFile+`"
+		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_verify_incoming: true
+		encrypt_verify_outgoing: true
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "`+caFile+`"
+				cert_file:       "`+certFileNew+`"
+				key_file:        "`+keyFile+`"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_reload_config = true
-	`), 0600))
+		connect: enabled: true
+		auto_reload_config: true
+	`), 0o600))
 
 	// cert should not change as we did not update the associated key
 	time.Sleep(1 * time.Second)
@@ -6012,7 +5908,7 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 		require.Equal(r, cert1Key, cert.PrivateKey)
 	})
 
-	require.NoError(t, os.WriteFile(keyFile, []byte(privateKeyNew), 0600))
+	require.NoError(t, os.WriteFile(keyFile, []byte(privateKeyNew), 0o600))
 
 	// cert should change as we did not update the associated key
 	time.Sleep(1 * time.Second)
@@ -6051,9 +5947,9 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 	caFile := filepath.Join(certsDir, "cacert.pem")
 	keyFile := filepath.Join(certsDir, "key.pem")
 
-	require.NoError(t, os.WriteFile(certFile, []byte(cert), 0600))
-	require.NoError(t, os.WriteFile(caFile, []byte(ca), 0600))
-	require.NoError(t, os.WriteFile(keyFile, []byte(privateKey), 0600))
+	require.NoError(t, os.WriteFile(certFile, []byte(cert), 0o600))
+	require.NoError(t, os.WriteFile(caFile, []byte(ca), 0o600))
+	require.NoError(t, os.WriteFile(keyFile, []byte(privateKey), 0o600))
 
 	// generate a gossip key
 	gossipKey := make([]byte, 32)
@@ -6064,31 +5960,27 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 
 	hclConfig := TestACLConfigWithParams(nil)
 
-	configFile := testutil.TempDir(t, "config") + "/config.hcl"
+	configFile := testutil.TempDir(t, "config") + "/config.cue"
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt = "`+gossipKeyEncoded+`"
-		encrypt_verify_incoming = true
-		encrypt_verify_outgoing = true
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "`+caFile+`"
-				cert_file = "`+certFile+`"
-				key_file = "`+keyFile+`"
+		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_verify_incoming: true
+		encrypt_verify_outgoing: true
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "`+caFile+`"
+				cert_file:       "`+certFile+`"
+				key_file:        "`+keyFile+`"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_reload_config = true
-	`), 0600))
+		connect: enabled: true
+		auto_reload_config: true
+	`), 0o600))
 
-	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", HCL: hclConfig, configFiles: []string{configFile}})
+	srv := StartTestAgent(t, TestAgent{Name: "TestAgent-Server", CUE: hclConfig, configFiles: []string{configFile}})
 
 	defer srv.Shutdown()
 
@@ -6107,7 +5999,7 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 	})
 	require.NoError(t, err)
 	certFileNew := filepath.Join(certsDir, "cert_new.pem")
-	require.NoError(t, os.WriteFile(keyFile, []byte(privateKeyNew), 0600))
+	require.NoError(t, os.WriteFile(keyFile, []byte(privateKeyNew), 0o600))
 	// cert should not change as we did not update the associated key
 	time.Sleep(1 * time.Second)
 	retry.Run(t, func(r *retry.R) {
@@ -6117,29 +6009,25 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 		require.Equal(r, cert1Key, cert.PrivateKey)
 	})
 
-	require.NoError(t, os.WriteFile(certFileNew, []byte(certNew), 0600))
+	require.NoError(t, os.WriteFile(certFileNew, []byte(certNew), 0o600))
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt = "`+gossipKeyEncoded+`"
-		encrypt_verify_incoming = true
-		encrypt_verify_outgoing = true
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "`+caFile+`"
-				cert_file = "`+certFileNew+`"
-				key_file = "`+keyFile+`"
+		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_verify_incoming: true
+		encrypt_verify_outgoing: true
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "`+caFile+`"
+				cert_file:       "`+certFileNew+`"
+				key_file:        "`+keyFile+`"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_reload_config = true
-	`), 0600))
+		connect: enabled: true
+		auto_reload_config: true
+	`), 0o600))
 
 	// cert should change as we did not update the associated key
 	time.Sleep(1 * time.Second)
@@ -6184,7 +6072,6 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 }
 
 func Test_coalesceTimerTwoPeriods(t *testing.T) {
-
 	certsDir := testutil.TempDir(t, "auto-config")
 
 	// write some test TLS certificates out to the cfg dir
@@ -6209,9 +6096,9 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 	caFile := filepath.Join(certsDir, "cacert.pem")
 	keyFile := filepath.Join(certsDir, "key.pem")
 
-	require.NoError(t, os.WriteFile(certFile, []byte(cert), 0600))
-	require.NoError(t, os.WriteFile(caFile, []byte(ca), 0600))
-	require.NoError(t, os.WriteFile(keyFile, []byte(privateKey), 0600))
+	require.NoError(t, os.WriteFile(certFile, []byte(cert), 0o600))
+	require.NoError(t, os.WriteFile(caFile, []byte(ca), 0o600))
+	require.NoError(t, os.WriteFile(keyFile, []byte(privateKey), 0o600))
 
 	// generate a gossip key
 	gossipKey := make([]byte, 32)
@@ -6222,32 +6109,28 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 
 	hclConfig := TestACLConfigWithParams(nil)
 
-	configFile := testutil.TempDir(t, "config") + "/config.hcl"
+	configFile := testutil.TempDir(t, "config") + "/config.cue"
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt = "`+gossipKeyEncoded+`"
-		encrypt_verify_incoming = true
-		encrypt_verify_outgoing = true
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "`+caFile+`"
-				cert_file = "`+certFile+`"
-				key_file = "`+keyFile+`"
+		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_verify_incoming: true
+		encrypt_verify_outgoing: true
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "`+caFile+`"
+				cert_file:       "`+certFile+`"
+				key_file:        "`+keyFile+`"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_reload_config = true
-	`), 0600))
+		connect: enabled: true
+		auto_reload_config: true
+	`), 0o600))
 
 	coalesceInterval := 100 * time.Millisecond
-	testAgent := TestAgent{Name: "TestAgent-Server", HCL: hclConfig, configFiles: []string{configFile}, Config: &config.RuntimeConfig{
+	testAgent := TestAgent{Name: "TestAgent-Server", CUE: hclConfig, configFiles: []string{configFile}, Config: &config.RuntimeConfig{
 		AutoReloadConfigCoalesceInterval: coalesceInterval,
 	}}
 	srv := StartTestAgent(t, testAgent)
@@ -6268,29 +6151,25 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 	})
 	require.NoError(t, err)
 	certFileNew := filepath.Join(certsDir, "cert_new.pem")
-	require.NoError(t, os.WriteFile(certFileNew, []byte(certNew), 0600))
+	require.NoError(t, os.WriteFile(certFileNew, []byte(certNew), 0o600))
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt = "`+gossipKeyEncoded+`"
-		encrypt_verify_incoming = true
-		encrypt_verify_outgoing = true
-		tls {
-			defaults {
-				verify_incoming = true
-				verify_outgoing = true
-				ca_file = "`+caFile+`"
-				cert_file = "`+certFileNew+`"
-				key_file = "`+keyFile+`"
+		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_verify_incoming: true
+		encrypt_verify_outgoing: true
+		tls: {
+			defaults: {
+				verify_incoming: true
+				verify_outgoing: true
+				ca_file:         "`+caFile+`"
+				cert_file:       "`+certFileNew+`"
+				key_file:        "`+keyFile+`"
 			}
-			internal_rpc {
-				verify_server_hostname = true
-			}
-			grpc {
-				verify_incoming = false
-			}
+			internal_rpc: verify_server_hostname: true
+			grpc: verify_incoming:                false
 		}
-		connect { enabled = true }
-		auto_reload_config = true
-	`), 0600))
+		connect: enabled: true
+		auto_reload_config: true
+	`), 0o600))
 
 	// cert should not change as we did not update the associated key
 	time.Sleep(coalesceInterval * 2)
@@ -6301,7 +6180,7 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 		require.Equal(r, cert1Key, cert.PrivateKey)
 	})
 
-	require.NoError(t, os.WriteFile(keyFile, []byte(privateKeyNew), 0600))
+	require.NoError(t, os.WriteFile(keyFile, []byte(privateKeyNew), 0o600))
 
 	// cert should change as we did not update the associated key
 	time.Sleep(coalesceInterval * 2)
@@ -6309,7 +6188,6 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 		require.NotEqual(r, cert1Pub, srv.tlsConfigurator.Cert().Certificate)
 		require.NotEqual(r, cert1Key, srv.tlsConfigurator.Cert().PrivateKey)
 	})
-
 }
 
 func TestAgent_startListeners(t *testing.T) {
@@ -6395,20 +6273,17 @@ func TestAgent_ServerCertificate(t *testing.T) {
 
 	// Leader should acquire a sever cert after bootstrapping.
 	a1 := NewTestAgent(t, `
-node_name = "a1"
-acl {
-	enabled = true
-	tokens {
-		initial_management = "root"
-		default = "root"
-	}
-}
-connect {
-	enabled = true
-}
-peering {
-	enabled = true
-}`)
+		node_name: "a1"
+		acl: {
+			enabled: true
+			tokens: {
+				initial_management: "root"
+				default:            "root"
+			}
+		}
+		connect: enabled: true
+		peering: enabled: true
+	`)
 	defer a1.Shutdown()
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1")
 
@@ -6421,21 +6296,18 @@ peering {
 
 	// Join a follower, and it should be able to acquire a server cert as well.
 	a2 := NewTestAgent(t, `
-node_name = "a2"
-bootstrap = false
-acl {
-	enabled = true
-	tokens {
-		initial_management = "root"
-		default = "root"
-	}
-}
-connect {
-	enabled = true
-}
-peering {
-	enabled = true
-}`)
+		node_name: "a2"
+		bootstrap: false
+		acl: {
+			enabled: true
+			tokens: {
+				initial_management: "root"
+				default:            "root"
+			}
+		}
+		connect: enabled: true
+		peering: enabled: true
+	`)
 	defer a2.Shutdown()
 
 	_, err := a2.JoinLAN([]string{fmt.Sprintf("127.0.0.1:%d", a1.Config.SerfPortLAN)}, nil)

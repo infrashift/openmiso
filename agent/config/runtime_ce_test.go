@@ -4,7 +4,6 @@
 package config
 
 import (
-	"fmt"
 	"net"
 	"os"
 	"testing"
@@ -45,8 +44,7 @@ func TestLoad_IntegrationWithFlags_CE(t *testing.T) {
 				`-data-dir=` + dataDir,
 				`-server=false`,
 			},
-			json: []string{`{ "partition": "foo" }`},
-			hcl:  []string{`partition = "foo"`},
+			cue: []string{`partition: "foo"`},
 			expectedWarnings: []string{
 				`"partition" is not supported yet and has no effect`,
 			},
@@ -61,8 +59,7 @@ func TestLoad_IntegrationWithFlags_CE(t *testing.T) {
 				`-data-dir=` + dataDir,
 				`-server`,
 			},
-			json: []string{`{ "partition": "foo" }`},
-			hcl:  []string{`partition = "foo"`},
+			cue: []string{`partition: "foo"`},
 			expectedWarnings: []string{
 				`"partition" is not supported yet and has no effect`,
 			},
@@ -80,10 +77,7 @@ func TestLoad_IntegrationWithFlags_CE(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		for _, format := range []string{"json", "hcl"} {
-			name := fmt.Sprintf("%v_%v", tc.desc, format)
-			t.Run(name, tc.run(format, dataDir))
-		}
+		t.Run(tc.desc, tc.run(dataDir))
 	}
 }
 
@@ -114,9 +108,9 @@ func TestLoad_ReportingConfig(t *testing.T) {
 		require.Equal(t, false, result.RuntimeConfig.Reporting.License.Enabled)
 	})
 
-	t.Run("load from HCL defaults to false", func(t *testing.T) {
+	t.Run("load from CUE defaults to false", func(t *testing.T) {
 		content := `
-		  reporting {}
+			reporting: {}
 		`
 
 		opts := LoadOpts{
@@ -125,8 +119,8 @@ func TestLoad_ReportingConfig(t *testing.T) {
 			}},
 			Overrides: []Source{
 				FileSource{
-					Name:   "reporting.hcl",
-					Format: "hcl",
+					Name:   "reporting.cue",
+					Format: "cue",
 					Data:   content,
 				},
 			},
@@ -139,11 +133,9 @@ func TestLoad_ReportingConfig(t *testing.T) {
 	})
 
 	t.Run("with value set returns warning and defaults to false", func(t *testing.T) {
-		content := `reporting {
-			license {
-			  enabled = true
-			}
-		}`
+		content := `
+			reporting: license: enabled: true
+		`
 
 		opts := LoadOpts{
 			FlagValues: FlagValuesTarget{Config: Config{
@@ -151,8 +143,8 @@ func TestLoad_ReportingConfig(t *testing.T) {
 			}},
 			Overrides: []Source{
 				FileSource{
-					Name:   "reporting.hcl",
-					Format: "hcl",
+					Name:   "reporting.cue",
+					Format: "cue",
 					Data:   content,
 				},
 			},

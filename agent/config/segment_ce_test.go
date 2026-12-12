@@ -4,7 +4,6 @@
 package config
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -19,8 +18,10 @@ func TestSegments(t *testing.T) {
 			args: []string{
 				`-data-dir=` + dataDir,
 			},
-			json:        []string{`{ "server": true, "segment": "a" }`},
-			hcl:         []string{` server = true segment = "a" `},
+			cue: []string{`
+				server:  true
+				segment: "a"
+			`},
 			expectedErr: `Network segments are not supported in this version of OpenMiso`,
 			expectedWarnings: []string{
 				enterpriseConfigKeyError{key: "segment"}.Error(),
@@ -31,8 +32,11 @@ func TestSegments(t *testing.T) {
 			args: []string{
 				`-data-dir=` + dataDir,
 			},
-			json:        []string{`{ "segments":[{ "name":"x" }] }`},
-			hcl:         []string{`segments = [{ name = "x" }]`},
+			cue: []string{`
+				segments: [{
+					name: "x"
+				}]
+			`},
 			expectedErr: `Port for segment "x" cannot be <= 0`,
 			expectedWarnings: []string{
 				enterpriseConfigKeyError{key: "segments"}.Error(),
@@ -43,8 +47,12 @@ func TestSegments(t *testing.T) {
 			args: []string{
 				`-data-dir=` + dataDir,
 			},
-			json:        []string{`{ "segments":[{ "name":"x", "port": 123 }] }`},
-			hcl:         []string{`segments = [{ name = "x" port = 123 }]`},
+			cue: []string{`
+				segments: [{
+					name: "x"
+					port: 123
+				}]
+			`},
 			expectedErr: `Network segments are not supported in this version of OpenMiso`,
 			expectedWarnings: []string{
 				enterpriseConfigKeyError{key: "segments"}.Error(),
@@ -53,9 +61,6 @@ func TestSegments(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		for _, format := range []string{"json", "hcl"} {
-			name := fmt.Sprintf("%v_%v", tc.desc, format)
-			t.Run(name, tc.run(format, dataDir))
-		}
+		t.Run(tc.desc, tc.run(dataDir))
 	}
 }

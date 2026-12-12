@@ -96,9 +96,9 @@ func TestRetryJoin(t *testing.T) {
 	defer a.Shutdown()
 
 	b := agent.NewTestAgent(t, `
-		retry_join = ["`+a.Config.SerfBindAddrLAN.String()+`"]
-		retry_join_wan = ["`+a.Config.SerfBindAddrWAN.String()+`"]
-		retry_interval = "100ms"
+		retry_join:     ["`+a.Config.SerfBindAddrLAN.String()+`"]
+		retry_join_wan: ["`+a.Config.SerfBindAddrWAN.String()+`"]
+		retry_interval: "100ms"
 	`)
 	defer b.Shutdown()
 

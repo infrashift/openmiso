@@ -274,10 +274,8 @@ func TestAutoEncrypt_InitialConfiguration(t *testing.T) {
 
 	mcfg := newMockedConfig(t)
 	loader := setupRuntimeConfig(t)
-	loader.addConfigHCL(`
-		auto_encrypt {
-			tls = true
-		}
+	loader.addConfigCUE(`
+		auto_encrypt: tls: true
 	`)
 	loader.opts.FlagValues.NodeName = &nodeName
 	mcfg.Config.Loader = loader.Load

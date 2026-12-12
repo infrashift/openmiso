@@ -87,23 +87,24 @@ func TestTxnEndpoint_Bad_Size_Item(t *testing.T) {
 	})
 
 	t.Run("exceeds configured max txn len", func(t *testing.T) {
-		a := NewTestAgent(t, "limits = { txn_max_req_len = 700000 }")
+		a := NewTestAgent(t, `limits: txn_max_req_len: 700000`)
 		testIt(t, a, false)
 		a.Shutdown()
 	})
 
 	t.Run("exceeds default max kv value size", func(t *testing.T) {
-		a := NewTestAgent(t, "limits = { txn_max_req_len = 123456789 }")
+		a := NewTestAgent(t, `limits: txn_max_req_len: 123456789`)
 		testIt(t, a, false)
 		a.Shutdown()
 	})
 
 	t.Run("allowed", func(t *testing.T) {
 		a := NewTestAgent(t, `
-limits = {
-	txn_max_req_len = 123456789
-	kv_max_value_size = 123456789
-}`)
+			limits: {
+				txn_max_req_len:   123456789
+				kv_max_value_size: 123456789
+			}
+		`)
 		testIt(t, a, true)
 		a.Shutdown()
 	})
@@ -170,29 +171,30 @@ func TestTxnEndpoint_Bad_Size_Net(t *testing.T) {
 	})
 
 	t.Run("exceeds configured max txn len", func(t *testing.T) {
-		a := NewTestAgent(t, "limits = { txn_max_req_len = 700000 }")
+		a := NewTestAgent(t, `limits: txn_max_req_len: 700000`)
 		testIt(a, false)
 		a.Shutdown()
 	})
 
 	t.Run("exceeds default max kv value size", func(t *testing.T) {
-		a := NewTestAgent(t, "limits = { txn_max_req_len = 123456789 }")
+		a := NewTestAgent(t, `limits: txn_max_req_len: 123456789`)
 		testIt(a, false)
 		a.Shutdown()
 	})
 
 	t.Run("allowed", func(t *testing.T) {
 		a := NewTestAgent(t, `
-limits = {
-	txn_max_req_len = 123456789
-	kv_max_value_size = 123456789
-}`)
+			limits: {
+				txn_max_req_len:   123456789
+				kv_max_value_size: 123456789
+			}
+		`)
 		testIt(a, true)
 		a.Shutdown()
 	})
 
 	t.Run("allowed kv max backward compatible", func(t *testing.T) {
-		a := NewTestAgent(t, "limits = { kv_max_value_size = 123456789 }")
+		a := NewTestAgent(t, `limits: kv_max_value_size: 123456789`)
 		testIt(a, true)
 		a.Shutdown()
 	})
@@ -809,7 +811,7 @@ func TestTxnEndpoint_OperationsSize(t *testing.T) {
 
 	t.Run("too-many-operations", func(t *testing.T) {
 		var ops []api.TxnOp
-		agent := NewTestAgent(t, "limits = { txn_max_req_len = 700000 }")
+		agent := NewTestAgent(t, `limits: txn_max_req_len: 700000`)
 
 		for i := 0; i < 130; i++ {
 			ops = append(ops, api.TxnOp{
@@ -832,7 +834,7 @@ func TestTxnEndpoint_OperationsSize(t *testing.T) {
 
 	t.Run("allowed", func(t *testing.T) {
 		var ops []api.TxnOp
-		agent := NewTestAgent(t, "limits = { txn_max_req_len = 700000 }")
+		agent := NewTestAgent(t, `limits: txn_max_req_len: 700000`)
 
 		for i := 0; i < 128; i++ {
 			ops = append(ops, api.TxnOp{

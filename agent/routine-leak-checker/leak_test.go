@@ -63,17 +63,11 @@ func setupPrimaryServer(t *testing.T) *agent.TestAgent {
 	aclParams.EnableTokenReplication = true
 
 	config := `
-	   server = true
-		datacenter = "primary"
-		primary_datacenter = "primary"
-		
-		connect {
-			enabled = true
-		}
-		
-		auto_encrypt {
-			allow_tls = true
-		}
+		server:             true
+		datacenter:         "primary"
+		primary_datacenter: "primary"
+		connect: enabled:        true
+		auto_encrypt: allow_tls: true
 	` + agent.TestACLConfigWithParams(aclParams)
 
 	a := agent.NewTestAgent(t, config)

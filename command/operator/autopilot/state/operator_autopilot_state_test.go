@@ -53,7 +53,7 @@ func TestStateCommand_Pretty(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, `
-		node_id = "f0427127-7531-455a-b651-f1ea1d8451f0"
+		node_id: "f0427127-7531-455a-b651-f1ea1d8451f0"
 	`)
 
 	defer a.Shutdown()

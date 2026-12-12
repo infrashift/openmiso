@@ -912,7 +912,7 @@ function delete_config_entry {
 function register_services {
   local DC=${1:-primary}
   wait_for_leader "$DC"
-  docker_consul_exec ${DC} sh -c "miso services register /workdir/${DC}/register/service_*.hcl"
+  docker_consul_exec ${DC} sh -c "miso services register /workdir/${DC}/register/service_*.cue"
 }
 
 # wait_for_leader waits until a leader is elected.
