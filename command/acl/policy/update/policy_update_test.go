@@ -38,7 +38,7 @@ func TestPolicyUpdateCommand(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 
@@ -87,7 +87,7 @@ func TestPolicyUpdateCommand_JSON(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 

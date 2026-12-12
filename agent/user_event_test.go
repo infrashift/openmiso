@@ -207,7 +207,7 @@ func TestUserEventToken(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig()+`
+	a := NewTestAgent(t, TestACLConfig(t)+`
 	`)
 	defer a.Shutdown()
 

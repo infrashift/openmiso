@@ -20,7 +20,7 @@ import (
 )
 
 func TestAgent_local_proxycfg(t *testing.T) {
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")

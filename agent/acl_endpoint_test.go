@@ -213,7 +213,7 @@ func TestACL_HTTP(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1368,7 +1368,7 @@ func TestACL_LoginProcedure_HTTP(t *testing.T) {
 
 	// This tests AuthMethods, BindingRules, Login, and Logout.
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1932,7 +1932,7 @@ func TestACLEndpoint_LoginLogout_jwt(t *testing.T) {
 
 	t.Parallel()
 
-	a := NewTestAgent(t, TestACLConfigWithParams(nil))
+	a := NewTestAgent(t, TestACLConfigWithParams(t, nil))
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -2097,7 +2097,7 @@ func TestACL_Authorize(t *testing.T) {
 	}
 
 	t.Parallel()
-	a1 := NewTestAgent(t, TestACLConfigWithParams(nil))
+	a1 := NewTestAgent(t, TestACLConfigWithParams(t, nil))
 	defer a1.Shutdown()
 
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1", testrpc.WithToken(TestDefaultInitialManagementToken))
@@ -2139,7 +2139,7 @@ func TestACL_Authorize(t *testing.T) {
 	secondaryParams.ReplicationToken = secondaryParams.InitialManagementToken
 	secondaryParams.EnableTokenReplication = true
 
-	a2 := NewTestAgent(t, "datacenter: \"dc2\"\n"+TestACLConfigWithParams(secondaryParams))
+	a2 := NewTestAgent(t, "datacenter: \"dc2\"\n"+TestACLConfigWithParams(t, secondaryParams))
 	defer a2.Shutdown()
 
 	addr := fmt.Sprintf("127.0.0.1:%d", a1.Config.SerfPortWAN)
@@ -2640,7 +2640,7 @@ func TestHTTPHandlers_ACLReplicationStatus(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
 	req, _ := http.NewRequest("GET", "/v1/acl/replication", nil)

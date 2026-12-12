@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/testrpc"
 )
 
@@ -75,8 +76,8 @@ func TestHTTPAPI_MethodNotAllowed_CE(t *testing.T) {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management: "sekrit"
-				agent:              "sekrit"
+				initial_management_file: "`+testutil.SecretFile(t, "sekrit")+`"
+				agent_file:              "`+testutil.SecretFile(t, "sekrit")+`"
 			}
 		}
 	`)

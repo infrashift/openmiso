@@ -790,7 +790,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc: "acl.tokens.replace does not enable acl replication",
-		cue:  []string{`acl: tokens: replication: "a"`},
+		cue:  []string{`acl: tokens: replication_file: "` + testutil.SecretFile(t, "a") + `"`},
 		expected: func(rt *RuntimeConfig) {
 			rt.ACLTokens.ACLReplicationToken = "a"
 			rt.ACLTokenReplication = false
@@ -1235,7 +1235,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 	run(t, testCase{
 		desc:        "encrypt has invalid key",
-		cue:         []string{`encrypt: "this is not a valid key"`},
+		cue:         []string{`encrypt_file: "` + testutil.SecretFile(t, "this is not a valid key") + `"`},
 		expectedErr: "encrypt has invalid key: illegal base64 data at input byte 4",
 	})
 	run(t, testCase{
@@ -1457,6 +1457,41 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			}
 			rt.DataDir = dataDir
 		},
+	})
+	run(t, testCase{
+		desc:        "a secret in the configuration",
+		cue:         []string{`acl: tokens: agent: "abc"`},
+		expectedErr: "invalid config key acl.tokens.agent: a secret comes only from a file, use acl.tokens.agent_file",
+	})
+	run(t, testCase{
+		desc:        "a service token in the configuration",
+		cue:         []string{`services: web: token: "abc"`},
+		expectedErr: "invalid config key services[web].token: a secret comes only from a file, use services[web].token_file",
+	})
+	run(t, testCase{
+		desc: "a secret file with white space",
+		cue:  []string{`acl: tokens: agent_file: "` + testutil.SecretFile(t, " abc\n\n") + `"`},
+		expected: func(rt *RuntimeConfig) {
+			rt.DataDir = dataDir
+			rt.ACLTokens.ACLAgentToken = "abc"
+		},
+	})
+	emptySecret := testutil.SecretFile(t, " \n")
+	run(t, testCase{
+		desc:        "an empty secret file",
+		cue:         []string{`acl: tokens: agent_file: "` + emptySecret + `"`},
+		expectedErr: fmt.Sprintf("acl.tokens.agent_file: the file %q is empty", emptySecret),
+	})
+	run(t, testCase{
+		desc:        "a secret file that does not exist",
+		cue:         []string{`encrypt_file: "` + filepath.Join(dataDir, "no-such-file") + `"`},
+		expectedErr: "encrypt_file: stat " + filepath.Join(dataDir, "no-such-file") + ": no such file or directory",
+	})
+	largeSecret := testutil.SecretFile(t, strings.Repeat("a", maxSecretFileSize+1))
+	run(t, testCase{
+		desc:        "a secret file that is too large",
+		cue:         []string{`acl: tokens: default_file: "` + largeSecret + `"`},
+		expectedErr: fmt.Sprintf("acl.tokens.default_file: the file %q is larger than 65536 bytes", largeSecret),
 	})
 	run(t, testCase{
 		desc:        "log_level in a file",
@@ -2669,7 +2704,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		cue: []string{`
 			auto_config: {
 				enabled:          true
-				intro_token:      "blah"
+				intro_token_file: "` + testutil.SecretFile(t, "blah") + `"
 				server_addresses: ["198.18.0.1"]
 			}
 			auto_encrypt: tls: true
@@ -2683,7 +2718,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			server: true
 			auto_config: {
 				enabled:          true
-				intro_token:      "blah"
+				intro_token_file: "` + testutil.SecretFile(t, "blah") + `"
 				server_addresses: ["198.18.0.1"]
 			}
 			tls: internal_rpc: verify_outgoing: true
@@ -2697,7 +2732,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			auto_config: {
 				enabled:          true
 				server_addresses: ["198.18.0.1"]
-				intro_token:      "foo"
+				intro_token_file: "` + testutil.SecretFile(t, "foo") + `"
 			}
 		`},
 		expectedErr: "auto_config.enabled cannot be set without configuring TLS for server communications",
@@ -2721,7 +2756,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 			}
 			tls: internal_rpc: verify_outgoing: true
 		`},
-		expectedErr: "auto_config needs auto_config.intro_token, auto_config.intro_token_file or the MISO_INTRO_TOKEN environment variable",
+		expectedErr: "auto_config needs auto_config.intro_token_file",
 	})
 
 	run(t, testCase{
@@ -2729,7 +2764,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		cue: []string{`
 			auto_config: {
 				enabled:     true
-				intro_token: "blah"
+				intro_token_file: "` + testutil.SecretFile(t, "blah") + `"
 			}
 			tls: internal_rpc: verify_outgoing: true
 		`},
@@ -2741,7 +2776,6 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		cue: []string{`
 			auto_config: {
 				enabled:          true
-				intro_token:      "blah"
 				intro_token_file: "blah"
 				server_addresses: ["198.18.0.1"]
 				dns_sans:         ["foo"]
@@ -2751,12 +2785,10 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		`},
 		expectedWarnings: []string{
 			"Cannot parse ip \"invalid\" from auto_config.ip_sans",
-			"Both an intro token and intro token file are set. The intro token will be used instead of the file",
 		},
 		expected: func(rt *RuntimeConfig) {
 			rt.ConnectEnabled = true
 			rt.AutoConfig.Enabled = true
-			rt.AutoConfig.IntroToken = "blah"
 			rt.AutoConfig.IntroTokenFile = "blah"
 			rt.AutoConfig.ServerAddresses = []string{"198.18.0.1"}
 			rt.AutoConfig.DNSSANs = []string{"foo"}
@@ -3364,7 +3396,6 @@ func TestLoad_FullConfig(t *testing.T) {
 		AutoEncryptAllowTLS: true,
 		AutoConfig: AutoConfig{
 			Enabled:         false,
-			IntroToken:      "OpBPGRwt",
 			IntroTokenFile:  "gFvAXwI8",
 			DNSSANs:         []string{"6zdaWg9J"},
 			IPSANs:          []net.IP{net.IPv4(198, 18, 99, 99)},

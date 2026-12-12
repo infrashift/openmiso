@@ -45,7 +45,7 @@ func TestAgentConnectCALeafCert_aclCheckBeforeCache(t *testing.T) {
 	}
 	t.Parallel()
 
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 	testrpc.WaitForActiveCARoot(t, a.RPC, "dc1", nil)

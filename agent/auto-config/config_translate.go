@@ -55,22 +55,22 @@ func translateConfig(c *pbconfig.Config) config.Config {
 		}
 
 		if t := c.ACL.Tokens; t != nil {
-			tokens := make([]config.ServiceProviderToken, 0, len(t.ManagedServiceProvider))
+			tokens := make([]config.ServiceProviderSecret, 0, len(t.ManagedServiceProvider))
 			for _, mspToken := range t.ManagedServiceProvider {
-				tokens = append(tokens, config.ServiceProviderToken{
+				tokens = append(tokens, config.ServiceProviderSecret{
 					AccessorID: &mspToken.AccessorID,
 					SecretID:   &mspToken.SecretID,
 				})
 			}
 
-			result.ACL.Tokens = config.Tokens{
-				InitialManagement:      stringPtrOrNil(t.InitialManagement),
-				AgentRecovery:          stringPtrOrNil(t.AgentRecovery),
-				Replication:            stringPtrOrNil(t.Replication),
-				Default:                stringPtrOrNil(t.Default),
-				Agent:                  stringPtrOrNil(t.Agent),
-				ManagedServiceProvider: tokens,
-			}
+			// The servers send the tokens over the network, so they are not
+			// in files (ADR-0008).
+			result.Secrets.InitialManagementToken = stringPtrOrNil(t.InitialManagement)
+			result.Secrets.AgentRecoveryToken = stringPtrOrNil(t.AgentRecovery)
+			result.Secrets.ReplicationToken = stringPtrOrNil(t.Replication)
+			result.Secrets.DefaultToken = stringPtrOrNil(t.Default)
+			result.Secrets.AgentToken = stringPtrOrNil(t.Agent)
+			result.Secrets.ManagedServiceProvider = tokens
 		}
 	}
 
@@ -78,7 +78,7 @@ func translateConfig(c *pbconfig.Config) config.Config {
 		result.RetryJoinLAN = g.RetryJoinLAN
 
 		if e := c.Gossip.Encryption; e != nil {
-			result.EncryptKey = stringPtrOrNil(e.Key)
+			result.Secrets.EncryptKey = stringPtrOrNil(e.Key)
 			result.EncryptVerifyIncoming = &e.VerifyIncoming
 			result.EncryptVerifyOutgoing = &e.VerifyOutgoing
 		}

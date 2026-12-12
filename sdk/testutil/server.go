@@ -312,7 +312,7 @@ func NewTestServerConfigT(t TestingTB, cb ServerConfigCallback) (*TestServer, er
 		cb(cfg)
 	}
 
-	b, err := json.Marshal(cfg)
+	b, err := configJSON(cfg, tmpdir)
 	if err != nil {
 		os.RemoveAll(tmpdir)
 		return nil, errors.Wrap(err, "failed marshaling json")
@@ -661,4 +661,47 @@ func findMisoVersion() (*version.Version, error) {
 		return nil, errors.Wrap(err, "error parsing miso version")
 	}
 	return parsed, nil
+}
+
+// configJSON returns the agent configuration as JSON. The agent reads a secret
+// only from a file (ADR-0008). So configJSON writes the gossip key and each ACL
+// token to a file in dir, and gives the path in the <key>_file key.
+func configJSON(cfg *TestServerConfig, dir string) ([]byte, error) {
+	b, err := json.Marshal(cfg)
+	if err != nil {
+		return nil, err
+	}
+	var raw map[string]interface{}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return nil, err
+	}
+	if err := moveSecret(raw, "encrypt", dir, "encrypt"); err != nil {
+		return nil, err
+	}
+	if acl, ok := raw["acl"].(map[string]interface{}); ok {
+		if tokens, ok := acl["tokens"].(map[string]interface{}); ok {
+			for _, key := range []string{"initial_management", "agent_recovery", "replication", "default", "agent"} {
+				if err := moveSecret(tokens, key, dir, "token-"+key); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return json.Marshal(raw)
+}
+
+// moveSecret writes the string value of key in m to the file dir/name. Then
+// it replaces key with key + "_file" and the path of the file.
+func moveSecret(m map[string]interface{}, key, dir, name string) error {
+	v, ok := m[key].(string)
+	if !ok {
+		return nil
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(v), 0o600); err != nil {
+		return err
+	}
+	delete(m, key)
+	m[key+"_file"] = path
+	return nil
 }

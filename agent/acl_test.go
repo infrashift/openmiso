@@ -176,7 +176,7 @@ func TestACL_Version8EnabledByDefault(t *testing.T) {
 		called = true
 		return nil, nil, acl.ErrNotFound
 	}
-	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), resolveFn, nil)
+	a := NewTestACLAgent(t, t.Name(), TestACLConfig(t), resolveFn, nil)
 
 	_, err := a.delegate.ResolveTokenAndDefaultMeta("nope", nil, nil)
 	require.Error(t, err)
@@ -265,7 +265,7 @@ func catalogIdent(testACL string) (structs.ACLIdentity, error) {
 
 func TestACL_vetServiceRegister(t *testing.T) {
 	t.Parallel()
-	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), catalogPolicy, catalogIdent)
+	a := NewTestACLAgent(t, t.Name(), TestACLConfig(t), catalogPolicy, catalogIdent)
 
 	// Register a new service, with permission.
 	err := a.vetServiceRegister(serviceRWSecret, &structs.NodeService{
@@ -296,7 +296,7 @@ func TestACL_vetServiceRegister(t *testing.T) {
 
 func TestACL_vetServiceUpdateWithAuthorizer(t *testing.T) {
 	t.Parallel()
-	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), catalogPolicy, catalogIdent)
+	a := NewTestACLAgent(t, t.Name(), TestACLConfig(t), catalogPolicy, catalogIdent)
 
 	vetServiceUpdate := func(token string, serviceID structs.ServiceID) error {
 		authz, err := a.delegate.ResolveTokenAndDefaultMeta(token, nil, nil)
@@ -328,7 +328,7 @@ func TestACL_vetServiceUpdateWithAuthorizer(t *testing.T) {
 
 func TestACL_vetCheckRegisterWithAuthorizer(t *testing.T) {
 	t.Parallel()
-	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), catalogPolicy, catalogIdent)
+	a := NewTestACLAgent(t, t.Name(), TestACLConfig(t), catalogPolicy, catalogIdent)
 
 	vetCheckRegister := func(token string, check *structs.HealthCheck) error {
 		authz, err := a.delegate.ResolveTokenAndDefaultMeta(token, nil, nil)
@@ -402,7 +402,7 @@ func TestACL_vetCheckRegisterWithAuthorizer(t *testing.T) {
 
 func TestACL_vetCheckUpdateWithAuthorizer(t *testing.T) {
 	t.Parallel()
-	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), catalogPolicy, catalogIdent)
+	a := NewTestACLAgent(t, t.Name(), TestACLConfig(t), catalogPolicy, catalogIdent)
 
 	vetCheckUpdate := func(token string, checkID structs.CheckID) error {
 		authz, err := a.delegate.ResolveTokenAndDefaultMeta(token, nil, nil)
@@ -451,7 +451,7 @@ func TestACL_vetCheckUpdateWithAuthorizer(t *testing.T) {
 
 func TestACL_filterMembers(t *testing.T) {
 	t.Parallel()
-	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), catalogPolicy, catalogIdent)
+	a := NewTestACLAgent(t, t.Name(), TestACLConfig(t), catalogPolicy, catalogIdent)
 
 	var members []serf.Member
 	require.NoError(t, a.filterMembers(nodeROSecret, &members))
@@ -470,7 +470,7 @@ func TestACL_filterMembers(t *testing.T) {
 
 func TestACL_filterServicesWithAuthorizer(t *testing.T) {
 	t.Parallel()
-	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), catalogPolicy, catalogIdent)
+	a := NewTestACLAgent(t, t.Name(), TestACLConfig(t), catalogPolicy, catalogIdent)
 
 	filterServices := func(token string, services map[string]*api.AgentService) error {
 		authz, err := a.delegate.ResolveTokenAndDefaultMeta(token, nil, nil)
@@ -494,7 +494,7 @@ func TestACL_filterServicesWithAuthorizer(t *testing.T) {
 
 func TestACL_filterChecksWithAuthorizer(t *testing.T) {
 	t.Parallel()
-	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), catalogPolicy, catalogIdent)
+	a := NewTestACLAgent(t, t.Name(), TestACLConfig(t), catalogPolicy, catalogIdent)
 
 	filterChecks := func(token string, checks map[types.CheckID]*structs.HealthCheck) error {
 		authz, err := a.delegate.ResolveTokenAndDefaultMeta(token, nil, nil)

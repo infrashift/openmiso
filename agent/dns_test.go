@@ -27,6 +27,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
 )
@@ -6325,8 +6326,8 @@ func TestDNS_ServiceLookup_FilterACL(t *testing.T) {
 					default_policy: "deny"
 					down_policy:    "deny"
 					tokens: {
-						initial_management: "root"
-						default:            "`+tt.token+`"
+						initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+						default_file:            "`+testutil.SecretFile(t, tt.token)+`"
 					}
 				}
 			`)

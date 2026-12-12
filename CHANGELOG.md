@@ -57,6 +57,7 @@ change it.
 
 ### Changed
 
+- The agent reads each secret from a file. Give the path in `encrypt_file`, `acl.tokens.<name>_file`, `auto_config.intro_token_file`, `telemetry.circonus_api_token_file`, or `token_file` of a service or a check. A key without `_file`, for example `acl.tokens.agent`, is an error that names the `_file` key. The agent removes the white space at the two ends of the file. An empty file, or a file larger than 64 KiB, is an error (ADR-0008).
 - `miso agent -config <path>` replaces `-config-file` and `-config-dir`. The path is a file or a directory. You can give it more than one time.
 - The log level comes only from `miso agent -log-level`. The default is INFO, or DEBUG with `-dev`. A `log_level` key in a configuration file is an error.
 - In the agent configuration, `services` and `checks` are maps. The key is the ID: `services: web: {port: 80}`. An item without a `name` gets the key as its name. This change removes the `service` and `check` keys. So each file can add services and checks, and the files unify with no conflict.
@@ -214,6 +215,7 @@ change it.
 
 ### Removed
 
+- The agent does not read the `MISO_INTRO_TOKEN` environment variable. Use `auto_config.intro_token_file`.
 - `miso agent` has no flags for settings, for example `-data-dir`, `-server`, `-bind`, `-datacenter`, `-node` or `-retry-join`. Put the value in a configuration file, or use a `@tag` and `-tag key=value` (ADR-0008).
 - The `-hcl` and `-config-format` flags of `miso agent` and the
   `-config-format` flag of `miso validate`. The file extension gives the

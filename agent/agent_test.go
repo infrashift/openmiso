@@ -225,9 +225,9 @@ func TestAgent_TokenStore(t *testing.T) {
 
 	a := NewTestAgent(t, `
 		acl: tokens: {
-			default:        "user"
-			agent:          "agent"
-			agent_recovery: "recovery"
+			default_file:        "`+testutil.SecretFile(t, "user")+`"
+			agent_file:          "`+testutil.SecretFile(t, "agent")+`"
+			agent_recovery_file: "`+testutil.SecretFile(t, "recovery")+`"
 		}
 	`)
 	defer a.Shutdown()
@@ -2079,7 +2079,7 @@ func TestAgent_AddCheck_Alias_userToken(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-		acl: tokens: default: "hello"
+		acl: tokens: default_file: "`+testutil.SecretFile(t, "hello")+`"
 	`)
 	defer a.Shutdown()
 
@@ -2112,7 +2112,7 @@ func TestAgent_AddCheck_Alias_userAndSetToken(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, `
-		acl: tokens: default: "hello"
+		acl: tokens: default_file: "`+testutil.SecretFile(t, "hello")+`"
 	`)
 	defer a.Shutdown()
 
@@ -2983,7 +2983,7 @@ func TestAgent_loadChecks_token(t *testing.T) {
 	t.Parallel()
 	a := NewTestAgent(t, `
 		checks: rabbitmq: {
-			token: "abc123"
+			token_file: "`+testutil.SecretFile(t, "abc123")+`"
 			ttl:   "10s"
 		}
 	`)
@@ -3058,7 +3058,7 @@ func testAgent_loadServices_token(t *testing.T, extraHCL string) {
 	a := NewTestAgent(t, `
 		services: rabbitmq: {
 			port:  5672
-			token: "abc123"
+			token_file: "`+testutil.SecretFile(t, "abc123")+`"
 		}
 	`+extraHCL)
 	defer a.Shutdown()
@@ -3090,7 +3090,7 @@ func testAgent_loadServices_sidecar(t *testing.T, extraHCL string) {
 	a := NewTestAgent(t, `
 		services: rabbitmq: {
 			port:  5672
-			token: "abc123"
+			token_file: "`+testutil.SecretFile(t, "abc123")+`"
 			connect: sidecar_service: {}
 		}
 	`+extraHCL)
@@ -3144,8 +3144,8 @@ func testAgent_loadServices_sidecarSeparateToken(t *testing.T, extraHCL string) 
 	a := NewTestAgent(t, `
 		services: rabbitmq: {
 			port:  5672
-			token: "abc123"
-			connect: sidecar_service: token: "789xyz"
+			token_file: "`+testutil.SecretFile(t, "abc123")+`"
+			connect: sidecar_service: token_file: "`+testutil.SecretFile(t, "789xyz")+`"
 		}
 	`+extraHCL)
 	defer a.Shutdown()
@@ -5288,8 +5288,8 @@ func TestAutoConfig_Integration(t *testing.T) {
 	pub, priv, err := oidcauthtest.GenerateKey()
 	require.NoError(t, err)
 
-	hclConfig := TestACLConfigWithParams(nil) + `
-		encrypt:                 "` + gossipKeyEncoded + `"
+	hclConfig := TestACLConfigWithParams(t, nil) + `
+		encrypt_file:                 "` + testutil.SecretFile(t, gossipKeyEncoded) + `"
 		encrypt_verify_incoming: true
 		encrypt_verify_outgoing: true
 		tls: {
@@ -5353,7 +5353,7 @@ func TestAutoConfig_Integration(t *testing.T) {
 			ports: server: ` + strconv.Itoa(srv.Config.RPCBindAddr.Port) + `
 			auto_config: {
 				enabled:          true
-				intro_token:      "` + token + `"
+				intro_token_file: "` + testutil.SecretFile(t, token) + `"
 				server_addresses: ["` + srv.Config.RPCBindAddr.String() + `"]
 			}
 		`,
@@ -5439,7 +5439,7 @@ func TestAgent_AutoEncrypt(t *testing.T) {
 	require.NoError(t, os.WriteFile(caFile, []byte(cacert), 0600))
 	require.NoError(t, os.WriteFile(keyFile, []byte(key), 0600))
 
-	hclConfig := TestACLConfigWithParams(nil) + `
+	hclConfig := TestACLConfigWithParams(t, nil) + `
 		tls: {
 			defaults: {
 				verify_incoming: true
@@ -5461,7 +5461,7 @@ func TestAgent_AutoEncrypt(t *testing.T) {
 	testrpc.WaitForTestAgent(t, srv.RPC, "dc1", testrpc.WithToken(TestDefaultInitialManagementToken))
 
 	client := StartTestAgent(t, TestAgent{
-		Name: "test-client", CUE: TestACLConfigWithParams(nil) + `
+		Name: "test-client", CUE: TestACLConfigWithParams(t, nil) + `
 			bootstrap: false
 			server:    false
 			tls: {
@@ -5656,8 +5656,8 @@ func TestAgent_AutoReloadDoReload_WhenCertAndKeyUpdated(t *testing.T) {
 	require.Equal(t, 32, n)
 	gossipKeyEncoded := base64.StdEncoding.EncodeToString(gossipKey)
 
-	hclConfig := TestACLConfigWithParams(nil) + `
-		encrypt:                 "` + gossipKeyEncoded + `"
+	hclConfig := TestACLConfigWithParams(t, nil) + `
+		encrypt_file:                 "` + testutil.SecretFile(t, gossipKeyEncoded) + `"
 		encrypt_verify_incoming: true
 		encrypt_verify_outgoing: true
 		tls: {
@@ -5742,8 +5742,8 @@ func TestAgent_AutoReloadDoNotReload_WhenCaUpdated(t *testing.T) {
 	require.Equal(t, 32, n)
 	gossipKeyEncoded := base64.StdEncoding.EncodeToString(gossipKey)
 
-	hclConfig := TestACLConfigWithParams(nil) + `
-		encrypt:                 "` + gossipKeyEncoded + `"
+	hclConfig := TestACLConfigWithParams(t, nil) + `
+		encrypt_file:                 "` + testutil.SecretFile(t, gossipKeyEncoded) + `"
 		encrypt_verify_incoming: true
 		encrypt_verify_outgoing: true
 		tls: {
@@ -5821,11 +5821,11 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 	require.Equal(t, 32, n)
 	gossipKeyEncoded := base64.StdEncoding.EncodeToString(gossipKey)
 
-	hclConfig := TestACLConfigWithParams(nil)
+	hclConfig := TestACLConfigWithParams(t, nil)
 
 	configFile := testutil.TempDir(t, "config") + "/config.cue"
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_file:                 "`+testutil.SecretFile(t, gossipKeyEncoded)+`"
 		encrypt_verify_incoming: true
 		encrypt_verify_outgoing: true
 		tls: {
@@ -5863,7 +5863,7 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 	certFileNew := filepath.Join(certsDir, "cert_new.pem")
 	require.NoError(t, os.WriteFile(certFileNew, []byte(certNew), 0o600))
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_file:                 "`+testutil.SecretFile(t, gossipKeyEncoded)+`"
 		encrypt_verify_incoming: true
 		encrypt_verify_outgoing: true
 		tls: {
@@ -5940,11 +5940,11 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 	require.Equal(t, 32, n)
 	gossipKeyEncoded := base64.StdEncoding.EncodeToString(gossipKey)
 
-	hclConfig := TestACLConfigWithParams(nil)
+	hclConfig := TestACLConfigWithParams(t, nil)
 
 	configFile := testutil.TempDir(t, "config") + "/config.cue"
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_file:                 "`+testutil.SecretFile(t, gossipKeyEncoded)+`"
 		encrypt_verify_incoming: true
 		encrypt_verify_outgoing: true
 		tls: {
@@ -5993,7 +5993,7 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(certFileNew, []byte(certNew), 0o600))
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_file:                 "`+testutil.SecretFile(t, gossipKeyEncoded)+`"
 		encrypt_verify_incoming: true
 		encrypt_verify_outgoing: true
 		tls: {
@@ -6089,11 +6089,11 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 	require.Equal(t, 32, n)
 	gossipKeyEncoded := base64.StdEncoding.EncodeToString(gossipKey)
 
-	hclConfig := TestACLConfigWithParams(nil)
+	hclConfig := TestACLConfigWithParams(t, nil)
 
 	configFile := testutil.TempDir(t, "config") + "/config.cue"
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_file:                 "`+testutil.SecretFile(t, gossipKeyEncoded)+`"
 		encrypt_verify_incoming: true
 		encrypt_verify_outgoing: true
 		tls: {
@@ -6135,7 +6135,7 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 	certFileNew := filepath.Join(certsDir, "cert_new.pem")
 	require.NoError(t, os.WriteFile(certFileNew, []byte(certNew), 0o600))
 	require.NoError(t, os.WriteFile(configFile, []byte(`
-		encrypt:                 "`+gossipKeyEncoded+`"
+		encrypt_file:                 "`+testutil.SecretFile(t, gossipKeyEncoded)+`"
 		encrypt_verify_incoming: true
 		encrypt_verify_outgoing: true
 		tls: {
@@ -6259,8 +6259,8 @@ func TestAgent_ServerCertificate(t *testing.T) {
 		acl: {
 			enabled: true
 			tokens: {
-				initial_management: "root"
-				default:            "root"
+				initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+				default_file:            "`+testutil.SecretFile(t, "root")+`"
 			}
 		}
 		connect: enabled: true
@@ -6283,8 +6283,8 @@ func TestAgent_ServerCertificate(t *testing.T) {
 		acl: {
 			enabled: true
 			tokens: {
-				initial_management: "root"
-				default:            "root"
+				initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+				default_file:            "`+testutil.SecretFile(t, "root")+`"
 			}
 		}
 		connect: enabled: true

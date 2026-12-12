@@ -850,7 +850,7 @@ func TestAgentAntiEntropy_Services_ACLDeny(t *testing.T) {
 		acl: {
 			enabled:        true
 			default_policy: "deny"
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 	defer a.Shutdown()
@@ -996,17 +996,17 @@ func TestAgentAntiEntropy_ConfigFileRegistrationToken(t *testing.T) {
 	}
 
 	// Configure the agent with the config_file_service_registration token.
-	agentConfig := fmt.Sprintf(`
+	agentConfig := `
 		primary_datacenter: "dc1"
 		acl: {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management:               "root"
-				config_file_service_registration: "%s"
+				initial_management_file:               "` + testutil.SecretFile(t, "root") + `"
+				config_file_service_registration_file: "` + testutil.SecretFile(t, tokens["api"]) + `"
 			}
 		}
-	`, tokens["api"])
+	`
 
 	// We need separate files because we can't put multiple 'service' stanzas in one config string/file.
 	dir := testutil.TempDir(t, "config")
@@ -1046,15 +1046,15 @@ func TestAgentAntiEntropy_ConfigFileRegistrationToken(t *testing.T) {
 	// This tests that inline tokens take precedence over the config_file_service_registration token.
 	require.NoError(t, os.WriteFile(webFile, []byte(fmt.Sprintf(`
 		services: web: {
-			token: "%[1]s"
+			token_file: "%[1]s"
 		}
 		checks: "web standalone check": {
 			service_id: "web"
 			status:     "passing"
 			ttl:        "99999h"
-			token:      "%[1]s"
+			token_file: "%[1]s"
 		}
-	`, tokens["web"])), 0o600))
+	`, testutil.SecretFile(t, tokens["web"]))), 0o600))
 
 	a := agent.NewTestAgentWithConfigFile(t, agentConfig, []string{apiFile, dbFile, webFile})
 	defer a.Shutdown()
@@ -1470,7 +1470,7 @@ func TestAgentAntiEntropy_Checks_ACLDeny(t *testing.T) {
 		acl: {
 			enabled:        true
 			default_policy: "deny"
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "` + testutil.SecretFile(t, "root") + `"
 		}
 	`}
 	if err := a.Start(t); err != nil {

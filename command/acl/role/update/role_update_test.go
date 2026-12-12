@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	uuid "github.com/hashicorp/go-uuid"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestRoleUpdateCommand_noTabs(t *testing.T) {
@@ -37,7 +38,7 @@ func TestRoleUpdateCommand(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 
@@ -210,7 +211,7 @@ func TestRoleUpdateCommand_JSON(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 
@@ -292,7 +293,7 @@ func TestRoleUpdateCommand_noMerge(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 

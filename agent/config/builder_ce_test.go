@@ -85,8 +85,8 @@ func TestValidateEnterpriseConfigKeys(t *testing.T) {
 					Tokens: Tokens{
 						ManagedServiceProvider: []ServiceProviderToken{
 							{
-								AccessorID: &stringVal,
-								SecretID:   &stringVal,
+								AccessorID:   &stringVal,
+								SecretIDFile: &stringVal,
 							},
 						},
 					},

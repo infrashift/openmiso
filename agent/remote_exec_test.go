@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/go-uuid"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
 )
@@ -126,8 +127,8 @@ func TestRemoteExecGetSpec_ACLToken(t *testing.T) {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management: "root"
-				default:            "root"
+				initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+				default_file:            "`+testutil.SecretFile(t, "root")+`"
 			}
 		}
 	`, "root", true, dc)
@@ -146,8 +147,8 @@ func TestRemoteExecGetSpec_ACLAgentToken(t *testing.T) {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management: "root"
-				agent:              "root"
+				initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+				agent_file:              "`+testutil.SecretFile(t, "root")+`"
 			}
 		}
 	`, "root", true, dc)
@@ -165,7 +166,7 @@ func TestRemoteExecGetSpec_ACLDeny(t *testing.T) {
 		acl: {
 			enabled:        true
 			default_policy: "deny"
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`, "root", false, dc)
 }
@@ -229,8 +230,8 @@ func TestRemoteExecWrites_ACLToken(t *testing.T) {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management: "root"
-				default:            "root"
+				initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+				default_file:            "`+testutil.SecretFile(t, "root")+`"
 			}
 		}
 	`, "root", true, dc)
@@ -249,8 +250,8 @@ func TestRemoteExecWrites_ACLAgentToken(t *testing.T) {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management: "root"
-				agent:              "root"
+				initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+				agent_file:              "`+testutil.SecretFile(t, "root")+`"
 			}
 		}
 	`, "root", true, dc)
@@ -268,7 +269,7 @@ func TestRemoteExecWrites_ACLDeny(t *testing.T) {
 		acl: {
 			enabled:        true
 			default_policy: "deny"
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`, "root", false, dc)
 }

@@ -683,7 +683,7 @@ func newTestAgent(t *testing.T) *agent.TestAgent {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 	t.Cleanup(func() { _ = a.Shutdown() })

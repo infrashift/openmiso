@@ -10,6 +10,7 @@ import (
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/testrpc"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +25,7 @@ func Test_GetPolicyIDByName_Builtins(t *testing.T) {
 				primary_datacenter: "dc1"
 				acl: {
 					enabled: true
-					tokens: initial_management: "root"
+					tokens: initial_management_file: "` + testutil.SecretFile(t, "root") + `"
 				}
 			`,
 		},
@@ -56,7 +57,7 @@ func Test_GetPolicyIDFromPartial_Builtins(t *testing.T) {
 				primary_datacenter: "dc1"
 				acl: {
 					enabled: true
-					tokens: initial_management: "root"
+					tokens: initial_management_file: "` + testutil.SecretFile(t, "root") + `"
 				}
 			`,
 		},

@@ -359,7 +359,7 @@ func TestAgent_Services_ACLFilter(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -441,7 +441,7 @@ func TestAgent_Service(t *testing.T) {
 
 	t.Parallel()
 
-	a := NewTestAgent(t, TestACLConfig()+`
+	a := NewTestAgent(t, TestACLConfig(t)+`
 		services: web: {
 			port: 8181
 			tagged_addresses: wan: {
@@ -1283,7 +1283,7 @@ func TestAgent_HealthServicesACLEnforcement(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfigWithParams(nil))
+	a := NewTestAgent(t, TestACLConfigWithParams(t, nil))
 	defer a.Shutdown()
 
 	service := &structs.NodeService{
@@ -1347,7 +1347,7 @@ func TestAgent_Checks_ACLFilter(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1535,7 +1535,7 @@ func TestAgent_Self_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1570,7 +1570,7 @@ func TestAgent_Metrics_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1899,7 +1899,7 @@ func TestAgent_Reload_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -1991,10 +1991,10 @@ func TestAgent_Members_ACLFilter(t *testing.T) {
 	t.Parallel()
 
 	// Start 2 agents and join them together.
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 
-	b := NewTestAgent(t, TestACLConfig())
+	b := NewTestAgent(t, TestACLConfig(t))
 	defer b.Shutdown()
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
@@ -2121,7 +2121,7 @@ func TestAgent_Join_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a1 := NewTestAgent(t, TestACLConfig())
+	a1 := NewTestAgent(t, TestACLConfig(t))
 	defer a1.Shutdown()
 	a2 := NewTestAgent(t, "")
 	defer a2.Shutdown()
@@ -2238,7 +2238,7 @@ func TestAgent_Leave_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -2336,7 +2336,7 @@ func TestAgent_ForceLeave_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -2792,7 +2792,7 @@ func TestAgent_RegisterCheck_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfigNew())
+	a := NewTestAgent(t, TestACLConfigNew(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -2988,7 +2988,7 @@ func TestAgent_DeregisterCheckACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 
@@ -3065,7 +3065,7 @@ func TestAgent_PassCheck_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -3128,7 +3128,7 @@ func TestAgent_WarnCheck_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -3191,7 +3191,7 @@ func TestAgent_FailCheck_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -3294,7 +3294,7 @@ func TestAgent_UpdateCheck_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -4055,7 +4055,7 @@ func TestAgent_RegisterService_ACLDeny(t *testing.T) {
 func testAgent_RegisterService_ACLDeny(t *testing.T, extraHCL string) {
 	t.Helper()
 
-	a := NewTestAgent(t, TestACLConfig()+" "+extraHCL)
+	a := NewTestAgent(t, TestACLConfig(t)+" "+extraHCL)
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -4693,7 +4693,7 @@ func testAgent_RegisterServiceDeregisterService_Sidecar(t *testing.T, extraHCL s
 				}
 			`
 			if tt.enableACL {
-				hcl = hcl + TestACLConfig()
+				hcl += TestACLConfig(t)
 			}
 
 			a := NewTestAgent(t, hcl+" "+extraHCL)
@@ -5185,7 +5185,7 @@ func testAgent_RegisterServiceDeregisterService_Sidecar_UDP(t *testing.T, extraH
 				}
 			`
 			if tt.enableACL {
-				hcl = hcl + TestACLConfig()
+				hcl += TestACLConfig(t)
 			}
 
 			a := NewTestAgent(t, hcl+" "+extraHCL)
@@ -5520,7 +5520,7 @@ func TestAgent_DeregisterService_ACLDeny(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -5688,7 +5688,7 @@ func TestAgent_ServiceMaintenance_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -5807,7 +5807,7 @@ func TestAgent_NodeMaintenance_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -6091,7 +6091,7 @@ func TestAgent_Monitor_ACLDeny(t *testing.T) {
 	}
 
 	t.Parallel()
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -6189,11 +6189,7 @@ func TestAgent_TokenTriggersFullSync(t *testing.T) {
 					enabled:        true
 					default_policy: "deny"
 					tokens: {
-						initial_management: "root"
-						default:            ""
-						agent:              ""
-						agent_recovery:     ""
-						replication:        ""
+						initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 					}
 				}
 			`)
@@ -6236,12 +6232,7 @@ func TestAgent_Token(t *testing.T) {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management:               "root"
-				default:                          ""
-				agent:                            ""
-				agent_recovery:                   ""
-				replication:                      ""
-				config_file_service_registration: ""
+				initial_management_file:               "`+testutil.SecretFile(t, "root")+`"
 			}
 		}
 	`)
@@ -6562,7 +6553,7 @@ func TestAgentConnectCALeafCert_aclDefaultDeny(t *testing.T) {
 
 	t.Parallel()
 
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 	testrpc.WaitForActiveCARoot(t, a.RPC, "dc1", nil)
@@ -6600,7 +6591,7 @@ func TestAgentConnectCALeafCert_aclServiceWrite(t *testing.T) {
 
 	t.Parallel()
 
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 	testrpc.WaitForActiveCARoot(t, a.RPC, "dc1", nil)
@@ -6674,7 +6665,7 @@ func TestAgentConnectCALeafCert_aclServiceReadDeny(t *testing.T) {
 
 	t.Parallel()
 
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 	testrpc.WaitForActiveCARoot(t, a.RPC, "dc1", nil)
@@ -7794,7 +7785,7 @@ func TestAgentConnectAuthorize_serviceWrite(t *testing.T) {
 
 	t.Parallel()
 
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -7820,7 +7811,7 @@ func TestAgentConnectAuthorize_defaultDeny(t *testing.T) {
 
 	t.Parallel()
 
-	a := NewTestAgent(t, TestACLConfig())
+	a := NewTestAgent(t, TestACLConfig(t))
 	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -7856,9 +7847,9 @@ func TestAgentConnectAuthorize_defaultAllow(t *testing.T) {
 			enabled:        true
 			default_policy: "allow"
 			tokens: {
-				initial_management: "root"
-				agent:              "root"
-				agent_recovery:     "towel"
+				initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+				agent_file:              "`+testutil.SecretFile(t, "root")+`"
+				agent_recovery_file:     "`+testutil.SecretFile(t, "towel")+`"
 			}
 		}
 	`)
@@ -7896,9 +7887,9 @@ func TestAgent_Host(t *testing.T) {
 			enabled:        true
 			default_policy: "allow"
 			tokens: {
-				initial_management: "initial-management"
-				agent:              "agent"
-				agent_recovery:     "towel"
+				initial_management_file: "`+testutil.SecretFile(t, "initial-management")+`"
+				agent_file:              "`+testutil.SecretFile(t, "agent")+`"
+				agent_recovery_file:     "`+testutil.SecretFile(t, "towel")+`"
 			}
 		}
 	`)
@@ -7933,9 +7924,9 @@ func TestAgent_HostBadACL(t *testing.T) {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management: "root"
-				agent:              "agent"
-				agent_recovery:     "towel"
+				initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+				agent_file:              "`+testutil.SecretFile(t, "agent")+`"
+				agent_recovery_file:     "`+testutil.SecretFile(t, "towel")+`"
 			}
 		}
 	`)

@@ -50,6 +50,10 @@ func validateEnterpriseConfigKeys(config *Config) []error {
 		add("acl.tokens.managed_service_provider")
 		config.ACL.Tokens.ManagedServiceProvider = nil
 	}
+	if len(config.Secrets.ManagedServiceProvider) > 0 {
+		add("acl.tokens.managed_service_provider")
+		config.Secrets.ManagedServiceProvider = nil
+	}
 	if boolVal(config.Audit.Enabled) || len(config.Audit.Sinks) > 0 {
 		add("audit")
 	}

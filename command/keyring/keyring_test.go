@@ -12,6 +12,7 @@ import (
 
 	"github.com/infrashift/openmiso/agent"
 	consulapi "github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestKeyringCommand_noTabs(t *testing.T) {
@@ -31,7 +32,7 @@ func TestKeyringCommand(t *testing.T) {
 	key2 := "kZyFABeAmc64UMTrm9XuKA=="
 
 	// Begin with a single key
-	a1 := agent.NewTestAgent(t, `encrypt: "`+key1+`"`)
+	a1 := agent.NewTestAgent(t, `encrypt_file: "`+testutil.SecretFile(t, key1)+`"`)
 	defer a1.Shutdown()
 
 	// The LAN and WAN keyrings were initialized with key1

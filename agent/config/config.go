@@ -217,6 +217,10 @@ type Cache struct {
 // configuration it should be treated as an external API which cannot be
 // changed and refactored at will since this will break existing setups.
 type Config struct {
+	// Secrets holds the secrets that the agent gets from auto-config. No
+	// configuration file can set them (ADR-0008).
+	Secrets Secrets `mapstructure:"-" json:"-"`
+
 	ACL                              ACL                          `mapstructure:"acl" json:"-"`
 	Addresses                        Addresses                    `mapstructure:"addresses" json:"-"`
 	AdvertiseAddrLAN                 *string                      `mapstructure:"advertise_addr" json:"advertise_addr,omitempty"`
@@ -259,7 +263,7 @@ type Config struct {
 	EnableScriptChecks               *bool                        `mapstructure:"enable_script_checks" json:"enable_script_checks,omitempty"`
 	EnableLocalScriptChecks          *bool                        `mapstructure:"enable_local_script_checks" json:"enable_local_script_checks,omitempty"`
 	EnableSyslog                     *bool                        `mapstructure:"enable_syslog" json:"enable_syslog,omitempty"`
-	EncryptKey                       *string                      `mapstructure:"encrypt" json:"encrypt,omitempty"`
+	EncryptKeyFile                   *string                      `mapstructure:"encrypt_file" json:"encrypt_file,omitempty"`
 	EncryptVerifyIncoming            *bool                        `mapstructure:"encrypt_verify_incoming" json:"encrypt_verify_incoming,omitempty"`
 	EncryptVerifyOutgoing            *bool                        `mapstructure:"encrypt_verify_outgoing" json:"encrypt_verify_outgoing,omitempty"`
 	GossipLAN                        GossipLANConfig              `mapstructure:"gossip_lan" json:"-"`
@@ -467,7 +471,7 @@ type ServiceDefinition struct {
 	SocketPath        *string                   `mapstructure:"socket_path"`
 	Check             *CheckDefinition          `mapstructure:"check"`
 	Checks            []CheckDefinition         `mapstructure:"checks"`
-	Token             *string                   `mapstructure:"token"`
+	TokenFile         *string                   `mapstructure:"token_file"`
 	Weights           *ServiceWeights           `mapstructure:"weights"`
 	EnableTagOverride *bool                     `mapstructure:"enable_tag_override"`
 	Proxy             *ServiceProxy             `mapstructure:"proxy"`
@@ -481,7 +485,7 @@ type CheckDefinition struct {
 	Name                           *string             `mapstructure:"name"`
 	Notes                          *string             `mapstructure:"notes"`
 	ServiceID                      *string             `mapstructure:"service_id" alias:"serviceid"`
-	Token                          *string             `mapstructure:"token"`
+	TokenFile                      *string             `mapstructure:"token_file"`
 	Status                         *string             `mapstructure:"status"`
 	ScriptArgs                     []string            `mapstructure:"args" alias:"scriptargs"`
 	HTTP                           *string             `mapstructure:"http"`
@@ -751,7 +755,7 @@ type Performance struct {
 
 type Telemetry struct {
 	CirconusAPIApp                     *string  `mapstructure:"circonus_api_app" json:"circonus_api_app,omitempty"`
-	CirconusAPIToken                   *string  `mapstructure:"circonus_api_token" json:"circonus_api_token,omitempty"`
+	CirconusAPITokenFile               *string  `mapstructure:"circonus_api_token_file" json:"circonus_api_token_file,omitempty"`
 	CirconusAPIURL                     *string  `mapstructure:"circonus_api_url" json:"circonus_api_url,omitempty"`
 	CirconusBrokerID                   *string  `mapstructure:"circonus_broker_id" json:"circonus_broker_id,omitempty"`
 	CirconusBrokerSelectTag            *string  `mapstructure:"circonus_broker_select_tag" json:"circonus_broker_select_tag,omitempty"`
@@ -844,13 +848,15 @@ type ACL struct {
 	MSPDisableBootstrap *bool `mapstructure:"msp_disable_bootstrap"`
 }
 
+// Tokens holds the paths of the files with the ACL tokens of the agent. A
+// secret comes only from a file (ADR-0008).
 type Tokens struct {
-	InitialManagement      *string `mapstructure:"initial_management"`
-	Replication            *string `mapstructure:"replication"`
-	AgentRecovery          *string `mapstructure:"agent_recovery"`
-	Default                *string `mapstructure:"default"`
-	Agent                  *string `mapstructure:"agent"`
-	ConfigFileRegistration *string `mapstructure:"config_file_service_registration"`
+	InitialManagementFile      *string `mapstructure:"initial_management_file"`
+	ReplicationFile            *string `mapstructure:"replication_file"`
+	AgentRecoveryFile          *string `mapstructure:"agent_recovery_file"`
+	DefaultFile                *string `mapstructure:"default_file"`
+	AgentFile                  *string `mapstructure:"agent_file"`
+	ConfigFileRegistrationFile *string `mapstructure:"config_file_service_registration_file"`
 
 	// Enterprise Only
 	ManagedServiceProvider []ServiceProviderToken `mapstructure:"managed_service_provider"`
@@ -858,8 +864,27 @@ type Tokens struct {
 
 // ServiceProviderToken groups an accessor and secret for a service provider token. Enterprise Only
 type ServiceProviderToken struct {
-	AccessorID *string `mapstructure:"accessor_id"`
-	SecretID   *string `mapstructure:"secret_id"`
+	AccessorID   *string `mapstructure:"accessor_id"`
+	SecretIDFile *string `mapstructure:"secret_id_file"`
+}
+
+// Secrets holds the secrets that the servers send to a client agent with
+// auto-config. A configuration file gives a secret only as the path of a
+// file, so the decoder skips this struct.
+type Secrets struct {
+	InitialManagementToken *string
+	AgentRecoveryToken     *string
+	ReplicationToken       *string
+	DefaultToken           *string
+	AgentToken             *string
+	EncryptKey             *string
+	ManagedServiceProvider []ServiceProviderSecret
+}
+
+// ServiceProviderSecret is a service provider token from auto-config.
+type ServiceProviderSecret struct {
+	AccessorID *string
+	SecretID   *string
 }
 
 type ConfigEntries struct {
@@ -892,7 +917,6 @@ type AuditSink struct {
 
 type AutoConfigRaw struct {
 	Enabled         *bool                      `mapstructure:"enabled"`
-	IntroToken      *string                    `mapstructure:"intro_token"`
 	IntroTokenFile  *string                    `mapstructure:"intro_token_file"`
 	ServerAddresses []string                   `mapstructure:"server_addresses"`
 	DNSSANs         []string                   `mapstructure:"dns_sans"`

@@ -68,7 +68,7 @@ func setupPrimaryServer(t *testing.T) *agent.TestAgent {
 		primary_datacenter: "primary"
 		connect: enabled:        true
 		auto_encrypt: allow_tls: true
-	` + agent.TestACLConfigWithParams(aclParams)
+	` + agent.TestACLConfigWithParams(t, aclParams)
 
 	a := agent.NewTestAgent(t, config)
 	t.Cleanup(func() { a.Shutdown() })

@@ -205,7 +205,7 @@ func (ac *AutoConfig) introToken() (string, error) {
 	conf := ac.config.AutoConfig
 	// without an intro token or intro token file we cannot do anything
 	if conf.IntroToken == "" && conf.IntroTokenFile == "" {
-		return "", fmt.Errorf("neither intro_token or intro_token_file settings are not configured")
+		return "", fmt.Errorf("auto_config.intro_token_file is not set")
 	}
 
 	token := conf.IntroToken

@@ -1099,9 +1099,9 @@ func TestHTTPServer_PProfHandlers_ACLs(t *testing.T) {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management: "root"
-				agent:              "agent"
-				agent_recovery:     "towel"
+				initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+				agent_file:              "`+testutil.SecretFile(t, "agent")+`"
+				agent_recovery_file:     "`+testutil.SecretFile(t, "towel")+`"
 			}
 		}
 		enable_debug: false

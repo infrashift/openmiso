@@ -246,7 +246,7 @@ func TestInitialConfiguration_cancelled(t *testing.T) {
 		primary_datacenter: "primary"
 		auto_config: {
 			enabled:          true
-			intro_token:      "blarg"
+			intro_token_file: "` + testutil.SecretFile(t, "blarg") + `"
 			server_addresses: ["127.0.0.1:8300"]
 		}
 		tls: defaults: verify_outgoing: true
@@ -281,7 +281,7 @@ func TestInitialConfiguration_restored(t *testing.T) {
 	loader.addConfigCUE(`
 		auto_config: {
 			enabled:          true
-			intro_token:      "blarg"
+			intro_token_file: "` + testutil.SecretFile(t, "blarg") + `"
 			server_addresses: ["127.0.0.1:8300"]
 		}
 		tls: defaults: verify_outgoing: true
@@ -336,7 +336,7 @@ func TestInitialConfiguration_success(t *testing.T) {
 	loader.addConfigCUE(`
 		auto_config: {
 			enabled:          true
-			intro_token:      "blarg"
+			intro_token_file: "` + testutil.SecretFile(t, "blarg") + `"
 			server_addresses: ["127.0.0.1:8300"]
 		}
 		tls: defaults: verify_outgoing: true
@@ -410,7 +410,7 @@ func TestInitialConfiguration_retries(t *testing.T) {
 	loader.addConfigCUE(`
 		auto_config: {
 			enabled:          true
-			intro_token:      "blarg"
+			intro_token_file: "` + testutil.SecretFile(t, "blarg") + `"
 			server_addresses: ["198.18.0.1:8300", "198.18.0.2:8398", "198.18.0.3:8399", "127.0.0.1:1234"]
 		}
 		tls: defaults: verify_outgoing: true
@@ -522,7 +522,7 @@ func TestGoRoutineManagement(t *testing.T) {
 	loader.addConfigCUE(`
 		auto_config: {
 			enabled:          true
-			intro_token:      "blarg"
+			intro_token_file: "` + testutil.SecretFile(t, "blarg") + `"
 			server_addresses: ["127.0.0.1:8300"]
 		}
 		tls: defaults: verify_outgoing: true
@@ -655,7 +655,7 @@ func startedAutoConfig(t *testing.T, autoEncrypt bool) testAutoConfig {
 		loader.addConfigCUE(`
 			auto_config: {
 				enabled:          true
-				intro_token:      "blarg"
+				intro_token_file: "` + testutil.SecretFile(t, "blarg") + `"
 				server_addresses: ["127.0.0.1:8300"]
 			}
 			tls: defaults: verify_outgoing: true

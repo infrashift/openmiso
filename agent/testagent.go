@@ -529,17 +529,17 @@ func TestConfig(logger hclog.Logger, sources ...config.Source) *config.RuntimeCo
 }
 
 // TestACLConfig returns a default configuration for testing an agent
-// with ACLs.
-func TestACLConfig() string {
+// with ACLs. It writes the tokens to files (ADR-0008).
+func TestACLConfig(t testing.TB) string {
 	return `
 		primary_datacenter: "dc1"
 		acl: {
 			enabled:        true
 			default_policy: "deny"
 			tokens: {
-				initial_management: "root"
-				agent:              "root"
-				agent_recovery:     "towel"
+				initial_management_file: "` + testutil.SecretFile(t, "root") + `"
+				agent_file:              "` + testutil.SecretFile(t, "root") + `"
+				agent_recovery_file:     "` + testutil.SecretFile(t, "towel") + `"
 			}
 		}
 	`
@@ -579,8 +579,10 @@ func (p *TestACLConfigParams) HasConfiguredTokens() bool {
 		p.ReplicationToken != ""
 }
 
-func TestACLConfigNew() string {
-	return TestACLConfigWithParams(&TestACLConfigParams{
+// TestACLConfigNew returns an ACL configuration for a test agent with the
+// tokens "root" and "towel". It writes the tokens to files (ADR-0008).
+func TestACLConfigNew(t testing.TB) string {
+	return TestACLConfigWithParams(t, &TestACLConfigParams{
 		PrimaryDatacenter:      "dc1",
 		DefaultPolicy:          "deny",
 		InitialManagementToken: "root",
@@ -603,35 +605,56 @@ const aclConfigText = `
 		{{- if .HasConfiguredTokens}}
 		tokens: {
 			{{- if ne .InitialManagementToken ""}}
-			initial_management: {{ printf "%q" .InitialManagementToken }}
+			initial_management_file: {{ printf "%q" (index $.Files "InitialManagementToken") }}
 			{{- end}}
 			{{- if ne .AgentToken ""}}
-			agent: {{ printf "%q" .AgentToken }}
+			agent_file: {{ printf "%q" (index $.Files "AgentToken") }}
 			{{- end}}
 			{{- if ne .AgentRecoveryToken "" }}
-			agent_recovery: {{ printf "%q" .AgentRecoveryToken }}
+			agent_recovery_file: {{ printf "%q" (index $.Files "AgentRecoveryToken") }}
 			{{- end}}
 			{{- if ne .DefaultToken "" }}
-			default: {{ printf "%q" .DefaultToken }}
+			default_file: {{ printf "%q" (index $.Files "DefaultToken") }}
 			{{- end}}
 			{{- if ne .ReplicationToken ""  }}
-			replication: {{ printf "%q" .ReplicationToken }}
+			replication_file: {{ printf "%q" (index $.Files "ReplicationToken") }}
 			{{- end}}
 		}
 		{{- end}}
 	}
 `
 
-func TestACLConfigWithParams(params *TestACLConfigParams) string {
+// aclConfigData is the data of the aclConfigText template. Files maps the
+// name of a token field to the path of the file with the token.
+type aclConfigData struct {
+	*TestACLConfigParams
+	Files map[string]string
+}
+
+// TestACLConfigWithParams returns an ACL configuration for a test agent. It
+// writes each token to a file (ADR-0008).
+func TestACLConfigWithParams(t testing.TB, params *TestACLConfigParams) string {
 	var buf bytes.Buffer
 
 	cfg := params
 	if params == nil {
 		cfg = DefaultTestACLConfigParams()
 	}
+	data := aclConfigData{TestACLConfigParams: cfg, Files: map[string]string{}}
+	for name, token := range map[string]string{
+		"InitialManagementToken": cfg.InitialManagementToken,
+		"AgentToken":             cfg.AgentToken,
+		"AgentRecoveryToken":     cfg.AgentRecoveryToken,
+		"DefaultToken":           cfg.DefaultToken,
+		"ReplicationToken":       cfg.ReplicationToken,
+	} {
+		if token != "" {
+			data.Files[name] = testutil.SecretFile(t, token)
+		}
+	}
 
 	tpl := template.Must(template.New("ACL Config").Parse(aclConfigText))
-	err := tpl.Execute(&buf, &cfg)
+	err := tpl.Execute(&buf, &data)
 	if err != nil {
 		panic(fmt.Sprintf("Failed to generate test ACL config: %v", err))
 	}

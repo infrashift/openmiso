@@ -161,7 +161,7 @@ func TestAgent_InmemKeyrings(t *testing.T) {
 	// Server should auto-load LAN and WAN keyring
 	t.Run("server with keys", func(t *testing.T) {
 		a2 := NewTestAgent(t, `
-			encrypt:              "`+key+`"
+			encrypt_file:              "`+testutil.SecretFile(t, key)+`"
 			disable_keyring_file: true
 		`)
 		defer a2.Shutdown()
@@ -190,7 +190,7 @@ func TestAgent_InmemKeyrings(t *testing.T) {
 	// Client should auto-load only the LAN keyring
 	t.Run("client with keys", func(t *testing.T) {
 		a3 := NewTestAgent(t, `
-			encrypt:              "`+key+`"
+			encrypt_file:              "`+testutil.SecretFile(t, key)+`"
 			server:               false
 			bootstrap:            false
 			disable_keyring_file: true
@@ -228,7 +228,7 @@ func TestAgent_InmemKeyrings(t *testing.T) {
 		}
 
 		a4 := NewTestAgent(t, `
-			encrypt:              "`+key+`"
+			encrypt_file:              "`+testutil.SecretFile(t, key)+`"
 			disable_keyring_file: true
 			data_dir:             "`+dir+`"
 		`)
@@ -310,7 +310,7 @@ func TestAgentKeyring_ACL(t *testing.T) {
 		acl: {
 			enabled:        true
 			default_policy: "deny"
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "` + testutil.SecretFile(t, "root") + `"
 		}
 	`, DataDir: dataDir})
 	defer a.Shutdown()

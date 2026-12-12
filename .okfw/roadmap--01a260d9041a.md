@@ -68,7 +68,7 @@ Phase 5b removes the merge of the user sources and the agent flags ([ADR-0008](/
 2. `services` and `checks` become maps, with the ID as the key. The `service` and `check` keys go away. Done. `hcl2cue -mapkeys` changed the texts of the tests and the 126 `.cue` files of the Envoy cases.
 3. The `--tag key=val` flag sets a CUE `@tag`. A tag that no file declares is an error. `--validate-only` prints the unified configuration. Done. `internal/cueconfig` applies the tags itself, because `cue/load` reads packages from the disk and not texts.
 4. Remove the other agent flags, `flags.go` and `flagset.go`. `log_level` becomes a flag only. Change the tests, the SDK test server and the Envoy cases to CUE files. Done. `flags.go` keeps `-config`, `-dev`, `-tag` and `-log-level`, and `flagset.go` keeps two flag types. The Envoy harness writes the start settings of each agent to a CUE file. Open: `test/integration/consul-container` and `test/load` still start the upstream `consul` image or binary with the old flags. Port them, as Phase 4 ported the Envoy cases, or remove them.
-5. Secrets come only from `*_file` fields. The agent reads no environment variable for its settings.
+5. Secrets come only from `*_file` fields. The agent reads no environment variable for its settings. Done. Auto-config gets its secrets from the servers, so they go in `Config.Secrets`, which no file can set. A file overrides an auto-config secret, as before. Open: the `token` of a CA provider in `connect.ca_config` stays inline, because the API also sets the CA configuration.
 6. A reload unifies the same files and tags. Auto-config gives one more unified source. Remove `miso validate`.
 
 ## Phase 7: clean-room features (public documents only)

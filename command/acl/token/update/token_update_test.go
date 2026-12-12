@@ -14,6 +14,7 @@ import (
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/testrpc"
 )
 
@@ -43,7 +44,7 @@ func TestTokenUpdateCommand(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 
@@ -191,7 +192,7 @@ func TestTokenUpdateCommandWithAppend(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 
@@ -319,7 +320,7 @@ func TestTokenUpdateCommand_JSON(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 

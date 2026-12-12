@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
 )
@@ -555,7 +556,7 @@ func TestServiceManager_PersistService_ConfigFiles(t *testing.T) {
 		services: "web-sidecar-proxy": {
 			kind:  "connect-proxy"
 			port:  21000
-			token: "mytoken"
+			token_file: "` + testutil.SecretFile(t, "mytoken") + `"
 			proxy: {
 				destination_service_name: "web"
 				destination_service_id:   "web"

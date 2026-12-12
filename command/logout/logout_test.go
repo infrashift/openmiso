@@ -16,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/acl"
+	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/testrpc"
 )
 
@@ -38,7 +39,7 @@ func TestLogoutCommand(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 
@@ -167,7 +168,7 @@ func TestLogoutCommand_k8s(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 

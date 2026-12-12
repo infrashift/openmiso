@@ -17,6 +17,7 @@ import (
 
 	// activate testing auth method
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
+	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestBindingRuleReadCommand_noTabs(t *testing.T) {
@@ -38,7 +39,7 @@ func TestBindingRuleReadCommand(t *testing.T) {
 		primary_datacenter: "dc1"
 		acl: {
 			enabled: true
-			tokens: initial_management: "root"
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
 

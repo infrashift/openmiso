@@ -119,7 +119,7 @@ LOAD:
 	// Only perform the following checks if there was an encrypt_key
 	// provided in the configuration.
 	if rtConfig.EncryptKey != "" {
-		msg := " keyring doesn't include key provided with -encrypt, using keyring"
+		msg := " keyring does not include the key in encrypt_file, the agent uses the keyring"
 		if existingLANKeyring &&
 			keyringIsMissingKey(
 				config.SerfLANConfig.MemberlistConfig.Keyring,

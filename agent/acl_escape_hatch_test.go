@@ -25,7 +25,7 @@ func escapeHatchTestAuthz(t *testing.T, rules string) acl.Authorizer {
 // mesh:write to register a proxy with raw Envoy configuration.
 func TestACL_vetServiceRegister_EnvoyEscapeHatch(t *testing.T) {
 	t.Parallel()
-	a := NewTestACLAgent(t, t.Name(), TestACLConfig(), catalogPolicy, catalogIdent)
+	a := NewTestACLAgent(t, t.Name(), TestACLConfig(t), catalogPolicy, catalogIdent)
 
 	const rules = `
 		service: {

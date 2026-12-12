@@ -226,14 +226,14 @@ func TestRewrite_PartsOfValues(t *testing.T) {
 func TestRewrite_Join(t *testing.T) {
 	src := "package p\n\nfunc f() {\n" +
 		"\ta := NewTestAgent(t, `node_name = \"`+name+`\"\n\tports { http = ` + port + ` }`)\n" +
-		"\tb := NewTestAgent(t, TestACLConfig()+`\n\t\tnode_name = \"x\"\n\t`)\n}\n"
+		"\tb := NewTestAgent(t, TestACLConfig(t)+`\n\t\tnode_name = \"x\"\n\t`)\n}\n"
 	res, err := Rewrite("p.go", []byte(src), Site{Calls: []string{"NewTestAgent"}, ArgIndex: 1})
 	must.NoError(t, err)
 	must.SliceEmpty(t, res.Problems)
 	must.Eq(t, 2, res.Changed)
 	want := "package p\n\nfunc f() {\n" +
 		"\ta := NewTestAgent(t, `\n\t\tnode_name: \"` + name + `\"\n\t\tports: http: ` + port + `\n\t`)\n" +
-		"\tb := NewTestAgent(t, TestACLConfig()+`\n\t\tnode_name: \"x\"\n\t`)\n}\n"
+		"\tb := NewTestAgent(t, TestACLConfig(t)+`\n\t\tnode_name: \"x\"\n\t`)\n}\n"
 	must.Eq(t, want, string(res.Source))
 }
 

@@ -378,6 +378,8 @@ func (b *builder) parseSource(s Source, warn bool) (Config, bool, error) {
 			b.warnIf(warn, "config key %q is deprecated and should be removed", k)
 		case strings.HasPrefix(k, "audit.sink[") && strings.HasSuffix(k, "].name"):
 			b.warnIf(warn, "config key audit.sink[].name is deprecated and should be removed")
+		case secretKey(k):
+			unusedErr = multierror.Append(unusedErr, fmt.Errorf("invalid config key %s: a secret comes only from a file, use %s_file", k, k))
 		default:
 			unusedErr = multierror.Append(unusedErr, fmt.Errorf("invalid config key %s", k))
 		}
@@ -459,6 +461,71 @@ func logLevel(opts *LoadOpts) string {
 }
 
 // warnIf adds a warning when warn is true.
+// maxSecretFileSize is the largest size of a secret file in bytes.
+const maxSecretFileSize = 64 * 1024
+
+// secretKey tells if k is a key that held a secret before ADR-0008. The
+// configuration now gives the path of a file in the key k + "_file".
+func secretKey(k string) bool {
+	switch k {
+	case "encrypt", "auto_config.intro_token", "telemetry.circonus_api_token",
+		"acl.tokens.initial_management", "acl.tokens.replication", "acl.tokens.agent_recovery",
+		"acl.tokens.default", "acl.tokens.agent", "acl.tokens.config_file_service_registration":
+		return true
+	}
+	if strings.HasPrefix(k, "acl.tokens.managed_service_provider") {
+		return strings.HasSuffix(k, ".secret_id")
+	}
+	// The decoder names a map item services[<key>] or checks[<key>].
+	return strings.HasSuffix(k, ".token") && (strings.HasPrefix(k, "services[") || strings.HasPrefix(k, "checks["))
+}
+
+// secretVal reads the secret in the file at path. key is the configuration
+// key of the path, for the error text. An empty path gives an empty secret.
+func (b *builder) secretVal(key string, path *string) string {
+	p := stringVal(path)
+	if p == "" {
+		return ""
+	}
+	secret, err := readSecretFile(p)
+	if err != nil {
+		b.err = multierror.Append(b.err, fmt.Errorf("%s: %w", key, err))
+		return ""
+	}
+	return secret
+}
+
+// secretOr reads the secret in the file at path. When the configuration has no
+// path, it returns the auto-config secret. A file overrides auto-config, as
+// before ADR-0008.
+func (b *builder) secretOr(key string, path, autoConfig *string) string {
+	if stringVal(path) == "" {
+		return stringVal(autoConfig)
+	}
+	return b.secretVal(key, path)
+}
+
+// readSecretFile reads a secret from a file. It removes the white space at the
+// two ends. A file that is empty or larger than maxSecretFileSize is an error.
+func readSecretFile(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > maxSecretFileSize {
+		return "", fmt.Errorf("the file %q is larger than %d bytes", path, maxSecretFileSize)
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the operator gives the path of the secret file in the configuration.
+	if err != nil {
+		return "", err
+	}
+	secret := strings.TrimSpace(string(data))
+	if secret == "" {
+		return "", fmt.Errorf("the file %q is empty", path)
+	}
+	return secret, nil
+}
+
 func (b *builder) warnIf(warn bool, msg string, args ...interface{}) {
 	if warn {
 		b.warn(msg, args...)
@@ -972,18 +1039,18 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 		},
 
 		ACLEnableKeyListPolicy:    boolVal(c.ACL.EnableKeyListPolicy),
-		ACLInitialManagementToken: stringVal(c.ACL.Tokens.InitialManagement),
+		ACLInitialManagementToken: b.secretOr("acl.tokens.initial_management_file", c.ACL.Tokens.InitialManagementFile, c.Secrets.InitialManagementToken),
 
 		ACLTokenReplication: boolVal(c.ACL.TokenReplication),
 
 		ACLTokens: token.Config{
 			DataDir:                        dataDir,
 			EnablePersistence:              boolValWithDefault(c.ACL.EnableTokenPersistence, false),
-			ACLDefaultToken:                stringVal(c.ACL.Tokens.Default),
-			ACLAgentToken:                  stringVal(c.ACL.Tokens.Agent),
-			ACLAgentRecoveryToken:          stringVal(c.ACL.Tokens.AgentRecovery),
-			ACLReplicationToken:            stringVal(c.ACL.Tokens.Replication),
-			ACLConfigFileRegistrationToken: stringVal(c.ACL.Tokens.ConfigFileRegistration),
+			ACLDefaultToken:                b.secretOr("acl.tokens.default_file", c.ACL.Tokens.DefaultFile, c.Secrets.DefaultToken),
+			ACLAgentToken:                  b.secretOr("acl.tokens.agent_file", c.ACL.Tokens.AgentFile, c.Secrets.AgentToken),
+			ACLAgentRecoveryToken:          b.secretOr("acl.tokens.agent_recovery_file", c.ACL.Tokens.AgentRecoveryFile, c.Secrets.AgentRecoveryToken),
+			ACLReplicationToken:            b.secretOr("acl.tokens.replication_file", c.ACL.Tokens.ReplicationFile, c.Secrets.ReplicationToken),
+			ACLConfigFileRegistrationToken: b.secretVal("acl.tokens.config_file_service_registration_file", c.ACL.Tokens.ConfigFileRegistrationFile),
 		},
 
 		// Autopilot
@@ -1032,7 +1099,7 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 		// Telemetry
 		Telemetry: lib.TelemetryConfig{
 			CirconusAPIApp:                     stringVal(c.Telemetry.CirconusAPIApp),
-			CirconusAPIToken:                   stringVal(c.Telemetry.CirconusAPIToken),
+			CirconusAPIToken:                   b.secretVal("telemetry.circonus_api_token_file", c.Telemetry.CirconusAPITokenFile),
 			CirconusAPIURL:                     stringVal(c.Telemetry.CirconusAPIURL),
 			CirconusBrokerID:                   stringVal(c.Telemetry.CirconusBrokerID),
 			CirconusBrokerSelectTag:            stringVal(c.Telemetry.CirconusBrokerSelectTag),
@@ -1113,7 +1180,7 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 		EnableDebug:                boolVal(c.EnableDebug),
 		EnableRemoteScriptChecks:   enableRemoteScriptChecks,
 		EnableLocalScriptChecks:    enableLocalScriptChecks,
-		EncryptKey:                 stringVal(c.EncryptKey),
+		EncryptKey:                 b.secretOr("encrypt_file", c.EncryptKeyFile, c.Secrets.EncryptKey),
 		GRPCAddrs:                  grpcAddrs,
 		GRPCPort:                   grpcPort,
 		GRPCTLSAddrs:               grpcTlsAddrs,
@@ -1629,7 +1696,7 @@ func (b *builder) checkVal(v *CheckDefinition) *structs.CheckDefinition {
 		Name:                           stringVal(v.Name),
 		Notes:                          stringVal(v.Notes),
 		ServiceID:                      stringVal(v.ServiceID),
-		Token:                          stringVal(v.Token),
+		Token:                          b.secretVal("checks."+stringVal(v.ID)+".token_file", v.TokenFile),
 		Status:                         stringVal(v.Status),
 		ScriptArgs:                     v.ScriptArgs,
 		HTTP:                           stringVal(v.HTTP),
@@ -1734,7 +1801,7 @@ func (b *builder) serviceVal(v *ServiceDefinition) *structs.ServiceDefinition {
 		Meta:              meta,
 		Port:              intVal(v.Port),
 		SocketPath:        stringVal(v.SocketPath),
-		Token:             stringVal(v.Token),
+		Token:             b.secretVal("services."+stringVal(v.ID)+".token_file", v.TokenFile),
 		EnableTagOverride: boolVal(v.EnableTagOverride),
 		Weights:           serviceWeights,
 		Checks:            checks,
@@ -2371,16 +2438,8 @@ func (b *builder) autoConfigVal(raw AutoConfigRaw, agentPartition string) AutoCo
 	var val AutoConfig
 
 	val.Enabled = boolValWithDefault(raw.Enabled, false)
-	val.IntroToken = stringVal(raw.IntroToken)
-
-	// default the IntroToken to the env variable if specified.
-	if envToken := os.Getenv("MISO_INTRO_TOKEN"); envToken != "" {
-		if val.IntroToken != "" {
-			b.warn("Both auto_config.intro_token and the MISO_INTRO_TOKEN environment variable are set. Using the value from the environment variable")
-		}
-
-		val.IntroToken = envToken
-	}
+	// The intro token comes only from a file (ADR-0008). The auto-config
+	// code reads the file.
 	val.IntroTokenFile = stringVal(raw.IntroTokenFile)
 	// These can be go-discover values and so don't have to resolve fully yet
 	val.ServerAddresses = b.expandAllOptionalAddrs("auto_config.server_addresses", raw.ServerAddresses)
@@ -2460,11 +2519,8 @@ func (b *builder) validateAutoConfig(rt RuntimeConfig) error {
 		return fmt.Errorf("auto_config.enabled cannot be set to true for server agents.")
 	}
 
-	// When both are set we will prefer the given value over the file.
-	if autoconf.IntroToken != "" && autoconf.IntroTokenFile != "" {
-		b.warn("Both an intro token and intro token file are set. The intro token will be used instead of the file")
-	} else if autoconf.IntroToken == "" && autoconf.IntroTokenFile == "" {
-		return fmt.Errorf("auto_config needs auto_config.intro_token, auto_config.intro_token_file or the MISO_INTRO_TOKEN environment variable")
+	if autoconf.IntroTokenFile == "" {
+		return fmt.Errorf("auto_config needs auto_config.intro_token_file")
 	}
 
 	if len(autoconf.ServerAddresses) == 0 {

@@ -13,17 +13,17 @@ acl: {
 	enable_token_replication: true
 	msp_disable_bootstrap:    true
 	tokens: {
-		initial_management: "3820e09a"
-		agent_recovery:     "1dba6aba"
-		replication:        "5795983a"
-		agent:              "bed2377c"
-		default:            "418fdff1"
+		initial_management_file: "testdata/secrets/3820e09a"
+		agent_recovery_file: "testdata/secrets/1dba6aba"
+		replication_file:   "testdata/secrets/5795983a"
+		agent_file:         "testdata/secrets/bed2377c"
+		default_file:       "testdata/secrets/418fdff1"
 		managed_service_provider: [{
-			accessor_id: "first"
-			secret_id:   "fb0cee1f-2847-467c-99db-a897cff5fd4d"
+			accessor_id:    "first"
+			secret_id_file: "testdata/secrets/msp-first"
 		}, {
-			accessor_id: "second"
-			secret_id:   "1046c8da-e166-4667-897a-aefb343db9db"
+			accessor_id:    "second"
+			secret_id_file: "testdata/secrets/msp-second"
 		}]
 	}
 }
@@ -40,7 +40,6 @@ advertise_reconnect_timeout: "0s"
 audit: enabled: true
 auto_config: {
 	enabled:          false
-	intro_token:      "OpBPGRwt"
 	intro_token_file: "gFvAXwI8"
 	dns_sans:         ["6zdaWg9J"]
 	ip_sans:          ["198.18.99.99"]
@@ -79,7 +78,7 @@ checks: fZaCAXww: {
 	name:       "OOM2eo0f"
 	notes:      "zXzXI9Gt"
 	service_id: "L8G0QNmR"
-	token:      "oo4BCTgJ"
+	token_file: "testdata/secrets/oo4BCTgJ"
 	status:     "qLykAl5u"
 	args:       ["f3BemRjy", "e5zgpef7"]
 	http:       "29B93haH"
@@ -108,7 +107,7 @@ checks: {
 		name:       "QsZRGpYr"
 		notes:      "VJ7Sk4BY"
 		service_id: "lSulPcyz"
-		token:      "toO59sh8"
+		token_file: "testdata/secrets/toO59sh8"
 		status:     "9RlWsXMV"
 		args:       ["4BAJttck", "4D2NPtTQ"]
 		http:       "dohLcyQ2"
@@ -136,7 +135,7 @@ checks: {
 		name:       "3qXpkS0i"
 		notes:      "sb5qLTex"
 		service_id: "CmUUcRna"
-		token:      "a3nQzHuy"
+		token_file: "testdata/secrets/a3nQzHuy"
 		status:     "irj26nf3"
 		args:       ["9s526ogY", "gSlOHj1w"]
 		http:       "yzhgsQ7Y"
@@ -243,7 +242,7 @@ enable_debug:                  true
 enable_script_checks:          true
 enable_local_script_checks:    true
 enable_syslog:                 true
-encrypt:                       "A4wELWqH"
+encrypt_file:                  "testdata/secrets/A4wELWqH"
 encrypt_verify_incoming:       true
 encrypt_verify_outgoing:       true
 http_config: {
@@ -361,7 +360,7 @@ services: dLOXpSCI: {
 	}
 	tags:    ["nkwshvM5", "NTDWn3ek"]
 	address: "cOlSOhbp"
-	token:   "msy7iWER"
+	token_file: "testdata/secrets/msy7iWER"
 	port:    24237
 	weights: {
 		passing: 100
@@ -454,7 +453,7 @@ services: {
 		name:                "7IszXMQ1"
 		tags:                ["0Zwg8l6v", "zebELdN5"]
 		address:             "9RhqPSPB"
-		token:               "myjKJkWH"
+		token_file:          "testdata/secrets/myjKJkWH"
 		port:                72219
 		enable_tag_override: true
 		check: {
@@ -490,7 +489,7 @@ services: {
 		name:    "6L6BVfgH"
 		tags:    ["7Ale4y6o", "PMBW08hy"]
 		address: "R6H6g8h0"
-		token:   "ZgY8gjMI"
+		token_file: "testdata/secrets/ZgY8gjMI"
 		port:    38292
 		weights: {
 			passing: 1979
@@ -596,7 +595,7 @@ tagged_addresses: {
 }
 telemetry: {
 	circonus_api_app:                       "p4QOTe9j"
-	circonus_api_token:                     "E3j35V23"
+	circonus_api_token_file:                "testdata/secrets/E3j35V23"
 	circonus_api_url:                       "mEMjHpGg"
 	circonus_broker_id:                     "BHlxUhed"
 	circonus_broker_select_tag:             "13xy1gHm"

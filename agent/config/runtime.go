@@ -99,7 +99,7 @@ type RuntimeConfig struct {
 	// on the servers in the PrimaryDatacenter. When the leader comes online, it ensures
 	// that the initial management token is available. This provides the initial token.
 	//
-	// cue: acl.tokens.initial_management: string
+	// cue: acl.tokens.initial_management_file: string
 	ACLInitialManagementToken string
 
 	// ACLtokenReplication is used to indicate that both tokens and policies
@@ -199,7 +199,6 @@ type RuntimeConfig struct {
 	// Defaults to "miso."
 	//
 	// cue: domain: string
-	// flag: -domain string
 	DNSDomain string
 
 	// DNSAltDomain can be set to support resolution on an additional
@@ -207,7 +206,6 @@ type RuntimeConfig struct {
 	// If left blank, only the primary domain will be used.
 	//
 	// cue: alt_domain: string
-	// flag: -alt-domain string
 	DNSAltDomain string
 
 	// DNSEnableTruncate is used to enable setting the truncate
@@ -282,7 +280,6 @@ type RuntimeConfig struct {
 	// resolve non-consul domains.
 	//
 	// cue: recursors: []string
-	// flag: -recursor string [-recursor string]
 	DNSRecursors []string
 
 	// DNSUseCache whether or not to use cache for dns queries
@@ -330,7 +327,6 @@ type RuntimeConfig struct {
 	// that must be stable.
 	//
 	// cue: datacenter: string
-	// flag: -datacenter string
 	Datacenter string
 
 	// Defines the maximum stale value for discovery path. Defaults to "0s".
@@ -348,7 +344,6 @@ type RuntimeConfig struct {
 	// that must be stable.
 	//
 	// cue: node_name: string
-	// flag: -node string
 	NodeName string
 
 	// AdvertiseAddrLAN is the address we use for advertising our Serf, and
@@ -376,14 +371,12 @@ type RuntimeConfig struct {
 	// template which resolves to a single ip address.
 	//
 	// cue: bind_addr: string
-	// flag: -bind string
 	BindAddr *net.IPAddr
 
 	// Bootstrap is used to bring up the first Consul server, and
 	// permits that node to elect itself leader
 	//
 	// cue: bootstrap: (true|false)
-	// flag: -bootstrap
 	Bootstrap bool
 
 	// BootstrapExpect tries to automatically bootstrap the Consul cluster, by
@@ -393,7 +386,6 @@ type RuntimeConfig struct {
 	// an existing cluster, so it's safe to leave this set to a non-zero value.
 	//
 	// cue: bootstrap_expect: int
-	// flag: -bootstrap-expect=int
 	BootstrapExpect int
 
 	// Cache represent cache configuration of agent
@@ -412,7 +404,6 @@ type RuntimeConfig struct {
 
 	// Maximum size for the output of a healtcheck
 	// hcl check_output_max_size int
-	// flag: -check_output_max_size int
 	CheckOutputMaxSize int
 
 	// Checks contains the provided check definitions.
@@ -461,7 +452,6 @@ type RuntimeConfig struct {
 	// sockets configure it in 'addresses'.
 	//
 	// cue: client_addr: string
-	// flag: -client string
 	ClientAddrs []*net.IPAddr
 
 	// ConfigEntryBootstrap contains a list of ConfigEntries to ensure are created
@@ -552,7 +542,6 @@ type RuntimeConfig struct {
 	// Setting this to a value <= 0 disables the endpoint.
 	//
 	// cue: ports: dns: int
-	// flags: -dns-port int
 	DNSPort int
 
 	// DNSSOA is the settings applied for DNS SOA
@@ -562,7 +551,6 @@ type RuntimeConfig struct {
 	// DataDir is the path to the directory where the local state is stored.
 	//
 	// cue: data_dir: string
-	// flag: -data-dir string
 	DataDir string
 
 	// DefaultQueryTime is the amount of time a blocking query will wait before
@@ -570,13 +558,11 @@ type RuntimeConfig struct {
 	// query parameter.
 	//
 	// cue: default_query_time: "duration"
-	// flag: -default-query-time string
 	DefaultQueryTime time.Duration
 
 	// DevMode enables a fast-path mode of operation to bring up an in-memory
 	// server with minimal configuration. Useful for developing Consul.
 	//
-	// flag: -dev
 	DevMode bool
 
 	// DisableCoordinates controls features related to network coordinates.
@@ -589,7 +575,6 @@ type RuntimeConfig struct {
 	// random ID instead.
 	//
 	// cue: disable_host_node_id: (true|false)
-	// flag: -disable-host-node-id
 	DisableHostNodeID bool
 
 	// DisableHTTPUnprintableCharFilter will bypass the filter preventing HTTP
@@ -605,7 +590,6 @@ type RuntimeConfig struct {
 	// DisableKeyringFile disables writing the keyring to a file.
 	//
 	// cue: disable_keyring_file: (true|false)
-	// flag: -disable-keyring-file
 	DisableKeyringFile bool
 
 	// DisableRemoteExec is used to turn off the remote execution
@@ -646,7 +630,6 @@ type RuntimeConfig struct {
 	// checks and Docker checks.
 	//
 	// cue: (enable_script_checks|enable_local_script_checks): (true|false)
-	// flag: -enable-script-checks, -enable-local-script-checks
 	EnableLocalScriptChecks bool
 
 	// EnableRemoeScriptChecks controls whether health checks declared from the http API
@@ -654,25 +637,21 @@ type RuntimeConfig struct {
 	// checks.
 	//
 	// cue: enable_script_checks: (true|false)
-	// flag: -enable-script-checks
 	EnableRemoteScriptChecks bool
 
 	// EncryptKey contains the encryption key to use for the Serf communication.
 	//
-	// cue: encrypt: string
-	// flag: -encrypt string
+	// cue: encrypt_file: string
 	EncryptKey string
 
 	// GRPCPort is the port the gRPC server listens on. It is disabled by default.
 	//
 	// cue: ports: grpc: int
-	// flags: -grpc-port int
 	GRPCPort int
 
 	// GRPCTLSPort is the port the gRPC server listens on. It is disabled by default.
 	//
 	// cue: ports: grpc_tls: int
-	// flags: -grpc-tls-port int
 	GRPCTLSPort int
 
 	// GRPCAddrs contains the list of TCP addresses and UNIX sockets the gRPC
@@ -737,7 +716,6 @@ type RuntimeConfig struct {
 	// Setting this to a value <= 0 disables the endpoint.
 	//
 	// cue: ports: http: int
-	// flags: -http-port int
 	HTTPPort int
 
 	// HTTPSAddrs contains the list of TCP addresses and UNIX sockets the HTTPS
@@ -792,7 +770,6 @@ type RuntimeConfig struct {
 	// Setting this to a value <= 0 disables the endpoint.
 	//
 	// cue: ports: https: int
-	// flags: -https-port int
 	HTTPSPort int
 
 	// KVMaxValueSize controls the max allowed value size. If not set defaults
@@ -823,7 +800,6 @@ type RuntimeConfig struct {
 	// time. The jittered time will be capped to MaxQueryTime.
 	//
 	// cue: max_query_time: "duration"
-	// flags: -max-query-time string
 	MaxQueryTime time.Duration
 
 	// Node ID is a unique ID for this node across space and time. Defaults
@@ -832,7 +808,6 @@ type RuntimeConfig struct {
 	// todo(fs): don't we have a requirement for this to be a UUID in a specific format?
 	//
 	// cue: node_id: string
-	// flag: -node-id string
 	NodeID types.NodeID
 
 	// NodeMeta contains metadata key/value pairs. These are excluded from JSON output
@@ -841,14 +816,12 @@ type RuntimeConfig struct {
 	// todo(fs): should the sanitizer omit them from output as well since they could be stale?
 	//
 	// cue: node_meta: map[string]string
-	// flag: -node-meta "key:value" -node-meta "key:value" ...
 	NodeMeta map[string]string
 
 	// ReadReplica is whether this server will act as a non-voting member
 	// of the cluster to help provide read scalability. (Enterprise-only)
 	//
 	// cue: non_voting_server: (true|false)
-	// flag: -non-voting-server
 	ReadReplica bool
 
 	// PeeringEnabled enables cluster peering. This setting only applies for servers.
@@ -881,7 +854,6 @@ type RuntimeConfig struct {
 	// details.
 	//
 	// cue: primary_gateways: []string
-	// flag: -primary-gateway string -primary-gateway string
 	PrimaryGateways []string
 
 	// PrimaryGatewaysInterval specifies the amount of time to wait in between discovery
@@ -1026,7 +998,6 @@ type RuntimeConfig struct {
 	// true, we ignore the leave, and rejoin the cluster on start.
 	//
 	// cue: rejoin_after_leave: (true|false)
-	// flag: -rejoin
 	RejoinAfterLeave bool
 
 	// RequestLimitsMode will disable or enable rate limiting.  If not disabled, it
@@ -1080,7 +1051,6 @@ type RuntimeConfig struct {
 	// details.
 	//
 	// cue: retry_join: []string
-	// flag: -retry-join string -retry-join string
 	RetryJoinLAN []string
 
 	// RetryJoinMaxAttemptsLAN specifies the maximum number of times to retry
@@ -1088,7 +1058,6 @@ type RuntimeConfig struct {
 	// node will be online eventually.
 	//
 	// cue: retry_max: int
-	// flag: -retry-max int
 	RetryJoinMaxAttemptsLAN int
 
 	// RetryJoinMaxAttemptsWAN specifies the maximum number of times to retry
@@ -1096,7 +1065,6 @@ type RuntimeConfig struct {
 	// node will be online eventually.
 	//
 	// cue: retry_max_wan: int
-	// flag: -retry-max-wan int
 	RetryJoinMaxAttemptsWAN int
 
 	// RetryJoinWAN is a list of addresses and/or go-discover expressions to
@@ -1105,7 +1073,6 @@ type RuntimeConfig struct {
 	// details.
 	//
 	// cue: retry_join_wan: []string
-	// flag: -retry-join-wan string -retry-join-wan string
 	RetryJoinWAN []string
 
 	// SegmentName is the network segment for this client to join.
@@ -1159,13 +1126,11 @@ type RuntimeConfig struct {
 	// SerfAllowedCIDRsLAN if set to a non-empty value, will restrict which networks
 	// are allowed to connect to Serf on the LAN.
 	// cue: serf_lan_allowed_cidrs: []string
-	// flag: serf-lan-allowed-cidrs string (can be specified multiple times)
 	SerfAllowedCIDRsLAN []net.IPNet
 
 	// SerfAllowedCIDRsWAN if set to a non-empty value, will restrict which networks
 	// are allowed to connect to Serf on the WAN.
 	// cue: serf_wan_allowed_cidrs: []string
-	// flag: serf-wan-allowed-cidrs string (can be specified multiple times)
 	SerfAllowedCIDRsWAN []net.IPNet
 
 	// SerfBindAddrLAN is the address to bind the Serf LAN TCP and UDP
@@ -1174,7 +1139,6 @@ type RuntimeConfig struct {
 	// template which resolves to a single ip address.
 	//
 	// cue: bind_addr: string, serf_lan: string, ports: serf_lan: int
-	// flag: -serf-lan string
 	SerfBindAddrLAN *net.TCPAddr
 
 	// SerfBindAddrWAN is the address to bind the Serf WAN TCP and UDP
@@ -1183,7 +1147,6 @@ type RuntimeConfig struct {
 	// template which resolves to a single ip address.
 	//
 	// cue: bind_addr: string, serf_wan: string, ports: serf_wan: int
-	// flag: -serf-wan string
 	SerfBindAddrWAN *net.TCPAddr
 
 	// SerfPortLAN is the port used for the LAN Gossip pool for both client and server.
@@ -1357,7 +1320,6 @@ type RuntimeConfig struct {
 	// in leader election, etc.
 	//
 	// cue: server: (true|false)
-	// flag: -server
 	ServerMode bool
 
 	// ServerName is used with the TLS certificates to ensure the name we
