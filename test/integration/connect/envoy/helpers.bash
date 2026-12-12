@@ -3,6 +3,15 @@
 # SPDX-License-Identifier: MPL-2.0
 
 
+# CONTAINER_ENGINE is the program that runs the containers. The default is
+# podman. A program with the same command line, for example docker, also works.
+CONTAINER_ENGINE=${CONTAINER_ENGINE:-podman}
+
+# ce runs the container engine with the arguments.
+function ce {
+  command "${CONTAINER_ENGINE}" "$@"
+}
+
 # retry based on
 # https://github.com/fernandoacorreia/azure-docker-registry/blob/master/tools/scripts/create-registry-server
 # under MIT license.
@@ -113,9 +122,9 @@ function assert_proxy_presents_cert_uri {
   echo "$CERT"
 
   if [[ -z $PARTITION ]] || [[ $PARTITION = "default" ]]; then
-    echo "$CERT" | grep -Eo "URI:spiffe://([a-zA-Z0-9-]+).consul/ns/${NS}/dc/${DC}/svc/$SERVICENAME"
+    echo "$CERT" | grep -Eo "URI:spiffe://([a-zA-Z0-9-]+).miso/ns/${NS}/dc/${DC}/svc/$SERVICENAME"
   else
-    echo "$CERT" | grep -Eo "URI:spiffe://([a-zA-Z0-9-]+).consul/ap/${PARTITION}/ns/${NS}/dc/${DC}/svc/$SERVICENAME"
+    echo "$CERT" | grep -Eo "URI:spiffe://([a-zA-Z0-9-]+).miso/ap/${PARTITION}/ns/${NS}/dc/${DC}/svc/$SERVICENAME"
   fi
 }
 
@@ -316,6 +325,8 @@ function assert_envoy_dynamic_cluster_exists {
   [ "$status" -eq 0 ]
 }
 
+# A CLUSTER_NAME argument is a regular expression that matches the start of
+# the cluster name. The prefix "[0-9a-f]*~" matches each customization hash.
 function get_envoy_cluster_config {
   local HOSTPORT=$1
   local CLUSTER_NAME=$2
@@ -323,7 +334,7 @@ function get_envoy_cluster_config {
   [ "$status" -eq 0 ]
   echo "$output" | jq --raw-output "
     .configs[1].dynamic_active_clusters[]
-    | select(.cluster.name|startswith(\"${CLUSTER_NAME}\"))
+    | select(.cluster.name|test(\"^${CLUSTER_NAME}\"))
     | .cluster
   "
 }
@@ -376,7 +387,7 @@ function get_upstream_endpoint {
   [ "$status" -eq 0 ]
   echo "$output" | jq --raw-output "
 .cluster_statuses[]
-| select(.name|startswith(\"${CLUSTER_NAME}\"))"
+| select(.name|test(\"^${CLUSTER_NAME}\"))"
 }
 
 function get_upstream_endpoint_port {
@@ -387,7 +398,7 @@ function get_upstream_endpoint_port {
   [ "$status" -eq 0 ]
   echo "$output" | jq --raw-output "
 .cluster_statuses[]
-| select(.name|startswith(\"${CLUSTER_NAME}\"))
+| select(.name|test(\"^${CLUSTER_NAME}\"))
 | [.host_statuses[].address.socket_address.port_value]
 | [select(.[] == ${PORT_VALUE})]
 | length"
@@ -420,7 +431,7 @@ function get_upstream_endpoint_in_status_count {
   [ "$status" -eq 0 ]
   echo "$output" | jq --raw-output "
 .cluster_statuses[]
-| select(.name|startswith(\"${CLUSTER_NAME}\"))
+| select(.name|test(\"^${CLUSTER_NAME}\"))
 | [.host_statuses[].health_status.eds_health_status]
 | [select(.[] == \"${HEALTH_STATUS}\")]
 | length"
@@ -636,31 +647,31 @@ function assert_intention_denied {
 function docker_consul {
   local DC=$1
   shift 1
-  docker run -i --rm --network container:envoy_consul-${DC}_1 consul:local "$@"
+  ce run -i --rm --network container:envoy_consul-${DC}_1 miso:local "$@"
 }
 
 function docker_consul_for_proxy_bootstrap {
   local DC=$1
   shift 1
 
-  docker run -i --rm --network container:envoy_consul-${DC}_1 consul:local "$@" 2>/dev/null
+  ce run -i --rm --network container:envoy_consul-${DC}_1 miso:local "$@" 2>/dev/null
 }
 
 function docker_wget {
   local DC=$1
   shift 1
-  docker run --rm --network container:envoy_consul-${DC}_1 docker.mirror.hashicorp.services/alpine:3.17 wget "$@"
+  ce run --rm --network container:envoy_consul-${DC}_1 docker.io/library/alpine:3.22 wget "$@"
 }
 
 function docker_curl {
   local DC=$1
   shift 1
-  docker run --rm --network container:envoy_consul-${DC}_1 --entrypoint curl consul:local "$@"
+  ce run --rm --network container:envoy_consul-${DC}_1 --entrypoint curl miso:local "$@"
 }
 
 function docker_exec {
-  if ! docker exec -i "$@"; then
-    echo "Failed to execute: docker exec -i $@" 1>&2
+  if ! ce exec -i "$@"; then
+    echo "Failed to execute: ce exec -i $@" 1>&2
     return 1
   fi
 }
@@ -901,7 +912,7 @@ function delete_config_entry {
 function register_services {
   local DC=${1:-primary}
   wait_for_leader "$DC"
-  docker_consul_exec ${DC} sh -c "consul services register /workdir/${DC}/register/service_*.hcl"
+  docker_consul_exec ${DC} sh -c "miso services register /workdir/${DC}/register/service_*.hcl"
 }
 
 # wait_for_leader waits until a leader is elected.

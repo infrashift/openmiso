@@ -1446,6 +1446,9 @@ func TestAgent_Self(t *testing.T) {
 		hcl       string
 		expectXDS bool
 		grpcTLS   bool
+		// grpcTLSUse is true when the agent has a certificate for gRPC. Only
+		// then the agent reports its gRPC TLS port.
+		grpcTLSUse bool
 	}{
 		"no grpc": {
 			hcl: `
@@ -1470,13 +1473,29 @@ func TestAgent_Self(t *testing.T) {
 			expectXDS: true,
 			grpcTLS:   false,
 		},
-		"tls grpc": {
+		"tls grpc port without a certificate": {
 			hcl: `
 				node_meta {
 					somekey = "somevalue"
 				}`,
 			expectXDS: true,
 			grpcTLS:   true,
+		},
+		"tls grpc": {
+			hcl: `
+				node_meta {
+					somekey = "somevalue"
+				}
+				tls {
+					grpc {
+						ca_file   = "../test/ca/root.cer"
+						cert_file = "../test/key/ourdomain_server.cer"
+						key_file  = "../test/key/ourdomain_server.key"
+					}
+				}`,
+			expectXDS:  true,
+			grpcTLS:    true,
+			grpcTLSUse: true,
 		},
 	}
 
@@ -1515,11 +1534,12 @@ func TestAgent_Self(t *testing.T) {
 					map[string][]string{"envoy": xdscommon.EnvoyVersions()},
 					val.XDS.SupportedProxies,
 				)
-				require.Equal(t, a.Config.GRPCTLSPort, val.XDS.Ports.TLS)
 				require.Equal(t, a.Config.GRPCPort, val.XDS.Ports.Plaintext)
-				if tc.grpcTLS {
+				if tc.grpcTLSUse {
+					require.Equal(t, a.Config.GRPCTLSPort, val.XDS.Ports.TLS)
 					require.Equal(t, a.Config.GRPCTLSPort, val.XDS.Port)
 				} else {
+					require.Equal(t, 0, val.XDS.Ports.TLS)
 					require.Equal(t, a.Config.GRPCPort, val.XDS.Port)
 				}
 

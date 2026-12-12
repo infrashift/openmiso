@@ -1,0 +1,11 @@
+# Copyright (c) HashiCorp, Inc.
+# SPDX-License-Identifier: MPL-2.0
+
+# Note this arg has to be before the first FROM
+ARG ENVOY_VERSION
+ARG IMAGE_REGISTRY=docker.io
+
+FROM miso:local AS miso
+
+FROM ${IMAGE_REGISTRY}/envoyproxy/envoy:v${ENVOY_VERSION}
+COPY --from=miso /bin/miso /bin/miso

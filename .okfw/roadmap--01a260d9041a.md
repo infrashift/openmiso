@@ -47,7 +47,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 - Done in Phase 4: the AWS SDK v2 replaces v1 in the AWS CA provider, in `miso login` and in the AWS Lambda extension. `consul-awsauth` of 2026-10-23 (MPL-2.0) fixes the AWS auth URL in the [bug register](/bugs/bug-register--01a260d90487.md). Only the AWS auth of the Vault CA provider uses the AWS SDK v1. Phase 4b removes it.
 - Done in Phase 4: the standard `log/syslog` package replaces go-syslog ([ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md)).
 - Done in Phase 4: OpenMiso supports Envoy 1.37 to 1.40. Two tests give the generated configuration to a real Envoy. See [Envoy version matrix](/architecture/envoy-version-matrix--01a2686e64bf.md).
-- Phase 4 confirms the cold-start crash of the API gateway Envoy in the [bug register](/bugs/bug-register--01a260d90487.md) with the new Envoy versions. Upstream says that the crash occurs when an aggregate failover cluster comes before the endpoints of its members.
+- Done in Phase 4: the Envoy integration tests run with Podman (`zmake test-envoy-integ`). The cold-start crash of the API gateway Envoy in the [bug register](/bugs/bug-register--01a260d90487.md) does not occur with Envoy 1.37 or 1.40.
 - Phase 7 writes the automated upgrades of autopilot again. Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it.
 
 ## Phase 7: clean-room features (public documents only)
@@ -59,7 +59,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 3. Audit logging of each HTTP request as JSON.
 4. Server operations: redundancy zones, read replicas (servers that do not vote) and automated upgrades.
 5. The snapshot agent: snapshots on a schedule, a maximum number of snapshots, and local or S3-compatible storage.
-6. The OIDC auth method for single sign-on.
+6. The OIDC auth method for single sign-on. The tests use the Hydra helpers of [OIDC tests with Ory Hydra](/guides/oidc-tests-with-ory-hydra--01a268f4b3c9.md).
 7. CUE admission policies. These replace Sentinel.
 8. Selected features of Consul 1.17 and later. Record each feature in this roadmap before the work starts.
 

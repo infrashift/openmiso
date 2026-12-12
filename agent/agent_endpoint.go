@@ -91,19 +91,25 @@ func (s *HTTPHandlers) AgentSelf(resp http.ResponseWriter, req *http.Request) (i
 
 	var xds *XDSSelf
 	if s.agent.xdsServer != nil {
+		// A server opens the gRPC TLS port also when it has no certificate
+		// for gRPC. A proxy cannot use that port, so do not report it.
+		tlsPort := s.agent.config.GRPCTLSPort
+		if s.agent.tlsConfigurator == nil || !s.agent.tlsConfigurator.GRPCServerUseTLS() {
+			tlsPort = 0
+		}
 		xds = &XDSSelf{
 			SupportedProxies: map[string][]string{
 				"envoy": xdscommon.EnvoyVersions(),
 			},
 			// Prefer the TLS port. See comment on the XDSSelf struct for details.
-			Port: s.agent.config.GRPCTLSPort,
+			Port: tlsPort,
 			Ports: GRPCPorts{
 				Plaintext: s.agent.config.GRPCPort,
-				TLS:       s.agent.config.GRPCTLSPort,
+				TLS:       tlsPort,
 			},
 		}
 		// Fallback to standard port if TLS is not enabled.
-		if s.agent.config.GRPCTLSPort <= 0 {
+		if tlsPort <= 0 {
 			xds.Port = s.agent.config.GRPCPort
 		}
 	}

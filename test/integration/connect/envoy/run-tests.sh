@@ -7,7 +7,8 @@ set -eEuo pipefail
 
 readonly self_name="$0"
 
-readonly HASHICORP_DOCKER_PROXY="docker.mirror.hashicorp.services"
+# IMAGE_REGISTRY is the registry of the public images.
+readonly IMAGE_REGISTRY="${IMAGE_REGISTRY:-docker.io}"
 
 # DEBUG=1 enables set -x for this script so echos every command run
 DEBUG=${DEBUG:-}
@@ -15,12 +16,9 @@ DEBUG=${DEBUG:-}
 XDS_TARGET=${XDS_TARGET:-server}
 
 # ENVOY_VERSION to run each test against
-ENVOY_VERSION=${ENVOY_VERSION:-"1.23.1"}
+ENVOY_VERSION=${ENVOY_VERSION:-"1.40.2"}
 export ENVOY_VERSION
 
-export DOCKER_BUILDKIT=1
-# Always run tests on amd64 because that's what the CI environment uses.
-export DOCKER_DEFAULT_PLATFORM="linux/amd64"
 
 if [ ! -z "$DEBUG" ] ; then
   set -x
@@ -124,10 +122,10 @@ function docker_kill_rm {
   local todo=()
   for name in "$@"; do
     name="envoy_${name}_1"
-    if docker container inspect $name &>/dev/null; then
+    if ce container inspect $name &>/dev/null; then
       if [[ "$name" == envoy_tcpdump-* ]]; then
         echo -n "Gracefully stopping $name..."
-        docker stop $name &> /dev/null
+        ce stop $name &> /dev/null
         echo "done"
       fi
       todo+=($name)
@@ -139,7 +137,7 @@ function docker_kill_rm {
   fi
 
   echo -n "Killing and removing: ${todo[@]}..."
-  docker rm -v -f ${todo[@]} &> /dev/null
+  ce rm -v -f ${todo[@]} &> /dev/null
   echo "done"
 }
 
@@ -170,14 +168,6 @@ function start_consul {
       ;;
   esac
 
-  license="${CONSUL_LICENSE:-}"
-  # load the consul license so we can pass it into the consul
-  # containers as an env var in the case that this is a consul
-  # enterprise test
-  if test -z "$license" -a -n "${CONSUL_LICENSE_PATH:-}"
-  then
-    license=$(cat $CONSUL_LICENSE_PATH)
-  fi
 
   # We currently run these integration tests in two modes: one in which Envoy's
   # xDS sessions are served directly by a Consul server, and another in which it
@@ -219,27 +209,25 @@ function start_consul {
     docker_kill_rm consul-${DC}-server
     docker_kill_rm consul-${DC}
 
-    docker run -d --name envoy_consul-${DC}-server_1 \
+    ce run -d --name envoy_consul-${DC}-server_1 \
       --net=envoy-tests \
       $WORKDIR_SNIPPET \
       --hostname "consul-${DC}-server" \
       --network-alias "consul-${DC}-server" \
-      -e "CONSUL_LICENSE=$license" \
-      consul:local \
+      miso:local \
       agent -dev -datacenter "${DC}" \
       -config-dir "/workdir/${DC}/consul" \
       -config-dir "/workdir/${DC}/consul-server" \
       -client "0.0.0.0" \
       -bind "0.0.0.0" >/dev/null
 
-    docker run -d --name envoy_consul-${DC}_1 \
+    ce run -d --name envoy_consul-${DC}_1 \
       --net=envoy-tests \
       $WORKDIR_SNIPPET \
       --hostname "consul-${DC}-client" \
       --network-alias "consul-${DC}-client" \
-      -e "CONSUL_LICENSE=$license" \
       ${ports[@]} \
-      consul:local \
+      miso:local \
       agent -datacenter "${DC}" \
       -config-dir "/workdir/${DC}/consul" \
       -data-dir "/tmp/consul" \
@@ -250,15 +238,14 @@ function start_consul {
   else
     docker_kill_rm consul-${DC}
 
-    docker run -d --name envoy_consul-${DC}_1 \
+    ce run -d --name envoy_consul-${DC}_1 \
       --net=envoy-tests \
       $WORKDIR_SNIPPET \
       --hostname "consul-${DC}" \
       --network-alias "consul-${DC}-client" \
       --network-alias "consul-${DC}-server" \
-      -e "CONSUL_LICENSE=$license" \
       ${ports[@]} \
-      consul:local \
+      miso:local \
       agent -dev -datacenter "${DC}" \
       -config-dir "/workdir/${DC}/consul" \
       -config-dir "/workdir/${DC}/consul-server" \
@@ -272,27 +259,18 @@ function start_partitioned_client {
   # Start consul now as setup script needs it up
   docker_kill_rm consul-${PARTITION}
 
-  license="${CONSUL_LICENSE:-}"
-  # load the consul license so we can pass it into the consul
-  # containers as an env var in the case that this is a consul
-  # enterprise test
-  if test -z "$license" -a -n "${CONSUL_LICENSE_PATH:-}"
-  then
-    license=$(cat $CONSUL_LICENSE_PATH)
-  fi
 
   sh -c "rm -rf /workdir/${PARTITION}/data"
 
   # Run consul and expose some ports to the host to make debugging locally a
   # bit easier.
   #
-  docker run -d --name envoy_consul-${PARTITION}_1 \
+  ce run -d --name envoy_consul-${PARTITION}_1 \
     --net=envoy-tests \
     $WORKDIR_SNIPPET \
     --hostname "consul-${PARTITION}-client" \
     --network-alias "consul-${PARTITION}-client" \
-    -e "CONSUL_LICENSE=$license" \
-    consul:local agent \
+    miso:local agent \
     -datacenter "primary" \
     -retry-join "consul-primary-server" \
     -grpc-port 8502 \
@@ -314,8 +292,8 @@ function pre_service_setup {
 }
 
 function start_services {
-  # Push the state to the shared docker volume
-  docker cp workdir/. envoy_workdir_1:/workdir
+  # Push the state to the shared ce volume
+  ce cp workdir/. envoy_workdir_1:/workdir
 
   # Start containers required
   if [ ! -z "$REQUIRED_SERVICES" ] ; then
@@ -342,7 +320,7 @@ function verify {
 
   # need to tell the PID 1 inside of the container that it won't be actual PID
   # 1 because we're using --pid=host so we use TINI_SUBREAPER
-  if docker run --name envoy_verify-${CLUSTER}_1 -t \
+  if ce run --name envoy_verify-${CLUSTER}_1 -t \
     -e TINI_SUBREAPER=1 \
     -e ENVOY_VERSION \
     $WORKDIR_SNIPPET \
@@ -406,14 +384,16 @@ function capture_logs {
 
   for cont in $services; do
     echo "Capturing log for $cont"
-    docker logs "envoy_${cont}_1" &> "${LOG_DIR}/${cont}.log" || {
+    ce logs "envoy_${cont}_1" &> "${LOG_DIR}/${cont}.log" || {
         echo "EXIT CODE $?" > "${LOG_DIR}/${cont}.log"
     }
   done
 }
 
 function stop_services {
-  # Teardown
+  # Teardown. Podman does not remove a container while another container
+  # uses its network namespace, so remove the verify containers first.
+  docker_kill_rm verify-primary verify-secondary verify-alpha
   docker_kill_rm $REQUIRED_SERVICES
 
   docker_kill_rm consul-primary consul-primary-server consul-secondary consul-secondary-server consul-ap1 consul-alpha consul-alpha-server
@@ -433,10 +413,10 @@ function global_setup {
 }
 
 function wipe_volumes {
-  docker run --rm -i \
+  ce run --rm -i \
     $WORKDIR_SNIPPET \
     --net=none \
-    "${HASHICORP_DOCKER_PROXY}/alpine" \
+    "${IMAGE_REGISTRY}/alpine" \
     sh -c 'rm -rf /workdir/*'
 }
 
@@ -475,8 +455,8 @@ function run_tests {
   # Wipe state
   wipe_volumes
 
-  # Push the state to the shared docker volume
-  docker cp workdir/. envoy_workdir_1:/workdir
+  # Push the state to the shared ce volume
+  ce cp workdir/. envoy_workdir_1:/workdir
 
   start_consul primary
 
@@ -484,7 +464,7 @@ function run_tests {
     start_consul secondary
   fi
   if is_set $REQUIRE_PARTITIONS; then
-    docker_consul "primary" consul partition create -name ap1 > /dev/null
+    docker_consul "primary" miso partition create -name ap1 > /dev/null
     start_partitioned_client ap1
   fi
   if is_set $REQUIRE_PEERS; then
@@ -532,43 +512,65 @@ function test_teardown {
 
 function workdir_cleanup {
   docker_kill_rm workdir
-  docker volume rm -f envoy_workdir &>/dev/null || true
+  ce volume rm -f envoy_workdir &>/dev/null || true
 }
 
+
+# build_miso_image builds the image "miso:local" from bin/miso. Run
+# "zmake dev" before this function.
+function build_miso_image {
+    local bin ctx
+    bin="$(cd ../../../.. && pwd)/bin/miso"
+    if [ ! -x "$bin" ]; then
+        echo "ERR: $bin does not exist. Run 'zmake dev' first." 1>&2
+        return 1
+    fi
+    ctx=$(mktemp -d)
+    cp "$bin" "$ctx/miso"
+    cp Containerfile-miso miso-entrypoint.sh "$ctx/"
+    echo "Rebuilding 'miso:local' image..."
+    retry_default ce build -t miso:local \
+        --build-arg IMAGE_REGISTRY=${IMAGE_REGISTRY} \
+        -f "$ctx/Containerfile-miso" "$ctx"
+    rm -r "$ctx"
+}
 
 function suite_setup {
     # Cleanup from any previous unclean runs.
     suite_teardown
 
-    docker network create envoy-tests &>/dev/null
+    ce network create envoy-tests &>/dev/null
 
     # Start the volume container
     #
     # This is a dummy container that we use to create volume and keep it
     # accessible while other containers are down.
-    docker volume create envoy_workdir &>/dev/null
-    docker run -d --name envoy_workdir_1 \
+    ce volume create envoy_workdir &>/dev/null
+    ce run -d --name envoy_workdir_1 \
         $WORKDIR_SNIPPET \
         --net=none \
-        k8s.gcr.io/pause &>/dev/null
-    # TODO(rb): switch back to "${HASHICORP_DOCKER_PROXY}/google/pause" once that is cached
+        registry.k8s.io/pause:3.10 &>/dev/null
+
+    # Build the miso image from the binary of "zmake dev".
+    build_miso_image
 
     # pre-build the verify container
     echo "Rebuilding 'bats-verify' image..."
-    retry_default docker build -t bats-verify -f Dockerfile-bats .
+    retry_default ce build -t bats-verify -f Containerfile-bats .
 
     echo "Checking bats image..."
-    docker run --rm -t bats-verify -v
+    ce run --rm -t bats-verify -v
 
     # pre-build the consul+envoy container
-    echo "Rebuilding 'consul-dev-envoy:${ENVOY_VERSION}' image..."
-    retry_default docker build -t consul-dev-envoy:${ENVOY_VERSION} \
+    echo "Rebuilding 'miso-dev-envoy:${ENVOY_VERSION}' image..."
+    retry_default ce build -t miso-dev-envoy:${ENVOY_VERSION} \
         --build-arg ENVOY_VERSION=${ENVOY_VERSION} \
-        -f Dockerfile-consul-envoy .
+        --build-arg IMAGE_REGISTRY=${IMAGE_REGISTRY} \
+        -f Containerfile-miso-envoy .
 
     # pre-build the test-sds-server container
     echo "Rebuilding 'test-sds-server' image..."
-    retry_default docker build -t test-sds-server -f test-sds-server/Dockerfile test-sds-server
+    retry_default ce build -t test-sds-server -f test-sds-server/Containerfile test-sds-server
 }
 
 function suite_teardown {
@@ -580,9 +582,9 @@ function suite_teardown {
 
     docker_kill_rm consul-primary consul-primary-server consul-secondary consul-secondary-server consul-ap1 consul-alpha consul-alpha-server
 
-    if docker network inspect envoy-tests &>/dev/null ; then
+    if ce network inspect envoy-tests &>/dev/null ; then
         echo -n "Deleting network 'envoy-tests'..."
-        docker network rm envoy-tests
+        ce network rm envoy-tests
         echo "done"
     fi
 
@@ -606,10 +608,10 @@ function common_run_container_service {
   local httpPort="$3"
   local grpcPort="$4"
 
-  docker run -d --name $(container_name_prev) \
+  ce run -d --name $(container_name_prev) \
     -e "FORTIO_NAME=${service}" \
     $(network_snippet $CLUSTER) \
-    "${HASHICORP_DOCKER_PROXY}/fortio/fortio" \
+    "${IMAGE_REGISTRY}/fortio/fortio" \
     server \
     -http-port ":$httpPort" \
     -grpc-port ":$grpcPort" \
@@ -687,11 +689,11 @@ function common_run_container_sidecar_proxy {
   # despite separate containers that don't share IPC namespace. Not quite
   # sure how this happens but may be due to unix socket being in some shared
   # location?
-  docker run -d --name $(container_name_prev) \
+  ce run -d --name $(container_name_prev) \
     $WORKDIR_SNIPPET \
     $(network_snippet $CLUSTER) \
     $(aws_snippet) \
-    "${HASHICORP_DOCKER_PROXY}/envoyproxy/envoy:v${ENVOY_VERSION}" \
+    "${IMAGE_REGISTRY}/envoyproxy/envoy:v${ENVOY_VERSION}" \
     envoy \
     -c /workdir/${CLUSTER}/envoy/${service}-bootstrap.json \
     -l trace \
@@ -708,10 +710,10 @@ function run_container_s1-ap1-sidecar-proxy {
 }
 
 function run_container_s1-sidecar-proxy-consul-exec {
-  docker run -d --name $(container_name) \
+  ce run -d --name $(container_name) \
     $(network_snippet primary) \
-    consul-dev-envoy:${ENVOY_VERSION} \
-    consul connect envoy -sidecar-for s1 \
+    miso-dev-envoy:${ENVOY_VERSION} \
+    miso connect envoy -sidecar-for s1 \
     -envoy-version ${ENVOY_VERSION} \
     -- \
     -l trace >/dev/null
@@ -774,11 +776,11 @@ function common_run_container_gateway {
   # despite separate containers that don't share IPC namespace. Not quite
   # sure how this happens but may be due to unix socket being in some shared
   # location?
-  docker run -d --name $(container_name_prev) \
+  ce run -d --name $(container_name_prev) \
     $WORKDIR_SNIPPET \
     $(network_snippet $DC) \
     $(aws_snippet) \
-    "${HASHICORP_DOCKER_PROXY}/envoyproxy/envoy:v${ENVOY_VERSION}" \
+    "${IMAGE_REGISTRY}/envoyproxy/envoy:v${ENVOY_VERSION}" \
     envoy \
     -c /workdir/${DC}/envoy/${name}-bootstrap.json \
     -l trace \
@@ -812,31 +814,31 @@ function run_container_fake-statsd {
   # This magic SYSTEM incantation is needed since Envoy doesn't add newlines and so
   # we need each packet to be passed to echo to add a new line before
   # appending.
-  docker run -d --name $(container_name) \
+  ce run -d --name $(container_name) \
     $WORKDIR_SNIPPET \
     $(network_snippet primary) \
-    "${HASHICORP_DOCKER_PROXY}/alpine/socat:1.7.3.4-r1" \
+    "${IMAGE_REGISTRY}/alpine/socat:1.7.3.4-r1" \
     -u UDP-RECVFROM:8125,fork,reuseaddr \
     SYSTEM:'xargs -0 echo >> /workdir/primary/statsd/statsd.log'
 }
 
 function run_container_zipkin {
-  docker run -d --name $(container_name) \
+  ce run -d --name $(container_name) \
     $WORKDIR_SNIPPET \
     $(network_snippet primary) \
-    "${HASHICORP_DOCKER_PROXY}/openzipkin/zipkin"
+    "${IMAGE_REGISTRY}/openzipkin/zipkin"
 }
 
 function run_container_jaeger {
-  docker run -d --name $(container_name) \
+  ce run -d --name $(container_name) \
     $WORKDIR_SNIPPET \
     $(network_snippet primary) \
-    "${HASHICORP_DOCKER_PROXY}/jaegertracing/all-in-one:1.11" \
+    "${IMAGE_REGISTRY}/jaegertracing/all-in-one:1.11" \
     --collector.zipkin.http-port=9411
 }
 
 function run_container_test-sds-server {
-  docker run -d --name $(container_name) \
+  ce run -d --name $(container_name) \
     $WORKDIR_SNIPPET \
     $(network_snippet primary) \
     "test-sds-server"
@@ -851,11 +853,11 @@ function container_name_prev {
 
 # This is a debugging tool. Run via './run-tests.sh debug_dump_volumes'
 function debug_dump_volumes {
-  docker run --rm -it \
+  ce run --rm -it \
     $WORKDIR_SNIPPET \
     -v ./:/cwd \
     --net=none \
-    "${HASHICORP_DOCKER_PROXY}/alpine" \
+    "${IMAGE_REGISTRY}/alpine" \
     cp -r /workdir/. /cwd/workdir/
 }
 
@@ -877,9 +879,9 @@ function common_run_container_tcpdump {
 
     # we cant run this in circle but its only here to temporarily enable.
 
-    retry_default docker build -t envoy-tcpdump -f Dockerfile-tcpdump .
+    retry_default ce build -t envoy-tcpdump -f Containerfile-tcpdump .
 
-    docker run -d --name $(container_name_prev) \
+    ce run -d --name $(container_name_prev) \
         $(network_snippet $DC) \
         -v $(pwd)/workdir/${DC}/envoy/:/data \
         --privileged \

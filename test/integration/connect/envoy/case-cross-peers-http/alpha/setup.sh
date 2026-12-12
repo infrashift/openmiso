@@ -41,7 +41,7 @@ EnvoyExtensions = [
       Script = <<-EOF
 function envoy_on_request(request_handle)
   meta = request_handle:streamInfo():dynamicMetadata()
-  m = meta:get("consul")
+  m = meta:get("miso")
   request_handle:headers():add("x-miso-service", m["service"])
   request_handle:headers():add("x-miso-namespace", m["namespace"])
   request_handle:headers():add("x-miso-datacenter", m["datacenter"])

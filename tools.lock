@@ -61,3 +61,9 @@ GENERATOR_X_TOOLS_VERSION=v0.54.0
 # before the BUSL license change. OpenBao replaces Vault in a later phase.
 VAULT_VERSION=1.12.2
 VAULT_SHA256=116c143de377a77a7ea455a367d5e9fe5290458e8a941a6e2dd85d92aaedba67
+
+# Test OpenID Connect provider. scripts/oidc-test-idp.sh runs this Ory Hydra
+# image (v26.2.0) for the OIDC and JWT auth method tests (zmake test-oidc).
+# agentic-iam-controlplane uses the same Hydra version. Its trusted image has
+# no SQLite, so it cannot use the in-memory database of the test.
+HYDRA_IMAGE=docker.io/oryd/hydra:v26.2.0@sha256:ff67c7fb5f95074fa53374d41151713554960504b340cd3f95b09e65deaea2a9

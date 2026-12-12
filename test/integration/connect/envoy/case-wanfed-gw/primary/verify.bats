@@ -11,11 +11,11 @@ load helpers
 }
 
 @test "gateway-primary should have healthy endpoints for secondary servers" {
-  assert_upstream_has_endpoints_in_status 127.0.0.1:19000 server.secondary.consul HEALTHY 1
+  assert_upstream_has_endpoints_in_status 127.0.0.1:19000 server.secondary.miso HEALTHY 1
 }
 
 @test "gateway-primary should have healthy endpoints for lone primary server" {
-  assert_upstream_has_endpoints_in_status 127.0.0.1:19000 pri.server.primary.consul HEALTHY 1
+  assert_upstream_has_endpoints_in_status 127.0.0.1:19000 pri.server.primary.miso HEALTHY 1
 }
 
 @test "gateway-secondary should be up and listening" {

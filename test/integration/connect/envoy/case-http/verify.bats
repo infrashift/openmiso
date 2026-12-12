@@ -24,7 +24,7 @@ load helpers
 
 @test "s1 upstream should have healthy endpoints for s2" {
   # protocol is configured in an upstream override so the cluster name is customized here
-  assert_upstream_has_endpoints_in_status 127.0.0.1:19000 1a47f6e1~s2.default.primary HEALTHY 1
+  assert_upstream_has_endpoints_in_status 127.0.0.1:19000 '[0-9a-f]*~s2.default.primary' HEALTHY 1
 }
 
 @test "s1 upstream should be able to connect to s2 with http/1.1" {
@@ -70,7 +70,7 @@ load helpers
 }
 
 @test "s1 proxy should have been configured with passive_health_check" {
-  CLUSTER_CONFIG=$(get_envoy_cluster_config localhost:19000 1a47f6e1~s2.default.primary)
+  CLUSTER_CONFIG=$(get_envoy_cluster_config localhost:19000 '[0-9a-f]*~s2.default.primary')
   echo $CLUSTER_CONFIG
 
   [ "$(echo $CLUSTER_CONFIG | jq --raw-output '.outlier_detection.interval')" = "22s" ]

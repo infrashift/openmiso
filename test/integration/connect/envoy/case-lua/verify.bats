@@ -35,7 +35,7 @@ load helpers
   echo "$output" | grep -E "X-Miso-Service: s1"
   echo "$output" | grep -E "X-Miso-Datacenter: primary"
   echo "$output" | grep -E "X-Miso-Namespace: default"
-  echo "$output" | grep -E "X-Miso-Trust-Domain: (\w+-){4}\w+.consul"
+  echo "$output" | grep -E "X-Miso-Trust-Domain: (\w+-){4}\w+.miso"
 }
 
 @test "s1(tcp) proxy should not be changed by lua extension" {

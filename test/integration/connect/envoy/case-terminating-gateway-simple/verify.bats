@@ -11,7 +11,7 @@ load helpers
 }
 
 @test "terminating-gateway-primary listener is up on :8443" {
-  retry_default nc -z localhost:8443
+  retry_default nc -z 127.0.0.1:8443
 }
 
 @test "terminating-gateway should have healthy endpoints for s2" {

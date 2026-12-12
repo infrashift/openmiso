@@ -43,7 +43,7 @@ HELP_FILE := Makefile
 
 .PHONY: help tools tools-install parity shellcheck fmt vet lint-go lint-code
 .PHONY: lint-docs secrets licenses vuln wiki changelog calver layering tidy tidy-check
-.PHONY: generate proto envoy-packages deep-copy dev test test-quick test-modules missing loc clean
+.PHONY: generate proto envoy-packages deep-copy dev test test-quick test-modules test-envoy-integ test-oidc missing loc clean
 .PHONY: version verify ci dist
 
 ## help: list the targets
@@ -154,6 +154,14 @@ test-quick: dev
 ## test-modules: run the unit tests of each Go module other than the main module
 test-modules: dev
 	GOTESTSUM="$(GOTESTSUM)" scripts/test-modules.sh
+
+## test-envoy-integ: run the Envoy integration cases in containers (ENVOY_VERSION, ENVOY_CASES)
+test-envoy-integ: dev
+	GO="$(GO)" scripts/test-envoy-integ.sh $(ENVOY_CASES)
+
+## test-oidc: run the OIDC and JWT auth method tests against Ory Hydra in a container
+test-oidc:
+	GO="$(GO)" scripts/test-oidc.sh
 
 ## missing: list the packages that no test group covers
 missing:

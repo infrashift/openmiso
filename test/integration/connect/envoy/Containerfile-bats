@@ -1,0 +1,8 @@
+FROM docker.io/fortio/fortio AS fortio
+
+FROM docker.io/bats/bats:1.7.0
+
+RUN apk add curl
+RUN apk add openssl
+RUN apk add jq
+COPY --from=fortio /usr/bin/fortio /usr/sbin/fortio

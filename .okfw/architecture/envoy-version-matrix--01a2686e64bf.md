@@ -58,10 +58,29 @@ them.
 - `miso connect envoy` with a TLS gRPC port and no CA wrote an empty
   `trusted_ca`, and Envoy did not start. The command now stops with an error
   that names `-grpc-ca-file` and `-grpc-ca-path`.
+- A server without a gRPC certificate reported its TLS port 8503 in
+  `/v1/agent/self`, so `miso connect envoy` chose that port. The agent now
+  reports the TLS port only when it has a gRPC certificate. The integration
+  test `case-basic` found this fault.
 
-## Open work
+## Integration tests in containers
 
-- Port the Envoy integration tests in `test/integration/connect/envoy` to
-  Podman, and run them with Envoy 1.37 and 1.40.
-- Verify the API gateway cold-start crash in the
-  [bug register](/bugs/bug-register--01a260d90487.md) with these versions.
+`zmake test-envoy-integ` runs the cases in `test/integration/connect/envoy`
+with Podman. Set `ENVOY_VERSION` and `ENVOY_CASES` to select the Envoy
+version and the cases. `scripts/test-envoy-integ.sh` holds the default list.
+The list has a sidecar, HTTP, gRPC, L7 intentions, Lua, each gateway type and
+SDS. It also has an API gateway with failover, and two datacenters with mesh
+gateways.
+
+- In Phase 4 the 13 default cases pass with Envoy 1.37.11 and 1.40.2.
+- `case-api-gateway-http-failover` gives the API gateway an aggregate
+  failover cluster. Upstream reports an Envoy crash at start for this
+  configuration. The crash does not occur with Envoy 1.37 or 1.40.
+- `verify.bats` uses `127.0.0.1` with `nc`. In a Podman container,
+  `localhost` resolves to `::1` first, and the busybox `nc` does not try the
+  IPv4 address.
+- In the cases, a cluster name with a hash of the upstream settings uses the
+  prefix `[0-9a-f]*~`. A change of the hash library does not break the cases.
+
+The other cases of the directory are not in the default list. Run them with
+`ENVOY_CASES` before a change to the feature that they test.

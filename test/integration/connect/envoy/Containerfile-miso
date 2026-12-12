@@ -1,0 +1,15 @@
+# Copyright (c) HashiCorp, Inc.
+# SPDX-License-Identifier: MPL-2.0
+
+# The image "miso:local" for the Envoy integration tests. build_miso_image
+# in run-tests.sh copies bin/miso into the build context.
+ARG IMAGE_REGISTRY=docker.io
+FROM ${IMAGE_REGISTRY}/library/alpine:3.22
+
+RUN apk add --no-cache curl jq
+COPY miso /bin/miso
+COPY miso-entrypoint.sh /usr/local/bin/miso-entrypoint.sh
+RUN chmod 0755 /bin/miso /usr/local/bin/miso-entrypoint.sh && mkdir -p /tmp/miso
+
+ENTRYPOINT ["/usr/local/bin/miso-entrypoint.sh"]
+CMD ["agent", "-dev", "-client", "0.0.0.0"]

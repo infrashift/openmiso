@@ -48,12 +48,21 @@ change it.
 - The proxy config setting `xds_fetch_timeout_ms` sets how long Envoy waits
   for the first endpoints of an EDS cluster. The Envoy default is 15 seconds.
   Use a larger value for a proxy with many upstreams.
+- `zmake test-oidc` runs the OIDC and JWT auth method tests against a real
+  Ory Hydra in a container. `scripts/oidc-test-idp.sh` starts the same Hydra
+  for a manual test.
 
 ### Changed
 
 - OpenMiso supports Envoy 1.37, 1.38, 1.39 and 1.40. The default is 1.40.2.
   Consul 1.16.3 supported Envoy 1.23 to 1.26. `miso connect envoy` and the
   xDS server reject an Envoy before 1.37.0.
+- `/v1/agent/self` reports the gRPC TLS port only when the agent has a
+  certificate for gRPC. Before, a server without a gRPC certificate reported
+  port 8503, and `miso connect envoy` gave Envoy a bootstrap that it could
+  not use.
+- `zmake test-envoy-integ` runs the Envoy integration tests in Podman
+  containers. Set `CONTAINER_ENGINE=docker` to use Docker.
 - `miso connect envoy` stops with an error when the gRPC connection to the
   agent uses TLS and there is no CA. Before, it wrote an empty `trusted_ca`,
   and Envoy did not start. Set `-grpc-ca-file` or `-grpc-ca-path`.

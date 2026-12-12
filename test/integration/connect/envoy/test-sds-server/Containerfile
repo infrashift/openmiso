@@ -1,7 +1,7 @@
 # Copyright (c) HashiCorp, Inc.
 # SPDX-License-Identifier: MPL-2.0
 
-FROM golang:latest
+FROM docker.io/library/golang:1.27
 
 WORKDIR /go/src
 COPY ./ .

@@ -47,8 +47,8 @@ load helpers
 }
 
 @test "requests through ingress should proxy to alpha" {
-  assert_expected_fortio_name s1-alpha peer-s1.ingress.consul 10000
-  assert_expected_fortio_name s2-alpha peer-s2.ingress.consul 9999
+  assert_expected_fortio_name s1-alpha peer-s1.ingress.miso 10000
+  assert_expected_fortio_name s2-alpha peer-s2.ingress.miso 9999
 }
 
 @test "ingress made 1 connection to alpha s1" {
@@ -64,12 +64,12 @@ load helpers
 }
 
 @test "requests through ingress should proxy to primary s1" {
-  assert_expected_fortio_name s1 s1.ingress.consul 10001
+  assert_expected_fortio_name s1 s1.ingress.miso 10001
   assert_envoy_metric 127.0.0.1:19000 "http.public_listener.rq_total" 1
 }
 
 @test "requests through ingress to splitter should go to alpha" {
-  retry_long assert_expected_fortio_name s1-alpha split.ingress.consul 10002
-  retry_long assert_expected_fortio_name s2-alpha split.ingress.consul 10002
+  retry_long assert_expected_fortio_name s1-alpha split.ingress.miso 10002
+  retry_long assert_expected_fortio_name s2-alpha split.ingress.miso 10002
 }
 
