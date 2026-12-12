@@ -32,6 +32,7 @@ Measure at the end of each phase. Add one row to each table.
 | End of Phase 2b | `15b5d5b` | 242,166 | 324,826 | 40,181 | 117,588 | 19 | 3,237 |
 | End of Phase 2c | `f9fe768` | 243,163 | 327,608 | 40,173 | 118,037 | 19 | 3,293 |
 | End of Phase 3 | `dede128` | 243,191 | 327,145 | 39,964 | 117,184 | 19 | 3,287 |
+| End of Phase 4 | `9d6d693` | 244,355 | 328,274 | 34,729 | 115,108 | 19 | 3,315 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 
@@ -42,6 +43,16 @@ Phase 2b added 1,036 lines of handwritten Go and 1,496 lines of tests for the 20
 Phase 2c added 997 lines of handwritten Go and 2,782 lines of tests for the bug fixes of the [bug register](/bugs/bug-register--01a260d90487.md). Each fix has a regression test, and some rows have a guard test for a bug that 1.16.3 does not have.
 
 Phase 3 renamed the project to OpenMiso and moved `envoyextensions`, `troubleshoot` and `proto-public` into the root module. Handwritten Go went up by only 28 lines. The fixes of the test agent and of the RPC metric added lines. Phase 3 removed the duplicate metrics, and that took lines away. The `dist` task is a shell script, so it is in "other text".
+
+Phase 4 added 1,164 lines of handwritten Go. The largest parts are:
+
+- the Hydra test helpers in `oidcauthtest` (299 lines)
+- the RPC codec of ADR-0022 in `internal/msgpackrpc` (191 lines)
+- the Envoy 1.37 to 1.40 support in `agent/xds` and `troubleshoot` (320 lines)
+- the `log/syslog` writer (83 lines)
+- the reverse-name parser that replaces coredns (75 lines)
+
+Generated Go went down by 5,235 lines, because the new protobuf generator makes shorter files. Other text went down by 2,076 lines, because the `go.sum` files lost the old modules.
 
 Phase 0 added the gate tools (`tools/ratchet`, `tools/missing`, `lib/assert`: +763 lines of handwritten Go). It removed the old `docs/`, `.changelog/` and the HashiCorp workflows (1,019 files).
 
@@ -68,6 +79,7 @@ Run on commit `1123b47`, with Go 1.27.5.
 | Start, Go 1.27.5 | 33 (8 modules) | 0 | 0 | 0 | 6 | 7 |
 | Phase 4, after the raft and gossip upgrade (`5e0fef5`) | 10 (2 modules) | 0 | 0 | — | — | — |
 | Phase 4, after the gRPC upgrade | 0 | 0 | 0 | — | — | — |
+| End of Phase 4 (`9d6d693`) | 0 | 0 | 0 | — | — | — |
 
 The 8 modules of the main module are `coredns/coredns` (14), `golang.org/x/net` (9), `google.golang.org/grpc` (4), `go.opentelemetry.io/otel/sdk` (2), `go-retryablehttp`, `golang.org/x/crypto`, `golang.org/x/text` and `google.golang.org/protobuf` (1 each).
 
@@ -78,6 +90,7 @@ Phase 3 moves `envoyextensions`, `troubleshoot` and `proto-public` into the main
 | Phase | Findings | Error level | Warning level |
 |---|---|---|---|
 | Start | 1,355 | 39 | 1,316 |
+| End of Phase 4 | 1,139 | 25 | 1,114 |
 
 Most findings are test keys, test tokens and example values in the docs and the website.
 
