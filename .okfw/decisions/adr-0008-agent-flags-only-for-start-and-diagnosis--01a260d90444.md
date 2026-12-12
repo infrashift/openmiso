@@ -45,6 +45,9 @@ description: "Agent flags control only the start of the process. All other setti
   - The agent does not read `MISO_INTRO_TOKEN`. The agent still gives its own environment to the programs that it starts. It also reads `NOTIFY_SOCKET` (systemd), `SHELL`, `DOCKER_HOST` and the AWS variables. Other programs and the libraries need these values, so they are not settings of the agent.
   - The HTTP API does not change. A client still sends a service token in the request.
 - Auto-config gives one more CUE source. A conflict with a local file is an error.
+  - The auto-config values stay in the head layer, so they apply when no file sets the key. The builder compares them with the unified user sources. The error names each key with two different values.
+  - The servers send their own `tls.internal_rpc.verify_outgoing`. The default of a server is `false`. A client with auto-config must set `verify_outgoing: true`. So the servers of a cluster with auto-config must also set `verify_outgoing: true`. Before ADR-0008, the file of the client won without a message.
+  - An auto-config secret and a `_file` key for the same secret are also a conflict.
 - A reload (SIGHUP) unifies the same files with the same tags. A reload and a new start give the same result.
 - The other commands (for example `miso kv get`) keep the usual order: flag, then `MISO_*` environment variable, then default.
 

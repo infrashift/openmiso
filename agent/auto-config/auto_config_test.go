@@ -297,6 +297,7 @@ func TestInitialConfiguration_restored(t *testing.T) {
 		Config: &pbconfig.Config{
 			PrimaryDatacenter: "primary",
 			TLS: &pbconfig.TLS{
+				VerifyOutgoing:       true,
 				VerifyServerHostname: true,
 			},
 			ACL: &pbconfig.ACL{
@@ -361,6 +362,7 @@ func TestInitialConfiguration_success(t *testing.T) {
 		resp.Config = &pbconfig.Config{
 			PrimaryDatacenter: "primary",
 			TLS: &pbconfig.TLS{
+				VerifyOutgoing:       true,
 				VerifyServerHostname: true,
 			},
 			ACL: &pbconfig.ACL{
@@ -438,6 +440,7 @@ func TestInitialConfiguration_retries(t *testing.T) {
 		resp.Config = &pbconfig.Config{
 			PrimaryDatacenter: "primary",
 			TLS: &pbconfig.TLS{
+				VerifyOutgoing:       true,
 				VerifyServerHostname: true,
 			},
 			ACL: &pbconfig.ACL{
@@ -744,6 +747,7 @@ func startedAutoConfig(t *testing.T, autoEncrypt bool) testAutoConfig {
 			resp.Config = &pbconfig.Config{
 				PrimaryDatacenter: "primary",
 				TLS: &pbconfig.TLS{
+					VerifyOutgoing:       true,
 					VerifyServerHostname: true,
 				},
 				ACL: &pbconfig.ACL{
@@ -1046,6 +1050,7 @@ func TestFallback(t *testing.T) {
 		resp.Config = &pbconfig.Config{
 			PrimaryDatacenter: "primary",
 			TLS: &pbconfig.TLS{
+				VerifyOutgoing:       true,
 				VerifyServerHostname: true,
 			},
 			ACL: &pbconfig.ACL{

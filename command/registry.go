@@ -125,7 +125,6 @@ import (
 	"github.com/infrashift/openmiso/command/troubleshoot"
 	troubleshootproxy "github.com/infrashift/openmiso/command/troubleshoot/proxy"
 	troubleshootupstreams "github.com/infrashift/openmiso/command/troubleshoot/upstreams"
-	"github.com/infrashift/openmiso/command/validate"
 	"github.com/infrashift/openmiso/command/version"
 	"github.com/infrashift/openmiso/command/watch"
 
@@ -255,7 +254,6 @@ func RegisteredCommands(ui cli.Ui) map[string]mcli.CommandFactory {
 		entry{"troubleshoot", func(ui cli.Ui) (cli.Command, error) { return troubleshoot.New(), nil }},
 		entry{"troubleshoot proxy", func(ui cli.Ui) (cli.Command, error) { return troubleshootproxy.New(ui), nil }},
 		entry{"troubleshoot upstreams", func(ui cli.Ui) (cli.Command, error) { return troubleshootupstreams.New(ui), nil }},
-		entry{"validate", func(ui cli.Ui) (cli.Command, error) { return validate.New(ui), nil }},
 		entry{"version", func(ui cli.Ui) (cli.Command, error) { return version.New(ui), nil }},
 		entry{"watch", func(ui cli.Ui) (cli.Command, error) { return watch.New(ui, MakeShutdownCh()), nil }},
 	)

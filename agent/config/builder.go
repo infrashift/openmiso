@@ -168,6 +168,11 @@ type builder struct {
 	// opts.UnifiedText is true.
 	unifiedText string
 
+	// autoConfig is the source that auto-config gives, or nil. defaults are
+	// the sources of LoadOpts.Defaults. The builder merges them after Head.
+	autoConfig Source
+	defaults   []Source
+
 	// err contains the first error that occurred during
 	// building the runtime configuration.
 	err error
@@ -180,10 +185,8 @@ func newBuilder(opts LoadOpts) (*builder, error) {
 		Head: []Source{DefaultSource(), DefaultEnterpriseSource()},
 	}
 
-	if opts.DefaultConfig != nil {
-		b.Head = append(b.Head, opts.DefaultConfig)
-	}
-	b.Head = append(b.Head, opts.Defaults...)
+	b.autoConfig = opts.DefaultConfig
+	b.defaults = opts.Defaults
 
 	b.Sources = opts.sources
 	if boolVal(opts.DevMode) {
@@ -302,35 +305,65 @@ func resolveDirEntry(dir string, fi os.FileInfo) (fp string, isDir bool, err err
 	return fp, target.IsDir(), nil
 }
 
-// mergeSources merges the Head sources, the unified user sources and the
-// Tail sources, in that order. A later layer overrides an earlier layer.
-// The user sources unify: no user source overrides another (ADR-0008).
+// mergeSources merges the Head sources, the auto-config source, the
+// defaults, the unified user sources and the Tail sources, in that order. A
+// later layer overrides an earlier layer. The user sources unify: no user
+// source overrides another. A key that auto-config and the user sources set
+// to different values is an error (ADR-0008).
 func (b *builder) mergeSources() (Config, error) {
-	var c Config
-	for _, s := range b.Head {
-		c2, ok, err := b.parseSource(s, true)
-		if err != nil {
+	var c, auto Config
+	if err := b.mergeLayer(&c, b.Head); err != nil {
+		return Config{}, err
+	}
+	if b.autoConfig != nil {
+		if err := b.mergeLayer(&auto, []Source{b.autoConfig}); err != nil {
 			return Config{}, err
 		}
-		if ok {
-			c = Merge(c, c2)
-		}
+		c = Merge(c, auto)
+	}
+	if err := b.mergeLayer(&c, b.defaults); err != nil {
+		return Config{}, err
 	}
 	user, err := b.unifyUserSources()
 	if err != nil {
 		return Config{}, err
 	}
+	if err := autoConfigConflicts(&auto, &user); err != nil {
+		return Config{}, err
+	}
 	c = Merge(c, user)
-	for _, s := range b.Tail {
-		c2, ok, err := b.parseSource(s, true)
-		if err != nil {
-			return Config{}, err
-		}
-		if ok {
-			c = Merge(c, c2)
-		}
+	if err := b.mergeLayer(&c, b.Tail); err != nil {
+		return Config{}, err
 	}
 	return c, nil
+}
+
+// autoConfigConflicts returns an error that names each key that auto-config
+// and the user sources set to different values.
+func autoConfigConflicts(auto, user *Config) error {
+	keys, err := conflicts(auto, user)
+	if err != nil {
+		return err
+	}
+	keys = append(keys, secretConflicts(auto, user)...)
+	if len(keys) == 0 {
+		return nil
+	}
+	return fmt.Errorf("auto-config and the configuration files give different values to: %s", strings.Join(keys, ", "))
+}
+
+// mergeLayer merges each source of a layer into c.
+func (b *builder) mergeLayer(c *Config, layer []Source) error {
+	for _, s := range layer {
+		c2, ok, err := b.parseSource(s, true)
+		if err != nil {
+			return err
+		}
+		if ok {
+			*c = Merge(*c, c2)
+		}
+	}
+	return nil
 }
 
 // unifyUserSources checks each user source alone, so an error names its
@@ -496,8 +529,8 @@ func (b *builder) secretVal(key string, path *string) string {
 }
 
 // secretOr reads the secret in the file at path. When the configuration has no
-// path, it returns the auto-config secret. A file overrides auto-config, as
-// before ADR-0008.
+// path, it returns the auto-config secret. autoConfigConflicts makes sure
+// that the two do not both give the secret.
 func (b *builder) secretOr(key string, path, autoConfig *string) string {
 	if stringVal(path) == "" {
 		return stringVal(autoConfig)
