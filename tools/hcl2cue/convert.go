@@ -48,10 +48,49 @@ func Convert(src string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("format the CUE: %w\n%s", err, b.String())
 	}
-	if strings.TrimSpace(string(out)) == "" {
-		return "", nil
+	body := string(out)
+	if strings.TrimSpace(body) == "" {
+		body = ""
 	}
-	return string(out), nil
+	return withHeader(fileHeader(src, len(list.Items) == 0), body), nil
+}
+
+// fileHeader returns the comment lines at the start of the HCL text src, as
+// CUE comments. The HCL parser does not attach a comment block when a blank
+// line is between it and the first item. Convert keeps such a block here,
+// for example the copyright lines. A block with no blank line after it
+// is a lead comment of the first item, and the tree keeps it. With all, the
+// text has no items, and fileHeader returns each comment line.
+func fileHeader(src string, all bool) []string {
+	var header, block []string
+	for _, line := range strings.Split(src, "\n") {
+		t := strings.TrimSpace(line)
+		switch {
+		case t == "":
+			header = append(header, block...)
+			block = nil
+		case strings.HasPrefix(t, "#") || strings.HasPrefix(t, "//"):
+			block = append(block, cueComment(t))
+		default:
+			return header
+		}
+	}
+	if all {
+		header = append(header, block...)
+	}
+	return header
+}
+
+// withHeader returns the CUE text body with the comment lines header first.
+func withHeader(header []string, body string) string {
+	if len(header) == 0 {
+		return body
+	}
+	text := strings.Join(header, "\n") + "\n"
+	if body == "" {
+		return text
+	}
+	return text + "\n" + body
 }
 
 // node is a field of the converted tree. A field has a value, children or

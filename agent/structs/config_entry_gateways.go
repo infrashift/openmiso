@@ -43,7 +43,7 @@ type IngressGatewayConfigEntry struct {
 	Defaults *IngressServiceConfig `json:",omitempty"`
 
 	Meta               map[string]string `json:",omitempty"`
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	RaftIndex
 }
 
@@ -120,7 +120,7 @@ type IngressService struct {
 	PassiveHealthCheck *PassiveHealthCheck `json:",omitempty" alias:"passive_health_check"`
 
 	Meta               map[string]string `json:",omitempty"`
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 }
 
 type GatewayTLSConfig struct {
@@ -468,7 +468,7 @@ type TerminatingGatewayConfigEntry struct {
 	Services []LinkedService
 
 	Meta               map[string]string `json:",omitempty"`
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	RaftIndex
 }
 
@@ -492,7 +492,7 @@ type LinkedService struct {
 	// SNI is the optional name to specify during the TLS handshake with a linked service
 	SNI string `json:",omitempty"`
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 }
 
 func (e *TerminatingGatewayConfigEntry) GetKind() string {
@@ -713,7 +713,7 @@ type APIGatewayConfigEntry struct {
 	Status Status
 
 	Meta               map[string]string `json:",omitempty"`
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	RaftIndex
 }
 
@@ -935,7 +935,7 @@ type BoundAPIGatewayConfigEntry struct {
 	Listeners []BoundAPIGatewayListener
 
 	Meta               map[string]string `json:",omitempty"`
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	RaftIndex
 }
 

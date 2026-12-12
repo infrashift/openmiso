@@ -494,7 +494,7 @@ type RegisterRequest struct {
 	PeerName string
 
 	// EnterpriseMeta is the embedded enterprise metadata
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 
 	WriteRequest
 	RaftIndex `bexpr:"-"`
@@ -546,7 +546,7 @@ type DeregisterRequest struct {
 	ServiceID          string
 	CheckID            types.CheckID
 	PeerName           string
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	WriteRequest
 }
 
@@ -610,7 +610,7 @@ type DCSpecificRequest struct {
 	NodeMetaFilters    map[string]string
 	Source             QuerySource
 	PeerName           string
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	QueryOptions
 }
 
@@ -662,7 +662,7 @@ type ServiceDumpRequest struct {
 	ServiceKind        ServiceKind
 	UseServiceKind     bool
 	Source             QuerySource
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	PeerName           string
 	QueryOptions
 }
@@ -764,7 +764,7 @@ type ServiceSpecificRequest struct {
 	// especially when the service might not be written into the catalog that way.
 	MergeCentralConfig bool
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	QueryOptions
 }
 
@@ -837,7 +837,7 @@ type NodeSpecificRequest struct {
 	// especially when the service might not be written into the catalog that way.
 	MergeCentralConfig bool
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	QueryOptions
 }
 
@@ -1073,7 +1073,7 @@ type ServiceNode struct {
 	// If not empty, PeerName represents the peer that this ServiceNode was imported from.
 	PeerName string `json:",omitempty"`
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash" bexpr:"-"`
+	acl.EnterpriseMeta `mapstructure:",squash" bexpr:"-"`
 
 	RaftIndex `bexpr:"-"`
 }
@@ -1335,7 +1335,7 @@ type NodeService struct {
 	// somewhere this is used in API output.
 	LocallyRegisteredAsSidecar bool `json:"-" bexpr:"-"`
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash" bexpr:"-"`
+	acl.EnterpriseMeta `mapstructure:",squash" bexpr:"-"`
 
 	// If not empty, PeerName represents the peer that the NodeService was imported from.
 	PeerName string
@@ -1819,7 +1819,7 @@ type HealthCheck struct {
 
 	Definition HealthCheckDefinition `bexpr:"-"`
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash" bexpr:"-"`
+	acl.EnterpriseMeta `mapstructure:",squash" bexpr:"-"`
 
 	RaftIndex `bexpr:"-"`
 }
@@ -2861,7 +2861,7 @@ type CoordinateUpdateRequest struct {
 	Node               string
 	Segment            string
 	Coord              *coordinate.Coordinate
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	WriteRequest
 }
 

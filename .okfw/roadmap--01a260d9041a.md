@@ -27,7 +27,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | 3 | Rename to OpenMiso. Set the version to v0.1.0. Add the `dist` task: `tar.gz` archives for Linux only ([ADR-0016](/decisions/adr-0016-release-only-tar-gz-archives-for-linux--01a2610349ea.md)). See [ADR-0004](/decisions/adr-0004-rename-to-openmiso--01a260d9042f.md) and [ADR-0012](/decisions/adr-0012-first-release-is-v0-1-0--01a260d90459.md) | Done |
 | 4 | Go 1.27 and dependency upgrades, current Envoy releases | Done |
 | 4b | The OpenBao API client (`github.com/openbao/openbao/api/v2`) replaces the Vault API client. The tests run the OpenBao server. See [ADR-0017](/decisions/adr-0017-the-openbao-api-client-replaces-the-vault-api-client--01a26117e0c7.md) | Done |
-| 5 | CUE replaces HCL. See [ADR-0007](/decisions/adr-0007-cue-replaces-hcl--01a260d9043e.md) | Open |
+| 5 | CUE replaces HCL. See [ADR-0007](/decisions/adr-0007-cue-replaces-hcl--01a260d9043e.md) | Done |
 | 5b | The agent reads its settings only from CUE files. See [ADR-0008](/decisions/adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md) | Open |
 | 6 | NASA Power of 10 and strict lint, one package at a time. See [Rule map](/guides/nasa-power-of-10-rule-map-for-go--01a260d90494.md) | Open |
 | 6b | `log/slog` replaces go-hclog, one package at a time, in the package order of phase 6. An adapter keeps the hclog API for `raft`, `raft-autopilot` and `raft-wal`. See [ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) | Open |
@@ -58,7 +58,7 @@ Phase 5 changes the format of each configuration from HCL to CUE. It keeps the m
 2. ACL policy rules: the `#Policy` schema, a CUE parser in `acl`, and the rules of the server and the tests.
 3. Config entries: `miso config write` and the other commands read CUE files.
 4. Agent configuration: the CUE files, the CUE defaults, the test agents and `full-config.cue`. Remove `-hcl` and `-config-format`. Done. The `ratelimit` test of `test/integration/consul-container` still gives `-hcl`, and Phase 5b changes it.
-5. Remove the HCL import, the HCL hooks of `lib/decode` and the `hcl:` struct tags.
+5. Remove the HCL import, the HCL hooks of `lib/decode` and the `hcl:` struct tags. Done. The OpenBao API client keeps `hcl` as an indirect module.
 
 ## Phase 7: clean-room features (public documents only)
 

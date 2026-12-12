@@ -16,7 +16,7 @@ type SamenessGroupConfigEntry struct {
 	IncludeLocal       bool `json:",omitempty" alias:"include_local"`
 	Members            []SamenessGroupMember
 	Meta               map[string]string `json:",omitempty"`
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	RaftIndex
 }
 

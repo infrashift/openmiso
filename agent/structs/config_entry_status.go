@@ -26,7 +26,7 @@ type ResourceReference struct {
 	// unused, this should be blank.
 	SectionName string
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 }
 
 func (r *ResourceReference) String() string {

@@ -283,3 +283,14 @@ func TestRewrite_Bytes(t *testing.T) {
 	must.NoError(t, err)
 	must.Eq(t, "package p\n\nvar e = os.WriteFile(p, []byte(`a: 1`), 0o600)\n", string(res.Source))
 }
+
+func TestConvert_Header(t *testing.T) {
+	src := "# Copyright (c) HashiCorp, Inc.\n# SPDX-License-Identifier: MPL-2.0\n\n# lead\nnode_name = \"a\"\n"
+	got, err := Convert(src)
+	must.NoError(t, err)
+	must.Eq(t, "// Copyright (c) HashiCorp, Inc.\n// SPDX-License-Identifier: MPL-2.0\n\n// lead\nnode_name: \"a\"\n", got)
+
+	got, err = Convert("# Copyright (c) HashiCorp, Inc.\n\n# We don't want an s1 service\n")
+	must.NoError(t, err)
+	must.Eq(t, "// Copyright (c) HashiCorp, Inc.\n// We don't want an s1 service\n", got)
+}

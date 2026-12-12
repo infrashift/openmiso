@@ -38,7 +38,7 @@ type ServiceDefinition struct {
 	// also called just "Config"
 	Proxy *ConnectProxyConfig
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 
 	Connect *ServiceConnect
 }

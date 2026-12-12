@@ -1,3 +1,6 @@
+// Copyright (c) HashiCorp, Inc.
+// SPDX-License-Identifier: MPL-2.0
+
 tls: internal_rpc: {
 	ca_file:                "/workdir/primary/tls/miso-agent-ca.pem"
 	cert_file:              "/workdir/primary/tls/primary-server-miso-0.pem"

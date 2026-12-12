@@ -283,12 +283,10 @@ func Constructor(ext api.EnvoyExtension) (extensioncommon.EnvoyExtender, error) 
 	if name := ext.Name; name != api.BuiltinPropertyOverrideExtension {
 		return nil, fmt.Errorf("expected extension name %q but got %q", api.BuiltinPropertyOverrideExtension, name)
 	}
-	// This avoids issues with decoding nested slices, which are error-prone
-	// due to slice<->map coercion by mapstructure. See HookWeakDecodeFromSlice
-	// and WeaklyTypedInput docs for more details.
+	// mapstructure can change a slice to a map and back, so nested slices
+	// can decode wrong. WeaklyTypedInput prevents this. See its docs.
 	d, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		DecodeHook: mapstructure.ComposeDecodeHookFunc(
-			decode.HookWeakDecodeFromSlice,
 			decode.HookTranslateKeys,
 		),
 		WeaklyTypedInput: true,

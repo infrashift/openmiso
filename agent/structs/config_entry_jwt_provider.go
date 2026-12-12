@@ -70,7 +70,7 @@ type JWTProviderConfigEntry struct {
 	CacheConfig *JWTCacheConfig `json:",omitempty" alias:"cache_config"`
 
 	Meta               map[string]string `json:",omitempty"`
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	RaftIndex
 }
 

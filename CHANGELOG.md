@@ -68,6 +68,9 @@ change it.
   `services: [{name: "web"}]`. A struct is an error. Before, an HCL block for
   a list key gave a list of one item.
 - `miso services register` reads CUE or JSON service definitions.
+- A list of one map in a config entry, a service definition or the `Config`
+  map of a proxy stays a list. Before, the decoder changed it to the map,
+  because HCL made such a list for a block.
 - `miso config write` and `miso config delete -filename` read config entries
   in CUE or JSON. HCL is an error. Some config entries have a free-form map,
   for example the `Config` of a proxy. In such a map, a CUE struct stays a map

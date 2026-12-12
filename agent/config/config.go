@@ -63,8 +63,6 @@ func (f FileSource) Parse() (Config, Metadata, error) {
 	var target decodeTarget
 	d, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		DecodeHook: mapstructure.ComposeDecodeHookFunc(
-			// TODO(ADR-0007): Phase 5 step 5 removes this HCL hook.
-			decode.HookWeakDecodeFromSlice,
 			decode.HookTranslateKeys,
 		),
 		Metadata: &md,

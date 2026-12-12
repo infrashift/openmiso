@@ -2376,8 +2376,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	})
 
 	run(t, testCase{
-		// Test that slices in structured config are preserved by
-		// decode.HookWeakDecodeFromSlice.
+		// Test that the decoder keeps the slices in structured config.
 		desc: "service.connectsidecar_service with checks and upstreams",
 		args: []string{
 			`-data-dir=` + dataDir,
@@ -2481,8 +2480,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		// Test that slices in structured config are preserved by
-		// decode.HookWeakDecodeFromSlice.
+		// Test that the decoder keeps the slices in structured config.
 		desc: "services.connect.sidecar_service with checks and upstreams",
 		args: []string{
 			`-data-dir=` + dataDir,

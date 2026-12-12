@@ -16,7 +16,7 @@ Measured on commit `1123b47`.
 
 ## Modules
 
-- `github.com/hashicorp/hcl` v1.0.0 is the only direct HCL import (`go.mod`).
+- `github.com/hashicorp/hcl` v1.0.0 is the only direct HCL import (`go.mod`). After Phase 5 step 5, the main module does not import it. It is an indirect module of `github.com/openbao/openbao/api/v2`, and the `tools` module imports it for `tools/hcl2cue`.
 - `github.com/hashicorp/hcl/v2` was an indirect import. It came from `hashicorp/hcdiag`, which `command/debug/debug.go` imported. Phase 2 removed the `-since` flag of `consul debug` and the `hcdiag` module, so `hcl/v2` is gone.
 - Nothing writes HCL.
 
@@ -36,7 +36,7 @@ Measured on commit `1123b47`.
 - `agent/config/runtime_test.go` (7,651 lines) has an HCL form and a JSON form for about 190 cases. Phase 5 step 4 left one CUE form for each case.
 - The Envoy integration cases have 208 `.hcl` files. Phase 5 step 4 changed the 206 agent files to `.cue`. The 2 Packer files in `test/load/packer` are HCL2 for Packer, not agent configuration, and they stay.
 - `test/integration/consul-container` gives `-hcl` to the agent in `test/ratelimit/ratelimit_test.go`. The gates do not run this suite (ADR-0005). Phase 5b changes how the agent gets its configuration, and it must change this test.
-- 82 `hcl:` struct tags in 18 files outside `acl/` have no use.
-- `lib/decode/decode.go` has hooks for HCL blocks and for key aliases.
+- 82 `hcl:` struct tags in 18 files outside `acl/` have no use. Phase 2 removed 30, and Phase 5 step 5 removed the last 52.
+- `lib/decode/decode.go` has hooks for HCL blocks and for key aliases. Phase 5 step 5 removed the hook for HCL blocks. The hook for key aliases stays.
 
 Related: [ADR-0007](/decisions/adr-0007-cue-replaces-hcl--01a260d9043e.md).

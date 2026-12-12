@@ -56,7 +56,7 @@ type CheckDefinition struct {
 	DeregisterCriticalServiceAfter time.Duration
 	OutputMaxSize                  int
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 }
 
 func (t *CheckDefinition) UnmarshalJSON(data []byte) (err error) {

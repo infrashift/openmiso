@@ -772,7 +772,7 @@ func (q *IntentionQueryExact) Validate() error {
 type IntentionListRequest struct {
 	Datacenter         string
 	Legacy             bool `json:"-"`
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	QueryOptions
 }
 

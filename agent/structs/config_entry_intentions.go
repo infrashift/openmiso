@@ -25,7 +25,7 @@ type ServiceIntentionsConfigEntry struct {
 
 	Meta map[string]string `json:",omitempty"` // formerly Intention.Meta
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"` // formerly DestinationNS
+	acl.EnterpriseMeta `mapstructure:",squash"` // formerly DestinationNS
 	RaftIndex
 }
 
@@ -271,7 +271,7 @@ type SourceIntention struct {
 	// Things like L7 rules or Sentinel rules could go here later.
 
 	// formerly Intention.SourceNS
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 
 	// Peer is the name of the remote peer of the source service, if applicable.
 	Peer string `json:",omitempty"`

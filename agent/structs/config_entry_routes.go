@@ -43,7 +43,7 @@ type HTTPRouteConfigEntry struct {
 	Meta map[string]string `json:",omitempty"`
 	// Status is the asynchronous reconciliation status which an HTTPRoute propagates to the user.
 	Status             Status
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	RaftIndex
 }
 
@@ -457,7 +457,7 @@ type HTTPService struct {
 	// to routing it to the upstream service
 	Filters HTTPFilters
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 }
 
 func (s HTTPService) ServiceName() ServiceName {
@@ -484,7 +484,7 @@ type TCPRouteConfigEntry struct {
 	Meta map[string]string `json:",omitempty"`
 	// Status is the asynchronous reconciliation status which a TCPRoute propagates to the user.
 	Status             Status
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	RaftIndex
 }
 
@@ -580,7 +580,7 @@ func (e *TCPRouteConfigEntry) CanWrite(authz acl.Authorizer) error {
 type TCPService struct {
 	Name string
 
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 }
 
 func (s TCPService) ServiceName() ServiceName {

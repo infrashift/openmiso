@@ -288,19 +288,15 @@ func TestConstructor(t *testing.T) {
 			ok:     false,
 			errMsg: "patch contains non-empty ResourceFilter.Services but ResourceFilter.TrafficDirection is not \"outbound\"",
 		},
-		// See decode.HookWeakDecodeFromSlice for more details. In practice, we can end up
-		// with a "Patches" field decoded to the single "Patch" value contained in the
-		// serialized slice (raised from the containing slice). Using WeakDecode solves
-		// for this. Ideally, we would kill that decoding hook entirely, but this test
-		// enforces expected behavior until we do. Multi-member slices should be unaffected
-		// by WeakDecode as it is a more-permissive version of the default behavior.
+		// WeaklyTypedInput accepts a single "Patch" value in the place of the
+		// "Patches" slice. Slices with more than one item do not change.
 		"single value Patches decoded as map construction succeeds": {
 			arguments: makeArguments(map[string]any{"Patches": makePatch(map[string]any{}), "ProxyType": nil}),
 			expected:  validTestCase(OpAdd, extensioncommon.TrafficDirectionOutbound, ResourceTypeRoute).expected,
 			ok:        true,
 		},
 		// Ensure that embedded api struct used for Services is parsed correctly.
-		// See also above comment on decode.HookWeakDecodeFromSlice.
+		// See also the comment above about WeaklyTypedInput.
 		"single value Services decoded as map construction succeeds": {
 			arguments: makeArguments(map[string]any{"Patches": []map[string]any{
 				makePatch(map[string]any{

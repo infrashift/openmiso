@@ -128,7 +128,7 @@ type ServiceQuery struct {
 	Peer string
 
 	// EnterpriseMeta is the embedded enterprise metadata
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 }
 
 const (

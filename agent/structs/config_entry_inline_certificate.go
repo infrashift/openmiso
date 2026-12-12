@@ -31,7 +31,7 @@ type InlineCertificateConfigEntry struct {
 	PrivateKey string
 
 	Meta               map[string]string `json:",omitempty"`
-	acl.EnterpriseMeta `hcl:",squash" mapstructure:",squash"`
+	acl.EnterpriseMeta `mapstructure:",squash"`
 	RaftIndex
 }
 
