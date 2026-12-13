@@ -32,19 +32,19 @@ func TestParsePort_Callers(t *testing.T) {
 	_, _, _, err := parseJWTRemoteURL("https://example.com:70000/jwks")
 	require.Error(t, err)
 
-	_, err = parseCheckPath(structs.CheckType{
+	_, err = parseCheckPath(&structs.CheckType{
 		HTTP:      "http://127.0.0.1:70000/health",
 		ProxyHTTP: "http://10.0.0.1:21500/health",
 	})
 	require.Error(t, err)
 
-	_, err = parseCheckPath(structs.CheckType{
+	_, err = parseCheckPath(&structs.CheckType{
 		GRPC:      "127.0.0.1:8080/svc",
 		ProxyGRPC: "10.0.0.1:-1/svc",
 	})
 	require.Error(t, err)
 
-	p, err := parseCheckPath(structs.CheckType{
+	p, err := parseCheckPath(&structs.CheckType{
 		HTTP:      "http://127.0.0.1:8080/health",
 		ProxyHTTP: "http://10.0.0.1:21500/health",
 	})

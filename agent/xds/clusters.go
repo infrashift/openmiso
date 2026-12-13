@@ -46,6 +46,9 @@ const (
 	protocolHTTP2 = "http2"
 	protocolGRPC  = "grpc"
 
+	// protocolHTTP is the protocol of HTTP/1.1 services.
+	protocolHTTP = "http"
+
 	// passthroughConnectTimeout is the connect timeout of a passthrough
 	// cluster.
 	passthroughConnectTimeout = 5 * time.Second
@@ -297,7 +300,7 @@ func (s *ResourceGenerator) exposeCheckPaths(cfgSnap *proxycfg.ConfigSnapshot, r
 	checks := cfgSnap.ConnectProxy.WatchedServiceChecks[psid]
 	paths := make([]structs.ExposePath, 0, len(checks))
 	for i := range checks {
-		p, err := parseCheckPath(checks[i])
+		p, err := parseCheckPath(&checks[i])
 		if err != nil {
 			s.Logger.Warn("failed to create "+resource+" for", "check", checks[i].CheckID, "error", err)
 			continue

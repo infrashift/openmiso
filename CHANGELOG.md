@@ -452,11 +452,15 @@ change it.
   gets its clusters. Before, the cluster code panicked, and the gateway got no
   clusters.
 - A proxy or gateway config value with a wrong type gives a warning, and the
-  proxy uses the default value. Before, the proxy got no clusters, or Envoy
+  proxy uses the default value. This also applies to the listeners of an
+  ingress or API gateway. Before, the proxy got no clusters, or Envoy
   rejected the clusters because their connect timeout was 0.
 
 ### Security
 
+- The public listener of a connect proxy does not go out without its
+  authorization filter and its TLS context. Before, a failure of one of
+  these steps sent the listener without them. Now the listener update fails.
 - The built-in CA provider does not put the CA private key in the error text when the key does not parse. Before, the error of a cross-sign or of a new root CA had the key, and the error can go to the logs.
 - CVE-2026-14362: a gossip push/pull message with a false node count does
   not stop the agent. memberlist 0.7.0 has the fix.

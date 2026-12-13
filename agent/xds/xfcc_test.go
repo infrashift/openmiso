@@ -15,7 +15,6 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/xds/testcommon"
-	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -85,7 +84,7 @@ func TestInboundListener_XFCC(t *testing.T) {
 		snap := inboundHTTPSnapshot(t)
 		snap.ConnectProxy.Intentions = structs.SimplifiedIntentions{xfccTestIntention(t, "")}
 
-		msg, err := g.makeInboundListener(snap, xdscommon.PublicListenerName)
+		msg, err := g.makeInboundListener(snap)
 		require.NoError(t, err)
 		l, ok := msg.(*envoy_listener_v3.Listener)
 		require.True(t, ok)
@@ -100,7 +99,7 @@ func TestInboundListener_XFCC(t *testing.T) {
 		snap.ConnectProxy.Intentions = structs.SimplifiedIntentions{xfccTestIntention(t, "peer-a")}
 		snap.ConnectProxy.InboundPeerTrustBundles = proxycfg.TestPeerTrustBundles(t).Bundles
 
-		msg, err := g.makeInboundListener(snap, xdscommon.PublicListenerName)
+		msg, err := g.makeInboundListener(snap)
 		require.NoError(t, err)
 		l, ok := msg.(*envoy_listener_v3.Listener)
 		require.True(t, ok)
@@ -119,7 +118,7 @@ func TestInboundListener_XFCC(t *testing.T) {
 		snap.ConnectProxy.Intentions = structs.SimplifiedIntentions{xfccTestIntention(t, "peer-a")}
 		snap.ConnectProxy.InboundPeerTrustBundles = proxycfg.TestPeerTrustBundles(t).Bundles
 
-		msg, err := g.makeInboundListener(snap, xdscommon.PublicListenerName)
+		msg, err := g.makeInboundListener(snap)
 		require.NoError(t, err)
 		l, ok := msg.(*envoy_listener_v3.Listener)
 		require.True(t, ok)
@@ -136,7 +135,7 @@ func TestInboundListener_XFCC(t *testing.T) {
 			HTTP: &structs.MeshHTTPConfig{SanitizeXForwardedClientCert: true},
 		}
 
-		msg, err := g.makeInboundListener(snap, xdscommon.PublicListenerName)
+		msg, err := g.makeInboundListener(snap)
 		require.NoError(t, err)
 		l, ok := msg.(*envoy_listener_v3.Listener)
 		require.True(t, ok)

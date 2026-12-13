@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -75,7 +74,7 @@ func (s *ResourceGenerator) listenersFromSnapshot(cfgSnap *proxycfg.ConfigSnapsh
 // listenersFromSnapshotConnectProxy returns the "listeners" for a connect
 // proxy service.
 func (s *ResourceGenerator) listenersFromSnapshotConnectProxy(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
-	inbound, err := s.makeInboundListener(cfgSnap, xdscommon.PublicListenerName)
+	inbound, err := s.makeInboundListener(cfgSnap)
 	if err != nil {
 		return nil, err
 	}
@@ -759,7 +758,8 @@ func (s *ResourceGenerator) exposedPathListeners(cfgSnap *proxycfg.ConfigSnapsho
 	}
 
 	listeners := make([]proto.Message, 0, len(paths))
-	for _, path := range paths {
+	for i := range paths {
+		path := &paths[i]
 		clusterName := xdscommon.LocalAppClusterName
 		if path.LocalPathPort != cfgSnap.Proxy.LocalServicePort {
 			clusterName = makeExposeClusterName(path.LocalPathPort)
@@ -834,187 +834,188 @@ func makeFilterChainMatchFromAddressWithPort(address string, port int) *envoy_li
 	}
 }
 
-func parseCheckPath(check structs.CheckType) (structs.ExposePath, error) {
-	var path structs.ExposePath
-
+// parseCheckPath returns the exposed path of an HTTP or gRPC health check.
+// When the check has both, the gRPC values win.
+func parseCheckPath(check *structs.CheckType) (structs.ExposePath, error) {
+	path := structs.ExposePath{}
 	if check.HTTP != "" {
-		path.Protocol = "http"
-
-		// Get path and local port from original HTTP target
-		u, err := url.Parse(check.HTTP)
-		if err != nil {
-			return path, fmt.Errorf("failed to parse url '%s': %v", check.HTTP, err)
-		}
-		path.Path = u.Path
-
-		_, portStr, err := net.SplitHostPort(u.Host)
-		if err != nil {
-			return path, fmt.Errorf("failed to parse port from '%s': %v", check.HTTP, err)
-		}
-		path.LocalPathPort, err = parsePort(portStr)
-		if err != nil {
-			return path, fmt.Errorf("failed to parse port from '%s': %v", check.HTTP, err)
-		}
-
-		// Get listener port from proxied HTTP target
-		u, err = url.Parse(check.ProxyHTTP)
-		if err != nil {
-			return path, fmt.Errorf("failed to parse url '%s': %v", check.ProxyHTTP, err)
-		}
-
-		_, portStr, err = net.SplitHostPort(u.Host)
-		if err != nil {
-			return path, fmt.Errorf("failed to parse port from '%s': %v", check.ProxyHTTP, err)
-		}
-		path.ListenerPort, err = parsePort(portStr)
-		if err != nil {
-			return path, fmt.Errorf("failed to parse port from '%s': %v", check.ProxyHTTP, err)
+		if err := parseHTTPCheckPath(check, &path); err != nil {
+			return path, err
 		}
 	}
-
 	if check.GRPC != "" {
-		path.Path = "/grpc.health.v1.Health/Check"
-		path.Protocol = "http2"
-
-		// Get local port from original GRPC target of the form: host/service
-		proxyServerAndService := strings.SplitN(check.GRPC, "/", 2)
-		_, portStr, err := net.SplitHostPort(proxyServerAndService[0])
-		if err != nil {
-			return path, fmt.Errorf("failed to split host/port from '%s': %v", check.GRPC, err)
-		}
-		path.LocalPathPort, err = parsePort(portStr)
-		if err != nil {
-			return path, fmt.Errorf("failed to parse port from '%s': %v", check.GRPC, err)
-		}
-
-		// Get listener port from proxied GRPC target of the form: host/service
-		proxyServerAndService = strings.SplitN(check.ProxyGRPC, "/", 2)
-		_, portStr, err = net.SplitHostPort(proxyServerAndService[0])
-		if err != nil {
-			return path, fmt.Errorf("failed to split host/port from '%s': %v", check.ProxyGRPC, err)
-		}
-		path.ListenerPort, err = parsePort(portStr)
-		if err != nil {
-			return path, fmt.Errorf("failed to parse port from '%s': %v", check.ProxyGRPC, err)
+		if err := parseGRPCCheckPath(check, &path); err != nil {
+			return path, err
 		}
 	}
-
 	path.ParsedFromCheck = true
-
 	return path, nil
 }
 
-// listenersFromSnapshotGateway returns the "listener" for a terminating-gateway or mesh-gateway service
+// parseHTTPCheckPath sets the path and the ports of an HTTP health check.
+// The local port comes from the HTTP target, and the listener port comes from
+// the proxied HTTP target.
+func parseHTTPCheckPath(check *structs.CheckType, path *structs.ExposePath) error {
+	path.Protocol = protocolHTTP
+
+	u, err := url.Parse(check.HTTP)
+	if err != nil {
+		return fmt.Errorf("failed to parse url %q: %w", check.HTTP, err)
+	}
+	path.Path = u.Path
+	if path.LocalPathPort, err = portFromHost(u.Host, check.HTTP); err != nil {
+		return err
+	}
+
+	u, err = url.Parse(check.ProxyHTTP)
+	if err != nil {
+		return fmt.Errorf("failed to parse url %q: %w", check.ProxyHTTP, err)
+	}
+	path.ListenerPort, err = portFromHost(u.Host, check.ProxyHTTP)
+	return err
+}
+
+// parseGRPCCheckPath sets the path and the ports of a gRPC health check. The
+// targets have the form host/service. The local port comes from the gRPC
+// target, and the listener port comes from the proxied gRPC target.
+func parseGRPCCheckPath(check *structs.CheckType, path *structs.ExposePath) error {
+	path.Path = "/grpc.health.v1.Health/Check"
+	path.Protocol = protocolHTTP2
+
+	var err error
+	if path.LocalPathPort, err = portFromHost(strings.SplitN(check.GRPC, "/", 2)[0], check.GRPC); err != nil {
+		return err
+	}
+	path.ListenerPort, err = portFromHost(strings.SplitN(check.ProxyGRPC, "/", 2)[0], check.ProxyGRPC)
+	return err
+}
+
+// portFromHost returns the port of a host:port value. The source is the
+// value for the error text.
+func portFromHost(host, source string) (int, error) {
+	_, portStr, err := net.SplitHostPort(host)
+	if err != nil {
+		return 0, fmt.Errorf("failed to parse port from %q: %w", source, err)
+	}
+	port, err := parsePort(portStr)
+	if err != nil {
+		return 0, fmt.Errorf("failed to parse port from %q: %w", source, err)
+	}
+	return port, nil
+}
+
+// listenersFromSnapshotGateway returns the listeners of a terminating, mesh,
+// ingress or API gateway.
 func (s *ResourceGenerator) listenersFromSnapshotGateway(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	cfg, err := ParseGatewayConfig(cfgSnap.Proxy.Config)
 	if err != nil {
-		// Don't hard fail on a config typo, just warn. The parse func returns
-		// default config if there is an error so it's safe to continue.
+		// Do not fail on a config error. Log a warning. On an error, the parse
+		// function returns the default config, so it is safe to continue.
 		s.Logger.Warn("failed to parse Connect.Proxy.Config", "error", err)
 	}
 
-	// We'll collect all of the desired listeners first, and deduplicate them later.
-	type namedAddress struct {
-		name string
-		structs.ServiceAddress
-	}
-	addrs := make([]namedAddress, 0)
-
 	var resources []proto.Message
+	for _, a := range gatewayBindAddresses(cfgSnap, &cfg) {
+		listeners, err := s.makeGatewayListeners(cfgSnap, a)
+		if err != nil {
+			return nil, err
+		}
+		resources = append(resources, listeners...)
+	}
+	// A config parse error gives only the warning above.
+	return resources, nil
+}
+
+// gatewayNamedAddress is a bind address of a gateway, with its name.
+type gatewayNamedAddress struct {
+	name string
+	structs.ServiceAddress
+}
+
+// gatewayBindAddresses returns the unique bind addresses of a gateway, in the
+// order of their names. Two listeners cannot bind to the same address and
+// port, also with the any addresses. When two names have the same address,
+// the first name wins, so that the result is stable.
+func gatewayBindAddresses(cfgSnap *proxycfg.ConfigSnapshot, cfg *GatewayConfig) []gatewayNamedAddress {
+	addrs := make([]gatewayNamedAddress, 0, 1+len(cfgSnap.TaggedAddresses)+len(cfg.BindAddresses))
 	if !cfg.NoDefaultBind {
 		addr := cfgSnap.Address
 		if addr == "" {
 			addr = "0.0.0.0"
 		}
-
-		a := structs.ServiceAddress{
-			Address: addr,
-			Port:    cfgSnap.Port,
-		}
-		addrs = append(addrs, namedAddress{name: "default", ServiceAddress: a})
+		addrs = append(addrs, gatewayNamedAddress{
+			name:           "default",
+			ServiceAddress: structs.ServiceAddress{Address: addr, Port: cfgSnap.Port},
+		})
 	}
 
 	if cfg.BindTaggedAddresses {
 		for name, addrCfg := range cfgSnap.TaggedAddresses {
-			a := structs.ServiceAddress{
-				Address: addrCfg.Address,
-				Port:    addrCfg.Port,
-			}
-			addrs = append(addrs, namedAddress{name: name, ServiceAddress: a})
+			addrs = append(addrs, gatewayNamedAddress{
+				name:           name,
+				ServiceAddress: structs.ServiceAddress{Address: addrCfg.Address, Port: addrCfg.Port},
+			})
 		}
 	}
 
 	for name, addrCfg := range cfg.BindAddresses {
-		a := structs.ServiceAddress{
-			Address: addrCfg.Address,
-			Port:    addrCfg.Port,
-		}
-		addrs = append(addrs, namedAddress{name: name, ServiceAddress: a})
+		addrs = append(addrs, gatewayNamedAddress{
+			name:           name,
+			ServiceAddress: structs.ServiceAddress{Address: addrCfg.Address, Port: addrCfg.Port},
+		})
 	}
 
-	// Prevent invalid configurations of binding to the same port/addr twice
-	// including with the any addresses
-	//
-	// Sort the list and then if two items share a service address, take the
-	// first one to ensure we generate one listener per address and it's
-	// stable.
 	sort.Slice(addrs, func(i, j int) bool {
 		return addrs[i].name < addrs[j].name
 	})
 
-	// Make listeners and deduplicate on the fly.
-	seen := make(map[structs.ServiceAddress]bool)
+	seen := make(map[structs.ServiceAddress]bool, len(addrs))
+	unique := addrs[:0]
 	for _, a := range addrs {
 		if seen[a.ServiceAddress] {
 			continue
 		}
 		seen[a.ServiceAddress] = true
-
-		var l *envoy_listener_v3.Listener
-
-		switch cfgSnap.Kind {
-		case structs.ServiceKindTerminatingGateway:
-			l, err = s.makeTerminatingGatewayListener(cfgSnap, a.name, a.Address, a.Port)
-			if err != nil {
-				return nil, err
-			}
-		case structs.ServiceKindAPIGateway:
-			listeners, err := s.makeAPIGatewayListeners(a.Address, cfgSnap)
-			if err != nil {
-				return nil, err
-			}
-
-			resources = append(resources, listeners...)
-		case structs.ServiceKindIngressGateway:
-			listeners, err := s.makeIngressGatewayListeners(a.Address, cfgSnap)
-			if err != nil {
-				return nil, err
-			}
-			resources = append(resources, listeners...)
-		case structs.ServiceKindMeshGateway:
-			l, err = s.makeMeshGatewayListener(a.name, a.Address, a.Port, cfgSnap)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if l != nil {
-			resources = append(resources, l)
-		}
+		unique = append(unique, a)
 	}
-	return resources, err
+	return unique
 }
 
-// makeListener returns a listener with name and bind details set. Filters must
-// be added before it's useful.
+// makeGatewayListeners returns the listeners of a gateway on a bind address.
+func (s *ResourceGenerator) makeGatewayListeners(cfgSnap *proxycfg.ConfigSnapshot, a gatewayNamedAddress) ([]proto.Message, error) {
+	switch cfgSnap.Kind {
+	case structs.ServiceKindTerminatingGateway:
+		return oneListener(s.makeTerminatingGatewayListener(cfgSnap, a.name, a.Address, a.Port))
+	case structs.ServiceKindAPIGateway:
+		return s.makeAPIGatewayListeners(a.Address, cfgSnap)
+	case structs.ServiceKindIngressGateway:
+		return s.makeIngressGatewayListeners(a.Address, cfgSnap)
+	case structs.ServiceKindMeshGateway:
+		return oneListener(s.makeMeshGatewayListener(a.name, a.Address, a.Port, cfgSnap))
+	default:
+		return nil, nil
+	}
+}
+
+// oneListener returns a list with the listener. It returns an empty list when
+// the listener is nil, and the error when err is not nil.
+func oneListener(l *envoy_listener_v3.Listener, err error) ([]proto.Message, error) {
+	if err != nil || l == nil {
+		return nil, err
+	}
+	return []proto.Message{l}, nil
+}
+
+// makeListenerOpts holds the name and the bind data of a listener. The
+// caller must add the filters to the listener.
 //
-// Note on names: Envoy listeners attempt graceful transitions of connections
-// when their config changes but that means they can't have their bind address
-// or port changed in a running instance. Since our users might choose to change
-// a bind address or port for the public or upstream listeners, we need to
-// encode those into the unique name for the listener such that if the user
-// changes them, we actually create a whole new listener on the new address and
-// port. Envoy should take care of closing the old one once it sees it's no
-// longer in the config.
+// A note on names: when the config of an Envoy listener changes, Envoy tries
+// to move the connections gracefully. So Envoy cannot change the bind
+// address or port of a listener that runs. A user can change the bind address
+// or port of the public or upstream listeners. So the unique name of the
+// listener includes them. When the user changes them, Envoy makes a new
+// listener on the new address and port. Envoy closes the old listener when it
+// is not in the config.
 type makeListenerOpts struct {
 	addr       string
 	accessLogs structs.AccessLogsConfig
@@ -1389,101 +1390,140 @@ func makeSpiffeValidatorConfig(trustDomain, roots string, peerBundles []*pbpeeri
 	return anypb.New(cfg)
 }
 
-func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot, name string) (proto.Message, error) {
-	var l *envoy_listener_v3.Listener
-	var err error
-
+func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot) (proto.Message, error) {
+	name := xdscommon.PublicListenerName
 	cfg, err := ParseProxyConfig(cfgSnap.Proxy.Config)
 	if err != nil {
-		// Don't hard fail on a config typo, just warn. The parse func returns
-		// default config if there is an error so it's safe to continue.
+		// Do not fail on a config error. Log a warning. On an error, the parse
+		// function returns the default config, so it is safe to continue.
 		s.Logger.Warn("failed to parse Connect.Proxy.Config", "error", err)
 	}
 
-	// This controls if we do L4 or L7 intention checks.
+	// This selects the L4 or the L7 intention checks.
 	useHTTPFilter := structs.IsProtocolHTTPLike(cfg.Protocol)
 
-	// Generate and return custom public listener from config if one was provided.
+	// A public listener from the user config replaces the default listener.
 	if cfg.PublicListenerJSON != "" {
-		l, err = makeListenerFromUserConfig(cfg.PublicListenerJSON)
-		if err != nil {
-			return nil, err
-		}
-
-		// For HTTP-like services attach an RBAC http filter and do a best-effort insert
-		if useHTTPFilter {
-			httpAuthzFilter, err := makeRBACHTTPFilter(
-				cfgSnap.ConnectProxy.Intentions,
-				cfgSnap.IntentionDefaultAllow,
-				rbacLocalInfo{
-					trustDomain: cfgSnap.Roots.TrustDomain,
-					datacenter:  cfgSnap.Datacenter,
-					partition:   cfgSnap.ProxyID.PartitionOrDefault(),
-				},
-				cfgSnap.ConnectProxy.InboundPeerTrustBundles,
-				cfgSnap.JWTProviders,
-			)
-			if err != nil {
-				return nil, err
-			}
-
-			// Try our best to inject the HTTP RBAC filter.
-			if err := injectHTTPFilterOnFilterChains(l, httpAuthzFilter, incomingRequestNormalization(cfgSnap)); err != nil {
-				s.Logger.Warn(
-					"could not inject the HTTP RBAC filter to enforce intentions on user-provided "+
-						"'envoy_public_listener_json' config; falling back on the RBAC network filter instead",
-					"proxy", cfgSnap.ProxyID,
-					"error", err,
-				)
-
-				// If we get an error inject the RBAC network filter instead.
-				useHTTPFilter = false
-			}
-		}
-
-		err := s.finalizePublicListenerFromConfig(l, cfgSnap, useHTTPFilter)
-		if err != nil {
-			return nil, fmt.Errorf("failed to attach OpenMiso filters and TLS context to custom public listener: %w", err)
-		}
-		return l, nil
+		return s.makeUserPublicListener(cfgSnap, cfg.PublicListenerJSON, useHTTPFilter)
 	}
 
-	// No JSON user config, use default listener address
-	// Default to listening on all addresses, but override with bind address if one is set.
-	addr := cfgSnap.Address
-	if addr == "" {
-		addr = "0.0.0.0"
-	}
-	if cfg.BindAddress != "" {
-		addr = cfg.BindAddress
-	}
-
-	// Override with bind port if one is set, otherwise default to
-	// proxy service's address
+	// A bind port replaces the port of the proxy service.
 	port := cfgSnap.Port
 	if cfg.BindPort != 0 {
 		port = cfg.BindPort
 	}
-
-	opts := makeListenerOpts{
+	l := makeListener(makeListenerOpts{
 		name:       name,
 		accessLogs: cfgSnap.Proxy.AccessLogs,
-		addr:       addr,
+		addr:       publicBindAddress(cfgSnap, &cfg),
 		port:       port,
 		direction:  envoy_core_v3.TrafficDirection_INBOUND,
 		logger:     s.Logger,
-	}
-	l = makeListener(opts)
+	})
 	s.injectConnectionBalanceConfig(cfg.BalanceInboundConnections, l)
 
+	filterOpts, err := s.makeInboundFilterOpts(cfgSnap, &cfg, name, useHTTPFilter)
+	if err != nil {
+		return nil, err
+	}
+	chain, err := makeInboundFilterChain(cfg.MaxInboundConnections, filterOpts)
+	if err != nil {
+		return nil, err
+	}
+	l.FilterChains = []*envoy_listener_v3.FilterChain{chain}
+
+	if err := s.finalizePublicListenerFromConfig(l, cfgSnap, useHTTPFilter); err != nil {
+		return nil, fmt.Errorf("failed to attach OpenMiso filters and TLS context to custom public listener: %w", err)
+	}
+	if err := s.addPermissiveFilterChain(cfgSnap, l, filterOpts); err != nil {
+		return nil, err
+	}
+	return l, nil
+}
+
+// publicBindAddress returns the bind address of the public listeners of a
+// proxy. This is the bind address of the config, else the address of the
+// proxy service, else all the addresses.
+func publicBindAddress(cfgSnap *proxycfg.ConfigSnapshot, cfg *ProxyConfig) string {
+	if cfg.BindAddress != "" {
+		return cfg.BindAddress
+	}
+	if cfgSnap.Address != "" {
+		return cfgSnap.Address
+	}
+	return "0.0.0.0"
+}
+
+// makeUserPublicListener returns the public listener of the user config. For
+// an HTTP-like service, it tries to add the RBAC HTTP filter. When that is
+// not possible, the listener gets the RBAC network filter.
+func (s *ResourceGenerator) makeUserPublicListener(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	listenerJSON string,
+	useHTTPFilter bool,
+) (proto.Message, error) {
+	l, err := makeListenerFromUserConfig(listenerJSON)
+	if err != nil {
+		return nil, err
+	}
+
+	if useHTTPFilter {
+		httpAuthzFilter, err := makeInboundRBACHTTPFilter(cfgSnap)
+		if err != nil {
+			return nil, err
+		}
+
+		if err := injectHTTPFilterOnFilterChains(l, httpAuthzFilter, incomingRequestNormalization(cfgSnap)); err != nil {
+			s.Logger.Warn(
+				"could not inject the HTTP RBAC filter to enforce intentions on user-provided "+
+					"'envoy_public_listener_json' config; falling back on the RBAC network filter instead",
+				"proxy", cfgSnap.ProxyID,
+				"error", err,
+			)
+			useHTTPFilter = false
+		}
+	}
+
+	if err := s.finalizePublicListenerFromConfig(l, cfgSnap, useHTTPFilter); err != nil {
+		return nil, fmt.Errorf("failed to attach OpenMiso filters and TLS context to custom public listener: %w", err)
+	}
+	return l, nil
+}
+
+// makeInboundRBACHTTPFilter returns the RBAC HTTP filter of the intentions of
+// the proxy.
+func makeInboundRBACHTTPFilter(cfgSnap *proxycfg.ConfigSnapshot) (*envoy_http_v3.HttpFilter, error) {
+	return makeRBACHTTPFilter(
+		cfgSnap.ConnectProxy.Intentions,
+		cfgSnap.IntentionDefaultAllow,
+		rbacLocalInfo{
+			trustDomain: cfgSnap.Roots.TrustDomain,
+			datacenter:  cfgSnap.Datacenter,
+			partition:   cfgSnap.ProxyID.PartitionOrDefault(),
+		},
+		cfgSnap.ConnectProxy.InboundPeerTrustBundles,
+		cfgSnap.JWTProviders,
+	)
+}
+
+// makeInboundFilterOpts returns the filter options of the inbound listener.
+// For an HTTP-like service, the options include the HTTP authorization
+// filters.
+func (s *ResourceGenerator) makeInboundFilterOpts(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	cfg *ProxyConfig,
+	name string,
+	useHTTPFilter bool,
+) (*listenerFilterOpts, error) {
 	var tracing *envoy_http_v3.HttpConnectionManager_Tracing
 	if cfg.ListenerTracingJSON != "" {
+		var err error
 		if tracing, err = makeTracingFromUserConfig(cfg.ListenerTracingJSON); err != nil {
 			s.Logger.Warn("failed to parse ListenerTracingJSON config", "error", err)
 		}
 	}
 
-	filterOpts := listenerFilterOpts{
+	opts := &listenerFilterOpts{
 		protocol:         cfg.Protocol,
 		filterName:       name,
 		routeName:        name,
@@ -1495,122 +1535,113 @@ func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot
 		logger:           s.Logger,
 	}
 	if useHTTPFilter {
-		jwtFilter, err := makeJWTAuthFilter(cfgSnap.JWTProviders, cfgSnap.ConnectProxy.Intentions)
-		if err != nil {
+		if err := addInboundHTTPFilters(cfgSnap, opts); err != nil {
 			return nil, err
-		}
-		rbacFilter, err := makeRBACHTTPFilter(
-			cfgSnap.ConnectProxy.Intentions,
-			cfgSnap.IntentionDefaultAllow,
-			rbacLocalInfo{
-				trustDomain: cfgSnap.Roots.TrustDomain,
-				datacenter:  cfgSnap.Datacenter,
-				partition:   cfgSnap.ProxyID.PartitionOrDefault(),
-			},
-			cfgSnap.ConnectProxy.InboundPeerTrustBundles,
-			cfgSnap.JWTProviders,
-		)
-		if err != nil {
-			return nil, err
-		}
-		filterOpts.httpAuthzFilters = []*envoy_http_v3.HttpFilter{}
-		if jwtFilter != nil {
-			filterOpts.httpAuthzFilters = append(filterOpts.httpAuthzFilters, jwtFilter)
-		}
-		filterOpts.httpAuthzFilters = append(filterOpts.httpAuthzFilters, rbacFilter)
-		filterOpts.requestNormalization = incomingRequestNormalization(cfgSnap)
-
-		meshConfig := cfgSnap.MeshConfig()
-		includeXFCC := meshConfig == nil || meshConfig.HTTP == nil || !meshConfig.HTTP.SanitizeXForwardedClientCert
-		// gRPC uses HTTP/2 headers, so the same XFCC rules apply. The RBAC
-		// rules of peered L7 intentions need the header for gRPC too.
-		if includeXFCC {
-			setInboundXFCC(&filterOpts, expectPeeredXFCC(
-				cfgSnap.ConnectProxy.Intentions, useHTTPFilter, cfgSnap.ConnectProxy.InboundPeerTrustBundles))
-
-			addMeta, err := parseXFCCToDynamicMetaHTTPFilter()
-			if err != nil {
-				return nil, err
-			}
-			filterOpts.httpAuthzFilters = append(filterOpts.httpAuthzFilters, addMeta)
-
 		}
 	}
+	return opts, nil
+}
 
-	// If an inbound connect limit is set, inject a connection limit filter on each chain.
-	if cfg.MaxInboundConnections > 0 {
-		connectionLimitFilter, err := makeConnectionLimitFilter(cfg.MaxInboundConnections)
+// addInboundHTTPFilters adds the HTTP authorization filters of the inbound
+// listener to opts. These are the JWT filter and the RBAC filter. With XFCC,
+// a filter also copies the XFCC fields into the dynamic metadata.
+func addInboundHTTPFilters(cfgSnap *proxycfg.ConfigSnapshot, opts *listenerFilterOpts) error {
+	jwtFilter, err := makeJWTAuthFilter(cfgSnap.JWTProviders, cfgSnap.ConnectProxy.Intentions)
+	if err != nil {
+		return err
+	}
+	rbacFilter, err := makeInboundRBACHTTPFilter(cfgSnap)
+	if err != nil {
+		return err
+	}
+	opts.httpAuthzFilters = []*envoy_http_v3.HttpFilter{}
+	if jwtFilter != nil {
+		opts.httpAuthzFilters = append(opts.httpAuthzFilters, jwtFilter)
+	}
+	opts.httpAuthzFilters = append(opts.httpAuthzFilters, rbacFilter)
+	opts.requestNormalization = incomingRequestNormalization(cfgSnap)
+
+	meshConfig := cfgSnap.MeshConfig()
+	if meshConfig != nil && meshConfig.HTTP != nil && meshConfig.HTTP.SanitizeXForwardedClientCert {
+		return nil
+	}
+	// gRPC uses HTTP/2 headers, so the same XFCC rules apply. The RBAC rules of
+	// peered L7 intentions need the header for gRPC too.
+	setInboundXFCC(opts, expectPeeredXFCC(
+		cfgSnap.ConnectProxy.Intentions, true, cfgSnap.ConnectProxy.InboundPeerTrustBundles))
+
+	addMeta, err := parseXFCCToDynamicMetaHTTPFilter()
+	if err != nil {
+		return err
+	}
+	opts.httpAuthzFilters = append(opts.httpAuthzFilters, addMeta)
+	return nil
+}
+
+// makeInboundFilterChain returns the filter chain of the inbound listener.
+// When maxInbound is more than 0, a connection limit filter comes first.
+func makeInboundFilterChain(maxInbound int, opts *listenerFilterOpts) (*envoy_listener_v3.FilterChain, error) {
+	chain := &envoy_listener_v3.FilterChain{}
+	if maxInbound > 0 {
+		connectionLimitFilter, err := makeConnectionLimitFilter(maxInbound)
 		if err != nil {
 			return nil, err
 		}
-		l.FilterChains = []*envoy_listener_v3.FilterChain{
-			{
-				Filters: []*envoy_listener_v3.Filter{
-					connectionLimitFilter,
-				},
-			},
-		}
+		chain.Filters = append(chain.Filters, connectionLimitFilter)
 	}
 
-	filter, err := makeListenerFilter(filterOpts)
+	filter, err := makeListenerFilter(*opts)
 	if err != nil {
 		return nil, err
 	}
-
-	if len(l.FilterChains) > 0 {
-		// The list of FilterChains has already been initialized
-		l.FilterChains[0].Filters = append(l.FilterChains[0].Filters, filter)
-	} else {
-		l.FilterChains = []*envoy_listener_v3.FilterChain{
-			{
-				Filters: []*envoy_listener_v3.Filter{
-					filter,
-				},
-			},
-		}
-	}
-
-	err = s.finalizePublicListenerFromConfig(l, cfgSnap, useHTTPFilter)
-	if err != nil {
-		return nil, fmt.Errorf("failed to attach OpenMiso filters and TLS context to custom public listener: %w", err)
-	}
-
-	// When permissive mTLS mode is enabled, include an additional filter chain
-	// that matches on the `destination_port == <service port>`. Traffic sent
-	// directly to the service port is passed through to the application
-	// unmodified.
-	if cfgSnap.Proxy.Mode == structs.ProxyModeTransparent &&
-		cfgSnap.Proxy.MutualTLSMode == structs.MutualTLSModePermissive {
-		chain, err := makePermissiveFilterChain(cfgSnap, filterOpts)
-		if err != nil {
-			return nil, fmt.Errorf("unable to add permissive mtls filter chain: %w", err)
-		}
-		if chain == nil {
-			s.Logger.Debug("no service port defined for service in permissive mTLS mode; not adding filter chain for non-mTLS traffic")
-		} else {
-			l.FilterChains = append(l.FilterChains, chain)
-
-			// With tproxy, the REDIRECT iptables target rewrites the destination ip/port
-			// to the proxy ip/port (e.g. 127.0.0.1:20000) for incoming packets.
-			// We need the original_dst filter to recover the original destination address.
-			originalDstFilter, err := makeEnvoyListenerFilter("envoy.filters.listener.original_dst", &envoy_original_dst_v3.OriginalDst{})
-			if err != nil {
-				return nil, err
-			}
-			l.ListenerFilters = append(l.ListenerFilters, originalDstFilter)
-		}
-	}
-	return l, err
+	chain.Filters = append(chain.Filters, filter)
+	return chain, nil
 }
 
-func makePermissiveFilterChain(cfgSnap *proxycfg.ConfigSnapshot, opts listenerFilterOpts) (*envoy_listener_v3.FilterChain, error) {
+// addPermissiveFilterChain adds the filter chain of the permissive mTLS mode
+// to the inbound listener of a transparent proxy. The chain matches on the
+// service port. It sends the traffic to the application without changes.
+func (s *ResourceGenerator) addPermissiveFilterChain(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	l *envoy_listener_v3.Listener,
+	filterOpts *listenerFilterOpts,
+) error {
+	if cfgSnap.Proxy.Mode != structs.ProxyModeTransparent ||
+		cfgSnap.Proxy.MutualTLSMode != structs.MutualTLSModePermissive {
+		return nil
+	}
+
+	chain, err := makePermissiveFilterChain(cfgSnap, filterOpts)
+	if err != nil {
+		return fmt.Errorf("unable to add permissive mtls filter chain: %w", err)
+	}
+	if chain == nil {
+		s.Logger.Debug("no service port defined for service in permissive mTLS mode; not adding filter chain for non-mTLS traffic")
+		return nil
+	}
+	l.FilterChains = append(l.FilterChains, chain)
+
+	// With tproxy, the REDIRECT iptables target changes the destination of
+	// each packet that comes in. The new destination is the proxy IP and port
+	// (for example 127.0.0.1:20000). The original_dst filter gets the
+	// original destination address back.
+	originalDstFilter, err := makeEnvoyListenerFilter("envoy.filters.listener.original_dst", &envoy_original_dst_v3.OriginalDst{})
+	if err != nil {
+		return err
+	}
+	l.ListenerFilters = append(l.ListenerFilters, originalDstFilter)
+	return nil
+}
+
+func makePermissiveFilterChain(cfgSnap *proxycfg.ConfigSnapshot, base *listenerFilterOpts) (*envoy_listener_v3.FilterChain, error) {
 	servicePort := cfgSnap.Proxy.LocalServicePort
 	if servicePort <= 0 {
-		// No service port means the service does not accept incoming traffic, so
-		// the connect proxy does not need to listen for incoming non-mTLS traffic.
+		// Without a service port, the service does not accept traffic. So the
+		// proxy does not listen for non-mTLS traffic.
 		return nil, nil
 	}
 
+	opts := *base
 	opts.statPrefix += "permissive_"
 	filter, err := makeTCPProxyFilter(opts)
 	if err != nil {
@@ -1620,80 +1651,60 @@ func makePermissiveFilterChain(cfgSnap *proxycfg.ConfigSnapshot, opts listenerFi
 	chain := &envoy_listener_v3.FilterChain{
 		Name: xdscommon.PermissiveMTLSFilterChainName,
 		FilterChainMatch: &envoy_listener_v3.FilterChainMatch{
-			DestinationPort: &wrapperspb.UInt32Value{Value: uint32(servicePort)},
+			DestinationPort: makeUint32Value(servicePort),
 		},
 		Filters: []*envoy_listener_v3.Filter{filter},
 	}
 	return chain, nil
 }
 
-// finalizePublicListenerFromConfig is used for best-effort injection of Consul filter-chains onto listeners.
-// This include L4 authorization filters and TLS context.
+// finalizePublicListenerFromConfig adds the OpenMiso filters to the filter
+// chains of a public listener. It adds the L4 authorization filter when
+// useHTTPFilter is false, and always the TLS context. It returns an error when a step
+// fails. Then the listener never goes out without its authorization filter
+// and its TLS context.
 func (s *ResourceGenerator) finalizePublicListenerFromConfig(l *envoy_listener_v3.Listener, cfgSnap *proxycfg.ConfigSnapshot, useHTTPFilter bool) error {
 	if !useHTTPFilter {
-		// Best-effort injection of L4 intentions
 		if err := s.injectConnectFilters(cfgSnap, l); err != nil {
-			return nil
+			return err
 		}
 	}
-
-	// Always apply TLS certificates
-	if err := s.injectConnectTLSForPublicListener(cfgSnap, l); err != nil {
-		return nil
-	}
-
-	return nil
+	return s.injectConnectTLSForPublicListener(cfgSnap, l)
 }
 
-func (s *ResourceGenerator) makeExposedCheckListener(cfgSnap *proxycfg.ConfigSnapshot, cluster string, path structs.ExposePath) (proto.Message, error) {
+func (s *ResourceGenerator) makeExposedCheckListener(cfgSnap *proxycfg.ConfigSnapshot, cluster string, path *structs.ExposePath) (proto.Message, error) {
 	cfg, err := ParseProxyConfig(cfgSnap.Proxy.Config)
 	if err != nil {
-		// Don't hard fail on a config typo, just warn. The parse func returns
-		// default config if there is an error so it's safe to continue.
+		// Do not fail on a config error. Log a warning. On an error, the parse
+		// function returns the default config, so it is safe to continue.
 		s.Logger.Warn("failed to parse Connect.Proxy.Config", "error", err)
 	}
 
-	// No user config, use default listener
-	addr := cfgSnap.Address
-
-	// Override with bind address if one is set, otherwise default to 0.0.0.0
-	if cfg.BindAddress != "" {
-		addr = cfg.BindAddress
-	} else if addr == "" {
-		addr = "0.0.0.0"
-	}
-
-	// Strip any special characters from path to make a valid and hopefully unique name
-	r := regexp.MustCompile(`[^a-zA-Z0-9]+`)
-	strippedPath := r.ReplaceAllString(path.Path, "")
-	listenerName := fmt.Sprintf("exposed_path_%s", strippedPath)
-
-	listenerOpts := makeListenerOpts{
-		name:       listenerName,
+	// Remove the special characters from the path, so that the name is valid
+	// and probably unique.
+	strippedPath := stripNonAlphanumeric(path.Path)
+	l := makeListener(makeListenerOpts{
+		name:       "exposed_path_" + strippedPath,
 		accessLogs: cfgSnap.Proxy.AccessLogs,
-		addr:       addr,
+		addr:       publicBindAddress(cfgSnap, &cfg),
 		port:       path.ListenerPort,
 		direction:  envoy_core_v3.TrafficDirection_INBOUND,
 		logger:     s.Logger,
-	}
-	l := makeListener(listenerOpts)
+	})
 
 	filterName := fmt.Sprintf("exposed_path_filter_%s_%d", strippedPath, path.ListenerPort)
-
-	filterOpts := listenerFilterOpts{
-		useRDS:           false,
-		protocol:         path.Protocol,
-		filterName:       filterName,
-		routeName:        filterName,
-		cluster:          cluster,
-		statPrefix:       "",
-		routePath:        path.Path,
-		httpAuthzFilters: nil,
-		accessLogs:       &cfgSnap.Proxy.AccessLogs,
-		logger:           s.Logger,
-		// in the exposed check listener we don't set the tracing configuration
-	}
-	f, err := makeListenerFilter(filterOpts)
+	f, err := makeListenerFilter(listenerFilterOpts{
+		useRDS:     false,
+		protocol:   path.Protocol,
+		filterName: filterName,
+		routeName:  filterName,
+		cluster:    cluster,
+		statPrefix: "",
+		routePath:  path.Path,
+		accessLogs: &cfgSnap.Proxy.AccessLogs,
+		logger:     s.Logger,
+		// The exposed check listener has no tracing config.
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -1702,41 +1713,61 @@ func (s *ResourceGenerator) makeExposedCheckListener(cfgSnap *proxycfg.ConfigSna
 		Filters: []*envoy_listener_v3.Filter{f},
 	}
 
-	// For registered checks restrict traffic sources to localhost and Consul's advertise addr
+	// For the registered checks, permit only traffic from localhost and from
+	// the advertise address of the agent.
 	if path.ParsedFromCheck {
-
-		// For the advertise addr we use a CidrRange that only matches one address
-		advertise := s.CfgFetcher.AdvertiseAddrLAN()
-
-		// Get prefix length based on whether address is ipv4 (32 bits) or ipv6 (128 bits)
-		advertiseLen := 32
-		ip := net.ParseIP(advertise)
-		if ip != nil && strings.Contains(advertise, ":") {
-			advertiseLen = 128
-		}
-
-		ranges := make([]*envoy_core_v3.CidrRange, 0, 3)
-		ranges = append(ranges,
-			&envoy_core_v3.CidrRange{AddressPrefix: "127.0.0.1", PrefixLen: &wrapperspb.UInt32Value{Value: 8}},
-			&envoy_core_v3.CidrRange{AddressPrefix: advertise, PrefixLen: &wrapperspb.UInt32Value{Value: uint32(advertiseLen)}},
-		)
-
-		if ok, err := kernelSupportsIPv6(); err != nil {
+		ranges, err := s.exposedCheckSourceRanges()
+		if err != nil {
 			return nil, err
-		} else if ok {
-			ranges = append(ranges,
-				&envoy_core_v3.CidrRange{AddressPrefix: "::1", PrefixLen: &wrapperspb.UInt32Value{Value: 128}},
-			)
 		}
-
 		chain.FilterChainMatch = &envoy_listener_v3.FilterChainMatch{
 			SourcePrefixRanges: ranges,
 		}
 	}
 
 	l.FilterChains = []*envoy_listener_v3.FilterChain{chain}
+	return l, nil
+}
 
-	return l, err
+// exposedCheckSourceRanges returns the source ranges of the exposed path of a
+// check: localhost and the LAN advertise address of the agent. When the
+// kernel supports IPv6, the ranges also include ::1.
+func (s *ResourceGenerator) exposedCheckSourceRanges() ([]*envoy_core_v3.CidrRange, error) {
+	// The range of the advertise address matches only that address. The
+	// prefix length is 32 bits for IPv4 and 128 bits for IPv6.
+	advertise := s.CfgFetcher.AdvertiseAddrLAN()
+	advertiseLen := 32
+	if ip := net.ParseIP(advertise); ip != nil && strings.Contains(advertise, ":") {
+		advertiseLen = 128
+	}
+
+	ranges := make([]*envoy_core_v3.CidrRange, 0, 3)
+	ranges = append(ranges,
+		&envoy_core_v3.CidrRange{AddressPrefix: localhostIPv4, PrefixLen: makeUint32Value(8)},
+		&envoy_core_v3.CidrRange{AddressPrefix: advertise, PrefixLen: makeUint32Value(advertiseLen)},
+	)
+
+	ok, err := kernelSupportsIPv6()
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		ranges = append(ranges,
+			&envoy_core_v3.CidrRange{AddressPrefix: "::1", PrefixLen: makeUint32Value(128)},
+		)
+	}
+	return ranges, nil
+}
+
+// stripNonAlphanumeric removes each character that is not an ASCII letter or
+// an ASCII digit.
+func stripNonAlphanumeric(str string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+		return -1
+	}, str)
 }
 
 func (s *ResourceGenerator) makeTerminatingGatewayListener(
