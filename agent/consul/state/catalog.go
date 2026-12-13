@@ -1822,194 +1822,194 @@ func (s *Store) NodeServiceList(ws memdb.WatchSet, nodeNameOrID string, entMeta 
 	return idx, ns, nil
 }
 
-// DeleteService is used to delete a given service associated with a node.
+// DeleteService deletes a service instance of a node with its checks.
 func (s *Store) DeleteService(idx uint64, nodeName, serviceID string, entMeta *acl.EnterpriseMeta, peerName string) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Call the service deletion
 	if err := s.deleteServiceTxn(tx, idx, nodeName, serviceID, entMeta, peerName); err != nil {
 		return err
 	}
-
 	return tx.Commit()
 }
 
-// deleteServiceCASTxn is used to try doing a service delete operation with a given
-// raft index. If the CAS index specified is not equal to the last observed index for
-// the given service, then the call is a noop, otherwise a normal delete is invoked.
+// deleteServiceCASTxn deletes a service instance only when its last write
+// index is cidx. It tells if the delete occurred.
 func (s *Store) deleteServiceCASTxn(tx WriteTxn, idx, cidx uint64, nodeName, serviceID string, entMeta *acl.EnterpriseMeta, peerName string) (bool, error) {
-	// Look up the service.
 	service, err := getNodeServiceTxn(tx, nil, nodeName, serviceID, entMeta, peerName)
 	if err != nil {
-		return false, fmt.Errorf("service lookup failed: %s", err)
+		return false, fmt.Errorf("service lookup failed: %w", err)
 	}
-	if service == nil {
+	if service == nil || service.ModifyIndex != cidx {
 		return false, nil
 	}
-
-	// If the existing index does not match the provided CAS
-	// index arg, then we shouldn't update anything and can safely
-	// return early here.
-	if service.ModifyIndex != cidx {
-		return false, nil
-	}
-
-	// Call the actual deletion if the above passed.
 	if err := s.deleteServiceTxn(tx, idx, nodeName, serviceID, entMeta, peerName); err != nil {
 		return false, err
 	}
-
 	return true, nil
 }
 
-// deleteServiceTxn is the inner method called to remove a service
-// registration within an existing transaction.
+// deleteServiceTxn deletes a service instance of a node in tx, with its
+// checks. When the last instance of the service goes away, it also frees the
+// virtual IP and deletes the service name rows. It updates the gateway links
+// of the service.
 func (s *Store) deleteServiceTxn(tx WriteTxn, idx uint64, nodeName, serviceID string, entMeta *acl.EnterpriseMeta, peerName string) error {
-	// TODO: pass non-pointer type for ent meta
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-
-	service, err := tx.First(tableServices, indexID,
-		NodeServiceQuery{
-			EnterpriseMeta: *entMeta,
-			Node:           nodeName,
-			Service:        serviceID,
-			PeerName:       peerName,
-		})
+	nsq := NodeServiceQuery{
+		EnterpriseMeta: *entMeta,
+		Node:           nodeName,
+		Service:        serviceID,
+		PeerName:       peerName,
+	}
+	service, err := tx.First(tableServices, indexID, nsq)
 	if err != nil {
-		return fmt.Errorf("failed service lookup: %s", err)
+		return fmt.Errorf("failed service lookup: %w", err)
 	}
 	if service == nil {
 		return nil
 	}
-
-	// Delete any checks associated with the service. This will invalidate
-	// sessions as necessary.
-	nsq := NodeServiceQuery{
-		Node:           nodeName,
-		Service:        serviceID,
-		EnterpriseMeta: *entMeta,
-		PeerName:       peerName,
+	if err := s.deleteServiceChecksTxn(tx, idx, nsq); err != nil {
+		return err
 	}
-	checks, err := tx.Get(tableChecks, indexNodeService, nsq)
-	if err != nil {
-		return fmt.Errorf("failed service check lookup: %s", err)
-	}
-	var deleteChecks []*structs.HealthCheck
-	for check := checks.Next(); check != nil; check = checks.Next() {
-		deleteChecks = append(deleteChecks, check.(*structs.HealthCheck))
-	}
-
-	// Do the delete in a separate loop so we don't trash the iterator.
-	for _, check := range deleteChecks {
-		if err := s.deleteCheckTxn(tx, idx, nodeName, check.CheckID, &check.EnterpriseMeta, check.PeerName); err != nil {
-			return err
-		}
-	}
-
-	// Update the index.
 	if err := catalogUpdateCheckIndexes(tx, idx, entMeta, peerName); err != nil {
 		return err
 	}
-
-	// Delete the service and update the index
-	if err := tx.Delete(tableServices, service); err != nil {
-		return fmt.Errorf("failed deleting service: %s", err)
+	svc := asType[*structs.ServiceNode](service)
+	if err := deleteServiceRowTxn(tx, idx, nodeName, entMeta, svc); err != nil {
+		return err
 	}
+	if err := updateServiceNameAfterDeleteTxn(tx, idx, entMeta, svc); err != nil {
+		return err
+	}
+	if svc.PeerName != "" {
+		return nil
+	}
+	if err := cleanupConnectEnabledTxn(tx, idx, svc); err != nil {
+		return err
+	}
+	sn := structs.ServiceName{Name: svc.ServiceName, EnterpriseMeta: svc.EnterpriseMeta}
+	if err := cleanupGatewayWildcards(tx, idx, sn, false); err != nil {
+		return fmt.Errorf("failed to clean up gateway-service associations for %q: %w", sn.String(), err)
+	}
+	return nil
+}
 
-	svc := service.(*structs.ServiceNode)
+// deleteServiceChecksTxn deletes each check of the service instance of nsq.
+// The delete of a check also deletes the sessions of the check.
+func (s *Store) deleteServiceChecksTxn(tx WriteTxn, idx uint64, nsq NodeServiceQuery) error {
+	checks, err := tx.Get(tableChecks, indexNodeService, nsq)
+	if err != nil {
+		return fmt.Errorf("failed service check lookup: %w", err)
+	}
+	var deleteChecks []*structs.HealthCheck
+	for raw := checks.Next(); raw != nil; raw = checks.Next() {
+		deleteChecks = append(deleteChecks, asType[*structs.HealthCheck](raw))
+	}
+	// Delete after the loop, because a delete changes the iterator.
+	for _, check := range deleteChecks {
+		if err := s.deleteCheckTxn(tx, idx, nsq.Node, check.CheckID, &check.EnterpriseMeta, check.PeerName); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteServiceRowTxn deletes the row of a service instance and sets the
+// service and node indexes. The node indexes change, because a node query
+// gives the services of the node.
+func deleteServiceRowTxn(tx WriteTxn, idx uint64, nodeName string, entMeta *acl.EnterpriseMeta, svc *structs.ServiceNode) error {
+	if err := tx.Delete(tableServices, svc); err != nil {
+		return fmt.Errorf("failed deleting service: %w", err)
+	}
 	if err := catalogUpdateServicesIndexes(tx, idx, entMeta, svc.PeerName); err != nil {
 		return fmt.Errorf("failed updating services indexes: %w", err)
 	}
 	if err := catalogUpdateServiceKindIndexes(tx, idx, svc.ServiceKind, &svc.EnterpriseMeta, svc.PeerName); err != nil {
 		return fmt.Errorf("failed updating service-kind indexes: %w", err)
 	}
-	// Update the node indexes as the service information is included in node catalog queries.
 	if err := catalogUpdateNodesIndexes(tx, idx, entMeta, svc.PeerName); err != nil {
 		return fmt.Errorf("failed updating nodes indexes: %w", err)
 	}
 	if err := catalogUpdateNodeIndexes(tx, idx, nodeName, entMeta, svc.PeerName); err != nil {
 		return fmt.Errorf("failed updating node indexes: %w", err)
 	}
+	return nil
+}
 
-	psn := svc.CompoundServiceName()
-
+// updateServiceNameAfterDeleteTxn sets the index of the service of a deleted
+// instance. When no instance of the service stays, it does these steps: It
+// deletes the index of the service. It sets the index of the last delete. It
+// frees the virtual IP. For a local service, it deletes the service name row.
+func updateServiceNameAfterDeleteTxn(tx WriteTxn, idx uint64, entMeta *acl.EnterpriseMeta, svc *structs.ServiceNode) error {
 	q := Query{
 		Value:          svc.ServiceName,
 		EnterpriseMeta: *entMeta,
 		PeerName:       svc.PeerName,
 	}
-	if remainingService, err := tx.First(tableServices, indexService, q); err == nil {
-		if remainingService != nil {
-			// We have at least one remaining service, update the index
-			if err := catalogUpdateServiceIndexes(tx, idx, svc.ServiceName, entMeta, svc.PeerName); err != nil {
-				return err
-			}
-		} else {
-			// There are no more service instances, cleanup the service.<serviceName> index
-			_, serviceIndex, err := catalogServiceMaxIndex(tx, svc.ServiceName, entMeta, svc.PeerName)
-			if err == nil && serviceIndex != nil {
-				// we found service.<serviceName> index, garbage collect it
-				if err := tx.Delete(tableIndex, serviceIndex); err != nil {
-					return fmt.Errorf("[FAILED] deleting serviceIndex %s: %s", svc.ServiceName, err)
-				}
-			}
-
-			if err := catalogUpdateServiceExtinctionIndex(tx, idx, entMeta, svc.PeerName); err != nil {
-				return err
-			}
-			if err := freeServiceVirtualIP(tx, idx, psn, nil); err != nil {
-				return fmt.Errorf("failed to clean up virtual IP for %q: %v", psn.String(), err)
-			}
-
-			if svc.PeerName == "" {
-				if err := cleanupKindServiceName(tx, idx, psn.ServiceName, svc.ServiceKind); err != nil {
-					return fmt.Errorf("failed to persist service name: %v", err)
-				}
-			}
-		}
-	} else {
-		return fmt.Errorf("Could not find any service %s: %s", svc.ServiceName, err)
+	remainingService, err := tx.First(tableServices, indexService, q)
+	if err != nil {
+		return fmt.Errorf("could not find any service %s: %w", svc.ServiceName, err)
+	}
+	if remainingService != nil {
+		return catalogUpdateServiceIndexes(tx, idx, svc.ServiceName, entMeta, svc.PeerName)
 	}
 
-	// Cleanup ConnectEnabled for this service if none exist.
-	if svc.PeerName == "" && (svc.ServiceKind == structs.ServiceKindConnectProxy || svc.ServiceConnect.Native) {
-		service := svc.ServiceName
-		if svc.ServiceKind == structs.ServiceKindConnectProxy {
-			service = svc.ServiceProxy.DestinationServiceName
-		}
-		sn := structs.ServiceName{Name: service, EnterpriseMeta: svc.EnterpriseMeta}
-		connectEnabled, err := serviceHasConnectEnabledInstances(tx, sn.Name, &sn.EnterpriseMeta)
-		if err != nil {
-			return fmt.Errorf("failed to search for connect instances for service %q: %w", sn.Name, err)
-		}
-		if !connectEnabled {
-			if err := cleanupKindServiceName(tx, idx, sn, structs.ServiceKindConnectEnabled); err != nil {
-				return fmt.Errorf("failed to cleanup connect-enabled service name: %v", err)
-			}
-			// we need to do this if the proxy is deleted after the service itself
-			// as the guard after this might not be 1-1 between proxy and service
-			// names.
-			if err := cleanupGatewayWildcards(tx, idx, sn, false); err != nil {
-				return fmt.Errorf("failed to clean up gateway-service associations for %q: %v", psn.String(), err)
-			}
+	_, serviceIndex, err := catalogServiceMaxIndex(tx, svc.ServiceName, entMeta, svc.PeerName)
+	if err == nil && serviceIndex != nil {
+		if delErr := tx.Delete(tableIndex, serviceIndex); delErr != nil {
+			return fmt.Errorf("failed deleting serviceIndex %s: %w", svc.ServiceName, delErr)
 		}
 	}
-
-	if svc.PeerName == "" {
-		sn := structs.ServiceName{Name: svc.ServiceName, EnterpriseMeta: svc.EnterpriseMeta}
-		if err := cleanupGatewayWildcards(tx, idx, sn, false); err != nil {
-			return fmt.Errorf("failed to clean up gateway-service associations for %q: %v", psn.String(), err)
-		}
+	if err := catalogUpdateServiceExtinctionIndex(tx, idx, entMeta, svc.PeerName); err != nil {
+		return err
 	}
-
+	psn := svc.CompoundServiceName()
+	if err := freeServiceVirtualIP(tx, idx, psn, nil); err != nil {
+		return fmt.Errorf("failed to clean up virtual IP for %q: %w", psn.String(), err)
+	}
+	if svc.PeerName != "" {
+		return nil
+	}
+	if err := cleanupKindServiceName(tx, idx, psn.ServiceName, svc.ServiceKind); err != nil {
+		return fmt.Errorf("failed to persist service name: %w", err)
+	}
 	return nil
 }
 
-// freeServiceVirtualIP is used to free a virtual IP for a service after the last instance
-// is removed.
+// cleanupConnectEnabledTxn runs after the delete of a proxy or a connect
+// native instance. When the service has no connect instance now, it deletes
+// the connect-enabled service name row. It also updates the gateway links of
+// that service, because the names of a proxy and its service can differ.
+func cleanupConnectEnabledTxn(tx WriteTxn, idx uint64, svc *structs.ServiceNode) error {
+	if svc.ServiceKind != structs.ServiceKindConnectProxy && !svc.ServiceConnect.Native {
+		return nil
+	}
+	service := svc.ServiceName
+	if svc.ServiceKind == structs.ServiceKindConnectProxy {
+		service = svc.ServiceProxy.DestinationServiceName
+	}
+	sn := structs.ServiceName{Name: service, EnterpriseMeta: svc.EnterpriseMeta}
+	connectEnabled, err := serviceHasConnectEnabledInstances(tx, sn.Name, &sn.EnterpriseMeta)
+	if err != nil {
+		return fmt.Errorf("failed to search for connect instances for service %q: %w", sn.Name, err)
+	}
+	if connectEnabled {
+		return nil
+	}
+	if err := cleanupKindServiceName(tx, idx, sn, structs.ServiceKindConnectEnabled); err != nil {
+		return fmt.Errorf("failed to cleanup connect-enabled service name: %w", err)
+	}
+	if err := cleanupGatewayWildcards(tx, idx, sn, false); err != nil {
+		return fmt.Errorf("failed to clean up gateway-service associations for %q: %w", sn.String(), err)
+	}
+	return nil
+}
+
+// freeServiceVirtualIP frees the virtual IP of a service when nothing uses
+// it now. An instance of the service, a config entry of the service, or a
+// terminating gateway other than excludeGateway uses it.
 func freeServiceVirtualIP(
 	tx WriteTxn,
 	idx uint64,
@@ -2017,29 +2017,45 @@ func freeServiceVirtualIP(
 	excludeGateway *structs.ServiceName,
 ) error {
 	supported, err := virtualIPsSupported(tx, nil)
-	if err != nil {
+	if err != nil || !supported {
 		return err
 	}
-	if !supported {
+	used, err := virtualIPInUse(tx, psn, excludeGateway)
+	if err != nil || used {
+		return err
+	}
+	serviceVIP, err := tx.First(tableServiceVirtualIPs, indexID, psn)
+	if err != nil {
+		return fmt.Errorf("failed service virtual IP lookup: %w", err)
+	}
+	if serviceVIP == nil {
 		return nil
 	}
+	if err := tx.Delete(tableServiceVirtualIPs, serviceVIP); err != nil {
+		return fmt.Errorf("failed updating freed virtual IP table: %w", err)
+	}
+	freed := FreeVirtualIP{IP: asType[ServiceVirtualIP](serviceVIP).IP}
+	if err := tx.Insert(tableFreeVirtualIPs, freed); err != nil {
+		return fmt.Errorf("failed updating freed virtual IP table: %w", err)
+	}
+	return updateVirtualIPMaxIndexes(tx, idx, psn.ServiceName.PartitionOrDefault(), psn.Peer)
+}
 
-	// Don't deregister the virtual IP if at least one instance of this service still exists.
+// virtualIPInUse tells if an instance, a config entry or a terminating
+// gateway other than excludeGateway still uses the virtual IP of psn.
+func virtualIPInUse(tx ReadTxn, psn structs.PeeredServiceName, excludeGateway *structs.ServiceName) (bool, error) {
 	q := Query{
 		Value:          psn.ServiceName.Name,
 		EnterpriseMeta: psn.ServiceName.EnterpriseMeta,
 		PeerName:       psn.Peer,
 	}
-	if remainingService, err := tx.First(tableServices, indexService, q); err == nil {
-		if remainingService != nil {
-			return nil
-		}
-	} else {
-		return fmt.Errorf("failed service lookup for %q: %s", psn.ServiceName.Name, err)
+	remainingService, err := tx.First(tableServices, indexService, q)
+	if err != nil {
+		return false, fmt.Errorf("failed service lookup for %q: %w", psn.ServiceName.Name, err)
 	}
-
-	// Don't deregister the virtual IP if at least one resolver/router/splitter config entry still
-	// references this service.
+	if remainingService != nil {
+		return true, nil
+	}
 	configEntryVIPKinds := []string{
 		structs.ServiceResolver,
 		structs.ServiceRouter,
@@ -2048,76 +2064,53 @@ func freeServiceVirtualIP(
 		structs.ServiceIntentions,
 	}
 	for _, kind := range configEntryVIPKinds {
-		_, entry, err := configEntryTxn(tx, nil, kind, psn.ServiceName.Name, &psn.ServiceName.EnterpriseMeta)
-		if err != nil {
-			return fmt.Errorf("failed config entry lookup for %s/%s: %s", kind, psn.ServiceName.Name, err)
+		_, entry, entryErr := configEntryTxn(tx, nil, kind, psn.ServiceName.Name, &psn.ServiceName.EnterpriseMeta)
+		if entryErr != nil {
+			return false, fmt.Errorf("failed config entry lookup for %s/%s: %w", kind, psn.ServiceName.Name, entryErr)
 		}
 		if entry != nil {
-			return nil
+			return true, nil
 		}
 	}
-
-	// Don't deregister the virtual IP if at least one terminating gateway still references this service.
-	termGatewaySupported, err := terminatingGatewayVirtualIPsSupported(tx, nil)
-	if err != nil {
-		return err
-	}
-	if termGatewaySupported {
-		svcGateways, err := tx.Get(tableGatewayServices, indexService, psn.ServiceName)
-		if err != nil {
-			return fmt.Errorf("failed gateway lookup for %q: %s", psn.ServiceName.Name, err)
-		}
-
-		for service := svcGateways.Next(); service != nil; service = svcGateways.Next() {
-			if svc, ok := service.(*structs.GatewayService); ok && svc != nil {
-				ignoreGateway := excludeGateway == nil || !svc.Gateway.Matches(*excludeGateway)
-				if ignoreGateway && svc.GatewayKind == structs.ServiceKindTerminatingGateway {
-					return nil
-				}
-			}
-		}
-	}
-
-	serviceVIP, err := tx.First(tableServiceVirtualIPs, indexID, psn)
-	if err != nil {
-		return fmt.Errorf("failed service virtual IP lookup: %s", err)
-	}
-	// Service has no virtual IP assigned, nothing to do.
-	if serviceVIP == nil {
-		return nil
-	}
-
-	// Delete the service virtual IP and add it to the freed IPs list.
-	if err := tx.Delete(tableServiceVirtualIPs, serviceVIP); err != nil {
-		return fmt.Errorf("failed updating freed virtual IP table: %v", err)
-	}
-
-	newEntry := FreeVirtualIP{IP: serviceVIP.(ServiceVirtualIP).IP}
-	if err := tx.Insert(tableFreeVirtualIPs, newEntry); err != nil {
-		return fmt.Errorf("failed updating freed virtual IP table: %v", err)
-	}
-
-	if err := updateVirtualIPMaxIndexes(tx, idx, psn.ServiceName.PartitionOrDefault(), psn.Peer); err != nil {
-		return err
-	}
-
-	return nil
+	return termGatewayLinksService(tx, psn.ServiceName, excludeGateway)
 }
 
-// EnsureCheck is used to store a check registration in the db.
+// termGatewayLinksService tells if a terminating gateway other than
+// excludeGateway links to sn. It is false when the servers do not support
+// virtual IPs for terminating gateways.
+func termGatewayLinksService(tx ReadTxn, sn structs.ServiceName, excludeGateway *structs.ServiceName) (bool, error) {
+	supported, err := terminatingGatewayVirtualIPsSupported(tx, nil)
+	if err != nil || !supported {
+		return false, err
+	}
+	links, err := gatewayLinksOf(tx, sn)
+	if err != nil {
+		return false, err
+	}
+	for _, link := range links {
+		if link.GatewayKind != structs.ServiceKindTerminatingGateway {
+			continue
+		}
+		if excludeGateway == nil || !link.Gateway.Matches(*excludeGateway) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// EnsureCheck writes a health check.
 func (s *Store) EnsureCheck(idx uint64, hc *structs.HealthCheck) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Call the check registration
 	if err := s.ensureCheckTxn(tx, idx, false, hc); err != nil {
 		return err
 	}
-
 	return tx.Commit()
 }
 
-// updateAllServiceIndexesOfNode updates the Raft index of all the services associated with this node
+// updateAllServiceIndexesOfNode sets the raft index of each service of a
+// node to idx.
 func updateAllServiceIndexesOfNode(tx WriteTxn, idx uint64, nodeID string, entMeta *acl.EnterpriseMeta, peerName string) error {
 	if peerName == "" {
 		peerName = structs.LocalPeerKeyword
@@ -2128,10 +2121,10 @@ func updateAllServiceIndexesOfNode(tx WriteTxn, idx uint64, nodeID string, entMe
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return fmt.Errorf("failed updating services for node %s: %s", nodeID, err)
+		return fmt.Errorf("failed updating services for node %s: %w", nodeID, err)
 	}
-	for service := services.Next(); service != nil; service = services.Next() {
-		svc := service.(*structs.ServiceNode)
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		svc := asType[*structs.ServiceNode](raw)
 		if err := catalogUpdateServiceIndexes(tx, idx, svc.ServiceName, &svc.EnterpriseMeta, svc.PeerName); err != nil {
 			return err
 		}
@@ -2142,32 +2135,24 @@ func updateAllServiceIndexesOfNode(tx WriteTxn, idx uint64, nodeID string, entMe
 	return nil
 }
 
-// ensureCheckCASTxn updates a check only if the existing index matches the given index.
-// Returns a bool indicating if a write happened and any error.
+// ensureCheckCASTxn writes a check only when the CAS index of hc matches the
+// stored check. A CAS index of 0 writes the check only when it does not
+// exist. It tells if the write occurred.
 func (s *Store) ensureCheckCASTxn(tx WriteTxn, idx uint64, hc *structs.HealthCheck) (bool, error) {
-	// Retrieve the existing entry.
 	_, existing, err := getNodeCheckTxn(tx, hc.Node, hc.CheckID, &hc.EnterpriseMeta, hc.PeerName)
 	if err != nil {
-		return false, fmt.Errorf("failed health check lookup: %s", err)
+		return false, fmt.Errorf("failed health check lookup: %w", err)
 	}
-
-	// Check if the we should do the set. A ModifyIndex of 0 means that
-	// we are doing a set-if-not-exists.
-	if hc.ModifyIndex == 0 && existing != nil {
+	var storedIndex uint64
+	if existing != nil {
+		storedIndex = existing.ModifyIndex
+	}
+	if (existing == nil) != (hc.ModifyIndex == 0) || hc.ModifyIndex != storedIndex {
 		return false, nil
 	}
-	if hc.ModifyIndex != 0 && existing == nil {
-		return false, nil
-	}
-	if existing != nil && hc.ModifyIndex != 0 && hc.ModifyIndex != existing.ModifyIndex {
-		return false, nil
-	}
-
-	// Perform the update.
 	if err := s.ensureCheckTxn(tx, idx, false, hc); err != nil {
 		return false, err
 	}
-
 	return true, nil
 }
 

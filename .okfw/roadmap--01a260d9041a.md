@@ -103,6 +103,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 18c: catalog.go, the node code. Smaller functions replace the registration, the node write and the node delete. Two functions replace the virtual IP range variables.
    - Batch 18d: catalog.go, the service write and the virtual IP code. Smaller functions replace the service write, the virtual IP assignment and the manual virtual IP assignment.
    - Batch 18e: catalog.go, the service read code. Smaller functions replace the node service lookup and the service list by node metadata. ServiceAddressNodes gives the index of the services. ErrNodeIDOrNameRequired replaces a text match in the dataplane service.
+   - Batch 18f: catalog.go, the service delete and the virtual IP free. Smaller functions replace deleteServiceTxn and freeServiceVirtualIP.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

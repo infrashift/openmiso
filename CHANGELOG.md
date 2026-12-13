@@ -57,7 +57,7 @@ change it.
 
 ### Changed
 
-- The node and service errors of the catalog start with a lowercase letter. Examples are the errors about a node name that another node has, about service metadata, and about a lookup without a node ID or name.
+- The node and service errors of the catalog start with a lowercase letter. Examples are the errors about a used node name, service metadata, a lookup without a node ID or name, and a service delete.
 
 - The ACL errors of the state store start with a lowercase letter, for example `no such policy with ID: <id>` and `a role with name "web" already exists`.
 - The jwt-provider errors of a service-intentions write start with a lowercase letter, for example `referenced JWT provider does not exist. Provider name: okta`.
