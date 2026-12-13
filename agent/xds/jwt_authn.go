@@ -14,7 +14,6 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/emptypb"
-	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 const (
@@ -23,10 +22,11 @@ const (
 	jwksClusterPrefix    = "jwks_cluster"
 )
 
-// makeJWTAuthFilter builds jwt filter for envoy. It limits its use to referenced provider rather than every provider.
+// makeJWTAuthFilter makes the JWT filter for Envoy. The filter has only the providers
+// that the intentions refer to.
 //
-// Eg. If you have three providers: okta, auth0 and fusionAuth and only okta is referenced in your intentions, then this
-// will create a jwt-auth filter containing just okta in the list of providers.
+// For example, the providers are okta, auth0 and fusionAuth, and the intentions refer
+// only to okta. Then the filter has only okta in its list of providers.
 func makeJWTAuthFilter(providerMap map[string]*structs.JWTProviderConfigEntry, intentions structs.SimplifiedIntentions) (*envoy_http_v3.HttpFilter, error) {
 	providers := map[string]*envoy_http_jwt_authn_v3.JwtProvider{}
 	var jwtRequirements []*envoy_http_jwt_authn_v3.JwtRequirement
@@ -35,30 +35,16 @@ func makeJWTAuthFilter(providerMap map[string]*structs.JWTProviderConfigEntry, i
 		if intention.JWT == nil && !hasJWTconfig(intention.Permissions) {
 			continue
 		}
-		for _, p := range collectJWTProviders(intention) {
-			providerName := p.Name
-			if _, ok := providers[providerName]; ok {
-				continue
-			}
-
-			providerCE, ok := providerMap[providerName]
-			if !ok {
-				return nil, fmt.Errorf("provider specified in intention does not exist. Provider name: %s", providerName)
-			}
-
-			envoyCfg, err := buildJWTProviderConfig(providerCE)
-			if err != nil {
-				return nil, err
-			}
-			providers[providerName] = envoyCfg
-			reqs := providerToJWTRequirement(providerCE)
-			jwtRequirements = append(jwtRequirements, reqs)
+		reqs, err := addJWTProviders(providers, providerMap, intention)
+		if err != nil {
+			return nil, err
 		}
+		jwtRequirements = append(jwtRequirements, reqs...)
 	}
 
 	if len(jwtRequirements) == 0 {
-		//do not add jwt_authn filter when intentions don't have JWTs
-		return nil, nil
+		// do not add jwt_authn filter when intentions don't have JWTs
+		return nil, nil //nolint:nilnil // No filter is not an error.
 	}
 
 	cfg := &envoy_http_jwt_authn_v3.JwtAuthentication{
@@ -75,13 +61,43 @@ func makeJWTAuthFilter(providerMap map[string]*structs.JWTProviderConfigEntry, i
 	return makeEnvoyHTTPFilter(jwtEnvoyFilter, cfg)
 }
 
+// addJWTProviders adds the Envoy config of each provider of the intention
+// that is not in providers yet. It returns the requirements of the new
+// providers.
+func addJWTProviders(
+	providers map[string]*envoy_http_jwt_authn_v3.JwtProvider,
+	providerMap map[string]*structs.JWTProviderConfigEntry,
+	intention *structs.Intention,
+) ([]*envoy_http_jwt_authn_v3.JwtRequirement, error) {
+	var reqs []*envoy_http_jwt_authn_v3.JwtRequirement
+	for _, p := range collectJWTProviders(intention) {
+		providerName := p.Name
+		if _, ok := providers[providerName]; ok {
+			continue
+		}
+
+		providerCE, ok := providerMap[providerName]
+		if !ok {
+			return nil, fmt.Errorf("provider specified in intention does not exist. Provider name: %s", providerName)
+		}
+
+		envoyCfg, err := buildJWTProviderConfig(providerCE)
+		if err != nil {
+			return nil, err
+		}
+		providers[providerName] = envoyCfg
+		reqs = append(reqs, providerToJWTRequirement(providerCE))
+	}
+	return reqs, nil
+}
+
 func makeJWTRequirementRule(r *envoy_http_jwt_authn_v3.JwtRequirement) *envoy_http_jwt_authn_v3.RequirementRule_Requires {
 	return &envoy_http_jwt_authn_v3.RequirementRule_Requires{
 		Requires: r,
 	}
 }
 
-// andJWTRequirements combines list of jwt requirements into a single jwt requirement.
+// andJWTRequirements combines a list of `JwtRequirement` values into one `JwtRequirement`.
 func andJWTRequirements(reqs []*envoy_http_jwt_authn_v3.JwtRequirement) *envoy_http_jwt_authn_v3.JwtRequirement {
 	switch len(reqs) {
 	case 0:
@@ -99,10 +115,10 @@ func andJWTRequirements(reqs []*envoy_http_jwt_authn_v3.JwtRequirement) *envoy_h
 	}
 }
 
-// providerToJWTRequirement builds the envoy jwtRequirement.
+// providerToJWTRequirement makes the Envoy `JwtRequirement` of the provider.
 //
-// Note: since the rbac filter is in charge of making decisions of allow/denied, this
-// requirement uses `allow_missing_or_failed` to ensure it is always satisfied.
+// Note: the RBAC filter makes the allow or deny decision. So the result uses
+// `allow_missing_or_failed`, and Envoy always accepts the request.
 func providerToJWTRequirement(provider *structs.JWTProviderConfigEntry) *envoy_http_jwt_authn_v3.JwtRequirement {
 	return &envoy_http_jwt_authn_v3.JwtRequirement{
 		RequiresType: &envoy_http_jwt_authn_v3.JwtRequirement_RequiresAny{
@@ -151,12 +167,12 @@ func getPermissionsProviders(perms []*structs.IntentionPermission) []*structs.In
 	return reqs
 }
 
-// buildPayloadInMetadataKey is used to create a unique payload key per provider.
-// This is to ensure claims are validated/forwarded specifically under the right provider.
-// The forwarded payload is used with other data (eg. service identity) by the RBAC filter
-// to validate access to resource.
+// buildPayloadInMetadataKey makes a unique payload key for each provider. So the
+// filter validates and forwards the claims under the correct provider. The RBAC
+// filter uses the forwarded payload and other data (for example, the service
+// identity) to verify access to a resource.
 //
-// eg. With a provider named okta will have a payload key of: jwt_payload_okta
+// For example, the payload key of a provider with the name okta is jwt_payload_okta.
 func buildPayloadInMetadataKey(providerName string) string {
 	return jwtMetadataKeyPrefix + "_" + providerName
 }
@@ -173,29 +189,33 @@ func buildJWTProviderConfig(p *structs.JWTProviderConfigEntry) (*envoy_http_jwt_
 		envoyCfg.PadForwardPayloadHeader = p.Forwarding.PadForwardPayloadHeader
 	}
 
-	if local := p.JSONWebKeySet.Local; local != nil {
+	local := p.JSONWebKeySet.Local
+	remote := p.JSONWebKeySet.Remote
+	switch {
+	case local != nil:
 		specifier, err := makeLocalJWKS(local, p.Name)
 		if err != nil {
 			return nil, err
 		}
 		envoyCfg.JwksSourceSpecifier = specifier
-	} else if remote := p.JSONWebKeySet.Remote; remote != nil && remote.URI != "" {
+	case remote != nil && remote.URI != "":
 		envoyCfg.JwksSourceSpecifier = makeRemoteJWKS(remote, p.Name)
-	} else {
+	default:
 		return nil, fmt.Errorf("invalid jwt provider config; missing JSONWebKeySet for provider: %s", p.Name)
 	}
 
 	for _, location := range p.Locations {
-		if location.Header != nil {
-			//only setting forward here because it is only useful for headers not the other options
+		switch {
+		case location.Header != nil:
+			// only setting forward here because it is only useful for headers not the other options
 			envoyCfg.Forward = location.Header.Forward
 			envoyCfg.FromHeaders = append(envoyCfg.FromHeaders, &envoy_http_jwt_authn_v3.JwtHeader{
 				Name:        location.Header.Name,
 				ValuePrefix: location.Header.ValuePrefix,
 			})
-		} else if location.QueryParam != nil {
+		case location.QueryParam != nil:
 			envoyCfg.FromParams = append(envoyCfg.FromParams, location.QueryParam.Name)
-		} else if location.Cookie != nil {
+		case location.Cookie != nil:
 			envoyCfg.FromCookies = append(envoyCfg.FromCookies, location.Cookie.Name)
 		}
 	}
@@ -204,36 +224,34 @@ func buildJWTProviderConfig(p *structs.JWTProviderConfigEntry) (*envoy_http_jwt_
 }
 
 func makeLocalJWKS(l *structs.LocalJWKS, pName string) (*envoy_http_jwt_authn_v3.JwtProvider_LocalJwks, error) {
-	var specifier *envoy_http_jwt_authn_v3.JwtProvider_LocalJwks
-	if l.JWKS != "" {
+	switch {
+	case l.JWKS != "":
 		decodedJWKS, err := base64.StdEncoding.DecodeString(l.JWKS)
 		if err != nil {
 			return nil, err
 		}
-		specifier = &envoy_http_jwt_authn_v3.JwtProvider_LocalJwks{
+		return &envoy_http_jwt_authn_v3.JwtProvider_LocalJwks{
 			LocalJwks: &envoy_core_v3.DataSource{
 				Specifier: &envoy_core_v3.DataSource_InlineString{
 					InlineString: string(decodedJWKS),
 				},
 			},
-		}
-	} else if l.Filename != "" {
-		specifier = &envoy_http_jwt_authn_v3.JwtProvider_LocalJwks{
+		}, nil
+	case l.Filename != "":
+		return &envoy_http_jwt_authn_v3.JwtProvider_LocalJwks{
 			LocalJwks: &envoy_core_v3.DataSource{
 				Specifier: &envoy_core_v3.DataSource_Filename{
 					Filename: l.Filename,
 				},
 			},
-		}
-	} else {
+		}, nil
+	default:
 		return nil, fmt.Errorf("invalid jwt provider config; missing JWKS/Filename for local provider: %s", pName)
 	}
-
-	return specifier, nil
 }
 
 func makeRemoteJWKS(r *structs.RemoteJWKS, providerName string) *envoy_http_jwt_authn_v3.JwtProvider_RemoteJwks {
-	remote_specifier := envoy_http_jwt_authn_v3.JwtProvider_RemoteJwks{
+	remoteSpecifier := envoy_http_jwt_authn_v3.JwtProvider_RemoteJwks{
 		RemoteJwks: &envoy_http_jwt_authn_v3.RemoteJwks{
 			HttpUri: &envoy_core_v3.HttpUri{
 				Uri:              r.URI,
@@ -245,18 +263,19 @@ func makeRemoteJWKS(r *structs.RemoteJWKS, providerName string) *envoy_http_jwt_
 		},
 	}
 	timeOutSecond := int64(r.RequestTimeoutMs) / 1000
-	remote_specifier.RemoteJwks.HttpUri.Timeout = &durationpb.Duration{Seconds: timeOutSecond}
-	cacheDuration := int64(r.CacheDuration)
-	if cacheDuration > 0 {
-		remote_specifier.RemoteJwks.CacheDuration = &durationpb.Duration{Seconds: cacheDuration}
+	remoteSpecifier.RemoteJwks.HttpUri.Timeout = &durationpb.Duration{Seconds: timeOutSecond}
+	// CacheDuration is a time.Duration. Before this change, the code sent its
+	// nanoseconds to Envoy as seconds. So Envoy kept the keys for too long.
+	if r.CacheDuration > 0 {
+		remoteSpecifier.RemoteJwks.CacheDuration = durationpb.New(r.CacheDuration)
 	}
 
 	p := buildJWTRetryPolicy(r.RetryPolicy)
 	if p != nil {
-		remote_specifier.RemoteJwks.RetryPolicy = p
+		remoteSpecifier.RemoteJwks.RetryPolicy = p
 	}
 
-	return &remote_specifier
+	return &remoteSpecifier
 }
 
 func makeJWKSClusterName(providerName string) string {
@@ -276,9 +295,7 @@ func buildJWTRetryPolicy(r *structs.JWKSRetryPolicy) *envoy_core_v3.RetryPolicy 
 		}
 	}
 
-	pol.NumRetries = &wrapperspb.UInt32Value{
-		Value: uint32(r.NumRetries),
-	}
+	pol.NumRetries = makeUint32Value(r.NumRetries)
 
 	return &pol
 }

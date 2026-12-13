@@ -20,6 +20,9 @@ import (
 	"github.com/infrashift/openmiso/types"
 )
 
+// ingressUpstreamStatPrefix is the stat prefix of the shared gateway listeners.
+const ingressUpstreamStatPrefix = "ingress_upstream_"
+
 func (s *ResourceGenerator) makeIngressGatewayListeners(address string, cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	var resources []proto.Message
 
@@ -34,136 +37,196 @@ func (s *ResourceGenerator) makeIngressGatewayListeners(address string, cfgSnap 
 			return nil, err
 		}
 
-		if listenerKey.Protocol == "tcp" {
-			// We rely on the invariant of upstreams slice always having at least 1
-			// member, because this key/value pair is created only when a
-			// GatewayService is returned in the RPC
+		if listenerKey.Protocol == protocolTCP {
+			// The upstreams slice always has 1 member or more. The code makes this
+			// key and value pair only when the RPC returns a GatewayService.
 			u := upstreams[0]
-
 			uid := proxycfg.NewUpstreamID(&u)
-
 			chain := cfgSnap.IngressGateway.DiscoveryChain[uid]
 			if chain == nil {
 				// Wait until a chain is present in the snapshot.
 				continue
 			}
-
-			cfg := s.getAndModifyUpstreamConfigForListener(uid, &u, chain)
-
-			// RDS, Envoy's Route Discovery Service, is only used for HTTP services with a customized discovery chain.
-			// TODO(freddy): Why can the protocol of the listener be overridden here?
-			useRDS := cfg.Protocol != "tcp" && !chain.Default
-
-			var clusterName string
-			if !useRDS {
-				// When not using RDS we must generate a cluster name to attach to the filter chain.
-				// With RDS, cluster names get attached to the dynamic routes instead.
-				target, err := simpleChainTarget(chain)
-				if err != nil {
-					return nil, err
-				}
-				clusterName = CustomizeClusterName(target.Name, chain)
-			}
-
-			filterName := fmt.Sprintf("%s.%s.%s.%s", chain.ServiceName, chain.Namespace, chain.Partition, chain.Datacenter)
-
-			opts := makeListenerOpts{
-				name:       uid.EnvoyID(),
-				accessLogs: cfgSnap.Proxy.AccessLogs,
-				addr:       address,
-				port:       u.LocalBindPort,
-				direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
-				logger:     s.Logger,
-			}
-			l := makeListener(opts)
-
-			filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
-				accessLogs:  &cfgSnap.Proxy.AccessLogs,
-				routeName:   uid.EnvoyID(),
-				useRDS:      useRDS,
-				clusterName: clusterName,
-				filterName:  filterName,
-				protocol:    cfg.Protocol,
-				tlsContext:  tlsContext,
-			})
+			var tcp *gatewayTCPListener
+			tcp, err = s.makeGatewayTCPListener(cfgSnap, address, uid, &u, chain, tlsContext)
 			if err != nil {
 				return nil, err
 			}
-			l.FilterChains = []*envoy_listener_v3.FilterChain{
-				filterChain,
-			}
-
-			resources = append(resources, l)
-		} else {
-			// If multiple upstreams share this port, make a special listener for the protocol.
-			listenerOpts := makeListenerOpts{
-				name:       listenerKey.Protocol,
-				accessLogs: cfgSnap.Proxy.AccessLogs,
-				addr:       address,
-				port:       listenerKey.Port,
-				direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
-				logger:     s.Logger,
-			}
-
-			listener := makeListener(listenerOpts)
-
-			filterOpts := listenerFilterOpts{
-				useRDS:           true,
-				protocol:         listenerKey.Protocol,
-				filterName:       listenerKey.RouteName(),
-				routeName:        listenerKey.RouteName(),
-				cluster:          "",
-				statPrefix:       "ingress_upstream_",
-				routePath:        "",
-				httpAuthzFilters: nil,
-				accessLogs:       &cfgSnap.Proxy.AccessLogs,
-				logger:           s.Logger,
-			}
-
-			// Generate any filter chains needed for services with custom TLS certs
-			// via SDS.
-			sniFilterChains, err := makeSDSOverrideFilterChains(cfgSnap, listenerKey, filterOpts)
-			if err != nil {
-				return nil, err
-			}
-
-			// If there are any sni filter chains, we need a TLS inspector filter!
-			if len(sniFilterChains) > 0 {
-				tlsInspector, err := makeTLSInspectorListenerFilter()
-				if err != nil {
-					return nil, err
-				}
-				listener.ListenerFilters = []*envoy_listener_v3.ListenerFilter{tlsInspector}
-			}
-
-			listener.FilterChains = sniFilterChains
-
-			// See if there are other services that didn't have specific SNI-matching
-			// filter chains. If so add a default filterchain to serve them.
-			if len(sniFilterChains) < len(upstreams) {
-				defaultFilter, err := makeListenerFilter(filterOpts)
-				if err != nil {
-					return nil, err
-				}
-
-				transportSocket, err := makeDownstreamTLSTransportSocket(tlsContext)
-				if err != nil {
-					return nil, err
-				}
-				listener.FilterChains = append(listener.FilterChains,
-					&envoy_listener_v3.FilterChain{
-						Filters: []*envoy_listener_v3.Filter{
-							defaultFilter,
-						},
-						TransportSocket: transportSocket,
-					})
-			}
-
-			resources = append(resources, listener)
+			resources = append(resources, tcp.listener)
+			continue
 		}
+
+		listener, err := s.makeIngressSharedListener(cfgSnap, address, listenerKey, len(upstreams), tlsContext)
+		if err != nil {
+			return nil, err
+		}
+		resources = append(resources, listener)
 	}
 
 	return resources, nil
+}
+
+// gatewayTCPListener is the result of makeGatewayTCPListener.
+type gatewayTCPListener struct {
+	listener    *envoy_listener_v3.Listener
+	useRDS      bool
+	clusterName string
+}
+
+// makeGatewayTCPListener makes the listener of one upstream of a TCP listener
+// of an ingress gateway or an API gateway.
+func (s *ResourceGenerator) makeGatewayTCPListener(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	address string,
+	uid proxycfg.UpstreamID,
+	u *structs.Upstream,
+	chain *structs.CompiledDiscoveryChain,
+	tlsContext *envoy_tls_v3.DownstreamTlsContext,
+) (*gatewayTCPListener, error) {
+	cfg := s.getAndModifyUpstreamConfigForListener(uid, u, chain)
+
+	// Only HTTP services with a custom discovery chain use RDS (the Route Discovery
+	// Service of Envoy).
+	// TODO(freddy): Why can the upstream config change the protocol of the listener?
+	useRDS := cfg.Protocol != protocolTCP && !chain.Default
+
+	var clusterName string
+	if !useRDS {
+		// Without RDS, make a cluster name for the filter chain.
+		// With RDS, the dynamic routes get the cluster names.
+		target, err := simpleChainTarget(chain)
+		if err != nil {
+			return nil, err
+		}
+		clusterName = CustomizeClusterName(target.Name, chain)
+	}
+
+	filterName := fmt.Sprintf("%s.%s.%s.%s", chain.ServiceName, chain.Namespace, chain.Partition, chain.Datacenter)
+
+	l := makeListener(makeListenerOpts{
+		name:       uid.EnvoyID(),
+		accessLogs: cfgSnap.Proxy.AccessLogs,
+		addr:       address,
+		port:       u.LocalBindPort,
+		direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
+		logger:     s.Logger,
+	})
+
+	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+		accessLogs:  &cfgSnap.Proxy.AccessLogs,
+		routeName:   uid.EnvoyID(),
+		useRDS:      useRDS,
+		clusterName: clusterName,
+		filterName:  filterName,
+		protocol:    cfg.Protocol,
+		tlsContext:  tlsContext,
+	})
+	if err != nil {
+		return nil, err
+	}
+	l.FilterChains = []*envoy_listener_v3.FilterChain{
+		filterChain,
+	}
+	return &gatewayTCPListener{listener: l, useRDS: useRDS, clusterName: clusterName}, nil
+}
+
+// makeIngressSharedListener makes the listener of an ingress gateway port
+// that more than one upstream can share.
+func (s *ResourceGenerator) makeIngressSharedListener(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	address string,
+	listenerKey proxycfg.IngressListenerKey,
+	upstreamCount int,
+	tlsContext *envoy_tls_v3.DownstreamTlsContext,
+) (*envoy_listener_v3.Listener, error) {
+	listener, filterOpts := s.makeGatewaySharedListener(cfgSnap, address, listenerKey.Protocol, listenerKey.Port, listenerKey.RouteName())
+
+	// Generate any filter chains needed for services with custom TLS certs
+	// via SDS.
+	sniFilterChains, err := makeSDSOverrideFilterChains(cfgSnap, listenerKey, filterOpts)
+	if err != nil {
+		return nil, err
+	}
+	if err := setSNIFilterChains(listener, sniFilterChains); err != nil {
+		return nil, err
+	}
+
+	// Some services can have no SNI filter chain. If so, add a default
+	// filter chain for them.
+	if len(sniFilterChains) < upstreamCount {
+		defaultChain, err := makeDefaultFilterChain(filterOpts, tlsContext)
+		if err != nil {
+			return nil, err
+		}
+		listener.FilterChains = append(listener.FilterChains, defaultChain)
+	}
+	return listener, nil
+}
+
+// makeGatewaySharedListener returns the listener and the filter options of a
+// gateway port that more than one upstream can share.
+func (s *ResourceGenerator) makeGatewaySharedListener(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	address, protocol string,
+	port int,
+	routeName string,
+) (*envoy_listener_v3.Listener, *listenerFilterOpts) {
+	// If multiple upstreams share this port, make a special listener for the protocol.
+	listener := makeListener(makeListenerOpts{
+		name:       protocol,
+		accessLogs: cfgSnap.Proxy.AccessLogs,
+		addr:       address,
+		port:       port,
+		direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
+		logger:     s.Logger,
+	})
+	filterOpts := &listenerFilterOpts{
+		useRDS:           true,
+		protocol:         protocol,
+		filterName:       routeName,
+		routeName:        routeName,
+		cluster:          "",
+		statPrefix:       ingressUpstreamStatPrefix,
+		routePath:        "",
+		httpAuthzFilters: nil,
+		accessLogs:       &cfgSnap.Proxy.AccessLogs,
+		logger:           s.Logger,
+	}
+	return listener, filterOpts
+}
+
+// setSNIFilterChains sets the SNI filter chains of a listener. When there are
+// any, it also adds the TLS inspector.
+func setSNIFilterChains(listener *envoy_listener_v3.Listener, chains []*envoy_listener_v3.FilterChain) error {
+	if len(chains) > 0 {
+		tlsInspector, err := makeTLSInspectorListenerFilter()
+		if err != nil {
+			return err
+		}
+		listener.ListenerFilters = []*envoy_listener_v3.ListenerFilter{tlsInspector}
+	}
+	listener.FilterChains = chains
+	return nil
+}
+
+// makeDefaultFilterChain returns the filter chain for the services that have
+// no SNI filter chain.
+func makeDefaultFilterChain(filterOpts *listenerFilterOpts, tlsContext *envoy_tls_v3.DownstreamTlsContext) (*envoy_listener_v3.FilterChain, error) {
+	defaultFilter, err := makeListenerFilter(*filterOpts)
+	if err != nil {
+		return nil, err
+	}
+
+	transportSocket, err := makeDownstreamTLSTransportSocket(tlsContext)
+	if err != nil {
+		return nil, err
+	}
+	return &envoy_listener_v3.FilterChain{
+		Filters: []*envoy_listener_v3.Filter{
+			defaultFilter,
+		},
+		TransportSocket: transportSocket,
+	}, nil
 }
 
 func makeDownstreamTLSContextFromSnapshotListenerConfig(cfgSnap *proxycfg.ConfigSnapshot, listenerCfg structs.IngressListener) (*envoy_tls_v3.DownstreamTlsContext, error) {
@@ -190,13 +253,11 @@ func makeDownstreamTLSContextFromSnapshotListenerConfig(cfgSnap *proxycfg.Config
 func makeCommonTLSContextFromSnapshotListenerConfig(cfgSnap *proxycfg.ConfigSnapshot, listenerCfg structs.IngressListener) (*envoy_tls_v3.CommonTlsContext, error) {
 	var tlsContext *envoy_tls_v3.CommonTlsContext
 
-	// Enable connect TLS if it is enabled at the Gateway or specific listener
-	// level.
+	// Enable connect TLS if the gateway or the listener enables it.
 	gatewayTLSCfg := cfgSnap.IngressGateway.TLSConfig
 
-	// It is not possible to explicitly _disable_ TLS on a listener if it's
-	// enabled on the gateway, because false is the zero-value of the struct field
-	// and therefore indistinguishable from it being unspecified.
+	// A listener cannot _disable_ TLS when the gateway enables it. False is the
+	// zero value of the struct field. So false and "not set" are the same.
 	connectTLSEnabled := gatewayTLSCfg.Enabled ||
 		(listenerCfg.TLS != nil && listenerCfg.TLS.Enabled)
 
@@ -267,9 +328,9 @@ func resolveListenerSDSConfig(gatewaySDSCfg *structs.GatewayTLSSDSConfig, listen
 		}
 	}
 
-	// Validate. Either merged should have both fields empty or both set. Other
-	// cases shouldn't be possible as we validate them at input but be robust to
-	// bugs later.
+	// Verify. The merged config must have the two fields empty or the two fields
+	// set. The input validation prevents other cases, but this check catches
+	// future bugs.
 	switch {
 	case mergedCfg.ClusterName == "" && mergedCfg.CertResource == "":
 		return nil, nil
@@ -287,20 +348,20 @@ func resolveListenerSDSConfig(gatewaySDSCfg *structs.GatewayTLSSDSConfig, listen
 	return &mergedCfg, nil
 }
 
-func routeNameForUpstream(l structs.IngressListener, s structs.IngressService) string {
+func routeNameForUpstream(l structs.IngressListener, s structs.IngressService) string { //nolint:gocritic // hugeParam: routes.go also calls it with values.
 	key := proxycfg.IngressListenerKeyFromListener(l)
 
-	// If the upstream service doesn't have any TLS overrides then it can just use
-	// the combined filterchain with all the merged routes.
+	// An upstream service without TLS overrides uses the combined filter chain
+	// with all the merged routes.
 	if !ingressServiceHasSDSOverrides(s) {
 		return key.RouteName()
 	}
 
-	// Return a specific route for this service as it needs a custom FilterChain
-	// to serve its custom cert so we should attach its routes to a separate Route
-	// too. We need this to be consistent between CE and Enterprise to avoid xDS
-	// config golden files in tests conflicting so we can't use ServiceID.String()
-	// which normalizes to included all identifiers in Enterprise.
+	// Return a specific route for this service. The service needs a custom filter
+	// chain for its custom cert, so its routes also need a separate route. The name
+	// must be the same in CE and Enterprise, so that the xDS golden files of the
+	// tests agree. So do not use ServiceID.String(): in Enterprise, it includes
+	// all the identifiers.
 	sn := s.ToServiceName()
 	svcIdentifier := sn.Name
 	if !sn.InDefaultPartition() || !sn.InDefaultNamespace() {
@@ -310,20 +371,24 @@ func routeNameForUpstream(l structs.IngressListener, s structs.IngressService) s
 	return fmt.Sprintf("%s_%s", key.RouteName(), svcIdentifier)
 }
 
-func ingressServiceHasSDSOverrides(s structs.IngressService) bool {
+func ingressServiceHasSDSOverrides(s structs.IngressService) bool { //nolint:gocritic // hugeParam: the callers have values from a range.
 	return s.TLS != nil &&
 		s.TLS.SDS != nil &&
 		s.TLS.SDS.CertResource != ""
 }
 
-// ingress services that specify custom TLS certs via SDS overrides need to get
-// their own filter chain and routes. This will generate all the extra filter
-// chains an ingress listener needs. It may be empty and expects the default
-// catch-all chain and route to contain all the other services that share the
-// default TLS config.
+// makeSDSOverrideFilterChains makes the extra filter chains of an ingress
+// listener. Each ingress service with a custom TLS cert from an SDS override
+// gets its own filter chain and routes. The result can be empty. The default
+// chain and route serve all the other services, which share the default TLS
+// config.
 func makeSDSOverrideFilterChains(cfgSnap *proxycfg.ConfigSnapshot,
 	listenerKey proxycfg.IngressListenerKey,
-	filterOpts listenerFilterOpts) ([]*envoy_listener_v3.FilterChain, error) {
+	sharedOpts *listenerFilterOpts,
+) ([]*envoy_listener_v3.FilterChain, error) {
+	// makeSDSOverrideFilterChain changes a copy of the options for each
+	// service. It does not change the options of the caller.
+	filterOpts := *sharedOpts
 
 	listenerCfg, ok := cfgSnap.IngressGateway.Listeners[listenerKey]
 	if !ok {
@@ -331,9 +396,9 @@ func makeSDSOverrideFilterChains(cfgSnap *proxycfg.ConfigSnapshot,
 	}
 
 	var chains []*envoy_listener_v3.FilterChain
-
-	for _, svc := range listenerCfg.Services {
-		if !ingressServiceHasSDSOverrides(svc) {
+	for i := range listenerCfg.Services {
+		svc := &listenerCfg.Services[i]
+		if !ingressServiceHasSDSOverrides(*svc) {
 			continue
 		}
 
@@ -343,55 +408,66 @@ func makeSDSOverrideFilterChains(cfgSnap *proxycfg.ConfigSnapshot,
 				svc.ToServiceName().ToServiceID().String(), listenerKey.Port)
 		}
 
-		// Service has a certificate resource override. Return a new filter chain
-		// with the right TLS cert and a filter that will load only the routes for
-		// this service.
-		routeName := routeNameForUpstream(listenerCfg, svc)
-		filterOpts.filterName = routeName
-		filterOpts.routeName = routeName
-		filter, err := makeListenerFilter(filterOpts)
+		chain, err := makeSDSOverrideFilterChain(filterOpts, &listenerCfg, svc)
 		if err != nil {
 			return nil, err
 		}
-
-		commonTlsContext := makeCommonTLSContextFromGatewayServiceTLSConfig(*svc.TLS)
-		if commonTlsContext != nil {
-			// Configure alpn protocols on TLSContext
-			commonTlsContext.AlpnProtocols = getAlpnProtocols(listenerCfg.Protocol)
-		}
-
-		tlsContext := &envoy_tls_v3.DownstreamTlsContext{
-			CommonTlsContext:         commonTlsContext,
-			RequireClientCertificate: &wrapperspb.BoolValue{Value: false},
-		}
-
-		transportSocket, err := makeDownstreamTLSTransportSocket(tlsContext)
-		if err != nil {
-			return nil, err
-		}
-
-		chain := &envoy_listener_v3.FilterChain{
-			// Only match traffic for this service's hosts.
-			FilterChainMatch: makeSNIFilterChainMatch(svc.Hosts...),
-			Filters: []*envoy_listener_v3.Filter{
-				filter,
-			},
-			TransportSocket: transportSocket,
-		}
-
 		chains = append(chains, chain)
 	}
 
 	return chains, nil
 }
 
+// makeSDSOverrideFilterChain makes the filter chain of one service that has a
+// certificate resource override. The chain has the TLS cert of the service and
+// a filter that loads only the routes of the service. The function changes
+// filterOpts, so the caller gives a copy.
+func makeSDSOverrideFilterChain(
+	filterOpts listenerFilterOpts, //nolint:gocritic // hugeParam: a copy that the function changes.
+	listenerCfg *structs.IngressListener,
+	svc *structs.IngressService,
+) (*envoy_listener_v3.FilterChain, error) {
+	routeName := routeNameForUpstream(*listenerCfg, *svc)
+	filterOpts.filterName = routeName
+	filterOpts.routeName = routeName
+	filter, err := makeListenerFilter(filterOpts)
+	if err != nil {
+		return nil, err
+	}
+
+	commonTLSContext := makeCommonTLSContextFromGatewayServiceTLSConfig(*svc.TLS)
+	if commonTLSContext != nil {
+		// Configure alpn protocols on TLSContext
+		commonTLSContext.AlpnProtocols = getAlpnProtocols(listenerCfg.Protocol)
+	}
+
+	tlsContext := &envoy_tls_v3.DownstreamTlsContext{
+		CommonTlsContext:         commonTLSContext,
+		RequireClientCertificate: &wrapperspb.BoolValue{Value: false},
+	}
+
+	transportSocket, err := makeDownstreamTLSTransportSocket(tlsContext)
+	if err != nil {
+		return nil, err
+	}
+
+	return &envoy_listener_v3.FilterChain{
+		// Only match traffic for this service's hosts.
+		FilterChainMatch: makeSNIFilterChainMatch(svc.Hosts...),
+		Filters: []*envoy_listener_v3.Filter{
+			filter,
+		},
+		TransportSocket: transportSocket,
+	}, nil
+}
+
 func makeTLSParametersFromGatewayTLSConfig(tlsCfg structs.GatewayTLSConfig) *envoy_tls_v3.TlsParameters {
 	return makeTLSParametersFromTLSConfig(tlsCfg.TLSMinVersion, tlsCfg.TLSMaxVersion, tlsCfg.CipherSuites)
 }
 
-func makeInlineTLSContextFromGatewayTLSConfig(tlsCfg structs.GatewayTLSConfig, cert structs.InlineCertificateConfigEntry) *envoy_tls_v3.CommonTlsContext {
+func makeInlineTLSContextFromGatewayTLSConfig(tlsCfg *structs.GatewayTLSConfig, cert *structs.InlineCertificateConfigEntry) *envoy_tls_v3.CommonTlsContext {
 	return &envoy_tls_v3.CommonTlsContext{
-		TlsParams: makeTLSParametersFromGatewayTLSConfig(tlsCfg),
+		TlsParams: makeTLSParametersFromGatewayTLSConfig(*tlsCfg),
 		TlsCertificates: []*envoy_tls_v3.TlsCertificate{{
 			CertificateChain: &envoy_core_v3.DataSource{
 				Specifier: &envoy_core_v3.DataSource_InlineString{
@@ -430,8 +506,8 @@ func makeTLSCertificateSdsSecretConfigsFromSDS(sdsCfg structs.GatewayTLSSDSConfi
 					ApiConfigSource: &envoy_core_v3.ApiConfigSource{
 						ApiType:             envoy_core_v3.ApiConfigSource_GRPC,
 						TransportApiVersion: envoy_core_v3.ApiVersion_V3,
-						// Note ClusterNames can't be set here - that's only for REST type
-						// we need a full GRPC config instead.
+						// Note: do not set ClusterNames here. They are only for the REST type.
+						// This config must be a full gRPC config.
 						GrpcServices: []*envoy_core_v3.GrpcService{
 							{
 								TargetSpecifier: &envoy_core_v3.GrpcService_EnvoyGrpc_{

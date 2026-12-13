@@ -6,7 +6,6 @@ package xds
 import (
 	"fmt"
 
-	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	envoy_tls_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
 
@@ -21,191 +20,160 @@ import (
 func (s *ResourceGenerator) makeAPIGatewayListeners(address string, cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	var resources []proto.Message
 
-	readyListeners := getReadyListeners(cfgSnap)
-
-	for _, readyListener := range readyListeners {
-		listenerCfg := readyListener.listenerCfg
-		listenerKey := readyListener.listenerKey
-		boundListener := readyListener.boundListenerCfg
-
-		var certs []structs.InlineCertificateConfigEntry
-		for _, certRef := range boundListener.Certificates {
-			cert, ok := cfgSnap.APIGateway.Certificates.Get(certRef)
-			if !ok {
-				continue
-			}
-			certs = append(certs, *cert)
-		}
-
-		isAPIGatewayWithTLS := len(boundListener.Certificates) > 0
-
-		tlsContext, err := makeDownstreamTLSContextFromSnapshotAPIListenerConfig(cfgSnap, listenerCfg)
+	for _, ready := range getReadyListeners(cfgSnap) {
+		in, err := newAPIGatewayListenerInput(cfgSnap, ready)
 		if err != nil {
 			return nil, err
 		}
-
-		// The filter chains of the inline certificates use the TLS versions
-		// and cipher suites of the listener.
-		listenerTLSCfg, err := resolveAPIListenerTLSConfig(listenerCfg.TLS)
-		if err != nil {
-			return nil, err
-		}
-
-		if listenerCfg.Protocol == structs.ListenerProtocolTCP {
-			// Find the upstream matching this listener
-
-			// We rely on the invariant of upstreams slice always having at least 1
-			// member, because this key/value pair is created only when a
-			// GatewayService is returned in the RPC
-			u := readyListener.upstreams[0]
-			uid := proxycfg.NewUpstreamID(&u)
-
-			chain := cfgSnap.APIGateway.DiscoveryChain[uid]
-			if chain == nil {
-				// Wait until a chain is present in the snapshot.
-				continue
-			}
-
-			cfg := s.getAndModifyUpstreamConfigForListener(uid, &u, chain)
-			useRDS := cfg.Protocol != "tcp" && !chain.Default
-
-			var clusterName string
-			if !useRDS {
-				// When not using RDS we must generate a cluster name to attach to the filter chain.
-				// With RDS, cluster names get attached to the dynamic routes instead.
-				target, err := simpleChainTarget(chain)
-				if err != nil {
-					return nil, err
-				}
-				clusterName = CustomizeClusterName(target.Name, chain)
-			}
-
-			filterName := fmt.Sprintf("%s.%s.%s.%s", chain.ServiceName, chain.Namespace, chain.Partition, chain.Datacenter)
-
-			opts := makeListenerOpts{
-				name:       uid.EnvoyID(),
-				accessLogs: cfgSnap.Proxy.AccessLogs,
-				addr:       address,
-				port:       u.LocalBindPort,
-				direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
-				logger:     s.Logger,
-			}
-			l := makeListener(opts)
-
-			filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
-				accessLogs:  &cfgSnap.Proxy.AccessLogs,
-				routeName:   uid.EnvoyID(),
-				useRDS:      useRDS,
-				clusterName: clusterName,
-				filterName:  filterName,
-				protocol:    cfg.Protocol,
-				tlsContext:  tlsContext,
-			})
-			if err != nil {
-				return nil, err
-			}
-			l.FilterChains = []*envoy_listener_v3.FilterChain{
-				filterChain,
-			}
-
-			if isAPIGatewayWithTLS {
-				// construct SNI filter chains
-				l.FilterChains, err = makeInlineOverrideFilterChains(cfgSnap, *listenerTLSCfg, listenerKey.Protocol, listenerFilterOpts{
-					useRDS:     useRDS,
-					protocol:   listenerKey.Protocol,
-					routeName:  listenerKey.RouteName(),
-					cluster:    clusterName,
-					statPrefix: "ingress_upstream_",
-					accessLogs: &cfgSnap.Proxy.AccessLogs,
-					logger:     s.Logger,
-				}, certs)
-				if err != nil {
-					return nil, err
-				}
-
-				// add the tls inspector to do SNI introspection
-				tlsInspector, err := makeTLSInspectorListenerFilter()
-				if err != nil {
-					return nil, err
-				}
-				l.ListenerFilters = []*envoy_listener_v3.ListenerFilter{tlsInspector}
-			}
-			resources = append(resources, l)
-
+		var l *envoy_listener_v3.Listener
+		if ready.listenerCfg.Protocol == structs.ListenerProtocolTCP {
+			l, err = s.makeAPIGatewayTCPListener(cfgSnap, address, in)
 		} else {
-			// If multiple upstreams share this port, make a special listener for the protocol.
-			listenerOpts := makeListenerOpts{
-				name:       listenerKey.Protocol,
-				accessLogs: cfgSnap.Proxy.AccessLogs,
-				addr:       address,
-				port:       listenerKey.Port,
-				direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
-				logger:     s.Logger,
-			}
-			listener := makeListener(listenerOpts)
-			filterOpts := listenerFilterOpts{
-				useRDS:           true,
-				protocol:         listenerKey.Protocol,
-				filterName:       listenerKey.RouteName(),
-				routeName:        listenerKey.RouteName(),
-				cluster:          "",
-				statPrefix:       "ingress_upstream_",
-				routePath:        "",
-				httpAuthzFilters: nil,
-				accessLogs:       &cfgSnap.Proxy.AccessLogs,
-				logger:           s.Logger,
-			}
-
-			// Generate any filter chains needed for services with custom TLS certs
-			// via SDS.
-			sniFilterChains := []*envoy_listener_v3.FilterChain{}
-
-			if isAPIGatewayWithTLS {
-				sniFilterChains, err = makeInlineOverrideFilterChains(cfgSnap, *listenerTLSCfg, listenerKey.Protocol, filterOpts, certs)
-				if err != nil {
-					return nil, err
-				}
-			}
-
-			// If there are any sni filter chains, we need a TLS inspector filter!
-			if len(sniFilterChains) > 0 {
-				tlsInspector, err := makeTLSInspectorListenerFilter()
-				if err != nil {
-					return nil, err
-				}
-				listener.ListenerFilters = []*envoy_listener_v3.ListenerFilter{tlsInspector}
-			}
-
-			listener.FilterChains = sniFilterChains
-
-			// See if there are other services that didn't have specific SNI-matching
-			// filter chains. If so add a default filterchain to serve them.
-			if len(sniFilterChains) < len(readyListener.upstreams) && !isAPIGatewayWithTLS {
-				defaultFilter, err := makeListenerFilter(filterOpts)
-				if err != nil {
-					return nil, err
-				}
-
-				transportSocket, err := makeDownstreamTLSTransportSocket(tlsContext)
-				if err != nil {
-					return nil, err
-				}
-				listener.FilterChains = append(listener.FilterChains,
-					&envoy_listener_v3.FilterChain{
-						Filters: []*envoy_listener_v3.Filter{
-							defaultFilter,
-						},
-						TransportSocket: transportSocket,
-					})
-			}
-			resources = append(resources, listener)
+			l, err = s.makeAPIGatewaySharedListener(cfgSnap, address, in)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if l != nil {
+			resources = append(resources, l)
 		}
 	}
 
 	return resources, nil
 }
 
-// helper struct to persist upstream parent information when ready upstream list is built out
+// apiGatewayListenerInput is the TLS data of one ready listener of an API
+// gateway.
+type apiGatewayListenerInput struct {
+	ready      *readyListener
+	certs      []structs.InlineCertificateConfigEntry
+	withTLS    bool
+	tlsContext *envoy_tls_v3.DownstreamTlsContext
+	tlsCfg     *structs.GatewayTLSConfig
+}
+
+// newAPIGatewayListenerInput collects the certificates and the TLS config of a
+// ready listener.
+func newAPIGatewayListenerInput(cfgSnap *proxycfg.ConfigSnapshot, ready *readyListener) (*apiGatewayListenerInput, error) {
+	var certs []structs.InlineCertificateConfigEntry
+	for _, certRef := range ready.boundListenerCfg.Certificates {
+		cert, ok := cfgSnap.APIGateway.Certificates.Get(certRef)
+		if !ok {
+			continue
+		}
+		certs = append(certs, *cert)
+	}
+
+	tlsContext, err := makeDownstreamTLSContextFromSnapshotAPIListenerConfig(cfgSnap, &ready.listenerCfg)
+	if err != nil {
+		return nil, err
+	}
+
+	// The filter chains of the inline certificates use the TLS versions
+	// and cipher suites of the listener.
+	tlsCfg, err := resolveAPIListenerTLSConfig(&ready.listenerCfg.TLS)
+	if err != nil {
+		return nil, err
+	}
+
+	return &apiGatewayListenerInput{
+		ready:      ready,
+		certs:      certs,
+		withTLS:    len(ready.boundListenerCfg.Certificates) > 0,
+		tlsContext: tlsContext,
+		tlsCfg:     tlsCfg,
+	}, nil
+}
+
+// makeAPIGatewayTCPListener makes the listener of a TCP listener of an API
+// gateway. It returns no listener and no error when the snapshot has no
+// discovery chain for the upstream yet.
+func (s *ResourceGenerator) makeAPIGatewayTCPListener(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	address string,
+	in *apiGatewayListenerInput,
+) (*envoy_listener_v3.Listener, error) {
+	// The upstreams slice always has 1 member or more. The code makes this
+	// key and value pair only when the RPC returns a GatewayService.
+	u := in.ready.upstreams[0]
+	uid := proxycfg.NewUpstreamID(&u)
+
+	chain := cfgSnap.APIGateway.DiscoveryChain[uid]
+	if chain == nil {
+		// Wait until a chain is present in the snapshot.
+		return nil, nil //nolint:nilnil // No listener yet is not an error.
+	}
+
+	tcp, err := s.makeGatewayTCPListener(cfgSnap, address, uid, &u, chain, in.tlsContext)
+	if err != nil {
+		return nil, err
+	}
+	l := tcp.listener
+	if !in.withTLS {
+		return l, nil
+	}
+
+	// construct SNI filter chains
+	listenerKey := in.ready.listenerKey
+	l.FilterChains, err = makeInlineOverrideFilterChains(cfgSnap, in.tlsCfg, listenerKey.Protocol, &listenerFilterOpts{
+		useRDS:     tcp.useRDS,
+		protocol:   listenerKey.Protocol,
+		routeName:  listenerKey.RouteName(),
+		cluster:    tcp.clusterName,
+		statPrefix: ingressUpstreamStatPrefix,
+		accessLogs: &cfgSnap.Proxy.AccessLogs,
+		logger:     s.Logger,
+	}, in.certs)
+	if err != nil {
+		return nil, err
+	}
+
+	// Add the TLS inspector. It reads the SNI of the connection.
+	tlsInspector, err := makeTLSInspectorListenerFilter()
+	if err != nil {
+		return nil, err
+	}
+	l.ListenerFilters = []*envoy_listener_v3.ListenerFilter{tlsInspector}
+	return l, nil
+}
+
+// makeAPIGatewaySharedListener makes the listener of an API gateway port that
+// more than one upstream can share.
+func (s *ResourceGenerator) makeAPIGatewaySharedListener(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	address string,
+	in *apiGatewayListenerInput,
+) (*envoy_listener_v3.Listener, error) {
+	listenerKey := in.ready.listenerKey
+	listener, filterOpts := s.makeGatewaySharedListener(cfgSnap, address, listenerKey.Protocol, listenerKey.Port, listenerKey.RouteName())
+
+	// Generate any filter chains needed for services with custom TLS certs
+	// via SDS.
+	sniFilterChains := []*envoy_listener_v3.FilterChain{}
+	if in.withTLS {
+		chains, err := makeInlineOverrideFilterChains(cfgSnap, in.tlsCfg, listenerKey.Protocol, filterOpts, in.certs)
+		if err != nil {
+			return nil, err
+		}
+		sniFilterChains = chains
+	}
+	if err := setSNIFilterChains(listener, sniFilterChains); err != nil {
+		return nil, err
+	}
+
+	// Some services can have no SNI filter chain. If so, add a default
+	// filter chain for them.
+	if len(sniFilterChains) < len(in.ready.upstreams) && !in.withTLS {
+		defaultChain, err := makeDefaultFilterChain(filterOpts, in.tlsContext)
+		if err != nil {
+			return nil, err
+		}
+		listener.FilterChains = append(listener.FilterChains, defaultChain)
+	}
+	return listener, nil
+}
+
+// readyListener keeps the parent data of the upstreams of a ready listener.
 type readyListener struct {
 	listenerKey      proxycfg.APIGatewayListenerKey
 	listenerCfg      structs.APIGatewayListener
@@ -214,11 +182,11 @@ type readyListener struct {
 	upstreams        []structs.Upstream
 }
 
-// getReadyListeners returns a map containing the list of upstreams for each listener that is ready
-func getReadyListeners(cfgSnap *proxycfg.ConfigSnapshot) map[string]readyListener {
-
-	ready := map[string]readyListener{}
-	for _, l := range cfgSnap.APIGateway.Listeners {
+// getReadyListeners returns a map with the list of upstreams of each ready listener.
+func getReadyListeners(cfgSnap *proxycfg.ConfigSnapshot) map[string]*readyListener {
+	ready := map[string]*readyListener{}
+	for name := range cfgSnap.APIGateway.Listeners {
+		l := cfgSnap.APIGateway.Listeners[name]
 		// Only include upstreams for listeners that are ready
 		if !cfgSnap.APIGateway.GatewayConfig.ListenerIsReady(l.Name) {
 			continue
@@ -236,32 +204,30 @@ func getReadyListeners(cfgSnap *proxycfg.ConfigSnapshot) map[string]readyListene
 			// Filter to upstreams that attach to this specific listener since
 			// a route can bind to + have upstreams for multiple listeners
 			listenerKey := proxycfg.APIGatewayListenerKeyFromListener(l)
-			routeUpstreamsForListener, ok := routeUpstreams[listenerKey]
-			if !ok {
+			routeUpstreamsForListener := routeUpstreams[listenerKey]
+			if len(routeUpstreamsForListener) == 0 {
 				continue
 			}
 
-			for _, upstream := range routeUpstreamsForListener {
-				// Insert or update readyListener for the listener to include this upstream
-				r, ok := ready[l.Name]
-				if !ok {
-					r = readyListener{
-						listenerKey:      listenerKey,
-						listenerCfg:      l,
-						routeReferences:  map[structs.ResourceReference]struct{}{},
-						boundListenerCfg: boundListener,
-					}
+			// Insert or update readyListener for the listener to include these upstreams
+			r, ok := ready[l.Name]
+			if !ok {
+				r = &readyListener{
+					listenerKey:      listenerKey,
+					listenerCfg:      l,
+					routeReferences:  map[structs.ResourceReference]struct{}{},
+					boundListenerCfg: boundListener,
 				}
-				r.routeReferences[routeRef] = struct{}{}
-				r.upstreams = append(r.upstreams, upstream)
 				ready[l.Name] = r
 			}
+			r.routeReferences[routeRef] = struct{}{}
+			r.upstreams = append(r.upstreams, routeUpstreamsForListener...)
 		}
 	}
 	return ready
 }
 
-func makeDownstreamTLSContextFromSnapshotAPIListenerConfig(cfgSnap *proxycfg.ConfigSnapshot, listenerCfg structs.APIGatewayListener) (*envoy_tls_v3.DownstreamTlsContext, error) {
+func makeDownstreamTLSContextFromSnapshotAPIListenerConfig(cfgSnap *proxycfg.ConfigSnapshot, listenerCfg *structs.APIGatewayListener) (*envoy_tls_v3.DownstreamTlsContext, error) {
 	var downstreamContext *envoy_tls_v3.DownstreamTlsContext
 
 	tlsContext, err := makeCommonTLSContextFromSnapshotAPIGatewayListenerConfig(cfgSnap, listenerCfg)
@@ -282,11 +248,11 @@ func makeDownstreamTLSContextFromSnapshotAPIListenerConfig(cfgSnap *proxycfg.Con
 	return downstreamContext, nil
 }
 
-func makeCommonTLSContextFromSnapshotAPIGatewayListenerConfig(cfgSnap *proxycfg.ConfigSnapshot, listenerCfg structs.APIGatewayListener) (*envoy_tls_v3.CommonTlsContext, error) {
+func makeCommonTLSContextFromSnapshotAPIGatewayListenerConfig(cfgSnap *proxycfg.ConfigSnapshot, listenerCfg *structs.APIGatewayListener) (*envoy_tls_v3.CommonTlsContext, error) {
 	var tlsContext *envoy_tls_v3.CommonTlsContext
 
-	//API Gateway TLS config is per listener
-	tlsCfg, err := resolveAPIListenerTLSConfig(listenerCfg.TLS)
+	// API Gateway TLS config is per listener
+	tlsCfg, err := resolveAPIListenerTLSConfig(&listenerCfg.TLS)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +269,7 @@ func makeCommonTLSContextFromSnapshotAPIGatewayListenerConfig(cfgSnap *proxycfg.
 	return tlsContext, nil
 }
 
-func resolveAPIListenerTLSConfig(listenerTLSCfg structs.APIGatewayTLSConfiguration) (*structs.GatewayTLSConfig, error) {
+func resolveAPIListenerTLSConfig(listenerTLSCfg *structs.APIGatewayTLSConfiguration) (*structs.GatewayTLSConfig, error) {
 	var mergedCfg structs.GatewayTLSConfig
 
 	if !listenerTLSCfg.IsEmpty() {
@@ -325,125 +291,132 @@ func resolveAPIListenerTLSConfig(listenerTLSCfg structs.APIGatewayTLSConfigurati
 	return &mergedCfg, nil
 }
 
-func routeNameForAPIGatewayUpstream(l structs.IngressListener, s structs.IngressService) string {
-	key := proxycfg.IngressListenerKeyFromListener(l)
-
-	// If the upstream service doesn't have any TLS overrides then it can just use
-	// the combined filterchain with all the merged routes.
-	if !ingressServiceHasSDSOverrides(s) {
-		return key.RouteName()
-	}
-
-	// Return a specific route for this service as it needs a custom FilterChain
-	// to serve its custom cert so we should attach its routes to a separate Route
-	// too. We need this to be consistent between OSS and Enterprise to avoid xDS
-	// config golden files in tests conflicting so we can't use ServiceID.String()
-	// which normalizes to included all identifiers in Enterprise.
-	sn := s.ToServiceName()
-	svcIdentifier := sn.Name
-	if !sn.InDefaultPartition() || !sn.InDefaultNamespace() {
-		// Non-default partition/namespace, use a full identifier
-		svcIdentifier = sn.String()
-	}
-	return fmt.Sprintf("%s_%s", key.RouteName(), svcIdentifier)
-}
-
-// when we have multiple certificates on a single listener, we need
-// to duplicate the filter chains with multiple TLS contexts
+// makeInlineOverrideFilterChains makes the filter chains of the inline
+// certificates of a listener. With more than one certificate, each
+// certificate gets a filter chain for its own hosts, and a default chain uses
+// the leaf cert from connect.
 func makeInlineOverrideFilterChains(cfgSnap *proxycfg.ConfigSnapshot,
-	tlsCfg structs.GatewayTLSConfig,
+	tlsCfg *structs.GatewayTLSConfig,
 	protocol string,
-	filterOpts listenerFilterOpts,
-	certs []structs.InlineCertificateConfigEntry) ([]*envoy_listener_v3.FilterChain, error) {
-
+	filterOpts *listenerFilterOpts,
+	certs []structs.InlineCertificateConfigEntry,
+) ([]*envoy_listener_v3.FilterChain, error) {
 	var chains []*envoy_listener_v3.FilterChain
-
-	constructChain := func(name string, hosts []string, tlsContext *envoy_tls_v3.CommonTlsContext) error {
-		filterOpts.filterName = name
-		filter, err := makeListenerFilter(filterOpts)
-		if err != nil {
-			return err
-		}
-
-		// Configure alpn protocols on TLSContext
-		tlsContext.AlpnProtocols = getAlpnProtocols(protocol)
-		transportSocket, err := makeDownstreamTLSTransportSocket(&envoy_tls_v3.DownstreamTlsContext{
-			CommonTlsContext:         tlsContext,
-			RequireClientCertificate: &wrapperspb.BoolValue{Value: false},
-		})
-		if err != nil {
-			return err
-		}
-
-		chains = append(chains, &envoy_listener_v3.FilterChain{
-			FilterChainMatch: makeSNIFilterChainMatch(hosts...),
-			Filters: []*envoy_listener_v3.Filter{
-				filter,
-			},
-			TransportSocket: transportSocket,
-		})
-
-		return nil
-	}
-
 	multipleCerts := len(certs) > 1
 
-	allCertHosts := map[string]struct{}{}
-	overlappingHosts := map[string]struct{}{}
-
-	if multipleCerts {
-		// we only need to prune out overlapping hosts if we have more than
-		// one certificate
-		for _, cert := range certs {
-			hosts, err := cert.Hosts()
-			if err != nil {
-				return nil, fmt.Errorf("unable to parse hosts from x509 certificate: %v", hosts)
-			}
-			for _, host := range hosts {
-				if _, ok := allCertHosts[host]; ok {
-					overlappingHosts[host] = struct{}{}
-				}
-				allCertHosts[host] = struct{}{}
-			}
-		}
+	overlappingHosts, err := overlappingCertHosts(certs)
+	if err != nil {
+		return nil, err
 	}
 
-	for _, cert := range certs {
+	for i := range certs {
+		cert := &certs[i]
 		var hosts []string
 
-		// if we only have one cert, we just use it for all ingress
+		// With one cert, all ingress traffic uses that cert.
 		if multipleCerts {
-			// otherwise, we need an SNI per cert and to fallback to our ingress
-			// gateway certificate signed by our Consul CA
-			certHosts, err := cert.Hosts()
+			// With more certs, each cert gets its own SNI. The default chain uses the
+			// gateway certificate that the Consul CA signs.
+			hosts, err = uniqueCertHosts(cert, overlappingHosts)
 			if err != nil {
-				return nil, fmt.Errorf("unable to parse hosts from x509 certificate: %v", hosts)
+				return nil, err
 			}
-			// filter out any overlapping hosts so we don't have collisions in our filter chains
-			for _, host := range certHosts {
-				if _, ok := overlappingHosts[host]; !ok {
-					hosts = append(hosts, host)
-				}
-			}
-
 			if len(hosts) == 0 {
-				// all of our hosts are overlapping, so we just skip this filter and it'll be
-				// handled by the default filter chain
+				// All the hosts of the cert overlap. Skip the cert. The default filter
+				// chain serves its hosts.
 				continue
 			}
 		}
 
-		if err := constructChain(cert.Name, hosts, makeInlineTLSContextFromGatewayTLSConfig(tlsCfg, cert)); err != nil {
+		chain, err := makeInlineFilterChain(*filterOpts, protocol, cert.Name, hosts, makeInlineTLSContextFromGatewayTLSConfig(tlsCfg, cert))
+		if err != nil {
 			return nil, err
 		}
+		chains = append(chains, chain)
 	}
 
 	if multipleCerts {
 		// if we have more than one cert, add a default handler that uses the leaf cert from connect
-		if err := constructChain("default", nil, makeCommonTLSContext(cfgSnap.Leaf(), cfgSnap.RootPEMs(), makeTLSParametersFromGatewayTLSConfig(tlsCfg))); err != nil {
+		chain, err := makeInlineFilterChain(*filterOpts, protocol, "default", nil, makeCommonTLSContext(cfgSnap.Leaf(), cfgSnap.RootPEMs(), makeTLSParametersFromGatewayTLSConfig(*tlsCfg)))
+		if err != nil {
 			return nil, err
 		}
+		chains = append(chains, chain)
 	}
 
 	return chains, nil
+}
+
+// overlappingCertHosts returns the hosts that more than one certificate has.
+func overlappingCertHosts(certs []structs.InlineCertificateConfigEntry) (map[string]struct{}, error) {
+	allCertHosts := map[string]struct{}{}
+	overlappingHosts := map[string]struct{}{}
+	// Remove the hosts that overlap only when there are two certificates or
+	// more.
+	if len(certs) < 2 {
+		return overlappingHosts, nil
+	}
+	for i := range certs {
+		hosts, err := certs[i].Hosts()
+		if err != nil {
+			return nil, fmt.Errorf("unable to parse hosts from x509 certificate: %w", err)
+		}
+		for _, host := range hosts {
+			if _, ok := allCertHosts[host]; ok {
+				overlappingHosts[host] = struct{}{}
+			}
+			allCertHosts[host] = struct{}{}
+		}
+	}
+	return overlappingHosts, nil
+}
+
+// uniqueCertHosts returns the hosts of the certificate that no other
+// certificate has.
+func uniqueCertHosts(cert *structs.InlineCertificateConfigEntry, overlappingHosts map[string]struct{}) ([]string, error) {
+	certHosts, err := cert.Hosts()
+	if err != nil {
+		return nil, fmt.Errorf("unable to parse hosts from x509 certificate: %w", err)
+	}
+	// Remove the hosts that overlap. So two filter chains do not match the same host.
+	var hosts []string
+	for _, host := range certHosts {
+		if _, ok := overlappingHosts[host]; !ok {
+			hosts = append(hosts, host)
+		}
+	}
+	return hosts, nil
+}
+
+// makeInlineFilterChain makes the filter chain of one inline certificate for
+// the hosts. It changes filterOpts, so the caller gives a copy.
+func makeInlineFilterChain(
+	filterOpts listenerFilterOpts, //nolint:gocritic // hugeParam: a copy that the function changes.
+	protocol, name string,
+	hosts []string,
+	tlsContext *envoy_tls_v3.CommonTlsContext,
+) (*envoy_listener_v3.FilterChain, error) {
+	filterOpts.filterName = name
+	filter, err := makeListenerFilter(filterOpts)
+	if err != nil {
+		return nil, err
+	}
+
+	// Configure alpn protocols on TLSContext
+	tlsContext.AlpnProtocols = getAlpnProtocols(protocol)
+	transportSocket, err := makeDownstreamTLSTransportSocket(&envoy_tls_v3.DownstreamTlsContext{
+		CommonTlsContext:         tlsContext,
+		RequireClientCertificate: &wrapperspb.BoolValue{Value: false},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &envoy_listener_v3.FilterChain{
+		FilterChainMatch: makeSNIFilterChainMatch(hosts...),
+		Filters: []*envoy_listener_v3.Filter{
+			filter,
+		},
+		TransportSocket: transportSocket,
+	}, nil
 }

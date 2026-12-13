@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"path/filepath"
 	"testing"
+	"time"
 
 	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_http_jwt_authn_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/jwt_authn/v3"
@@ -103,7 +104,7 @@ var (
 		FetchAsynchronously: true,
 		URI:                 "https://example-okta.com/.well-known/jwks.json",
 		RetryPolicy:         fullRetryPolicy,
-		CacheDuration:       20,
+		CacheDuration:       20 * time.Second,
 	}
 	localJWKS = &structs.LocalJWKS{
 		JWKS: token,
@@ -199,7 +200,6 @@ func TestMakeJWTAUTHFilters(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			filter, err := makeJWTAuthFilter(tt.provider, tt.intentions)
 			require.NoError(t, err)
@@ -245,7 +245,6 @@ func TestCollectJWTProviders(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			reqs := collectJWTProviders(tt.intention)
 			require.ElementsMatch(t, reqs, tt.expected)
@@ -281,7 +280,6 @@ func TestGetPermissionsProviders(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			p := getPermissionsProviders(tt.perms)
 			require.ElementsMatch(t, p, tt.expected)
@@ -368,7 +366,6 @@ func TestBuildJWTProviderConfig(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			res, err := buildJWTProviderConfig(tt.ce)
 
@@ -380,7 +377,6 @@ func TestBuildJWTProviderConfig(t *testing.T) {
 			}
 		})
 	}
-
 }
 
 func TestMakeLocalJWKS(t *testing.T) {
@@ -421,7 +417,6 @@ func TestMakeLocalJWKS(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			res, err := makeLocalJWKS(tt.jwks, tt.providerName)
 
@@ -471,14 +466,13 @@ func TestMakeRemoteJWKS(t *testing.T) {
 						FastListener: oktaRemoteJWKS.FetchAsynchronously,
 					},
 					RetryPolicy:   buildJWTRetryPolicy(extendedRemoteJWKS.RetryPolicy),
-					CacheDuration: &durationpb.Duration{Seconds: int64(extendedRemoteJWKS.CacheDuration)},
+					CacheDuration: &durationpb.Duration{Seconds: 20},
 				},
 			},
 		},
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			res := makeRemoteJWKS(tt.jwks, tt.providerName)
 			require.Equal(t, res, tt.expected)
@@ -528,7 +522,6 @@ func TestBuildJWTRetryPolicy(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			res := buildJWTRetryPolicy(tt.retryPolicy)
 
@@ -565,7 +558,6 @@ func TestHasJWTconfig(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			res := hasJWTconfig(tt.perms)
 			require.Equal(t, res, tt.expected)

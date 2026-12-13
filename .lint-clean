@@ -168,3 +168,8 @@ agent/xds/testcommon/testcommon.go
 agent/xds/testing.go
 agent/xds/xfcc.go
 agent/xds/xfcc_test.go
+agent/xds/jwt_authn.go
+agent/xds/jwt_authn_test.go
+agent/xds/listeners_apigateway.go
+agent/xds/listeners_apigateway_tls_test.go
+agent/xds/listeners_ingress.go
