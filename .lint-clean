@@ -65,3 +65,7 @@ agent/consul/state/catalog_ce.go
 agent/consul/state/federation_state.go
 agent/consul/state/acl_ce.go
 agent/consul/state/tombstone_gc.go
+agent/consul/state/indexer.go
+agent/consul/state/txn.go
+agent/consul/state/indexer_test.go
+agent/consul/state/txn_cas_test.go

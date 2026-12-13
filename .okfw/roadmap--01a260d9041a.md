@@ -85,6 +85,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 3: 8 files. The unused config entry kind index and its interface are gone. CoordinateBatchUpdate writes each coordinate with a helper.
    - Batch 4: 17 files. 13 of them had no findings. The tests may use math/rand (gosec G404) for test data.
    - Batch 5: 4 files. TombstoneGC no longer embeds its mutex. A federation state type error names the value that the store holds.
+   - Batch 6: indexer.go and txn.go. The txn functions are small, and a failed node or check CAS now gives its error (bug register). A time before 1970 gives the index value 0.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.
