@@ -23,7 +23,7 @@ terms=(
   reflection intention Intention catalog Catalog gossip mesh proxy sidecar
   datacenter Datacenter federation peering autopilot snapshot management
   distribution transaction normalization terminating decision enforcement
-  authorization usage Usage expiration
+  authorization usage Usage expiration destination precedence deregistration
 )
 
 args=(--fail-on warning)

@@ -13,11 +13,14 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// ServiceIntentionLegacyIDIndex is the index of the legacy IDs of the
+// sources of a service-intentions config entry.
 type ServiceIntentionLegacyIDIndex struct {
-	uuidFieldIndex memdb.UUIDFieldIndex // for helper code
+	uuidFieldIndex memdb.UUIDFieldIndex // The index uses its UUID parser.
 }
 
-func (s *ServiceIntentionLegacyIDIndex) FromObject(obj interface{}) (bool, [][]byte, error) {
+// FromObject gives a key for each source with a legacy ID.
+func (s *ServiceIntentionLegacyIDIndex) FromObject(obj interface{}) (ok bool, keys [][]byte, err error) {
 	entry, ok := obj.(structs.ConfigEntry)
 	if !ok {
 		return false, nil, fmt.Errorf("object is not a ConfigEntry")
@@ -32,8 +35,7 @@ func (s *ServiceIntentionLegacyIDIndex) FromObject(obj interface{}) (bool, [][]b
 		return false, nil, nil
 	}
 
-	// We don't pre-size this slice because it will only be populated
-	// for legacy data, which should reduce over time.
+	// Only legacy data has legacy IDs, so the slice has no initial size.
 	var vals [][]byte
 	for _, src := range ixnEntry.Sources {
 		if src.LegacyID != "" {
@@ -52,26 +54,28 @@ func (s *ServiceIntentionLegacyIDIndex) FromObject(obj interface{}) (bool, [][]b
 	return true, vals, nil
 }
 
+// FromArgs gives the key of one UUID argument.
 func (s *ServiceIntentionLegacyIDIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	arg, err := s.uuidFieldIndex.FromArgs(args...)
 	if err != nil {
 		return nil, err
 	}
 
-	// Add the null character as a terminator
+	// Add a null terminator.
 	b := make([]byte, 0, len(arg)+1)
 	b = append(b, arg...)
 	b = append(b, '\x00')
 	return b, nil
 }
 
+// PrefixFromArgs gives the key of FromArgs without the null terminator.
 func (s *ServiceIntentionLegacyIDIndex) PrefixFromArgs(args ...interface{}) ([]byte, error) {
 	val, err := s.FromArgs(args...)
 	if err != nil {
 		return nil, err
 	}
 
-	// Strip the null terminator, the rest is a prefix
+	// Remove the null terminator. The rest is the prefix.
 	n := len(val)
 	if n > 0 {
 		return val[:n-1], nil
@@ -79,15 +83,12 @@ func (s *ServiceIntentionLegacyIDIndex) PrefixFromArgs(args ...interface{}) ([]b
 	return val, nil
 }
 
-type SamenessGroupMemberIndex struct {
-}
+// SamenessGroupMemberIndex is the index of the member partitions of a
+// sameness group.
+type SamenessGroupMemberIndex struct{}
 
-// Compile-time assert that these interfaces hold to ensure that the
-// methods correctly exist across the ce/ent split.
-var _ memdb.Indexer = (*SamenessGroupMemberIndex)(nil)
-var _ memdb.MultiIndexer = (*SamenessGroupMemberIndex)(nil)
-
-func (s *SamenessGroupMemberIndex) FromObject(obj interface{}) (bool, [][]byte, error) {
+// FromObject gives a key for each member partition of a sameness group.
+func (s *SamenessGroupMemberIndex) FromObject(obj interface{}) (ok bool, keys [][]byte, err error) {
 	entry, ok := obj.(structs.ConfigEntry)
 	if !ok {
 		return false, nil, fmt.Errorf("object is not a ConfigEntry")
@@ -104,7 +105,7 @@ func (s *SamenessGroupMemberIndex) FromObject(obj interface{}) (bool, [][]byte, 
 			continue
 		}
 
-		// add 1 for null separator after each string
+		// Add 1 for the null terminator.
 		buf := newIndexBuilder(len(m.Partition) + 1)
 		buf.String(m.Partition)
 		vals = append(vals, buf.Bytes())
@@ -117,6 +118,7 @@ func (s *SamenessGroupMemberIndex) FromObject(obj interface{}) (bool, [][]byte, 
 	return true, vals, nil
 }
 
+// FromArgs gives the key of one partition argument.
 func (s *SamenessGroupMemberIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("must provide only a single argument")
@@ -127,19 +129,15 @@ func (s *SamenessGroupMemberIndex) FromArgs(args ...interface{}) ([]byte, error)
 	}
 	buf := newIndexBuilder(len(arg) + 1)
 	buf.String(arg)
-	// Add the null character as a terminator
 	return buf.Bytes(), nil
 }
 
-type ServiceIntentionSourceSamenessGroupIndex struct {
-}
+// ServiceIntentionSourceSamenessGroupIndex is the index of the sources of a
+// service-intentions config entry that name a sameness group.
+type ServiceIntentionSourceSamenessGroupIndex struct{}
 
-// Compile-time assert that these interfaces hold to ensure that the
-// methods correctly exist across the ce/ent split.
-var _ memdb.Indexer = (*ServiceIntentionSourceSamenessGroupIndex)(nil)
-var _ memdb.MultiIndexer = (*ServiceIntentionSourceSamenessGroupIndex)(nil)
-
-func (s *ServiceIntentionSourceSamenessGroupIndex) FromObject(obj interface{}) (bool, [][]byte, error) {
+// FromObject gives a key for each source with a sameness group.
+func (s *ServiceIntentionSourceSamenessGroupIndex) FromObject(obj interface{}) (ok bool, keys [][]byte, err error) {
 	entry, ok := obj.(structs.ConfigEntry)
 	if !ok {
 		return false, nil, fmt.Errorf("object is not a ConfigEntry")
@@ -162,7 +160,7 @@ func (s *ServiceIntentionSourceSamenessGroupIndex) FromObject(obj interface{}) (
 			EnterpriseMeta: acl.NewEnterpriseMetaWithPartition(ixnEntry.PartitionOrDefault(), src.NamespaceOrDefault()),
 		}.String()
 
-		// add 2 for null separator after each string
+		// Add 2 for the null terminator after each string.
 		buf := newIndexBuilder(len(sg) + len(sn) + 2)
 		buf.String(sg)
 		buf.String(sn)
@@ -176,6 +174,7 @@ func (s *ServiceIntentionSourceSamenessGroupIndex) FromObject(obj interface{}) (
 	return true, vals, nil
 }
 
+// FromArgs gives the key of one structs.ServiceNameWithSamenessGroup.
 func (s *ServiceIntentionSourceSamenessGroupIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("must provide only a single argument")
@@ -184,26 +183,22 @@ func (s *ServiceIntentionSourceSamenessGroupIndex) FromArgs(args ...interface{})
 	if !ok {
 		return nil, fmt.Errorf("argument must be a structs.ServiceID: %#v", args[0])
 	}
-	// Intention queries cannot use a peered service as a source
+	// An intention query cannot use a peered service as a source.
 	sg := arg.SamenessGroup
-	sn := arg.ServiceName.String()
-	// add 2 for null separator after each string
+	sn := arg.String()
+	// Add 2 for the null terminator after each string.
 	buf := newIndexBuilder(len(sg) + len(sn) + 2)
 	buf.String(sg)
 	buf.String(sn)
-	// Add the null character as a terminator
 	return buf.Bytes(), nil
 }
 
-type ServiceIntentionSourceIndex struct {
-}
+// ServiceIntentionSourceIndex is the index of the sources of a
+// service-intentions config entry without a sameness group.
+type ServiceIntentionSourceIndex struct{}
 
-// Compile-time assert that these interfaces hold to ensure that the
-// methods correctly exist across the ce/ent split.
-var _ memdb.Indexer = (*ServiceIntentionSourceIndex)(nil)
-var _ memdb.MultiIndexer = (*ServiceIntentionSourceIndex)(nil)
-
-func (s *ServiceIntentionSourceIndex) FromObject(obj interface{}) (bool, [][]byte, error) {
+// FromObject gives a key for each source without a sameness group.
+func (s *ServiceIntentionSourceIndex) FromObject(obj interface{}) (ok bool, keys [][]byte, err error) {
 	entry, ok := obj.(structs.ConfigEntry)
 	if !ok {
 		return false, nil, fmt.Errorf("object is not a ConfigEntry")
@@ -230,7 +225,7 @@ func (s *ServiceIntentionSourceIndex) FromObject(obj interface{}) (bool, [][]byt
 		}
 		sn := src.SourceServiceName().String()
 
-		// add 2 for null separator after each string
+		// Add 2 for the null terminator after each string.
 		buf := newIndexBuilder(len(peer) + len(sn) + 2)
 		buf.String(peer)
 		buf.String(sn)
@@ -244,6 +239,7 @@ func (s *ServiceIntentionSourceIndex) FromObject(obj interface{}) (bool, [][]byt
 	return true, vals, nil
 }
 
+// FromArgs gives the key of one structs.ServiceName argument.
 func (s *ServiceIntentionSourceIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("must provide only a single argument")
@@ -252,67 +248,75 @@ func (s *ServiceIntentionSourceIndex) FromArgs(args ...interface{}) ([]byte, err
 	if !ok {
 		return nil, fmt.Errorf("argument must be a structs.ServiceID: %#v", args[0])
 	}
-	// Intention queries cannot use a peered service as a source
+	// An intention query cannot use a peered service as a source.
 	peer := structs.LocalPeerKeyword
 	sn := arg.String()
-	// add 2 for null separator after each string
+	// Add 2 for the null terminator after each string.
 	buf := newIndexBuilder(len(peer) + len(sn) + 2)
 	buf.String(peer)
 	buf.String(sn)
-	// Add the null character as a terminator
 	return buf.Bytes(), nil
 }
 
-func configIntentionsListTxn(tx ReadTxn, ws memdb.WatchSet, entMeta *acl.EnterpriseMeta) (uint64, structs.Intentions, bool, error) {
-	// unrolled part of configEntriesByKindTxn
-
-	idx := maxIndexTxn(tx, tableConfigEntries)
+// configIntentionsListTxn gives the intentions of all the service-intentions
+// config entries, in the order of precedence.
+func configIntentionsListTxn(tx ReadTxn, ws memdb.WatchSet, entMeta *acl.EnterpriseMeta) (
+	idx uint64, results structs.Intentions, ok bool, err error,
+) {
+	idx = maxIndexTxn(tx, tableConfigEntries)
 
 	iter, err := getAllConfigEntriesByKindWithTxn(tx, structs.ServiceIntentions)
 	if err != nil {
-		return 0, nil, false, fmt.Errorf("failed config entry lookup: %s", err)
+		return 0, nil, false, fmt.Errorf("failed config entry lookup: %w", err)
 	}
 
 	ws.Add(iter.WatchCh())
 
-	results := configIntentionsConvertToList(iter, entMeta)
+	results = configIntentionsConvertToList(iter, entMeta)
 
-	// Sort by precedence just because that's nicer and probably what most clients
-	// want for presentation.
 	sort.Sort(structs.IntentionPrecedenceSorter(results))
 
 	return idx, results, true, nil
 }
 
-func configIntentionGetTxn(tx ReadTxn, ws memdb.WatchSet, id string) (uint64, *structs.ServiceIntentionsConfigEntry, *structs.Intention, error) {
-	idx := maxIndexTxn(tx, tableConfigEntries)
+// configIntentionGetTxn gives the intention with the legacy ID, and its
+// config entry.
+func configIntentionGetTxn(tx ReadTxn, ws memdb.WatchSet, id string) (
+	idx uint64, entry *structs.ServiceIntentionsConfigEntry, ixn *structs.Intention, err error,
+) {
+	idx = maxIndexTxn(tx, tableConfigEntries)
 	if idx < 1 {
 		idx = 1
 	}
 
-	watchCh, existing, err := tx.FirstWatch(tableConfigEntries, indexIntentionLegacyID, id)
+	watchCh, current, err := tx.FirstWatch(tableConfigEntries, indexIntentionLegacyID, id)
 	if err != nil {
-		return 0, nil, nil, fmt.Errorf("failed config entry lookup: %s", err)
+		return 0, nil, nil, fmt.Errorf("failed config entry lookup: %w", err)
 	}
 	ws.Add(watchCh)
-	if existing == nil {
+	if current == nil {
 		return idx, nil, nil, nil
 	}
 
-	conf, ok := existing.(*structs.ServiceIntentionsConfigEntry)
+	conf, ok := current.(*structs.ServiceIntentionsConfigEntry)
 	if !ok {
-		return 0, nil, nil, fmt.Errorf("config entry is an invalid type: %T", conf)
+		return 0, nil, nil, fmt.Errorf("config entry is an invalid type: %T", current)
 	}
 
 	for _, src := range conf.Sources {
 		if src.LegacyID == id {
-			return idx, conf, conf.ToIntention(src), nil
+			ixn = conf.ToIntention(src)
+			return idx, conf, ixn, nil
 		}
 	}
 
-	return idx, nil, nil, nil // Shouldn't happen.
+	// The index found the entry, so a source has the ID. The code does not
+	// expect to get here.
+	return idx, nil, nil, nil
 }
 
+// configIntentionGetExactTxn gives the intention from the source to the
+// destination of args, and its config entry.
 func (s *Store) configIntentionGetExactTxn(tx ReadTxn, ws memdb.WatchSet, args *structs.IntentionQueryExact) (uint64, *structs.ServiceIntentionsConfigEntry, *structs.Intention, error) {
 	if err := args.Validate(); err != nil {
 		return 0, nil, nil, err
@@ -332,24 +336,22 @@ func (s *Store) configIntentionGetExactTxn(tx ReadTxn, ws memdb.WatchSet, args *
 
 	for _, src := range entry.Sources {
 		if psn.Peer == src.Peer && psn.ServiceName == src.SourceServiceName() {
-			return idx, entry, entry.ToIntention(src), nil
+			ixn := entry.ToIntention(src)
+			return idx, entry, ixn, nil
 		}
 	}
 
 	return idx, nil, nil, nil
 }
 
+// configIntentionMatchTxn gives the intentions that match each entry of args.
 func (s *Store) configIntentionMatchTxn(tx ReadTxn, ws memdb.WatchSet, args *structs.IntentionQueryMatch) (uint64, []structs.Intentions, error) {
 	maxIndex := uint64(1)
 
-	// Make all the calls and accumulate the results
+	// The queries repeat some names, for example */*. A cache can make
+	// this faster in the future, without a change to the tests.
 	results := make([]structs.Intentions, len(args.Entries))
 	for i, entry := range args.Entries {
-		// Note on performance: This is not the most optimal set of queries
-		// since we repeat some many times (such as */*). We can work on
-		// improving that in the future, the test cases shouldn't have to
-		// change for that.
-
 		index, ixns, err := configIntentionMatchOneTxn(tx, ws, entry, args.Type, structs.IntentionTargetService)
 		if err != nil {
 			return 0, nil, err
@@ -358,13 +360,13 @@ func (s *Store) configIntentionMatchTxn(tx ReadTxn, ws memdb.WatchSet, args *str
 			maxIndex = index
 		}
 
-		// Store the result
 		results[i] = ixns
 	}
 
 	return maxIndex, results, nil
 }
 
+// configIntentionMatchOneTxn gives the intentions that match one entry.
 func configIntentionMatchOneTxn(
 	tx ReadTxn, ws memdb.WatchSet,
 	matchEntry structs.IntentionMatchEntry,
@@ -372,7 +374,8 @@ func configIntentionMatchOneTxn(
 	targetType structs.IntentionTargetType,
 ) (uint64, structs.Intentions, error) {
 	switch matchType {
-	// targetType is only relevant for Source matches as egress Destinations can only be Intention Destinations in the mesh
+	// Only a source match uses targetType. An egress destination can only
+	// be the destination of an intention in the mesh.
 	case structs.IntentionMatchSource:
 		return readSourceIntentionsFromConfigEntriesTxn(tx, ws, matchEntry.Name, matchEntry.GetEnterpriseMeta(), targetType)
 	case structs.IntentionMatchDestination:
@@ -382,6 +385,8 @@ func configIntentionMatchOneTxn(
 	}
 }
 
+// readSourceIntentionsFromConfigEntriesTxn gives the intentions with the
+// service as a source, in the order of precedence.
 func readSourceIntentionsFromConfigEntriesTxn(
 	tx ReadTxn,
 	ws memdb.WatchSet,
@@ -409,12 +414,13 @@ func readSourceIntentionsFromConfigEntriesTxn(
 		}
 	}
 
-	// Sort the results by precedence
 	sort.Sort(structs.IntentionPrecedenceSorter(results))
 
 	return idx, results, nil
 }
 
+// readSourceIntentionsFromConfigEntriesForServiceTxn adds to results the
+// intentions with the service as a source that match targetType.
 func readSourceIntentionsFromConfigEntriesForServiceTxn(
 	tx ReadTxn,
 	ws memdb.WatchSet,
@@ -426,42 +432,59 @@ func readSourceIntentionsFromConfigEntriesForServiceTxn(
 	sn := structs.NewServiceName(serviceName, sourceEntMeta)
 	iter, err := tx.Get(tableConfigEntries, indexSource, sn)
 	if err != nil {
-		return nil, fmt.Errorf("failed config entry lookup: %s", err)
+		return nil, fmt.Errorf("failed config entry lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
 
 	for v := iter.Next(); v != nil; v = iter.Next() {
-		entry := v.(*structs.ServiceIntentionsConfigEntry)
-		entMeta := entry.DestinationServiceName().EnterpriseMeta
-
-		kind, err := serviceIntentionsToGatewayServiceKind(tx, entry.DestinationServiceName().Name, entMeta)
+		entry := asType[*structs.ServiceIntentionsConfigEntry](v)
+		results, err = appendSourceIntentions(tx, results, entry, sn, targetType)
 		if err != nil {
 			return nil, err
-		}
-
-		for _, src := range entry.Sources {
-			if src.SourceServiceName() == sn {
-				canAdd, err := intentionMatches(targetType, kind, entry.HasWildcardDestination())
-				if err != nil {
-					return nil, err
-				}
-
-				if canAdd {
-					results = append(results, entry.ToIntention(src))
-				}
-			}
 		}
 	}
 
 	return results, nil
 }
 
+// appendSourceIntentions adds to results the intentions of the entry with
+// the source sn that match targetType.
+func appendSourceIntentions(
+	tx ReadTxn,
+	results structs.Intentions,
+	entry *structs.ServiceIntentionsConfigEntry,
+	sn structs.ServiceName,
+	targetType structs.IntentionTargetType,
+) (structs.Intentions, error) {
+	dest := entry.DestinationServiceName()
+	kind, err := serviceIntentionsToGatewayServiceKind(tx, dest.Name, dest.EnterpriseMeta)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, src := range entry.Sources {
+		if src.SourceServiceName() != sn {
+			continue
+		}
+		canAdd, err := intentionMatches(targetType, kind, entry.HasWildcardDestination())
+		if err != nil {
+			return nil, err
+		}
+		if canAdd {
+			results = append(results, entry.ToIntention(src))
+		}
+	}
+	return results, nil
+}
+
+// serviceIntentionsToGatewayServiceKind gives the gateway service kind of
+// the destination of an intention.
 func serviceIntentionsToGatewayServiceKind(tx ReadTxn, serviceName string, entMeta acl.EnterpriseMeta) (structs.GatewayServiceKind, error) {
 	var err error
 	kind := structs.GatewayServiceKindService
 
-	// if we have a wildcard namespace or partition assume we are querying a service intention
-	// as destination intentions will never be queried as wildcard
+	// A wildcard namespace or partition means a service intention. A query
+	// for a destination intention never uses a wildcard.
 	if entMeta.NamespaceOrDefault() != acl.WildcardName && entMeta.PartitionOrDefault() != acl.WildcardName {
 		kind, err = GatewayServiceKind(tx, serviceName, &entMeta)
 		if err != nil {
@@ -472,13 +495,15 @@ func serviceIntentionsToGatewayServiceKind(tx ReadTxn, serviceName string, entMe
 	return kind, nil
 }
 
+// intentionMatches reports whether an intention with the gateway service
+// kind matches targetType.
 func intentionMatches(targetType structs.IntentionTargetType, kind structs.GatewayServiceKind, wildcardDestination bool) (bool, error) {
 	var canAdd bool
 	switch targetType {
 	case structs.IntentionTargetService:
 		canAdd = kind == structs.GatewayServiceKindService || kind == structs.GatewayServiceKindUnknown
 	case structs.IntentionTargetDestination:
-		// wildcard is needed here to be able to consider destinations in the wildcard intentions
+		// A wildcard intention also applies to the destinations.
 		canAdd = kind == structs.GatewayServiceKindDestination || wildcardDestination
 	default:
 		return false, fmt.Errorf("invalid target type")
@@ -487,6 +512,8 @@ func intentionMatches(targetType structs.IntentionTargetType, kind structs.Gatew
 	return canAdd, nil
 }
 
+// readDestinationIntentionsFromConfigEntriesTxn gives the intentions with
+// the service as a destination, in the order of precedence.
 func readDestinationIntentionsFromConfigEntriesTxn(tx ReadTxn, ws memdb.WatchSet, serviceName string, entMeta *acl.EnterpriseMeta) (uint64, structs.Intentions, error) {
 	idx := maxIndexTxn(tx, tableConfigEntries)
 
@@ -501,7 +528,6 @@ func readDestinationIntentionsFromConfigEntriesTxn(tx ReadTxn, ws memdb.WatchSet
 			results = append(results, entry.ToIntentions()...)
 		}
 	}
-	// Sort the results by precedence
 	sort.Sort(structs.IntentionPrecedenceSorter(results))
 
 	return idx, results, nil

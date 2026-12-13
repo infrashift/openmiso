@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/go-memdb"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/structs"
@@ -22,6 +23,28 @@ func TestSingleValueID_Implementations(t *testing.T) {
 	} {
 		_, ok := v.(singleValueID)
 		require.True(t, ok, "%T is not a singleValueID", v)
+	}
+}
+
+func TestNodeIdentifier_Implementations(t *testing.T) {
+	for _, v := range []interface{}{
+		&structs.HealthCheck{},
+		&structs.ServiceNode{},
+	} {
+		_, ok := v.(nodeIdentifier)
+		require.True(t, ok, "%T is not a nodeIdentifier", v)
+	}
+}
+
+func TestIntentionIndexes_AreMultiIndexers(t *testing.T) {
+	for _, v := range []interface{}{
+		&ServiceIntentionLegacyIDIndex{},
+		&SamenessGroupMemberIndex{},
+		&ServiceIntentionSourceSamenessGroupIndex{},
+		&ServiceIntentionSourceIndex{},
+	} {
+		_, ok := v.(memdb.MultiIndexer)
+		require.True(t, ok, "%T is not a memdb.MultiIndexer", v)
 	}
 }
 

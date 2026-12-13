@@ -72,3 +72,5 @@ agent/consul/state/txn_cas_test.go
 agent/consul/state/txn_test.go
 agent/consul/state/usage_test.go
 agent/consul/state/state_store_test.go
+agent/consul/state/catalog_schema.go
+agent/consul/state/config_entry_intention.go

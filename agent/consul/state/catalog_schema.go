@@ -42,7 +42,7 @@ const (
 	indexManualVIPs  = "manual-vips"
 )
 
-// nodesTableSchema returns a new table schema used for storing struct.Node.
+// nodesTableSchema gives the table schema of the nodes (structs.Node).
 func nodesTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableNodes,
@@ -124,8 +124,7 @@ func indexMetaFromNode(n *structs.Node) ([][]byte, error) {
 	return vals, nil
 }
 
-// servicesTableSchema returns a new table schema used to store information
-// about services.
+// servicesTableSchema gives the table schema of the services.
 func servicesTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableServices,
@@ -205,9 +204,6 @@ type nodeIdentifier interface {
 	NodeIdentity() structs.Identity
 }
 
-var _ nodeIdentifier = (*structs.HealthCheck)(nil)
-var _ nodeIdentifier = (*structs.ServiceNode)(nil)
-
 func indexFromNodeIdentity(n nodeIdentifier) ([]byte, error) {
 	id := n.NodeIdentity()
 	if id.ID == "" {
@@ -243,15 +239,15 @@ func indexConnectNameFromServiceNode(n *structs.ServiceNode) ([]byte, error) {
 func connectNameFromServiceNode(sn *structs.ServiceNode) (string, bool) {
 	switch {
 	case sn.ServiceKind == structs.ServiceKindConnectProxy:
-		// For proxies, this service supports Connect for the destination
+		// A proxy supports Connect for its destination service.
 		return sn.ServiceProxy.DestinationServiceName, true
 
 	case sn.ServiceConnect.Native:
-		// For native, this service supports Connect directly
+		// A native service supports Connect itself.
 		return sn.ServiceName, true
 
 	default:
-		// Doesn't support Connect at all
+		// The service does not support Connect.
 		return "", false
 	}
 }
@@ -262,10 +258,11 @@ func indexKindFromServiceNode(n *structs.ServiceNode) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// indexWithPeerName adds peer name to the index.
+// indexWithPeerName gives an index function that puts the peer name before
+// the key of fn.
 func indexWithPeerName[T peerIndexable](
-	fn func(T) ([]byte, error),
-) func(T) ([]byte, error) {
+	fn func(T) ([]byte, error), // semscope: allow(NASA-P10-09) each schema gives a named index function.
+) func(T) ([]byte, error) { // semscope: allow(NASA-P10-09) the result is a writeIndex of a schema.
 	return func(e T) ([]byte, error) {
 		v, err := fn(e)
 		if err != nil {
@@ -283,10 +280,11 @@ func indexWithPeerName[T peerIndexable](
 	}
 }
 
-// multiIndexWithPeerName adds peer name to multiple indices, and returns multiple indices.
+// multiIndexWithPeerName gives an index function that puts the peer name
+// before each key of fn.
 func multiIndexWithPeerName[T any](
-	fn func(T) ([][]byte, error),
-) func(T) ([][]byte, error) {
+	fn func(T) ([][]byte, error), // semscope: allow(NASA-P10-09) each schema gives a named index function.
+) func(T) ([][]byte, error) { // semscope: allow(NASA-P10-09) the result is a writeIndexMulti of a schema.
 	return func(raw T) ([][]byte, error) {
 		n, ok := any(raw).(peerIndexable)
 		if !ok {
@@ -312,9 +310,8 @@ func multiIndexWithPeerName[T any](
 	}
 }
 
-// checksTableSchema returns a new table schema used for storing and indexing
-// health check information. Health checks have a number of different attributes
-// we want to filter by, so this table is a bit more complex.
+// checksTableSchema gives the table schema of the health checks. The
+// queries filter the checks on many fields, so the table has many indexes.
 func checksTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableChecks,
@@ -422,8 +419,8 @@ func indexServiceNameFromHealthCheck(hc *structs.HealthCheck) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// gatewayServicesTableSchema returns a new table schema used to store information
-// about services associated with terminating gateways.
+// gatewayServicesTableSchema gives the table schema of the services that
+// link to a gateway.
 func gatewayServicesTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableGatewayServices,
@@ -466,8 +463,8 @@ func gatewayServicesTableSchema() *memdb.TableSchema {
 	}
 }
 
-// meshTopologyTableSchema returns a new table schema used to store information
-// relating upstream and downstream services
+// meshTopologyTableSchema gives the table schema of the links between the
+// upstream and the downstream services.
 func meshTopologyTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableMeshTopology,
@@ -507,16 +504,18 @@ func meshTopologyTableSchema() *memdb.TableSchema {
 	}
 }
 
+// ServiceNameIndex is the index of a structs.ServiceName field of an object.
 type ServiceNameIndex struct {
 	Field string
 }
 
-func (index *ServiceNameIndex) FromObject(obj interface{}) (bool, []byte, error) {
+// FromObject gives the lowercase key of the service name field of obj.
+func (index *ServiceNameIndex) FromObject(obj interface{}) (ok bool, key []byte, err error) {
 	v := reflect.ValueOf(obj)
-	v = reflect.Indirect(v) // Dereference the pointer if any
+	v = reflect.Indirect(v) // Follow the pointer, if obj is a pointer.
 
 	fv := v.FieldByName(index.Field)
-	isPtr := fv.Kind() == reflect.Ptr
+	isPtr := fv.Kind() == reflect.Pointer
 	fv = reflect.Indirect(fv)
 	if !isPtr && !fv.IsValid() || !fv.CanInterface() {
 		return false, nil,
@@ -525,15 +524,16 @@ func (index *ServiceNameIndex) FromObject(obj interface{}) (bool, []byte, error)
 
 	name, ok := fv.Interface().(structs.ServiceName)
 	if !ok {
-		return false, nil, fmt.Errorf("Field 'ServiceName' is not of type structs.ServiceName")
+		return false, nil, fmt.Errorf("field 'ServiceName' is not of type structs.ServiceName")
 	}
 
-	// Enforce lowercase and add null character as terminator
+	// Use the lowercase name and a null terminator.
 	id := strings.ToLower(name.String()) + "\x00"
 
 	return true, []byte(id), nil
 }
 
+// FromArgs gives the lowercase key of one structs.ServiceName argument.
 func (index *ServiceNameIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("must provide only a single argument")
@@ -543,19 +543,20 @@ func (index *ServiceNameIndex) FromArgs(args ...interface{}) ([]byte, error) {
 		return nil, fmt.Errorf("argument must be of type structs.ServiceName: %#v", args[0])
 	}
 
-	// Enforce lowercase and add null character as terminator
+	// Use the lowercase name and a null terminator.
 	id := strings.ToLower(name.String()) + "\x00"
 
 	return []byte(strings.ToLower(id)), nil
 }
 
+// PrefixFromArgs gives the key of FromArgs without the null terminator.
 func (index *ServiceNameIndex) PrefixFromArgs(args ...interface{}) ([]byte, error) {
 	val, err := index.FromArgs(args...)
 	if err != nil {
 		return nil, err
 	}
 
-	// Strip the null terminator, the rest is a prefix
+	// Remove the null terminator. The rest is the prefix.
 	n := len(val)
 	if n > 0 {
 		return val[:n-1], nil
@@ -563,22 +564,24 @@ func (index *ServiceNameIndex) PrefixFromArgs(args ...interface{}) ([]byte, erro
 	return val, nil
 }
 
-// upstreamDownstream pairs come from individual proxy registrations, which can be updated independently.
+// upstreamDownstream is a link between an upstream and a downstream service.
+// Each proxy registration gives links, and each registration changes
+// independently.
 type upstreamDownstream struct {
 	Upstream   structs.ServiceName
 	Downstream structs.ServiceName
 
-	// Refs stores the registrations that contain this pairing.
-	// When there are no remaining Refs, the upstreamDownstream can be deleted.
+	// Refs holds the registrations that give this link. When Refs is
+	// empty, the store deletes the link.
 	//
-	// Note: This map must be treated as immutable when accessed in MemDB.
-	//       The entire upstreamDownstream structure must be deep copied on updates.
+	// Do not change this map in a value that memdb holds. To change it,
+	// make a deep copy of the full upstreamDownstream.
 	Refs map[string]struct{}
 
 	structs.RaftIndex
 }
 
-// NodeCheckQuery is used to query the ID index of the checks table.
+// NodeCheckQuery is a query for the ID index of the checks table.
 type NodeCheckQuery struct {
 	Node     string
 	CheckID  string
@@ -586,28 +589,30 @@ type NodeCheckQuery struct {
 	acl.EnterpriseMeta
 }
 
+// peerIndexable is the interface of a value with a peer name.
 type peerIndexable interface {
 	PeerOrEmpty() string
 }
 
+// PeerOrEmpty gives the peer name, or "" for the local cluster.
 func (q NodeCheckQuery) PeerOrEmpty() string {
 	return q.PeerName
 }
 
-// NamespaceOrDefault exists because structs.EnterpriseMeta uses a pointer
-// receiver for this method. Remove once that is fixed.
+// NamespaceOrDefault gives the namespace. acl.EnterpriseMeta has a pointer
+// receiver for this method, so the value type needs its own method.
 func (q NodeCheckQuery) NamespaceOrDefault() string {
 	return q.EnterpriseMeta.NamespaceOrDefault()
 }
 
-// PartitionOrDefault exists because structs.EnterpriseMeta uses a pointer
-// receiver for this method. Remove once that is fixed.
+// PartitionOrDefault gives the partition. acl.EnterpriseMeta has a pointer
+// receiver for this method, so the value type needs its own method.
 func (q NodeCheckQuery) PartitionOrDefault() string {
 	return q.EnterpriseMeta.PartitionOrDefault()
 }
 
-// ServiceVirtualIP is used to store a virtual IP associated with a service.
-// It is also used to store assigned virtual IPs when a snapshot is created.
+// ServiceVirtualIP is the virtual IP of a service. A snapshot also holds the
+// virtual IPs in this form.
 type ServiceVirtualIP struct {
 	Service   structs.PeeredServiceName
 	IP        net.IP
@@ -616,7 +621,9 @@ type ServiceVirtualIP struct {
 	structs.RaftIndex
 }
 
-func (s ServiceVirtualIP) IPWithOffset() (string, error) {
+// IPWithOffset gives the virtual IP, offset from the start of the virtual IP
+// range.
+func (s *ServiceVirtualIP) IPWithOffset() (string, error) {
 	result, err := addIPOffset(startingVirtualIP, s.IP)
 	if err != nil {
 		return "", err
@@ -624,13 +631,14 @@ func (s ServiceVirtualIP) IPWithOffset() (string, error) {
 	return result.String(), nil
 }
 
-// FreeVirtualIP is used to store a virtual IP freed up by a service deregistration.
-// It is also used to store free virtual IPs when a snapshot is created.
+// FreeVirtualIP is a virtual IP that a service deregistration released. A
+// snapshot also holds the free virtual IPs in this form.
 type FreeVirtualIP struct {
 	IP        net.IP
 	IsCounter bool
 }
 
+// counterIndex reports whether a free virtual IP entry is the counter.
 func counterIndex(obj interface{}) (bool, error) {
 	if vip, ok := obj.(FreeVirtualIP); ok {
 		return vip.IsCounter, nil
@@ -638,20 +646,24 @@ func counterIndex(obj interface{}) (bool, error) {
 	return false, fmt.Errorf("object is not a virtual IP entry")
 }
 
+// ServiceManualVIPIndex is the partition part of the index of the manual
+// virtual IPs.
 type ServiceManualVIPIndex struct{}
 
-func (index *ServiceManualVIPIndex) FromObject(obj interface{}) (bool, []byte, error) {
+// FromObject gives the lowercase partition key of a ServiceVirtualIP.
+func (index *ServiceManualVIPIndex) FromObject(obj interface{}) (ok bool, key []byte, err error) {
 	entry, ok := obj.(ServiceVirtualIP)
 	if !ok {
 		return false, nil, fmt.Errorf("object is not a ServiceVirtualIP")
 	}
 
-	// Enforce lowercase and add null character as terminator
+	// Use the lowercase partition and a null terminator.
 	id := strings.ToLower(entry.Service.ServiceName.PartitionOrDefault()) + "\x00"
 
 	return true, []byte(id), nil
 }
 
+// FromArgs gives the lowercase key of one partition argument.
 func (index *ServiceManualVIPIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("must provide only a single argument")
@@ -665,6 +677,8 @@ func (index *ServiceManualVIPIndex) FromArgs(args ...interface{}) ([]byte, error
 	return []byte(id), nil
 }
 
+// serviceVirtualIPTableSchema gives the table schema of the service virtual
+// IPs.
 func serviceVirtualIPTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableServiceVirtualIPs,
@@ -673,10 +687,10 @@ func serviceVirtualIPTableSchema() *memdb.TableSchema {
 				Name:         indexID,
 				AllowMissing: false,
 				Unique:       true,
-				Indexer: indexerSingleWithPrefix[structs.PeeredServiceName, ServiceVirtualIP, Query]{
+				Indexer: indexerSingleWithPrefix[structs.PeeredServiceName, any, Query]{
 					readIndex:  indexFromPeeredServiceName,
 					writeIndex: indexFromServiceVirtualIP,
-					// Read all peers in a cluster / partition
+					// Read all the peers in a cluster or a partition.
 					prefixIndex: prefixIndexFromQueryWithPeerWildcardable,
 				},
 			},
@@ -697,13 +711,21 @@ func serviceVirtualIPTableSchema() *memdb.TableSchema {
 	}
 }
 
-func indexFromServiceVirtualIP(vip ServiceVirtualIP) ([]byte, error) {
+// indexFromServiceVirtualIP gives the index key of the service of a
+// ServiceVirtualIP. The argument is an interface, so that the call does not
+// copy the large value.
+func indexFromServiceVirtualIP(raw any) ([]byte, error) {
+	vip, ok := raw.(ServiceVirtualIP)
+	if !ok {
+		return nil, fmt.Errorf("unexpected type %T, want ServiceVirtualIP", raw)
+	}
 	if vip.Service.ServiceName.Name == "" {
 		return nil, errMissingValueForIndex
 	}
 	return indexFromPeeredServiceName(vip.Service)
 }
 
+// freeVirtualIPTableSchema gives the table schema of the free virtual IPs.
 func freeVirtualIPTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableFreeVirtualIPs,
@@ -735,6 +757,7 @@ func freeVirtualIPTableSchema() *memdb.TableSchema {
 	}
 }
 
+// KindServiceName is a service name with its kind.
 type KindServiceName struct {
 	Kind    structs.ServiceKind
 	Service structs.ServiceName
@@ -742,16 +765,19 @@ type KindServiceName struct {
 	structs.RaftIndex
 }
 
+// PartitionOrDefault gives the partition of the service.
 func (n *KindServiceName) PartitionOrDefault() string {
 	return n.Service.PartitionOrDefault()
 }
 
+// NamespaceOrDefault gives the namespace of the service.
 func (n *KindServiceName) NamespaceOrDefault() string {
 	return n.Service.NamespaceOrDefault()
 }
 
+// kindServiceNameTableSchema gives the table schema of the service names
+// with their kinds. The table has no peer names.
 func kindServiceNameTableSchema() *memdb.TableSchema {
-	// TODO(peering): make this peer-aware
 	return &memdb.TableSchema{
 		Name: tableKindServiceNames,
 		Indexes: map[string]*memdb.IndexSchema{
@@ -777,21 +803,22 @@ func kindServiceNameTableSchema() *memdb.TableSchema {
 	}
 }
 
-// KindServiceNameQuery is used to lookup service names by kind or enterprise meta.
+// KindServiceNameQuery is a query for the service names of a kind, with the
+// enterprise data.
 type KindServiceNameQuery struct {
 	Kind structs.ServiceKind
 	Name string
 	acl.EnterpriseMeta
 }
 
-// NamespaceOrDefault exists because structs.EnterpriseMeta uses a pointer
-// receiver for this method. Remove once that is fixed.
+// NamespaceOrDefault gives the namespace. acl.EnterpriseMeta has a pointer
+// receiver for this method, so the value type needs its own method.
 func (q KindServiceNameQuery) NamespaceOrDefault() string {
 	return q.EnterpriseMeta.NamespaceOrDefault()
 }
 
-// PartitionOrDefault exists because structs.EnterpriseMeta uses a pointer
-// receiver for this method. Remove once that is fixed.
+// PartitionOrDefault gives the partition. acl.EnterpriseMeta has a pointer
+// receiver for this method, so the value type needs its own method.
 func (q KindServiceNameQuery) PartitionOrDefault() string {
 	return q.EnterpriseMeta.PartitionOrDefault()
 }

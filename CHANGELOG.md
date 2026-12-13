@@ -279,7 +279,7 @@ change it.
 ### Fixed
 
 - A node CAS or a check CAS in a transaction (`/v1/txn`) now gives the error of a failed write. Before, a failed node CAS reported success, and a failed check CAS gave no result and no error.
-- A federation state with the wrong type in the state store gives an error that names the type of the stored value.
+- When the state store holds a federation state or a service-intentions config entry of the wrong type, the error names the stored type.
 - `sdk/testutil.TestServer` stops its `miso agent` process at the cleanup of
   the test and when the test binary stops. Before, the agent could continue
   after a failed test. A second call to `Stop` returns the result of the first.
