@@ -20,11 +20,11 @@ func TestStateStore_ReapTombstones(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create some KV pairs.
-	testSetKey(t, s, 1, "foo", "foo", nil)
-	testSetKey(t, s, 2, "foo/bar", "bar", nil)
-	testSetKey(t, s, 3, "foo/baz", "bar", nil)
-	testSetKey(t, s, 4, "foo/moo", "bar", nil)
-	testSetKey(t, s, 5, "foo/zoo", "bar", nil)
+	testSetKey(t, s, 1, "foo", "foo")
+	testSetKey(t, s, 2, "foo/bar", "bar")
+	testSetKey(t, s, 3, "foo/baz", "bar")
+	testSetKey(t, s, 4, "foo/moo", "bar")
+	testSetKey(t, s, 5, "foo/zoo", "bar")
 
 	// Call a delete on some specific keys.
 	if err := s.KVSDelete(6, "foo/baz", nil); err != nil {
@@ -98,11 +98,11 @@ func TestStateStore_GC(t *testing.T) {
 	s := NewStateStore(gc)
 
 	// Create some KV pairs.
-	testSetKey(t, s, 1, "foo", "foo", nil)
-	testSetKey(t, s, 2, "foo/bar", "bar", nil)
-	testSetKey(t, s, 3, "foo/baz", "bar", nil)
-	testSetKey(t, s, 4, "foo/moo", "bar", nil)
-	testSetKey(t, s, 5, "foo/zoo", "bar", nil)
+	testSetKey(t, s, 1, "foo", "foo")
+	testSetKey(t, s, 2, "foo/bar", "bar")
+	testSetKey(t, s, 3, "foo/baz", "bar")
+	testSetKey(t, s, 4, "foo/moo", "bar")
+	testSetKey(t, s, 5, "foo/zoo", "bar")
 
 	// Delete a key and make sure the GC sees it.
 	if err := s.KVSDelete(6, "foo/zoo", nil); err != nil {
@@ -361,7 +361,7 @@ func TestStateStore_KVSSet_KVSGet(t *testing.T) {
 	}
 
 	// Setting some unrelated key should not fire the watch.
-	testSetKey(t, s, 8, "other", "yup", nil)
+	testSetKey(t, s, 8, "other", "yup")
 	if watchFired(ws) {
 		t.Fatalf("bad")
 	}
@@ -400,11 +400,11 @@ func TestStateStore_KVSList(t *testing.T) {
 	}
 
 	// Create some KVS entries
-	testSetKey(t, s, 1, "foo", "foo", nil)
-	testSetKey(t, s, 2, "foo/bar", "bar", nil)
-	testSetKey(t, s, 3, "foo/bar/zip", "zip", nil)
-	testSetKey(t, s, 4, "foo/bar/zip/zorp", "zorp", nil)
-	testSetKey(t, s, 5, "foo/bar/baz", "baz", nil)
+	testSetKey(t, s, 1, "foo", "foo")
+	testSetKey(t, s, 2, "foo/bar", "bar")
+	testSetKey(t, s, 3, "foo/bar/zip", "zip")
+	testSetKey(t, s, 4, "foo/bar/zip/zorp", "zorp")
+	testSetKey(t, s, 5, "foo/bar/baz", "baz")
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
@@ -463,7 +463,7 @@ func TestStateStore_KVSList(t *testing.T) {
 
 	// Set a different key to bump the index. This shouldn't fire the
 	// watch since there's a different prefix.
-	testSetKey(t, s, 7, "some/other/key", "", nil)
+	testSetKey(t, s, 7, "some/other/key", "")
 	if watchFired(ws) {
 		t.Fatalf("bad")
 	}
@@ -504,8 +504,8 @@ func TestStateStore_KVSDelete(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create some KV pairs
-	testSetKey(t, s, 1, "foo", "foo", nil)
-	testSetKey(t, s, 2, "foo/bar", "bar", nil)
+	testSetKey(t, s, 1, "foo", "foo")
+	testSetKey(t, s, 2, "foo/bar", "bar")
 
 	// Call a delete on a specific key
 	if err := s.KVSDelete(3, "foo", nil); err != nil {
@@ -575,9 +575,9 @@ func TestStateStore_KVSDeleteCAS(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create some KV entries
-	testSetKey(t, s, 1, "foo", "foo", nil)
-	testSetKey(t, s, 2, "bar", "bar", nil)
-	testSetKey(t, s, 3, "baz", "baz", nil)
+	testSetKey(t, s, 1, "foo", "foo")
+	testSetKey(t, s, 2, "bar", "bar")
+	testSetKey(t, s, 3, "baz", "baz")
 
 	// Do a CAS delete with an index lower than the entry
 	ok, err := s.KVSDeleteCAS(4, 1, "bar", nil)
@@ -618,7 +618,7 @@ func TestStateStore_KVSDeleteCAS(t *testing.T) {
 	}
 
 	// Add another key to bump the index.
-	testSetKey(t, s, 5, "some/other/key", "baz", nil)
+	testSetKey(t, s, 5, "some/other/key", "baz")
 
 	// Check that the tombstone was created and that prevents the index
 	// from sliding backwards.
@@ -858,10 +858,10 @@ func TestStateStore_KVSDeleteTree(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create kvs entries in the state store.
-	testSetKey(t, s, 1, "foo/bar", "bar", nil)
-	testSetKey(t, s, 2, "foo/bar/baz", "baz", nil)
-	testSetKey(t, s, 3, "foo/bar/zip", "zip", nil)
-	testSetKey(t, s, 4, "foo/zorp", "zorp", nil)
+	testSetKey(t, s, 1, "foo/bar", "bar")
+	testSetKey(t, s, 2, "foo/bar/baz", "baz")
+	testSetKey(t, s, 3, "foo/bar/zip", "zip")
+	testSetKey(t, s, 4, "foo/zorp", "zorp")
 
 	// Calling tree deletion which affects nothing does not
 	// modify the table index.
@@ -931,12 +931,12 @@ func TestStateStore_Watches_PrefixDelete(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create some KVS entries
-	testSetKey(t, s, 1, "foo", "foo", nil)
-	testSetKey(t, s, 2, "foo/bar", "bar", nil)
-	testSetKey(t, s, 3, "foo/bar/zip", "zip", nil)
-	testSetKey(t, s, 4, "foo/bar/zip/zorp", "zorp", nil)
-	testSetKey(t, s, 5, "foo/bar/zip/zap", "zap", nil)
-	testSetKey(t, s, 6, "foo/nope", "nope", nil)
+	testSetKey(t, s, 1, "foo", "foo")
+	testSetKey(t, s, 2, "foo/bar", "bar")
+	testSetKey(t, s, 3, "foo/bar/zip", "zip")
+	testSetKey(t, s, 4, "foo/bar/zip/zorp", "zorp")
+	testSetKey(t, s, 5, "foo/bar/zip/zap", "zap")
+	testSetKey(t, s, 6, "foo/nope", "nope")
 
 	ws := memdb.NewWatchSet()
 	got, _, err := s.KVSList(ws, "foo/bar", nil)
@@ -987,7 +987,7 @@ func TestStateStore_Watches_PrefixDelete(t *testing.T) {
 
 	// Set a different key to bump the index. This shouldn't fire the
 	// watch since there's a different prefix.
-	testSetKey(t, s, 9, "some/other/key", "", nil)
+	testSetKey(t, s, 9, "some/other/key", "")
 
 	// Now ask for the index for a node within the prefix that was deleted
 	// We expect to get the max index in the tree
@@ -1125,7 +1125,7 @@ func TestStateStore_KVSLock(t *testing.T) {
 	}
 
 	// Lock an existing key.
-	testSetKey(t, s, 8, "bar", "bar", nil)
+	testSetKey(t, s, 8, "bar", "bar")
 	ok, err = s.KVSLock(9, &structs.DirEntry{Key: "bar", Value: []byte("xxx"), Session: session1})
 	if !ok || err != nil {
 		t.Fatalf("didn't get the lock: %v %s", ok, err)
@@ -1195,7 +1195,7 @@ func TestStateStore_KVSUnlock(t *testing.T) {
 	}
 
 	// Make a key and unlock it, without it being locked.
-	testSetKey(t, s, 4, "foo", "bar", nil)
+	testSetKey(t, s, 4, "foo", "bar")
 	ok, err = s.KVSUnlock(5, &structs.DirEntry{Key: "foo", Value: []byte("baz"), Session: session1})
 	if ok || err != nil {
 		t.Fatalf("didn't handle unlocking a non-locked key: %v %s", ok, err)
@@ -1384,9 +1384,9 @@ func TestStateStore_Tombstone_Snapshot_Restore(t *testing.T) {
 	s := testStateStore(t)
 
 	// Insert a key and then delete it to create a tombstone.
-	testSetKey(t, s, 1, "foo/bar", "bar", nil)
-	testSetKey(t, s, 2, "foo/bar/baz", "bar", nil)
-	testSetKey(t, s, 3, "foo/bar/zoo", "bar", nil)
+	testSetKey(t, s, 1, "foo/bar", "bar")
+	testSetKey(t, s, 2, "foo/bar/baz", "bar")
+	testSetKey(t, s, 3, "foo/bar/zoo", "bar")
 	if err := s.KVSDelete(4, "foo/bar", nil); err != nil {
 		t.Fatalf("err: %s", err)
 	}

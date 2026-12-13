@@ -13,17 +13,16 @@ import (
 	"github.com/hashicorp/go-uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/types"
 )
 
 func testUUID() string {
 	buf := make([]byte, 16)
-	if _, err := crand.Read(buf); err != nil {
-		panic(fmt.Errorf("failed to read random bytes: %v", err))
-	}
+	_, err := crand.Read(buf)
+	assert.That(err == nil, "crypto/rand.Read gives a nil error")
 
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%12x",
 		buf[0:4],
@@ -40,7 +39,7 @@ func snapshotIndexes(snap *Snapshot) ([]*IndexEntry, error) {
 	}
 	var indexes []*IndexEntry
 	for index := iter.Next(); index != nil; index = iter.Next() {
-		indexes = append(indexes, index.(*IndexEntry))
+		indexes = append(indexes, asType[*IndexEntry](index))
 	}
 	return indexes, nil
 }
@@ -64,9 +63,9 @@ func testStateStore(t *testing.T) *Store {
 
 // testRegisterPeering registers a peering into the state store.
 func testRegisterPeering(t *testing.T, s *Store, idx uint64, name string) *pbpeering.Peering {
-	uuid, err := uuid.GenerateUUID()
+	id, err := uuid.GenerateUUID()
 	require.NoError(t, err)
-	peering := &pbpeering.Peering{Name: name, ID: uuid}
+	peering := &pbpeering.Peering{Name: name, ID: id}
 	err = s.PeeringWrite(idx, &pbpeering.PeeringWriteRequest{Peering: peering})
 	require.NoError(t, err)
 	return peering
@@ -98,15 +97,16 @@ func regNodeWithMeta(meta map[string]string) func(*structs.Node) error {
 	}
 }
 
-// testRegisterNodePeer registers a node into the state store that was imported from peer.
-func testRegisterNodePeer(t *testing.T, s *Store, idx uint64, nodeID string, peer string) {
+// testRegisterNodePeer registers a node of the peer in the store.
+func testRegisterNodePeer(t *testing.T, s *Store, idx uint64, nodeID, peer string) {
 	testRegisterNodeOpts(t, s, idx, nodeID, func(node *structs.Node) error {
 		node.PeerName = peer
 		return nil
 	})
 }
 
-// testRegisterNodeOpts registers a node into the state store and runs opts to modify it prior to writing.
+// testRegisterNodeOpts registers a node in the store. Each option changes
+// the node before the write.
 func testRegisterNodeOpts(t *testing.T, s *Store, idx uint64, nodeID string, opts ...regNodeOption) {
 	node := &structs.Node{Node: nodeID}
 	for _, opt := range opts {
@@ -134,27 +134,28 @@ func testRegisterNodeOpts(t *testing.T, s *Store, idx uint64, nodeID string, opt
 	}
 }
 
-// testRegisterServicePeer registers a service into the state store that was imported from peer.
-func testRegisterServicePeer(t *testing.T, s *Store, idx uint64, nodeID, serviceID string, peer string) {
+// testRegisterServicePeer registers a service of the peer in the store.
+func testRegisterServicePeer(t *testing.T, s *Store, idx uint64, nodeID, serviceID, peer string) {
 	testRegisterServiceOpts(t, s, idx, nodeID, serviceID, func(service *structs.NodeService) {
 		service.PeerName = peer
 	})
 }
 
-// testRegisterServiceOpts registers a service into the state store and runs opts to modify it prior to writing.
+// testRegisterServiceOpts registers a service in the store. Each option
+// changes the service before the write.
 func testRegisterServiceOpts(t *testing.T, s *Store, idx uint64, nodeID, serviceID string, opts ...func(service *structs.NodeService)) {
 	testRegisterServiceWithChangeOpts(t, s, idx, nodeID, serviceID, false, opts...)
 }
 
-// testRegisterServiceWithChange registers a service and allow ensuring the consul index is updated
-// even if service already exists if using `modifyAccordingIndex`.
-// This is done by setting the transaction ID in "version" meta so service will be updated if it already exists
+// testRegisterServiceWithChange registers a service. When
+// modifyAccordingIndex is true, it puts idx in the "version" meta of the
+// service. Then the write changes the index also when the service exists.
 func testRegisterServiceWithChange(t *testing.T, s *Store, idx uint64, nodeID, serviceID string, modifyAccordingIndex bool) *structs.NodeService {
 	return testRegisterServiceWithChangeOpts(t, s, idx, nodeID, serviceID, modifyAccordingIndex)
 }
 
-// testRegisterServiceWithChangeOpts is the same as testRegisterServiceWithChange with the addition of opts that can
-// modify the service prior to writing.
+// testRegisterServiceWithChangeOpts is testRegisterServiceWithChange with
+// options. Each option changes the service before the write.
 func testRegisterServiceWithChangeOpts(t *testing.T, s *Store, idx uint64, nodeID, serviceID string, modifyAccordingIndex bool, opts ...func(service *structs.NodeService)) *structs.NodeService {
 	meta := make(map[string]string)
 	if modifyAccordingIndex {
@@ -220,10 +221,9 @@ func testRegisterServiceWithMeta(t *testing.T, s *Store, idx uint64, nodeID, ser
 	return svc
 }
 
-// testRegisterService register a service with given transaction idx
-// If the service already exists, transaction number might not be increased
-// Use `testRegisterServiceWithChange()` if you want perform a registration that
-// ensures the transaction is updated by setting idx in Meta of Service
+// testRegisterService registers a service at the index idx. When the service
+// exists, the index can stay the same. To change the index in all cases,
+// use testRegisterServiceWithChange.
 func testRegisterService(t *testing.T, s *Store, idx uint64, nodeID, serviceID string) *structs.NodeService {
 	return testRegisterServiceWithChange(t, s, idx, nodeID, serviceID, false)
 }
@@ -276,13 +276,15 @@ func testRegisterGatewayService(t *testing.T, s *Store, kind structs.ServiceKind
 }
 
 func testRegisterCheck(t *testing.T, s *Store, idx uint64,
-	nodeID string, serviceID string, checkID types.CheckID, state string) {
+	nodeID string, serviceID string, checkID types.CheckID, state string,
+) {
 	testRegisterCheckWithPartition(t, s, idx,
 		nodeID, serviceID, checkID, state, "")
 }
 
 func testRegisterCheckWithPartition(t *testing.T, s *Store, idx uint64,
-	nodeID string, serviceID string, checkID types.CheckID, state string, partition string) {
+	nodeID string, serviceID string, checkID types.CheckID, state string, partition string,
+) {
 	chk := &structs.HealthCheck{
 		Node:           nodeID,
 		CheckID:        checkID,
@@ -308,18 +310,18 @@ func testRegisterCheckWithPartition(t *testing.T, s *Store, idx uint64,
 	}
 }
 
-func testRegisterSidecarProxy(t *testing.T, s *Store, idx uint64, nodeID string, targetServiceID string) {
+func testRegisterSidecarProxy(t *testing.T, s *Store, idx uint64, nodeID, targetServiceID string) {
 	testRegisterSidecarProxyOpts(t, s, idx, nodeID, targetServiceID)
 }
 
-// testRegisterSidecarProxyPeer adds a sidecar proxy to the state store that was imported from peer.
-func testRegisterSidecarProxyPeer(t *testing.T, s *Store, idx uint64, nodeID string, targetServiceID string, peer string) {
+// testRegisterSidecarProxyPeer adds a sidecar proxy of the peer to the store.
+func testRegisterSidecarProxyPeer(t *testing.T, s *Store, idx uint64, nodeID, targetServiceID, peer string) {
 	testRegisterSidecarProxyOpts(t, s, idx, nodeID, targetServiceID, func(service *structs.NodeService) {
 		service.PeerName = peer
 	})
 }
 
-func testRegisterSidecarProxyOpts(t *testing.T, s *Store, idx uint64, nodeID string, targetServiceID string, opts ...func(service *structs.NodeService)) {
+func testRegisterSidecarProxyOpts(t *testing.T, s *Store, idx uint64, nodeID, targetServiceID string, opts ...func(service *structs.NodeService)) {
 	svc := &structs.NodeService{
 		ID:      targetServiceID + "-sidecar-proxy",
 		Service: targetServiceID + "-sidecar-proxy",
@@ -336,18 +338,19 @@ func testRegisterSidecarProxyOpts(t *testing.T, s *Store, idx uint64, nodeID str
 	require.NoError(t, s.EnsureService(idx, nodeID, svc))
 }
 
-func testRegisterConnectNativeService(t *testing.T, s *Store, idx uint64, nodeID string, serviceID string) {
+func testRegisterConnectNativeService(t *testing.T, s *Store, idx uint64, nodeID, serviceID string) {
 	testRegisterConnectNativeServiceOpts(t, s, idx, nodeID, serviceID)
 }
 
-// testRegisterConnectNativeServicePeer adds a connect native service to the state store that was imported from peer.
-func testRegisterConnectNativeServicePeer(t *testing.T, s *Store, idx uint64, nodeID string, serviceID string, peer string) {
+// testRegisterConnectNativeServicePeer adds a Connect native service of the
+// peer to the store.
+func testRegisterConnectNativeServicePeer(t *testing.T, s *Store, idx uint64, nodeID, serviceID, peer string) {
 	testRegisterConnectNativeServiceOpts(t, s, idx, nodeID, serviceID, func(service *structs.NodeService) {
 		service.PeerName = peer
 	})
 }
 
-func testRegisterConnectNativeServiceOpts(t *testing.T, s *Store, idx uint64, nodeID string, serviceID string, opts ...func(service *structs.NodeService)) {
+func testRegisterConnectNativeServiceOpts(t *testing.T, s *Store, idx uint64, nodeID, serviceID string, opts ...func(service *structs.NodeService)) {
 	svc := &structs.NodeService{
 		ID:      serviceID,
 		Service: serviceID,
@@ -362,13 +365,11 @@ func testRegisterConnectNativeServiceOpts(t *testing.T, s *Store, idx uint64, no
 	require.NoError(t, s.EnsureService(idx, nodeID, svc))
 }
 
-func testSetKey(t *testing.T, s *Store, idx uint64, key, value string, entMeta *acl.EnterpriseMeta) {
+// testSetKey writes a KV entry and checks that the store has it.
+func testSetKey(t *testing.T, s *Store, idx uint64, key, value string) {
 	entry := &structs.DirEntry{
 		Key:   key,
 		Value: []byte(value),
-	}
-	if entMeta != nil {
-		entry.EnterpriseMeta = *entMeta
 	}
 
 	if err := s.KVSSet(idx, entry); err != nil {
@@ -387,11 +388,9 @@ func testSetKey(t *testing.T, s *Store, idx uint64, key, value string, entMeta *
 	}
 }
 
-// watchFired is a helper for unit tests that returns if the given watch set
-// fired (it doesn't care which watch actually fired). This uses a fixed
-// timeout since we already expect the event happened before calling this and
-// just need to distinguish a fire from a timeout. We do need a little time to
-// allow the watch to set up any goroutines, though.
+// watchFired reports whether a watch of the set fired. The caller expects
+// the event before the call, so a short fixed time limit is enough. The
+// limit gives the watch time to start its goroutines.
 func watchFired(ws memdb.WatchSet) bool {
 	timedOut := ws.Watch(time.After(50 * time.Millisecond))
 	return !timedOut
@@ -400,8 +399,8 @@ func watchFired(ws memdb.WatchSet) bool {
 func TestStateStore_Restore_Abort(t *testing.T) {
 	s := testStateStore(t)
 
-	// The detailed restore functions are tested below, this just checks
-	// that abort works.
+	// Other tests check each restore function. This test checks only the
+	// abort.
 	restore := s.Restore()
 	entry := &structs.DirEntry{
 		Key:   "foo",
@@ -445,8 +444,8 @@ func TestStateStore_maxIndex(t *testing.T) {
 	testRegisterNode(t, s, 1, "bar")
 	testRegisterService(t, s, 2, "foo", "consul")
 
-	if max := s.maxIndex(tableNodes, tableServices); max != 2 {
-		t.Fatalf("bad max: %d", max)
+	if got := s.maxIndex(tableNodes, tableServices); got != 2 {
+		t.Fatalf("bad max: %d", got)
 	}
 }
 
@@ -462,7 +461,7 @@ func TestStateStore_indexUpdateMaxTxn(t *testing.T) {
 	}
 	require.NoError(t, tx.Commit())
 
-	if max := s.maxIndex(tableNodes); max != 3 {
-		t.Fatalf("bad max: %d", max)
+	if got := s.maxIndex(tableNodes); got != 3 {
+		t.Fatalf("bad max: %d", got)
 	}
 }

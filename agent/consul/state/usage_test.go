@@ -18,7 +18,7 @@ import (
 func TestStateStore_Usage_NodeUsage(t *testing.T) {
 	s := testStateStore(t)
 
-	// No nodes have been registered, and thus no usage entry exists
+	// The store has no nodes, so it has no usage entry
 	idx, usage, err := s.NodeUsage()
 	require.NoError(t, err)
 	require.Equal(t, idx, uint64(0))
@@ -60,7 +60,7 @@ func TestStateStore_Usage_NodeUsagePeering(t *testing.T) {
 	testRegisterNode(t, s, 1, "node2")
 
 	testutil.RunStep(t, "write node", func(t *testing.T) {
-		// Test that we're only tracking the local node.
+		// The count has only the local node.
 		idx, usage, err := s.NodeUsage()
 		require.NoError(t, err)
 		require.Equal(t, uint64(1), idx)
@@ -68,7 +68,7 @@ func TestStateStore_Usage_NodeUsagePeering(t *testing.T) {
 	})
 
 	testutil.RunStep(t, "delete node", func(t *testing.T) {
-		// Deregister the remote peered node. Count should remain the same.
+		// Deregister the peered node. The count does not change.
 		require.NoError(t, s.DeleteNode(2, "node1", nil, "peer"))
 		idx, usage, err := s.NodeUsage()
 		require.NoError(t, err)
@@ -80,7 +80,7 @@ func TestStateStore_Usage_NodeUsagePeering(t *testing.T) {
 func TestStateStore_Usage_PeeringUsage(t *testing.T) {
 	s := testStateStore(t)
 
-	// No nodes have been registered, and thus no usage entry exists
+	// The store has no nodes, so it has no usage entry
 	idx, usage, err := s.PeeringUsage()
 	require.NoError(t, err)
 	require.Equal(t, idx, uint64(0))
@@ -116,15 +116,15 @@ func TestStateStore_Usage_PeeringUsage_Delete(t *testing.T) {
 func TestStateStore_Usage_KVUsage(t *testing.T) {
 	s := testStateStore(t)
 
-	// No keys have been registered, and thus no usage entry exists
+	// The store has no keys, so it has no usage entry
 	idx, usage, err := s.KVUsage()
 	require.NoError(t, err)
 	require.Equal(t, idx, uint64(0))
 	require.Equal(t, usage.KVCount, 0)
 
-	testSetKey(t, s, 0, "key-1", "0", nil)
-	testSetKey(t, s, 1, "key-2", "0", nil)
-	testSetKey(t, s, 2, "key-2", "1", nil)
+	testSetKey(t, s, 0, "key-1", "0")
+	testSetKey(t, s, 1, "key-2", "0")
+	testSetKey(t, s, 2, "key-2", "1")
 
 	idx, usage, err = s.KVUsage()
 	require.NoError(t, err)
@@ -135,9 +135,9 @@ func TestStateStore_Usage_KVUsage(t *testing.T) {
 func TestStateStore_Usage_KVUsage_Delete(t *testing.T) {
 	s := testStateStore(t)
 
-	testSetKey(t, s, 0, "key-1", "0", nil)
-	testSetKey(t, s, 1, "key-2", "0", nil)
-	testSetKey(t, s, 2, "key-2", "1", nil)
+	testSetKey(t, s, 0, "key-1", "0")
+	testSetKey(t, s, 1, "key-2", "0")
+	testSetKey(t, s, 2, "key-2", "1")
 
 	idx, usage, err := s.KVUsage()
 	require.NoError(t, err)
@@ -154,7 +154,7 @@ func TestStateStore_Usage_KVUsage_Delete(t *testing.T) {
 func TestStateStore_Usage_ServiceUsageEmpty(t *testing.T) {
 	s := testStateStore(t)
 
-	// No services have been registered, and thus no usage entry exists
+	// The store has no services, so it has no usage entry
 	idx, usage, err := s.ServiceUsage(nil)
 	require.NoError(t, err)
 	require.Equal(t, idx, uint64(0))
@@ -202,7 +202,8 @@ func TestStateStore_Usage_ServiceUsage(t *testing.T) {
 	testRegisterSidecarProxy(t, s, 16, "node2", "service2")
 
 	select {
-	case <-ws.WatchCh(context.Background()):
+	case watchErr := <-ws.WatchCh(context.Background()):
+		require.NoError(t, watchErr)
 	case <-time.After(100 * time.Millisecond):
 		t.Fatal("timeout waiting on WatchSet")
 	}
@@ -299,7 +300,7 @@ func TestStateStore_Usage_ServiceUsagePeering(t *testing.T) {
 func TestStateStore_Usage_Restore(t *testing.T) {
 	s := testStateStore(t)
 	restore := s.Restore()
-	restore.Registration(9, &structs.RegisterRequest{
+	require.NoError(t, restore.Registration(9, &structs.RegisterRequest{
 		Node: "test-node",
 		Service: &structs.NodeService{
 			ID:      "mysql",
@@ -307,8 +308,8 @@ func TestStateStore_Usage_Restore(t *testing.T) {
 			Port:    8080,
 			Address: "198.18.0.2",
 		},
-	})
-	restore.Registration(9, &structs.RegisterRequest{
+	}))
+	require.NoError(t, restore.Registration(9, &structs.RegisterRequest{
 		Node: "test-node",
 		Service: &structs.NodeService{
 			ID:      "mysql1",
@@ -316,7 +317,7 @@ func TestStateStore_Usage_Restore(t *testing.T) {
 			Port:    8081,
 			Address: "198.18.0.2",
 		},
-	})
+	}))
 	require.NoError(t, restore.Commit())
 
 	idx, nodeUsage, err := s.NodeUsage()
@@ -336,7 +337,7 @@ func TestStateStore_Usage_updateUsage_Underflow(t *testing.T) {
 	s := testStateStore(t)
 	txn := s.db.WriteTxn(1)
 
-	// A single delete change will cause a negative count
+	// One delete change gives a negative count.
 	changes := Changes{
 		Index: 1,
 		Changes: memdb.Changes{
@@ -363,11 +364,11 @@ func TestStateStore_Usage_updateUsage_Underflow(t *testing.T) {
 	// Check that we do not underflow
 	u, err := txn.First("usage", "id", "nodes")
 	require.NoError(t, err)
-	require.Equal(t, 0, u.(*UsageEntry).Count)
+	require.Equal(t, 0, asType[*UsageEntry](u).Count)
 
 	u, err = txn.First("usage", "id", connectUsageTableName(string(structs.ServiceKindConnectProxy)))
 	require.NoError(t, err)
-	require.Equal(t, 0, u.(*UsageEntry).Count)
+	require.Equal(t, 0, asType[*UsageEntry](u).Count)
 
 	// A insert a change to create a usage entry
 	changes = Changes{
@@ -384,7 +385,7 @@ func TestStateStore_Usage_updateUsage_Underflow(t *testing.T) {
 	err = updateUsage(txn, changes)
 	require.NoError(t, err)
 
-	// Two deletes will cause a negative count now
+	// Two deletes give a negative count.
 	changes = Changes{
 		Index: 1,
 		Changes: memdb.Changes{
@@ -407,7 +408,7 @@ func TestStateStore_Usage_updateUsage_Underflow(t *testing.T) {
 	// Check that we do not underflow
 	u, err = txn.First("usage", "id", "nodes")
 	require.NoError(t, err)
-	require.Equal(t, 0, u.(*UsageEntry).Count)
+	require.Equal(t, 0, asType[*UsageEntry](u).Count)
 }
 
 func TestStateStore_Usage_ServiceUsage_updatingService(t *testing.T) {
@@ -526,7 +527,6 @@ func TestStateStore_Usage_ServiceUsage_updatingService(t *testing.T) {
 		require.Equal(t, usage.ServiceInstances, 3)
 		require.Equal(t, 2, usage.ConnectServiceInstances[connectNativeInstancesTable])
 		require.Equal(t, 3, usage.BillableServiceInstances)
-
 	})
 }
 

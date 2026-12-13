@@ -69,3 +69,6 @@ agent/consul/state/indexer.go
 agent/consul/state/txn.go
 agent/consul/state/indexer_test.go
 agent/consul/state/txn_cas_test.go
+agent/consul/state/txn_test.go
+agent/consul/state/usage_test.go
+agent/consul/state/state_store_test.go

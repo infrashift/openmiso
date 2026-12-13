@@ -4,6 +4,7 @@
 package state
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ import (
 	"github.com/infrashift/openmiso/types"
 )
 
-//nolint:staticcheck
+//nolint:staticcheck // SA1019: the test uses the deprecated legacy intention fields.
 func TestStateStore_Txn_LegacyIntention(t *testing.T) {
 	s := testStateStore(t)
 
@@ -46,8 +47,7 @@ func TestStateStore_Txn_LegacyIntention(t *testing.T) {
 		Meta:            map[string]string{},
 	}
 
-	// Write the first two to the state store, leave the third
-	// to be created by the transaction operation.
+	// Write the first two to the store. The transaction creates the third.
 	require.NoError(t, s.LegacyIntentionSet(1, ixn1))
 	require.NoError(t, s.LegacyIntentionSet(2, ixn2))
 
@@ -81,7 +81,7 @@ func TestStateStore_Txn_LegacyIntention(t *testing.T) {
 	expected := structs.TxnResults{}
 	require.Equal(t, expected, results)
 
-	// Pull the resulting state store contents.
+	// Read the contents of the store after the transaction.
 	idx, actual, fromConfig, err := s.Intentions(nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, uint64(3), idx, "wrong index")
@@ -130,9 +130,9 @@ func TestStateStore_Txn_Node(t *testing.T) {
 			ID:   types.NodeID(testUUID()),
 		}
 
-		// Leave node5 to be created by an operation.
+		// An operation creates node5.
 		if i < 5 {
-			s.EnsureNode(uint64(i+1), &nodes[i])
+			require.NoError(t, s.EnsureNode(uint64(i+1), &nodes[i]))
 		}
 	}
 
@@ -198,7 +198,7 @@ func TestStateStore_Txn_Node(t *testing.T) {
 	}
 	require.Equal(t, expected, results)
 
-	// Pull the resulting state store contents.
+	// Read the contents of the store after the transaction.
 	idx, actual, err := s.Nodes(nil, nil, "")
 	require.NoError(t, err)
 	if idx != 8 {
@@ -313,7 +313,7 @@ func TestStateStore_Txn_Service(t *testing.T) {
 	}
 	require.Equal(t, expected, results)
 
-	// Pull the resulting state store contents.
+	// Read the contents of the store after the transaction.
 	idx, actual, err := s.NodeServices(nil, "node1", nil, "")
 	require.NoError(t, err)
 	if idx != 6 {
@@ -466,7 +466,7 @@ func TestStateStore_Txn_Checks(t *testing.T) {
 	}
 	require.Equal(t, expected, results)
 
-	// Pull the resulting state store contents.
+	// Read the contents of the store after the transaction.
 	idx, actual, err := s.NodeChecks(nil, "node1", nil, "")
 	require.NoError(t, err)
 	if idx != 6 {
@@ -513,11 +513,11 @@ func TestStateStore_Txn_KVS(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create KV entries in the state store.
-	testSetKey(t, s, 1, "foo/delete", "bar", nil)
-	testSetKey(t, s, 2, "foo/bar/baz", "baz", nil)
-	testSetKey(t, s, 3, "foo/bar/zip", "zip", nil)
-	testSetKey(t, s, 4, "foo/zorp", "zorp", nil)
-	testSetKey(t, s, 5, "foo/update", "stale", nil)
+	testSetKey(t, s, 1, "foo/delete", "bar")
+	testSetKey(t, s, 2, "foo/bar/baz", "baz")
+	testSetKey(t, s, 3, "foo/bar/zip", "zip")
+	testSetKey(t, s, 4, "foo/zorp", "zorp")
+	testSetKey(t, s, 5, "foo/update", "stale")
 
 	// Make a real session.
 	testRegisterNode(t, s, 6, "node1")
@@ -739,7 +739,6 @@ func TestStateStore_Txn_KVS(t *testing.T) {
 		},
 		&structs.TxnResult{
 			KV: &structs.DirEntry{
-
 				Key: "foo/update",
 				RaftIndex: structs.RaftIndex{
 					CreateIndex: 5,
@@ -836,7 +835,7 @@ func TestStateStore_Txn_KVS(t *testing.T) {
 		}
 	}
 
-	// Pull the resulting state store contents.
+	// Read the contents of the store after the transaction.
 	idx, actual, err := s.KVSList(nil, "", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -879,7 +878,7 @@ func TestStateStore_Txn_KVS(t *testing.T) {
 		if e.Key != actual[i].Key {
 			t.Fatalf("expected key %s, got %s", e.Key, actual[i].Key)
 		}
-		if string(e.Value) != string(actual[i].Value) {
+		if !bytes.Equal(e.Value, actual[i].Value) {
 			t.Fatalf("expected value %s, got %s", e.Value, actual[i].Value)
 		}
 		if e.LockIndex != actual[i].LockIndex {
@@ -898,8 +897,8 @@ func TestStateStore_Txn_KVS_Rollback(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create KV entries in the state store.
-	testSetKey(t, s, 1, "foo/delete", "bar", nil)
-	testSetKey(t, s, 2, "foo/update", "stale", nil)
+	testSetKey(t, s, 1, "foo/delete", "bar")
+	testSetKey(t, s, 2, "foo/update", "stale")
 
 	testRegisterNode(t, s, 3, "node1")
 	session := testUUID()
@@ -962,7 +961,7 @@ func TestStateStore_Txn_KVS_Rollback(t *testing.T) {
 			if e.Key != actual[i].Key {
 				t.Fatalf("expected key %s, got %s", e.Key, actual[i].Key)
 			}
-			if string(e.Value) != string(actual[i].Value) {
+			if !bytes.Equal(e.Value, actual[i].Value) {
 				t.Fatalf("expected value %s, got %s", e.Value, actual[i].Value)
 			}
 			if e.LockIndex != actual[i].LockIndex {
@@ -1105,9 +1104,9 @@ func TestStateStore_Txn_KVS_RO(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create KV entries in the state store.
-	testSetKey(t, s, 1, "foo", "bar", nil)
-	testSetKey(t, s, 2, "foo/bar/baz", "baz", nil)
-	testSetKey(t, s, 3, "foo/bar/zip", "zip", nil)
+	testSetKey(t, s, 1, "foo", "bar")
+	testSetKey(t, s, 2, "foo/bar/baz", "baz")
+	testSetKey(t, s, 3, "foo/bar/zip", "zip")
 
 	// Set up a transaction that hits all the read-only operations.
 	ops := structs.TxnOps{
@@ -1227,9 +1226,9 @@ func TestStateStore_Txn_KVS_RO_Safety(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create KV entries in the state store.
-	testSetKey(t, s, 1, "foo", "bar", nil)
-	testSetKey(t, s, 2, "foo/bar/baz", "baz", nil)
-	testSetKey(t, s, 3, "foo/bar/zip", "zip", nil)
+	testSetKey(t, s, 1, "foo", "bar")
+	testSetKey(t, s, 2, "foo/bar/baz", "baz")
+	testSetKey(t, s, 3, "foo/bar/zip", "zip")
 
 	// Set up a transaction that hits all the read-only operations.
 	ops := structs.TxnOps{
@@ -1291,8 +1290,8 @@ func TestStateStore_Txn_KVS_ModifyIndexes(t *testing.T) {
 	s := testStateStore(t)
 
 	// Create KV entries in the state store.
-	testSetKey(t, s, 1, "foo/a", "bar", nil)
-	testSetKey(t, s, 2, "foo/b", "bar", nil)
+	testSetKey(t, s, 1, "foo/a", "bar")
+	testSetKey(t, s, 2, "foo/b", "bar")
 
 	// Set up a transaction that actually changes `a`,
 	// but passes original value for `b`.
@@ -1366,7 +1365,7 @@ func TestStateStore_Txn_KVS_ModifyIndexes(t *testing.T) {
 		}
 	}
 
-	// Pull the resulting state store contents.
+	// Read the contents of the store after the transaction.
 	idx, actual, err := s.KVSList(nil, "", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -1401,7 +1400,7 @@ func TestStateStore_Txn_KVS_ModifyIndexes(t *testing.T) {
 		if e.Key != actual[i].Key {
 			t.Fatalf("expected key %s, got %s", e.Key, actual[i].Key)
 		}
-		if string(e.Value) != string(actual[i].Value) {
+		if !bytes.Equal(e.Value, actual[i].Value) {
 			t.Fatalf("expected value %s, got %s", e.Value, actual[i].Value)
 		}
 		if e.LockIndex != actual[i].LockIndex {
