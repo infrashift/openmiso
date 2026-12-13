@@ -34,7 +34,7 @@ func TestStateStore_ReapTombstones(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Pull out the list and check the index, which should come from the
+	// Get the list and check the index. The index must come from the
 	// tombstones.
 	idx, _, err := s.KVSList(nil, "foo/", nil)
 	if err != nil {
@@ -45,11 +45,11 @@ func TestStateStore_ReapTombstones(t *testing.T) {
 	}
 
 	// Reap the tombstones <= 6.
-	if err := s.ReapTombstones(8, 6); err != nil {
+	if err = s.ReapTombstones(8, 6); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Should still be good because 7 is in there.
+	// The index is still correct because 7 is in the list.
 	idx, _, err = s.KVSList(nil, "foo/", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -59,11 +59,11 @@ func TestStateStore_ReapTombstones(t *testing.T) {
 	}
 
 	// Now reap them all.
-	if err := s.ReapTombstones(9, 7); err != nil {
+	if err = s.ReapTombstones(9, 7); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// At this point the sub index will slide backwards.
+	// Now the sub index goes back.
 	idx, _, err = s.KVSList(nil, "foo/", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -143,7 +143,7 @@ func TestStateStore_GC(t *testing.T) {
 		t.Fatalf("GC never fired")
 	}
 
-	// Finally, try it with an expiring session.
+	// Last, try it with a session that has a TTL.
 	testRegisterNode(t, s, 9, "node1")
 	session := &structs.Session{
 		ID:       testUUID(),
@@ -200,7 +200,7 @@ func TestStateStore_KVSSet_KVSGet(t *testing.T) {
 		Key:   "foo",
 		Value: []byte("bar"),
 	}
-	if err := s.KVSSet(1, entry); err != nil {
+	if err = s.KVSSet(1, entry); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if !watchFired(ws) {
@@ -220,7 +220,7 @@ func TestStateStore_KVSSet_KVSGet(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Check that the index was injected into the result.
+	// Check that the result contains the index.
 	if result.CreateIndex != 1 || result.ModifyIndex != 1 {
 		t.Fatalf("bad index: %d, %d", result.CreateIndex, result.ModifyIndex)
 	}
@@ -230,12 +230,12 @@ func TestStateStore_KVSSet_KVSGet(t *testing.T) {
 		t.Fatalf("expected 'bar', got: '%s'", v)
 	}
 
-	// Updating the entry works and changes the index.
+	// An update of the entry works and changes the index.
 	update := &structs.DirEntry{
 		Key:   "foo",
 		Value: []byte("baz"),
 	}
-	if err := s.KVSSet(2, update); err != nil {
+	if err = s.KVSSet(2, update); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if !watchFired(ws) {
@@ -258,13 +258,13 @@ func TestStateStore_KVSSet_KVSGet(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Attempt to set the session during an update.
+	// Try to set the session during an update.
 	update = &structs.DirEntry{
 		Key:     "foo",
 		Value:   []byte("zoo"),
 		Session: "nope",
 	}
-	if err := s.KVSSet(3, update); err != nil {
+	if err = s.KVSSet(3, update); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if !watchFired(ws) {
@@ -293,7 +293,7 @@ func TestStateStore_KVSSet_KVSGet(t *testing.T) {
 	// Make a real session and then lock the key to set the session.
 	testRegisterNode(t, s, 4, "node1")
 	session := testUUID()
-	if err := s.SessionCreate(5, &structs.Session{ID: session, Node: "node1"}); err != nil {
+	if err = s.SessionCreate(5, &structs.Session{ID: session, Node: "node1"}); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	update = &structs.DirEntry{
@@ -328,13 +328,13 @@ func TestStateStore_KVSSet_KVSGet(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Now make an update without the session and make sure it gets applied
-	// and doesn't take away the session (it is allowed to change the value).
+	// Now make an update without the session. Make sure that the update
+	// occurs and keeps the session. The update can change the value.
 	update = &structs.DirEntry{
 		Key:   "foo",
 		Value: []byte("stoleit"),
 	}
-	if err := s.KVSSet(7, update); err != nil {
+	if err = s.KVSSet(7, update); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if !watchFired(ws) {
@@ -360,7 +360,7 @@ func TestStateStore_KVSSet_KVSGet(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Setting some unrelated key should not fire the watch.
+	// A set of an unrelated key must not fire the watch.
 	testSetKey(t, s, 8, "other", "yup")
 	if watchFired(ws) {
 		t.Fatalf("bad")
@@ -418,7 +418,7 @@ func TestStateStore_KVSList(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Check that all of the keys were returned
+	// Check that the call returns all of the keys.
 	if n := len(entries); n != 5 {
 		t.Fatalf("expected 5 kvs entries, got: %d", n)
 	}
@@ -432,7 +432,7 @@ func TestStateStore_KVSList(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Check that only the keys in the prefix were returned
+	// Check that the call returns only the keys in the prefix.
 	if n := len(entries); n != 2 {
 		t.Fatalf("expected 2 kvs entries, got: %d", n)
 	}
@@ -446,7 +446,7 @@ func TestStateStore_KVSList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %s", err)
 	}
-	if err := s.KVSDelete(6, "foo/bar/baz", nil); err != nil {
+	if err = s.KVSDelete(6, "foo/bar/baz", nil); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if !watchFired(ws) {
@@ -477,9 +477,9 @@ func TestStateStore_KVSList(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Now reap the tombstones and make sure we get the latest index
-	// since there are no matching keys.
-	if err := s.ReapTombstones(8, 6); err != nil {
+	// Now reap the tombstones. Make sure that we get the latest index,
+	// because no keys match.
+	if err = s.ReapTombstones(8, 6); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	idx, _, err = s.KVSList(nil, "foo/bar/baz", nil)
@@ -512,7 +512,7 @@ func TestStateStore_KVSDelete(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// The entry was removed from the state store
+	// The state store does not contain the entry.
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
@@ -524,22 +524,22 @@ func TestStateStore_KVSDelete(t *testing.T) {
 		t.Fatalf("expected kvs entry to be deleted, got: %#v", e)
 	}
 
-	// Try fetching the other keys to ensure they still exist
+	// Get the other keys to make sure that they still exist.
 	e, err = tx.First(tableKVs, indexID, Query{Value: "foo/bar"})
 	if err != nil {
 		t.Fatalf("err: %s", err)
 	}
-	if e == nil || string(e.(*structs.DirEntry).Value) != "bar" {
+	if e == nil || string(asType[*structs.DirEntry](e).Value) != "bar" {
 		t.Fatalf("bad kvs entry: %#v", e)
 	}
 
-	// Check that the index table was updated
+	// Check that the delete updated the index table.
 	if idx := s.maxIndex(partitionedIndexEntryName(tableKVs, "default")); idx != 3 {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Check that the tombstone was created and that prevents the index
-	// from sliding backwards.
+	// Check that the delete made a tombstone, so that the index does not
+	// go back.
 	idx, _, err := s.KVSList(nil, "foo", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -548,9 +548,9 @@ func TestStateStore_KVSDelete(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Now reap the tombstone and watch the index revert to the remaining
-	// foo/bar key's index.
-	if err := s.ReapTombstones(4, 3); err != nil {
+	// Now reap the tombstone. The index goes back to the index of the
+	// foo/bar key.
+	if err = s.ReapTombstones(4, 3); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	idx, _, err = s.KVSList(nil, "foo", nil)
@@ -561,8 +561,8 @@ func TestStateStore_KVSDelete(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Deleting a nonexistent key should be idempotent and not return an
-	// error
+	// A delete of a key that does not exist is idempotent and does not
+	// return an error.
 	if err := s.KVSDelete(5, "foo", nil); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -585,8 +585,8 @@ func TestStateStore_KVSDeleteCAS(t *testing.T) {
 		t.Fatalf("expected (false, nil), got: (%v, %#v)", ok, err)
 	}
 
-	// Check that the index is untouched and the entry
-	// has not been deleted.
+	// Check that the index did not change and that the entry
+	// still exists.
 	idx, e, err := s.KVSGet(nil, "foo", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -598,14 +598,14 @@ func TestStateStore_KVSDeleteCAS(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Do another CAS delete, this time with the correct index
-	// which should cause the delete to take place.
+	// Do another CAS delete, this time with the correct index.
+	// This delete removes the entry.
 	ok, err = s.KVSDeleteCAS(4, 2, "bar", nil)
 	if !ok || err != nil {
 		t.Fatalf("expected (true, nil), got: (%v, %#v)", ok, err)
 	}
 
-	// Entry was deleted and index was updated
+	// The delete removed the entry and updated the index.
 	idx, e, err = s.KVSGet(nil, "bar", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -620,8 +620,8 @@ func TestStateStore_KVSDeleteCAS(t *testing.T) {
 	// Add another key to bump the index.
 	testSetKey(t, s, 5, "some/other/key", "baz")
 
-	// Check that the tombstone was created and that prevents the index
-	// from sliding backwards.
+	// Check that the delete made a tombstone, so that the index does not
+	// go back.
 	idx, _, err = s.KVSList(nil, "bar", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -630,9 +630,9 @@ func TestStateStore_KVSDeleteCAS(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Now reap the tombstone and watch the index move up to the table
-	// index since there are no matching keys.
-	if err := s.ReapTombstones(6, 4); err != nil {
+	// Now reap the tombstone. The index moves up to the table index,
+	// because no keys match.
+	if err = s.ReapTombstones(6, 4); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	idx, _, err = s.KVSList(nil, "bar", nil)
@@ -643,8 +643,8 @@ func TestStateStore_KVSDeleteCAS(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// A delete on a nonexistent key should be idempotent and not return an
-	// error
+	// A delete of a key that does not exist is idempotent and does not
+	// return an error.
 	ok, err = s.KVSDeleteCAS(7, 2, "bar", nil)
 	if !ok || err != nil {
 		t.Fatalf("expected (true, nil), got: (%v, %#v)", ok, err)
@@ -657,8 +657,7 @@ func TestStateStore_KVSDeleteCAS(t *testing.T) {
 func TestStateStore_KVSSetCAS(t *testing.T) {
 	s := testStateStore(t)
 
-	// Doing a CAS with ModifyIndex != 0 and no existing entry
-	// is a no-op.
+	// A CAS with ModifyIndex != 0 and no entry does nothing.
 	entry := &structs.DirEntry{
 		Key:   "foo",
 		Value: []byte("foo"),
@@ -674,7 +673,8 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 
 	// Check that nothing was actually stored
 	tx := s.db.Txn(false)
-	if e, err := tx.First(tableKVs, indexID, Query{Value: "foo"}); e != nil || err != nil {
+	e, err := tx.First(tableKVs, indexID, Query{Value: "foo"})
+	if e != nil || err != nil {
 		t.Fatalf("expected (nil, nil), got: (%#v, %#v)", e, err)
 	}
 	tx.Abort()
@@ -684,8 +684,8 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Doing a CAS with a ModifyIndex of zero when no entry exists
-	// performs the set and saves into the state store.
+	// A CAS with a ModifyIndex of zero when no entry exists sets the
+	// entry and saves it in the state store.
 	entry = &structs.DirEntry{
 		Key:   "foo",
 		Value: []byte("foo"),
@@ -699,7 +699,7 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("expected (true, nil), got: (%#v, %#v)", ok, err)
 	}
 
-	// Entry was inserted
+	// The CAS added the entry.
 	idx, entry, err := s.KVSGet(nil, "foo", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -711,8 +711,8 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Doing a CAS with a ModifyIndex of zero when an entry exists does
-	// not do anything.
+	// A CAS with a ModifyIndex of zero when an entry exists does
+	// nothing.
 	entry = &structs.DirEntry{
 		Key:   "foo",
 		Value: []byte("foo"),
@@ -726,8 +726,8 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("expected (false, nil), got: (%#v, %#v)", ok, err)
 	}
 
-	// Doing a CAS with a ModifyIndex which does not match the current
-	// index does not do anything.
+	// A CAS with a ModifyIndex that is not the current index does
+	// nothing.
 	entry = &structs.DirEntry{
 		Key:   "foo",
 		Value: []byte("bar"),
@@ -753,8 +753,7 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Doing a CAS with the proper current index should make the
-	// modification.
+	// A CAS with the correct current index makes the change.
 	entry = &structs.DirEntry{
 		Key:   "foo",
 		Value: []byte("bar"),
@@ -768,7 +767,7 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("expected (true, nil), got: (%#v, %#v)", ok, err)
 	}
 
-	// Entry was updated
+	// The CAS updated the entry.
 	idx, entry, err = s.KVSGet(nil, "foo", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -780,7 +779,7 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Attempt to update the session during the CAS.
+	// Try to update the session during the CAS.
 	entry = &structs.DirEntry{
 		Key:     "foo",
 		Value:   []byte("zoo"),
@@ -795,7 +794,7 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("expected (true, nil), got: (%#v, %#v)", ok, err)
 	}
 
-	// Entry was updated, but the session should have been ignored.
+	// The CAS updated the entry, but it ignored the session.
 	idx, entry, err = s.KVSGet(nil, "foo", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -808,10 +807,10 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Now lock it and try the update, which should keep the session.
+	// Now lock it and try the update. The update must keep the session.
 	testRegisterNode(t, s, 5, "node1")
 	session := testUUID()
-	if err := s.SessionCreate(6, &structs.Session{ID: session, Node: "node1"}); err != nil {
+	if err = s.SessionCreate(6, &structs.Session{ID: session, Node: "node1"}); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	entry = &structs.DirEntry{
@@ -840,7 +839,7 @@ func TestStateStore_KVSSetCAS(t *testing.T) {
 		t.Fatalf("expected (true, nil), got: (%#v, %#v)", ok, err)
 	}
 
-	// Entry was updated, and the lock status should have stayed the same.
+	// The CAS updated the entry, and the lock status did not change.
 	idx, entry, err = s.KVSGet(nil, "foo", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -863,8 +862,7 @@ func TestStateStore_KVSDeleteTree(t *testing.T) {
 	testSetKey(t, s, 3, "foo/bar/zip", "zip")
 	testSetKey(t, s, 4, "foo/zorp", "zorp")
 
-	// Calling tree deletion which affects nothing does not
-	// modify the table index.
+	// A tree delete that has no effect does not change the table index.
 	if err := s.KVSDeleteTree(9, "bar", nil); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -877,7 +875,7 @@ func TestStateStore_KVSDeleteTree(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Check that all the matching keys were deleted
+	// Check that the delete removed all the keys that match.
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
@@ -888,7 +886,7 @@ func TestStateStore_KVSDeleteTree(t *testing.T) {
 
 	num := 0
 	for entry := entries.Next(); entry != nil; entry = entries.Next() {
-		if entry.(*structs.DirEntry).Key != "foo/zorp" {
+		if asType[*structs.DirEntry](entry).Key != "foo/zorp" {
 			t.Fatalf("unexpected kvs entry: %#v", entry)
 		}
 		num++
@@ -898,13 +896,13 @@ func TestStateStore_KVSDeleteTree(t *testing.T) {
 		t.Fatalf("expected 1 key, got: %d", num)
 	}
 
-	// Index should be updated if modifications are made
+	// The delete updates the index when it changes entries.
 	if idx := s.maxIndex(partitionedIndexEntryName(tableKVs, "default")); idx != 5 {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Check that the tombstones ware created and that prevents the index
-	// from sliding backwards.
+	// Check that the delete made the tombstones, so that the index
+	// does not go back.
 	idx, _, err := s.KVSList(nil, "foo", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -913,9 +911,9 @@ func TestStateStore_KVSDeleteTree(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Now reap the tombstones and watch the index revert to the remaining
-	// foo/zorp key's index.
-	if err := s.ReapTombstones(6, 5); err != nil {
+	// Now reap the tombstones. The index goes back to the index of the
+	// foo/zorp key.
+	if err = s.ReapTombstones(6, 5); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	idx, _, err = s.KVSList(nil, "foo", nil)
@@ -949,7 +947,7 @@ func TestStateStore_Watches_PrefixDelete(t *testing.T) {
 	}
 
 	// Delete a key and make sure the index comes from the tombstone.
-	if err := s.KVSDeleteTree(7, "foo/bar/zip", nil); err != nil {
+	if err = s.KVSDeleteTree(7, "foo/bar/zip", nil); err != nil {
 		t.Fatalf("unexpected err: %s", err)
 	}
 	// Make sure watch fires
@@ -957,7 +955,7 @@ func TestStateStore_Watches_PrefixDelete(t *testing.T) {
 		t.Fatalf("expected watch to fire but it did not")
 	}
 
-	//Verify index matches tombstone
+	// Verify that the index matches the tombstone.
 	got, _, err = s.KVSList(ws, "foo/bar", nil)
 	if err != nil {
 		t.Fatalf("unexpected err: %s", err)
@@ -972,7 +970,7 @@ func TestStateStore_Watches_PrefixDelete(t *testing.T) {
 	}
 
 	// Reap tombstone and verify list on the same key reverts its index value
-	if err := s.ReapTombstones(8, wantIndex); err != nil {
+	if err = s.ReapTombstones(8, wantIndex); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
@@ -989,8 +987,8 @@ func TestStateStore_Watches_PrefixDelete(t *testing.T) {
 	// watch since there's a different prefix.
 	testSetKey(t, s, 9, "some/other/key", "")
 
-	// Now ask for the index for a node within the prefix that was deleted
-	// We expect to get the max index in the tree
+	// Now get the index for a node in the deleted prefix. We expect
+	// the max index in the tree.
 	wantIndex = 9
 	ws = memdb.NewWatchSet()
 	got, _, err = s.KVSList(ws, "foo/bar/baz", nil)
@@ -1014,7 +1012,7 @@ func TestStateStore_Watches_PrefixDelete(t *testing.T) {
 	}
 
 	// Delete all the keys, special case where tombstones are not inserted
-	if err := s.KVSDeleteTree(10, "", nil); err != nil {
+	if err = s.KVSDeleteTree(10, "", nil); err != nil {
 		t.Fatalf("unexpected err: %s", err)
 	}
 	wantIndex = 10
@@ -1025,14 +1023,14 @@ func TestStateStore_Watches_PrefixDelete(t *testing.T) {
 	if got != wantIndex {
 		t.Fatalf("bad index: %d, expected %d", got, wantIndex)
 	}
-
 }
 
 func TestStateStore_KVSLockDelay(t *testing.T) {
 	s := testStateStore(t)
 
-	// KVSLockDelay is exercised in the lock/unlock and session invalidation
-	// cases below, so we just do a basic check on a nonexistent key here.
+	// The lock and unlock cases below, and the cases that make a session
+	// invalid, test KVSLockDelay. Here we do only a basic check on a key
+	// that does not exist.
 	expires := s.KVSLockDelay("/not/there", nil)
 	if expires.After(time.Now()) {
 		t.Fatalf("bad: %v", expires)
@@ -1042,7 +1040,7 @@ func TestStateStore_KVSLockDelay(t *testing.T) {
 func TestStateStore_KVSLock(t *testing.T) {
 	s := testStateStore(t)
 
-	// Lock with no session should fail.
+	// A lock with no session must fail.
 	ok, err := s.KVSLock(0, &structs.DirEntry{Key: "foo", Value: []byte("foo")})
 	if ok || err == nil || !strings.Contains(err.Error(), "missing session") {
 		t.Fatalf("didn't detect missing session: %v %s", ok, err)
@@ -1057,7 +1055,7 @@ func TestStateStore_KVSLock(t *testing.T) {
 	// Make a real session.
 	testRegisterNode(t, s, 2, "node1")
 	session1 := testUUID()
-	if err := s.SessionCreate(3, &structs.Session{ID: session1, Node: "node1"}); err != nil {
+	if err = s.SessionCreate(3, &structs.Session{ID: session1, Node: "node1"}); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
@@ -1080,15 +1078,15 @@ func TestStateStore_KVSLock(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Re-locking with the same session should update the value and report
+	// A second lock with the same session must update the value and report
 	// success.
 	ok, err = s.KVSLock(5, &structs.DirEntry{Key: "foo", Value: []byte("bar"), Session: session1})
 	if !ok || err != nil {
 		t.Fatalf("didn't handle locking an already-locked key: %v %s", ok, err)
 	}
 
-	// Make sure the indexes got set properly, note that the lock index
-	// won't go up since we didn't lock it again.
+	// Make sure that the indexes are correct. The lock index does not
+	// increase, because we did not lock it again.
 	idx, result, err = s.KVSGet(nil, "foo", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -1124,7 +1122,7 @@ func TestStateStore_KVSLock(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Lock an existing key.
+	// Lock a key that exists.
 	testSetKey(t, s, 8, "bar", "bar")
 	ok, err = s.KVSLock(9, &structs.DirEntry{Key: "bar", Value: []byte("xxx"), Session: session1})
 	if !ok || err != nil {
@@ -1144,14 +1142,14 @@ func TestStateStore_KVSLock(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Attempting a re-lock with a different session should also fail.
+	// A second lock with a different session must also fail.
 	session2 := testUUID()
-	if err := s.SessionCreate(10, &structs.Session{ID: session2, Node: "node1"}); err != nil {
+	if err = s.SessionCreate(10, &structs.Session{ID: session2, Node: "node1"}); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Re-locking should not return an error, but will report that it didn't
-	// get the lock.
+	// A second lock must not return an error, but it reports that it did
+	// not get the lock.
 	ok, err = s.KVSLock(11, &structs.DirEntry{Key: "bar", Value: []byte("nope"), Session: session2})
 	if ok || err != nil {
 		t.Fatalf("didn't handle locking an already-locked key: %v %s", ok, err)
@@ -1174,7 +1172,7 @@ func TestStateStore_KVSLock(t *testing.T) {
 func TestStateStore_KVSUnlock(t *testing.T) {
 	s := testStateStore(t)
 
-	// Unlock with no session should fail.
+	// An unlock with no session must fail.
 	ok, err := s.KVSUnlock(0, &structs.DirEntry{Key: "foo", Value: []byte("bar")})
 	if ok || err == nil || !strings.Contains(err.Error(), "missing session") {
 		t.Fatalf("didn't detect missing session: %v %s", ok, err)
@@ -1183,18 +1181,18 @@ func TestStateStore_KVSUnlock(t *testing.T) {
 	// Make a real session.
 	testRegisterNode(t, s, 1, "node1")
 	session1 := testUUID()
-	if err := s.SessionCreate(2, &structs.Session{ID: session1, Node: "node1"}); err != nil {
+	if err = s.SessionCreate(2, &structs.Session{ID: session1, Node: "node1"}); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Unlock with a real session but no key should not return an error, but
-	// will report it didn't unlock anything.
+	// An unlock with a real session but no key must not return an error.
+	// It reports that it did not unlock anything.
 	ok, err = s.KVSUnlock(3, &structs.DirEntry{Key: "foo", Value: []byte("bar"), Session: session1})
 	if ok || err != nil {
 		t.Fatalf("didn't handle unlocking a missing key: %v %s", ok, err)
 	}
 
-	// Make a key and unlock it, without it being locked.
+	// Make a key that has no lock, and unlock it.
 	testSetKey(t, s, 4, "foo", "bar")
 	ok, err = s.KVSUnlock(5, &structs.DirEntry{Key: "foo", Value: []byte("baz"), Session: session1})
 	if ok || err != nil {
@@ -1220,9 +1218,9 @@ func TestStateStore_KVSUnlock(t *testing.T) {
 		t.Fatalf("didn't get the lock: %v %s", ok, err)
 	}
 
-	// Attempt an unlock with another session.
+	// Try an unlock with another session.
 	session2 := testUUID()
-	if err := s.SessionCreate(7, &structs.Session{ID: session2, Node: "node1"}); err != nil {
+	if err = s.SessionCreate(7, &structs.Session{ID: session2, Node: "node1"}); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	ok, err = s.KVSUnlock(8, &structs.DirEntry{Key: "foo", Value: []byte("zoo"), Session: session2})
@@ -1262,7 +1260,7 @@ func TestStateStore_KVSUnlock(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Unlocking again should fail and not change anything.
+	// A second unlock must fail and must not change anything.
 	ok, err = s.KVSUnlock(10, &structs.DirEntry{Key: "foo", Value: []byte("nope"), Session: session1})
 	if ok || err != nil {
 		t.Fatalf("didn't handle unlocking with the previous session: %v %s", ok, err)
@@ -1322,14 +1320,14 @@ func TestStateStore_KVS_Snapshot_Restore(t *testing.T) {
 		t.Fatalf("didn't get the lock: %v %s", ok, err)
 	}
 
-	// This is required for the compare later.
+	// The compare later needs this.
 	entries[3].LockIndex = 1
 
 	// Snapshot the keys.
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	if err := s.KVSSet(8, &structs.DirEntry{Key: "aaa", Value: []byte("nope")}); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -1344,7 +1342,7 @@ func TestStateStore_KVS_Snapshot_Restore(t *testing.T) {
 	}
 	var dump structs.DirEntries
 	for entry := iter.Next(); entry != nil; entry = iter.Next() {
-		dump = append(dump, entry.(*structs.DirEntry))
+		dump = append(dump, asType[*structs.DirEntry](entry))
 	}
 	if !reflect.DeepEqual(dump, entries) {
 		t.Fatalf("bad: %#v", dump)
@@ -1359,7 +1357,7 @@ func TestStateStore_KVS_Snapshot_Restore(t *testing.T) {
 				t.Fatalf("err: %s", err)
 			}
 		}
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// Read the restored keys back out and verify they match.
 		idx, res, err := s.KVSList(nil, "", nil)
@@ -1373,7 +1371,7 @@ func TestStateStore_KVS_Snapshot_Restore(t *testing.T) {
 			t.Fatalf("bad: %#v", res)
 		}
 
-		// Check that the index was updated.
+		// Check that the restore updated the index.
 		if idx := s.maxIndex(partitionedIndexEntryName(tableKVs, "default")); idx != 7 {
 			t.Fatalf("bad index: %d", idx)
 		}
@@ -1395,7 +1393,7 @@ func TestStateStore_Tombstone_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	if err := s.ReapTombstones(5, 4); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -1414,7 +1412,7 @@ func TestStateStore_Tombstone_Snapshot_Restore(t *testing.T) {
 	}
 	var dump []*Tombstone
 	for stone := stones.Next(); stone != nil; stone = stones.Next() {
-		dump = append(dump, stone.(*Tombstone))
+		dump = append(dump, asType[*Tombstone](stone))
 	}
 	if len(dump) != 1 {
 		t.Fatalf("bad %#v", dump)
@@ -1433,7 +1431,7 @@ func TestStateStore_Tombstone_Snapshot_Restore(t *testing.T) {
 				t.Fatalf("err: %s", err)
 			}
 		}
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// See if the stone works properly in a list query.
 		idx, _, err := s.KVSList(nil, "foo/bar", nil)
@@ -1444,10 +1442,10 @@ func TestStateStore_Tombstone_Snapshot_Restore(t *testing.T) {
 			t.Fatalf("bad index: %d", idx)
 		}
 
-		// Make sure it reaps correctly. We should still get a 4 for
-		// the index here because it will be using the last index from
+		// Make sure that the reap is correct. We must still get a 4 for
+		// the index here, because the code uses the last index from
 		// the tombstone table.
-		if err := s.ReapTombstones(6, 4); err != nil {
+		if err = s.ReapTombstones(6, 4); err != nil {
 			t.Fatalf("err: %s", err)
 		}
 		idx, _, err = s.KVSList(nil, "foo/bar", nil)

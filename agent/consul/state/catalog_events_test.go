@@ -118,7 +118,10 @@ func TestServiceHealthSnapshot_ConnectTopic(t *testing.T) {
 		{
 			testServiceHealthEvent(t, "web", evConnectTopic, evSidecar, func(e *stream.Event) error {
 				e.Index = counter.Last()
-				ep := e.Payload.(EventPayloadCheckServiceNode)
+				ep, err := checkServiceNodePayload(e)
+				if err != nil {
+					return err
+				}
 				e.Payload = ep
 				csn := ep.Value
 				csn.Node.CreateIndex = 1
@@ -135,7 +138,10 @@ func TestServiceHealthSnapshot_ConnectTopic(t *testing.T) {
 		{
 			testServiceHealthEvent(t, "web", evConnectTopic, evNode2, evSidecar, func(e *stream.Event) error {
 				e.Index = counter.Last()
-				ep := e.Payload.(EventPayloadCheckServiceNode)
+				ep, err := checkServiceNodePayload(e)
+				if err != nil {
+					return err
+				}
 				e.Payload = ep
 				csn := ep.Value
 				csn.Node.CreateIndex = 4
@@ -155,7 +161,10 @@ func TestServiceHealthSnapshot_ConnectTopic(t *testing.T) {
 				evServiceTermingGateway("web"),
 				func(e *stream.Event) error {
 					e.Index = counter.Last()
-					ep := e.Payload.(EventPayloadCheckServiceNode)
+					ep, err := checkServiceNodePayload(e)
+					if err != nil {
+						return err
+					}
 					e.Payload = ep
 					csn := ep.Value
 					csn.Node.CreateIndex = 1
@@ -208,9 +217,21 @@ type eventsTestCase struct {
 	WantErr    bool
 }
 
-func TestServiceHealthEventsFromChanges(t *testing.T) {
-	setupIndex := uint64(10)
+// checkServiceNodePayload gives the payload of e as an
+// EventPayloadCheckServiceNode. It returns an error when the payload has a
+// different type.
+func checkServiceNodePayload(e *stream.Event) (EventPayloadCheckServiceNode, error) {
+	ep, ok := e.Payload.(EventPayloadCheckServiceNode)
+	if !ok {
+		return ep, fmt.Errorf("unexpected payload type %T", e.Payload)
+	}
+	return ep, nil
+}
 
+// setupIndex is the raft index of the setup transaction of each events test case.
+const setupIndex uint64 = 10
+
+func TestServiceHealthEventsFromChanges(t *testing.T) {
 	run := func(t *testing.T, tc eventsTestCase) {
 		t.Helper()
 		runCase(t, tc.Name, tc.run)
@@ -218,7 +239,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 
 	run(t, eventsTestCase{
 		Name: "irrelevant events",
-		Mutate: func(s *Store, tx *txn) error {
+		Mutate: func(_ *Store, tx *txn) error {
 			return kvsSetTxn(tx, tx.Index, &structs.DirEntry{
 				Key:   "foo",
 				Value: []byte("bar"),
@@ -249,7 +270,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				testServiceRegistration(t, "web"), false)
 		},
 		WantEvents: []stream.Event{
-			// Should only publish new service
+			// It must publish only the new service.
 			testServiceHealthEvent(t, "web", evNodeUnchanged),
 		},
 		WantErr: false,
@@ -271,7 +292,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.deleteServiceTxn(tx, tx.Index, "node1", "web", nil, "")
 		},
 		WantEvents: []stream.Event{
-			// Should only publish deregistration for that service
+			// It must publish only the deregistration for that service.
 			testServiceHealthDeregistrationEvent(t, "web"),
 		},
 		WantErr: false,
@@ -291,7 +312,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.deleteNodeTxn(tx, tx.Index, "node1", nil, "")
 		},
 		WantEvents: []stream.Event{
-			// Should publish deregistration events for all services
+			// It must publish deregistration events for all services.
 			testServiceHealthDeregistrationEvent(t, "db"),
 			testServiceHealthDeregistrationEvent(t, "web"),
 		},
@@ -303,8 +324,8 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.ensureRegistrationTxn(tx, tx.Index, false, testServiceRegistration(t, "web", regConnectNative), false)
 		},
 		WantEvents: []stream.Event{
-			// We should see both a regular service health event as well as a connect
-			// one.
+			// We must see a regular service health event and also a connect
+			// event.
 			testServiceHealthEvent(t, "web", evConnectNative),
 			testServiceHealthEvent(t, "web", evConnectNative, evConnectTopic),
 		},
@@ -319,8 +340,8 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.ensureRegistrationTxn(tx, tx.Index, false, testServiceRegistration(t, "web", regConnectNative), false)
 		},
 		WantEvents: []stream.Event{
-			// We should see both a regular service health event as well as a connect
-			// one.
+			// We must see a regular service health event and also a connect
+			// event.
 			testServiceHealthEvent(t, "web",
 				evNodeUnchanged,
 				evConnectNative),
@@ -344,7 +365,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.deleteServiceTxn(tx, tx.Index, "node1", "web", nil, "")
 		},
 		WantEvents: []stream.Event{
-			// We should see both a regular service dereg event and a connect one
+			// We must see a regular service dereg event and also a connect event.
 			testServiceHealthDeregistrationEvent(t, "web", evConnectNative),
 			testServiceHealthDeregistrationEvent(t, "web", evConnectNative, evConnectTopic),
 		},
@@ -359,8 +380,8 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.ensureRegistrationTxn(tx, tx.Index, false, testServiceRegistration(t, "web", regSidecar), false)
 		},
 		WantEvents: []stream.Event{
-			// We should see both a regular service health event for the web service
-			// another for the sidecar service and a connect event for web.
+			// We must see a regular service health event for the web service,
+			// another for the sidecar service, and a connect event for web.
 			testServiceHealthEvent(t, "web"),
 			testServiceHealthEvent(t, "web", evSidecar),
 			testServiceHealthEvent(t, "web", evConnectTopic, evSidecar),
@@ -382,8 +403,8 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				testServiceRegistration(t, "web", regSidecar), false)
 		},
 		WantEvents: []stream.Event{
-			// We should see both a regular service health event for the proxy
-			// service and a connect one for the target service.
+			// We must see a regular service health event for the proxy
+			// service and a connect event for the target service.
 			testServiceHealthEvent(t, "web", evSidecar, evNodeUnchanged),
 			testServiceHealthEvent(t, "web", evConnectTopic, evSidecar, evNodeUnchanged),
 		},
@@ -408,7 +429,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.deleteServiceTxn(tx, tx.Index, "node1", "web_sidecar_proxy", nil, "")
 		},
 		WantEvents: []stream.Event{
-			// We should see both a regular service dereg event and a connect one
+			// We must see a regular service dereg event and also a connect event.
 			testServiceHealthDeregistrationEvent(t, "web", evSidecar),
 			testServiceHealthDeregistrationEvent(t, "web", evConnectTopic, evSidecar),
 		},
@@ -434,8 +455,8 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				testServiceRegistration(t, "web", regMutatePort), false)
 		},
 		WantEvents: []stream.Event{
-			// We should see the service topic update but not connect since proxy
-			// details didn't change.
+			// We must see the service topic update, but no connect update, because
+			// the proxy details did not change.
 			testServiceHealthEvent(t, "web",
 				evMutatePort,
 				evNodeUnchanged,
@@ -465,7 +486,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				testServiceRegistration(t, "web", regSidecar, regMutatePort), false)
 		},
 		WantEvents: []stream.Event{
-			// We should see the proxy service topic update and a connect update
+			// We must see the proxy service topic update and a connect update.
 			testServiceHealthEvent(t, "web",
 				evSidecar,
 				evMutatePort,
@@ -506,10 +527,10 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				testServiceRegistration(t, "web", regSidecar, regRenameService), false)
 		},
 		WantEvents: []stream.Event{
-			// We should see events to deregister the old service instance and the
-			// old connect instance since we changed topic key for both. Then new
-			// service and connect registrations. The proxy instance should also
-			// change since it's not proxying a different service.
+			// We must see events that deregister the old service instance and the
+			// old connect instance, because we changed the topic key for both. Then we
+			// must see new service and connect registrations. The proxy instance must
+			// also change, because it is now the proxy for a different service.
 			testServiceHealthDeregistrationEvent(t, "web"),
 			testServiceHealthEvent(t, "web",
 				evRenameService,
@@ -552,22 +573,22 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				testServiceRegistration(t, "web"), false); err != nil {
 				return err
 			}
-			// And a sidecar initially for web, will be moved to target web_changed
-			// in Mutate.
+			// And a sidecar for web at the start. Mutate moves it to the target
+			// web_changed.
 			return s.ensureRegistrationTxn(tx, tx.Index, false,
 				testServiceRegistration(t, "web", regSidecar), false)
 		},
 		Mutate: func(s *Store, tx *txn) error {
-			// Change only the destination service of the proxy without a service
-			// rename or deleting and recreating the proxy. This is far fetched but
-			// still valid.
+			// Change only the destination service of the proxy. Do not rename the
+			// service, and do not delete and make the proxy again. This is not likely,
+			// but it is still valid.
 			return s.ensureRegistrationTxn(tx, tx.Index, false,
 				testServiceRegistration(t, "web", regSidecar, regRenameService), false)
 		},
 		WantEvents: []stream.Event{
-			// We should only see service health events for the sidecar service
-			// since the actual target services didn't change. But also should see
-			// Connect topic dereg for the old name to update existing subscribers
+			// We must see service health events only for the sidecar service,
+			// because the target services did not change. We must also see a
+			// Connect topic dereg for the old name, to update the current subscribers
 			// for Connect/web.
 			testServiceHealthDeregistrationEvent(t, "web",
 				evConnectTopic,
@@ -617,7 +638,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				testNodeRegistration(t, regNodeMeta), false)
 		},
 		WantEvents: []stream.Event{
-			// We should see updates for all services and a connect update for the
+			// We must see updates for all services and a connect update for the
 			// sidecar's destination.
 			testServiceHealthEvent(t, "db",
 				evNodeMeta,
@@ -670,10 +691,9 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return nil
 		},
 		Mutate: func(s *Store, tx *txn) error {
-			// Change only the node NAME but not it's ID. We do it for every service
-			// though since this is effectively what client agent anti-entropy would
-			// do on a node rename. If we only rename the node it will have no
-			// services registered afterwards.
+			// Change only the node NAME, not its ID. We do it for every service,
+			// because client agent anti-entropy does this on a node rename. If we
+			// rename only the node, it has no services after the rename.
 			// Register a db service
 			if err := s.ensureRegistrationTxn(tx, tx.Index, false,
 				testServiceRegistration(t, "db", regRenameNode), false); err != nil {
@@ -692,9 +712,9 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return nil
 		},
 		WantEvents: []stream.Event{
-			// Node rename is implemented internally as a node delete and new node
-			// insert after some renaming validation. So we should see full set of
-			// new events for health, then the deletions of old services, then the
+			// The code does a node rename as a node delete and a new node insert,
+			// after it validates the new name. So we must see a full set of new
+			// events for health, then the deletes of old services, then the
 			// connect update and delete pair.
 			testServiceHealthEvent(t, "db",
 				evRenameNode,
@@ -715,7 +735,8 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			testServiceHealthDeregistrationEvent(t, "db"),
 			testServiceHealthDeregistrationEvent(t, "web"),
 			testServiceHealthDeregistrationEvent(t, "web", evSidecar),
-			// Connect topic updates are last due to the way we add them
+			// The Connect topic updates are last because of the sequence in which we
+			// add them.
 			testServiceHealthEvent(t, "web",
 				evConnectTopic,
 				evSidecar,
@@ -812,10 +833,9 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				testServiceRegistration(t, "web", regServiceCheckFail), false); err != nil {
 				return err
 			}
-			// Also change the service-level check status for the proxy. This is
-			// analogous to what would happen with an alias check on the client side
-			// - the proxies check would get updated at roughly the same time as the
-			// target service check updates.
+			// Also change the service-level check status for the proxy. An alias
+			// check on the client side does almost the same: the proxy check changes
+			// at about the same time as the target service check.
 			if err := s.ensureRegistrationTxn(tx, tx.Index, false,
 				testServiceRegistration(t, "web", regSidecar, regServiceCheckFail), false); err != nil {
 				return err
@@ -823,8 +843,8 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return nil
 		},
 		WantEvents: []stream.Event{
-			// Should only see the events for that one service change, the sidecar
-			// service and hence the connect topic for that service.
+			// We must see only the events for that one service change, the sidecar
+			// service, and so the connect topic for that service.
 			testServiceHealthEvent(t, "web",
 				evServiceCheckFail,
 				evNodeUnchanged,
@@ -935,8 +955,8 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return nil
 		},
 		WantEvents: []stream.Event{
-			// Should only see the events for that one service change, the sidecar
-			// service and hence the connect topic for that service.
+			// We must see only the events for that one service change, the sidecar
+			// service, and so the connect topic for that service.
 			testServiceHealthEvent(t, "web",
 				evServiceCheckFail,
 				evNodeUnchanged,
@@ -1017,7 +1037,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 		},
 
 		WantEvents: []stream.Event{
-			// We should see:
+			// We must see:
 			//  - service dereg for web and proxy on node2
 			//  - connect dereg for web on node2
 			//  - service reg for web and proxy on node1
@@ -1050,7 +1070,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 	})
 	run(t, eventsTestCase{
 		Name: "config entry created with no terminating gateway instance",
-		Mutate: func(s *Store, tx *txn) error {
+		Mutate: func(_ *Store, tx *txn) error {
 			configEntry := &structs.TerminatingGatewayConfigEntry{
 				Kind: structs.TerminatingGateway,
 				Name: "tgate1",
@@ -1068,7 +1088,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 	})
 	run(t, eventsTestCase{
 		Name: "terminating gateway registered after config entry exists",
-		Setup: func(s *Store, tx *txn) error {
+		Setup: func(_ *Store, tx *txn) error {
 			configEntry := &structs.TerminatingGatewayConfigEntry{
 				Kind: structs.TerminatingGateway,
 				Name: "tgate1",
@@ -1197,7 +1217,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.ensureRegistrationTxn(tx, tx.Index, false,
 				testServiceRegistration(t, "tgate1", regTerminatingGateway), false)
 		},
-		Mutate: func(s *Store, tx *txn) error {
+		Mutate: func(_ *Store, tx *txn) error {
 			configEntry := &structs.TerminatingGatewayConfigEntry{
 				Kind: structs.TerminatingGateway,
 				Name: "tgate1",
@@ -1220,21 +1240,21 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				"tgate1",
 				evServiceTermingGateway(""),
 				evTerminatingGatewayVirtualIPs("srv1", "srv2"),
-				evServiceIndex(setupIndex),
+				evServiceIndex(),
 				evServiceMutatedModifyIndex),
 			testServiceHealthEvent(t,
 				"tgate1",
 				evConnectTopic,
 				evServiceTermingGateway("srv1"),
 				evTerminatingGatewayVirtualIPs("srv1", "srv2"),
-				evServiceIndex(setupIndex),
+				evServiceIndex(),
 				evServiceMutatedModifyIndex),
 			testServiceHealthEvent(t,
 				"tgate1",
 				evConnectTopic,
 				evServiceTermingGateway("srv2"),
 				evTerminatingGatewayVirtualIPs("srv1", "srv2"),
-				evServiceIndex(setupIndex),
+				evServiceIndex(),
 				evServiceMutatedModifyIndex),
 		},
 	})
@@ -1259,7 +1279,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.ensureRegistrationTxn(tx, tx.Index, false,
 				testServiceRegistration(t, "tgate1", regTerminatingGateway), false)
 		},
-		Mutate: func(s *Store, tx *txn) error {
+		Mutate: func(_ *Store, tx *txn) error {
 			configEntry := &structs.TerminatingGatewayConfigEntry{
 				Kind: structs.TerminatingGateway,
 				Name: "tgate1",
@@ -1282,21 +1302,21 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				"tgate1",
 				evServiceTermingGateway(""),
 				evTerminatingGatewayVirtualIPs("srv1", "srv2"),
-				evServiceIndex(setupIndex),
+				evServiceIndex(),
 				evServiceMutatedModifyIndex),
 			testServiceHealthEvent(t,
 				"tgate1",
 				evConnectTopic,
 				evServiceTermingGateway("srv1"),
 				evTerminatingGatewayVirtualIPs("srv1", "srv2"),
-				evServiceIndex(setupIndex),
+				evServiceIndex(),
 				evServiceMutatedModifyIndex),
 			testServiceHealthEvent(t,
 				"tgate1",
 				evConnectTopic,
 				evServiceTermingGateway("srv2"),
 				evTerminatingGatewayVirtualIPs("srv1", "srv2"),
-				evServiceIndex(setupIndex),
+				evServiceIndex(),
 				evServiceMutatedModifyIndex),
 		},
 	})
@@ -1325,7 +1345,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.ensureRegistrationTxn(tx, tx.Index, false,
 				testServiceRegistration(t, "tgate1", regTerminatingGateway), false)
 		},
-		Mutate: func(s *Store, tx *txn) error {
+		Mutate: func(_ *Store, tx *txn) error {
 			configEntry := &structs.TerminatingGatewayConfigEntry{
 				Kind: structs.TerminatingGateway,
 				Name: "tgate1",
@@ -1344,7 +1364,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				"tgate1",
 				evServiceTermingGateway(""),
 				evTerminatingGatewayVirtualIP("srv2", "240.0.0.2"),
-				evServiceIndex(setupIndex),
+				evServiceIndex(),
 				evServiceMutatedModifyIndex),
 			testServiceHealthDeregistrationEvent(t,
 				"tgate1",
@@ -1357,7 +1377,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				evConnectTopic,
 				evServiceTermingGateway("srv2"),
 				evTerminatingGatewayVirtualIP("srv2", "240.0.0.2"),
-				evServiceIndex(setupIndex),
+				evServiceIndex(),
 				evServiceMutatedModifyIndex),
 		},
 	})
@@ -1382,7 +1402,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			}
 			return ensureConfigEntryTxn(tx, tx.Index, false, configEntry)
 		},
-		Mutate: func(s *Store, tx *txn) error {
+		Mutate: func(_ *Store, tx *txn) error {
 			configEntry := &structs.TerminatingGatewayConfigEntry{
 				Kind: structs.TerminatingGateway,
 				Name: "tgate1",
@@ -1406,7 +1426,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				"tgate1",
 				evConnectTopic,
 				evServiceTermingGateway("srv1"),
-				evServiceIndex(setupIndex)),
+				evServiceIndex()),
 		},
 	})
 	run(t, eventsTestCase{
@@ -1436,7 +1456,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 				tx, tx.Index, false,
 				testServiceRegistration(t, "tgate1", regTerminatingGateway, regNode2), false)
 		},
-		Mutate: func(s *Store, tx *txn) error {
+		Mutate: func(_ *Store, tx *txn) error {
 			return deleteConfigEntryTxn(tx, tx.Index, structs.TerminatingGateway, "tgate1", structs.DefaultEnterpriseMetaInDefaultPartition())
 		},
 		WantEvents: []stream.Event{
@@ -1674,7 +1694,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.ensureRegistrationTxn(tx, tx.Index, false,
 				testServiceRegistration(t, "tgate1", regTerminatingGateway), false)
 		},
-		Mutate: func(s *Store, tx *txn) error {
+		Mutate: func(_ *Store, tx *txn) error {
 			configEntryDest := &structs.ServiceConfigEntry{
 				Kind:        structs.ServiceDefaults,
 				Name:        "destination1",
@@ -1720,7 +1740,7 @@ func TestServiceHealthEventsFromChanges(t *testing.T) {
 			return s.ensureRegistrationTxn(tx, tx.Index, false,
 				testServiceRegistration(t, "tgate1", regTerminatingGateway), false)
 		},
-		Mutate: func(s *Store, tx *txn) error {
+		Mutate: func(_ *Store, tx *txn) error {
 			configEntryDest := &structs.ServiceConfigEntry{
 				Kind:        structs.ServiceDefaults,
 				Name:        "destination1",
@@ -1752,7 +1772,6 @@ func (tc eventsTestCase) run(t *testing.T) {
 		Value: "true",
 	}))
 
-	setupIndex := uint64(10)
 	mutateIndex := uint64(100)
 
 	if tc.Setup != nil {
@@ -1760,10 +1779,10 @@ func (tc eventsTestCase) run(t *testing.T) {
 		// recursive stuff...
 		setupTx := s.db.WriteTxn(setupIndex)
 		require.NoError(t, tc.Setup(s, setupTx))
-		// Commit the underlying transaction without using wrapped Commit so we
-		// avoid the whole event publishing system for setup here. It _should_
-		// work but it makes debugging test hard as it will call the function
-		// under test for the setup data...
+		// Commit the base transaction, not the wrapped Commit, so that the setup
+		// does not go through the event publish system. The wrapped Commit _can_
+		// work. But then the test calls the function under test for the setup
+		// data, and that makes the test hard to debug.
 		setupTx.Txn.Commit()
 	}
 
@@ -1813,7 +1832,10 @@ func evServiceTermingGateway(name string) func(e *stream.Event) error {
 		}
 
 		if e.Topic == EventTopicServiceHealthConnect {
-			payload := e.Payload.(EventPayloadCheckServiceNode)
+			payload, err := checkServiceNodePayload(e)
+			if err != nil {
+				return err
+			}
 			payload.overrideKey = name
 			e.Payload = payload
 		}
@@ -1855,16 +1877,21 @@ func evTerminatingGatewayVirtualIPs(names ...string) func(e *stream.Event) error
 	}
 }
 
-func evServiceIndex(idx uint64) func(e *stream.Event) error {
+// evServiceIndex sets CreateIndex and ModifyIndex of the node, the service
+// and the checks of the event to setupIndex.
+func evServiceIndex() func(e *stream.Event) error {
 	return func(e *stream.Event) error {
-		payload := e.Payload.(EventPayloadCheckServiceNode)
-		payload.Value.Node.CreateIndex = idx
-		payload.Value.Node.ModifyIndex = idx
-		payload.Value.Service.CreateIndex = idx
-		payload.Value.Service.ModifyIndex = idx
+		payload, err := checkServiceNodePayload(e)
+		if err != nil {
+			return err
+		}
+		payload.Value.Node.CreateIndex = setupIndex
+		payload.Value.Node.ModifyIndex = setupIndex
+		payload.Value.Service.CreateIndex = setupIndex
+		payload.Value.Service.ModifyIndex = setupIndex
 		for _, check := range payload.Value.Checks {
-			check.CreateIndex = idx
-			check.ModifyIndex = idx
+			check.CreateIndex = setupIndex
+			check.ModifyIndex = setupIndex
 		}
 		e.Payload = payload
 
@@ -1872,27 +1899,32 @@ func evServiceIndex(idx uint64) func(e *stream.Event) error {
 	}
 }
 
-// cmpPartialOrderEvents returns a compare option which sorts events so that
-// all events for a particular topic are grouped together. The sort is
-// stable so events with the same key retain their relative order.
+// cmpPartialOrderEvents returns a compare option that sorts events so that
+// all events for a topic are together. The sort is stable, so events with
+// the same key keep their relative order.
 //
-// This sort should match the logic in EventPayloadCheckServiceNode.Subject
-// to avoid masking bugs.
+// This sort must match the logic in EventPayloadCheckServiceNode.Subject,
+// so that it does not hide bugs.
 var cmpPartialOrderEvents = cmp.Options{
 	cmpopts.SortSlices(func(i, j stream.Event) bool {
 		key := func(e stream.Event) string {
-			payload := e.Payload.(EventPayloadCheckServiceNode)
+			payload, ok := e.Payload.(EventPayloadCheckServiceNode)
+			if !ok {
+				// Only service health events have a service key. Sort the other
+				// events by topic.
+				return e.Topic.String()
+			}
 			csn := payload.Value
 
 			name := csn.Service.Service
 			if payload.overrideKey != "" {
 				name = payload.overrideKey
 			}
-			ns := csn.Service.EnterpriseMeta.NamespaceOrDefault()
+			ns := csn.Service.NamespaceOrDefault()
 			if payload.overrideNamespace != "" {
 				ns = payload.overrideNamespace
 			}
-			ap := csn.Service.EnterpriseMeta.PartitionOrDefault()
+			ap := csn.Service.PartitionOrDefault()
 			if payload.overridePartition != "" {
 				ap = payload.overridePartition
 			}
@@ -1966,9 +1998,9 @@ type eventOption func(e *stream.Event) error
 func testServiceHealthEvent(t *testing.T, svc string, opts ...eventOption) stream.Event {
 	e := newTestEventServiceHealthRegister(100, 1, svc)
 
-	// Normalize a few things that are different in the generic event which was
-	// based on original code here but made more general. This means we don't have
-	// to change all the test loads...
+	// Normalize a few things that are different in the generic event. The
+	// generic event came from the original code here, but it is more general.
+	// So we do not need to change all the test loads.
 	csn := getPayloadCheckServiceNode(e.Payload)
 	csn.Node.ID = "11111111-2222-3333-4444-555555555555"
 	csn.Node.Address = "10.10.10.10"
@@ -2018,9 +2050,9 @@ func regSidecar(req *structs.RegisterRequest) error {
 	req.Service.Proxy.DestinationServiceName = svc
 	req.Service.Proxy.DestinationServiceID = svc
 
-	// Convert the check to point to the right ID now. This isn't totally
-	// realistic - sidecars should have alias checks etc but this is good enough
-	// to test this code path.
+	// Convert the check to point to the right ID now. This is not fully
+	// realistic: sidecars must have alias checks and more. But this is good
+	// enough to test this code path.
 	if len(req.Checks) >= 2 {
 		req.Checks[1].CheckID = types.CheckID("service:" + svc + "_sidecar_proxy")
 		req.Checks[1].ServiceID = svc + "_sidecar_proxy"
@@ -2030,22 +2062,22 @@ func regSidecar(req *structs.RegisterRequest) error {
 }
 
 // regNodeCheckFail option converts the base registration request
-// into a registration with the node-level health check failing
+// into a registration with a node-level health check that fails.
 func regNodeCheckFail(req *structs.RegisterRequest) error {
 	req.Checks[0].Status = api.HealthCritical
 	return nil
 }
 
 // regServiceCheckFail option converts the base registration request
-// into a registration with the service-level health check failing
+// into a registration with a service-level health check that fails.
 func regServiceCheckFail(req *structs.RegisterRequest) error {
 	req.Checks[1].Status = api.HealthCritical
 	return nil
 }
 
-// regMutatePort option alters the base registration service port by a relative
-// amount to simulate a service change. Can be used with regSidecar since it's a
-// relative change (+10).
+// regMutatePort option changes the base registration service port by a
+// relative amount to simulate a service change. You can use it with
+// regSidecar, because it is a relative change (+10).
 func regMutatePort(req *structs.RegisterRequest) error {
 	if req.Service == nil {
 		return nil
@@ -2054,10 +2086,10 @@ func regMutatePort(req *structs.RegisterRequest) error {
 	return nil
 }
 
-// regRenameService option alters the base registration service name but not
-// it's ID simulating a service being renamed while it's ID is maintained
-// separately e.g. by a scheduler. This is an edge case but an important one as
-// it changes which topic key events propagate.
+// regRenameService option changes the base registration service name but
+// not its ID. This simulates a service rename where a different actor, for
+// example a scheduler, keeps the ID. This is an edge case but an important
+// one, because it changes the topic key on which events propagate.
 func regRenameService(req *structs.RegisterRequest) error {
 	if req.Service == nil {
 		return nil
@@ -2072,10 +2104,10 @@ func regRenameService(req *structs.RegisterRequest) error {
 		}
 		return nil
 	}
-	// This is a sidecar, it's not really realistic but lets only update the
-	// fields necessary to make it work again with the new service name to be sure
-	// we get the right result. This is certainly possible if not likely so a
-	// valid case.
+	// This is a sidecar. It is not realistic, but we update only the fields
+	// that are necessary to make it work again with the new service name. This
+	// makes sure that we get the right result. This case is possible, although
+	// not likely, so it is a valid case.
 
 	// We don't need to update out own details, only the name of the destination
 	req.Service.Proxy.DestinationServiceName += "_changed"
@@ -2083,8 +2115,8 @@ func regRenameService(req *structs.RegisterRequest) error {
 	return nil
 }
 
-// regRenameNode option alters the base registration node name by adding the
-// _changed suffix.
+// regRenameNode option changes the base registration node name. It adds
+// the _changed suffix.
 func regRenameNode(req *structs.RegisterRequest) error {
 	req.Node += "_changed"
 	for i := range req.Checks {
@@ -2110,11 +2142,11 @@ func regNodeMeta(req *structs.RegisterRequest) error {
 }
 
 // evNodeUnchanged option converts the event to reset the node and node check
-// raft indexes to the original value where we expect the node not to have been
-// changed in the mutation.
+// raft indexes to the original value. Use it when we expect that the change
+// does not touch the node.
 func evNodeUnchanged(e *stream.Event) error {
-	// If the node wasn't touched, its modified index and check's modified
-	// indexes should be the original ones.
+	// If the change did not touch the node, its modified index and the
+	// modified indexes of its checks must be the original ones.
 	csn := getPayloadCheckServiceNode(e.Payload)
 
 	// Check this isn't a dereg event with made up/placeholder node info
@@ -2128,12 +2160,12 @@ func evNodeUnchanged(e *stream.Event) error {
 	return nil
 }
 
-// evServiceUnchanged option converts the event to reset the service and service
-// check raft indexes to the original value where we expect the service record
-// not to have been changed in the mutation.
+// evServiceUnchanged option converts the event to reset the service and
+// service check raft indexes to the original value. Use it when we expect
+// that the change does not touch the service record.
 func evServiceUnchanged(e *stream.Event) error {
-	// If the node wasn't touched, its modified index and check's modified
-	// indexes should be the original ones.
+	// If the change did not touch the node, its modified index and the
+	// modified indexes of its checks must be the original ones.
 	csn := getPayloadCheckServiceNode(e.Payload)
 
 	csn.Service.CreateIndex = 10
@@ -2159,21 +2191,20 @@ func evConnectNative(e *stream.Event) error {
 	return nil
 }
 
-// evConnectTopic option converts the base event to the equivalent event that
-// should be published to the connect topic. When needed it should be applied
-// first as several other options (notable evSidecar) change behavior subtly
-// depending on which topic they are published to and they determine this from
-// the event.
+// evConnectTopic option converts the base event to the equivalent event for
+// the connect topic. When you need it, apply it first. Several other options
+// (for example evSidecar) change behavior a little for each topic, and they
+// read the topic from the event.
 func evConnectTopic(e *stream.Event) error {
 	e.Topic = EventTopicServiceHealthConnect
 	return nil
 }
 
 // evSidecar option converts the base event to the health (not connect) event
-// expected from the sidecar proxy registration for that service instead. When
-// needed it should be applied after any option that changes topic (e.g.
-// evConnectTopic) but before other options that might change behavior subtly
-// depending on whether it's a sidecar or regular service event (e.g.
+// that we expect from the sidecar proxy registration for that service. When
+// you need it, apply it after each option that changes the topic (for
+// example evConnectTopic). Apply it before other options that change
+// behavior a little for a sidecar or a regular service event (for example
 // evRenameService).
 func evSidecar(e *stream.Event) error {
 	csn := getPayloadCheckServiceNode(e.Payload)
@@ -2195,9 +2226,9 @@ func evSidecar(e *stream.Event) error {
 		},
 	}
 
-	// Convert the check to point to the right ID now. This isn't totally
-	// realistic - sidecars should have alias checks etc but this is good enough
-	// to test this code path.
+	// Convert the check to point to the right ID now. This is not fully
+	// realistic: sidecars must have alias checks and more. But this is good
+	// enough to test this code path.
 	if len(csn.Checks) >= 2 {
 		csn.Checks[1].CheckID = types.CheckID("service:" + svc + "_sidecar_proxy")
 		csn.Checks[1].ServiceID = svc + "_sidecar_proxy"
@@ -2205,16 +2236,19 @@ func evSidecar(e *stream.Event) error {
 	}
 
 	if e.Topic == EventTopicServiceHealthConnect {
-		payload := e.Payload.(EventPayloadCheckServiceNode)
+		payload, err := checkServiceNodePayload(e)
+		if err != nil {
+			return err
+		}
 		payload.overrideKey = svc
 		e.Payload = payload
 	}
 	return nil
 }
 
-// evMutatePort option alters the base event service port by a relative
-// amount to simulate a service change. Can be used with evSidecar since it's a
-// relative change (+10).
+// evMutatePort option changes the base event service port by a relative
+// amount to simulate a service change. You can use it with evSidecar,
+// because it is a relative change (+10).
 func evMutatePort(e *stream.Event) error {
 	csn := getPayloadCheckServiceNode(e.Payload)
 	csn.Service.Port += 10
@@ -2225,19 +2259,17 @@ func evMutatePort(e *stream.Event) error {
 	return nil
 }
 
-// evNodeMutated option alters the base event node to set it's CreateIndex
-// (but not modify index) to the setup index. This expresses that we expect the
-// node record originally created in setup to have been mutated during the
-// update.
+// evNodeMutated option changes the base event node to set its CreateIndex
+// (but not its ModifyIndex) to the setup index. This shows that we expect
+// the update to change the node record that the setup made.
 func evNodeMutated(e *stream.Event) error {
 	getPayloadCheckServiceNode(e.Payload).Node.CreateIndex = 10
 	return nil
 }
 
-// evServiceMutated option alters the base event service to set it's CreateIndex
-// (but not modify index) to the setup index. This expresses that we expect the
-// service record originally created in setup to have been mutated during the
-// update.
+// evServiceMutated option changes the base event service to set its
+// CreateIndex (but not its ModifyIndex) to the setup index. This shows that
+// we expect the update to change the service record that the setup made.
 func evServiceMutated(e *stream.Event) error {
 	getPayloadCheckServiceNode(e.Payload).Service.CreateIndex = 10
 	return nil
@@ -2248,22 +2280,21 @@ func evServiceMutatedModifyIndex(e *stream.Event) error {
 	return nil
 }
 
-// evServiceChecksMutated option alters the base event service check to set it's
-// CreateIndex (but not modify index) to the setup index. This expresses that we
-// expect the service check records originally created in setup to have been
-// mutated during the update. NOTE: this must be sequenced after
-// evServiceUnchanged if both are used.
+// evServiceChecksMutated option changes the base event service check to set
+// its CreateIndex (but not its ModifyIndex) to the setup index. This shows
+// that we expect the update to change the service check records that the
+// setup made. NOTE: if you use both, apply this option after
+// evServiceUnchanged.
 func evServiceChecksMutated(e *stream.Event) error {
 	getPayloadCheckServiceNode(e.Payload).Checks[1].CreateIndex = 10
 	getPayloadCheckServiceNode(e.Payload).Checks[1].ModifyIndex = 100
 	return nil
 }
 
-// evNodeChecksMutated option alters the base event node check to set it's
-// CreateIndex (but not modify index) to the setup index. This expresses that we
-// expect the node check records originally created in setup to have been
-// mutated during the update. NOTE: this must be sequenced after evNodeUnchanged
-// if both are used.
+// evNodeChecksMutated option changes the base event node check to set its
+// CreateIndex (but not its ModifyIndex) to the setup index. This shows that
+// we expect the update to change the node check records that the setup
+// made. NOTE: if you use both, apply this option after evNodeUnchanged.
 func evNodeChecksMutated(e *stream.Event) error {
 	getPayloadCheckServiceNode(e.Payload).Checks[0].CreateIndex = 10
 	getPayloadCheckServiceNode(e.Payload).Checks[0].ModifyIndex = 100
@@ -2282,8 +2313,8 @@ func evChecksUnchanged(e *stream.Event) error {
 	return nil
 }
 
-// evRenameService option alters the base event service to change the service
-// name but not ID simulating an in-place service rename.
+// evRenameService option changes the service name of the base event service,
+// but not the ID. This simulates an in-place service rename.
 func evRenameService(e *stream.Event) error {
 	csn := getPayloadCheckServiceNode(e.Payload)
 
@@ -2295,10 +2326,10 @@ func evRenameService(e *stream.Event) error {
 		}
 		return nil
 	}
-	// This is a sidecar, it's not really realistic but lets only update the
-	// fields necessary to make it work again with the new service name to be sure
-	// we get the right result. This is certainly possible if not likely so a
-	// valid case.
+	// This is a sidecar. It is not realistic, but we update only the fields
+	// that are necessary to make it work again with the new service name. This
+	// makes sure that we get the right result. This case is possible, although
+	// not likely, so it is a valid case.
 
 	// We don't need to update our own details, only the name of the destination
 	csn.Service.Proxy.DestinationServiceName += "_changed"
@@ -2308,7 +2339,10 @@ func evRenameService(e *stream.Event) error {
 	csn.Service.TaggedAddresses[structs.TaggedAddressVirtualIP] = taggedAddr
 
 	if e.Topic == EventTopicServiceHealthConnect {
-		payload := e.Payload.(EventPayloadCheckServiceNode)
+		payload, err := checkServiceNodePayload(e)
+		if err != nil {
+			return err
+		}
 		payload.overrideKey = csn.Service.Proxy.DestinationServiceName
 		e.Payload = payload
 	}
@@ -2368,8 +2402,8 @@ func evNode2(e *stream.Event) error {
 	return nil
 }
 
-// evNodeCheckFail option alters the base event to set the node-level health
-// check to be failing
+// evNodeCheckFail option changes the base event to set the node-level health
+// check to critical.
 func evNodeCheckFail(e *stream.Event) error {
 	csn := getPayloadCheckServiceNode(e.Payload)
 	csn.Checks[0].Status = api.HealthCritical
@@ -2380,15 +2414,16 @@ func evNodeCheckFail(e *stream.Event) error {
 // health check
 func evNodeCheckDelete(e *stream.Event) error {
 	csn := getPayloadCheckServiceNode(e.Payload)
-	// Ensure this is idempotent as we sometimes get called multiple times..
+	// Make sure that this is idempotent, because callers sometimes call it more
+	// than one time.
 	if len(csn.Checks) > 0 && csn.Checks[0].ServiceID == "" {
 		csn.Checks = csn.Checks[1:]
 	}
 	return nil
 }
 
-// evServiceCheckFail option alters the base event to set the service-level health
-// check to be failing
+// evServiceCheckFail option changes the base event to set the service-level
+// health check to critical.
 func evServiceCheckFail(e *stream.Event) error {
 	csn := getPayloadCheckServiceNode(e.Payload)
 	csn.Checks[1].Status = api.HealthCritical
@@ -2399,20 +2434,21 @@ func evServiceCheckFail(e *stream.Event) error {
 // health check
 func evServiceCheckDelete(e *stream.Event) error {
 	csn := getPayloadCheckServiceNode(e.Payload)
-	// Ensure this is idempotent as we sometimes get called multiple times..
+	// Make sure that this is idempotent, because callers sometimes call it more
+	// than one time.
 	if len(csn.Checks) > 1 && csn.Checks[1].ServiceID != "" {
 		csn.Checks = csn.Checks[0:1]
 	}
 	return nil
 }
 
-// newTestEventServiceHealthRegister returns a realistically populated service
-// health registration event. The nodeNum is a
-// logical node and is used to create the node name ("node%d") but also change
-// the node ID and IP address to make it a little more realistic for cases that
-// need that. nodeNum should be less than 64k to make the IP address look
-// realistic. Any other changes can be made on the returned event to avoid
-// adding too many options to callers.
+// newTestEventServiceHealthRegister returns a realistic service health
+// registration event. The nodeNum is a logical node. The function uses it
+// to make the node name ("node%d"), and also to change the node ID and IP
+// address. This makes the event more realistic for the cases that need it.
+// nodeNum must be less than 64k to make the IP address look realistic. The
+// caller can make other changes on the returned event, so that the function
+// does not need too many options.
 func newTestEventServiceHealthRegister(index uint64, nodeNum int, svc string) stream.Event {
 	node := fmt.Sprintf("node%d", nodeNum)
 	nodeID := types.NodeID(fmt.Sprintf("11111111-2222-3333-4444-%012d", nodeNum))
@@ -2481,13 +2517,13 @@ func newTestEventServiceHealthRegister(index uint64, nodeNum int, svc string) st
 	}
 }
 
-// TestEventServiceHealthDeregister returns a realistically populated service
-// health deregistration event. The nodeNum is a
-// logical node and is used to create the node name ("node%d") but also change
-// the node ID and IP address to make it a little more realistic for cases that
-// need that. nodeNum should be less than 64k to make the IP address look
-// realistic. Any other changes can be made on the returned event to avoid
-// adding too many options to callers.
+// newTestEventServiceHealthDeregister returns a realistic service health
+// deregistration event. The nodeNum is a logical node. The function uses it
+// to make the node name ("node%d"), and also to change the node ID and IP
+// address. This makes the event more realistic for the cases that need it.
+// nodeNum must be less than 64k to make the IP address look realistic. The
+// caller can make other changes on the returned event, so that the function
+// does not need too many options.
 func newTestEventServiceHealthDeregister(index uint64, nodeNum int, svc string) stream.Event {
 	return stream.Event{
 		Topic: EventTopicServiceHealth,
@@ -2508,11 +2544,11 @@ func newTestEventServiceHealthDeregister(index uint64, nodeNum int, svc string) 
 						Warning: 1,
 					},
 					RaftIndex: structs.RaftIndex{
-						// The original insertion index since a delete doesn't update
+						// The original insert index, because a delete does not update
 						// this. This magic value came from state store tests where we
-						// setup at index 10 and then mutate at index 100. It can be
-						// modified by the caller later and makes it easier than having
-						// yet another argument in the common case.
+						// set up at index 10 and then mutate at index 100. The caller can
+						// change it later. This is easier than one more argument in the
+						// common case.
 						CreateIndex: 10,
 						ModifyIndex: 10,
 					},
@@ -2520,31 +2556,6 @@ func newTestEventServiceHealthDeregister(index uint64, nodeNum int, svc string) 
 				},
 			},
 		},
-	}
-}
-
-func newPayloadCheckServiceNode(service, namespace string) EventPayloadCheckServiceNode {
-	return EventPayloadCheckServiceNode{
-		Value: &structs.CheckServiceNode{
-			Service: &structs.NodeService{
-				Service:        service,
-				EnterpriseMeta: structs.NewEnterpriseMetaInDefaultPartition(namespace),
-			},
-		},
-	}
-}
-
-func newPayloadCheckServiceNodeWithOverride(
-	service, namespace, overrideKey, overrideNamespace string) EventPayloadCheckServiceNode {
-	return EventPayloadCheckServiceNode{
-		Value: &structs.CheckServiceNode{
-			Service: &structs.NodeService{
-				Service:        service,
-				EnterpriseMeta: structs.NewEnterpriseMetaInDefaultPartition(namespace),
-			},
-		},
-		overrideKey:       overrideKey,
-		overrideNamespace: overrideNamespace,
 	}
 }
 
@@ -2562,7 +2573,8 @@ func TestServiceListUpdateSnapshot(t *testing.T) {
 	require.Len(t, buf.events, 1)
 	require.Len(t, buf.events[0], 1)
 
-	payload := buf.events[0][0].Payload.(*EventPayloadServiceListUpdate)
+	payload, ok := buf.events[0][0].Payload.(*EventPayloadServiceListUpdate)
+	require.True(t, ok)
 	require.Equal(t, pbsubscribe.CatalogOp_Register, payload.Op)
 	require.Equal(t, "db", payload.Name)
 }

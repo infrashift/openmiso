@@ -141,7 +141,7 @@ func TestStore_IntegrationWithEventPublisher_ACLPolicyUpdate(t *testing.T) {
 
 	// Update an unrelated policy.
 	policy2 := structs.ACLPolicy{
-		ID:          testPolicyID_C,
+		ID:          testPolicyIDC,
 		Name:        "foo-read",
 		Rules:       `node: foo: policy: "read"`,
 		Datacenters: []string{"dc1"},
@@ -154,7 +154,7 @@ func TestStore_IntegrationWithEventPublisher_ACLPolicyUpdate(t *testing.T) {
 
 	// Now update the policy used in the subscriber.
 	policy3 := structs.ACLPolicy{
-		ID:          testPolicyID_A,
+		ID:          testPolicyIDA,
 		Name:        "node-read",
 		Rules:       `node_prefix: "": policy: "write"`,
 		Datacenters: []string{"dc1"},
@@ -182,13 +182,13 @@ func TestStore_IntegrationWithEventPublisher_ACLPolicyUpdate(t *testing.T) {
 	require.True(t, e.IsEndOfSnapshot(), "event should be a EoS got %v", e)
 
 	// Delete the unrelated policy.
-	require.NoError(t, s.ACLPolicyDeleteByID(5, testPolicyID_C, nil))
+	require.NoError(t, s.ACLPolicyDeleteByID(5, testPolicyIDC, nil))
 
 	// Verify that no reload event arrives.
 	assertNoEvent(t, eventCh)
 
 	// Delete the policy used by the subscriber.
-	require.NoError(t, s.ACLPolicyDeleteByID(6, testPolicyID_A, nil))
+	require.NoError(t, s.ACLPolicyDeleteByID(6, testPolicyIDA, nil))
 
 	// Verify that the store sent the reload event.
 	err = assertErr(t, eventCh)
@@ -212,7 +212,7 @@ func TestStore_IntegrationWithEventPublisher_ACLPolicyUpdate(t *testing.T) {
 
 	// Now update the policy used in role B, but not directly in the token.
 	policy4 := structs.ACLPolicy{
-		ID:          testPolicyID_B,
+		ID:          testPolicyIDB,
 		Name:        "node-read",
 		Rules:       `node_prefix: foo: policy: "read"`,
 		Datacenters: []string{"dc1"},
@@ -257,9 +257,9 @@ func TestStore_IntegrationWithEventPublisher_ACLRoleUpdate(t *testing.T) {
 	e := assertEvent(t, eventCh)
 	require.True(t, e.IsEndOfSnapshot())
 
-	// Update an unrelated role (the token has role testRoleID_B).
+	// Update an unrelated role (the token has role testRoleIDB).
 	role := structs.ACLRole{
-		ID:          testRoleID_A,
+		ID:          testRoleIDA,
 		Name:        "unrelated-role",
 		Description: "test",
 	}
@@ -271,7 +271,7 @@ func TestStore_IntegrationWithEventPublisher_ACLRoleUpdate(t *testing.T) {
 
 	// Now update the role used by the token in the subscriber.
 	role2 := structs.ACLRole{
-		ID:          testRoleID_B,
+		ID:          testRoleIDB,
 		Name:        "my-new-role",
 		Description: "changed",
 	}
@@ -297,13 +297,13 @@ func TestStore_IntegrationWithEventPublisher_ACLRoleUpdate(t *testing.T) {
 	require.True(t, e.IsEndOfSnapshot(), "event should be a EoS got %v", e)
 
 	// Delete the unrelated policy.
-	require.NoError(t, s.ACLRoleDeleteByID(5, testRoleID_A, nil))
+	require.NoError(t, s.ACLRoleDeleteByID(5, testRoleIDA, nil))
 
 	// Verify that no reload event arrives.
 	assertNoEvent(t, eventCh)
 
 	// Delete the policy used by the subscriber.
-	require.NoError(t, s.ACLRoleDeleteByID(6, testRoleID_B, nil))
+	require.NoError(t, s.ACLRoleDeleteByID(6, testRoleIDB, nil))
 
 	// Verify that the store sent the reload event.
 	assertReset(t, eventCh, false)
@@ -447,10 +447,10 @@ func createTokenAndWaitForACLEventPublish(t *testing.T, s *Store) *structs.ACLTo
 		SecretID:    "4268ce0d-d7ae-4718-8613-42eba9036020",
 		Description: "something",
 		Policies: []structs.ACLTokenPolicyLink{
-			{ID: testPolicyID_A},
+			{ID: testPolicyIDA},
 		},
 		Roles: []structs.ACLTokenRoleLink{
-			{ID: testRoleID_B},
+			{ID: testRoleIDB},
 		},
 	}
 	token.SetHash(false)

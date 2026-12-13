@@ -100,7 +100,7 @@ func insertTestPeeringTrustBundles(t *testing.T, s *Store) {
 	tx := s.db.WriteTxn(0)
 	defer tx.Abort()
 
-	// Insert peerings since it is assumed they exist before the trust bundle is created
+	// Insert peerings, because the test expects that they exist before it makes the trust bundle.
 	err := tx.Insert(tablePeering, &pbpeering.Peering{
 		Name:           "foo",
 		ID:             "89b8209d-0b64-45e2-8692-6c60181edbe7",
@@ -265,7 +265,7 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 
 		var resp []string
 		for entry := iter.Next(); entry != nil; entry = iter.Next() {
-			resp = append(resp, entry.(string))
+			resp = append(resp, asType[string](entry))
 		}
 		return resp
 	}
@@ -316,13 +316,13 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 			}
 		}
 
-		tx.Commit()
+		require.NoError(t, tx.Commit())
 	}
 
 	run := func(t *testing.T, tc testcase) {
 		s := NewStateStore(nil)
 
-		// Optionally seed existing secrets for the peering.
+		// If the case has secrets, write them for the peering first.
 		if tc.seed != nil {
 			writeSeed(s, tc.seed)
 		}
@@ -334,13 +334,13 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 		}
 		require.NoError(t, err)
 
-		// Validate that we read what we expect
+		// Verify that we read what we expect.
 		secrets, err := s.PeeringSecretsRead(nil, tc.input.GetPeerID())
 		require.NoError(t, err)
 		require.NotNil(t, secrets)
 		prototest.AssertDeepEqual(t, tc.expect, secrets)
 
-		// Validate accounting of the UUIDs table
+		// Verify the contents of the UUIDs table.
 		require.ElementsMatch(t, tc.expectUUIDs, dumpUUIDs(s))
 	}
 	tcs := []testcase{
@@ -478,7 +478,7 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 					ActiveSecretID: testFooSecretID,
 				},
 			},
-			// UUIDs are only tracked for uniqueness in the generating cluster.
+			// Only the cluster that makes the UUIDs keeps a record of them, to make sure that they are unique.
 			expectUUIDs: []string{},
 		},
 		{
@@ -509,7 +509,7 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 				Establishment: &pbpeering.PeeringSecrets_Establishment{
 					SecretID: testSecretThree,
 				},
-				// Stream secrets are inherited
+				// The write keeps the stream secrets.
 				Stream: &pbpeering.PeeringSecrets_Stream{
 					PendingSecretID: testSecretOne,
 					ActiveSecretID:  testSecretTwo,
@@ -585,7 +585,7 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 				PeerID: testFooPeerID,
 				Request: &pbpeering.SecretsWriteRequest_ExchangeSecret{
 					ExchangeSecret: &pbpeering.SecretsWriteRequest_ExchangeSecretRequest{
-						// Attempt to replace One with Two
+						// Try to replace One with Two.
 						PendingStreamSecret: testSecretTwo,
 					},
 				},
@@ -647,7 +647,7 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 					PendingSecretID: testSecretTwo,
 				},
 			},
-			// Establishment secret testSecretOne is discarded when exchanging for a stream secret
+			// The write discards establishment secret testSecretOne when it exchanges it for a stream secret.
 			expectUUIDs: []string{testSecretTwo},
 		},
 		{
@@ -681,9 +681,9 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 			},
 			expect: &pbpeering.PeeringSecrets{
 				PeerID: testFooPeerID,
-				// Establishment secret is discarded in favor of new pending secret.
+				// The write discards the establishment secret and keeps the new pending secret.
 				Stream: &pbpeering.PeeringSecrets_Stream{
-					// Active secret is not deleted until the new pending secret is promoted
+					// The write keeps the active secret until it promotes the new pending secret.
 					ActiveSecretID:  testSecretOne,
 					PendingSecretID: testSecretThree,
 				},
@@ -727,7 +727,7 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 				PeerID: testFooPeerID,
 				Request: &pbpeering.SecretsWriteRequest_PromotePending{
 					PromotePending: &pbpeering.SecretsWriteRequest_PromotePendingRequest{
-						// Attempt to replace One with Two
+						// Try to replace One with Two.
 						ActiveStreamSecret: testSecretTwo,
 					},
 				},
@@ -753,7 +753,7 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 				PeerID: testFooPeerID,
 				Request: &pbpeering.SecretsWriteRequest_PromotePending{
 					PromotePending: &pbpeering.SecretsWriteRequest_PromotePendingRequest{
-						// Attempting to write secret Three, but pending secret is Two
+						// Try to write secret Three, but the pending secret is Two.
 						ActiveStreamSecret: testSecretThree,
 					},
 				},
@@ -790,7 +790,7 @@ func TestStore_PeeringSecretsWrite(t *testing.T) {
 			expect: &pbpeering.PeeringSecrets{
 				PeerID: testFooPeerID,
 				Establishment: &pbpeering.PeeringSecrets_Establishment{
-					// Establishment secret remains valid when promoting a stream secret.
+					// The establishment secret stays valid when the write promotes a stream secret.
 					SecretID: testSecretThree,
 				},
 				Stream: &pbpeering.PeeringSecrets_Stream{
@@ -827,7 +827,7 @@ func TestStore_PeeringSecretsDelete(t *testing.T) {
 
 		require.NoError(t, s.PeeringSecretsDelete(12, testFooPeerID, tc.dialer))
 
-		// The secrets should be gone
+		// The secrets must not exist.
 		secrets, err := s.PeeringSecretsRead(nil, testFooPeerID)
 		require.NoError(t, err)
 		require.Nil(t, secrets)
@@ -956,7 +956,7 @@ func TestStore_Peering_Watch(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, watchFired(ws))
 
-		// should find bar peering
+		// It must find the bar peering.
 		idx, p, err := s.PeeringRead(ws, Query{Value: "bar"})
 		require.NoError(t, err)
 		require.Equal(t, lastIdx, idx)
@@ -964,7 +964,7 @@ func TestStore_Peering_Watch(t *testing.T) {
 	})
 
 	t.Run("update fires watch", func(t *testing.T) {
-		// watch on existing foo
+		// Watch the foo peering that exists.
 		ws := newWatch(t, Query{Value: "foo"})
 
 		// unrelated write shouldn't fire watch
@@ -978,7 +978,7 @@ func TestStore_Peering_Watch(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, watchFired(ws))
 
-		// foo write should fire watch
+		// A write of foo must fire the watch.
 		lastIdx++
 		err = s.PeeringWrite(lastIdx, &pbpeering.PeeringWriteRequest{
 			Peering: &pbpeering.Peering{
@@ -991,7 +991,7 @@ func TestStore_Peering_Watch(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, watchFired(ws))
 
-		// check foo is updated
+		// Check that the write changed foo.
 		idx, p, err := s.PeeringRead(ws, Query{Value: "foo"})
 		require.NoError(t, err)
 		require.Equal(t, lastIdx, idx)
@@ -999,28 +999,29 @@ func TestStore_Peering_Watch(t *testing.T) {
 	})
 
 	t.Run("delete fires watch", func(t *testing.T) {
-		// watch on existing foo
+		// Watch the foo peering that exists.
 		ws := newWatch(t, Query{Value: "bar"})
 
 		lastIdx++
 		require.NoError(t, s.PeeringDelete(lastIdx, Query{Value: "foo"}))
 		require.False(t, watchFired(ws))
 
-		// mark for deletion before actually deleting
+		// Mark for deletion before the delete.
 		lastIdx++
-		err := s.PeeringWrite(lastIdx, &pbpeering.PeeringWriteRequest{Peering: &pbpeering.Peering{
-			ID:        testBarPeerID,
-			Name:      "bar",
-			State:     pbpeering.PeeringState_DELETING,
-			DeletedAt: timestamppb.New(time.Now()),
-		},
+		err := s.PeeringWrite(lastIdx, &pbpeering.PeeringWriteRequest{
+			Peering: &pbpeering.Peering{
+				ID:        testBarPeerID,
+				Name:      "bar",
+				State:     pbpeering.PeeringState_DELETING,
+				DeletedAt: timestamppb.New(time.Now()),
+			},
 		})
 		require.NoError(t, err)
 		require.True(t, watchFired(ws))
 
 		ws = newWatch(t, Query{Value: "bar"})
 
-		// delete on bar should fire watch
+		// A delete of bar must fire the watch.
 		lastIdx++
 		err = s.PeeringDelete(lastIdx, Query{Value: "bar"})
 		require.NoError(t, err)
@@ -1086,18 +1087,19 @@ func TestStore_PeeringList_Watch(t *testing.T) {
 
 		lastIdx++
 		// insert a peering
-		err := s.PeeringWrite(lastIdx, &pbpeering.PeeringWriteRequest{Peering: &pbpeering.Peering{
-			ID:        testFooPeerID,
-			Name:      "foo",
-			Partition: structs.NodeEnterpriseMetaInDefaultPartition().PartitionOrEmpty(),
-		},
+		err := s.PeeringWrite(lastIdx, &pbpeering.PeeringWriteRequest{
+			Peering: &pbpeering.Peering{
+				ID:        testFooPeerID,
+				Name:      "foo",
+				Partition: structs.NodeEnterpriseMetaInDefaultPartition().PartitionOrEmpty(),
+			},
 		})
 		require.NoError(t, err)
 		count++
 
 		require.True(t, watchFired(ws))
 
-		// should find bar peering
+		// It must find the bar peering.
 		idx, pp, err := s.PeeringList(ws, acl.EnterpriseMeta{})
 		require.NoError(t, err)
 		require.Equal(t, lastIdx, idx)
@@ -1145,8 +1147,8 @@ func TestStore_PeeringList_Watch(t *testing.T) {
 }
 
 func TestStore_PeeringWrite(t *testing.T) {
-	// Note that all test cases in this test share a state store and must be run sequentially.
-	// Each case depends on the previous.
+	// All test cases in this test share a state store. Run them in sequence.
+	// Each case depends on the previous case.
 	s := NewStateStore(nil)
 
 	testTime := time.Now()
@@ -1244,7 +1246,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 					ID:    "123",
 					Name:  "baz",
 					State: pbpeering.PeeringState_FAILING,
-					// Excluding the peer server addresses leads to baz not being considered a dialer.
+					// Without the peer server addresses, baz is not a dialer.
 					// PeerServerAddresses: []string{"localhost:8502"},
 					Partition: structs.NodeEnterpriseMetaInDefaultPartition().PartitionOrEmpty(),
 				},
@@ -1300,8 +1302,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 				Peering: &pbpeering.Peering{
 					ID:   testBazPeerID,
 					Name: "baz",
-					// Send undefined state.
-					// State:               pbpeering.PeeringState_FAILING,
+					// Send no state. Do not set `State: pbpeering.PeeringState_FAILING`.
 					PeerServerAddresses: []string{"localhost:8502"},
 					Partition:           structs.NodeEnterpriseMetaInDefaultPartition().PartitionOrEmpty(),
 				},
@@ -1310,7 +1311,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 				peering: &pbpeering.Peering{
 					ID:   testBazPeerID,
 					Name: "baz",
-					// Previous failing state is picked up.
+					// The write keeps the previous `FAILING` state.
 					State: pbpeering.PeeringState_FAILING,
 					Remote: &pbpeering.RemoteInfo{
 						Partition:  "part1",
@@ -1387,7 +1388,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 						},
 					},
 				},
-				// Secrets for baz should have been deleted
+				// The secrets for baz must not exist.
 				secrets: nil,
 			},
 		},
@@ -1401,7 +1402,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 					Partition:           structs.NodeEnterpriseMetaInDefaultPartition().PartitionOrEmpty(),
 					PeerServerAddresses: []string{"localhost:8502"},
 
-					// Attempt to add metadata
+					// Try to add metadata.
 					Meta: map[string]string{"foo": "bar"},
 				},
 			},
@@ -1418,7 +1419,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 							Zone:   "us-west-1a",
 						},
 					},
-					// Meta should be unchanged.
+					// The meta must not change.
 					Meta: nil,
 				},
 			},
@@ -1469,7 +1470,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 				peering: &pbpeering.Peering{
 					ID:   testBazPeerID,
 					Name: "baz",
-					// Still marked as deleting at the original testTime
+					// The peering stays in the `DELETING` state at the original testTime.
 					State:     pbpeering.PeeringState_DELETING,
 					DeletedAt: timestamppb.New(testTime),
 					Remote: &pbpeering.RemoteInfo{
@@ -1481,7 +1482,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 						},
 					},
 				},
-				// Secrets for baz should have been deleted
+				// The secrets for baz must not exist.
 				secrets: nil,
 			},
 		},
@@ -1500,7 +1501,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 				peering: &pbpeering.Peering{
 					ID:   testBazPeerID,
 					Name: "baz",
-					// Still marked as deleting
+					// The peering stays in the `DELETING` state.
 					State: pbpeering.PeeringState_DELETING,
 					Remote: &pbpeering.RemoteInfo{
 						Partition:  "part1",
@@ -1511,7 +1512,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 						},
 					},
 				},
-				// Secrets for baz should have been deleted
+				// The secrets for baz must not exist.
 				secrets: nil,
 			},
 		},
@@ -1524,7 +1525,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 					PeerServerAddresses: []string{"localhost:8502"},
 					Partition:           structs.NodeEnterpriseMetaInDefaultPartition().PartitionOrEmpty(),
 
-					// Attempt to add metadata
+					// Try to add metadata.
 					Meta: map[string]string{
 						"source": "kubernetes",
 					},
@@ -1591,7 +1592,7 @@ func TestStore_PeeringTerminateByID(t *testing.T) {
 	s := NewStateStore(nil)
 	insertTestPeerings(t, s)
 
-	// id corresponding to default/foo
+	// The ID of default/foo.
 	const id = testFooPeerID
 
 	require.NoError(t, s.PeeringTerminateByID(10, id))
@@ -1604,12 +1605,6 @@ func TestStore_PeeringTerminateByID(t *testing.T) {
 func TestStateStore_PeeringTrustBundleList(t *testing.T) {
 	s := NewStateStore(nil)
 	insertTestPeeringTrustBundles(t, s)
-
-	type testcase struct {
-		name    string
-		entMeta acl.EnterpriseMeta
-		expect  []*pbpeering.PeeringTrustBundle
-	}
 
 	entMeta := structs.NodeEnterpriseMetaInDefaultPartition()
 
@@ -1708,7 +1703,7 @@ func TestStore_PeeringTrustBundleWrite(t *testing.T) {
 		require.Equal(t, tc.input.TrustDomain, ptb.TrustDomain)
 		require.Equal(t, tc.input.PeerName, ptb.PeerName)
 
-		// Validate peering object has certs updated
+		// Verify that the peering object has the new certificates.
 		_, peering, err := s.PeeringRead(nil, Query{
 			Value: tc.input.PeerName,
 		})
@@ -1941,35 +1936,35 @@ func TestStateStore_ExportedServicesForPeer(t *testing.T) {
 			Name: "default",
 			Services: []structs.ExportedService{
 				{
-					// The "consul" service should never be exported.
+					// The export must never include the `consul` service.
 					Name: structs.ConsulServiceName,
 					Consumers: []structs.ServiceConsumer{
 						{Peer: "my-peering"},
 					},
 				},
 				{
-					// Should be exported as both a normal and disco chain (resolver).
+					// The export includes it as a normal service and as a disco chain (resolver).
 					Name: "mysql",
 					Consumers: []structs.ServiceConsumer{
 						{Peer: "my-peering"},
 					},
 				},
 				{
-					// Should be exported as both a normal and disco chain (connect-proxy).
+					// The export includes it as a normal service and as a disco chain (connect-proxy).
 					Name: "redis",
 					Consumers: []structs.ServiceConsumer{
 						{Peer: "my-peering"},
 					},
 				},
 				{
-					// Should only be exported as a normal service.
+					// The export includes it only as a normal service.
 					Name: "prometheus",
 					Consumers: []structs.ServiceConsumer{
 						{Peer: "my-peering"},
 					},
 				},
 				{
-					// Should not be exported (different peer consumer)
+					// The export does not include it (a different peer consumer).
 					Name: "mongo",
 					Consumers: []structs.ServiceConsumer{
 						{Peer: "my-other-peering"},
@@ -2051,7 +2046,7 @@ func TestStateStore_ExportedServicesForPeer(t *testing.T) {
 			ID: "billing", Service: "billing", Port: 5000,
 		}))
 		lastIdx++
-		// The consul service should never be exported.
+		// The export must never include the `consul` service.
 		require.NoError(t, s.EnsureService(lastIdx, "foo", &structs.NodeService{
 			ID: structs.ConsulServiceID, Service: structs.ConsulServiceName, Port: 8000,
 		}))
@@ -2073,16 +2068,16 @@ func TestStateStore_ExportedServicesForPeer(t *testing.T) {
 		ws = memdb.NewWatchSet()
 
 		expect := &structs.ExportedServiceList{
-			// Only "billing" shows up, because there are no other service instances running,
-			// and "consul" is never exported.
+			// Only `billing` shows up, because no other service instances run,
+			// and the export never includes `consul`.
 			Services: []structs.ServiceName{
 				{
 					Name:           "billing",
 					EnterpriseMeta: *defaultEntMeta,
 				},
 			},
-			// Only "mysql" appears because there it has a service resolver.
-			// "redis" does not appear, because it's a sidecar proxy without a corresponding service, so the wildcard doesn't find it.
+			// Only `mysql` appears, because it has a service resolver.
+			// `redis` does not appear, because it is a sidecar proxy without a related service. So the wildcard does not find it.
 			DiscoChains: map[structs.ServiceName]structs.ExportedDiscoveryChainInfo{
 				newSN("mysql"): {
 					Protocol: "tcp",
@@ -2104,8 +2099,8 @@ func TestStateStore_ExportedServicesForPeer(t *testing.T) {
 			ID: "payments", Service: "payments", Port: 5000,
 		}))
 
-		// The proxy will cause "payments" to be output in the disco chains. It will NOT be output
-		// in the normal services list.
+		// Because of the proxy, `payments` is in the output of the disco chains. It is NOT in
+		// the output of the normal services list.
 		lastIdx++
 		require.NoError(t, s.EnsureService(lastIdx, "foo", &structs.NodeService{
 			Kind:    structs.ServiceKindConnectProxy,
@@ -2117,7 +2112,7 @@ func TestStateStore_ExportedServicesForPeer(t *testing.T) {
 			},
 		}))
 		lastIdx++
-		// The consul service should never be exported.
+		// The export must never include the `consul` service.
 		require.NoError(t, s.EnsureService(lastIdx, "foo", &structs.NodeService{
 			Kind:    structs.ServiceKindConnectProxy,
 			ID:      structs.ConsulServiceID + "-2",
@@ -2125,7 +2120,7 @@ func TestStateStore_ExportedServicesForPeer(t *testing.T) {
 			Port:    8001,
 		}))
 
-		// Ensure everything is L7-capable.
+		// Make sure that all services can use L7.
 		ensureConfigEntry(t, &structs.ProxyConfigEntry{
 			Kind: structs.ProxyDefaults,
 			Name: structs.ProxyConfigGlobal,
@@ -2154,7 +2149,7 @@ func TestStateStore_ExportedServicesForPeer(t *testing.T) {
 			EnterpriseMeta: *defaultEntMeta,
 		})
 
-		// Consul should still never be exported, even if a resolver references it.
+		// The export must never include `consul`, even if a resolver refers to it.
 		ensureConfigEntry(t, &structs.ServiceResolverConfigEntry{
 			Kind: structs.ServiceResolver,
 			Name: "consul-redirect",
@@ -2182,7 +2177,7 @@ func TestStateStore_ExportedServicesForPeer(t *testing.T) {
 			},
 			DiscoChains: map[structs.ServiceName]structs.ExportedDiscoveryChainInfo{
 				// NOTE: no consul-redirect here
-				// NOTE: no billing here, because it does not have a proxy.
+				// NOTE: no `billing` here, because it does not have a proxy.
 				newSN("payments"): {
 					Protocol: "http",
 				},
@@ -2330,8 +2325,8 @@ func TestStateStore_PeeringsForService(t *testing.T) {
 			lastIdx++
 			require.NoError(t, s.PeeringWrite(lastIdx, &pbpeering.PeeringWriteRequest{Peering: tp.peering}))
 
-			// New peerings can't be marked for deletion so there is a two step process
-			// of first creating the peering and then marking it for deletion by setting DeletedAt.
+			// A write cannot mark a new peering for deletion. So we use two steps:
+			// first we make the peering, then we set DeletedAt to mark it for deletion.
 			if tp.delete {
 				lastIdx++
 
@@ -2375,13 +2370,11 @@ func TestStateStore_PeeringsForService(t *testing.T) {
 
 		// Query for peers.
 		for resultIdx, q := range tc.query {
-			tx := s.db.ReadTxn()
-			defer tx.Abort()
 			idx, peers, err := s.PeeringsForService(nil, q, *acl.DefaultEnterpriseMeta())
 			require.NoError(t, err)
 			require.Equal(t, tc.expectIdx, idx)
 
-			// Verify the result, ignoring generated fields
+			// Verify the result. Ignore the fields that the store sets.
 			require.Len(t, peers, len(tc.expect[resultIdx]))
 			for _, got := range peers {
 				got.ID = ""
@@ -2626,7 +2619,7 @@ func TestStore_TrustBundleListByService(t *testing.T) {
 			},
 		}))
 
-		// The peering is only watched after the service is exported via config entry.
+		// The watch includes the peering only after a config entry exports the service.
 		require.False(t, watchFired(ws))
 
 		idx, resp, err := store.TrustBundleListByService(ws, "foo", "dc1", entMeta)
@@ -2651,7 +2644,7 @@ func TestStore_TrustBundleListByService(t *testing.T) {
 			},
 		}))
 
-		// The config entry is watched.
+		// The watch includes the config entry.
 		require.True(t, watchFired(ws))
 		ws = memdb.NewWatchSet()
 
@@ -2861,7 +2854,7 @@ func TestStateStore_Peering_ListDeleted(t *testing.T) {
 	require.Equal(t, uint64(3), idx)
 	require.Len(t, deleted, 2)
 
-	var names []string
+	names := make([]string, 0, len(deleted))
 	for _, peering := range deleted {
 		names = append(names, peering.Name)
 	}
@@ -2898,7 +2891,7 @@ func TestStateStore_Peering_Snapshot_Restore(t *testing.T) {
 		require.NoError(t, s.PeeringTrustBundleWrite(1002, expectedTrustBundle))
 
 		// Peering Secrets and SecretUUIDs
-		// Secrets writes don't update the index, so this 1003 will be ignored.
+		// Secrets writes do not update the index, so the store ignores this 1003.
 		require.NoError(t, s.PeeringSecretsWrite(1003, &pbpeering.SecretsWriteRequest{
 			PeerID: expectedPeering.ID,
 			Request: &pbpeering.SecretsWriteRequest_GenerateToken{
@@ -2917,7 +2910,7 @@ func TestStateStore_Peering_Snapshot_Restore(t *testing.T) {
 		snap := s.Snapshot()
 		defer snap.Close()
 
-		// This should be 1002, because the secrets write doesn't update the index.
+		// This must be 1002, because the secrets write does not update the index.
 		require.Equal(t, uint64(1002), snap.LastIndex())
 
 		// Verify peerings
@@ -2925,7 +2918,7 @@ func TestStateStore_Peering_Snapshot_Restore(t *testing.T) {
 			iter, err := snap.Peerings()
 			require.NoError(t, err)
 			for entry := iter.Next(); entry != nil; entry = iter.Next() {
-				peeringDump = append(peeringDump, entry.(*pbpeering.Peering))
+				peeringDump = append(peeringDump, asType[*pbpeering.Peering](entry))
 			}
 			expectedPeering.ModifyIndex = expectedTrustBundle.ModifyIndex
 			expectedPeering.PeerCAPems = expectedTrustBundle.RootPEMs
@@ -2937,7 +2930,7 @@ func TestStateStore_Peering_Snapshot_Restore(t *testing.T) {
 			iter, err := snap.PeeringTrustBundles()
 			require.NoError(t, err)
 			for entry := iter.Next(); entry != nil; entry = iter.Next() {
-				trustBundleDump = append(trustBundleDump, entry.(*pbpeering.PeeringTrustBundle))
+				trustBundleDump = append(trustBundleDump, asType[*pbpeering.PeeringTrustBundle](entry))
 			}
 			require.Equal(t, []*pbpeering.PeeringTrustBundle{expectedTrustBundle}, trustBundleDump)
 		}
@@ -2946,7 +2939,7 @@ func TestStateStore_Peering_Snapshot_Restore(t *testing.T) {
 			iter, err := snap.PeeringSecrets()
 			require.NoError(t, err)
 			for entry := iter.Next(); entry != nil; entry = iter.Next() {
-				secretsDump = append(secretsDump, entry.(*pbpeering.PeeringSecrets))
+				secretsDump = append(secretsDump, asType[*pbpeering.PeeringSecrets](entry))
 			}
 			require.Equal(t, []*pbpeering.PeeringSecrets{expectedSecret}, secretsDump)
 		}
@@ -2967,13 +2960,13 @@ func TestStateStore_Peering_Snapshot_Restore(t *testing.T) {
 		for _, entry := range secretsDump {
 			require.NoError(t, restore.PeeringSecrets(entry))
 		}
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// Verify peerings
 		{
 			idx, foundPeerings, err := s.PeeringList(nil, *acl.DefaultEnterpriseMeta())
 			require.NoError(t, err)
-			// This is 1002 because the trust bundle write updates the underlying peering
+			// This is 1002, because the trust bundle write updates the related peering.
 			require.Equal(t, uint64(1002), idx)
 			require.Equal(t, []*pbpeering.Peering{expectedPeering}, foundPeerings)
 		}

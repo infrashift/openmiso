@@ -34,8 +34,7 @@ func testIntentionStore(t *testing.T, f func(t *testing.T, s *Store)) {
 
 func TestStore_IntentionGet_none(t *testing.T) {
 	testIntentionStore(t, func(t *testing.T, s *Store) {
-
-		// Querying with no results returns nil.
+		// A query with no results returns nil.
 		ws := memdb.NewWatchSet()
 		idx, _, res, err := s.IntentionGet(ws, testUUID())
 		assert.Equal(t, uint64(1), idx)
@@ -142,23 +141,22 @@ func TestStore_IntentionSetGet_basic(t *testing.T) {
 		expected.SetHash()
 		require.True(t, watchFired(ws), "watch fired")
 
-		// Read it back and verify the data was updated
+		// Read it back and verify that the update changed the data.
 		ws = memdb.NewWatchSet()
 		idx, _, actual, err = s.IntentionGet(ws, expected.ID)
 		require.NoError(t, err)
 		require.Equal(t, expected.ModifyIndex, idx)
 		require.Equal(t, expected, actual)
-
 	})
 }
 
 func TestStore_IntentionMutation(t *testing.T) {
 	testIntentionStore(t, func(t *testing.T, s *Store) {
-		testStore_IntentionMutation(t, s)
+		testStoreIntentionMutation(t, s)
 	})
 }
 
-func testStore_IntentionMutation(t *testing.T, s *Store) {
+func testStoreIntentionMutation(t *testing.T, s *Store) {
 	lastIndex := uint64(1)
 
 	defaultEntMeta := structs.DefaultEnterpriseMetaInDefaultPartition()
@@ -185,7 +183,8 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 		require.Equal(t, expect, got)
 	}
 
-	// Try to create an intention without an ID to prove that LegacyValidate is being called.
+	// Try to create an intention without an ID. This proves that the code
+	// calls LegacyValidate.
 	testutil.RequireErrorContains(t, s.IntentionMutation(lastIndex, structs.IntentionOpCreate, &structs.IntentionMutation{
 		Destination: structs.NewServiceName("api", defaultEntMeta),
 		Value: &structs.SourceIntention{
@@ -211,7 +210,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 			},
 		}))
 
-		// Ensure it's there now.
+		// Make sure that it is there now.
 		idx, entry, ixn, err := s.IntentionGet(nil, id1)
 		require.NoError(t, err)
 		require.NotNil(t, entry)
@@ -243,21 +242,19 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 	}
 
 	// Try to create a duplicate intention.
-	{
-		testutil.RequireErrorContains(t, s.IntentionMutation(lastIndex, structs.IntentionOpCreate, &structs.IntentionMutation{
-			Destination: structs.NewServiceName("api", defaultEntMeta),
-			Value: &structs.SourceIntention{
-				Name:             "web",
-				EnterpriseMeta:   *defaultEntMeta,
-				Action:           structs.IntentionActionDeny,
-				LegacyID:         id2,
-				LegacyCreateTime: &testTimeB,
-				LegacyUpdateTime: &testTimeB,
-			},
-		}), `more than once`)
-	}
+	testutil.RequireErrorContains(t, s.IntentionMutation(lastIndex, structs.IntentionOpCreate, &structs.IntentionMutation{
+		Destination: structs.NewServiceName("api", defaultEntMeta),
+		Value: &structs.SourceIntention{
+			Name:             "web",
+			EnterpriseMeta:   *defaultEntMeta,
+			Action:           structs.IntentionActionDeny,
+			LegacyID:         id2,
+			LegacyCreateTime: &testTimeB,
+			LegacyUpdateTime: &testTimeB,
+		},
+	}), `more than once`)
 
-	// Create intention with existing config entry
+	// Create an intention when the config entry exists.
 	{
 		require.NoError(t, s.IntentionMutation(lastIndex, structs.IntentionOpCreate, &structs.IntentionMutation{
 			Destination: structs.NewServiceName("api", defaultEntMeta),
@@ -271,7 +268,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 			},
 		}))
 
-		// Ensure it's there now.
+		// Make sure that it is there now.
 		idx, entry, ixn, err := s.IntentionGet(nil, id2)
 		require.NoError(t, err)
 		require.NotNil(t, entry)
@@ -310,7 +307,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 		lastIndex++
 	}
 
-	// Try to update an intention without specifying an ID
+	// Try to update an intention without an ID.
 	testutil.RequireErrorContains(t, s.IntentionMutation(lastIndex, structs.IntentionOpUpdate, &structs.IntentionMutation{
 		ID:          "",
 		Destination: structs.NewServiceName("api", defaultEntMeta),
@@ -332,7 +329,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 		},
 	}), `cannot modify non-existent intention`)
 
-	// Update an existing intention by ID
+	// Update an intention that exists, by ID.
 	{
 		require.NoError(t, s.IntentionMutation(lastIndex, structs.IntentionOpUpdate, &structs.IntentionMutation{
 			ID:          id2,
@@ -348,7 +345,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 			},
 		}))
 
-		// Ensure it's there now.
+		// Make sure that it is there now.
 		idx, entry, ixn, err := s.IntentionGet(nil, id2)
 		require.NoError(t, err)
 		require.NotNil(t, entry)
@@ -419,7 +416,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 					Description:    "op update",
 				},
 			},
-		}, entries[0].(*structs.ServiceIntentionsConfigEntry))
+		}, asType[*structs.ServiceIntentionsConfigEntry](entries[0]))
 
 		lastIndex++
 	}
@@ -449,7 +446,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 			},
 		}))
 
-		// Ensure it's there now.
+		// Make sure that it is there now.
 		idx, entry, ixn, err := s.IntentionGetExact(nil, &structs.IntentionQueryExact{
 			SourceNS:        "default",
 			SourceName:      "web",
@@ -497,7 +494,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 			},
 		}))
 
-		// Ensure it's there now.
+		// Make sure that it is there now.
 		idx, entry, ixn, err := s.IntentionGetExact(nil, &structs.IntentionQueryExact{
 			SourceNS:        "default",
 			SourceName:      "web",
@@ -534,7 +531,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 		lastIndex++
 	}
 
-	// upsert into existing config entry (APPEND)
+	// Upsert into a config entry that exists (APPEND).
 	{
 		require.NoError(t, s.IntentionMutation(lastIndex, structs.IntentionOpUpsert, &structs.IntentionMutation{
 			Destination: structs.NewServiceName("api", defaultEntMeta),
@@ -546,7 +543,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 			},
 		}))
 
-		// Ensure it's there now.
+		// Make sure that it is there now.
 		idx, entry, ixn, err := s.IntentionGetExact(nil, &structs.IntentionQueryExact{
 			SourceNS:        "default",
 			SourceName:      "debug",
@@ -620,7 +617,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 					Type:           structs.IntentionSourceConsul,
 				},
 			},
-		}, entries[0].(*structs.ServiceIntentionsConfigEntry))
+		}, asType[*structs.ServiceIntentionsConfigEntry](entries[0]))
 
 		lastIndex++
 	}
@@ -676,10 +673,8 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 
 func TestStore_IntentionSet_updateCreatedAt(t *testing.T) {
 	testIntentionStore(t, func(t *testing.T, s *Store) {
-		// Build a valid intention
-		var (
-			id = testUUID()
-		)
+		// Build a valid intention.
+		id := testUUID()
 
 		conf := &structs.ServiceIntentionsConfigEntry{
 			Kind: structs.ServiceIntentions,
@@ -834,7 +829,7 @@ func TestStore_IntentionsList(t *testing.T) {
 
 		entMeta := structs.WildcardEnterpriseMetaInDefaultPartition()
 
-		// Querying with no results returns nil.
+		// A query with no results returns nil.
 		ws := memdb.NewWatchSet()
 		idx, res, err := s.Intentions(ws, entMeta)
 		require.NoError(t, err)
@@ -891,14 +886,12 @@ func TestStore_IntentionsList(t *testing.T) {
 			ixn2 := ixn.Clone()
 			ixn2.ID = id
 			clearIrrelevantFields(ixn2)
-			//nolint:staticcheck
+			//nolint:staticcheck // The test calls the deprecated legacy precedence code on purpose.
 			ixn2.UpdatePrecedence()
 			return ixn2
 		}
 
-		var (
-			expectIDs []string
-		)
+		var expectIDs []string
 
 		// Create some intentions
 		confs := []*structs.ServiceIntentionsConfigEntry{
@@ -1093,8 +1086,8 @@ func TestStore_IntentionMatch_ConfigEntries(t *testing.T) {
 			},
 		},
 		{
-			// This behavior may change in the future but this test is in place
-			// to ensure peered intentions cannot accidentally be queried by source
+			// This behavior can change in the future. This test makes sure that
+			// a query by source does not find peered intentions by accident.
 			name: "peered intention cannot be queried by source",
 			configEntries: []structs.ConfigEntry{
 				&structs.ServiceIntentionsConfigEntry{
@@ -1131,9 +1124,9 @@ func TestStore_IntentionMatch_ConfigEntries(t *testing.T) {
 
 // Test the matrix of match logic.
 //
-// Note that this doesn't need to test the intention sort logic exhaustively
-// since this is tested in their sort implementation in the structs.
-// TODO(partitions): Update for partition matching
+// This test does not do a full test of the intention sort logic. The sort
+// tests in the structs package do that.
+// TODO(partitions): Update for partition match.
 func TestStore_IntentionMatch_table(t *testing.T) {
 	type testCase struct {
 		Name     string
@@ -1205,18 +1198,15 @@ func TestStore_IntentionMatch_table(t *testing.T) {
 		},
 	}
 
-	// testRunner implements the test for a single case, but can be
-	// parameterized to run for both source and destination so we can
-	// test both cases.
+	// testRunner runs the test for a single case. A parameter selects the
+	// source or the destination, so we can test both cases.
 	testRunner := func(t *testing.T, s *Store, tc testCase, typ structs.IntentionMatchType) {
 		lastIndex := uint64(0)
 
 		// Insert the set
-		var ixns []*structs.Intention
+		ixns := make([]*structs.Intention, 0, len(tc.Insert))
 		for _, v := range tc.Insert {
-			if len(v) != 2 {
-				panic("invalid input")
-			}
+			require.Len(t, v, 2, "invalid input")
 			ixn := &structs.Intention{
 				ID:     testUUID(),
 				Action: structs.IntentionActionAllow,
@@ -1233,7 +1223,7 @@ func TestStore_IntentionMatch_table(t *testing.T) {
 				ixn.DestinationNS = "default"
 				ixn.DestinationName = v[1]
 			default:
-				panic("unexpected")
+				t.Fatalf("unexpected match type: %v", typ)
 			}
 			ixns = append(ixns, ixn)
 		}
@@ -1249,9 +1239,7 @@ func TestStore_IntentionMatch_table(t *testing.T) {
 		// Build the arguments
 		args := &structs.IntentionQueryMatch{Type: typ}
 		for _, q := range tc.Query {
-			if len(q) != 1 {
-				panic("wrong length")
-			}
+			require.Len(t, q, 1, "wrong length")
 			args.Entries = append(args.Entries, structs.IntentionMatchEntry{
 				Namespace: "default",
 				Name:      q[0],
@@ -1262,15 +1250,13 @@ func TestStore_IntentionMatch_table(t *testing.T) {
 		_, matches, err := s.IntentionMatch(nil, args)
 		require.NoError(t, err)
 
-		// Should have equal lengths
+		// The lengths must be equal.
 		require.Len(t, matches, len(tc.Expected))
 
 		// Verify matches
 		for i, expected := range tc.Expected {
 			for _, exp := range expected {
-				if len(exp) != 2 {
-					panic("invalid input")
-				}
+				require.Len(t, exp, 2, "invalid input")
 			}
 			var actual [][]string
 			for _, ixn := range matches[i] {
@@ -1286,7 +1272,7 @@ func TestStore_IntentionMatch_table(t *testing.T) {
 						ixn.DestinationName,
 					})
 				default:
-					panic("unexpected")
+					t.Fatalf("unexpected match type: %v", typ)
 				}
 			}
 
@@ -1309,9 +1295,9 @@ func TestStore_IntentionMatch_table(t *testing.T) {
 	}
 }
 
-// Equivalent to TestStore_IntentionMatch_table but for IntentionMatchOne which
-// matches a single service
-// TODO(partitions): Update for partition matching
+// The same as TestStore_IntentionMatch_table, but for IntentionMatchOne, which
+// matches a single service.
+// TODO(partitions): Update for partition match.
 func TestStore_IntentionMatchOne_table(t *testing.T) {
 	type testCase struct {
 		Name     string
@@ -1391,11 +1377,9 @@ func TestStore_IntentionMatchOne_table(t *testing.T) {
 		lastIndex := uint64(0)
 
 		// Insert the set
-		var ixns []*structs.Intention
+		ixns := make([]*structs.Intention, 0, len(tc.Insert))
 		for _, v := range tc.Insert {
-			if len(v) != 2 {
-				panic("invalid input")
-			}
+			require.Len(t, v, 2, "invalid input")
 			ixn := &structs.Intention{
 				ID:     testUUID(),
 				Action: structs.IntentionActionAllow,
@@ -1412,7 +1396,7 @@ func TestStore_IntentionMatchOne_table(t *testing.T) {
 				ixn.SourceNS = "default"
 				ixn.SourceName = v[1]
 			default:
-				panic("unexpected")
+				t.Fatalf("unexpected match type: %v", typ)
 			}
 			ixns = append(ixns, ixn)
 		}
@@ -1425,16 +1409,12 @@ func TestStore_IntentionMatchOne_table(t *testing.T) {
 			require.NoError(t, s.EnsureConfigEntry(lastIndex, conf))
 		}
 
-		if len(tc.Expected) != len(tc.Query) {
-			panic("invalid input")
-		}
+		require.Len(t, tc.Expected, len(tc.Query), "invalid input")
 
 		for i, query := range tc.Query {
 			expected := tc.Expected[i]
 			for _, exp := range expected {
-				if len(exp) != 2 {
-					panic("invalid input")
-				}
+				require.Len(t, exp, 2, "invalid input")
 			}
 
 			t.Run("query: "+query, func(t *testing.T) {
@@ -1483,9 +1463,10 @@ func TestStore_IntentionMatchOne_table(t *testing.T) {
 }
 
 func TestStore_IntentionDecision(t *testing.T) {
-	// web to redis allowed and with permissions
-	// api to redis denied and without perms (so redis has multiple matches as destination)
-	// api to web without permissions and with meta
+	// web to redis: allowed, with permissions.
+	// api to redis: denied, without permissions. So redis has more than
+	// one match as destination.
+	// api to web: without permissions, with meta.
 	entries := []structs.ConfigEntry{
 		&structs.ProxyConfigEntry{
 			Kind: structs.ProxyDefaults,
@@ -1673,7 +1654,7 @@ func TestStore_IntentionDecision(t *testing.T) {
 
 func testConfigStateStore(t *testing.T) *Store {
 	s := testStateStore(t)
-	s.SystemMetadataSet(5, &structs.SystemMetadataEntry{Key: structs.SystemMetadataVirtualIPsEnabled, Value: "true"})
+	require.NoError(t, s.SystemMetadataSet(5, &structs.SystemMetadataEntry{Key: structs.SystemMetadataVirtualIPsEnabled, Value: "true"}))
 	return s
 }
 
@@ -2227,7 +2208,7 @@ func TestStore_IntentionTopology_Destination(t *testing.T) {
 
 func TestStore_IntentionTopology_Watches(t *testing.T) {
 	s := testConfigStateStore(t)
-	s.SystemMetadataSet(10, &structs.SystemMetadataEntry{Key: structs.SystemMetadataVirtualIPsEnabled, Value: "true"})
+	require.NoError(t, s.SystemMetadataSet(10, &structs.SystemMetadataEntry{Key: structs.SystemMetadataVirtualIPsEnabled, Value: "true"}))
 
 	var i uint64 = 1
 	require.NoError(t, s.EnsureNode(i, &structs.Node{
@@ -2244,7 +2225,7 @@ func TestStore_IntentionTopology_Watches(t *testing.T) {
 	require.Equal(t, uint64(0), index)
 	require.Empty(t, got)
 
-	// Watch should fire after adding a relevant config entry
+	// The watch must fire after we add a related config entry.
 	require.NoError(t, s.EnsureConfigEntry(i, &structs.ServiceIntentionsConfigEntry{
 		Kind: structs.ServiceIntentions,
 		Name: "api",
@@ -2264,10 +2245,10 @@ func TestStore_IntentionTopology_Watches(t *testing.T) {
 	index, got, err = s.IntentionTopology(ws, target, false, acl.Deny, structs.IntentionTargetService)
 	require.NoError(t, err)
 	require.Equal(t, uint64(2), index)
-	// Because API is a virtual service, it is included in this output.
+	// API is a virtual service, so this output includes it.
 	require.Equal(t, structs.ServiceList{structs.NewServiceName("api", nil)}, got)
 
-	// Watch should not fire after unrelated intention changes
+	// The watch must not fire after unrelated intention changes.
 	require.NoError(t, s.EnsureConfigEntry(i, &structs.ServiceIntentionsConfigEntry{
 		Kind: structs.ServiceIntentions,
 		Name: "another service",
@@ -2279,16 +2260,16 @@ func TestStore_IntentionTopology_Watches(t *testing.T) {
 		},
 	}))
 	i++
-	// TODO(freddy) Why is this firing?
+	// TODO(freddy) Why does this watch fire?
 	// require.False(t, watchFired(ws))
 
-	// Result should not have changed
+	// The result must not change.
 	index, got, err = s.IntentionTopology(ws, target, false, acl.Deny, structs.IntentionTargetService)
 	require.NoError(t, err)
 	require.Equal(t, uint64(3), index)
 	require.Equal(t, structs.ServiceList{structs.NewServiceName("api", nil)}, got)
 
-	// Watch should fire after service list changes
+	// The watch must fire after the service list changes.
 	require.NoError(t, s.EnsureService(i, "foo", &structs.NodeService{
 		ID:             "api-1",
 		Service:        "api",

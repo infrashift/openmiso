@@ -4,6 +4,7 @@
 package state
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -74,7 +75,7 @@ func TestStore_ConfigEntry(t *testing.T) {
 	_, _, err = s.ConfigEntry(ws, structs.ServiceDefaults, "foo", nil)
 	require.NoError(t, err)
 
-	// Make an unrelated modification and make sure the watch doesn't fire.
+	// Make an unrelated change and make sure that the watch does not fire.
 	require.NoError(t, s.EnsureConfigEntry(4, updated))
 	require.False(t, watchFired(ws))
 
@@ -82,8 +83,8 @@ func TestStore_ConfigEntry(t *testing.T) {
 	serviceConf.Protocol = "http"
 	require.NoError(t, s.EnsureConfigEntry(5, serviceConf))
 	require.True(t, watchFired(ws))
-
 }
+
 func TestStore_ConfigEntryCAS(t *testing.T) {
 	s := testConfigStateStore(t)
 
@@ -115,7 +116,7 @@ func TestStore_ConfigEntryCAS(t *testing.T) {
 	require.False(t, ok)
 	require.NoError(t, err)
 
-	// Entry should not be changed
+	// The entry must not change.
 	idx, config, err = s.ConfigEntry(nil, structs.ProxyDefaults, "global", nil)
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), idx)
@@ -126,7 +127,7 @@ func TestStore_ConfigEntryCAS(t *testing.T) {
 	require.True(t, ok)
 	require.NoError(t, err)
 
-	// Entry should be updated
+	// The entry must have the update.
 	idx, config, err = s.ConfigEntry(nil, structs.ProxyDefaults, "global", nil)
 	require.NoError(t, err)
 	require.Equal(t, uint64(2), idx)
@@ -144,7 +145,7 @@ func TestStore_ConfigEntry_DeleteCAS(t *testing.T) {
 		},
 	}
 
-	// Attempt to delete the entry before it exists.
+	// Try to delete the entry before it exists.
 	ok, err := s.DeleteConfigEntryCAS(1, 0, entry)
 	require.NoError(t, err)
 	require.False(t, ok)
@@ -152,22 +153,22 @@ func TestStore_ConfigEntry_DeleteCAS(t *testing.T) {
 	// Create the entry.
 	require.NoError(t, s.EnsureConfigEntry(1, entry))
 
-	// Attempt to delete with an invalid index.
+	// Try to delete with an invalid index.
 	ok, err = s.DeleteConfigEntryCAS(2, 99, entry)
 	require.NoError(t, err)
 	require.False(t, ok)
 
-	// Entry should not be deleted.
+	// The entry must still exist.
 	_, config, err := s.ConfigEntry(nil, entry.Kind, entry.Name, nil)
 	require.NoError(t, err)
 	require.NotNil(t, config)
 
-	// Attempt to delete with a valid index.
+	// Try to delete with a valid index.
 	ok, err = s.DeleteConfigEntryCAS(2, 1, entry)
 	require.NoError(t, err)
 	require.True(t, ok)
 
-	// Entry should be deleted.
+	// The entry must not exist.
 	_, config, err = s.ConfigEntry(nil, entry.Kind, entry.Name, nil)
 	require.NoError(t, err)
 	require.Nil(t, config)
@@ -233,8 +234,8 @@ func TestStore_ConfigEntry_UpdateOver(t *testing.T) {
 		}
 
 		nextIndex++
-		err := s.EnsureConfigEntry(nextIndex, updated.Clone())
-		testutil.RequireErrorContains(t, err, "cannot set this field to a different value")
+		setErr := s.EnsureConfigEntry(nextIndex, updated.Clone())
+		testutil.RequireErrorContains(t, setErr, "cannot set this field to a different value")
 	})
 
 	t.Run("update and do not update create time", func(t *testing.T) {
@@ -264,7 +265,7 @@ func TestStore_ConfigEntry_UpdateOver(t *testing.T) {
 		got, ok = raw.(*structs.ServiceIntentionsConfigEntry)
 		require.True(t, ok)
 		updated.RaftIndex = got.RaftIndex
-		updated.Sources[0].LegacyCreateTime = &timeA // UpdateOver will not replace this
+		updated.Sources[0].LegacyCreateTime = &timeA // UpdateOver does not replace this
 		require.Equal(t, updated, got)
 	})
 }
@@ -309,7 +310,7 @@ func TestStore_ConfigEntries(t *testing.T) {
 	require.Equal(t, uint64(2), idx)
 	require.Equal(t, []structs.ConfigEntry{entry2, entry3}, entries)
 
-	// Watch should not have fired
+	// The watch must not fire.
 	require.False(t, watchFired(ws))
 
 	// Now make an update and make sure the watch fires.
@@ -319,7 +320,6 @@ func TestStore_ConfigEntries(t *testing.T) {
 		Protocol: "tcp",
 	}))
 	require.True(t, watchFired(ws))
-
 }
 
 func TestStore_ServiceDefaults_Kind_Destination(t *testing.T) {
@@ -356,7 +356,8 @@ func TestStore_ServiceDefaults_Kind_Destination(t *testing.T) {
 	// Create
 	require.NoError(t, s.EnsureConfigEntry(0, destination))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -375,7 +376,8 @@ func TestStore_ServiceDefaults_Kind_Destination(t *testing.T) {
 
 	require.NoError(t, s.DeleteConfigEntry(6, structs.ServiceDefaults, destination.Name, &destination.EnterpriseMeta))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -386,7 +388,6 @@ func TestStore_ServiceDefaults_Kind_Destination(t *testing.T) {
 	_, kindServices, err = s.ServiceNamesOfKind(ws, structs.ServiceKindDestination)
 	require.NoError(t, err)
 	require.Len(t, kindServices, 0)
-
 }
 
 func TestStore_ServiceDefaults_Kind_NotDestination(t *testing.T) {
@@ -422,7 +423,8 @@ func TestStore_ServiceDefaults_Kind_NotDestination(t *testing.T) {
 	// Create
 	require.NoError(t, s.EnsureConfigEntry(0, destination))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.False(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -436,14 +438,14 @@ func TestStore_ServiceDefaults_Kind_NotDestination(t *testing.T) {
 
 	require.NoError(t, s.DeleteConfigEntry(6, structs.ServiceDefaults, destination.Name, &destination.EnterpriseMeta))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.False(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
 	require.NoError(t, err)
 	require.Len(t, gatewayServices, 1)
 	require.Equal(t, gatewayServices[0].ServiceKind, structs.GatewayServiceKindUnknown)
-
 }
 
 func TestStore_Service_TerminatingGateway_Kind_Service_Destination(t *testing.T) {
@@ -485,7 +487,8 @@ func TestStore_Service_TerminatingGateway_Kind_Service_Destination(t *testing.T)
 	require.NoError(t, s.EnsureNode(0, &structs.Node{Node: "node1"}))
 	require.NoError(t, s.EnsureService(0, "node1", service))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -516,7 +519,8 @@ func TestStore_Service_TerminatingGateway_Kind_Service_Destination(t *testing.T)
 
 	require.NoError(t, s.DeleteService(6, "node1", service.ID, &service.EnterpriseMeta, ""))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -528,7 +532,6 @@ func TestStore_Service_TerminatingGateway_Kind_Service_Destination(t *testing.T)
 	require.NoError(t, err)
 	require.Len(t, kindServices, 1)
 	require.Equal(t, kindServices[0].Kind, structs.ServiceKindDestination)
-
 }
 
 func TestStore_Service_TerminatingGateway_Kind_Destination_Service(t *testing.T) {
@@ -582,7 +585,8 @@ func TestStore_Service_TerminatingGateway_Kind_Destination_Service(t *testing.T)
 	require.NoError(t, s.EnsureNode(0, &structs.Node{Node: "node1"}))
 	require.NoError(t, s.EnsureService(0, "node1", service))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -601,7 +605,8 @@ func TestStore_Service_TerminatingGateway_Kind_Destination_Service(t *testing.T)
 
 	require.NoError(t, s.DeleteService(6, "node1", service.ID, &service.EnterpriseMeta, ""))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -613,7 +618,6 @@ func TestStore_Service_TerminatingGateway_Kind_Destination_Service(t *testing.T)
 	require.NoError(t, err)
 	require.Len(t, kindServices, 1)
 	require.Equal(t, kindServices[0].Kind, structs.ServiceKindDestination)
-
 }
 
 func TestStore_Service_TerminatingGateway_Kind_Service(t *testing.T) {
@@ -650,7 +654,8 @@ func TestStore_Service_TerminatingGateway_Kind_Service(t *testing.T) {
 	require.NoError(t, s.EnsureNode(0, &structs.Node{Node: "node1"}))
 	require.NoError(t, s.EnsureService(0, "node1", service))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -664,14 +669,14 @@ func TestStore_Service_TerminatingGateway_Kind_Service(t *testing.T) {
 
 	require.NoError(t, s.DeleteService(6, "node1", service.ID, &service.EnterpriseMeta, ""))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
 	require.NoError(t, err)
 	require.Len(t, gatewayServices, 1)
 	require.Equal(t, gatewayServices[0].ServiceKind, structs.GatewayServiceKindUnknown)
-
 }
 
 func TestStore_ServiceDefaults_Kind_Destination_Wildcard(t *testing.T) {
@@ -719,7 +724,7 @@ func TestStore_ServiceDefaults_Kind_Destination_Wildcard(t *testing.T) {
 
 	require.NoError(t, s.DeleteConfigEntry(6, structs.ServiceDefaults, destination.Name, &destination.EnterpriseMeta))
 
-	// Watch is fired because we deleted the destination - now the mapping should be gone.
+	// The watch fires because we deleted the destination. Now the mapping must not exist.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -765,7 +770,7 @@ func TestStore_ServiceDefaults_Kind_Destination_Wildcard(t *testing.T) {
 		}
 		require.Equal(t, expected, gatewayServices)
 
-		// Delete the service, mapping should still exist.
+		// Delete the service. The mapping must still exist.
 		require.NoError(t, s.DeleteService(10, "foo", "dest2", nil, ""))
 		require.False(t, watchFired(ws))
 
@@ -775,7 +780,7 @@ func TestStore_ServiceDefaults_Kind_Destination_Wildcard(t *testing.T) {
 		require.Len(t, gatewayServices, 1)
 		require.Equal(t, expected, gatewayServices)
 
-		// Delete the config entry, mapping should be gone.
+		// Delete the config entry. The mapping must not exist.
 		require.NoError(t, s.DeleteConfigEntry(11, structs.ServiceDefaults, "dest2", &destination.EnterpriseMeta))
 		require.True(t, watchFired(ws))
 
@@ -812,7 +817,7 @@ func TestStore_ServiceDefaults_Kind_Destination_Wildcard(t *testing.T) {
 		}
 		require.Equal(t, expected, gatewayServices)
 
-		// Register service, only ServiceKind should have changed on the gateway mapping.
+		// Register the service. Only ServiceKind must change on the gateway mapping.
 		require.NoError(t, s.EnsureNode(8, &structs.Node{Node: "foo", Address: "127.0.0.1"}))
 		require.NoError(t, s.EnsureService(9, "foo", &structs.NodeService{ID: "dest2", Service: "dest2", Tags: nil, Address: "", Port: 5000}))
 		require.True(t, watchFired(ws))
@@ -836,7 +841,7 @@ func TestStore_ServiceDefaults_Kind_Destination_Wildcard(t *testing.T) {
 		}
 		require.Equal(t, expected, gatewayServices)
 
-		// Delete the config entry, mapping should still exist.
+		// Delete the config entry. The mapping must still exist.
 		require.NoError(t, s.DeleteConfigEntry(10, structs.ServiceDefaults, "dest2", &destination.EnterpriseMeta))
 		require.False(t, watchFired(ws))
 
@@ -846,7 +851,7 @@ func TestStore_ServiceDefaults_Kind_Destination_Wildcard(t *testing.T) {
 		require.Len(t, gatewayServices, 1)
 		require.Equal(t, expected, gatewayServices)
 
-		// Delete the service, mapping should be gone.
+		// Delete the service. The mapping must not exist.
 		require.NoError(t, s.DeleteService(11, "foo", "dest2", nil, ""))
 		require.True(t, watchFired(ws))
 
@@ -889,7 +894,8 @@ func TestStore_Service_TerminatingGateway_Kind_Service_Wildcard(t *testing.T) {
 	require.NoError(t, s.EnsureNode(0, &structs.Node{Node: "node1"}))
 	require.NoError(t, s.EnsureService(0, "node1", service))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -903,7 +909,8 @@ func TestStore_Service_TerminatingGateway_Kind_Service_Wildcard(t *testing.T) {
 
 	require.NoError(t, s.DeleteService(6, "node1", service.ID, &service.EnterpriseMeta, ""))
 
-	//Watch is fired because we transitioned to a destination, by default we assume it's not.
+	// The watch fires because we changed it to a destination. By default, we assume
+	// that it is not a destination.
 	require.True(t, watchFired(ws))
 
 	_, gatewayServices, err = s.GatewayServices(ws, "Gtwy1", nil)
@@ -930,7 +937,7 @@ func TestStore_ConfigEntry_GraphValidation(t *testing.T) {
 		expectGraphErr bool
 	}
 
-	EMPTY_KN := configentry.KindName{}
+	emptyKN := configentry.KindName{}
 
 	run := func(t *testing.T, tc tcase) {
 		s := testConfigStateStore(t)
@@ -942,7 +949,7 @@ func TestStore_ConfigEntry_GraphValidation(t *testing.T) {
 		if tc.opAdd != nil {
 			nOps++
 		}
-		if tc.opDelete != EMPTY_KN {
+		if tc.opDelete != emptyKN {
 			nOps++
 		}
 		require.Equal(t, 1, nOps, "exactly one operation is required")
@@ -951,7 +958,7 @@ func TestStore_ConfigEntry_GraphValidation(t *testing.T) {
 		switch {
 		case tc.opAdd != nil:
 			err = ensureConfigEntry(s, 0, tc.opAdd)
-		case tc.opDelete != EMPTY_KN:
+		case tc.opDelete != emptyKN:
 			kn := tc.opDelete
 			err = s.DeleteConfigEntry(0, kn.Kind, kn.Name, &kn.EnterpriseMeta)
 		default:
@@ -961,7 +968,8 @@ func TestStore_ConfigEntry_GraphValidation(t *testing.T) {
 		if tc.expectErr != "" {
 			require.Error(t, err)
 			require.Contains(t, err.Error(), tc.expectErr)
-			_, ok := err.(*structs.ConfigEntryGraphError)
+			var graphErr *structs.ConfigEntryGraphError
+			ok := errors.As(err, &graphErr)
 			if tc.expectGraphErr {
 				require.True(t, ok, "%T is not a *ConfigEntryGraphError", err)
 			} else {
@@ -2229,8 +2237,6 @@ func TestStore_ReadDiscoveryChainConfigEntries_Overrides(t *testing.T) {
 			},
 		},
 	} {
-		tc := tc
-
 		t.Run(tc.name, func(t *testing.T) {
 			s := testConfigStateStore(t)
 			for _, entry := range tc.entries {
@@ -2265,7 +2271,8 @@ func TestStore_ReadDiscoveryChainConfigEntries_Overrides(t *testing.T) {
 }
 
 func entrySetToKindNames(entrySet *configentry.DiscoveryChainSet) []configentry.KindName {
-	var out []configentry.KindName
+	out := make([]configentry.KindName, 0, len(entrySet.Routers)+len(entrySet.Splitters)+
+		len(entrySet.Resolvers)+len(entrySet.Services)+len(entrySet.ProxyDefaults))
 	for _, entry := range entrySet.Routers {
 		out = append(out, configentry.NewKindName(
 			entry.Kind,
@@ -2364,7 +2371,7 @@ func TestStore_ReadDiscoveryChainConfigEntries_FetchPeers(t *testing.T) {
 				"*": {
 					Targets: []structs.ServiceResolverFailoverTarget{
 						{Peer: "cluster-01"},
-						{Peer: "cluster-02"}, // Non-existant
+						{Peer: "cluster-02"}, // Non-existent
 					},
 				},
 			},
@@ -2423,7 +2430,7 @@ func TestStore_ValidateGatewayNamesCannotBeShared(t *testing.T) {
 	require.NoError(t, s.EnsureConfigEntry(2, ingress))
 	require.NoError(t, s.DeleteConfigEntry(3, structs.IngressGateway, "gateway", nil))
 
-	// Adding the terminating gateway with same name should now work
+	// Now the add of the terminating gateway with the same name must work.
 	require.NoError(t, s.EnsureConfigEntry(4, terminating))
 
 	// Cannot have 2 gateways with same service name
@@ -2474,7 +2481,7 @@ func TestStore_ValidateIngressGatewayErrorOnMismatchedProtocols(t *testing.T) {
 			require.Contains(t, err.Error(), `has protocol "tcp"`)
 		})
 		t.Run("via deletion", func(t *testing.T) {
-			// This will fall back to the default tcp.
+			// This goes back to the default tcp.
 			err := s.DeleteConfigEntry(2, structs.ServiceDefaults, "web", nil)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), `has protocol "tcp"`)
@@ -2511,7 +2518,7 @@ func TestStore_ValidateIngressGatewayErrorOnMismatchedProtocols(t *testing.T) {
 		require.NoError(t, s.EnsureConfigEntry(1, expected))
 
 		t.Run("and a router defined", func(t *testing.T) {
-			// This part should fail.
+			// This part must fail.
 			expected2 := &structs.ServiceRouterConfigEntry{
 				Kind: structs.ServiceRouter,
 				Name: "web",
@@ -2522,7 +2529,7 @@ func TestStore_ValidateIngressGatewayErrorOnMismatchedProtocols(t *testing.T) {
 		})
 
 		t.Run("and a splitter defined", func(t *testing.T) {
-			// This part should fail.
+			// This part must fail.
 			expected2 := &structs.ServiceSplitterConfigEntry{
 				Kind: structs.ServiceSplitter,
 				Name: "web",
@@ -2934,7 +2941,7 @@ func TestStore_ValidateServiceIntentionsErrorOnIncompatibleProtocols(t *testing.
 						},
 					},
 				},
-				{ // Should fail if converted to L7
+				{ // Must fail if we convert it to L7
 					entry: &structs.ServiceIntentionsConfigEntry{
 						Kind: structs.ServiceIntentions,
 						Name: "api",
@@ -2963,7 +2970,7 @@ func TestStore_ValidateServiceIntentionsErrorOnIncompatibleProtocols(t *testing.
 				{ // set the target service as http
 					entry: serviceDefaults("api", "http"),
 				},
-				{ // Should succeed if converted to L7
+				{ // Must succeed if we convert it to L7
 					entry: &structs.ServiceIntentionsConfigEntry{
 						Kind: structs.ServiceIntentions,
 						Name: "api",
@@ -2991,7 +2998,7 @@ func TestStore_ValidateServiceIntentionsErrorOnIncompatibleProtocols(t *testing.
 				{ // set the target service as http
 					entry: proxyDefaults("http"),
 				},
-				{ // Should succeed if converted to L7
+				{ // Must succeed if we convert it to L7
 					entry: &structs.ServiceIntentionsConfigEntry{
 						Kind: structs.ServiceIntentions,
 						Name: "api",
@@ -3016,7 +3023,7 @@ func TestStore_ValidateServiceIntentionsErrorOnIncompatibleProtocols(t *testing.
 						},
 					},
 				},
-				{ // setting the target service as tcp should fail
+				{ // A set of the target service as tcp must fail
 					entry: serviceDefaults("api", "tcp"),
 				},
 			},
@@ -3036,7 +3043,7 @@ func TestStore_ValidateServiceIntentionsErrorOnIncompatibleProtocols(t *testing.
 						},
 					},
 				},
-				{ // setting the target service as tcp should fail
+				{ // A set of the target service as tcp must fail
 					entry: proxyDefaults("tcp"),
 				},
 			},
@@ -3056,7 +3063,7 @@ func TestStore_ValidateServiceIntentionsErrorOnIncompatibleProtocols(t *testing.
 						},
 					},
 				},
-				{ // setting the target service as tcp should fail
+				{ // A set of the target service as tcp must fail
 					entry:    serviceDefaults("api", "tcp"),
 					deletion: true,
 				},
@@ -3077,7 +3084,7 @@ func TestStore_ValidateServiceIntentionsErrorOnIncompatibleProtocols(t *testing.
 						},
 					},
 				},
-				{ // setting the target service as tcp should fail
+				{ // A set of the target service as tcp must fail
 					entry:    proxyDefaults("tcp"),
 					deletion: true,
 				},
@@ -3087,11 +3094,10 @@ func TestStore_ValidateServiceIntentionsErrorOnIncompatibleProtocols(t *testing.
 	}
 
 	for name, tc := range cases {
-		tc := tc
 		t.Run(name, func(t *testing.T) {
 			s := testStateStore(t)
 
-			var nextIndex = uint64(1)
+			nextIndex := uint64(1)
 
 			for i, op := range tc.ops {
 				isLast := (i == len(tc.ops)-1)
@@ -3161,13 +3167,13 @@ func TestStateStore_ConfigEntry_VirtualIP(t *testing.T) {
 		s := testStateStore(t)
 		setVirtualIPFlags(t, s)
 		testRegisterNode(t, s, 0, "node1")
-		s.EnsureConfigEntry(0, &structs.ProxyConfigEntry{
+		require.NoError(t, s.EnsureConfigEntry(0, &structs.ProxyConfigEntry{
 			Kind: structs.ProxyDefaults,
 			Name: structs.ProxyConfigGlobal,
 			Config: map[string]interface{}{
 				"protocol": "http",
 			},
-		})
+		}))
 		return s
 	}
 
@@ -3195,12 +3201,12 @@ func TestStateStore_ConfigEntry_VirtualIP(t *testing.T) {
 			// Create unrelated service instance
 			createServiceInstance(t, s, "unrelated")
 
-			// Create the config entry and make sure a virtual ip is allocated
+			// Create the config entry and make sure that it gets a virtual IP.
 			ensureVirtualIP(t, s, "foo", "")
 			tc.createFunc(t, s, "foo")
 			ensureVirtualIP(t, s, "foo", "240.0.0.2")
 
-			// Delete the config entry and make sure the virtual ip is freed and reused
+			// Delete the config entry and make sure that the store frees the virtual IP and uses it again.
 			ensureVirtualIP(t, s, "bar", "")
 			deleteConfigEntry(t, s, tc.kind, "foo")
 			ensureVirtualIP(t, s, "foo", "")
@@ -3214,21 +3220,21 @@ func TestStateStore_ConfigEntry_VirtualIP(t *testing.T) {
 			// Create a foo service instance and an unrelated service instance
 			createServiceInstance(t, s, "foo")
 
-			// Creating the config entry should not affect the service virtual IP
+			// The create of the config entry must not change the service virtual IP.
 			ensureVirtualIP(t, s, "foo", "240.0.0.1")
 			tc.createFunc(t, s, "foo")
 			ensureVirtualIP(t, s, "foo", "240.0.0.1")
 
-			// Deleting should also not affect the service virtual IP because there are still existing
+			// The delete must also not change the service virtual IP, because there are still
 			// service instances that need the VIP.
 			deleteConfigEntry(t, s, tc.kind, "foo")
 			ensureVirtualIP(t, s, "foo", "240.0.0.1")
 
-			// Now delete the service instance, which should free up the virtual IP
+			// Now delete the service instance. This must free the virtual IP.
 			deleteServiceInstance(t, s, "foo")
 			ensureVirtualIP(t, s, "foo", "")
 
-			// Make sure the free address can be reused
+			// Make sure that the store can use the free address again.
 			tc.createFunc(t, s, "bar")
 			ensureVirtualIP(t, s, "bar", "240.0.0.1")
 		})
@@ -3240,19 +3246,19 @@ func TestStateStore_ConfigEntry_VirtualIP(t *testing.T) {
 			tc.createFunc(t, s, "foo")
 			ensureVirtualIP(t, s, "foo", "240.0.0.1")
 
-			// Creating service instance should not affect virtual IP
+			// The create of the service instance must not change the virtual IP.
 			createServiceInstance(t, s, "foo")
 			ensureVirtualIP(t, s, "foo", "240.0.0.1")
 
-			// Deleting should also not affect the service virtual IP because the config entry still exists.
+			// The delete must also not change the service virtual IP, because the config entry still exists.
 			deleteServiceInstance(t, s, "foo")
 			ensureVirtualIP(t, s, "foo", "240.0.0.1")
 
-			// Now delete the config entry, which should free up the ip
+			// Now delete the config entry. This must free the IP.
 			deleteConfigEntry(t, s, tc.kind, "foo")
 			ensureVirtualIP(t, s, "foo", "")
 
-			// Make sure the free address can be reused
+			// Make sure that the store can use the free address again.
 			tc.createFunc(t, s, "bar")
 			ensureVirtualIP(t, s, "bar", "240.0.0.1")
 		})
@@ -3267,7 +3273,7 @@ func TestStore_MutualTLSMode_Validation_InitialWrite(t *testing.T) {
 		mtlsMode structs.MutualTLSMode
 		expErr   error
 	}{
-		// Mesh config entry does not exist. Should default to AllowEnablingPermissiveMutualTLS=false.
+		// The mesh config entry does not exist. The default must be AllowEnablingPermissiveMutualTLS=false.
 		{
 			mtlsMode: structs.MutualTLSModeDefault,
 		},
@@ -3309,10 +3315,9 @@ func TestStore_MutualTLSMode_Validation_InitialWrite(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		c := c
 		var name string
 		if c.mesh == nil {
-			name = fmt.Sprintf("when mesh config entry not found")
+			name = "when mesh config entry not found"
 		} else {
 			name = fmt.Sprintf("when AllowEnablingPermissiveMutualTLS=%v", c.mesh.AllowEnablingPermissiveMutualTLS)
 		}
@@ -3364,8 +3369,8 @@ func TestStore_MutualTLSMode_Validation_SubsequentWrite(t *testing.T) {
 			transitions: map[structs.MutualTLSMode]error{
 				structs.MutualTLSModeDefault: nil,
 				structs.MutualTLSModeStrict:  nil,
-				// Cannot transition from "" -> "permissive"
-				// Cannot transition from "strict" -> "permissive"
+				// Cannot change from "" -> "permissive"
+				// Cannot change from "strict" -> "permissive"
 				structs.MutualTLSModePermissive: errPermissiveModeNotAllowed,
 			},
 		},
@@ -3377,7 +3382,7 @@ func TestStore_MutualTLSMode_Validation_SubsequentWrite(t *testing.T) {
 			transitions: map[structs.MutualTLSMode]error{
 				structs.MutualTLSModeDefault: nil,
 				structs.MutualTLSModeStrict:  nil,
-				// Can transition from "permissive" -> "permissive"
+				// Can change from "permissive" -> "permissive"
 				structs.MutualTLSModePermissive: nil,
 			},
 		},
@@ -3389,7 +3394,7 @@ func TestStore_MutualTLSMode_Validation_SubsequentWrite(t *testing.T) {
 				structs.MutualTLSModePermissive,
 			},
 			transitions: map[structs.MutualTLSMode]error{
-				// Can transition from any mode to any other mode when allowPermissive=true
+				// Can change from any mode to any other mode when allowPermissive=true
 				structs.MutualTLSModeDefault:    nil,
 				structs.MutualTLSModeStrict:     nil,
 				structs.MutualTLSModePermissive: nil,
@@ -3397,8 +3402,6 @@ func TestStore_MutualTLSMode_Validation_SubsequentWrite(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		c := c
-
 		for _, initialMode := range c.initialModes {
 			for newMode, expErr := range c.transitions {
 				name := fmt.Sprintf("when AllowEnablingPermissiveMutualTLS=%v", c.allowPermissive)
@@ -3413,7 +3416,7 @@ func TestStore_MutualTLSMode_Validation_SubsequentWrite(t *testing.T) {
 
 					// Setup initial state.
 					idx, err := writeConfigAndBumpIndexForTest(s, 0, &structs.MeshConfigEntry{
-						AllowEnablingPermissiveMutualTLS: true, // set to true to allow writing any initial mode.
+						AllowEnablingPermissiveMutualTLS: true, // Set to true to allow a write of any initial mode.
 					})
 					require.NoError(t, err)
 
@@ -3437,7 +3440,7 @@ func TestStore_MutualTLSMode_Validation_SubsequentWrite(t *testing.T) {
 					})
 					require.NoError(t, err)
 
-					// Test switching to the other mode.
+					// Test a change to the other mode.
 					idx, err = writeConfigAndBumpIndexForTest(s, idx, &structs.ProxyConfigEntry{
 						Kind:          structs.ProxyDefaults,
 						Name:          structs.ProxyConfigGlobal,
@@ -3476,14 +3479,14 @@ func TestStateStore_DiscoveryChain_AttachVirtualIPs(t *testing.T) {
 	err := s.CASetConfig(0, ca)
 	require.NoError(t, err)
 
-	// Attempt to assign manual virtual IPs to a service that doesn't exist - should be a no-op.
+	// Try to assign manual virtual IPs to a service that does not exist. This must do nothing.
 	psn := structs.PeeredServiceName{ServiceName: structs.ServiceName{Name: "foo", EnterpriseMeta: *acl.DefaultEnterpriseMeta()}}
 
 	// Register a service via config entry.
-	s.EnsureConfigEntry(1, &structs.ServiceResolverConfigEntry{
+	require.NoError(t, s.EnsureConfigEntry(1, &structs.ServiceResolverConfigEntry{
 		Kind: structs.ServiceResolver,
 		Name: "foo",
-	})
+	}))
 
 	vip, err := s.VirtualIPForService(psn)
 	require.NoError(t, err)
@@ -3511,7 +3514,6 @@ func TestStateStore_DiscoveryChain_AttachVirtualIPs(t *testing.T) {
 	require.Equal(t, uint64(1), idx)
 	require.Equal(t, []string{"240.0.0.1"}, chain.AutoVirtualIPs)
 	require.Equal(t, []string{"2.2.2.2", "3.3.3.3"}, chain.ManualVirtualIPs)
-
 }
 
 func TestFindJWTProviderNameReferences(t *testing.T) {
@@ -3643,7 +3645,6 @@ func TestFindJWTProviderNameReferences(t *testing.T) {
 	}
 
 	for name, tt := range cases {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			err := findJWTProviderNameReferences(tt.entries, tt.providerName)
 
@@ -3667,7 +3668,7 @@ func TestStore_ValidateJWTProviderIsReferenced(t *testing.T) {
 	}
 	require.NoError(t, s.EnsureConfigEntry(0, provider))
 
-	// create a service intention referencing the config entry
+	// Create a service intention that refers to the config entry.
 	ixn := &structs.ServiceIntentionsConfigEntry{
 		Name: "api",
 		JWT: &structs.IntentionJWTRequirement{
@@ -3678,14 +3679,14 @@ func TestStore_ValidateJWTProviderIsReferenced(t *testing.T) {
 	}
 	require.NoError(t, s.EnsureConfigEntry(1, ixn))
 
-	// attempt deleting a referenced provider
+	// Try to delete a provider that an intention refers to.
 	err := s.DeleteConfigEntry(0, structs.JWTProvider, provider.Name, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), `cannot delete jwt provider config entry referenced by an intention. Provider name: okta, intention name: api`)
 
 	// delete the intention
 	require.NoError(t, s.DeleteConfigEntry(1, structs.ServiceIntentions, ixn.Name, nil))
-	// successfully delete the provider after deleting the intention
+	// Delete the provider after the delete of the intention. This must succeed.
 	require.NoError(t, s.DeleteConfigEntry(0, structs.JWTProvider, provider.Name, nil))
 }
 

@@ -19,13 +19,13 @@ import (
 )
 
 const (
-	testRoleID_A   = "2c74a9b8-271c-4a21-b727-200db397c01c" // from:setupExtraPoliciesAndRoles
-	testRoleID_B   = "aeab6b63-08d1-455a-b85b-3458b462b426" // from:setupExtraPoliciesAndRoles
-	testPolicyID_A = "a0625e95-9b3e-42de-a8d6-ceef5b6f3286" // from:setupExtraPolicies
-	testPolicyID_B = "9386ecae-6677-4686-bcd4-5ab9d86cca1d" // from:setupExtraPolicies
-	testPolicyID_C = "2bf7359d-cfde-4769-a9fa-54ff1bb2ae4c" // from:setupExtraPolicies
-	testPolicyID_D = "ff807410-2b82-48ae-9a63-6626a90789d0" // from:setupExtraPolicies
-	testPolicyID_E = "b4635d48-90aa-4a77-8e1b-9004f68bb3df" // from:setupExtraPolicies
+	testRoleIDA   = "2c74a9b8-271c-4a21-b727-200db397c01c" // from:setupExtraPoliciesAndRoles
+	testRoleIDB   = "aeab6b63-08d1-455a-b85b-3458b462b426" // from:setupExtraPoliciesAndRoles
+	testPolicyIDA = "a0625e95-9b3e-42de-a8d6-ceef5b6f3286" // from:setupExtraPolicies
+	testPolicyIDB = "9386ecae-6677-4686-bcd4-5ab9d86cca1d" // from:setupExtraPolicies
+	testPolicyIDC = "2bf7359d-cfde-4769-a9fa-54ff1bb2ae4c" // from:setupExtraPolicies
+	testPolicyIDD = "ff807410-2b82-48ae-9a63-6626a90789d0" // from:setupExtraPolicies
+	testPolicyIDE = "b4635d48-90aa-4a77-8e1b-9004f68bb3df" // from:setupExtraPolicies
 )
 
 func setupGlobalManagement(t *testing.T, s *Store) {
@@ -72,31 +72,31 @@ func setupExtraAuthMethods(t *testing.T, s *Store) {
 func setupExtraPolicies(t *testing.T, s *Store) {
 	policies := structs.ACLPolicies{
 		&structs.ACLPolicy{
-			ID:          testPolicyID_A,
+			ID:          testPolicyIDA,
 			Name:        "node-read",
 			Description: "Allows reading all node information",
 			Rules:       `node_prefix: "": policy: "read"`,
 		},
 		&structs.ACLPolicy{
-			ID:          testPolicyID_B,
+			ID:          testPolicyIDB,
 			Name:        "agent-read",
 			Description: "Allows reading all node information",
 			Rules:       `agent_prefix: "": policy: "read"`,
 		},
 		&structs.ACLPolicy{
-			ID:          testPolicyID_C,
+			ID:          testPolicyIDC,
 			Name:        "acl-read",
 			Description: "Allows acl read",
 			Rules:       `acl: "read"`,
 		},
 		&structs.ACLPolicy{
-			ID:          testPolicyID_D,
+			ID:          testPolicyIDD,
 			Name:        "acl-write",
 			Description: "Allows acl write",
 			Rules:       `acl: "write"`,
 		},
 		&structs.ACLPolicy{
-			ID:          testPolicyID_E,
+			ID:          testPolicyIDE,
 			Name:        "kv-read",
 			Description: "Allows kv read",
 			Rules:       `key_prefix: "": policy: "read"`,
@@ -115,22 +115,22 @@ func setupExtraPoliciesAndRoles(t *testing.T, s *Store) {
 
 	roles := structs.ACLRoles{
 		&structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Name:        "node-read-role",
 			Description: "Allows reading all node information",
 			Policies: []structs.ACLRolePolicyLink{
 				{
-					ID: testPolicyID_A,
+					ID: testPolicyIDA,
 				},
 			},
 		},
 		&structs.ACLRole{
-			ID:          testRoleID_B,
+			ID:          testRoleIDB,
 			Name:        "agent-read-role",
 			Description: "Allows reading all agent information",
 			Policies: []structs.ACLRolePolicyLink{
 				{
-					ID: testPolicyID_B,
+					ID: testPolicyIDB,
 				},
 			},
 		},
@@ -201,7 +201,7 @@ func TestStateStore_ACLBootstrap(t *testing.T) {
 	require.False(t, canBootstrap)
 	require.Equal(t, uint64(3), index)
 
-	// Make sure another attempt fails.
+	// Make sure that a second try fails.
 	err = s.ACLBootstrap(4, 0, token2.Clone())
 	require.Error(t, err)
 	require.Equal(t, structs.ACLBootstrapNotAllowedErr, err)
@@ -213,7 +213,6 @@ func TestStateStore_ACLBootstrap(t *testing.T) {
 	require.Equal(t, uint64(3), index)
 
 	// Make sure the ACLs are in an expected state.
-	// nolint:staticcheck
 	_, tokens, err := s.ACLTokenList(nil, true, true, "", "", "", nil, nil)
 	require.NoError(t, err)
 	require.Len(t, tokens, 1)
@@ -228,7 +227,6 @@ func TestStateStore_ACLBootstrap(t *testing.T) {
 	err = s.ACLBootstrap(32, index, token2.Clone())
 	require.NoError(t, err)
 
-	// nolint:staticcheck
 	_, tokens, err = s.ACLTokenList(nil, true, true, "", "", "", nil, nil)
 	require.NoError(t, err)
 	require.Len(t, tokens, 2)
@@ -381,12 +379,12 @@ func TestStateStore_ACLToken_SetGet(t *testing.T) {
 			SecretID:   "39171632-6f34-4411-827f-9416403687f4",
 			Policies: []structs.ACLTokenPolicyLink{
 				{
-					ID: testPolicyID_A,
+					ID: testPolicyIDA,
 				},
 			},
 			Roles: []structs.ACLTokenRoleLink{
 				{
-					ID: testRoleID_A,
+					ID: testRoleIDA,
 				},
 			},
 			ServiceIdentities: []*structs.ACLServiceIdentity{
@@ -421,7 +419,7 @@ func TestStateStore_ACLToken_SetGet(t *testing.T) {
 			SecretID:   "39171632-6f34-4411-827f-9416403687f4",
 			Policies: []structs.ACLTokenPolicyLink{
 				{
-					ID: testPolicyID_A,
+					ID: testPolicyIDA,
 				},
 			},
 			ServiceIdentities: []*structs.ACLServiceIdentity{
@@ -443,7 +441,7 @@ func TestStateStore_ACLToken_SetGet(t *testing.T) {
 			},
 			Roles: []structs.ACLTokenRoleLink{
 				{
-					ID: testRoleID_A,
+					ID: testRoleIDA,
 				},
 			},
 			ServiceIdentities: []*structs.ACLServiceIdentity{
@@ -465,7 +463,7 @@ func TestStateStore_ACLToken_SetGet(t *testing.T) {
 		require.Equal(t, structs.ACLPolicyGlobalManagementID, rtoken.Policies[0].ID)
 		require.Equal(t, "global-management", rtoken.Policies[0].Name)
 		require.Len(t, rtoken.Roles, 1)
-		require.Equal(t, testRoleID_A, rtoken.Roles[0].ID)
+		require.Equal(t, testRoleIDA, rtoken.Roles[0].ID)
 		require.Equal(t, "node-read-role", rtoken.Roles[0].Name)
 		require.Len(t, rtoken.ServiceIdentities, 1)
 		require.Equal(t, "db", rtoken.ServiceIdentities[0].ServiceName)
@@ -482,7 +480,7 @@ func TestStateStore_ACLToken_SetGet(t *testing.T) {
 			AuthMethod: "test",
 			Roles: []structs.ACLTokenRoleLink{
 				{
-					ID: testRoleID_A,
+					ID: testRoleIDA,
 				},
 			},
 		}
@@ -510,8 +508,8 @@ func TestStateStore_ACLTokens_UpsertBatchRead(t *testing.T) {
 		t.Parallel()
 		s := testACLTokensStateStore(t)
 
-		// CAS op + nonexistent token should not work. This prevents modifying
-		// deleted tokens
+		// A CAS op on a token that does not exist must not work. This prevents
+		// a change to deleted tokens.
 
 		tokens := structs.ACLTokens{
 			&structs.ACLToken{
@@ -532,8 +530,8 @@ func TestStateStore_ACLTokens_UpsertBatchRead(t *testing.T) {
 		t.Parallel()
 		s := testACLTokensStateStore(t)
 
-		// CAS op + nonexistent token should not work. This prevents modifying
-		// deleted tokens
+		// A CAS op on a token that does not exist must not work. This prevents
+		// a change to deleted tokens.
 
 		tokens := structs.ACLTokens{
 			&structs.ACLToken{
@@ -609,7 +607,8 @@ func TestStateStore_ACLTokens_UpsertBatchRead(t *testing.T) {
 
 		idx, rtokens, err := s.ACLTokenBatchGet(nil, []string{
 			"a4f68bd6-3af5-4f56-b764-3c6f20247879",
-			"a2719052-40b3-4a4b-baeb-f3df1831a217"})
+			"a2719052-40b3-4a4b-baeb-f3df1831a217",
+		})
 
 		require.NoError(t, err)
 		require.Equal(t, uint64(2), idx)
@@ -645,7 +644,7 @@ func TestStateStore_ACLTokens_UpsertBatchRead(t *testing.T) {
 				Description: "first token",
 				Policies: []structs.ACLTokenPolicyLink{
 					{
-						ID: testPolicyID_A,
+						ID: testPolicyIDA,
 					},
 				},
 			},
@@ -665,7 +664,8 @@ func TestStateStore_ACLTokens_UpsertBatchRead(t *testing.T) {
 
 		idx, rtokens, err := s.ACLTokenBatchGet(nil, []string{
 			"a4f68bd6-3af5-4f56-b764-3c6f20247879",
-			"a2719052-40b3-4a4b-baeb-f3df1831a217"})
+			"a2719052-40b3-4a4b-baeb-f3df1831a217",
+		})
 
 		require.NoError(t, err)
 		require.Equal(t, uint64(3), idx)
@@ -684,7 +684,7 @@ func TestStateStore_ACLTokens_UpsertBatchRead(t *testing.T) {
 		require.Equal(t, "00ff4564-dd96-4d1b-8ad6-578a08279f79", rtokens[1].SecretID)
 		require.Equal(t, "first token", rtokens[1].Description)
 		require.Len(t, rtokens[1].Policies, 1)
-		require.Equal(t, testPolicyID_A, rtokens[1].Policies[0].ID)
+		require.Equal(t, testPolicyIDA, rtokens[1].Policies[0].ID)
 		require.Equal(t, "node-read", rtokens[1].Policies[0].Name)
 		require.Equal(t, uint64(2), rtokens[1].CreateIndex)
 		require.Equal(t, uint64(3), rtokens[1].ModifyIndex)
@@ -720,8 +720,8 @@ func TestStateStore_ACLTokens_UpsertBatchRead(t *testing.T) {
 		require.Equal(t, uint64(2), idx)
 		require.Len(t, rtokens, 1)
 
-		// Persisting invalid IDs will cause them to be masked during read. So
-		// before we compare structures strike the dead entries.
+		// If we persist invalid IDs, the read hides them. So before we compare
+		// structures, remove the dead entries.
 		tokens[0].Policies = []structs.ACLTokenPolicyLink{}
 
 		require.Equal(t, tokens[0], rtokens[0])
@@ -755,8 +755,8 @@ func TestStateStore_ACLTokens_UpsertBatchRead(t *testing.T) {
 			"a4f68bd6-3af5-4f56-b764-3c6f20247879",
 		})
 
-		// Persisting invalid IDs will cause them to be masked during read. So
-		// before we compare structures strike the dead entries.
+		// If we persist invalid IDs, the read hides them. So before we compare
+		// structures, remove the dead entries.
 		tokens[0].Roles = []structs.ACLTokenRoleLink{}
 
 		require.NoError(t, err)
@@ -801,7 +801,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			SecretID:   "548bdb8e-c0d6-477b-bcc4-67fb836e9e61",
 			Policies: []structs.ACLTokenPolicyLink{
 				{
-					ID: testPolicyID_A,
+					ID: testPolicyIDA,
 				},
 			},
 		},
@@ -811,7 +811,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			SecretID:   "f6998577-fd9b-4e6c-b202-cc3820513d32",
 			Policies: []structs.ACLTokenPolicyLink{
 				{
-					ID: testPolicyID_A,
+					ID: testPolicyIDA,
 				},
 			},
 			Local: true,
@@ -822,7 +822,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			SecretID:   "77a2da3a-b479-4025-a83e-bd6b859f0cfe",
 			Roles: []structs.ACLTokenRoleLink{
 				{
-					ID: testRoleID_A,
+					ID: testRoleIDA,
 				},
 			},
 		},
@@ -832,7 +832,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			SecretID:   "c432d12b-3c86-4628-b74f-94ddfc7fb3ba",
 			Roles: []structs.ACLTokenRoleLink{
 				{
-					ID: testRoleID_A,
+					ID: testRoleIDA,
 				},
 			},
 			Local: true,
@@ -918,7 +918,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			name:       "Policy",
 			local:      true,
 			global:     true,
-			policy:     testPolicyID_A,
+			policy:     testPolicyIDA,
 			role:       "",
 			methodName: "",
 			accessors: []string{
@@ -930,7 +930,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			name:       "Policy - Local",
 			local:      true,
 			global:     false,
-			policy:     testPolicyID_A,
+			policy:     testPolicyIDA,
 			role:       "",
 			methodName: "",
 			accessors: []string{
@@ -941,7 +941,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			name:       "Policy - Global",
 			local:      false,
 			global:     true,
-			policy:     testPolicyID_A,
+			policy:     testPolicyIDA,
 			role:       "",
 			methodName: "",
 			accessors: []string{
@@ -953,7 +953,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			local:      true,
 			global:     true,
 			policy:     "",
-			role:       testRoleID_A,
+			role:       testRoleIDA,
 			methodName: "",
 			accessors: []string{
 				"a7715fde-8954-4c92-afbc-d84c6ecdc582", // role + global
@@ -965,7 +965,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			local:      true,
 			global:     false,
 			policy:     "",
-			role:       testRoleID_A,
+			role:       testRoleIDA,
 			methodName: "",
 			accessors: []string{
 				"cadb4f13-f62a-49ab-ab3f-5a7e01b925d9", // role + local
@@ -976,7 +976,7 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 			local:      false,
 			global:     true,
 			policy:     "",
-			role:       testRoleID_A,
+			role:       testRoleIDA,
 			methodName: "",
 			accessors: []string{
 				"a7715fde-8954-4c92-afbc-d84c6ecdc582", // role + global
@@ -1052,17 +1052,16 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ policy, role, methodName, serviceName string }{
-		{testPolicyID_A, testRoleID_A, "test", ""},
-		{"", testRoleID_A, "test", ""},
-		{testPolicyID_A, "", "test", ""},
-		{testPolicyID_A, testRoleID_A, "", ""},
-		{testPolicyID_A, "", "", "test"},
+		{testPolicyIDA, testRoleIDA, "test", ""},
+		{"", testRoleIDA, "test", ""},
+		{testPolicyIDA, "", "test", ""},
+		{testPolicyIDA, testRoleIDA, "", ""},
+		{testPolicyIDA, "", "", "test"},
 	} {
 		t.Run(fmt.Sprintf("can't filter on more than one: %s/%s/%s/%s", tc.policy, tc.role, tc.methodName, tc.serviceName), func(t *testing.T) {
 			var err error
 			if tc.serviceName == "" {
-				// The legacy call can only be tested when the serviceName is not specified
-				// nolint:staticcheck
+				// We can test the legacy call only when the case does not specify the serviceName.
 				_, _, err = s.ACLTokenList(nil, false, false, tc.policy, tc.role, tc.methodName, nil, nil)
 				require.Error(t, err)
 			}
@@ -1077,12 +1076,10 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc // capture range variable
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			// Test old function
 			if tc.serviceName == "" {
-				// nolint:staticcheck
 				_, tokens, err := s.ACLTokenList(nil, tc.local, tc.global, tc.policy, tc.role, tc.methodName, nil, nil)
 				require.NoError(t, err)
 				require.Len(t, tokens, len(tc.accessors))
@@ -1113,12 +1110,12 @@ func TestStateStore_ACLToken_List(t *testing.T) {
 }
 
 func TestStateStore_ACLToken_FixupPolicyLinks(t *testing.T) {
-	// This test wants to ensure a couple of things.
+	// This test makes sure of two things.
 	//
-	// 1. Doing a token list/get should never modify the data
-	//    tracked by memdb
-	// 2. Token list/get operations should return an accurate set
-	//    of policy links
+	// 1. A token list/get must never change the data
+	//    that memdb keeps.
+	// 2. Token list/get operations must return an accurate set
+	//    of policy links.
 	t.Parallel()
 	s := testACLTokensStateStore(t)
 
@@ -1128,7 +1125,7 @@ func TestStateStore_ACLToken_FixupPolicyLinks(t *testing.T) {
 		SecretID:   "548bdb8e-c0d6-477b-bcc4-67fb836e9e61",
 		Policies: []structs.ACLTokenPolicyLink{
 			{
-				ID: testPolicyID_A,
+				ID: testPolicyIDA,
 			},
 		},
 	}
@@ -1137,14 +1134,14 @@ func TestStateStore_ACLToken_FixupPolicyLinks(t *testing.T) {
 
 	_, retrieved, err := s.ACLTokenGetByAccessor(nil, token.AccessorID, nil)
 	require.NoError(t, err)
-	// pointer equality check these should be identical
+	// Pointer equality check: these must be identical.
 	require.True(t, token == retrieved)
 	require.Len(t, retrieved.Policies, 1)
 	require.Equal(t, "node-read", retrieved.Policies[0].Name)
 
 	// rename the policy
 	renamed := &structs.ACLPolicy{
-		ID:          testPolicyID_A,
+		ID:          testPolicyIDA,
 		Name:        "node-read-renamed",
 		Description: "Allows reading all node information",
 		Rules:       `node_prefix: "": policy: "read"`,
@@ -1155,26 +1152,26 @@ func TestStateStore_ACLToken_FixupPolicyLinks(t *testing.T) {
 	// retrieve the token again
 	_, retrieved, err = s.ACLTokenGetByAccessor(nil, token.AccessorID, nil)
 	require.NoError(t, err)
-	// pointer equality check these should be different if we cloned things appropriately
+	// Pointer equality check: these must be different if the clone is correct.
 	require.True(t, token != retrieved)
 	require.Len(t, retrieved.Policies, 1)
 	require.Equal(t, "node-read-renamed", retrieved.Policies[0].Name)
 
 	// list tokens without stale links
-	// nolint:staticcheck
 	_, tokens, err := s.ACLTokenList(nil, true, true, "", "", "", nil, nil)
 	require.NoError(t, err)
 
 	found := false
 	for _, tok := range tokens {
-		if tok.AccessorID == token.AccessorID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, tok != token)
-			require.Len(t, tok.Policies, 1)
-			require.Equal(t, "node-read-renamed", tok.Policies[0].Name)
-			found = true
-			break
+		if tok.AccessorID != token.AccessorID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, tok != token)
+		require.Len(t, tok.Policies, 1)
+		require.Equal(t, "node-read-renamed", tok.Policies[0].Name)
+		found = true
+		break
 	}
 	require.True(t, found)
 
@@ -1184,41 +1181,42 @@ func TestStateStore_ACLToken_FixupPolicyLinks(t *testing.T) {
 
 	found = false
 	for _, tok := range tokens {
-		if tok.AccessorID == token.AccessorID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, tok != token)
-			require.Len(t, tok.Policies, 1)
-			require.Equal(t, "node-read-renamed", tok.Policies[0].Name)
-			found = true
-			break
+		if tok.AccessorID != token.AccessorID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, tok != token)
+		require.Len(t, tok.Policies, 1)
+		require.Equal(t, "node-read-renamed", tok.Policies[0].Name)
+		found = true
+		break
 	}
 	require.True(t, found)
 
 	// delete the policy
-	require.NoError(t, s.ACLPolicyDeleteByID(4, testPolicyID_A, nil))
+	require.NoError(t, s.ACLPolicyDeleteByID(4, testPolicyIDA, nil))
 
 	// retrieve the token again
 	_, retrieved, err = s.ACLTokenGetByAccessor(nil, token.AccessorID, nil)
 	require.NoError(t, err)
-	// pointer equality check these should be different if we cloned things appropriately
+	// Pointer equality check: these must be different if the clone is correct.
 	require.True(t, token != retrieved)
 	require.Len(t, retrieved.Policies, 0)
 
 	// list tokens without stale links
-	// nolint:staticcheck
 	_, tokens, err = s.ACLTokenList(nil, true, true, "", "", "", nil, nil)
 	require.NoError(t, err)
 
 	found = false
 	for _, tok := range tokens {
-		if tok.AccessorID == token.AccessorID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, tok != token)
-			require.Len(t, tok.Policies, 0)
-			found = true
-			break
+		if tok.AccessorID != token.AccessorID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, tok != token)
+		require.Len(t, tok.Policies, 0)
+		found = true
+		break
 	}
 	require.True(t, found)
 
@@ -1228,24 +1226,25 @@ func TestStateStore_ACLToken_FixupPolicyLinks(t *testing.T) {
 
 	found = false
 	for _, tok := range tokens {
-		if tok.AccessorID == token.AccessorID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, tok != token)
-			require.Len(t, tok.Policies, 0)
-			found = true
-			break
+		if tok.AccessorID != token.AccessorID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, tok != token)
+		require.Len(t, tok.Policies, 0)
+		found = true
+		break
 	}
 	require.True(t, found)
 }
 
 func TestStateStore_ACLToken_FixupRoleLinks(t *testing.T) {
-	// This test wants to ensure a couple of things.
+	// This test makes sure of two things.
 	//
-	// 1. Doing a token list/get should never modify the data
-	//    tracked by memdb
-	// 2. Token list/get operations should return an accurate set
-	//    of role links
+	// 1. A token list/get must never change the data
+	//    that memdb keeps.
+	// 2. Token list/get operations must return an accurate set
+	//    of role links.
 	t.Parallel()
 	s := testACLTokensStateStore(t)
 
@@ -1255,7 +1254,7 @@ func TestStateStore_ACLToken_FixupRoleLinks(t *testing.T) {
 		SecretID:   "548bdb8e-c0d6-477b-bcc4-67fb836e9e61",
 		Roles: []structs.ACLTokenRoleLink{
 			{
-				ID: testRoleID_A,
+				ID: testRoleIDA,
 			},
 		},
 	}
@@ -1264,19 +1263,19 @@ func TestStateStore_ACLToken_FixupRoleLinks(t *testing.T) {
 
 	_, retrieved, err := s.ACLTokenGetByAccessor(nil, token.AccessorID, nil)
 	require.NoError(t, err)
-	// pointer equality check these should be identical
+	// Pointer equality check: these must be identical.
 	require.True(t, token == retrieved)
 	require.Len(t, retrieved.Roles, 1)
 	require.Equal(t, "node-read-role", retrieved.Roles[0].Name)
 
 	// rename the role
 	renamed := &structs.ACLRole{
-		ID:          testRoleID_A,
+		ID:          testRoleIDA,
 		Name:        "node-read-role-renamed",
 		Description: "Allows reading all node information",
 		Policies: []structs.ACLRolePolicyLink{
 			{
-				ID: testPolicyID_A,
+				ID: testPolicyIDA,
 			},
 		},
 	}
@@ -1286,26 +1285,26 @@ func TestStateStore_ACLToken_FixupRoleLinks(t *testing.T) {
 	// retrieve the token again
 	_, retrieved, err = s.ACLTokenGetByAccessor(nil, token.AccessorID, nil)
 	require.NoError(t, err)
-	// pointer equality check these should be different if we cloned things appropriately
+	// Pointer equality check: these must be different if the clone is correct.
 	require.True(t, token != retrieved)
 	require.Len(t, retrieved.Roles, 1)
 	require.Equal(t, "node-read-role-renamed", retrieved.Roles[0].Name)
 
 	// list tokens without stale links
-	// nolint:staticcheck
 	_, tokens, err := s.ACLTokenList(nil, true, true, "", "", "", nil, nil)
 	require.NoError(t, err)
 
 	found := false
 	for _, tok := range tokens {
-		if tok.AccessorID == token.AccessorID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, tok != token)
-			require.Len(t, tok.Roles, 1)
-			require.Equal(t, "node-read-role-renamed", tok.Roles[0].Name)
-			found = true
-			break
+		if tok.AccessorID != token.AccessorID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, tok != token)
+		require.Len(t, tok.Roles, 1)
+		require.Equal(t, "node-read-role-renamed", tok.Roles[0].Name)
+		found = true
+		break
 	}
 	require.True(t, found)
 
@@ -1315,41 +1314,42 @@ func TestStateStore_ACLToken_FixupRoleLinks(t *testing.T) {
 
 	found = false
 	for _, tok := range tokens {
-		if tok.AccessorID == token.AccessorID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, tok != token)
-			require.Len(t, tok.Roles, 1)
-			require.Equal(t, "node-read-role-renamed", tok.Roles[0].Name)
-			found = true
-			break
+		if tok.AccessorID != token.AccessorID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, tok != token)
+		require.Len(t, tok.Roles, 1)
+		require.Equal(t, "node-read-role-renamed", tok.Roles[0].Name)
+		found = true
+		break
 	}
 	require.True(t, found)
 
 	// delete the role
-	require.NoError(t, s.ACLRoleDeleteByID(4, testRoleID_A, nil))
+	require.NoError(t, s.ACLRoleDeleteByID(4, testRoleIDA, nil))
 
 	// retrieve the token again
 	_, retrieved, err = s.ACLTokenGetByAccessor(nil, token.AccessorID, nil)
 	require.NoError(t, err)
-	// pointer equality check these should be different if we cloned things appropriately
+	// Pointer equality check: these must be different if the clone is correct.
 	require.True(t, token != retrieved)
 	require.Len(t, retrieved.Roles, 0)
 
 	// list tokens without stale links
-	// nolint:staticcheck
 	_, tokens, err = s.ACLTokenList(nil, true, true, "", "", "", nil, nil)
 	require.NoError(t, err)
 
 	found = false
 	for _, tok := range tokens {
-		if tok.AccessorID == token.AccessorID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, tok != token)
-			require.Len(t, tok.Roles, 0)
-			found = true
-			break
+		if tok.AccessorID != token.AccessorID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, tok != token)
+		require.Len(t, tok.Roles, 0)
+		found = true
+		break
 	}
 	require.True(t, found)
 
@@ -1359,13 +1359,14 @@ func TestStateStore_ACLToken_FixupRoleLinks(t *testing.T) {
 
 	found = false
 	for _, tok := range tokens {
-		if tok.AccessorID == token.AccessorID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, tok != token)
-			require.Len(t, tok.Roles, 0)
-			found = true
-			break
+		if tok.AccessorID != token.AccessorID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, tok != token)
+		require.Len(t, tok.Roles, 0)
+		found = true
+		break
 	}
 	require.True(t, found)
 }
@@ -1439,7 +1440,8 @@ func TestStateStore_ACLToken_Delete(t *testing.T) {
 
 		require.NoError(t, s.ACLTokenBatchDelete(2, []string{
 			"f1093997-b6c7-496d-bfb8-6b1b1895641b",
-			"a0bfe8d4-b2f3-4b48-b387-f28afb820eab"}))
+			"a0bfe8d4-b2f3-4b48-b387-f28afb820eab",
+		}))
 
 		_, rtoken, err = s.ACLTokenGetByAccessor(nil, "f1093997-b6c7-496d-bfb8-6b1b1895641b", nil)
 		require.NoError(t, err)
@@ -1486,7 +1488,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 		s := testACLStateStore(t)
 
 		policy := structs.ACLPolicy{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Description: "test",
 			Rules:       `keyring: "write"`,
 		}
@@ -1550,11 +1552,11 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 
 	t.Run("New", func(t *testing.T) {
 		t.Parallel()
-		// this actually creates a new policy - we just need to verify it.
+		// This creates a new policy. We only need to verify it.
 		s := testACLStateStore(t)
 
 		policy := structs.ACLPolicy{
-			ID:          testPolicyID_A,
+			ID:          testPolicyIDA,
 			Name:        "node-read",
 			Description: "Allows reading all node information",
 			Rules:       `node_prefix: "": policy: "read"`,
@@ -1563,7 +1565,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 
 		require.NoError(t, s.ACLPolicySet(3, &policy))
 
-		idx, rpolicy, err := s.ACLPolicyGetByID(nil, testPolicyID_A, nil)
+		idx, rpolicy, err := s.ACLPolicyGetByID(nil, testPolicyIDA, nil)
 		require.Equal(t, uint64(3), idx)
 		require.NoError(t, err)
 		require.NotNil(t, rpolicy)
@@ -1594,7 +1596,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 		s := testACLTokensStateStore(t)
 
 		update := &structs.ACLPolicy{
-			ID:          testPolicyID_A,
+			ID:          testPolicyIDA,
 			Name:        "node-read-modified",
 			Description: "Modified",
 			Rules: `
@@ -1611,7 +1613,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 		expect.ModifyIndex = 3
 
 		// policy found via id
-		idx, rpolicy, err := s.ACLPolicyGetByID(nil, testPolicyID_A, nil)
+		idx, rpolicy, err := s.ACLPolicyGetByID(nil, testPolicyIDA, nil)
 		require.NoError(t, err)
 		require.Equal(t, uint64(3), idx)
 		require.Equal(t, expect, rpolicy)
@@ -1622,7 +1624,7 @@ func TestStateStore_ACLPolicy_SetGet(t *testing.T) {
 		require.NoError(t, err)
 		require.Nil(t, rpolicy)
 
-		// policy is found via new name
+		// The lookup finds the policy by the new name.
 		idx, rpolicy, err = s.ACLPolicyGetByName(nil, "node-read-modified", nil)
 		require.NoError(t, err)
 		require.Equal(t, uint64(3), idx)
@@ -1656,7 +1658,8 @@ func TestStateStore_ACLPolicy_UpsertBatchRead(t *testing.T) {
 
 		idx, rpolicies, err := s.ACLPolicyBatchGet(nil, []string{
 			"a4f68bd6-3af5-4f56-b764-3c6f20247879",
-			"a2719052-40b3-4a4b-baeb-f3df1831a217"})
+			"a2719052-40b3-4a4b-baeb-f3df1831a217",
+		})
 
 		require.NoError(t, err)
 		require.Equal(t, uint64(2), idx)
@@ -1708,7 +1711,8 @@ func TestStateStore_ACLPolicy_UpsertBatchRead(t *testing.T) {
 
 		idx, rpolicies, err := s.ACLPolicyBatchGet(nil, []string{
 			"a4f68bd6-3af5-4f56-b764-3c6f20247879",
-			"a2719052-40b3-4a4b-baeb-f3df1831a217"})
+			"a2719052-40b3-4a4b-baeb-f3df1831a217",
+		})
 
 		require.NoError(t, err)
 		require.Equal(t, uint64(3), idx)
@@ -1869,7 +1873,8 @@ func TestStateStore_ACLPolicy_Delete(t *testing.T) {
 
 		require.NoError(t, s.ACLPolicyBatchDelete(3, []string{
 			"f1093997-b6c7-496d-bfb8-6b1b1895641b",
-			"a0bfe8d4-b2f3-4b48-b387-f28afb820eab"}))
+			"a0bfe8d4-b2f3-4b48-b387-f28afb820eab",
+		}))
 
 		_, rpolicy, err = s.ACLPolicyGetByID(nil, "f1093997-b6c7-496d-bfb8-6b1b1895641b", nil)
 		require.NoError(t, err)
@@ -1922,7 +1927,7 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 		s := testACLRolesStateStore(t)
 
 		role := structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Description: "test",
 			Policies: []structs.ACLRolePolicyLink{
 				{
@@ -1939,7 +1944,7 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 		s := testACLRolesStateStore(t)
 
 		role := structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Description: "test",
 			ServiceIdentities: []*structs.ACLServiceIdentity{
 				{},
@@ -1954,7 +1959,7 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 		s := testACLRolesStateStore(t)
 
 		role := structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Description: "test",
 			ServiceIdentities: []*structs.ACLServiceIdentity{
 				{
@@ -1971,7 +1976,7 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 		s := testACLRolesStateStore(t)
 
 		role := structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Description: "test",
 			Policies: []structs.ACLRolePolicyLink{
 				{
@@ -1988,7 +1993,7 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 		s := testACLRolesStateStore(t)
 
 		role := structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Description: "test",
 			Policies: []structs.ACLRolePolicyLink{
 				{
@@ -2005,12 +2010,12 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 		s := testACLRolesStateStore(t)
 
 		role := structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Name:        "my-new-role",
 			Description: "test",
 			Policies: []structs.ACLRolePolicyLink{
 				{
-					ID: testPolicyID_A,
+					ID: testPolicyIDA,
 				},
 			},
 		}
@@ -2026,12 +2031,11 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 			require.Equal(t, uint64(3), rrole.CreateIndex)
 			require.Equal(t, uint64(3), rrole.ModifyIndex)
 			require.Len(t, rrole.ServiceIdentities, 0)
-			// require.ElementsMatch(t, role.Policies, rrole.Policies)
 			require.Len(t, rrole.Policies, 1)
 			require.Equal(t, "node-read", rrole.Policies[0].Name)
 		}
 
-		idx, rpolicy, err := s.ACLRoleGetByID(nil, testRoleID_A, nil)
+		idx, rpolicy, err := s.ACLRoleGetByID(nil, testRoleIDA, nil)
 		verify(idx, rpolicy, err)
 
 		idx, rpolicy, err = s.ACLRoleGetByName(nil, "my-new-role", nil)
@@ -2044,12 +2048,12 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 
 		// Create the initial role
 		role := &structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Name:        "node-read-role",
 			Description: "Allows reading all node information",
 			Policies: []structs.ACLRolePolicyLink{
 				{
-					ID: testPolicyID_A,
+					ID: testPolicyIDA,
 				},
 			},
 		}
@@ -2059,7 +2063,7 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 
 		// Now make sure we can update it
 		update := &structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Name:        "node-read-role-modified",
 			Description: "Modified",
 			Policies: []structs.ACLRolePolicyLink{
@@ -2087,7 +2091,7 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 		}
 
 		// role found via id
-		idx, rrole, err := s.ACLRoleGetByID(nil, testRoleID_A, nil)
+		idx, rrole, err := s.ACLRoleGetByID(nil, testRoleIDA, nil)
 		verify(idx, rrole, err)
 
 		// role no longer found via old name
@@ -2096,7 +2100,7 @@ func TestStateStore_ACLRole_SetGet(t *testing.T) {
 		require.NoError(t, err)
 		require.Nil(t, rrole)
 
-		// role is found via new name
+		// The lookup finds the role by the new name.
 		idx, rrole, err = s.ACLRoleGetByName(nil, "node-read-role-modified", nil)
 		verify(idx, rrole, err)
 	})
@@ -2111,22 +2115,22 @@ func TestStateStore_ACLRoles_UpsertBatchRead(t *testing.T) {
 
 		roles := structs.ACLRoles{
 			&structs.ACLRole{
-				ID:          testRoleID_A,
+				ID:          testRoleIDA,
 				Name:        "role1",
 				Description: "test-role1",
 				Policies: []structs.ACLRolePolicyLink{
 					{
-						ID: testPolicyID_A,
+						ID: testPolicyIDA,
 					},
 				},
 			},
 			&structs.ACLRole{
-				ID:          testRoleID_B,
+				ID:          testRoleIDB,
 				Name:        "role2",
 				Description: "test-role2",
 				Policies: []structs.ACLRolePolicyLink{
 					{
-						ID: testPolicyID_B,
+						ID: testPolicyIDB,
 					},
 				},
 			},
@@ -2134,7 +2138,7 @@ func TestStateStore_ACLRoles_UpsertBatchRead(t *testing.T) {
 
 		require.NoError(t, s.ACLRoleBatchSet(2, roles, false))
 
-		idx, rroles, err := s.ACLRoleBatchGet(nil, []string{testRoleID_A, testRoleID_B})
+		idx, rroles, err := s.ACLRoleBatchGet(nil, []string{testRoleIDA, testRoleIDB})
 		require.NoError(t, err)
 		require.Equal(t, uint64(2), idx)
 		require.Len(t, rroles, 2)
@@ -2153,22 +2157,22 @@ func TestStateStore_ACLRoles_UpsertBatchRead(t *testing.T) {
 		// Seed initial data.
 		roles := structs.ACLRoles{
 			&structs.ACLRole{
-				ID:          testRoleID_A,
+				ID:          testRoleIDA,
 				Name:        "role1",
 				Description: "test-role1",
 				Policies: []structs.ACLRolePolicyLink{
 					{
-						ID: testPolicyID_A,
+						ID: testPolicyIDA,
 					},
 				},
 			},
 			&structs.ACLRole{
-				ID:          testRoleID_B,
+				ID:          testRoleIDB,
 				Name:        "role2",
 				Description: "test-role2",
 				Policies: []structs.ACLRolePolicyLink{
 					{
-						ID: testPolicyID_B,
+						ID: testPolicyIDB,
 					},
 				},
 			},
@@ -2179,24 +2183,24 @@ func TestStateStore_ACLRoles_UpsertBatchRead(t *testing.T) {
 		// Update two roles at the same time.
 		updates := structs.ACLRoles{
 			&structs.ACLRole{
-				ID:          testRoleID_A,
+				ID:          testRoleIDA,
 				Name:        "role1-modified",
 				Description: "test-role1-modified",
 				Policies: []structs.ACLRolePolicyLink{
 					{
-						ID: testPolicyID_C,
+						ID: testPolicyIDC,
 					},
 				},
 			},
 			&structs.ACLRole{
-				ID:   testRoleID_B,
+				ID:   testRoleIDB,
 				Name: "role2-modified",
 				Policies: []structs.ACLRolePolicyLink{
 					{
-						ID: testPolicyID_D,
+						ID: testPolicyIDD,
 					},
 					{
-						ID: testPolicyID_E,
+						ID: testPolicyIDE,
 					},
 				},
 			},
@@ -2204,20 +2208,20 @@ func TestStateStore_ACLRoles_UpsertBatchRead(t *testing.T) {
 
 		require.NoError(t, s.ACLRoleBatchSet(3, updates, false))
 
-		idx, rroles, err := s.ACLRoleBatchGet(nil, []string{testRoleID_A, testRoleID_B})
+		idx, rroles, err := s.ACLRoleBatchGet(nil, []string{testRoleIDA, testRoleIDB})
 
 		require.NoError(t, err)
 		require.Equal(t, uint64(3), idx)
 		require.Len(t, rroles, 2)
 		rroles.Sort()
-		require.Equal(t, testRoleID_A, rroles[0].ID)
+		require.Equal(t, testRoleIDA, rroles[0].ID)
 		require.Equal(t, "role1-modified", rroles[0].Name)
 		require.Equal(t, "test-role1-modified", rroles[0].Description)
 		require.ElementsMatch(t, updates[0].Policies, rroles[0].Policies)
 		require.Equal(t, uint64(2), rroles[0].CreateIndex)
 		require.Equal(t, uint64(3), rroles[0].ModifyIndex)
 
-		require.Equal(t, testRoleID_B, rroles[1].ID)
+		require.Equal(t, testRoleIDB, rroles[1].ID)
 		require.Equal(t, "role2-modified", rroles[1].Name)
 		require.Equal(t, "", rroles[1].Description)
 		require.ElementsMatch(t, updates[1].Policies, rroles[1].Policies)
@@ -2256,8 +2260,8 @@ func TestStateStore_ACLRoles_UpsertBatchRead(t *testing.T) {
 		require.Equal(t, uint64(2), idx)
 		require.Len(t, rroles, 1)
 
-		// Persisting invalid IDs will cause them to be masked during read. So
-		// before we compare structures strike the dead entries.
+		// If we persist invalid IDs, the read hides them. So before we compare
+		// structures, remove the dead entries.
 		roles[0].Policies = []structs.ACLRolePolicyLink{}
 
 		require.Equal(t, roles[0], rroles[0])
@@ -2272,22 +2276,22 @@ func TestStateStore_ACLRole_List(t *testing.T) {
 
 	roles := structs.ACLRoles{
 		&structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Name:        "role1",
 			Description: "test-role1",
 			Policies: []structs.ACLRolePolicyLink{
 				{
-					ID: testPolicyID_A,
+					ID: testPolicyIDA,
 				},
 			},
 		},
 		&structs.ACLRole{
-			ID:          testRoleID_B,
+			ID:          testRoleIDB,
 			Name:        "role2",
 			Description: "test-role2",
 			Policies: []structs.ACLRolePolicyLink{
 				{
-					ID: testPolicyID_B,
+					ID: testPolicyIDB,
 				},
 			},
 		},
@@ -2306,28 +2310,27 @@ func TestStateStore_ACLRole_List(t *testing.T) {
 			name:   "Any",
 			policy: "",
 			ids: []string{
-				testRoleID_A,
-				testRoleID_B,
+				testRoleIDA,
+				testRoleIDB,
 			},
 		},
 		{
 			name:   "Policy A",
-			policy: testPolicyID_A,
+			policy: testPolicyIDA,
 			ids: []string{
-				testRoleID_A,
+				testRoleIDA,
 			},
 		},
 		{
 			name:   "Policy B",
-			policy: testPolicyID_B,
+			policy: testPolicyIDB,
 			ids: []string{
-				testRoleID_B,
+				testRoleIDB,
 			},
 		},
 	}
 
 	for _, tc := range cases {
-		tc := tc // capture range variable
 		t.Run(tc.name, func(t *testing.T) {
 			// t.Parallel()
 			_, rroles, err := s.ACLRoleList(nil, tc.policy, nil)
@@ -2339,16 +2342,16 @@ func TestStateStore_ACLRole_List(t *testing.T) {
 				expectID := tc.ids[i]
 				require.Equal(t, expectID, rrole.ID)
 				switch expectID {
-				case testRoleID_A:
-					require.Equal(t, testRoleID_A, rrole.ID)
+				case testRoleIDA:
+					require.Equal(t, testRoleIDA, rrole.ID)
 					require.Equal(t, "role1", rrole.Name)
 					require.Equal(t, "test-role1", rrole.Description)
 					require.ElementsMatch(t, roles[0].Policies, rrole.Policies)
 					require.Nil(t, rrole.Hash)
 					require.Equal(t, uint64(2), rrole.CreateIndex)
 					require.Equal(t, uint64(2), rrole.ModifyIndex)
-				case testRoleID_B:
-					require.Equal(t, testRoleID_B, rrole.ID)
+				case testRoleIDB:
+					require.Equal(t, testRoleIDB, rrole.ID)
 					require.Equal(t, "role2", rrole.Name)
 					require.Equal(t, "test-role2", rrole.Description)
 					require.ElementsMatch(t, roles[1].Policies, rrole.Policies)
@@ -2362,12 +2365,12 @@ func TestStateStore_ACLRole_List(t *testing.T) {
 }
 
 func TestStateStore_ACLRole_FixupPolicyLinks(t *testing.T) {
-	// This test wants to ensure a couple of things.
+	// This test makes sure of two things.
 	//
-	// 1. Doing a role list/get should never modify the data
-	//    tracked by memdb
-	// 2. Role list/get operations should return an accurate set
-	//    of policy links
+	// 1. A role list/get must never change the data
+	//    that memdb keeps.
+	// 2. Role list/get operations must return an accurate set
+	//    of policy links.
 	t.Parallel()
 	s := testACLRolesStateStore(t)
 
@@ -2377,7 +2380,7 @@ func TestStateStore_ACLRole_FixupPolicyLinks(t *testing.T) {
 		Name: "test-role",
 		Policies: []structs.ACLRolePolicyLink{
 			{
-				ID: testPolicyID_A,
+				ID: testPolicyIDA,
 			},
 		},
 	}
@@ -2386,14 +2389,14 @@ func TestStateStore_ACLRole_FixupPolicyLinks(t *testing.T) {
 
 	_, retrieved, err := s.ACLRoleGetByID(nil, role.ID, nil)
 	require.NoError(t, err)
-	// pointer equality check these should be identical
+	// Pointer equality check: these must be identical.
 	require.True(t, role == retrieved)
 	require.Len(t, retrieved.Policies, 1)
 	require.Equal(t, "node-read", retrieved.Policies[0].Name)
 
 	// rename the policy
 	renamed := &structs.ACLPolicy{
-		ID:          testPolicyID_A,
+		ID:          testPolicyIDA,
 		Name:        "node-read-renamed",
 		Description: "Allows reading all node information",
 		Rules:       `node_prefix: "": policy: "read"`,
@@ -2404,7 +2407,7 @@ func TestStateStore_ACLRole_FixupPolicyLinks(t *testing.T) {
 	// retrieve the role again
 	_, retrieved, err = s.ACLRoleGetByID(nil, role.ID, nil)
 	require.NoError(t, err)
-	// pointer equality check these should be different if we cloned things appropriately
+	// Pointer equality check: these must be different if the clone is correct.
 	require.True(t, role != retrieved)
 	require.Len(t, retrieved.Policies, 1)
 	require.Equal(t, "node-read-renamed", retrieved.Policies[0].Name)
@@ -2415,14 +2418,15 @@ func TestStateStore_ACLRole_FixupPolicyLinks(t *testing.T) {
 
 	found := false
 	for _, r := range roles {
-		if r.ID == role.ID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, r != role)
-			require.Len(t, r.Policies, 1)
-			require.Equal(t, "node-read-renamed", r.Policies[0].Name)
-			found = true
-			break
+		if r.ID != role.ID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, r != role)
+		require.Len(t, r.Policies, 1)
+		require.Equal(t, "node-read-renamed", r.Policies[0].Name)
+		found = true
+		break
 	}
 	require.True(t, found)
 
@@ -2432,24 +2436,25 @@ func TestStateStore_ACLRole_FixupPolicyLinks(t *testing.T) {
 
 	found = false
 	for _, r := range roles {
-		if r.ID == role.ID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, r != role)
-			require.Len(t, r.Policies, 1)
-			require.Equal(t, "node-read-renamed", r.Policies[0].Name)
-			found = true
-			break
+		if r.ID != role.ID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, r != role)
+		require.Len(t, r.Policies, 1)
+		require.Equal(t, "node-read-renamed", r.Policies[0].Name)
+		found = true
+		break
 	}
 	require.True(t, found)
 
 	// delete the policy
-	require.NoError(t, s.ACLPolicyDeleteByID(4, testPolicyID_A, nil))
+	require.NoError(t, s.ACLPolicyDeleteByID(4, testPolicyIDA, nil))
 
 	// retrieve the role again
 	_, retrieved, err = s.ACLRoleGetByID(nil, role.ID, nil)
 	require.NoError(t, err)
-	// pointer equality check these should be different if we cloned things appropriately
+	// Pointer equality check: these must be different if the clone is correct.
 	require.True(t, role != retrieved)
 	require.Len(t, retrieved.Policies, 0)
 
@@ -2459,13 +2464,14 @@ func TestStateStore_ACLRole_FixupPolicyLinks(t *testing.T) {
 
 	found = false
 	for _, r := range roles {
-		if r.ID == role.ID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, r != role)
-			require.Len(t, r.Policies, 0)
-			found = true
-			break
+		if r.ID != role.ID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, r != role)
+		require.Len(t, r.Policies, 0)
+		found = true
+		break
 	}
 	require.True(t, found)
 
@@ -2475,13 +2481,14 @@ func TestStateStore_ACLRole_FixupPolicyLinks(t *testing.T) {
 
 	found = false
 	for _, r := range roles {
-		if r.ID == role.ID {
-			// these pointers shouldn't be equal because the link should have been fixed
-			require.True(t, r != role)
-			require.Len(t, r.Policies, 0)
-			found = true
-			break
+		if r.ID != role.ID {
+			continue
 		}
+		// These pointers must not be equal, because the read must fix the link.
+		require.True(t, r != role)
+		require.Len(t, r.Policies, 0)
+		found = true
+		break
 	}
 	require.True(t, found)
 }
@@ -2494,7 +2501,7 @@ func TestStateStore_ACLRole_Delete(t *testing.T) {
 		s := testACLRolesStateStore(t)
 
 		role := &structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Name:        "role1",
 			Description: "test-role1",
 			Policies: []structs.ACLRolePolicyLink{
@@ -2506,14 +2513,14 @@ func TestStateStore_ACLRole_Delete(t *testing.T) {
 
 		require.NoError(t, s.ACLRoleSet(2, role))
 
-		_, rrole, err := s.ACLRoleGetByID(nil, testRoleID_A, nil)
+		_, rrole, err := s.ACLRoleGetByID(nil, testRoleIDA, nil)
 		require.NoError(t, err)
 		require.NotNil(t, rrole)
 
-		require.NoError(t, s.ACLRoleDeleteByID(3, testRoleID_A, nil))
+		require.NoError(t, s.ACLRoleDeleteByID(3, testRoleIDA, nil))
 		require.NoError(t, err)
 
-		_, rrole, err = s.ACLRoleGetByID(nil, testRoleID_A, nil)
+		_, rrole, err = s.ACLRoleGetByID(nil, testRoleIDA, nil)
 		require.NoError(t, err)
 		require.Nil(t, rrole)
 	})
@@ -2523,7 +2530,7 @@ func TestStateStore_ACLRole_Delete(t *testing.T) {
 		s := testACLRolesStateStore(t)
 
 		role := &structs.ACLRole{
-			ID:          testRoleID_A,
+			ID:          testRoleIDA,
 			Name:        "role1",
 			Description: "test-role1",
 			Policies: []structs.ACLRolePolicyLink{
@@ -2553,7 +2560,7 @@ func TestStateStore_ACLRole_Delete(t *testing.T) {
 
 		roles := structs.ACLRoles{
 			&structs.ACLRole{
-				ID:          testRoleID_A,
+				ID:          testRoleIDA,
 				Name:        "role1",
 				Description: "test-role1",
 				Policies: []structs.ACLRolePolicyLink{
@@ -2563,7 +2570,7 @@ func TestStateStore_ACLRole_Delete(t *testing.T) {
 				},
 			},
 			&structs.ACLRole{
-				ID:          testRoleID_B,
+				ID:          testRoleIDB,
 				Name:        "role2",
 				Description: "test-role2",
 				Policies: []structs.ACLRolePolicyLink{
@@ -2576,19 +2583,19 @@ func TestStateStore_ACLRole_Delete(t *testing.T) {
 
 		require.NoError(t, s.ACLRoleBatchSet(2, roles, false))
 
-		_, rrole, err := s.ACLRoleGetByID(nil, testRoleID_A, nil)
+		_, rrole, err := s.ACLRoleGetByID(nil, testRoleIDA, nil)
 		require.NoError(t, err)
 		require.NotNil(t, rrole)
-		_, rrole, err = s.ACLRoleGetByID(nil, testRoleID_B, nil)
+		_, rrole, err = s.ACLRoleGetByID(nil, testRoleIDB, nil)
 		require.NoError(t, err)
 		require.NotNil(t, rrole)
 
-		require.NoError(t, s.ACLRoleBatchDelete(3, []string{testRoleID_A, testRoleID_B}))
+		require.NoError(t, s.ACLRoleBatchDelete(3, []string{testRoleIDA, testRoleIDB}))
 
-		_, rrole, err = s.ACLRoleGetByID(nil, testRoleID_A, nil)
+		_, rrole, err = s.ACLRoleGetByID(nil, testRoleIDA, nil)
 		require.NoError(t, err)
 		require.Nil(t, rrole)
-		_, rrole, err = s.ACLRoleGetByID(nil, testRoleID_B, nil)
+		_, rrole, err = s.ACLRoleGetByID(nil, testRoleIDB, nil)
 		require.NoError(t, err)
 		require.Nil(t, rrole)
 	})
@@ -2599,15 +2606,15 @@ func TestStateStore_ACLRole_Delete(t *testing.T) {
 
 		// deletion of non-existent roles is not an error
 		require.NoError(t, s.ACLRoleDeleteByName(3, "not-found", nil))
-		require.NoError(t, s.ACLRoleDeleteByID(3, testRoleID_A, nil))
+		require.NoError(t, s.ACLRoleDeleteByID(3, testRoleIDA, nil))
 	})
 }
 
 func TestStateStore_ACLAuthMethod_SetGet(t *testing.T) {
 	t.Parallel()
 
-	// The state store only validates key pieces of data, so we only have to
-	// care about filling in Name+Type.
+	// The state store validates only key pieces of data, so we only have to
+	// set Name+Type.
 
 	t.Run("Missing Name", func(t *testing.T) {
 		t.Parallel()
@@ -2699,16 +2706,16 @@ func TestStateStore_ACLAuthMethod_SetGet(t *testing.T) {
 func TestStateStore_ACLAuthMethod_GlobalNameShadowing_TokenTest(t *testing.T) {
 	t.Parallel()
 
-	// This ensures that when a primary DC and secondary DC create identically
-	// named auth methods, and the primary instance has a tokenLocality==global
-	// that operations in the secondary correctly can target one or the other.
+	// A primary DC and a secondary DC can make auth methods with the same name,
+	// where the primary instance has tokenLocality==global. This test makes sure
+	// that operations in the secondary can target the correct one.
 
 	s := testACLStateStore(t)
 	lastIndex := uint64(1)
 
-	// For this test our state machine will simulate the SECONDARY(DC2), so
-	// we'll create our auth method here that shadows the global-token-minting
-	// one in the primary.
+	// For this test, our state machine simulates the SECONDARY(DC2). So we
+	// make our auth method here, and it shadows the auth method in the primary
+	// that makes global tokens.
 
 	defaultEntMeta := structs.DefaultEnterpriseMetaInDefaultPartition()
 
@@ -2721,16 +2728,16 @@ func TestStateStore_ACLAuthMethod_GlobalNameShadowing_TokenTest(t *testing.T) {
 	}))
 
 	const ( // accessors
-		methodDC1_tok1 = "6d020c5d-c4fd-4348-ba79-beac37ed0b9c"
-		methodDC1_tok2 = "169160dc-34ab-45c6-aba7-ff65e9ace9cb"
-		methodDC2_tok1 = "8e14628e-7dde-4573-aca1-6386c0f2095d"
-		methodDC2_tok2 = "291e5af9-c68e-4dd3-8824-b2bdfdcc89e6"
+		methodDC1Tok1 = "6d020c5d-c4fd-4348-ba79-beac37ed0b9c"
+		methodDC1Tok2 = "169160dc-34ab-45c6-aba7-ff65e9ace9cb"
+		methodDC2Tok1 = "8e14628e-7dde-4573-aca1-6386c0f2095d"
+		methodDC2Tok2 = "291e5af9-c68e-4dd3-8824-b2bdfdcc89e6"
 	)
 
 	lastIndex++
 	require.NoError(t, s.ACLTokenBatchSet(lastIndex, structs.ACLTokens{
 		&structs.ACLToken{
-			AccessorID:     methodDC2_tok1,
+			AccessorID:     methodDC2Tok1,
 			SecretID:       "d9399b7d-6c34-46bd-a675-c1352fadb6fd",
 			Description:    "test-dc2-t1",
 			AuthMethod:     "test",
@@ -2738,7 +2745,7 @@ func TestStateStore_ACLAuthMethod_GlobalNameShadowing_TokenTest(t *testing.T) {
 			EnterpriseMeta: *defaultEntMeta,
 		},
 		&structs.ACLToken{
-			AccessorID:     methodDC2_tok2,
+			AccessorID:     methodDC2Tok2,
 			SecretID:       "3b72fc27-9230-42ab-a1e8-02cb489ab177",
 			Description:    "test-dc2-t2",
 			AuthMethod:     "test",
@@ -2750,7 +2757,7 @@ func TestStateStore_ACLAuthMethod_GlobalNameShadowing_TokenTest(t *testing.T) {
 	lastIndex++
 	require.NoError(t, s.ACLTokenBatchSet(lastIndex, structs.ACLTokens{
 		&structs.ACLToken{
-			AccessorID:     methodDC1_tok1,
+			AccessorID:     methodDC1Tok1,
 			SecretID:       "7a1950c6-79dc-441c-acd2-e22cd3db0240",
 			Description:    "test-dc1-t1",
 			AuthMethod:     "test",
@@ -2758,7 +2765,7 @@ func TestStateStore_ACLAuthMethod_GlobalNameShadowing_TokenTest(t *testing.T) {
 			EnterpriseMeta: *defaultEntMeta,
 		},
 		&structs.ACLToken{
-			AccessorID:     methodDC1_tok2,
+			AccessorID:     methodDC1Tok2,
 			SecretID:       "442cee4c-353f-4957-adbb-33db2f9e267f",
 			Description:    "test-dc1-t2",
 			AuthMethod:     "test",
@@ -2768,7 +2775,7 @@ func TestStateStore_ACLAuthMethod_GlobalNameShadowing_TokenTest(t *testing.T) {
 	}, ACLTokenSetOptions{FromReplication: true}))
 
 	toList := func(tokens structs.ACLTokens) []string {
-		var ret []string
+		ret := make([]string, 0, len(tokens))
 		for _, tok := range tokens {
 			ret = append(ret, tok.AccessorID)
 		}
@@ -2776,22 +2783,19 @@ func TestStateStore_ACLAuthMethod_GlobalNameShadowing_TokenTest(t *testing.T) {
 	}
 
 	require.True(t, t.Run("list local only", func(t *testing.T) {
-		// nolint:staticcheck
 		_, got, err := s.ACLTokenList(nil, true, false, "", "", "test", defaultEntMeta, defaultEntMeta)
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{methodDC2_tok1, methodDC2_tok2}, toList(got))
+		require.ElementsMatch(t, []string{methodDC2Tok1, methodDC2Tok2}, toList(got))
 	}))
 	require.True(t, t.Run("list global only", func(t *testing.T) {
-		// nolint:staticcheck
 		_, got, err := s.ACLTokenList(nil, false, true, "", "", "test", defaultEntMeta, defaultEntMeta)
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{methodDC1_tok1, methodDC1_tok2}, toList(got))
+		require.ElementsMatch(t, []string{methodDC1Tok1, methodDC1Tok2}, toList(got))
 	}))
 	require.True(t, t.Run("list both", func(t *testing.T) {
-		// nolint:staticcheck
 		_, got, err := s.ACLTokenList(nil, true, true, "", "", "test", defaultEntMeta, defaultEntMeta)
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{methodDC1_tok1, methodDC1_tok2, methodDC2_tok1, methodDC2_tok2}, toList(got))
+		require.ElementsMatch(t, []string{methodDC1Tok1, methodDC1Tok2, methodDC2Tok1, methodDC2Tok2}, toList(got))
 	}))
 
 	lastIndex++
@@ -2800,22 +2804,19 @@ func TestStateStore_ACLAuthMethod_GlobalNameShadowing_TokenTest(t *testing.T) {
 	}))
 
 	require.True(t, t.Run("list local only (after dc2 delete)", func(t *testing.T) {
-		// nolint:staticcheck
 		_, got, err := s.ACLTokenList(nil, true, false, "", "", "test", defaultEntMeta, defaultEntMeta)
 		require.NoError(t, err)
 		require.Empty(t, got)
 	}))
 	require.True(t, t.Run("list global only (after dc2 delete)", func(t *testing.T) {
-		// nolint:staticcheck
 		_, got, err := s.ACLTokenList(nil, false, true, "", "", "test", defaultEntMeta, defaultEntMeta)
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{methodDC1_tok1, methodDC1_tok2}, toList(got))
+		require.ElementsMatch(t, []string{methodDC1Tok1, methodDC1Tok2}, toList(got))
 	}))
 	require.True(t, t.Run("list both (after dc2 delete)", func(t *testing.T) {
-		// nolint:staticcheck
 		_, got, err := s.ACLTokenList(nil, true, true, "", "", "test", defaultEntMeta, defaultEntMeta)
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{methodDC1_tok1, methodDC1_tok2}, toList(got))
+		require.ElementsMatch(t, []string{methodDC1Tok1, methodDC1Tok2}, toList(got))
 	}))
 }
 
@@ -3018,7 +3019,7 @@ func TestStateStore_ACLAuthMethod_Delete(t *testing.T) {
 	})
 }
 
-// Deleting an auth method atomically deletes all rules and tokens as well.
+// A delete of an auth method also deletes all its rules and tokens in one transaction.
 func TestStateStore_ACLAuthMethod_Delete_RuleAndTokenCascade(t *testing.T) {
 	t.Parallel()
 
@@ -3039,30 +3040,30 @@ func TestStateStore_ACLAuthMethod_Delete_RuleAndTokenCascade(t *testing.T) {
 	require.NoError(t, s.ACLAuthMethodBatchSet(2, methods))
 
 	const (
-		method1_rule1 = "dff6f8a3-0115-4b22-8661-04a497ebb23c"
-		method1_rule2 = "69e2d304-703d-4889-bd94-4a720c061fc3"
-		method2_rule1 = "997ee45c-d6ba-4da1-a98e-aaa012e7d1e2"
-		method2_rule2 = "9ebae132-f1f1-4b72-b1d9-a4313ac22075"
+		method1Rule1 = "dff6f8a3-0115-4b22-8661-04a497ebb23c"
+		method1Rule2 = "69e2d304-703d-4889-bd94-4a720c061fc3"
+		method2Rule1 = "997ee45c-d6ba-4da1-a98e-aaa012e7d1e2"
+		method2Rule2 = "9ebae132-f1f1-4b72-b1d9-a4313ac22075"
 	)
 
 	rules := structs.ACLBindingRules{
 		&structs.ACLBindingRule{
-			ID:          method1_rule1,
+			ID:          method1Rule1,
 			AuthMethod:  "test-1",
 			Description: "test-m1-r1",
 		},
 		&structs.ACLBindingRule{
-			ID:          method1_rule2,
+			ID:          method1Rule2,
 			AuthMethod:  "test-1",
 			Description: "test-m1-r2",
 		},
 		&structs.ACLBindingRule{
-			ID:          method2_rule1,
+			ID:          method2Rule1,
 			AuthMethod:  "test-2",
 			Description: "test-m2-r1",
 		},
 		&structs.ACLBindingRule{
-			ID:          method2_rule2,
+			ID:          method2Rule2,
 			AuthMethod:  "test-2",
 			Description: "test-m2-r2",
 		},
@@ -3070,36 +3071,36 @@ func TestStateStore_ACLAuthMethod_Delete_RuleAndTokenCascade(t *testing.T) {
 	require.NoError(t, s.ACLBindingRuleBatchSet(3, rules))
 
 	const ( // accessors
-		method1_tok1 = "6d020c5d-c4fd-4348-ba79-beac37ed0b9c"
-		method1_tok2 = "169160dc-34ab-45c6-aba7-ff65e9ace9cb"
-		method2_tok1 = "8e14628e-7dde-4573-aca1-6386c0f2095d"
-		method2_tok2 = "291e5af9-c68e-4dd3-8824-b2bdfdcc89e6"
+		method1Tok1 = "6d020c5d-c4fd-4348-ba79-beac37ed0b9c"
+		method1Tok2 = "169160dc-34ab-45c6-aba7-ff65e9ace9cb"
+		method2Tok1 = "8e14628e-7dde-4573-aca1-6386c0f2095d"
+		method2Tok2 = "291e5af9-c68e-4dd3-8824-b2bdfdcc89e6"
 	)
 
 	tokens := structs.ACLTokens{
 		&structs.ACLToken{
-			AccessorID:  method1_tok1,
+			AccessorID:  method1Tok1,
 			SecretID:    "7a1950c6-79dc-441c-acd2-e22cd3db0240",
 			Description: "test-m1-t1",
 			AuthMethod:  "test-1",
 			Local:       true,
 		},
 		&structs.ACLToken{
-			AccessorID:  method1_tok2,
+			AccessorID:  method1Tok2,
 			SecretID:    "442cee4c-353f-4957-adbb-33db2f9e267f",
 			Description: "test-m1-t2",
 			AuthMethod:  "test-1",
 			Local:       true,
 		},
 		&structs.ACLToken{
-			AccessorID:  method2_tok1,
+			AccessorID:  method2Tok1,
 			SecretID:    "d9399b7d-6c34-46bd-a675-c1352fadb6fd",
 			Description: "test-m2-t1",
 			AuthMethod:  "test-2",
 			Local:       true,
 		},
 		&structs.ACLToken{
-			AccessorID:  method2_tok2,
+			AccessorID:  method2Tok2,
 			SecretID:    "3b72fc27-9230-42ab-a1e8-02cb489ab177",
 			Description: "test-m2-t2",
 			AuthMethod:  "test-2",
@@ -3117,24 +3118,24 @@ func TestStateStore_ACLAuthMethod_Delete_RuleAndTokenCascade(t *testing.T) {
 	require.Nil(t, rmethod)
 
 	// Make sure the rules and tokens are gone.
-	for _, ruleID := range []string{method1_rule1, method1_rule2} {
+	for _, ruleID := range []string{method1Rule1, method1Rule2} {
 		_, rrule, err := s.ACLBindingRuleGetByID(nil, ruleID, nil)
 		require.NoError(t, err)
 		require.Nil(t, rrule)
 	}
-	for _, tokID := range []string{method1_tok1, method1_tok2} {
+	for _, tokID := range []string{method1Tok1, method1Tok2} {
 		_, tok, err := s.ACLTokenGetByAccessor(nil, tokID, nil)
 		require.NoError(t, err)
 		require.Nil(t, tok)
 	}
 
 	// Make sure the rules and tokens for the untouched method are still there.
-	for _, ruleID := range []string{method2_rule1, method2_rule2} {
+	for _, ruleID := range []string{method2Rule1, method2Rule2} {
 		_, rrule, err := s.ACLBindingRuleGetByID(nil, ruleID, nil)
 		require.NoError(t, err)
 		require.NotNil(t, rrule)
 	}
-	for _, tokID := range []string{method2_tok1, method2_tok2} {
+	for _, tokID := range []string{method2Tok1, method2Tok2} {
 		_, tok, err := s.ACLTokenGetByAccessor(nil, tokID, nil)
 		require.NoError(t, err)
 		require.NotNil(t, tok)
@@ -3144,8 +3145,8 @@ func TestStateStore_ACLAuthMethod_Delete_RuleAndTokenCascade(t *testing.T) {
 func TestStateStore_ACLBindingRule_SetGet(t *testing.T) {
 	t.Parallel()
 
-	// The state store only validates key pieces of data, so we only have to
-	// care about filling in ID+AuthMethod.
+	// The state store validates only key pieces of data, so we only have to
+	// set ID+AuthMethod.
 
 	t.Run("Missing ID", func(t *testing.T) {
 		t.Parallel()
@@ -3568,7 +3569,7 @@ func TestStateStore_ACLTokens_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	require.NoError(t, s.ACLTokenDeleteByAccessor(3, tokens[0].AccessorID, nil))
 
 	// Verify the snapshot.
@@ -3579,7 +3580,7 @@ func TestStateStore_ACLTokens_Snapshot_Restore(t *testing.T) {
 
 	var dump structs.ACLTokens
 	for token := iter.Next(); token != nil; token = iter.Next() {
-		dump = append(dump, token.(*structs.ACLToken))
+		dump = append(dump, asType[*structs.ACLToken](token))
 	}
 	require.ElementsMatch(t, dump, tokens)
 
@@ -3594,16 +3595,15 @@ func TestStateStore_ACLTokens_Snapshot_Restore(t *testing.T) {
 			require.NoError(t, restore.ACLToken(token))
 		}
 		require.NoError(t, restoreIndexes(indexes, restore))
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
-		// need to ensure we have the policies or else the links will be removed
+		// We must have the policies, or the restore removes the links.
 		require.NoError(t, s.ACLPolicyBatchSet(2, policies))
 
-		// need to ensure we have the roles or else the links will be removed
+		// We must have the roles, or the restore removes the links.
 		require.NoError(t, s.ACLRoleBatchSet(2, roles, false))
 
 		// Read the restored ACLs back out and verify that they match.
-		// nolint:staticcheck
 		idx, res, err := s.ACLTokenList(nil, true, true, "", "", "", nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, uint64(4), idx)
@@ -3640,7 +3640,7 @@ func TestStateStore_ACLPolicies_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	require.NoError(t, s.ACLPolicyDeleteByID(3, policies[0].ID, nil))
 
 	// Verify the snapshot.
@@ -3651,7 +3651,7 @@ func TestStateStore_ACLPolicies_Snapshot_Restore(t *testing.T) {
 
 	var dump structs.ACLPolicies
 	for policy := iter.Next(); policy != nil; policy = iter.Next() {
-		dump = append(dump, policy.(*structs.ACLPolicy))
+		dump = append(dump, asType[*structs.ACLPolicy](policy))
 	}
 	require.ElementsMatch(t, dump, policies)
 
@@ -3666,7 +3666,7 @@ func TestStateStore_ACLPolicies_Snapshot_Restore(t *testing.T) {
 			require.NoError(t, restore.ACLPolicy(policy))
 		}
 		require.NoError(t, restoreIndexes(indexes, restore))
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// Read the restored ACLs back out and verify that they match.
 		idx, res, err := s.ACLPolicyList(nil, nil)
@@ -3678,7 +3678,6 @@ func TestStateStore_ACLPolicies_Snapshot_Restore(t *testing.T) {
 }
 
 func TestTokenPoliciesIndex(t *testing.T) {
-
 	idIndex := &memdb.IndexSchema{
 		Name:         "id",
 		AllowMissing: false,
@@ -3759,7 +3758,7 @@ func TestTokenPoliciesIndex(t *testing.T) {
 
 		var out []string
 		for raw := iter.Next(); raw != nil; raw = iter.Next() {
-			tok := raw.(*structs.ACLToken)
+			tok := asType[*structs.ACLToken](raw)
 			out = append(out, tok.Description)
 		}
 
@@ -3829,9 +3828,8 @@ func TestTokenPoliciesIndex(t *testing.T) {
 
 func stripIrrelevantTokenFields(token *structs.ACLToken) *structs.ACLToken {
 	tokenCopy := token.Clone()
-	// When comparing the tokens disregard the policy link names.  This
-	// data is not cleanly updated in a variety of scenarios and should not
-	// be relied upon.
+	// When you compare the tokens, ignore the policy link names. The store
+	// does not always update this data correctly, so do not use it.
 	for i := range tokenCopy.Policies {
 		tokenCopy.Policies[i].Name = ""
 	}
@@ -3839,12 +3837,12 @@ func stripIrrelevantTokenFields(token *structs.ACLToken) *structs.ACLToken {
 	for i := range tokenCopy.Roles {
 		tokenCopy.Roles[i].Name = ""
 	}
-	// The raft indexes won't match either because the requester will not
-	// have access to that.
+	// The raft indexes also do not match, because the requester does not
+	// have access to them.
 	tokenCopy.RaftIndex = structs.RaftIndex{}
 
-	// nil out the hash - this is a computed field and we should assert
-	// elsewhere that its not empty when expected
+	// Set the hash to nil. It is a computed field. Other tests must assert
+	// that it is not empty when they expect a value.
 	tokenCopy.Hash = nil
 	return tokenCopy
 }
@@ -3920,7 +3918,7 @@ func TestStateStore_ACLRoles_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	require.NoError(t, s.ACLRoleDeleteByID(3, roles[0].ID, nil))
 
 	// Verify the snapshot.
@@ -3931,7 +3929,7 @@ func TestStateStore_ACLRoles_Snapshot_Restore(t *testing.T) {
 
 	var dump structs.ACLRoles
 	for role := iter.Next(); role != nil; role = iter.Next() {
-		dump = append(dump, role.(*structs.ACLRole))
+		dump = append(dump, asType[*structs.ACLRole](role))
 	}
 	require.ElementsMatch(t, dump, roles)
 
@@ -3946,9 +3944,9 @@ func TestStateStore_ACLRoles_Snapshot_Restore(t *testing.T) {
 			require.NoError(t, restore.ACLRole(role))
 		}
 		require.NoError(t, restoreIndexes(indexes, restore))
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
-		// need to ensure we have the policies or else the links will be removed
+		// We must have the policies, or the restore removes the links.
 		require.NoError(t, s.ACLPolicyBatchSet(2, policies))
 
 		// Read the restored ACLs back out and verify that they match.
@@ -3984,7 +3982,7 @@ func TestStateStore_ACLAuthMethods_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	require.NoError(t, s.ACLAuthMethodDeleteByName(3, "test-1", nil))
 
 	// Verify the snapshot.
@@ -3995,7 +3993,7 @@ func TestStateStore_ACLAuthMethods_Snapshot_Restore(t *testing.T) {
 
 	var dump structs.ACLAuthMethods
 	for method := iter.Next(); method != nil; method = iter.Next() {
-		dump = append(dump, method.(*structs.ACLAuthMethod))
+		dump = append(dump, asType[*structs.ACLAuthMethod](method))
 	}
 	require.ElementsMatch(t, dump, methods)
 
@@ -4010,7 +4008,7 @@ func TestStateStore_ACLAuthMethods_Snapshot_Restore(t *testing.T) {
 			require.NoError(t, restore.ACLAuthMethod(method))
 		}
 		require.NoError(t, restoreIndexes(indexes, restore))
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// Read the restored methods back out and verify that they match.
 		idx, res, err := s.ACLAuthMethodList(nil, nil)
@@ -4046,7 +4044,7 @@ func TestStateStore_ACLBindingRules_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	require.NoError(t, s.ACLBindingRuleDeleteByID(3, rules[0].ID, nil))
 
 	// Verify the snapshot.
@@ -4057,7 +4055,7 @@ func TestStateStore_ACLBindingRules_Snapshot_Restore(t *testing.T) {
 
 	var dump structs.ACLBindingRules
 	for rule := iter.Next(); rule != nil; rule = iter.Next() {
-		dump = append(dump, rule.(*structs.ACLBindingRule))
+		dump = append(dump, asType[*structs.ACLBindingRule](rule))
 	}
 	require.ElementsMatch(t, dump, rules)
 
@@ -4074,7 +4072,7 @@ func TestStateStore_ACLBindingRules_Snapshot_Restore(t *testing.T) {
 			require.NoError(t, restore.ACLBindingRule(rule))
 		}
 		require.NoError(t, restoreIndexes(indexes, restore))
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// Read the restored rules back out and verify that they match.
 		idx, res, err := s.ACLBindingRuleList(nil, "", nil)

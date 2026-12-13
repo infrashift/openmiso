@@ -107,6 +107,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 18g: catalog.go, the check code. Smaller functions replace the check write and the check delete. One function collects the checks of an iterator.
    - Batch 18h: catalog.go, the health reads and the dumps. A service dump of a peer gives the index of the peer. A node dump does not change the stored node. catalog.go and catalog_ce.go are in `.lint-clean`.
    - Batch 19a: the state test files `session_test.go` and `prepared_query_test.go` are in `.lint-clean`. Next: `kvs_test.go`, `intention_test.go`, `catalog_events_test.go`, `peering_test.go`, `config_entry_test.go`, `acl_test.go`, `catalog_test.go`.
+   - Batch 19b: the state test files `kvs_test.go`, `intention_test.go`, `catalog_events_test.go`, `peering_test.go`, `config_entry_test.go` and `acl_test.go` are in `.lint-clean`. The tests use `asType`, `errors.As` and `require` in place of unchecked type assertions and `panic`. The events tests return an error for a payload of a different type. Next: `catalog_test.go`.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.
