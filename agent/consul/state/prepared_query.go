@@ -4,20 +4,28 @@
 package state
 
 import (
+	"errors"
 	"fmt"
-	"regexp"
 
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/agent/consul/prepared_query"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
-// preparedQueriesTableSchema returns a new table schema used for storing
-// prepared queries.
+const (
+	// tablePreparedQueries is the name of the prepared queries table.
+	tablePreparedQueries = "prepared-queries"
+
+	// indexTemplate is the index of the prepared query templates.
+	indexTemplate = "template"
+)
+
+// preparedQueriesTableSchema gives the table schema of the prepared queries.
 func preparedQueriesTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
-		Name: "prepared-queries",
+		Name: tablePreparedQueries,
 		Indexes: map[string]*memdb.IndexSchema{
 			"id": {
 				Name:         "id",
@@ -27,8 +35,8 @@ func preparedQueriesTableSchema() *memdb.TableSchema {
 					Field: "ID",
 				},
 			},
-			"name": {
-				Name:         "name",
+			indexName: {
+				Name:         indexName,
 				AllowMissing: true,
 				Unique:       true,
 				Indexer: &memdb.StringFieldIndex{
@@ -36,8 +44,8 @@ func preparedQueriesTableSchema() *memdb.TableSchema {
 					Lowercase: true,
 				},
 			},
-			"template": {
-				Name:         "template",
+			indexTemplate: {
+				Name:         indexTemplate,
 				AllowMissing: true,
 				Unique:       true,
 				Indexer:      &PreparedQueryIndex{},
@@ -54,44 +62,59 @@ func preparedQueriesTableSchema() *memdb.TableSchema {
 	}
 }
 
-// validUUID is used to check if a given string looks like a UUID
-var validUUID = regexp.MustCompile(`(?i)^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$`)
-
-// isUUID returns true if the given string is a valid UUID.
+// isUUID reports whether str has the form of a UUID. A UUID has 32
+// hexadecimal digits in groups of 8, 4, 4, 4 and 12, with "-" between them.
 func isUUID(str string) bool {
 	const uuidLen = 36
 	if len(str) != uuidLen {
 		return false
 	}
-
-	return validUUID.MatchString(str)
+	for i := 0; i < uuidLen; i++ {
+		c := str[i]
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if !isHexDigit(c) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
-// queryWrapper is an internal structure that is used to store a query alongside
-// its compiled template, which can be nil.
+// isHexDigit reports whether c is a hexadecimal digit, in uppercase or
+// lowercase.
+func isHexDigit(c byte) bool {
+	return ('0' <= c && c <= '9') || ('a' <= c && c <= 'f') || ('A' <= c && c <= 'F')
+}
+
+// queryWrapper is a prepared query with its compiled template, in the form
+// that the store holds.
 type queryWrapper struct {
-	// We embed the PreparedQuery structure so that the UUID field indexer
-	// can see the ID directly.
+	// The struct embeds the PreparedQuery, so that the UUID field index can
+	// read the ID field.
 	*structs.PreparedQuery
 
-	// ct is the compiled template, or nil if the query isn't a template. The
-	// state store manages this and keeps it up to date every time the query
-	// changes.
+	// ct is the compiled template, or nil for a query that is not a
+	// template. The store updates it each time the query changes.
 	ct *prepared_query.CompiledTemplate
 }
 
-// toPreparedQuery unwraps the internal form of a prepared query and returns
-// the regular struct.
+// toPreparedQuery gives the prepared query of a value of the table, or nil
+// for nil.
 func toPreparedQuery(wrapped interface{}) *structs.PreparedQuery {
 	if wrapped == nil {
 		return nil
 	}
-	return wrapped.(*queryWrapper).PreparedQuery
+	return asType[*queryWrapper](wrapped).PreparedQuery
 }
 
-// PreparedQueries is used to pull all the prepared queries from the snapshot.
+// PreparedQueries gives all the prepared queries of the snapshot.
 func (s *Snapshot) PreparedQueries() (structs.PreparedQueries, error) {
-	queries, err := s.tx.Get("prepared-queries", "id")
+	queries, err := s.tx.Get(tablePreparedQueries, "id")
 	if err != nil {
 		return nil, err
 	}
@@ -103,32 +126,36 @@ func (s *Snapshot) PreparedQueries() (structs.PreparedQueries, error) {
 	return ret, nil
 }
 
-// PreparedQuery is used when restoring from a snapshot. For general inserts,
+// compileIfTemplate gives the compiled template of a query, or nil for a
+// query that is not a template.
+func compileIfTemplate(query *structs.PreparedQuery) (*prepared_query.CompiledTemplate, error) {
+	if !prepared_query.IsTemplate(query) {
+		return nil, nil
+	}
+	ct, err := prepared_query.Compile(query)
+	if err != nil {
+		return nil, fmt.Errorf("failed compiling template: %w", err)
+	}
+	return ct, nil
+}
+
+// PreparedQuery adds a prepared query from a snapshot. For other inserts,
 // use PreparedQuerySet.
 func (s *Restore) PreparedQuery(query *structs.PreparedQuery) error {
-	// If this is a template, compile it, otherwise leave the compiled
-	// template field nil.
-	var ct *prepared_query.CompiledTemplate
-	if prepared_query.IsTemplate(query) {
-		var err error
-		ct, err = prepared_query.Compile(query)
-		if err != nil {
-			return fmt.Errorf("failed compiling template: %s", err)
-		}
+	ct, err := compileIfTemplate(query)
+	if err != nil {
+		return err
 	}
-
-	// Insert the wrapped query.
-	if err := s.tx.Insert("prepared-queries", &queryWrapper{query, ct}); err != nil {
-		return fmt.Errorf("failed restoring prepared query: %s", err)
+	if err := s.tx.Insert(tablePreparedQueries, &queryWrapper{query, ct}); err != nil {
+		return fmt.Errorf("failed restoring prepared query: %w", err)
 	}
-	if err := indexUpdateMaxTxn(s.tx, query.ModifyIndex, "prepared-queries"); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+	if err := indexUpdateMaxTxn(s.tx, query.ModifyIndex, tablePreparedQueries); err != nil {
+		return fmt.Errorf("failed updating index: %w", err)
 	}
-
 	return nil
 }
 
-// PreparedQuerySet is used to create or update a prepared query.
+// PreparedQuerySet makes or updates a prepared query.
 func (s *Store) PreparedQuerySet(idx uint64, query *structs.PreparedQuery) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -140,254 +167,244 @@ func (s *Store) PreparedQuerySet(idx uint64, query *structs.PreparedQuery) error
 	return tx.Commit()
 }
 
-// preparedQuerySetTxn is the inner method used to insert a prepared query with
-// the proper indexes into the state store.
+// preparedQuerySetTxn makes or updates a prepared query and the table index
+// in the transaction tx.
+//
+// The store does not examine the service or the token of the query. The
+// execute operation examines them. This prevents a bootstrap problem, where
+// each part needs the other first.
 func preparedQuerySetTxn(tx WriteTxn, idx uint64, query *structs.PreparedQuery) error {
-	// Check that the ID is set.
 	if query.ID == "" {
 		return ErrMissingQueryID
 	}
 
-	// Check for an existing query.
-	wrapped, err := tx.First("prepared-queries", "id", query.ID)
+	wrapped, err := tx.First(tablePreparedQueries, "id", query.ID)
 	if err != nil {
-		return fmt.Errorf("failed prepared query lookup: %s", err)
+		return fmt.Errorf("failed prepared query lookup: %w", err)
 	}
-	existing := toPreparedQuery(wrapped)
+	current := toPreparedQuery(wrapped)
 
-	// Set the indexes.
-	if existing != nil {
-		query.CreateIndex = existing.CreateIndex
-		query.ModifyIndex = idx
-	} else {
-		query.CreateIndex = idx
-		query.ModifyIndex = idx
+	// Read the current index before the write: current and query can be
+	// the same object.
+	createIndex := idx
+	if current != nil {
+		createIndex = current.CreateIndex
 	}
+	query.CreateIndex = createIndex
+	query.ModifyIndex = idx
 
-	// Verify that the query name doesn't already exist, or that we are
-	// updating the same instance that has this name. If this is a template
-	// and the name is empty then we make sure there's not an empty template
-	// already registered.
-	if query.Name != "" {
-		wrapped, err := tx.First("prepared-queries", "name", query.Name)
-		if err != nil {
-			return fmt.Errorf("failed prepared query lookup: %s", err)
-		}
-		other := toPreparedQuery(wrapped)
-		if other != nil && (existing == nil || existing.ID != other.ID) {
-			return fmt.Errorf("name '%s' aliases an existing query name", query.Name)
-		}
-	} else if prepared_query.IsTemplate(query) {
-		wrapped, err := tx.First("prepared-queries", "template", query.Name)
-		if err != nil {
-			return fmt.Errorf("failed prepared query lookup: %s", err)
-		}
-		other := toPreparedQuery(wrapped)
-		if other != nil && (existing == nil || existing.ID != other.ID) {
-			return fmt.Errorf("a query template with an empty name already exists")
-		}
+	err = validateQueryNameTxn(tx, query, current)
+	if err != nil {
+		return err
+	}
+	err = validateQuerySessionTxn(tx, query)
+	if err != nil {
+		return err
 	}
 
-	// Verify that the name doesn't alias any existing ID. We allow queries
-	// to be looked up by ID *or* name so we don't want anyone to try to
-	// register a query with a name equal to some other query's ID in an
-	// attempt to hijack it. We also look up by ID *then* name in order to
-	// prevent this, but it seems prudent to prevent these types of rogue
-	// queries from ever making it into the state store. Note that we have
-	// to see if the name looks like a UUID before checking since the UUID
-	// index will complain if we look up something that's not formatted
-	// like one.
-	if isUUID(query.Name) {
-		wrapped, err := tx.First("prepared-queries", "id", query.Name)
-		if err != nil {
-			return fmt.Errorf("failed prepared query lookup: %s", err)
-		}
-		if wrapped != nil {
-			return fmt.Errorf("name '%s' aliases an existing query ID", query.Name)
-		}
+	ct, err := compileIfTemplate(query)
+	if err != nil {
+		return err
 	}
-
-	// Verify that the session exists.
-	if query.Session != "" {
-		sess, err := tx.First(tableSessions, indexID, Query{Value: query.Session, EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition()})
-		if err != nil {
-			return fmt.Errorf("invalid session: %v", err)
-		}
-		if sess == nil {
-			return fmt.Errorf("invalid session %#v", query.Session)
-		}
+	if err := tx.Insert(tablePreparedQueries, &queryWrapper{query, ct}); err != nil {
+		return fmt.Errorf("failed inserting prepared query: %w", err)
 	}
-
-	// We do not verify the service here, nor the token, if any. These are
-	// checked at execute time and not doing integrity checking on them
-	// helps avoid bootstrapping chicken and egg problems.
-
-	// If this is a template, compile it, otherwise leave the compiled
-	// template field nil.
-	var ct *prepared_query.CompiledTemplate
-	if prepared_query.IsTemplate(query) {
-		var err error
-		ct, err = prepared_query.Compile(query)
-		if err != nil {
-			return fmt.Errorf("failed compiling template: %s", err)
-		}
+	if err := tx.Insert(tableIndex, &IndexEntry{tablePreparedQueries, idx}); err != nil {
+		return fmt.Errorf("failed updating index: %w", err)
 	}
-
-	// Insert the wrapped query.
-	if err := tx.Insert("prepared-queries", &queryWrapper{query, ct}); err != nil {
-		return fmt.Errorf("failed inserting prepared query: %s", err)
-	}
-	if err := tx.Insert(tableIndex, &IndexEntry{"prepared-queries", idx}); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
-	}
-
 	return nil
 }
 
-// PreparedQueryDelete deletes the given query by ID.
+// validateQueryNameTxn makes sure that no other query has the name of the
+// query. A template with an empty name must be the only template with an
+// empty name. current is the stored query with the same ID, or nil.
+func validateQueryNameTxn(tx WriteTxn, query, current *structs.PreparedQuery) error {
+	index, msg := "", ""
+	switch {
+	case query.Name != "":
+		index, msg = indexName, fmt.Sprintf("name '%s' aliases an existing query name", query.Name)
+	case prepared_query.IsTemplate(query):
+		index, msg = indexTemplate, "a query template with an empty name already exists"
+	}
+	if index != "" {
+		wrapped, err := tx.First(tablePreparedQueries, index, query.Name)
+		if err != nil {
+			return fmt.Errorf("failed prepared query lookup: %w", err)
+		}
+		other := toPreparedQuery(wrapped)
+		if other != nil && (current == nil || current.ID != other.ID) {
+			return errors.New(msg)
+		}
+	}
+	return validateQueryNameNotIDTxn(tx, query)
+}
+
+// validateQueryNameNotIDTxn makes sure that the name of the query is not
+// the ID of a different query.
+//
+// A lookup accepts an ID or a name, and tries the ID first. But a query
+// with the ID of a different query as its name tries to take that query,
+// so the store refuses it. The UUID index refuses a value that is
+// not a UUID, so examine the form of the name first.
+func validateQueryNameNotIDTxn(tx WriteTxn, query *structs.PreparedQuery) error {
+	if !isUUID(query.Name) {
+		return nil
+	}
+	wrapped, err := tx.First(tablePreparedQueries, "id", query.Name)
+	if err != nil {
+		return fmt.Errorf("failed prepared query lookup: %w", err)
+	}
+	if wrapped != nil {
+		return fmt.Errorf("name '%s' aliases an existing query ID", query.Name)
+	}
+	return nil
+}
+
+// validateQuerySessionTxn makes sure that the session of the query exists.
+func validateQuerySessionTxn(tx WriteTxn, query *structs.PreparedQuery) error {
+	if query.Session == "" {
+		return nil
+	}
+	sess, err := tx.First(tableSessions, indexID, Query{Value: query.Session, EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition()})
+	if err != nil {
+		return fmt.Errorf("invalid session: %w", err)
+	}
+	if sess == nil {
+		return fmt.Errorf("invalid session %#v", query.Session)
+	}
+	return nil
+}
+
+// PreparedQueryDelete deletes the query with the ID.
 func (s *Store) PreparedQueryDelete(idx uint64, queryID string) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
 	if err := preparedQueryDeleteTxn(tx, idx, queryID); err != nil {
-		return fmt.Errorf("failed prepared query delete: %s", err)
+		return fmt.Errorf("failed prepared query delete: %w", err)
 	}
 
 	return tx.Commit()
 }
 
-// preparedQueryDeleteTxn is the inner method used to delete a prepared query
-// with the proper indexes into the state store.
+// preparedQueryDeleteTxn deletes a prepared query and updates the table
+// index in the transaction tx.
 func preparedQueryDeleteTxn(tx WriteTxn, idx uint64, queryID string) error {
-	// Pull the query.
-	wrapped, err := tx.First("prepared-queries", "id", queryID)
+	wrapped, err := tx.First(tablePreparedQueries, "id", queryID)
 	if err != nil {
-		return fmt.Errorf("failed prepared query lookup: %s", err)
+		return fmt.Errorf("failed prepared query lookup: %w", err)
 	}
 	if wrapped == nil {
 		return nil
 	}
 
-	// Delete the query and update the index.
-	if err := tx.Delete("prepared-queries", wrapped); err != nil {
-		return fmt.Errorf("failed prepared query delete: %s", err)
+	if err := tx.Delete(tablePreparedQueries, wrapped); err != nil {
+		return fmt.Errorf("failed prepared query delete: %w", err)
 	}
-	if err := tx.Insert(tableIndex, &IndexEntry{"prepared-queries", idx}); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+	if err := tx.Insert(tableIndex, &IndexEntry{tablePreparedQueries, idx}); err != nil {
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	return nil
 }
 
-// PreparedQueryGet returns the given prepared query by ID.
+// PreparedQueryGet gives the prepared query with the ID.
 func (s *Store) PreparedQueryGet(ws memdb.WatchSet, queryID string) (uint64, *structs.PreparedQuery, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// Get the table index.
-	idx := maxIndexTxn(tx, "prepared-queries")
+	idx := maxIndexTxn(tx, tablePreparedQueries)
 
-	// Look up the query by its ID.
-	watchCh, wrapped, err := tx.FirstWatch("prepared-queries", "id", queryID)
+	watchCh, wrapped, err := tx.FirstWatch(tablePreparedQueries, "id", queryID)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed prepared query lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed prepared query lookup: %w", err)
 	}
 	ws.Add(watchCh)
 	return idx, toPreparedQuery(wrapped), nil
 }
 
-// PreparedQueryResolve returns the given prepared query by looking up an ID or
-// Name. If the query was looked up by name and it's a template, then the
-// template will be rendered before it is returned.
-func (s *Store) PreparedQueryResolve(queryIDOrName string, source structs.QuerySource) (uint64, *structs.PreparedQuery, error) {
+// PreparedQueryResolve gives the prepared query with the ID or the name.
+// For a name that finds a template, it gives the rendered template.
+func (s *Store) PreparedQueryResolve(queryIDOrName string, source *structs.QuerySource) (uint64, *structs.PreparedQuery, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// Get the table index.
-	idx := maxIndexTxn(tx, "prepared-queries")
+	idx := maxIndexTxn(tx, tablePreparedQueries)
 
-	// Explicitly ban an empty query. This will never match an ID and the
-	// schema is set up so it will never match a query with an empty name,
-	// but we check it here to be explicit about it (we'd never want to
-	// return the results from the first query w/o a name).
+	// Refuse an empty value. It does not match an ID, and the schema
+	// does not find a query with an empty name. But the check makes sure
+	// that the store does not give the first query without a name.
 	if queryIDOrName == "" {
 		return 0, nil, ErrMissingQueryID
 	}
 
-	// Try first by ID if it looks like they gave us an ID. We check the
-	// format before trying this because the UUID index will complain if
-	// we look up something that's not formatted like one.
-	if isUUID(queryIDOrName) {
-		wrapped, err := tx.First("prepared-queries", "id", queryIDOrName)
+	query, err := queryByIDTxn(tx, queryIDOrName)
+	if err != nil {
+		return 0, nil, err
+	}
+	if query != nil {
+		if prepared_query.IsTemplate(query) {
+			return idx, nil, fmt.Errorf("prepared query templates can only be resolved up by name, not by ID")
+		}
+		return idx, query, nil
+	}
+
+	// Then find an exact name: usual for a static query, and also possible
+	// for a template. Then find the longest template prefix.
+	wrapped, err := tx.First(tablePreparedQueries, indexName, queryIDOrName)
+	if err != nil {
+		return 0, nil, fmt.Errorf("failed prepared query lookup: %w", err)
+	}
+	if wrapped == nil {
+		wrapped, err = tx.LongestPrefix(tablePreparedQueries, "template_prefix", queryIDOrName)
 		if err != nil {
-			return 0, nil, fmt.Errorf("failed prepared query lookup: %s", err)
-		}
-		if wrapped != nil {
-			query := toPreparedQuery(wrapped)
-			if prepared_query.IsTemplate(query) {
-				return idx, nil, fmt.Errorf("prepared query templates can only be resolved up by name, not by ID")
-			}
-			return idx, query, nil
+			return 0, nil, fmt.Errorf("failed prepared query lookup: %w", err)
 		}
 	}
-
-	// prep will check to see if the query is a template and render it
-	// first, otherwise it will just return a regular query.
-	prep := func(wrapped interface{}) (uint64, *structs.PreparedQuery, error) {
-		wrapper := wrapped.(*queryWrapper)
-		if prepared_query.IsTemplate(wrapper.PreparedQuery) {
-			render, err := wrapper.ct.Render(queryIDOrName, source)
-			if err != nil {
-				return idx, nil, err
-			}
-			return idx, render, nil
-		}
-		return idx, wrapper.PreparedQuery, nil
+	if wrapped == nil {
+		return idx, nil, nil
 	}
-
-	// Next, look for an exact name match. This is the common case for static
-	// prepared queries, and could also apply to templates.
-	{
-		wrapped, err := tx.First("prepared-queries", "name", queryIDOrName)
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed prepared query lookup: %s", err)
-		}
-		if wrapped != nil {
-			return prep(wrapped)
-		}
-	}
-
-	// Next, look for the longest prefix match among the prepared query
-	// templates.
-	{
-		wrapped, err := tx.LongestPrefix("prepared-queries", "template_prefix", queryIDOrName)
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed prepared query lookup: %s", err)
-		}
-		if wrapped != nil {
-			return prep(wrapped)
-		}
-	}
-
-	return idx, nil, nil
+	query, err = renderIfTemplate(asType[*queryWrapper](wrapped), queryIDOrName, source)
+	return idx, query, err
 }
 
-// PreparedQueryList returns all the prepared queries.
+// queryByIDTxn gives the query with the ID queryIDOrName, or nil. The UUID
+// index refuses a value that is not a UUID, so the function examines the
+// form first.
+func queryByIDTxn(tx ReadTxn, queryIDOrName string) (*structs.PreparedQuery, error) {
+	if !isUUID(queryIDOrName) {
+		return nil, nil
+	}
+	wrapped, err := tx.First(tablePreparedQueries, "id", queryIDOrName)
+	if err != nil {
+		return nil, fmt.Errorf("failed prepared query lookup: %w", err)
+	}
+	return toPreparedQuery(wrapped), nil
+}
+
+// renderIfTemplate gives the rendered template of a template query, or the
+// query itself for a static query.
+func renderIfTemplate(wrapper *queryWrapper, name string, source *structs.QuerySource) (*structs.PreparedQuery, error) {
+	if !prepared_query.IsTemplate(wrapper.PreparedQuery) {
+		return wrapper.PreparedQuery, nil
+	}
+	assert.That(source != nil, "a template render needs a query source")
+	return wrapper.ct.Render(name, *source)
+}
+
+// PreparedQueryList gives all the prepared queries.
 func (s *Store) PreparedQueryList(ws memdb.WatchSet) (uint64, structs.PreparedQueries, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// Get the table index.
-	idx := maxIndexTxn(tx, "prepared-queries")
+	idx := maxIndexTxn(tx, tablePreparedQueries)
 
-	// Query all of the prepared queries in the state store.
-	queries, err := tx.Get("prepared-queries", "id")
+	queries, err := tx.Get(tablePreparedQueries, "id")
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed prepared query lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed prepared query lookup: %w", err)
 	}
 	ws.Add(queries.WatchCh())
 
-	// Go over all of the queries and build the response.
 	var result structs.PreparedQueries
 	for wrapped := queries.Next(); wrapped != nil; wrapped = queries.Next() {
 		result = append(result, toPreparedQuery(wrapped))

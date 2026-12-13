@@ -321,7 +321,7 @@ func (p *PreparedQuery) Explain(args *structs.PreparedQueryExecuteRequest,
 
 	// Try to locate the query.
 	state := p.srv.fsm.State()
-	_, query, err := state.PreparedQueryResolve(args.QueryIDOrName, args.Agent)
+	_, query, err := state.PreparedQueryResolve(args.QueryIDOrName, &args.Agent)
 	if err != nil {
 		return err
 	}
@@ -367,7 +367,7 @@ func (p *PreparedQuery) Execute(args *structs.PreparedQueryExecuteRequest,
 
 	// Try to locate the query.
 	state := p.srv.fsm.State()
-	_, query, err := state.PreparedQueryResolve(args.QueryIDOrName, args.Agent)
+	_, query, err := state.PreparedQueryResolve(args.QueryIDOrName, &args.Agent)
 	if err != nil {
 		return err
 	}

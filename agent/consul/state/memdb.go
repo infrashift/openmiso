@@ -22,85 +22,79 @@ func asType[T any](raw interface{}) T {
 	return v
 }
 
-// ReadTxn is implemented by memdb.Txn to perform read operations.
+// ReadTxn is the read part of a memdb.Txn.
 type ReadTxn interface {
 	Get(table, index string, args ...interface{}) (memdb.ResultIterator, error)
 	First(table, index string, args ...interface{}) (interface{}, error)
 	FirstWatch(table, index string, args ...interface{}) (<-chan struct{}, interface{}, error)
 }
 
-// AbortTxn is a ReadTxn that can also be aborted to end the transaction.
+// AbortTxn is a ReadTxn with an Abort method that ends the transaction.
 type AbortTxn interface {
 	ReadTxn
 	Abort()
 }
 
-// ReadDB is a DB that provides read-only transactions.
+// ReadDB is a DB that gives read-only transactions.
 type ReadDB interface {
 	ReadTxn() AbortTxn
 }
 
-// WriteTxn is implemented by memdb.Txn to perform write operations.
+// WriteTxn is the write part of a memdb.Txn.
 type WriteTxn interface {
 	ReadTxn
-	Defer(func())
+	Defer(func()) // semscope: allow(NASA-P10-09) memdb.Txn has this method.
 	Delete(table string, obj interface{}) error
 	DeleteAll(table, index string, args ...interface{}) (int, error)
 	DeletePrefix(table string, index string, prefix string) (bool, error)
 	Insert(table string, obj interface{}) error
 }
 
-// Changes wraps a memdb.Changes to include the index at which these changes
-// were made.
+// Changes is a memdb.Changes with the Raft index of the changes.
 type Changes struct {
-	// Index is the latest index at the time these changes were committed.
+	// Index is the latest index when the transaction committed the changes.
 	Index   uint64
 	Changes memdb.Changes
 }
 
-// changeTrackerDB is a thin wrapper around memdb.DB which enables TrackChanges on
-// all write transactions. When the transaction is committed the changes are:
-// 1. Used to update our internal usage tracking
-// 2. Sent to the eventPublisher which will create and emit change events
+// changeTrackerDB is a memdb.MemDB that sets TrackChanges on each write
+// transaction. When the transaction commits, the store:
+//  1. Updates the usage data with the changes.
+//  2. Sends the changes to the event publisher, which makes the change events.
 type changeTrackerDB struct {
 	db             *memdb.MemDB
 	publisher      EventPublisher
-	processChanges func(ReadTxn, Changes) ([]stream.Event, error)
+	processChanges prePublishFuncType
 }
 
+// EventPublisher publishes the change events of the store to subscribers.
 type EventPublisher interface {
 	Publish([]stream.Event)
 	RegisterHandler(stream.Topic, stream.SnapshotFunc, bool) error
 	Subscribe(*stream.SubscribeRequest) (*stream.Subscription, error)
 }
 
-// Txn exists to maintain backwards compatibility with memdb.DB.Txn. Preexisting
-// code may use it to create a read-only transaction, but it will panic if called
-// with write=true.
+// Txn gives a read-only transaction, as memdb.DB.Txn does. A write
+// transaction is not permitted here: use WriteTxn.
 //
-// Deprecated: use either ReadTxn, or WriteTxn.
+// Deprecated: use ReadTxn or WriteTxn.
 func (c *changeTrackerDB) Txn(write bool) *memdb.Txn {
-	if write {
-		panic("don't use db.Txn(true), use db.WriteTxn(idx uin64)")
-	}
+	assert.That(!write, "use db.WriteTxn(idx) for a write transaction, not db.Txn(true)")
 	return c.ReadTxn()
 }
 
-// ReadTxn returns a read-only transaction.
+// ReadTxn gives a read-only transaction.
 func (c *changeTrackerDB) ReadTxn() *memdb.Txn {
 	return c.db.Txn(false)
 }
 
-// WriteTxn returns a wrapped memdb.Txn suitable for writes to the state store.
-// It will track changes and publish events for the changes when Commit
-// is called.
+// WriteTxn gives a write transaction of the state store. The transaction
+// records its changes, and Commit publishes the events of the changes.
 //
-// The idx argument must be the index of the current Raft operation. Almost
-// all mutations to state should happen as part of a raft apply so the index of
-// the log being applied can be passed to WriteTxn.
-// The exceptional cases are transactions that are executed on an empty
-// memdb.DB as part of Restore, and those executed by tests where we insert
-// data directly into the DB. These cases may use WriteTxnRestore.
+// idx must be the index of the current Raft operation. Almost all changes
+// to the state occur when Raft applies a log entry, so the caller has that
+// index. A restore into an empty memdb.DB, and a test that writes data
+// directly, can use WriteTxnRestore.
 func (c *changeTrackerDB) WriteTxn(idx uint64) *txn {
 	t := &txn{
 		Txn:        c.db.Txn(true),
@@ -108,44 +102,44 @@ func (c *changeTrackerDB) WriteTxn(idx uint64) *txn {
 		publish:    c.publisher.Publish,
 		prePublish: c.processChanges,
 	}
-	t.Txn.TrackChanges()
+	t.TrackChanges()
 	return t
 }
 
-// WriteTxnRestore returns a wrapped RW transaction that should only be used in
-// Restore where we need to replace the entire contents of the Store.
-// WriteTxnRestore uses a zero index since the whole restore doesn't really
-// occur at one index - the effect is to write many values that were previously
-// written across many indexes. WriteTxnRestore also does not publish any
-// change events to subscribers.
+// WriteTxnRestore gives a write transaction for Restore, which replaces all
+// the data of the store. The index is zero, because a restore writes values
+// from many indexes. The transaction publishes no change events.
 func (c *changeTrackerDB) WriteTxnRestore() *txn {
 	t := &txn{
 		Txn:   c.db.Txn(true),
 		Index: 0,
 	}
 
-	// We enable change tracking so that usage data is correctly populated.
-	t.Txn.TrackChanges()
+	// Record the changes, so that the usage data is correct.
+	t.TrackChanges()
 	return t
 }
 
-type prePublishFuncType func(tx ReadTxn, changes Changes) ([]stream.Event, error)
+// prePublishFuncType makes the change events of a transaction before it
+// commits.
+type prePublishFuncType func(tx ReadTxn, changes Changes) ([]stream.Event, error) // semscope: allow(NASA-P10-09) a test sets a different function.
 
-//go:generate mockery --name publishFuncType --inpackage --testonly
-type publishFuncType func(events []stream.Event)
-
-// txn wraps a memdb.Txn to capture changes and send them to the EventPublisher.
+// publishFuncType sends the change events to the subscribers.
 //
-// This can not be done with txn.Defer because the callback passed to Defer is
-// invoked after commit completes, and because the callback can not return an
-// error. Any errors from the callback would be lost,  which would result in a
-// missing change event, even though the state store had changed.
+//go:generate mockery --name publishFuncType --inpackage --testonly
+type publishFuncType func(events []stream.Event) // semscope: allow(NASA-P10-09) a test sets a mock function.
+
+// txn is a memdb.Txn that records its changes and sends them to the
+// EventPublisher.
+//
+// txn.Defer cannot do this. Defer calls its function after the commit, and
+// the function cannot give an error. So the store can lose an error, and
+// then a change to the store has no change event.
 type txn struct {
 	*memdb.Txn
-	// Index in raft where the write is occurring. The value is zero for a
-	// read-only, or WriteTxnRestore transaction.
-	// Index is stored so that it may be passed along to any subscribers as part
-	// of a change event.
+	// Index is the Raft index of the write. It is zero for a read-only or
+	// a WriteTxnRestore transaction. The change events give it to the
+	// subscribers.
 	Index   uint64
 	publish publishFuncType
 
@@ -154,16 +148,16 @@ type txn struct {
 	commitLock sync.Mutex
 }
 
-// Commit first pushes changes to EventPublisher, then calls Commit on the
-// underlying transaction.
+// Commit makes the change events, commits the memdb transaction, and then
+// publishes the events.
 //
-// Note that this function, unlike memdb.Txn, returns an error which must be checked
-// by the caller. A non-nil error indicates that a commit failed and was not
-// applied.
+// Unlike memdb.Txn.Commit, this function gives an error, and the caller must
+// examine it. An error tells that the commit failed and the store did not
+// change.
 func (tx *txn) Commit() error {
 	changes := Changes{
 		Index:   tx.Index,
-		Changes: tx.Txn.Changes(),
+		Changes: tx.Changes(),
 	}
 
 	if len(changes.Changes) > 0 {
@@ -172,15 +166,15 @@ func (tx *txn) Commit() error {
 		}
 	}
 
-	// This lock prevents events from concurrent transactions getting published out of order.
+	// The lock keeps the events of concurrent transactions in order.
 	tx.commitLock.Lock()
 	defer tx.commitLock.Unlock()
 
 	var events []stream.Event
 	var err error
 
-	// prePublish need to generate a list of events before the transaction is commited,
-	// as we loose the changes in the transaction after the call to Commit().
+	// Make the events before the commit. After the commit, the changes of
+	// the transaction are gone.
 	if tx.prePublish != nil {
 		events, err = tx.prePublish(tx.Txn, changes)
 		if err != nil {
@@ -190,22 +184,16 @@ func (tx *txn) Commit() error {
 
 	tx.Txn.Commit()
 
-	// publish may be nil if this is a read-only or WriteTxnRestore transaction.
-	// In those cases events should also be empty, and there will be nothing
-	// to publish.
+	// A read-only or a WriteTxnRestore transaction has no publish
+	// function and no events.
 	if tx.publish != nil {
 		tx.publish(events)
 	}
 	return nil
 }
 
-type readDB memdb.MemDB
-
-func (db *readDB) ReadTxn() AbortTxn {
-	return (*memdb.MemDB)(db).Txn(false)
-}
-
-var (
+// The event topics of the state store.
+const (
 	EventTopicServiceHealth        = pbsubscribe.Topic_ServiceHealth
 	EventTopicServiceHealthConnect = pbsubscribe.Topic_ServiceHealthConnect
 	EventTopicMeshConfig           = pbsubscribe.Topic_MeshConfig
@@ -224,15 +212,16 @@ var (
 	EventTopicJWTProvider          = pbsubscribe.Topic_JWTProvider
 )
 
+// processDBChanges gives the change events of all the tables for the
+// changes of a transaction.
 func processDBChanges(tx ReadTxn, changes Changes) ([]stream.Event, error) {
 	var events []stream.Event
-	fns := []func(tx ReadTxn, changes Changes) ([]stream.Event, error){
+	fns := []prePublishFuncType{
 		aclChangeUnsubscribeEvent,
 		caRootsChangeEvents,
 		ServiceHealthEventsFromChanges,
 		ServiceListUpdateEventsFromChanges,
 		ConfigEntryEventsFromChanges,
-		// TODO: add other table handlers here.
 	}
 	for _, fn := range fns {
 		e, err := fn(tx, changes)

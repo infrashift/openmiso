@@ -12,130 +12,117 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
+// The sentinel errors of the state store.
 var (
-	// ErrMissingNode is the error returned when trying an operation
-	// which requires a node registration but none exists.
-	ErrMissingNode = errors.New("Missing node registration")
+	// ErrMissingNode tells that an operation needs a node registration
+	// that does not exist.
+	ErrMissingNode = errors.New("missing node registration") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingService is the error we return if trying an
-	// operation which requires a service but none exists.
-	ErrMissingService = errors.New("Missing service registration")
+	// ErrMissingService tells that an operation needs a service
+	// registration that does not exist.
+	ErrMissingService = errors.New("missing service registration") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingSessionID is returned when a session registration
-	// is attempted with an empty session ID.
-	ErrMissingSessionID = errors.New("Missing session ID")
+	// ErrMissingSessionID tells that a session registration has no ID.
+	ErrMissingSessionID = errors.New("missing session ID") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLTokenSecret is returned when a token set is called on a
-	// token with an empty SecretID.
-	ErrMissingACLTokenSecret = errors.New("Missing ACL Token SecretID")
+	// ErrMissingACLTokenSecret tells that a token set has a token without
+	// a SecretID.
+	ErrMissingACLTokenSecret = errors.New("missing ACL Token SecretID") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLTokenAccessor is returned when a token set is called on a
-	// token with an empty AccessorID.
-	ErrMissingACLTokenAccessor = errors.New("Missing ACL Token AccessorID")
+	// ErrMissingACLTokenAccessor tells that a token set has a token
+	// without an AccessorID.
+	ErrMissingACLTokenAccessor = errors.New("missing ACL Token AccessorID") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrTokenHasNoPrivileges is returned when a token set is called on a
-	// token with no policies, roles, or service identities and the caller
-	// requires at least one to be set.
-	ErrTokenHasNoPrivileges = errors.New("Token has no privileges")
+	// ErrTokenHasNoPrivileges tells that a token set has a token without
+	// policies, roles or service identities, and the caller needs at
+	// least one.
+	ErrTokenHasNoPrivileges = errors.New("token has no privileges") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLPolicyID is returned when a policy set is called on a
-	// policy with an empty ID.
-	ErrMissingACLPolicyID = errors.New("Missing ACL Policy ID")
+	// ErrMissingACLPolicyID tells that a policy set has a policy without
+	// an ID.
+	ErrMissingACLPolicyID = errors.New("missing ACL Policy ID") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLPolicyName is returned when a policy set is called on a
-	// policy with an empty Name.
-	ErrMissingACLPolicyName = errors.New("Missing ACL Policy Name")
+	// ErrMissingACLPolicyName tells that a policy set has a policy without
+	// a name.
+	ErrMissingACLPolicyName = errors.New("missing ACL Policy Name") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLRoleID is returned when a role set is called on
-	// a role with an empty ID.
-	ErrMissingACLRoleID = errors.New("Missing ACL Role ID")
+	// ErrMissingACLRoleID tells that a role set has a role without an ID.
+	ErrMissingACLRoleID = errors.New("missing ACL Role ID") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLRoleName is returned when a role set is called on
-	// a role with an empty Name.
-	ErrMissingACLRoleName = errors.New("Missing ACL Role Name")
+	// ErrMissingACLRoleName tells that a role set has a role without a
+	// name.
+	ErrMissingACLRoleName = errors.New("missing ACL Role Name") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLBindingRuleID is returned when a binding rule set
-	// is called on a binding rule with an empty ID.
-	ErrMissingACLBindingRuleID = errors.New("Missing ACL Binding Rule ID")
+	// ErrMissingACLBindingRuleID tells that a binding rule set has a rule
+	// without an ID.
+	ErrMissingACLBindingRuleID = errors.New("missing ACL Binding Rule ID") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLBindingRuleAuthMethod is returned when a binding rule set
-	// is called on a binding rule with an empty AuthMethod.
-	ErrMissingACLBindingRuleAuthMethod = errors.New("Missing ACL Binding Rule Auth Method")
+	// ErrMissingACLBindingRuleAuthMethod tells that a binding rule set has
+	// a rule without an auth method.
+	ErrMissingACLBindingRuleAuthMethod = errors.New("missing ACL Binding Rule Auth Method") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLAuthMethodName is returned when an auth method set is
-	// called on an auth method with an empty Name.
-	ErrMissingACLAuthMethodName = errors.New("Missing ACL Auth Method Name")
+	// ErrMissingACLAuthMethodName tells that an auth method set has a
+	// method without a name.
+	ErrMissingACLAuthMethodName = errors.New("missing ACL Auth Method Name") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingACLAuthMethodType is returned when an auth method set is
-	// called on an auth method with an empty Type.
-	ErrMissingACLAuthMethodType = errors.New("Missing ACL Auth Method Type")
+	// ErrMissingACLAuthMethodType tells that an auth method set has a
+	// method without a type.
+	ErrMissingACLAuthMethodType = errors.New("missing ACL Auth Method Type") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingQueryID is returned when a Query set is called on
-	// a Query with an empty ID.
-	ErrMissingQueryID = errors.New("Missing Query ID")
+	// ErrMissingQueryID tells that a query set has a query without an ID.
+	ErrMissingQueryID = errors.New("missing Query ID") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingCARootID is returned when an CARoot set is called
-	// with an CARoot with an empty ID.
-	ErrMissingCARootID = errors.New("Missing CA Root ID")
+	// ErrMissingCARootID tells that a CA root set has a root without an ID.
+	ErrMissingCARootID = errors.New("missing CA Root ID") // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrMissingIntentionID is returned when an Intention set is called
-	// with an Intention with an empty ID.
-	ErrMissingIntentionID = errors.New("Missing Intention ID")
+	// ErrMissingIntentionID tells that an intention set has an intention
+	// without an ID.
+	ErrMissingIntentionID = errors.New("missing Intention ID") // semscope: allow(NASA-P10-06) a sentinel error
 )
 
-var (
-	// watchLimit is used as a soft limit to cap how many watches we allow
-	// for a given blocking query. If this is exceeded, then we will use a
-	// higher-level watch that's less fine-grained.  Choosing the perfect
-	// value is impossible given how different deployments and workload
-	// are. This value was recommended by customers with many servers. We
-	// expect streaming to arrive soon and that should help a lot with
-	// blocking queries. Please see
-	// https://github.com/hashicorp/consul/pull/7200 and linked issues/prs
-	// for more context
-	watchLimit = 8192
-)
+// watchLimit is the soft limit of the watches of one query that waits for
+// a change. A query with more watches watches the full table. No value is correct for
+// all clusters. Operators with many servers gave this value (upstream pull
+// request 7200).
+const watchLimit = 8192
 
-// Store is where we store all of Consul's state, including
-// records of node registrations, services, checks, key/value
-// pairs and more. The DB is entirely in-memory and is constructed
-// from the Raft log through the FSM.
+// Store holds all the state of the cluster: the node, service and check
+// registrations, the KV entries and more. The database is in memory, and
+// the FSM makes it from the Raft log.
 type Store struct {
 	schema *memdb.DBSchema
 	db     *changeTrackerDB
 
-	// abandonCh is used to signal watchers that this state store has been
-	// abandoned (usually during a restore). This is only ever closed.
+	// abandonCh tells the watchers that the server abandoned the store,
+	// usually because of a restore. The store only closes it.
 	abandonCh chan struct{}
 
-	// kvsGraveyard manages tombstones for the key value store.
+	// kvsGraveyard holds the tombstones of the KV store.
 	kvsGraveyard *Graveyard
 
-	// lockDelay holds expiration times for locks associated with keys.
+	// lockDelay holds the expiration times of the key locks.
 	lockDelay *Delay
 }
 
-// Snapshot is used to provide a point-in-time snapshot. It
-// works by starting a read transaction against the whole state store.
+// Snapshot is a point-in-time view of the store. It is a read transaction
+// on the full store.
 type Snapshot struct {
 	store     *Store
 	tx        AbortTxn
 	lastIndex uint64
 }
 
-// Restore is used to efficiently manage restoring a large amount of
-// data to a state store.
+// Restore writes a large quantity of data into the store.
 type Restore struct {
 	store *Store
 	tx    *txn
 }
 
-// sessionCheck is used to create a many-to-one table such that
-// each check registered by a session can be mapped back to the
-// session table. This is only used internally in the state
-// store and thus it is not exported.
+// sessionCheck is a row of the many-to-one table that links each check of
+// a session to the session. Only the store uses it.
 type sessionCheck struct {
 	Node    string
 	Session string
@@ -144,17 +131,14 @@ type sessionCheck struct {
 	acl.EnterpriseMeta
 }
 
-// NewStateStore creates a new in-memory state storage layer.
+// NewStateStore makes a new in-memory state store.
 func NewStateStore(gc *TombstoneGC) *Store {
-	// Create the in-memory DB.
 	schema := newDBSchema()
 	db, err := memdb.NewMemDB(schema)
-	if err != nil {
-		// the only way for NewMemDB to error is if the schema is invalid. The
-		// scheme is static and tested to be correct, so any failure here would
-		// be a programming error, which should panic.
-		panic(fmt.Sprintf("failed to create state store: %v", err))
-	}
+	// NewMemDB fails only for a schema that is not valid. The schema is
+	// static and the tests examine it, so an error is a fault of the
+	// program.
+	assert.That(err == nil, "the state store schema is not valid")
 	s := &Store{
 		schema:       schema,
 		abandonCh:    make(chan struct{}),
@@ -169,6 +153,8 @@ func NewStateStore(gc *TombstoneGC) *Store {
 	return s
 }
 
+// NewStateStoreWithEventPublisher makes a new state store that publishes
+// its change events with publisher.
 func NewStateStoreWithEventPublisher(gc *TombstoneGC, publisher EventPublisher) *Store {
 	store := NewStateStore(gc)
 	store.db.publisher = publisher
@@ -176,11 +162,11 @@ func NewStateStoreWithEventPublisher(gc *TombstoneGC, publisher EventPublisher) 
 	return store
 }
 
-// Snapshot is used to create a point-in-time snapshot of the entire db.
+// Snapshot makes a point-in-time snapshot of the full database.
 func (s *Store) Snapshot() *Snapshot {
 	tx := s.db.Txn(false)
 
-	var tables []string
+	tables := make([]string, 0, len(s.schema.Tables))
 	for table := range s.schema.Tables {
 		tables = append(tables, table)
 	}
@@ -189,10 +175,9 @@ func (s *Store) Snapshot() *Snapshot {
 	return &Snapshot{s, tx, idx}
 }
 
-// WalkAllTables basically lets you dump memdb generically and exists primarily
-// for very specific types of unit tests and should not be executed in
-// production code.
-func (s *Store) WalkAllTables(fn func(table string, item interface{}) bool) error {
+// WalkAllTables calls fn for each item of each table. Only tests use it. Do
+// not use it in product code.
+func (s *Store) WalkAllTables(fn func(table string, item interface{}) bool) error { // semscope: allow(NASA-P10-09) the test gives the visit function.
 	snap := s.Snapshot()
 	defer snap.Close()
 
@@ -211,81 +196,82 @@ func (s *Store) WalkAllTables(fn func(table string, item interface{}) bool) erro
 	return nil
 }
 
-// LastIndex returns that last index that affects the snapshotted data.
+// LastIndex gives the last index that changed the data of the snapshot.
 func (s *Snapshot) LastIndex() uint64 {
 	return s.lastIndex
 }
 
+// Indexes gives the table indexes of the snapshot.
 func (s *Snapshot) Indexes() (memdb.ResultIterator, error) {
 	return s.tx.Get(tableIndex, indexID)
 }
 
-// IndexRestore is used to restore an index
+// IndexRestore adds a table index from a snapshot.
 func (s *Restore) IndexRestore(idx *IndexEntry) error {
 	if err := s.tx.Insert(tableIndex, idx); err != nil {
-		return fmt.Errorf("index insert failed: %v", err)
+		return fmt.Errorf("index insert failed: %w", err)
 	}
 	return nil
 }
 
-// Close performs cleanup of a state snapshot.
+// Close ends the read transaction of the snapshot.
 func (s *Snapshot) Close() {
 	s.tx.Abort()
 }
 
-// Restore is used to efficiently manage restoring a large amount of data into
-// the state store. It works by doing all the restores inside of a single
-// transaction.
+// Restore gives a Restore that writes a large quantity of data into the
+// store in one transaction.
 func (s *Store) Restore() *Restore {
 	tx := s.db.WriteTxnRestore()
 	return &Restore{s, tx}
 }
 
-// Abort abandons the changes made by a restore. This or Commit should always be
-// called.
+// Abort discards the changes of a restore. Call Abort or Commit for each
+// restore.
 func (s *Restore) Abort() {
 	s.tx.Abort()
 }
 
-// Commit commits the changes made by a restore. This or Abort should always be
-// called.
+// Commit commits the changes of a restore. Call Abort or Commit for each
+// restore.
 func (s *Restore) Commit() error {
 	return s.tx.Commit()
 }
 
-// AbandonCh returns a channel you can wait on to know if the state store was
-// abandoned.
+// AbandonCh gives a channel that closes when the server abandons the store.
 func (s *Store) AbandonCh() <-chan struct{} {
 	return s.abandonCh
 }
 
-// Abandon is used to signal that the given state store has been abandoned.
-// Calling this more than one time will panic.
+// Abandon tells the watchers that the server abandoned the store. Call it one time
+// only: a second call closes a closed channel and stops the program.
 func (s *Store) Abandon() {
 	close(s.abandonCh)
 }
 
-// maxIndex is a helper used to retrieve the highest known index
-// amongst a set of index keys (e.g. table names) in the db.
+// maxIndex gives the highest index of the index keys (for example, table
+// names).
 func (s *Store) maxIndex(keys ...string) uint64 {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 	return maxIndexTxn(tx, keys...)
 }
 
-// maxIndexTxn is a helper used to retrieve the highest known index
-// amongst a set of index keys (e.g. table names) in the db.
+// maxIndexTxn gives the highest index of the index keys (for example,
+// table names) in the transaction tx.
 func maxIndexTxn(tx ReadTxn, keys ...string) uint64 {
 	return maxIndexWatchTxn(tx, nil, keys...)
 }
 
+// maxIndexWatchTxn gives the highest index of the index keys, and adds a
+// watch for each key to ws.
 func maxIndexWatchTxn(tx ReadTxn, ws memdb.WatchSet, keys ...string) uint64 {
 	var lindex uint64
 	for _, key := range keys {
 		ch, ti, err := tx.FirstWatch(tableIndex, "id", key)
-		if err != nil {
-			panic(fmt.Sprintf("unknown index: %s err: %s", key, err))
-		}
+		// The index table and its id index are static, so a lookup error
+		// is a fault of the program.
+		assert.That(err == nil, "the lookup in the index table failed")
 		if idx, ok := ti.(*IndexEntry); ok && idx.Value > lindex {
 			lindex = idx.Value
 		}
@@ -294,27 +280,28 @@ func maxIndexWatchTxn(tx ReadTxn, ws memdb.WatchSet, keys ...string) uint64 {
 	return lindex
 }
 
-// indexUpdateMaxTxn sets the table's index to the given idx only if it's greater than the current index.
+// indexUpdateMaxTxn sets the index of a table to idx, if idx is higher
+// than the current index.
 func indexUpdateMaxTxn(tx WriteTxn, idx uint64, key string) error {
 	ti, err := tx.First(tableIndex, indexID, key)
 	if err != nil {
-		return fmt.Errorf("failed to retrieve existing index: %s", err)
+		return fmt.Errorf("failed to retrieve existing index: %w", err)
 	}
 
-	// if this is an update check the idx
+	// For an update, compare idx with the current index.
 	if ti != nil {
 		cur, ok := ti.(*IndexEntry)
 		if !ok {
 			return fmt.Errorf("failed updating index %T need to be `*IndexEntry`", ti)
 		}
-		// Stored index is newer, don't insert the index
+		// The current index is newer. Do not change it.
 		if idx <= cur.Value {
 			return nil
 		}
 	}
 
 	if err := tx.Insert(tableIndex, &IndexEntry{key, idx}); err != nil {
-		return fmt.Errorf("failed updating index %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 	return nil
 }

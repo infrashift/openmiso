@@ -75,3 +75,6 @@ agent/consul/state/state_store_test.go
 agent/consul/state/catalog_schema.go
 agent/consul/state/config_entry_intention.go
 agent/consul/state/session.go
+agent/consul/state/memdb.go
+agent/consul/state/state_store.go
+agent/consul/state/prepared_query.go
