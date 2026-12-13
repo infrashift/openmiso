@@ -44,13 +44,6 @@ func (f *Filter) Filter(subject any) {
 	case *structs.PreparedQueryExecuteResponse:
 		v.QueryMeta.ResultsFilteredByACLs = f.filterCheckServiceNodes(&v.Nodes)
 
-	case *structs.IndexedServiceTopology:
-		filtered := f.filterServiceTopology(v.ServiceTopology)
-		if filtered {
-			v.FilteredByACLs = true
-			v.QueryMeta.ResultsFilteredByACLs = true
-		}
-
 	case *structs.DatacenterIndexedCheckServiceNodes:
 		v.QueryMeta.ResultsFilteredByACLs = f.filterDatacenterCheckServiceNodes(&v.DatacenterNodes)
 
@@ -352,14 +345,6 @@ func (f *Filter) filterCheckServiceNodes(nodes *structs.CheckServiceNodes) bool 
 	}
 	*nodes = csn
 	return removed
-}
-
-// filterServiceTopology is used to filter upstreams/downstreams based on ACL rules.
-// this filter is unlike others in that it also returns whether the result was filtered by ACLs
-func (f *Filter) filterServiceTopology(topology *structs.ServiceTopology) bool {
-	filteredUpstreams := f.filterCheckServiceNodes(&topology.Upstreams)
-	filteredDownstreams := f.filterCheckServiceNodes(&topology.Downstreams)
-	return filteredUpstreams || filteredDownstreams
 }
 
 // filterDatacenterCheckServiceNodes is used to filter nodes based on ACL rules.

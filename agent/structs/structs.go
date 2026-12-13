@@ -2439,34 +2439,6 @@ type IndexedGatewayServices struct {
 	QueryMeta
 }
 
-type IndexedServiceTopology struct {
-	ServiceTopology *ServiceTopology
-	FilteredByACLs  bool
-	QueryMeta
-}
-
-type ServiceTopology struct {
-	Upstreams   CheckServiceNodes
-	Downstreams CheckServiceNodes
-
-	UpstreamDecisions   map[string]IntentionDecisionSummary
-	DownstreamDecisions map[string]IntentionDecisionSummary
-
-	// MetricsProtocol is the protocol of the service being queried
-	MetricsProtocol string
-
-	// TransparentProxy describes whether all instances of the proxy
-	// service are in transparent mode.
-	TransparentProxy bool
-
-	// (Up|Down)streamSources are maps with labels for why each service is being
-	// returned. Services can be upstreams or downstreams due to
-	// explicit upstream definition or various types of intention policies:
-	// specific, wildcard, or default allow.
-	UpstreamSources   map[string]string
-	DownstreamSources map[string]string
-}
-
 // IndexedConfigEntries has its own encoding logic which differs from
 // ConfigEntryRequest as it has to send a slice of ConfigEntry.
 type IndexedConfigEntries struct {

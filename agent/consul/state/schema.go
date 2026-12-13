@@ -31,7 +31,6 @@ func newDBSchema() *memdb.DBSchema {
 		indexTableSchema(),
 		kindServiceNameTableSchema(),
 		kvsTableSchema(),
-		meshTopologyTableSchema(),
 		nodesTableSchema(),
 		peeringTableSchema(),
 		peeringTrustBundlesTableSchema(),

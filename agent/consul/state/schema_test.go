@@ -51,7 +51,6 @@ func TestNewDBSchema_Indexers(t *testing.T) {
 		tableServices:          testIndexerTableServices,
 		tableNodes:             testIndexerTableNodes,
 		tableCoordinates:       testIndexerTableCoordinates,
-		tableMeshTopology:      testIndexerTableMeshTopology,
 		tableGatewayServices:   testIndexerTableGatewayServices,
 		tableServiceVirtualIPs: testIndexerTableServiceVirtualIPs,
 		tableKindServiceNames:  testIndexerTableKindServiceNames,

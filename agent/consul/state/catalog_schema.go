@@ -20,7 +20,6 @@ const (
 	tableServices          = "services"
 	tableChecks            = "checks"
 	tableGatewayServices   = "gateway-services"
-	tableMeshTopology      = "mesh-topology"
 	tableServiceVirtualIPs = "service-virtual-ips"
 	tableFreeVirtualIPs    = "free-virtual-ips"
 	tableKindServiceNames  = "kind-service-names"
@@ -33,8 +32,6 @@ const (
 	indexStatus      = "status"
 	indexNodeService = "node_service"
 	indexNode        = "node"
-	indexUpstream    = "upstream"
-	indexDownstream  = "downstream"
 	indexGateway     = "gateway"
 	indexUUID        = "uuid"
 	indexMeta        = "meta"
@@ -463,47 +460,6 @@ func gatewayServicesTableSchema() *memdb.TableSchema {
 	}
 }
 
-// meshTopologyTableSchema gives the table schema of the links between the
-// upstream and the downstream services.
-func meshTopologyTableSchema() *memdb.TableSchema {
-	return &memdb.TableSchema{
-		Name: tableMeshTopology,
-		Indexes: map[string]*memdb.IndexSchema{
-			indexID: {
-				Name:         indexID,
-				AllowMissing: false,
-				Unique:       true,
-				Indexer: &memdb.CompoundIndex{
-					Indexes: []memdb.Indexer{
-						&ServiceNameIndex{
-							Field: "Upstream",
-						},
-						&ServiceNameIndex{
-							Field: "Downstream",
-						},
-					},
-				},
-			},
-			indexUpstream: {
-				Name:         indexUpstream,
-				AllowMissing: true,
-				Unique:       false,
-				Indexer: &ServiceNameIndex{
-					Field: "Upstream",
-				},
-			},
-			indexDownstream: {
-				Name:         indexDownstream,
-				AllowMissing: false,
-				Unique:       false,
-				Indexer: &ServiceNameIndex{
-					Field: "Downstream",
-				},
-			},
-		},
-	}
-}
-
 // ServiceNameIndex is the index of a structs.ServiceName field of an object.
 type ServiceNameIndex struct {
 	Field string
@@ -562,23 +518,6 @@ func (index *ServiceNameIndex) PrefixFromArgs(args ...interface{}) ([]byte, erro
 		return val[:n-1], nil
 	}
 	return val, nil
-}
-
-// upstreamDownstream is a link between an upstream and a downstream service.
-// Each proxy registration gives links, and each registration changes
-// independently.
-type upstreamDownstream struct {
-	Upstream   structs.ServiceName
-	Downstream structs.ServiceName
-
-	// Refs holds the registrations that give this link. When Refs is
-	// empty, the store deletes the link.
-	//
-	// Do not change this map in a value that memdb holds. To change it,
-	// make a deep copy of the full upstreamDownstream.
-	Refs map[string]struct{}
-
-	structs.RaftIndex
 }
 
 // NodeCheckQuery is a query for the ID index of the checks table.

@@ -98,6 +98,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 15: peering.go and peering_ce.go. A peerExports type replaces the 252-line exportedServicesForPeerTxn. Smaller functions replace the secrets write, PeeringWrite, PeeringTrustBundleWrite and peersForServiceTxn. A write with a new name and the ID of another peering stopped the server; it now gives an error. The peering service finds the name conflict with the shared constant PeeringNameInUseText.
    - Batch 16: config_entry.go and config_entry_ce.go. A graphCheck type replaces the 363-line validateProposedConfigEntryInServiceGraph, and a chainReader type replaces the 266-line readDiscoveryChainConfigEntriesTxn. One generic getter replaces six typed getters. ServiceDiscoveryChain takes a pointer to its compile request and does not change it. The chain name list now uses only the overrides of chain kinds.
    - Batch 17: acl.go. Two generic functions, resolveLinks and currentLinks, replace six link functions. An aclLookupBy value replaces the lookup function types. Smaller functions replace the token write and the token list. The batch deletes of binding rules and auth methods check each error. resolveACLLinks and fixupACLLinks had no caller and are gone.
+   - Batch 18a: catalog.go, the mesh topology. Only the removed web UI read the topology, so the batch removes `Internal.ServiceTopology`, the `mesh-topology` table and the code that wrote it. This removes 2,961 lines.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

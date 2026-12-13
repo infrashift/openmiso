@@ -223,6 +223,8 @@ change it.
 
 ### Removed
 
+- The server no longer has the `Internal.ServiceTopology` RPC endpoint or the `mesh-topology` table of the state store. Only the removed web UI used them.
+
 - The legacy intention table and the code that moved its intentions to service-intentions config entries. The server keeps intentions only in service-intentions config entries. A snapshot with legacy intentions does not restore, and servers no longer send the `ft_si` serf tag (ADR-0002).
 - The `Intention` operation of a transaction. The server sees a request with this operation as an empty operation and rejects it.
 

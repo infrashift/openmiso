@@ -444,8 +444,7 @@ func deleteConfigEntryTxn(tx WriteTxn, idx uint64, kind, name string, entMeta *a
 }
 
 // deleteGatewayLinksTxn removes the gateway-services rows of a terminating
-// or ingress gateway. For an ingress gateway, it also removes the mesh
-// topology rows.
+// or ingress gateway.
 func deleteGatewayLinksTxn(tx WriteTxn, idx uint64, kind string, sn structs.ServiceName) error {
 	if kind != structs.TerminatingGateway && kind != structs.IngressGateway {
 		return nil
@@ -455,15 +454,6 @@ func deleteGatewayLinksTxn(tx WriteTxn, idx uint64, kind string, sn structs.Serv
 	}
 	if err := indexUpdateMaxTxn(tx, idx, tableGatewayServices); err != nil {
 		return fmt.Errorf("failed updating gateway-services index: %w", err)
-	}
-	if kind != structs.IngressGateway {
-		return nil
-	}
-	if _, err := tx.DeleteAll(tableMeshTopology, indexDownstream, sn); err != nil {
-		return fmt.Errorf("failed to truncate %s table: %w", tableMeshTopology, err)
-	}
-	if err := indexUpdateMaxTxn(tx, idx, tableMeshTopology); err != nil {
-		return fmt.Errorf("failed updating %s index: %w", tableMeshTopology, err)
 	}
 	return nil
 }
@@ -850,27 +840,6 @@ func checkGatewayClash(tx ReadTxn, kindName configentry.KindName, otherKind stri
 			"a %q config entry with that name already exists", kindName.Kind, kindName.Name, otherKind)
 	}
 	return nil
-}
-
-// discoveryChainTargetsTxn gives the services in the local datacenter that
-// are targets of the discovery chain of the service.
-func (s *Store) discoveryChainTargetsTxn(tx ReadTxn, ws memdb.WatchSet, dc, service string, entMeta *acl.EnterpriseMeta) (uint64, []structs.ServiceName, error) {
-	idx, targets, err := discoveryChainOriginalTargetsTxn(tx, ws, dc, service, entMeta)
-	if err != nil {
-		return 0, nil, err
-	}
-
-	var resp []structs.ServiceName
-	for _, t := range targets {
-		em := acl.NewEnterpriseMetaWithPartition(entMeta.PartitionOrDefault(), t.Namespace)
-		target := structs.NewServiceName(t.Service, &em)
-
-		// TODO: the response does not include targets in other datacenters.
-		if t.Datacenter == dc {
-			resp = append(resp, target)
-		}
-	}
-	return idx, resp, nil
 }
 
 // chainCompileRequest gives the compile request for the discovery chain of

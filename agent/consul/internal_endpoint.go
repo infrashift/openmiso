@@ -280,47 +280,6 @@ func (m *Internal) CatalogOverview(args *structs.DCSpecificRequest, reply *struc
 	return nil
 }
 
-func (m *Internal) ServiceTopology(args *structs.ServiceSpecificRequest, reply *structs.IndexedServiceTopology) error {
-	if done, err := m.srv.ForwardRPC("Internal.ServiceTopology", args, reply); done {
-		return err
-	}
-	if args.ServiceName == "" {
-		return fmt.Errorf("Must provide a service name")
-	}
-
-	var authzContext acl.AuthorizerContext
-	authz, err := m.srv.ResolveTokenAndDefaultMeta(args.Token, &args.EnterpriseMeta, &authzContext)
-	if err != nil {
-		return err
-	}
-	if err := m.srv.validateEnterpriseRequest(&args.EnterpriseMeta, false); err != nil {
-		return err
-	}
-	if err := authz.ToAllowAuthorizer().ServiceReadAllowed(args.ServiceName, &authzContext); err != nil {
-		return err
-	}
-
-	return m.srv.blockingQuery(
-		&args.QueryOptions,
-		&reply.QueryMeta,
-		func(ws memdb.WatchSet, state *state.Store) error {
-			defaultAllow := authz.IntentionDefaultAllow(nil)
-
-			index, topology, err := state.ServiceTopology(ws, args.Datacenter, args.ServiceName, args.ServiceKind, defaultAllow, &args.EnterpriseMeta)
-			if err != nil {
-				return err
-			}
-
-			reply.Index = index
-			reply.ServiceTopology = topology
-
-			if err := m.srv.filterACL(args.Token, reply); err != nil {
-				return err
-			}
-			return nil
-		})
-}
-
 // IntentionUpstreams returns a service's upstreams which are inferred from intentions.
 // If intentions allow a connection from the target to some candidate service, the candidate service is considered
 // an upstream of the target.
