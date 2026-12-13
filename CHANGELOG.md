@@ -283,6 +283,7 @@ change it.
 
 ### Fixed
 
+- When the server cannot read the intentions for the service topology, the error gives the cause.
 - The error for a service-intentions config entry from `config_entries.bootstrap` when Connect is off starts with a lowercase letter.
 - A new server no longer refuses a service-intentions config entry while the leader starts. Before, the write failed until the leader had moved the legacy intentions.
 

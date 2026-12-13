@@ -330,7 +330,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 			EnterpriseMeta: *defaultEntMeta,
 			Action:         structs.IntentionActionAllow,
 		},
-	}), `Cannot modify non-existent intention`)
+	}), `cannot modify non-existent intention`)
 
 	// Update an existing intention by ID
 	{
@@ -391,7 +391,7 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 	// Try to delete a non-existent intention
 	testutil.RequireErrorContains(t, s.IntentionMutation(lastIndex, structs.IntentionOpDelete, &structs.IntentionMutation{
 		ID: id3,
-	}), `Cannot delete non-existent intention`)
+	}), `cannot delete non-existent intention`)
 
 	// delete by id
 	{
@@ -1664,7 +1664,7 @@ func TestStore_IntentionDecision(t *testing.T) {
 				DefaultDecision:  tc.defaultDecision,
 				AllowPermissions: tc.allowPermissions,
 			}
-			decision, err := s.IntentionDecision(opts)
+			decision, err := s.IntentionDecision(&opts)
 			require.NoError(t, err)
 			require.Equal(t, tc.expect, decision)
 		})

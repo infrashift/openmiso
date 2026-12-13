@@ -746,7 +746,7 @@ func (s *Intention) Check(args *structs.IntentionQueryRequest, reply *structs.In
 		DefaultDecision:  defaultDecision,
 		AllowPermissions: false,
 	}
-	decision, err := store.IntentionDecision(opts)
+	decision, err := store.IntentionDecision(&opts)
 	if err != nil {
 		return fmt.Errorf("failed to get intention decision from (%s/%s) to (%s/%s): %v",
 			query.SourceNS, query.SourceName, query.DestinationNS, query.DestinationName, err)

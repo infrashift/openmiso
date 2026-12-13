@@ -923,11 +923,19 @@ func TestConfigEntry_Delete(t *testing.T) {
 	testrpc.WaitForLeader(t, s2.RPC, "dc1")
 
 	testutil.RunStep(t, "create a dummy service in the state store to look up", func(t *testing.T) {
-		entry := &structs.ServiceConfigEntry{
-			Kind: structs.ServiceDefaults,
-			Name: "foo",
+		// Write through Raft. A direct write at a low index does not raise
+		// the table index. Then the replication of dc2 can wait on an index
+		// that does not change.
+		args := structs.ConfigEntryRequest{
+			Datacenter: "dc1",
+			Entry: &structs.ServiceConfigEntry{
+				Kind: structs.ServiceDefaults,
+				Name: "foo",
+			},
 		}
-		require.NoError(t, s1.fsm.State().EnsureConfigEntry(1, entry))
+		var out bool
+		require.NoError(t, msgpackrpc.CallWithCodec(codec, "ConfigEntry.Apply", &args, &out))
+		require.True(t, out)
 	})
 
 	testutil.RunStep(t, "verify it exists in the primary and is replicated to the secondary", func(t *testing.T) {

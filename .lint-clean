@@ -83,3 +83,5 @@ agent/consul/state/usage.go
 agent/consul/state/kvs.go
 agent/consul/state/catalog_events.go
 agent/consul/state/store_integration_test.go
+agent/consul/state/intention.go
+agent/consul/state/intention_ce.go

@@ -4395,13 +4395,15 @@ func (s *Store) ServiceTopology(
 
 	// Only transparent proxies / connect native services have upstreams from intentions
 	if hasTransparent || connectNative {
-		idx, intentionUpstreams, err := s.intentionTopologyTxn(tx, ws, sn, false, defaultAllow, structs.IntentionTargetService)
-		if err != nil {
-			return 0, nil, err
+		topoIdx, intentionUpstreams, topoErr := s.intentionTopologyTxn(tx, ws, &topologyQuery{
+			target:          sn,
+			defaultDecision: defaultAllow,
+			intentionTarget: structs.IntentionTargetService,
+		})
+		if topoErr != nil {
+			return 0, nil, topoErr
 		}
-		if idx > maxIdx {
-			maxIdx = idx
-		}
+		maxIdx = max(maxIdx, topoIdx)
 
 		for _, svc := range intentionUpstreams {
 			if _, ok := upstreamSources[svc.Name.String()]; ok {
@@ -4444,10 +4446,10 @@ func (s *Store) ServiceTopology(
 			DefaultDecision:  defaultAllow,
 			AllowPermissions: false,
 		}
-		decision, err := s.IntentionDecision(opts)
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed to get intention decision from (%s) to (%s): %v",
-				sn.String(), un.String(), err)
+		decision, decisionErr := s.IntentionDecision(&opts)
+		if decisionErr != nil {
+			return 0, nil, fmt.Errorf("failed to get intention decision from (%s) to (%s): %w",
+				sn.String(), un.String(), decisionErr)
 		}
 		upstreamDecisions[un.String()] = decision
 	}
@@ -4512,7 +4514,12 @@ func (s *Store) ServiceTopology(
 		downstreamSources[dn.String()] = structs.TopologySourceRegistration
 	}
 
-	idx, intentionDownstreams, err := s.intentionTopologyTxn(tx, ws, sn, true, defaultAllow, structs.IntentionTargetService)
+	idx, intentionDownstreams, err := s.intentionTopologyTxn(tx, ws, &topologyQuery{
+		target:          sn,
+		downstreams:     true,
+		defaultDecision: defaultAllow,
+		intentionTarget: structs.IntentionTargetService,
+	})
 	if err != nil {
 		return 0, nil, err
 	}
@@ -4555,10 +4562,10 @@ func (s *Store) ServiceTopology(
 			DefaultDecision:  defaultAllow,
 			AllowPermissions: false,
 		}
-		decision, err := s.IntentionDecision(opts)
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed to get intention decision from (%s) to (%s): %v",
-				dn.String(), sn.String(), err)
+		decision, decisionErr := s.IntentionDecision(&opts)
+		if decisionErr != nil {
+			return 0, nil, fmt.Errorf("failed to get intention decision from (%s) to (%s): %w",
+				dn.String(), sn.String(), decisionErr)
 		}
 		downstreamDecisions[dn.String()] = decision
 	}
