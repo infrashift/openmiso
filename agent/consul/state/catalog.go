@@ -24,55 +24,52 @@ import (
 )
 
 const (
-	// indexServiceExtinction keeps track of the last raft index when the last instance
-	// of any service was unregistered. This is used by blocking queries on missing services.
+	// indexServiceExtinction holds the raft index of the last delete of the
+	// last instance of a service. A query that waits on a service that does
+	// not exist uses it.
 	indexServiceExtinction = "service_last_extinction"
 
-	// indexNodeExtinction keeps track of the last raft index when the last instance
-	// of any node was unregistered. This is used by blocking queries on missing nodes.
+	// indexNodeExtinction holds the raft index of the last delete of a
+	// node. A query that waits on a node that does not exist uses it.
 	indexNodeExtinction = "node_last_extinction"
-)
 
-const (
-	// minUUIDLookupLen is used as a minimum length of a node name required before
-	// we test to see if the name is actually a UUID and perform an ID-based node
-	// lookup.
+	// minUUIDLookupLen is the shortest node name that the store also tries
+	// as the prefix of a node ID.
 	minUUIDLookupLen = 2
 )
 
-var (
-	// startingVirtualIP is the start of the virtual IP range we assign to services.
-	// The effective CIDR range is startingVirtualIP to (startingVirtualIP + virtualIPMaxOffset).
-	startingVirtualIP = net.IP{240, 0, 0, 0}
+// ErrNodeNotFound tells that the store has no node with the name.
+// semscope: allow(NASA-P10-06) a sentinel error.
+var ErrNodeNotFound = errors.New("node not found")
 
-	virtualIPMaxOffset = net.IP{15, 255, 255, 254}
+// startingVirtualIP gives the first address of the virtual IP range. The
+// range goes from startingVirtualIP to startingVirtualIP plus
+// virtualIPMaxOffset.
+func startingVirtualIP() net.IP {
+	return net.IP{240, 0, 0, 0}
+}
 
-	ErrNodeNotFound = errors.New("node not found")
-)
+// virtualIPMaxOffset gives the largest offset in the virtual IP range.
+func virtualIPMaxOffset() net.IP {
+	return net.IP{15, 255, 255, 254}
+}
 
+// resizeNodeLookupKey removes the last character of a key with an odd
+// length. A node ID prefix of hex digits must have an even length.
 func resizeNodeLookupKey(s string) string {
-	l := len(s)
-
-	if l%2 != 0 {
-		return s[0 : l-1]
+	if len(s)%2 != 0 {
+		return s[:len(s)-1]
 	}
-
 	return s
 }
 
-// Nodes is used to pull the full list of nodes for use during snapshots.
+// Nodes gives an iterator over each node, for a snapshot.
 func (s *Snapshot) Nodes() (memdb.ResultIterator, error) {
-	iter, err := s.tx.Get(tableNodes, indexID)
-	if err != nil {
-		return nil, err
-	}
-	return iter, nil
+	return s.tx.Get(tableNodes, indexID)
 }
 
-// Services is used to pull the full list of services for a given node for use
-// during snapshots.
+// Services gives an iterator over the services of a node, for a snapshot.
 func (s *Snapshot) Services(node string, entMeta *acl.EnterpriseMeta, peerName string) (memdb.ResultIterator, error) {
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
@@ -83,10 +80,8 @@ func (s *Snapshot) Services(node string, entMeta *acl.EnterpriseMeta, peerName s
 	})
 }
 
-// Checks is used to pull the full list of checks for a given node for use
-// during snapshots.
+// Checks gives an iterator over the checks of a node, for a snapshot.
 func (s *Snapshot) Checks(node string, entMeta *acl.EnterpriseMeta, peerName string) (memdb.ResultIterator, error) {
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
@@ -97,48 +92,40 @@ func (s *Snapshot) Checks(node string, entMeta *acl.EnterpriseMeta, peerName str
 	})
 }
 
-// ServiceVirtualIPs is used to pull the service virtual IP mappings for use during snapshots.
+// ServiceVirtualIPs gives an iterator over the virtual IPs of the services,
+// for a snapshot.
 func (s *Snapshot) ServiceVirtualIPs() (memdb.ResultIterator, error) {
-	iter, err := s.tx.Get(tableServiceVirtualIPs, indexID)
-	if err != nil {
-		return nil, err
-	}
-	return iter, nil
+	return s.tx.Get(tableServiceVirtualIPs, indexID)
 }
 
-// FreeVirtualIPs is used to pull the freed virtual IPs for use during snapshots.
+// FreeVirtualIPs gives an iterator over the free virtual IPs, for a
+// snapshot.
 func (s *Snapshot) FreeVirtualIPs() (memdb.ResultIterator, error) {
-	iter, err := s.tx.Get(tableFreeVirtualIPs, indexID)
-	if err != nil {
-		return nil, err
-	}
-	return iter, nil
+	return s.tx.Get(tableFreeVirtualIPs, indexID)
 }
 
-// Registration is used to make sure a node, service, and check registration is
-// performed within a single transaction to avoid race conditions on state
-// updates.
+// Registration restores a node with its service and its checks in the
+// restore transaction.
 func (s *Restore) Registration(idx uint64, req *structs.RegisterRequest) error {
 	return s.store.ensureRegistrationTxn(s.tx, idx, true, req, true)
 }
 
-func (s *Restore) ServiceVirtualIP(req ServiceVirtualIP) error {
-	if err := s.tx.Insert(tableServiceVirtualIPs, req); err != nil {
+// ServiceVirtualIP restores the virtual IP of a service. The table holds a
+// copy of req.
+func (s *Restore) ServiceVirtualIP(req *ServiceVirtualIP) error {
+	if err := s.tx.Insert(tableServiceVirtualIPs, *req); err != nil {
 		return err
 	}
-	if err := updateVirtualIPMaxIndexes(s.tx, req.ModifyIndex, req.Service.ServiceName.PartitionOrDefault(), req.Service.Peer); err != nil {
-		return err
-	}
-	return nil
+	return updateVirtualIPMaxIndexes(s.tx, req.ModifyIndex, req.Service.ServiceName.PartitionOrDefault(), req.Service.Peer)
 }
 
+// FreeVirtualIP restores a free virtual IP.
 func (s *Restore) FreeVirtualIP(req FreeVirtualIP) error {
 	return s.tx.Insert(tableFreeVirtualIPs, req)
 }
 
-// EnsureRegistration is used to make sure a node, service, and check
-// registration is performed within a single transaction to avoid race
-// conditions on state updates.
+// EnsureRegistration writes a node with its service and its checks in one
+// transaction.
 func (s *Store) EnsureRegistration(idx uint64, req *structs.RegisterRequest) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -146,34 +133,36 @@ func (s *Store) EnsureRegistration(idx uint64, req *structs.RegisterRequest) err
 	if err := s.ensureRegistrationTxn(tx, idx, false, req, false); err != nil {
 		return err
 	}
-
 	return tx.Commit()
 }
 
+// ensureCheckIfNodeMatches writes a check of a registration. The check must
+// have the node, the partition and the peer name of the registration.
 func (s *Store) ensureCheckIfNodeMatches(
 	tx WriteTxn,
 	idx uint64,
 	preserveIndexes bool,
-	node string,
-	nodePartition string,
-	nodePeerName string,
+	req *structs.RegisterRequest,
 	check *structs.HealthCheck,
 ) error {
-	if !strings.EqualFold(check.PeerName, nodePeerName) {
-		return fmt.Errorf("check peer name %q does not match node peer name %q", check.PeerName, nodePeerName)
+	nodePartition := req.PartitionOrDefault()
+	if !strings.EqualFold(check.PeerName, req.PeerName) {
+		return fmt.Errorf("check peer name %q does not match node peer name %q", check.PeerName, req.PeerName)
 	}
-	if !strings.EqualFold(check.Node, node) || !acl.EqualPartitions(nodePartition, check.PartitionOrDefault()) {
+	if !strings.EqualFold(check.Node, req.Node) || !acl.EqualPartitions(nodePartition, check.PartitionOrDefault()) {
 		return fmt.Errorf("check node %q does not match node %q",
 			printNodeName(check.Node, check.PartitionOrDefault()),
-			printNodeName(node, nodePartition),
+			printNodeName(req.Node, nodePartition),
 		)
 	}
 	if err := s.ensureCheckTxn(tx, idx, preserveIndexes, check); err != nil {
-		return fmt.Errorf("failed inserting check on node %q: %v", printNodeName(check.Node, check.PartitionOrDefault()), err)
+		return fmt.Errorf("failed inserting check on node %q: %w", printNodeName(check.Node, check.PartitionOrDefault()), err)
 	}
 	return nil
 }
 
+// printNodeName gives the node name with its partition. It gives only the
+// name for the default partition.
 func printNodeName(nodeName, partition string) string {
 	if acl.IsDefaultPartition(partition) {
 		return nodeName
@@ -181,18 +170,38 @@ func printNodeName(nodeName, partition string) string {
 	return partition + "/" + nodeName
 }
 
-// ensureRegistrationTxn is used to make sure a node, service, and check
-// registration is performed within a single transaction to avoid race
-// conditions on state updates.
+// ensureRegistrationTxn writes a node with its service and its checks in tx.
+// It writes the node and the service only when they change. Then no watch
+// fires and no index changes without a reason.
 func (s *Store) ensureRegistrationTxn(tx WriteTxn, idx uint64, preserveIndexes bool, req *structs.RegisterRequest, restore bool) error {
-	if err := validateRegisterRequestPeerNamesTxn(tx, req, restore); err != nil {
+	if err := setRegistrationPeerNames(req); err != nil {
 		return err
 	}
 	if _, err := validateRegisterRequestTxn(tx, req, restore); err != nil {
 		return err
 	}
+	if err := s.ensureRegistrationNodeTxn(tx, idx, preserveIndexes, req); err != nil {
+		return err
+	}
+	if err := ensureRegistrationServiceTxn(tx, idx, preserveIndexes, req); err != nil {
+		return err
+	}
+	if req.Check != nil {
+		if err := s.ensureCheckIfNodeMatches(tx, idx, preserveIndexes, req, req.Check); err != nil {
+			return err
+		}
+	}
+	for _, check := range req.Checks {
+		if err := s.ensureCheckIfNodeMatches(tx, idx, preserveIndexes, req, check); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
-	// Create a node structure.
+// ensureRegistrationNodeTxn writes the node of a registration when the
+// registration changes the node.
+func (s *Store) ensureRegistrationNodeTxn(tx WriteTxn, idx uint64, preserveIndexes bool, req *structs.RegisterRequest) error {
 	node := &structs.Node{
 		ID:              req.ID,
 		Node:            req.Node,
@@ -209,304 +218,254 @@ func (s *Store) ensureRegistrationTxn(tx WriteTxn, idx uint64, preserveIndexes b
 		node.ModifyIndex = req.ModifyIndex
 	}
 
-	// Since this gets called for all node operations (service and check
-	// updates) and churn on the node itself is basically none after the
-	// node updates itself the first time, it's worth seeing if we need to
-	// modify the node at all so we prevent watch churn and useless writes
-	// and modify index bumps on the node.
-	{
-		existing, err := tx.First(tableNodes, indexID, Query{
-			Value:          node.Node,
-			EnterpriseMeta: *node.GetEnterpriseMeta(),
-			PeerName:       node.PeerName,
-		})
-		if err != nil {
-			return fmt.Errorf("node lookup failed: %s", err)
-		}
-		if existing == nil || req.ChangesNode(existing.(*structs.Node)) {
-			if err := s.ensureNodeTxn(tx, idx, preserveIndexes, node); err != nil {
-				return fmt.Errorf("failed inserting node: %s", err)
-			}
-		}
+	existing, err := tx.First(tableNodes, indexID, Query{
+		Value:          node.Node,
+		EnterpriseMeta: *node.GetEnterpriseMeta(),
+		PeerName:       node.PeerName,
+	})
+	if err != nil {
+		return fmt.Errorf("node lookup failed: %w", err)
 	}
-
-	// Add the service, if any. We perform a similar check as we do for the
-	// node info above to make sure we actually need to update the service
-	// definition in order to prevent useless churn if nothing has changed.
-	if req.Service != nil {
-		existing, err := tx.First(tableServices, indexID, NodeServiceQuery{
-			EnterpriseMeta: req.Service.EnterpriseMeta,
-			Node:           req.Node,
-			Service:        req.Service.ID,
-			PeerName:       req.PeerName,
-		})
-		if err != nil {
-			return fmt.Errorf("failed service lookup: %s", err)
-		}
-		if existing == nil || !asType[*structs.ServiceNode](existing).ToNodeService().IsSame(req.Service) {
-			if err := ensureServiceTxn(tx, idx, req.Node, preserveIndexes, req.Service); err != nil {
-				return fmt.Errorf("failed inserting service: %s", err)
-			}
-		}
-	}
-
-	// Add the checks, if any.
-	if req.Check != nil {
-		err := s.ensureCheckIfNodeMatches(tx, idx, preserveIndexes, req.Node, req.PartitionOrDefault(), req.PeerName, req.Check)
-		if err != nil {
-			return err
-		}
-	}
-	for _, check := range req.Checks {
-		err := s.ensureCheckIfNodeMatches(tx, idx, preserveIndexes, req.Node, req.PartitionOrDefault(), req.PeerName, check)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func validateRegisterRequestPeerNamesTxn(_ ReadTxn, args *structs.RegisterRequest, _ bool) error {
-	peerNames := make(map[string]struct{})
-	if args.Service != nil {
-		if args.Service.PeerName == "" {
-			args.Service.PeerName = args.PeerName
-		}
-
-		peerName := args.Service.PeerName
-		// TODO(peering): validate the peering exists (skip check on restore)
-
-		peerNames[peerName] = struct{}{}
-	}
-
-	validateCheck := func(chk *structs.HealthCheck) error {
-		if chk.PeerName == "" {
-			chk.PeerName = args.PeerName
-		}
-
-		peerName := chk.PeerName
-		// TODO(peering): validate the peering exists (skip check on restore)
-
-		peerNames[peerName] = struct{}{}
-
+	if existing != nil && !req.ChangesNode(asType[*structs.Node](existing)) {
 		return nil
 	}
-
-	if args.Check != nil {
-		if err := validateCheck(args.Check); err != nil {
-			return err
-		}
+	if err := s.ensureNodeTxn(tx, idx, preserveIndexes, node); err != nil {
+		return fmt.Errorf("failed inserting node: %w", err)
 	}
-	for _, chk := range args.Checks {
-		if err := validateCheck(chk); err != nil {
-			return err
-		}
-	}
-
-	{
-		// TODO(peering): validate the node's peering exists (skip check on restore)
-		peerName := args.PeerName
-		peerNames[peerName] = struct{}{}
-	}
-
-	if len(peerNames) > 1 {
-		return fmt.Errorf("Cannot register services and checks for multiple peer names in one registration request")
-	} else if len(peerNames) == 0 {
-		return fmt.Errorf("No peer names are present on the registration request; this makes no sense")
-	}
-
 	return nil
 }
 
-// EnsureNode is used to upsert node registration or modification.
+// ensureRegistrationServiceTxn writes the service of a registration when the
+// registration changes the service.
+func ensureRegistrationServiceTxn(tx WriteTxn, idx uint64, preserveIndexes bool, req *structs.RegisterRequest) error {
+	if req.Service == nil {
+		return nil
+	}
+	existing, err := tx.First(tableServices, indexID, NodeServiceQuery{
+		EnterpriseMeta: req.Service.EnterpriseMeta,
+		Node:           req.Node,
+		Service:        req.Service.ID,
+		PeerName:       req.PeerName,
+	})
+	if err != nil {
+		return fmt.Errorf("failed service lookup: %w", err)
+	}
+	if existing != nil && asType[*structs.ServiceNode](existing).ToNodeService().IsSame(req.Service) {
+		return nil
+	}
+	if err := ensureServiceTxn(tx, idx, req.Node, preserveIndexes, req.Service); err != nil {
+		return fmt.Errorf("failed inserting service: %w", err)
+	}
+	return nil
+}
+
+// setRegistrationPeerNames gives the peer name of a registration to its
+// service and its checks when they have no peer name. Then it checks that
+// the node, the service and the checks have the same peer name.
+func setRegistrationPeerNames(req *structs.RegisterRequest) error {
+	checks := req.Checks
+	if req.Check != nil {
+		checks = append([]*structs.HealthCheck{req.Check}, req.Checks...)
+	}
+	if req.Service != nil {
+		if req.Service.PeerName == "" {
+			req.Service.PeerName = req.PeerName
+		}
+		if req.Service.PeerName != req.PeerName {
+			return errRegistrationPeerNames
+		}
+	}
+	for _, chk := range checks {
+		if chk.PeerName == "" {
+			chk.PeerName = req.PeerName
+		}
+		if chk.PeerName != req.PeerName {
+			return errRegistrationPeerNames
+		}
+	}
+	return nil
+}
+
+// errRegistrationPeerNames tells that a registration has more than one peer
+// name.
+// semscope: allow(NASA-P10-06) a sentinel error.
+var errRegistrationPeerNames = errors.New("cannot register services and checks for multiple peer names in one registration request")
+
+// EnsureNode writes a node.
 func (s *Store) EnsureNode(idx uint64, node *structs.Node) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Call the node upsert
 	if err := s.ensureNodeTxn(tx, idx, false, node); err != nil {
 		return err
 	}
-
 	return tx.Commit()
 }
 
-// ensureNoNodeWithSimilarNameTxn checks that no other node has conflict in its name
-// If allowClashWithoutID then, getting a conflict on another node without ID will be allowed
+// ensureNoNodeWithSimilarNameTxn checks that no other healthy node has the
+// name of node in a different case. When allowClashWithoutID is true, a node
+// without an ID does not reserve its name.
 func ensureNoNodeWithSimilarNameTxn(tx ReadTxn, node *structs.Node, allowClashWithoutID bool) error {
-	// Retrieve all of the nodes
 	q := Query{
 		PeerName:       node.PeerName,
 		EnterpriseMeta: *node.GetEnterpriseMeta(),
 	}
 	enodes, err := tx.Get(tableNodes, indexID+"_prefix", q)
 	if err != nil {
-		return fmt.Errorf("Cannot lookup all nodes: %s", err)
+		return fmt.Errorf("cannot lookup all nodes: %w", err)
 	}
-	for nodeIt := enodes.Next(); nodeIt != nil; nodeIt = enodes.Next() {
-		enode := nodeIt.(*structs.Node)
-		if strings.EqualFold(node.Node, enode.Node) && node.ID != enode.ID {
-			// Look up the existing node's Serf health check to see if it's failed.
-			// If it is, the node can be renamed.
-			enodeCheck, err := tx.First(tableChecks, indexID, NodeCheckQuery{
-				EnterpriseMeta: *node.GetEnterpriseMeta(),
-				Node:           enode.Node,
-				CheckID:        string(structs.SerfCheckID),
-				PeerName:       enode.PeerName,
-			})
-			if err != nil {
-				return fmt.Errorf("Cannot get status of node %s: %s", enode.Node, err)
-			}
-
-			// Get the node health. If there's no Serf health check, we consider it safe to rename
-			// the node as it's likely an external node registration not managed by Consul.
-			var nodeHealthy bool
-			if enodeCheck != nil {
-				enodeSerfCheck, ok := enodeCheck.(*structs.HealthCheck)
-				if ok {
-					nodeHealthy = enodeSerfCheck.Status != api.HealthCritical
-				}
-			}
-
-			if !(enode.ID == "" && allowClashWithoutID) && nodeHealthy {
-				return fmt.Errorf("Node name %s is reserved by node %s with name %s (%s)", node.Node, enode.ID, enode.Node, enode.Address)
-			}
+	for raw := enodes.Next(); raw != nil; raw = enodes.Next() {
+		enode := asType[*structs.Node](raw)
+		if !strings.EqualFold(node.Node, enode.Node) || node.ID == enode.ID {
+			continue
+		}
+		if enode.ID == "" && allowClashWithoutID {
+			continue
+		}
+		healthy, healthErr := nodeIsHealthy(tx, enode, node.GetEnterpriseMeta())
+		if healthErr != nil {
+			return healthErr
+		}
+		if healthy {
+			return fmt.Errorf("node name %s is reserved by node %s with name %s (%s)", node.Node, enode.ID, enode.Node, enode.Address)
 		}
 	}
 	return nil
 }
 
-// ensureNodeCASTxn updates a node only if the existing index matches the given index.
-// Returns a bool indicating if a write happened and any error.
+// nodeIsHealthy tells if the serf health check of a node is not critical. A
+// node without a serf health check is not healthy, because the agent of the
+// node does not manage it.
+func nodeIsHealthy(tx ReadTxn, enode *structs.Node, entMeta *acl.EnterpriseMeta) (bool, error) {
+	check, err := tx.First(tableChecks, indexID, NodeCheckQuery{
+		EnterpriseMeta: *entMeta,
+		Node:           enode.Node,
+		CheckID:        string(structs.SerfCheckID),
+		PeerName:       enode.PeerName,
+	})
+	if err != nil {
+		return false, fmt.Errorf("cannot get status of node %s: %w", enode.Node, err)
+	}
+	serfCheck, ok := check.(*structs.HealthCheck)
+	return ok && serfCheck.Status != api.HealthCritical, nil
+}
+
+// ensureNodeCASTxn writes a node only when the CAS index of the node matches
+// the stored node. A CAS index of 0 writes the node only when it does not
+// exist. It tells if the write occurred.
 func (s *Store) ensureNodeCASTxn(tx WriteTxn, idx uint64, node *structs.Node) (bool, error) {
-	// Retrieve the existing entry.
 	existing, err := getNodeTxn(tx, node.Node, node.GetEnterpriseMeta(), node.PeerName)
 	if err != nil {
 		return false, err
 	}
-
-	// Check if the we should do the set. A ModifyIndex of 0 means that
-	// we are doing a set-if-not-exists.
-	if node.ModifyIndex == 0 && existing != nil {
+	var storedIndex uint64
+	if existing != nil {
+		storedIndex = existing.ModifyIndex
+	}
+	if (existing == nil) != (node.ModifyIndex == 0) || node.ModifyIndex != storedIndex {
 		return false, nil
 	}
-	if node.ModifyIndex != 0 && existing == nil {
-		return false, nil
-	}
-	if existing != nil && node.ModifyIndex != 0 && node.ModifyIndex != existing.ModifyIndex {
-		return false, nil
-	}
-
-	// Perform the update.
 	if err := s.ensureNodeTxn(tx, idx, false, node); err != nil {
 		return false, err
 	}
-
 	return true, nil
 }
 
-// ensureNodeTxn is the inner function called to actually create a node
-// registration or modify an existing one in the state store. It allows
-// passing in a memdb transaction so it may be part of a larger txn.
+// ensureNodeTxn writes a node in tx. A node with the ID of a stored node and
+// a different name renames the stored node.
 func (s *Store) ensureNodeTxn(tx WriteTxn, idx uint64, preserveIndexes bool, node *structs.Node) error {
-	// See if there's an existing node with this UUID, and make sure the
-	// name is the same.
-	var n *structs.Node
-	if node.ID != "" {
-		existing, err := getNodeIDTxn(tx, node.ID, node.GetEnterpriseMeta(), node.PeerName)
-		if err != nil {
-			return fmt.Errorf("node lookup failed: %s", err)
-		}
-		if existing != nil {
-			n = existing
-			if !strings.EqualFold(n.Node, node.Node) {
-				// Lets first get all nodes and check whether name do match, we do not allow clash on nodes without ID
-				dupNameError := ensureNoNodeWithSimilarNameTxn(tx, node, false)
-				if dupNameError != nil {
-					return fmt.Errorf("Error while renaming Node ID: %q (%s): %s", node.ID, node.Address, dupNameError)
-				}
-				// We are actually renaming a node, remove its reference first
-				err := s.deleteNodeTxn(tx, idx, n.Node, n.GetEnterpriseMeta(), n.PeerName)
-				if err != nil {
-					return fmt.Errorf("Error while renaming Node ID: %q (%s) from %s to %s: %w",
-						node.ID, node.Address, n.Node, node.Node, err)
-				}
-			}
-		} else {
-			// We allow to "steal" another node name that would have no ID
-			// It basically means that we allow upgrading a node without ID and add the ID
-			dupNameError := ensureNoNodeWithSimilarNameTxn(tx, node, true)
-			if dupNameError != nil {
-				return fmt.Errorf("Error while renaming Node ID: %q: %s", node.ID, dupNameError)
-			}
-		}
+	n, err := s.storedNodeForWriteTxn(tx, idx, node)
+	if err != nil {
+		return err
 	}
-	// TODO: else Node.ID == "" should be forbidden in future Consul releases
-	// See https://github.com/hashicorp/consul/pull/3983 for context
-
-	// Check for an existing node by name to support nodes with no IDs.
-	if n == nil {
-		existing, err := tx.First(tableNodes, indexID, Query{
-			Value:          node.Node,
-			EnterpriseMeta: *node.GetEnterpriseMeta(),
-			PeerName:       node.PeerName,
-		})
-		if err != nil {
-			return fmt.Errorf("node name lookup failed: %s", err)
-		}
-
-		if existing != nil {
-			n = existing.(*structs.Node)
-		}
-		// WARNING, for compatibility reasons with tests, we do not check
-		// for case insensitive matches, which may lead to DB corruption
-		// See https://github.com/hashicorp/consul/pull/3983 for context
-	}
-
-	// Get the indexes.
-	if n != nil {
+	switch {
+	case n != nil:
 		node.CreateIndex = n.CreateIndex
 		node.ModifyIndex = n.ModifyIndex
-		// We do not need to update anything
 		if node.IsSame(n) {
 			return nil
 		}
 		node.ModifyIndex = idx
-	} else if !preserveIndexes || node.CreateIndex == 0 {
-		// If this isn't a snapshot or there were no saved indexes, set CreateIndex
-		// and ModifyIndex from the given index. Prior to 1.9.0/1.8.3/1.7.7, nodes
-		// were not saved with an index, so this is to avoid ending up with a 0 index
-		// when loading a snapshot from an older version.
+	case !preserveIndexes || node.CreateIndex == 0:
+		// A restore keeps the saved indexes. A new node gets idx.
 		node.CreateIndex = idx
 		node.ModifyIndex = idx
 	}
-
-	// Insert the node and update the index.
 	return catalogInsertNode(tx, node)
 }
 
-// GetNode is used to retrieve a node registration by node name ID.
+// storedNodeForWriteTxn gives the stored node that a write of node replaces,
+// or nil. It first looks up the ID of node. When the stored node with that
+// ID has a different name, it deletes that node, because the write renames
+// it. When no node has the ID, it looks up the name of node.
+func (s *Store) storedNodeForWriteTxn(tx WriteTxn, idx uint64, node *structs.Node) (*structs.Node, error) {
+	if node.ID != "" {
+		n, err := s.storedNodeByIDTxn(tx, idx, node)
+		if err != nil || n != nil {
+			return n, err
+		}
+	}
+	existing, err := tx.First(tableNodes, indexID, Query{
+		Value:          node.Node,
+		EnterpriseMeta: *node.GetEnterpriseMeta(),
+		PeerName:       node.PeerName,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("node name lookup failed: %w", err)
+	}
+	if existing == nil {
+		return nil, nil
+	}
+	return asType[*structs.Node](existing), nil
+}
+
+// storedNodeByIDTxn gives the stored node with the ID of node, or nil. When
+// the names differ, it deletes the stored node. It still gives that node, so
+// the renamed node keeps the create index of the stored node.
+func (s *Store) storedNodeByIDTxn(tx WriteTxn, idx uint64, node *structs.Node) (*structs.Node, error) {
+	assert.That(node.ID != "", "a lookup by ID has a node ID")
+	existing, err := getNodeIDTxn(tx, node.ID, node.GetEnterpriseMeta(), node.PeerName)
+	if err != nil {
+		return nil, fmt.Errorf("node lookup failed: %w", err)
+	}
+	if existing == nil {
+		// A node without an ID can get an ID. Its name is free for this
+		// node.
+		if dupErr := ensureNoNodeWithSimilarNameTxn(tx, node, true); dupErr != nil {
+			return nil, fmt.Errorf("error while renaming node ID: %q: %w", node.ID, dupErr)
+		}
+		return nil, nil
+	}
+	if strings.EqualFold(existing.Node, node.Node) {
+		return existing, nil
+	}
+	if dupErr := ensureNoNodeWithSimilarNameTxn(tx, node, false); dupErr != nil {
+		return nil, fmt.Errorf("error while renaming node ID: %q (%s): %w", node.ID, node.Address, dupErr)
+	}
+	if delErr := s.deleteNodeTxn(tx, idx, existing.Node, existing.GetEnterpriseMeta(), existing.PeerName); delErr != nil {
+		return nil, fmt.Errorf("error while renaming node ID: %q (%s) from %s to %s: %w",
+			node.ID, node.Address, existing.Node, node.Node, delErr)
+	}
+	return existing, nil
+}
+
+// GetNode gives the node with a name or an ID.
 func (s *Store) GetNode(nodeNameOrID string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, *structs.Node, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
-
-	// Get the table index.
 	idx := catalogNodesMaxIndex(tx, entMeta, peerName)
-
-	// Retrieve the node from the state store
 	node, err := getNodeTxn(tx, nodeNameOrID, entMeta, peerName)
 	if err != nil {
-		return 0, nil, fmt.Errorf("node lookup failed: %s", err)
+		return 0, nil, fmt.Errorf("node lookup failed: %w", err)
 	}
 	return idx, node, nil
 }
 
+// getNodeTxn gives the node with a name, or nil.
 func getNodeTxn(tx ReadTxn, nodeNameOrID string, entMeta *acl.EnterpriseMeta, peerName string) (*structs.Node, error) {
 	node, err := tx.First(tableNodes, indexID, Query{
 		Value:          nodeNameOrID,
@@ -514,14 +473,15 @@ func getNodeTxn(tx ReadTxn, nodeNameOrID string, entMeta *acl.EnterpriseMeta, pe
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("node lookup failed: %s", err)
+		return nil, fmt.Errorf("node lookup failed: %w", err)
 	}
-	if node != nil {
-		return node.(*structs.Node), nil
+	if node == nil {
+		return nil, nil
 	}
-	return nil, nil
+	return asType[*structs.Node](node), nil
 }
 
+// getNodeIDTxn gives the first node with an ID that starts with id, or nil.
 func getNodeIDTxn(tx ReadTxn, id types.NodeID, entMeta *acl.EnterpriseMeta, peerName string) (*structs.Node, error) {
 	node, err := tx.First(tableNodes, indexUUID+"_prefix", Query{
 		Value:          string(id),
@@ -529,101 +489,83 @@ func getNodeIDTxn(tx ReadTxn, id types.NodeID, entMeta *acl.EnterpriseMeta, peer
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("node lookup by ID failed: %s", err)
+		return nil, fmt.Errorf("node lookup by ID failed: %w", err)
 	}
-	if node != nil {
-		return node.(*structs.Node), nil
+	if node == nil {
+		return nil, nil
 	}
-	return nil, nil
+	return asType[*structs.Node](node), nil
 }
 
-// GetNodeID is used to retrieve a node registration by node ID.
+// GetNodeID gives the node with an ID.
 func (s *Store) GetNodeID(id types.NodeID, entMeta *acl.EnterpriseMeta, peerName string) (uint64, *structs.Node, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
-
 	idx := catalogNodesMaxIndex(tx, entMeta, peerName)
-
-	// Retrieve the node from the state store
 	node, err := getNodeIDTxn(tx, id, entMeta, peerName)
 	return idx, node, err
 }
 
-// Nodes is used to return all of the known nodes.
+// Nodes gives each node of a partition and a peer.
 func (s *Store) Nodes(ws memdb.WatchSet, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.Nodes, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
-
 	idx := catalogNodesMaxIndex(tx, entMeta, peerName)
-
-	// Retrieve all of the nodes
 	q := Query{
 		PeerName:       peerName,
 		EnterpriseMeta: *entMeta,
 	}
 	nodes, err := tx.Get(tableNodes, indexID+"_prefix", q)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed nodes lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed nodes lookup: %w", err)
 	}
 	ws.Add(nodes.WatchCh())
 
-	// Create and return the nodes list.
 	var results structs.Nodes
-	for node := nodes.Next(); node != nil; node = nodes.Next() {
-		results = append(results, node.(*structs.Node))
+	for raw := nodes.Next(); raw != nil; raw = nodes.Next() {
+		results = append(results, asType[*structs.Node](raw))
 	}
 	return idx, results, nil
 }
 
-// NodesByMeta is used to return all nodes with the given metadata key/value pairs.
+// NodesByMeta gives each node with all of the metadata key and value pairs
+// of filters. An empty filters map gives no node.
 func (s *Store) NodesByMeta(ws memdb.WatchSet, filters map[string]string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.Nodes, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
-
 	idx := catalogNodesMaxIndex(tx, entMeta, peerName)
-
 	if len(filters) == 0 {
-		return idx, nil, nil // NodesByMeta is never called with an empty map, but just in case make it return no results.
+		return idx, nil, nil
 	}
 
-	// Retrieve all of the nodes. We'll do a lookup of just ONE KV pair, which
-	// over-matches if multiple pairs are requested, but then in the loop below
-	// we'll finish filtering.
-	var firstKey, firstValue string
-	for firstKey, firstValue = range filters {
-		break
-	}
-
+	// The index finds the nodes with one pair. The loop applies all pairs.
+	firstKey := anyKey(filters)
 	nodes, err := tx.Get(tableNodes, indexMeta, KeyValueQuery{
 		Key:            firstKey,
-		Value:          firstValue,
+		Value:          filters[firstKey],
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed nodes lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed nodes lookup: %w", err)
 	}
 	ws.Add(nodes.WatchCh())
 
-	// Create and return the nodes list.
 	var results structs.Nodes
-	for node := nodes.Next(); node != nil; node = nodes.Next() {
-		n := node.(*structs.Node)
+	for raw := nodes.Next(); raw != nil; raw = nodes.Next() {
+		n := asType[*structs.Node](raw)
 		if len(filters) <= 1 || structs.SatisfiesMetaFilters(n.Meta, filters) {
 			results = append(results, n)
 		}
@@ -631,87 +573,85 @@ func (s *Store) NodesByMeta(ws memdb.WatchSet, filters map[string]string, entMet
 	return idx, results, nil
 }
 
-// DeleteNode is used to delete a given node by its ID.
+// DeleteNode deletes a node with its services, checks, coordinates and
+// sessions.
 func (s *Store) DeleteNode(idx uint64, nodeName string, entMeta *acl.EnterpriseMeta, peerName string) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
-
-	// Call the node deletion.
 	if err := s.deleteNodeTxn(tx, idx, nodeName, entMeta, peerName); err != nil {
 		return err
 	}
-
 	return tx.Commit()
 }
 
-// deleteNodeCASTxn is used to try doing a node delete operation with a given
-// raft index. If the CAS index specified is not equal to the last observed index for
-// the given check, then the call is a noop, otherwise a normal check delete is invoked.
+// deleteNodeCASTxn deletes a node only when its last write index is cidx. It
+// tells if the delete occurred.
 func (s *Store) deleteNodeCASTxn(tx WriteTxn, idx, cidx uint64, nodeName string, entMeta *acl.EnterpriseMeta, peerName string) (bool, error) {
-	// Look up the node.
 	node, err := getNodeTxn(tx, nodeName, entMeta, peerName)
 	if err != nil {
 		return false, err
 	}
-	if node == nil {
+	if node == nil || node.ModifyIndex != cidx {
 		return false, nil
 	}
-
-	// If the existing index does not match the provided CAS
-	// index arg, then we shouldn't update anything and can safely
-	// return early here.
-	if node.ModifyIndex != cidx {
-		return false, nil
-	}
-
-	// Call the actual deletion if the above passed.
 	if err := s.deleteNodeTxn(tx, idx, nodeName, entMeta, peerName); err != nil {
 		return false, err
 	}
-
 	return true, nil
 }
 
-// deleteNodeTxn is the inner method used for removing a node from
-// the store within a given transaction.
+// deleteNodeTxn deletes a node in tx with its services, checks, coordinates
+// and sessions. It does nothing when the node does not exist.
 func (s *Store) deleteNodeTxn(tx WriteTxn, idx uint64, nodeName string, entMeta *acl.EnterpriseMeta, peerName string) error {
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-
-	// Look up the node.
-	nodeRaw, err := tx.First(tableNodes, indexID, Query{
+	q := Query{
 		Value:          nodeName,
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
-	})
+	}
+	nodeRaw, err := tx.First(tableNodes, indexID, q)
 	if err != nil {
-		return fmt.Errorf("node lookup failed: %s", err)
+		return fmt.Errorf("node lookup failed: %w", err)
 	}
 	if nodeRaw == nil {
 		return nil
 	}
+	if err := s.deleteNodeServicesTxn(tx, idx, q); err != nil {
+		return err
+	}
+	if err := s.deleteNodeChecksTxn(tx, idx, q); err != nil {
+		return err
+	}
+	if peerName == "" {
+		if err := deleteNodeCoordinatesTxn(tx, idx, nodeName, entMeta); err != nil {
+			return err
+		}
+	}
+	if err := deleteNodeRowTxn(tx, idx, asType[*structs.Node](nodeRaw), nodeName, entMeta); err != nil {
+		return err
+	}
+	if peerName == "" {
+		return s.deleteNodeSessionsTxn(tx, idx, nodeName, entMeta)
+	}
+	return nil
+}
 
-	// Delete all services associated with the node and update the service index.
-	services, err := tx.Get(tableServices, indexNode, Query{
-		Value:          nodeName,
-		EnterpriseMeta: *entMeta,
-		PeerName:       peerName,
-	})
+// deleteNodeServicesTxn deletes each service of the node of q.
+func (s *Store) deleteNodeServicesTxn(tx WriteTxn, idx uint64, q Query) error {
+	services, err := tx.Get(tableServices, indexNode, q)
 	if err != nil {
-		return fmt.Errorf("failed service lookup: %s", err)
+		return fmt.Errorf("failed service lookup: %w", err)
 	}
 	var deleteServices []*structs.ServiceNode
-	for service := services.Next(); service != nil; service = services.Next() {
-		svc := service.(*structs.ServiceNode)
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		svc := asType[*structs.ServiceNode](raw)
 		deleteServices = append(deleteServices, svc)
-
 		if err := catalogUpdateServiceIndexes(tx, idx, svc.ServiceName, &svc.EnterpriseMeta, svc.PeerName); err != nil {
 			return err
 		}
@@ -719,89 +659,84 @@ func (s *Store) deleteNodeTxn(tx WriteTxn, idx uint64, nodeName string, entMeta 
 			return err
 		}
 	}
-
-	// Do the delete in a separate loop so we don't trash the iterator.
+	// Delete after the loop, because a delete changes the iterator.
 	for _, svc := range deleteServices {
-		if err := s.deleteServiceTxn(tx, idx, nodeName, svc.ServiceID, &svc.EnterpriseMeta, svc.PeerName); err != nil {
+		if err := s.deleteServiceTxn(tx, idx, q.Value, svc.ServiceID, &svc.EnterpriseMeta, svc.PeerName); err != nil {
 			return err
 		}
 	}
+	return nil
+}
 
-	// Delete all checks associated with the node. This will invalidate
-	// sessions as necessary.
-	checks, err := tx.Get(tableChecks, indexNode, Query{
-		Value:          nodeName,
-		EnterpriseMeta: *entMeta,
-		PeerName:       peerName,
-	})
+// deleteNodeChecksTxn deletes each check of the node of q. The delete of a
+// check also deletes the sessions of the check.
+func (s *Store) deleteNodeChecksTxn(tx WriteTxn, idx uint64, q Query) error {
+	checks, err := tx.Get(tableChecks, indexNode, q)
 	if err != nil {
-		return fmt.Errorf("failed check lookup: %s", err)
+		return fmt.Errorf("failed check lookup: %w", err)
 	}
 	var deleteChecks []*structs.HealthCheck
-	for check := checks.Next(); check != nil; check = checks.Next() {
-		deleteChecks = append(deleteChecks, check.(*structs.HealthCheck))
+	for raw := checks.Next(); raw != nil; raw = checks.Next() {
+		deleteChecks = append(deleteChecks, asType[*structs.HealthCheck](raw))
 	}
-
-	// Do the delete in a separate loop so we don't trash the iterator.
+	// Delete after the loop, because a delete changes the iterator.
 	for _, chk := range deleteChecks {
-		if err := s.deleteCheckTxn(tx, idx, nodeName, chk.CheckID, &chk.EnterpriseMeta, chk.PeerName); err != nil {
+		if err := s.deleteCheckTxn(tx, idx, q.Value, chk.CheckID, &chk.EnterpriseMeta, chk.PeerName); err != nil {
 			return err
 		}
 	}
+	return nil
+}
 
-	if peerName == "" {
-		// Delete any coordinates associated with this node.
-		coords, err := tx.Get(tableCoordinates, indexNode, Query{
-			Value:          nodeName,
-			EnterpriseMeta: *entMeta,
-			PeerName:       structs.DefaultPeerKeyword,
-		})
-		if err != nil {
-			return fmt.Errorf("failed coordinate lookup: %s", err)
-		}
-		var coordsToDelete []*structs.Coordinate
-		for coord := coords.Next(); coord != nil; coord = coords.Next() {
-			coordsToDelete = append(coordsToDelete, coord.(*structs.Coordinate))
-		}
-		for _, coord := range coordsToDelete {
-			if err := deleteCoordinateTxn(tx, idx, coord); err != nil {
-				return fmt.Errorf("failed deleting coordinate: %s", err)
-			}
+// deleteNodeCoordinatesTxn deletes each coordinate of a local node.
+func deleteNodeCoordinatesTxn(tx WriteTxn, idx uint64, nodeName string, entMeta *acl.EnterpriseMeta) error {
+	coords, err := tx.Get(tableCoordinates, indexNode, Query{
+		Value:          nodeName,
+		EnterpriseMeta: *entMeta,
+		PeerName:       structs.DefaultPeerKeyword,
+	})
+	if err != nil {
+		return fmt.Errorf("failed coordinate lookup: %w", err)
+	}
+	var coordsToDelete []*structs.Coordinate
+	for raw := coords.Next(); raw != nil; raw = coords.Next() {
+		coordsToDelete = append(coordsToDelete, asType[*structs.Coordinate](raw))
+	}
+	for _, coord := range coordsToDelete {
+		if err := deleteCoordinateTxn(tx, idx, coord); err != nil {
+			return fmt.Errorf("failed deleting coordinate: %w", err)
 		}
 	}
+	return nil
+}
 
-	// Delete the node and update the index.
-	if err := tx.Delete(tableNodes, nodeRaw); err != nil {
-		return fmt.Errorf("failed deleting node: %s", err)
+// deleteNodeRowTxn deletes the row of a node and its index entry, and sets
+// the node indexes.
+func deleteNodeRowTxn(tx WriteTxn, idx uint64, node *structs.Node, nodeName string, entMeta *acl.EnterpriseMeta) error {
+	if err := tx.Delete(tableNodes, node); err != nil {
+		return fmt.Errorf("failed deleting node: %w", err)
 	}
-	node := nodeRaw.(*structs.Node)
 	if err := catalogUpdateNodesIndexes(tx, idx, entMeta, node.PeerName); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
-
-	// Clean up node entry from index table
-	if err := tx.Delete(tableIndex, &IndexEntry{Key: nodeIndexName(nodeName, entMeta, node.PeerName)}); err != nil {
-		return fmt.Errorf("failed deleting nodeIndex %q: %w", nodeIndexName(nodeName, entMeta, node.PeerName), err)
+	indexName := nodeIndexName(nodeName, entMeta, node.PeerName)
+	if err := tx.Delete(tableIndex, &IndexEntry{Key: indexName}); err != nil {
+		return fmt.Errorf("failed deleting nodeIndex %q: %w", indexName, err)
 	}
+	return catalogUpdateNodeExtinctionIndex(tx, idx, entMeta, node.PeerName)
+}
 
-	if err := catalogUpdateNodeExtinctionIndex(tx, idx, entMeta, node.PeerName); err != nil {
+// deleteNodeSessionsTxn deletes each session of a local node.
+func (s *Store) deleteNodeSessionsTxn(tx WriteTxn, idx uint64, nodeName string, entMeta *acl.EnterpriseMeta) error {
+	sessions, err := allNodeSessionsTxn(tx, nodeName, entMeta.PartitionOrDefault())
+	if err != nil {
 		return err
 	}
-
-	if peerName == "" {
-		// Invalidate any sessions for this node.
-		toDelete, err := allNodeSessionsTxn(tx, nodeName, entMeta.PartitionOrDefault())
-		if err != nil {
-			return err
-		}
-
-		for _, session := range toDelete {
-			if err := s.deleteSessionTxn(tx, idx, session.ID, &session.EnterpriseMeta); err != nil {
-				return fmt.Errorf("failed to delete session '%s': %v", session.ID, err)
-			}
+	for _, session := range sessions {
+		if err := s.deleteSessionTxn(tx, idx, session.ID, &session.EnterpriseMeta); err != nil {
+			return fmt.Errorf("failed to delete session '%s': %w", session.ID, err)
 		}
 	}
-
 	return nil
 }
 
@@ -1000,9 +935,9 @@ func assignServiceVirtualIP(tx WriteTxn, idx uint64, psn structs.PeeredServiceNa
 	// Service already has a virtual IP assigned, nothing to do.
 	if serviceVIP != nil {
 		sVIP := serviceVIP.(ServiceVirtualIP).IP
-		result, err := addIPOffset(startingVirtualIP, sVIP)
-		if err != nil {
-			return "", err
+		result, offsetErr := addIPOffset(startingVirtualIP(), sVIP)
+		if offsetErr != nil {
+			return "", offsetErr
 		}
 
 		return result.String(), nil
@@ -1053,7 +988,7 @@ func assignServiceVirtualIP(tx WriteTxn, idx uint64, psn structs.PeeredServiceNa
 		}
 
 		// Out of virtual IPs, fail registration.
-		if newEntry.IP.Equal(virtualIPMaxOffset) {
+		if newEntry.IP.Equal(virtualIPMaxOffset()) {
 			return "", fmt.Errorf("cannot allocate any more unique service virtual IPs")
 		}
 
@@ -1077,7 +1012,7 @@ func assignServiceVirtualIP(tx WriteTxn, idx uint64, psn structs.PeeredServiceNa
 		return "", err
 	}
 
-	result, err := addIPOffset(startingVirtualIP, assignedVIP.IP)
+	result, err := addIPOffset(startingVirtualIP(), assignedVIP.IP)
 	if err != nil {
 		return "", err
 	}

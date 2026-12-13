@@ -563,7 +563,7 @@ type ServiceVirtualIP struct {
 // IPWithOffset gives the virtual IP, offset from the start of the virtual IP
 // range.
 func (s *ServiceVirtualIP) IPWithOffset() (string, error) {
-	result, err := addIPOffset(startingVirtualIP, s.IP)
+	result, err := addIPOffset(startingVirtualIP(), s.IP)
 	if err != nil {
 		return "", err
 	}

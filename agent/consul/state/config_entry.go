@@ -1920,12 +1920,13 @@ func (r *chainReader) readPeers() error {
 
 // anyKey gives a key of the map. The map must not be empty. It lets a map
 // be a work queue.
-func anyKey(m map[structs.ServiceID]struct{}) structs.ServiceID {
+func anyKey[K comparable, V any](m map[K]V) K {
 	assert.That(len(m) > 0, "anyKey needs a map that is not empty")
+	var first K
 	for k := range m {
 		return k
 	}
-	return structs.ServiceID{}
+	return first
 }
 
 // configEntryOfKindWithOverridesTxn gives the config entry of the kind and
