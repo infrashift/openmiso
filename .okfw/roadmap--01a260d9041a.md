@@ -90,6 +90,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 8: catalog_schema.go and config_entry_intention.go. The intention type error names the stored value. lint-docs accepts the terms destination, precedence and deregistration.
    - Batch 9: session.go. deleteSessionTxn calls four small functions. The CheckIDIndex errors name the CheckID field.
    - Batch 10: memdb.go, state_store.go and prepared_query.go. watchLimit and the event topics are constants, the UUID check has no package regexp, and the sentinel errors start with a lowercase letter.
+   - Batch 11: connect_ca.go and usage.go. CALeafSetIndex commits its transaction, and ConfigEntryUsage examines the lookup error before it reads the entry.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

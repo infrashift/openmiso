@@ -4,10 +4,10 @@
 package state
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/hashicorp/go-memdb"
-	"github.com/pkg/errors"
 
 	"github.com/infrashift/openmiso/agent/structs"
 )
@@ -20,9 +20,8 @@ const (
 	tableConnectCALeafCerts     = "connect-ca-leaf-certs"
 )
 
-// caBuiltinProviderTableSchema returns a new table schema used for storing
-// the built-in CA provider's state for connect. This is only used by
-// the internal Consul CA provider.
+// caBuiltinProviderTableSchema gives the table schema of the state of the
+// built-in Connect CA provider. Only the built-in provider uses it.
 func caBuiltinProviderTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableConnectCABuiltin,
@@ -39,28 +38,26 @@ func caBuiltinProviderTableSchema() *memdb.TableSchema {
 	}
 }
 
-// caConfigTableSchema returns a new table schema used for storing
-// the CA config for Connect.
+// caConfigTableSchema gives the table schema of the Connect CA config.
 func caConfigTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableConnectCAConfig,
 		Indexes: map[string]*memdb.IndexSchema{
-			// This table only stores one row, so this just ignores the ID field
-			// and always overwrites the same config object.
+			// The table has one row only. The index ignores the ID field,
+			// so each write replaces the same config.
 			"id": {
 				Name:         "id",
 				AllowMissing: true,
 				Unique:       true,
 				Indexer: &memdb.ConditionalIndex{
-					Conditional: func(obj interface{}) (bool, error) { return true, nil },
+					Conditional: func(_ interface{}) (bool, error) { return true, nil },
 				},
 			},
 		},
 	}
 }
 
-// caRootTableSchema returns a new table schema used for storing
-// CA roots for Connect.
+// caRootTableSchema gives the table schema of the Connect CA roots.
 func caRootTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableConnectCARoots,
@@ -77,7 +74,7 @@ func caRootTableSchema() *memdb.TableSchema {
 	}
 }
 
-// CAConfig is used to pull the CA config from the snapshot.
+// CAConfig gives the CA config of the snapshot, or nil.
 func (s *Snapshot) CAConfig() (*structs.CAConfiguration, error) {
 	c, err := s.tx.First(tableConnectCAConfig, "id")
 	if err != nil {
@@ -92,22 +89,21 @@ func (s *Snapshot) CAConfig() (*structs.CAConfiguration, error) {
 	return config, nil
 }
 
-// CAConfig is used when restoring from a snapshot.
+// CAConfig adds the CA config from a snapshot.
 func (s *Restore) CAConfig(config *structs.CAConfiguration) error {
-	// Don't restore a blank CA config
-	// https://github.com/hashicorp/consul/issues/4954
+	// Do not restore an empty CA config (upstream issue 4954).
 	if config.Provider == "" {
 		return nil
 	}
 
 	if err := s.tx.Insert(tableConnectCAConfig, config); err != nil {
-		return fmt.Errorf("failed restoring CA config: %s", err)
+		return fmt.Errorf("failed restoring CA config: %w", err)
 	}
 
 	return nil
 }
 
-// CAConfig is used to get the current CA configuration.
+// CAConfig gives the current CA config.
 func (s *Store) CAConfig(ws memdb.WatchSet) (uint64, *structs.CAConfiguration, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
@@ -115,11 +111,11 @@ func (s *Store) CAConfig(ws memdb.WatchSet) (uint64, *structs.CAConfiguration, e
 	return caConfigTxn(tx, ws)
 }
 
+// caConfigTxn gives the current CA config and its ModifyIndex, or nil.
 func caConfigTxn(tx ReadTxn, ws memdb.WatchSet) (uint64, *structs.CAConfiguration, error) {
-	// Get the CA config
 	ch, c, err := tx.FirstWatch(tableConnectCAConfig, "id")
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed CA config lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed CA config lookup: %w", err)
 	}
 
 	ws.Add(ch)
@@ -132,7 +128,7 @@ func caConfigTxn(tx ReadTxn, ws memdb.WatchSet) (uint64, *structs.CAConfiguratio
 	return config.ModifyIndex, config, nil
 }
 
-// CASetConfig is used to set the current CA configuration.
+// CASetConfig sets the current CA config.
 func (s *Store) CASetConfig(idx uint64, config *structs.CAConfiguration) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -144,28 +140,25 @@ func (s *Store) CASetConfig(idx uint64, config *structs.CAConfiguration) error {
 	return tx.Commit()
 }
 
-// CACheckAndSetConfig is used to try updating the CA configuration with a
-// given Raft index. If the CAS index specified is not equal to the last observed index
-// for the config, then the call will return an error,
+// CACheckAndSetConfig sets the CA config at the Raft index idx, if cidx is
+// the ModifyIndex of the current config. If not, it gives an error and
+// does not change the config.
 func (s *Store) CACheckAndSetConfig(idx, cidx uint64, config *structs.CAConfiguration) (bool, error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Check for an existing config
-	existing, err := tx.First(tableConnectCAConfig, "id")
+	current, err := tx.First(tableConnectCAConfig, "id")
 	if err != nil {
-		return false, fmt.Errorf("failed CA config lookup: %s", err)
+		return false, fmt.Errorf("failed CA config lookup: %w", err)
 	}
 
-	// If the existing index does not match the provided CAS
-	// index arg, then we shouldn't update anything and can safely
-	// return early here.
-	e, ok := existing.(*structs.CAConfiguration)
+	e, ok := current.(*structs.CAConfiguration)
 	if (ok && e.ModifyIndex != cidx) || (!ok && cidx != 0) {
-		return false, errors.Errorf("ModifyIndex did not match existing")
+		return false, errors.New("ModifyIndex did not match existing")
 	}
 
-	if err := s.caSetConfigTxn(idx, tx, config); err != nil {
+	err = s.caSetConfigTxn(idx, tx, config)
+	if err != nil {
 		return false, err
 	}
 
@@ -173,18 +166,18 @@ func (s *Store) CACheckAndSetConfig(idx, cidx uint64, config *structs.CAConfigur
 	return err == nil, err
 }
 
+// caSetConfigTxn sets the CA config in the transaction tx. It keeps the
+// create index and the cluster ID of the current config.
 func (s *Store) caSetConfigTxn(idx uint64, tx WriteTxn, config *structs.CAConfiguration) error {
-	// Check for an existing config
 	prev, err := tx.First(tableConnectCAConfig, "id")
 	if err != nil {
-		return fmt.Errorf("failed CA config lookup: %s", err)
+		return fmt.Errorf("failed CA config lookup: %w", err)
 	}
-	// Set the indexes, prevent the cluster ID from changing.
 	if prev != nil {
-		existing := prev.(*structs.CAConfiguration)
-		config.CreateIndex = existing.CreateIndex
+		current := asType[*structs.CAConfiguration](prev)
+		config.CreateIndex = current.CreateIndex
 		if config.ClusterID == "" {
-			config.ClusterID = existing.ClusterID
+			config.ClusterID = current.ClusterID
 		}
 	} else {
 		config.CreateIndex = idx
@@ -192,12 +185,12 @@ func (s *Store) caSetConfigTxn(idx uint64, tx WriteTxn, config *structs.CAConfig
 	config.ModifyIndex = idx
 
 	if err := tx.Insert(tableConnectCAConfig, config); err != nil {
-		return fmt.Errorf("failed updating CA config: %s", err)
+		return fmt.Errorf("failed updating CA config: %w", err)
 	}
 	return nil
 }
 
-// CARoots is used to pull all the CA roots for the snapshot.
+// CARoots gives all the CA roots of the snapshot.
 func (s *Snapshot) CARoots() (structs.CARoots, error) {
 	ixns, err := s.tx.Get(tableConnectCARoots, "id")
 	if err != nil {
@@ -206,26 +199,25 @@ func (s *Snapshot) CARoots() (structs.CARoots, error) {
 
 	var ret structs.CARoots
 	for wrapped := ixns.Next(); wrapped != nil; wrapped = ixns.Next() {
-		ret = append(ret, wrapped.(*structs.CARoot))
+		ret = append(ret, asType[*structs.CARoot](wrapped))
 	}
 
 	return ret, nil
 }
 
-// CARoots is used when restoring from a snapshot.
+// CARoot adds a CA root from a snapshot.
 func (s *Restore) CARoot(r *structs.CARoot) error {
-	// Insert
 	if err := s.tx.Insert(tableConnectCARoots, r); err != nil {
-		return fmt.Errorf("failed restoring CA root: %s", err)
+		return fmt.Errorf("failed restoring CA root: %w", err)
 	}
 	if err := indexUpdateMaxTxn(s.tx, r.ModifyIndex, tableConnectCARoots); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	return nil
 }
 
-// CARoots returns the list of all CA roots.
+// CARoots gives all the CA roots.
 func (s *Store) CARoots(ws memdb.WatchSet) (uint64, structs.CARoots, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
@@ -233,37 +225,34 @@ func (s *Store) CARoots(ws memdb.WatchSet) (uint64, structs.CARoots, error) {
 	return caRootsTxn(tx, ws)
 }
 
+// caRootsTxn gives all the CA roots and the index of their table.
 func caRootsTxn(tx ReadTxn, ws memdb.WatchSet) (uint64, structs.CARoots, error) {
-	// Get the index
 	idx := maxIndexTxn(tx, tableConnectCARoots)
 
-	// Get all
 	iter, err := tx.Get(tableConnectCARoots, "id")
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed CA root lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed CA root lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
 
 	var results structs.CARoots
 	for v := iter.Next(); v != nil; v = iter.Next() {
-		results = append(results, v.(*structs.CARoot))
+		results = append(results, asType[*structs.CARoot](v))
 	}
 	return idx, results, nil
 }
 
-// CARootActive returns the currently active CARoot.
+// CARootActive gives the active CA root.
 func (s *Store) CARootActive(ws memdb.WatchSet) (uint64, *structs.CARoot, error) {
-	// Get all the roots since there should never be that many and just
-	// do the filtering in this method.
+	// A cluster has few roots, so get all of them and find the active
+	// root here.
 	idx, roots, err := s.CARoots(ws)
 	return idx, roots.Active(), err
 }
 
-// CARootSetCAS sets the current CA root state using a check-and-set operation.
-// On success, this will replace the previous set of CARoots completely with
-// the given set of roots.
-//
-// The first boolean result returns whether the transaction succeeded or not.
+// CARootSetCAS replaces all the CA roots with rs, if cidx is the index of
+// the roots table. The boolean result tells whether the transaction
+// committed.
 func (s *Store) CARootSetCAS(idx, cidx uint64, rs []*structs.CARoot) (bool, error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -276,8 +265,10 @@ func (s *Store) CARootSetCAS(idx, cidx uint64, rs []*structs.CARoot) (bool, erro
 	return err == nil, err
 }
 
+// caRootSetCASTxn replaces all the CA roots with rs in the transaction tx,
+// if cidx is the index of the roots table. Exactly one root of rs must be
+// active.
 func caRootSetCASTxn(tx WriteTxn, idx, cidx uint64, rs []*structs.CARoot) error {
-	// There must be exactly one active CA root.
 	activeCount := 0
 	for _, r := range rs {
 		if r.Active {
@@ -288,53 +279,57 @@ func caRootSetCASTxn(tx WriteTxn, idx, cidx uint64, rs []*structs.CARoot) error 
 		return fmt.Errorf("there must be exactly one active CA")
 	}
 
-	// Get the current max index
 	if midx := maxIndexTxn(tx, tableConnectCARoots); midx != cidx {
 		return nil
 	}
 
-	// Go through and find any existing matching CAs so we can preserve and
-	// update their Create/ModifyIndex values.
-	for _, r := range rs {
-		if r.ID == "" {
-			return ErrMissingCARootID
-		}
-
-		existing, err := tx.First(tableConnectCARoots, "id", r.ID)
-		if err != nil {
-			return fmt.Errorf("failed CA root lookup: %s", err)
-		}
-
-		if existing != nil {
-			r.CreateIndex = existing.(*structs.CARoot).CreateIndex
-		} else {
-			r.CreateIndex = idx
-		}
-		r.ModifyIndex = idx
+	if err := setCARootIndexesTxn(tx, idx, rs); err != nil {
+		return err
 	}
 
-	// Delete all
 	_, err := tx.DeleteAll(tableConnectCARoots, "id")
 	if err != nil {
 		return err
 	}
 
-	// Insert all
 	for _, r := range rs {
-		if err := tx.Insert(tableConnectCARoots, r); err != nil {
+		err = tx.Insert(tableConnectCARoots, r)
+		if err != nil {
 			return err
 		}
 	}
 
-	// Update the index
 	if err := tx.Insert(tableIndex, &IndexEntry{tableConnectCARoots, idx}); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	return nil
 }
 
-// CAProviderState is used to pull the built-in provider states from the snapshot.
+// setCARootIndexesTxn sets CreateIndex and ModifyIndex of each root of rs.
+// A root that exists keeps its CreateIndex.
+func setCARootIndexesTxn(tx WriteTxn, idx uint64, rs []*structs.CARoot) error {
+	for _, r := range rs {
+		if r.ID == "" {
+			return ErrMissingCARootID
+		}
+
+		current, err := tx.First(tableConnectCARoots, "id", r.ID)
+		if err != nil {
+			return fmt.Errorf("failed CA root lookup: %w", err)
+		}
+
+		r.CreateIndex = idx
+		if current != nil {
+			r.CreateIndex = asType[*structs.CARoot](current).CreateIndex
+		}
+		r.ModifyIndex = idx
+	}
+	return nil
+}
+
+// CAProviderState gives all the states of the built-in provider of the
+// snapshot.
 func (s *Snapshot) CAProviderState() ([]*structs.CAConsulProviderState, error) {
 	ixns, err := s.tx.Get(tableConnectCABuiltin, "id")
 	if err != nil {
@@ -343,36 +338,35 @@ func (s *Snapshot) CAProviderState() ([]*structs.CAConsulProviderState, error) {
 
 	var ret []*structs.CAConsulProviderState
 	for wrapped := ixns.Next(); wrapped != nil; wrapped = ixns.Next() {
-		ret = append(ret, wrapped.(*structs.CAConsulProviderState))
+		ret = append(ret, asType[*structs.CAConsulProviderState](wrapped))
 	}
 
 	return ret, nil
 }
 
-// CAProviderState is used when restoring from a snapshot.
+// CAProviderState adds a state of the built-in provider from a snapshot.
 func (s *Restore) CAProviderState(state *structs.CAConsulProviderState) error {
 	if err := s.tx.Insert(tableConnectCABuiltin, state); err != nil {
-		return fmt.Errorf("failed restoring built-in CA state: %s", err)
+		return fmt.Errorf("failed restoring built-in CA state: %w", err)
 	}
 	if err := indexUpdateMaxTxn(s.tx, state.ModifyIndex, tableConnectCABuiltin); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	return nil
 }
 
-// CAProviderState is used to get the Consul CA provider state for the given ID.
+// CAProviderState gives the state of the built-in CA provider with the ID,
+// or nil.
 func (s *Store) CAProviderState(id string) (uint64, *structs.CAConsulProviderState, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// Get the index
 	idx := maxIndexTxn(tx, tableConnectCABuiltin)
 
-	// Get the provider config
 	c, err := tx.First(tableConnectCABuiltin, "id", id)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed built-in CA state lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed built-in CA state lookup: %w", err)
 	}
 
 	state, ok := c.(*structs.CAConsulProviderState)
@@ -383,116 +377,118 @@ func (s *Store) CAProviderState(id string) (uint64, *structs.CAConsulProviderSta
 	return idx, state, nil
 }
 
-// CASetProviderState is used to set the current built-in CA provider state.
+// CASetProviderState sets the state of the built-in CA provider.
 func (s *Store) CASetProviderState(idx uint64, state *structs.CAConsulProviderState) (bool, error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Check for an existing config
-	existing, err := tx.First(tableConnectCABuiltin, "id", state.ID)
+	current, err := tx.First(tableConnectCABuiltin, "id", state.ID)
 	if err != nil {
-		return false, fmt.Errorf("failed built-in CA state lookup: %s", err)
+		return false, fmt.Errorf("failed built-in CA state lookup: %w", err)
 	}
 
-	// Set the indexes.
-	if existing != nil {
-		state.CreateIndex = existing.(*structs.CAConsulProviderState).CreateIndex
-	} else {
-		state.CreateIndex = idx
+	state.CreateIndex = idx
+	if current != nil {
+		state.CreateIndex = asType[*structs.CAConsulProviderState](current).CreateIndex
 	}
 	state.ModifyIndex = idx
 
-	if err := tx.Insert(tableConnectCABuiltin, state); err != nil {
-		return false, fmt.Errorf("failed updating built-in CA state: %s", err)
+	err = tx.Insert(tableConnectCABuiltin, state)
+	if err != nil {
+		return false, fmt.Errorf("failed updating built-in CA state: %w", err)
 	}
 
-	// Update the index
-	if err := tx.Insert(tableIndex, &IndexEntry{tableConnectCABuiltin, idx}); err != nil {
-		return false, fmt.Errorf("failed updating index: %s", err)
+	err = tx.Insert(tableIndex, &IndexEntry{tableConnectCABuiltin, idx})
+	if err != nil {
+		return false, fmt.Errorf("failed updating index: %w", err)
 	}
 
 	err = tx.Commit()
 	return err == nil, err
 }
 
-// CADeleteProviderState is used to remove the built-in Consul CA provider
-// state for the given ID.
+// CADeleteProviderState deletes the state of the built-in CA provider with
+// the ID.
 func (s *Store) CADeleteProviderState(idx uint64, id string) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Check for an existing config
-	existing, err := tx.First(tableConnectCABuiltin, "id", id)
+	current, err := tx.First(tableConnectCABuiltin, "id", id)
 	if err != nil {
-		return fmt.Errorf("failed built-in CA state lookup: %s", err)
+		return fmt.Errorf("failed built-in CA state lookup: %w", err)
 	}
-	if existing == nil {
+	if current == nil {
 		return nil
 	}
 
-	providerState := existing.(*structs.CAConsulProviderState)
+	providerState := asType[*structs.CAConsulProviderState](current)
 
-	// Do the delete and update the index
-	if err := tx.Delete(tableConnectCABuiltin, providerState); err != nil {
+	err = tx.Delete(tableConnectCABuiltin, providerState)
+	if err != nil {
 		return err
 	}
 	if err := tx.Insert(tableIndex, &IndexEntry{tableConnectCABuiltin, idx}); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	return tx.Commit()
 }
 
-func (s *Store) CALeafSetIndex(idx uint64, index uint64) error {
+// CALeafSetIndex sets the index of the leaf certificates to index, if index
+// is higher than the current index.
+func (s *Store) CALeafSetIndex(idx, index uint64) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	return indexUpdateMaxTxn(tx, index, tableConnectCALeafCerts)
+	if err := indexUpdateMaxTxn(tx, index, tableConnectCALeafCerts); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
+// CARootsAndConfig gives the CA roots and the CA config, with the higher
+// of their indexes.
 func (s *Store) CARootsAndConfig(ws memdb.WatchSet) (uint64, structs.CARoots, *structs.CAConfiguration, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
 	confIdx, config, err := caConfigTxn(tx, ws)
 	if err != nil {
-		return 0, nil, nil, fmt.Errorf("failed CA config lookup: %v", err)
+		return 0, nil, nil, fmt.Errorf("failed CA config lookup: %w", err)
 	}
 
 	rootsIdx, roots, err := caRootsTxn(tx, ws)
 	if err != nil {
-		return 0, nil, nil, fmt.Errorf("failed CA roots lookup: %v", err)
+		return 0, nil, nil, fmt.Errorf("failed CA roots lookup: %w", err)
 	}
 
-	idx := rootsIdx
-	if confIdx > idx {
-		idx = confIdx
-	}
-
-	return idx, roots, config, nil
+	return max(rootsIdx, confIdx), roots, config, nil
 }
 
+// CAIncrementProviderSerialNumber adds 1 to the serial number of the
+// built-in CA provider and gives the new serial number.
 func (s *Store) CAIncrementProviderSerialNumber(idx uint64) (uint64, error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	existing, err := tx.First(tableIndex, "id", tableConnectCABuiltinSerial)
+	current, err := tx.First(tableIndex, "id", tableConnectCABuiltinSerial)
 	if err != nil {
-		return 0, fmt.Errorf("failed built-in CA serial number lookup: %s", err)
+		return 0, fmt.Errorf("failed built-in CA serial number lookup: %w", err)
 	}
 
 	var last uint64
-	if existing != nil {
-		last = existing.(*IndexEntry).Value
+	if current != nil {
+		last = asType[*IndexEntry](current).Value
 	} else {
-		// Serials used to be based on the raft indexes in the provider table,
-		// so bootstrap off of that.
+		// The first serial number comes from the highest Raft index of
+		// the provider table.
 		last = maxIndexTxn(tx, tableConnectCABuiltin)
 	}
 	next := last + 1
 
-	if err := tx.Insert(tableIndex, &IndexEntry{tableConnectCABuiltinSerial, next}); err != nil {
-		return 0, fmt.Errorf("failed updating index: %s", err)
+	err = tx.Insert(tableIndex, &IndexEntry{tableConnectCABuiltinSerial, next})
+	if err != nil {
+		return 0, fmt.Errorf("failed updating index: %w", err)
 	}
 
 	err = tx.Commit()

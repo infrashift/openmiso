@@ -495,3 +495,17 @@ func TestStore_CABuiltinProvider_Snapshot_Restore(t *testing.T) {
 		assert.Equal(t, state, res)
 	}
 }
+
+func TestStore_CALeafSetIndex_Commits(t *testing.T) {
+	s := testStateStore(t)
+
+	require.NoError(t, s.CALeafSetIndex(5, 5))
+	require.Equal(t, uint64(5), s.maxIndex(tableConnectCALeafCerts))
+
+	// A lower index does not change the stored index.
+	require.NoError(t, s.CALeafSetIndex(6, 3))
+	require.Equal(t, uint64(5), s.maxIndex(tableConnectCALeafCerts))
+
+	require.NoError(t, s.CALeafSetIndex(7, 7))
+	require.Equal(t, uint64(7), s.maxIndex(tableConnectCALeafCerts))
+}
