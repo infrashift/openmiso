@@ -288,6 +288,8 @@ change it.
 
 ### Fixed
 
+- Two or more terminating gateways can name one service. Before, a write or a delete of a destination for that service changed the link of only one gateway. The other gateways then used the wrong kind for the service, and their proxies did not get the destination. Now each gateway link gets the new kind.
+
 - The peer export check of a config entry write counts only service-router, service-splitter and service-resolver entries as discovery chains. Before, a write or a delete of an other kind changed the services of the check. Then the check could miss a chain that is not safe for peers.
 - A peering write with a new name and the ID of another peering gives an error. Before, the server stopped. A peering write without a peering also gives an error.
 - When the server cannot read the intentions for the service topology, the error gives the cause.

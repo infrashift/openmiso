@@ -7762,3 +7762,40 @@ func assertDeepEqual(t *testing.T, x, y interface{}, opts ...cmp.Option) {
 		t.Fatalf("assertion failed: values are not equal\n--- expected\n+++ actual\n%v", diff)
 	}
 }
+
+// TestStateStore_GatewayServiceKindAllGateways checks that a destination
+// sets the service kind of the rows of each gateway that names the service.
+// Before, only the first row got the new kind.
+func TestStateStore_GatewayServiceKindAllGateways(t *testing.T) {
+	s := testStateStore(t)
+	for i, gw := range []string{"gateway1", "gateway2"} {
+		entry := &structs.TerminatingGatewayConfigEntry{
+			Kind:     structs.TerminatingGateway,
+			Name:     gw,
+			Services: []structs.LinkedService{{Name: "kafka"}},
+		}
+		require.NoError(t, s.EnsureConfigEntry(uint64(i+1), entry))
+	}
+	dest := &structs.ServiceConfigEntry{
+		Kind:        structs.ServiceDefaults,
+		Name:        "kafka",
+		Destination: &structs.DestinationConfig{Port: 9000, Addresses: []string{"kafka.test.com"}},
+	}
+	require.NoError(t, s.EnsureConfigEntry(3, dest))
+
+	for _, gw := range []string{"gateway1", "gateway2"} {
+		_, out, err := s.GatewayServices(nil, gw, nil)
+		require.NoError(t, err)
+		require.Len(t, out, 1)
+		require.Equal(t, structs.GatewayServiceKindDestination, out[0].ServiceKind, gw)
+	}
+
+	// A delete of the destination sets the kind of each row back.
+	require.NoError(t, s.DeleteConfigEntry(4, structs.ServiceDefaults, "kafka", nil))
+	for _, gw := range []string{"gateway1", "gateway2"} {
+		_, out, err := s.GatewayServices(nil, gw, nil)
+		require.NoError(t, err)
+		require.Len(t, out, 1)
+		require.Equal(t, structs.GatewayServiceKindUnknown, out[0].ServiceKind, gw)
+	}
+}

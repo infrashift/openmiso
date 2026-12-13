@@ -480,7 +480,7 @@ func deleteDestinationTxn(tx WriteTxn, idx uint64, c structs.ConfigEntry) error 
 	if err := cleanupGatewayWildcards(tx, idx, serviceName, true); err != nil {
 		return fmt.Errorf("failed to cleanup gateway mapping: %q: %w", serviceName.String(), err)
 	}
-	if err := checkGatewayAndUpdate(tx, idx, &serviceName, gsKind); err != nil {
+	if err := setGatewayServiceKind(tx, idx, &serviceName, gsKind); err != nil {
 		return fmt.Errorf("failed updating gateway mapping: %w", err)
 	}
 	if err := cleanupKindServiceName(tx, idx, serviceName, structs.ServiceKindDestination); err != nil {
@@ -545,7 +545,7 @@ func insertDestinationTxn(tx WriteTxn, idx uint64, conf *structs.ServiceConfigEn
 	if err := checkGatewayWildcardsAndUpdate(tx, idx, &sn, nil, gsKind); err != nil {
 		return fmt.Errorf("failed updating gateway mapping: %w", err)
 	}
-	if err := checkGatewayAndUpdate(tx, idx, &sn, gsKind); err != nil {
+	if err := setGatewayServiceKind(tx, idx, &sn, gsKind); err != nil {
 		return fmt.Errorf("failed updating gateway mapping: %w", err)
 	}
 	if err := upsertKindServiceName(tx, idx, structs.ServiceKindDestination, sn); err != nil {

@@ -6,6 +6,7 @@ package state
 import (
 	"errors"
 	"fmt"
+	stdmaps "maps"
 	"net"
 	"reflect"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/lib/maps"
 	"github.com/infrashift/openmiso/types"
 )
@@ -241,10 +243,9 @@ func (s *Store) ensureRegistrationTxn(tx WriteTxn, idx uint64, preserveIndexes b
 		if err != nil {
 			return fmt.Errorf("failed service lookup: %s", err)
 		}
-		if existing == nil || !(existing.(*structs.ServiceNode).ToNodeService()).IsSame(req.Service) {
+		if existing == nil || !asType[*structs.ServiceNode](existing).ToNodeService().IsSame(req.Service) {
 			if err := ensureServiceTxn(tx, idx, req.Node, preserveIndexes, req.Service); err != nil {
 				return fmt.Errorf("failed inserting service: %s", err)
-
 			}
 		}
 	}
@@ -267,9 +268,7 @@ func (s *Store) ensureRegistrationTxn(tx WriteTxn, idx uint64, preserveIndexes b
 }
 
 func validateRegisterRequestPeerNamesTxn(_ ReadTxn, args *structs.RegisterRequest, _ bool) error {
-	var (
-		peerNames = make(map[string]struct{})
-	)
+	peerNames := make(map[string]struct{})
 	if args.Service != nil {
 		if args.Service.PeerName == "" {
 			args.Service.PeerName = args.PeerName
@@ -318,7 +317,6 @@ func validateRegisterRequestPeerNamesTxn(_ ReadTxn, args *structs.RegisterReques
 	}
 
 	return nil
-
 }
 
 // EnsureNode is used to upsert node registration or modification.
@@ -879,7 +877,7 @@ func ensureServiceTxn(tx WriteTxn, idx uint64, node string, preserveIndexes bool
 			if err = checkGatewayWildcardsAndUpdate(tx, idx, &sn, svc, structs.GatewayServiceKindService); err != nil {
 				return fmt.Errorf("failed updating gateway mapping: %s", err)
 			}
-			if err = checkGatewayAndUpdate(tx, idx, &sn, structs.GatewayServiceKindService); err != nil {
+			if err = setGatewayServiceKind(tx, idx, &sn, structs.GatewayServiceKindService); err != nil {
 				return fmt.Errorf("failed updating gateway mapping: %s", err)
 			}
 		}
@@ -1337,7 +1335,6 @@ func (s *Store) ServicesByNodeMeta(ws memdb.WatchSet, filters map[string]string,
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	})
-
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed nodes lookup: %s", err)
 	}
@@ -1417,8 +1414,8 @@ func maxIndexAndWatchChForService(tx ReadTxn, serviceName string, serviceExists,
 
 // Wrapper for maxIndexAndWatchChForService that operates on a list of ServiceNodes
 func maxIndexAndWatchChsForServiceNodes(tx ReadTxn,
-	nodes structs.ServiceNodes, watchChecks bool) (uint64, []<-chan struct{}) {
-
+	nodes structs.ServiceNodes, watchChecks bool,
+) (uint64, []<-chan struct{}) {
 	var watchChans []<-chan struct{}
 	var maxIdx uint64
 
@@ -1497,9 +1494,9 @@ func serviceNodesTxn(tx ReadTxn, ws memdb.WatchSet, index string, q Query) (uint
 	var idx uint64
 	if connect && q.PeerName == "" {
 		// Look up gateway nodes associated with the service
-		gwIdx, nodes, err := serviceGatewayNodes(tx, ws, serviceName, structs.ServiceKindTerminatingGateway, &q.EnterpriseMeta, structs.DefaultPeerKeyword)
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed gateway nodes lookup: %v", err)
+		gwIdx, nodes, gwErr := serviceGatewayNodes(tx, ws, serviceName, structs.ServiceKindTerminatingGateway, &q.EnterpriseMeta)
+		if gwErr != nil {
+			return 0, nil, fmt.Errorf("failed gateway nodes lookup: %w", gwErr)
 		}
 		if idx < gwIdx {
 			idx = gwIdx
@@ -2820,7 +2817,7 @@ func (s *Store) CheckIngressServiceNodes(ws memdb.WatchSet, serviceName string, 
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	maxIdx, nodes, err := serviceGatewayNodes(tx, ws, serviceName, structs.ServiceKindIngressGateway, entMeta, structs.DefaultPeerKeyword)
+	maxIdx, nodes, err := serviceGatewayNodes(tx, ws, serviceName, structs.ServiceKindIngressGateway, entMeta)
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed gateway nodes lookup: %v", err)
 	}
@@ -2911,9 +2908,9 @@ func checkServiceNodesTxn(tx ReadTxn, ws memdb.WatchSet, serviceName string, con
 	if connect && peerName == "" {
 		// Look up gateway nodes associated with the service
 		// TODO(peering): we'll have to do something here
-		gwIdx, nodes, err := serviceGatewayNodes(tx, ws, serviceName, structs.ServiceKindTerminatingGateway, entMeta, structs.DefaultPeerKeyword)
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed gateway nodes lookup: %v", err)
+		gwIdx, nodes, gwErr := serviceGatewayNodes(tx, ws, serviceName, structs.ServiceKindTerminatingGateway, entMeta)
+		if gwErr != nil {
+			return 0, nil, fmt.Errorf("failed gateway nodes lookup: %w", gwErr)
 		}
 		idx = lib.MaxUint64(idx, gwIdx)
 		for i := 0; i < len(nodes); i++ {
@@ -3038,7 +3035,7 @@ func (s *Store) GatewayServices(ws memdb.WatchSet, gateway string, entMeta *acl.
 	}
 	ws.Add(iter.WatchCh())
 
-	maxIdx, results, err := s.collectGatewayServices(tx, ws, iter)
+	maxIdx, results, err := collectGatewayServices(tx, ws, iter)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -3054,7 +3051,7 @@ func (s *Store) ServiceGateways(ws memdb.WatchSet, service string, kind structs.
 	defer tx.Abort()
 
 	// tableGatewayServices is not peer-aware, and the existence of TG/IG gateways is scrubbed during peer replication.
-	maxIdx, nodes, err := serviceGatewayNodes(tx, ws, service, kind, &entMeta, structs.DefaultPeerKeyword)
+	maxIdx, nodes, err := serviceGatewayNodes(tx, ws, service, kind, &entMeta)
 
 	// Watch for index changes to the gateway nodes
 	idx, chans := maxIndexAndWatchChsForServiceNodes(tx, nodes, false)
@@ -3431,8 +3428,8 @@ func serviceDumpKindTxn(tx ReadTxn, ws memdb.WatchSet, kind structs.ServiceKind,
 // and/or health checks.
 // TODO(peering): support parsing by peerName
 func parseNodes(tx ReadTxn, ws memdb.WatchSet, idx uint64,
-	iter memdb.ResultIterator, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.NodeDump, error) {
-
+	iter memdb.ResultIterator, entMeta *acl.EnterpriseMeta, peerName string,
+) (uint64, structs.NodeDump, error) {
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
@@ -3513,8 +3510,10 @@ func parseNodes(tx ReadTxn, ws memdb.WatchSet, idx uint64,
 // checkSessionsTxn returns the IDs of all sessions associated with a health check
 func checkSessionsTxn(tx ReadTxn, hc *structs.HealthCheck) ([]*sessionCheck, error) {
 	// TODO(peering): what are implications for imported health checks?
-	mappings, err := tx.Get(tableSessionChecks, indexNodeCheck, MultiQuery{Value: []string{hc.Node, string(hc.CheckID)},
-		EnterpriseMeta: *structs.DefaultEnterpriseMetaInPartition(hc.PartitionOrDefault())})
+	mappings, err := tx.Get(tableSessionChecks, indexNodeCheck, MultiQuery{
+		Value:          []string{hc.Node, string(hc.CheckID)},
+		EnterpriseMeta: *structs.DefaultEnterpriseMetaInPartition(hc.PartitionOrDefault()),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed session checks lookup: %s", err)
 	}
@@ -3526,144 +3525,160 @@ func checkSessionsTxn(tx ReadTxn, hc *structs.HealthCheck) ([]*sessionCheck, err
 	return sessions, nil
 }
 
-// updateGatewayServices associates services with gateways as specified in a gateway config entry
+// updateGatewayServices writes the gateway-services rows of an ingress or a
+// terminating gateway config entry.
 func updateGatewayServices(tx WriteTxn, idx uint64, conf structs.ConfigEntry, entMeta *acl.EnterpriseMeta) error {
-	var (
-		noChange        bool
-		gatewayServices structs.GatewayServices
-		err             error
-	)
-
 	gateway := structs.NewServiceName(conf.GetName(), entMeta)
-	switch conf.GetKind() {
-	case structs.IngressGateway:
-		noChange, gatewayServices, err = ingressConfigGatewayServices(tx, gateway, conf, entMeta)
-	case structs.TerminatingGateway:
-		noChange, gatewayServices, err = terminatingConfigGatewayServices(tx, gateway, conf, entMeta)
-	default:
-		return fmt.Errorf("config entry kind %q does not need gateway-services", conf.GetKind())
-	}
-	// Return early if there is an error OR we don't have any services to update
+	noChange, gatewayServices, err := configGatewayServices(tx, gateway, conf, entMeta)
 	if err != nil || noChange {
 		return err
 	}
-
-	// Update terminating gateway service virtual IPs
-	vipsSupported, err := terminatingGatewayVirtualIPsSupported(tx, nil)
-	if err != nil {
-		return err
-	}
-	if vipsSupported && conf.GetKind() == structs.TerminatingGateway {
-		gatewayConf := conf.(*structs.TerminatingGatewayConfigEntry)
-		if err := updateTerminatingGatewayVirtualIPs(tx, idx, gatewayConf, entMeta); err != nil {
-			return err
+	if termConf, ok := conf.(*structs.TerminatingGatewayConfigEntry); ok {
+		if vipErr := updateTerminatingGatewayVirtualIPs(tx, idx, termConf, entMeta); vipErr != nil {
+			return vipErr
 		}
 	}
 
-	// Delete all associated with gateway first, to avoid keeping mappings that were removed
-	sn := structs.NewServiceName(conf.GetName(), entMeta)
-
-	if _, err := tx.DeleteAll(tableGatewayServices, indexGateway, sn); err != nil {
-		return fmt.Errorf("failed to truncate gateway services table: %v", err)
+	// Delete the old rows first. Then no row of a removed service stays.
+	if _, delErr := tx.DeleteAll(tableGatewayServices, indexGateway, gateway); delErr != nil {
+		return fmt.Errorf("failed to truncate gateway services table: %w", delErr)
 	}
-
 	for _, svc := range gatewayServices {
-		// If the service is a wildcard we need to target all services within the namespace
+		// A wildcard links the gateway to each service in the namespace.
 		if svc.Service.Name == structs.WildcardSpecifier {
-			if err := updateGatewayNamespace(tx, idx, svc, entMeta); err != nil {
-				return fmt.Errorf("failed to associate gateway %q with wildcard: %v", gateway.String(), err)
+			if nsErr := updateGatewayNamespace(tx, idx, svc, entMeta); nsErr != nil {
+				return fmt.Errorf("failed to associate gateway %q with wildcard: %w", gateway.String(), nsErr)
 			}
-			// Skip service-specific update below if there was a wildcard update
 			continue
 		}
-
-		// Since this service was specified on its own, and not with a wildcard,
-		// if there is an existing entry, we overwrite it. The service entry is the source of truth.
-		//
-		// By extension, if TLS creds are provided with a wildcard but are not provided in
-		// the service entry, the service does not inherit the creds from the wildcard.
-		err = updateGatewayService(tx, idx, svc)
-		if err != nil {
-			return err
+		// A service that the entry names replaces the row of a wildcard.
+		// The service does not get the TLS files of the wildcard.
+		if linkErr := updateGatewayService(tx, idx, svc); linkErr != nil {
+			return linkErr
 		}
 	}
-
 	if err := indexUpdateMaxTxn(tx, idx, tableGatewayServices); err != nil {
-		return fmt.Errorf("failed updating gateway-services index: %v", err)
+		return fmt.Errorf("failed updating gateway-services index: %w", err)
 	}
 	return nil
 }
 
+// configGatewayServices gives the gateway-services rows of a gateway config
+// entry. noChange is true when the stored entry has the same services.
+func configGatewayServices(
+	tx ReadTxn,
+	gateway structs.ServiceName,
+	conf structs.ConfigEntry,
+	entMeta *acl.EnterpriseMeta,
+) (noChange bool, gatewayServices structs.GatewayServices, err error) {
+	switch entry := conf.(type) {
+	case *structs.IngressGatewayConfigEntry:
+		return ingressConfigGatewayServices(tx, gateway, entry, entMeta)
+	case *structs.TerminatingGatewayConfigEntry:
+		return terminatingConfigGatewayServices(tx, gateway, entry, entMeta)
+	default:
+		return false, nil, fmt.Errorf("config entry kind %q does not need gateway-services", conf.GetKind())
+	}
+}
+
+// getTermGatewayVirtualIPs assigns a virtual IP to each service of a
+// terminating gateway. It gives the tagged addresses of the gateway.
 func getTermGatewayVirtualIPs(
 	tx WriteTxn,
 	idx uint64,
 	services []structs.LinkedService,
 	entMeta *acl.EnterpriseMeta,
 ) (map[string]structs.ServiceAddress, error) {
+	assert.That(entMeta != nil, "a terminating gateway has enterprise metadata")
 	addrs := make(map[string]structs.ServiceAddress, len(services))
 	for _, s := range services {
 		sn := structs.ServiceName{Name: s.Name, EnterpriseMeta: *entMeta}
-		// Terminating Gateways cannot route to services in peered clusters
+		// A terminating gateway does not route to services of a peer.
 		psn := structs.PeeredServiceName{ServiceName: sn, Peer: structs.DefaultPeerKeyword}
 		vip, err := assignServiceVirtualIP(tx, idx, psn)
 		if err != nil {
 			return nil, err
 		}
-		key := structs.ServiceGatewayVirtualIPTag(sn)
-		addrs[key] = structs.ServiceAddress{Address: vip}
+		addrs[structs.ServiceGatewayVirtualIPTag(sn)] = structs.ServiceAddress{Address: vip}
 	}
-
 	return addrs, nil
 }
 
+// updateTerminatingGatewayVirtualIPs sets the virtual IPs of the services of
+// a terminating gateway. It does nothing when the servers do not support
+// virtual IPs for terminating gateways.
 func updateTerminatingGatewayVirtualIPs(tx WriteTxn, idx uint64, conf *structs.TerminatingGatewayConfigEntry, entMeta *acl.EnterpriseMeta) error {
-	// Build the current map of services with virtual IPs for this gateway
-	services := conf.Services
-	addrs, err := getTermGatewayVirtualIPs(tx, idx, services, entMeta)
+	supported, err := terminatingGatewayVirtualIPsSupported(tx, nil)
+	if err != nil || !supported {
+		return err
+	}
+	addrs, err := getTermGatewayVirtualIPs(tx, idx, conf.Services, entMeta)
 	if err != nil {
 		return err
 	}
+	removed, err := termGatewayRemovedServices(tx, conf, addrs, entMeta)
+	if err != nil {
+		return err
+	}
+	if err := retagTermGatewayInstances(tx, idx, conf.GetName(), addrs, entMeta); err != nil {
+		return err
+	}
+	gatewayName := structs.NewServiceName(conf.GetName(), entMeta)
+	return freeTermGatewayVirtualIPs(tx, idx, &gatewayName, removed)
+}
 
-	// Find any deleted service entries by comparing the new config entry to the existing one.
+// termGatewayRemovedServices gives the services of the stored entry that the
+// new entry does not have.
+func termGatewayRemovedServices(
+	tx ReadTxn,
+	conf *structs.TerminatingGatewayConfigEntry,
+	addrs map[string]structs.ServiceAddress,
+	entMeta *acl.EnterpriseMeta,
+) ([]structs.ServiceName, error) {
 	_, existing, err := configEntryTxn(tx, nil, conf.GetKind(), conf.GetName(), entMeta)
 	if err != nil {
-		return fmt.Errorf("failed to get config entry: %v", err)
+		return nil, fmt.Errorf("failed to get config entry: %w", err)
 	}
-	var deletes []structs.ServiceName
-	cfg, ok := existing.(*structs.TerminatingGatewayConfigEntry)
-	if ok {
-		for _, s := range cfg.Services {
-			sn := structs.ServiceName{Name: s.Name, EnterpriseMeta: *entMeta}
-			key := structs.ServiceGatewayVirtualIPTag(sn)
-			if _, ok := addrs[key]; !ok {
-				deletes = append(deletes, sn)
-			}
+	stored, ok := existing.(*structs.TerminatingGatewayConfigEntry)
+	if !ok {
+		return nil, nil
+	}
+	var removed []structs.ServiceName
+	for _, s := range stored.Services {
+		sn := structs.ServiceName{Name: s.Name, EnterpriseMeta: *entMeta}
+		if _, ok := addrs[structs.ServiceGatewayVirtualIPTag(sn)]; !ok {
+			removed = append(removed, sn)
 		}
 	}
+	return removed, nil
+}
 
-	q := Query{Value: conf.GetName(), EnterpriseMeta: *entMeta}
+// retagTermGatewayInstances replaces the virtual IP tags of each instance of
+// a terminating gateway with addrs.
+func retagTermGatewayInstances(
+	tx WriteTxn,
+	idx uint64,
+	gateway string,
+	addrs map[string]structs.ServiceAddress,
+	entMeta *acl.EnterpriseMeta,
+) error {
+	q := Query{Value: gateway, EnterpriseMeta: *entMeta}
 	_, svcNodes, err := serviceNodesTxn(tx, nil, indexService, q)
 	if err != nil {
 		return err
 	}
-
-	// Update the tagged addrs for any existing instances of this terminating gateway.
 	for _, s := range svcNodes {
-		newAddrs := make(map[string]structs.ServiceAddress)
+		newAddrs := make(map[string]structs.ServiceAddress, len(s.ServiceTaggedAddresses)+len(addrs))
 		for key, addr := range s.ServiceTaggedAddresses {
 			if !strings.HasPrefix(key, structs.TaggedAddressVirtualIP+":") {
 				newAddrs[key] = addr
 			}
 		}
-		for key, addr := range addrs {
-			newAddrs[key] = addr
-		}
-
-		// Don't need to update the service record if it's a no-op.
+		stdmaps.Copy(newAddrs, addrs)
+		// Do not write the instance again when its tags do not change.
 		if reflect.DeepEqual(newAddrs, s.ServiceTaggedAddresses) {
 			continue
 		}
-
 		newSN := s.PartialClone()
 		newSN.ServiceTaggedAddresses = newAddrs
 		newSN.ModifyIndex = idx
@@ -3671,105 +3686,83 @@ func updateTerminatingGatewayVirtualIPs(tx WriteTxn, idx uint64, conf *structs.T
 			return err
 		}
 	}
+	return nil
+}
 
-	// Check if we can delete any virtual IPs for the removed services.
-	gatewayName := structs.NewServiceName(conf.GetName(), entMeta)
-	for _, sn := range deletes {
-		// If there's no existing service nodes, attempt to free the virtual IP.
+// freeTermGatewayVirtualIPs frees the virtual IP of each removed service that
+// has no connect instance.
+func freeTermGatewayVirtualIPs(tx WriteTxn, idx uint64, gateway *structs.ServiceName, removed []structs.ServiceName) error {
+	for _, sn := range removed {
 		q := Query{Value: sn.Name, EnterpriseMeta: sn.EnterpriseMeta}
 		_, nodes, err := serviceNodesTxn(tx, nil, indexConnect, q)
 		if err != nil {
 			return err
 		}
-		if len(nodes) == 0 {
-			psn := structs.PeeredServiceName{Peer: structs.DefaultPeerKeyword, ServiceName: sn}
-			if err := freeServiceVirtualIP(tx, idx, psn, &gatewayName); err != nil {
-				return err
-			}
+		if len(nodes) > 0 {
+			continue
+		}
+		psn := structs.PeeredServiceName{Peer: structs.DefaultPeerKeyword, ServiceName: sn}
+		if err := freeServiceVirtualIP(tx, idx, psn, gateway); err != nil {
+			return err
 		}
 	}
-
 	return nil
 }
 
-// ingressConfigGatewayServices constructs a list of GatewayService structs for
-// insertion into the memdb table, specific to ingress gateways. The boolean
-// returned indicates that there are no changes necessary to the memdb table.
+// ingressConfigGatewayServices gives the gateway-services rows of an ingress
+// gateway. noChange is true when the stored entry has the same listeners.
 func ingressConfigGatewayServices(
 	tx ReadTxn,
 	gateway structs.ServiceName,
-	conf structs.ConfigEntry,
+	entry *structs.IngressGatewayConfigEntry,
 	entMeta *acl.EnterpriseMeta,
-) (bool, structs.GatewayServices, error) {
-	entry, ok := conf.(*structs.IngressGatewayConfigEntry)
-	if !ok {
-		return false, nil, fmt.Errorf("unexpected config entry type: %T", conf)
-	}
-
-	// Check if service list matches the last known list for the config entry, if it does, skip the update
-	_, c, err := configEntryTxn(tx, nil, conf.GetKind(), conf.GetName(), entMeta)
+) (noChange bool, gatewayServices structs.GatewayServices, err error) {
+	_, c, err := configEntryTxn(tx, nil, entry.GetKind(), entry.GetName(), entMeta)
 	if err != nil {
-		return false, nil, fmt.Errorf("failed to get config entry: %v", err)
+		return false, nil, fmt.Errorf("failed to get config entry: %w", err)
 	}
-	if cfg, ok := c.(*structs.IngressGatewayConfigEntry); ok && cfg != nil {
-		if reflect.DeepEqual(cfg.Listeners, entry.Listeners) {
-			// Services are the same, nothing to update
-			return true, nil, nil
-		}
+	if stored, ok := c.(*structs.IngressGatewayConfigEntry); ok && stored != nil &&
+		reflect.DeepEqual(stored.Listeners, entry.Listeners) {
+		return true, nil, nil
 	}
-
-	var gatewayServices structs.GatewayServices
 	for _, listener := range entry.Listeners {
 		for _, service := range listener.Services {
-			mapping := &structs.GatewayService{
+			gatewayServices = append(gatewayServices, &structs.GatewayService{
 				Gateway:     gateway,
 				Service:     service.ToServiceName(),
 				GatewayKind: structs.ServiceKindIngressGateway,
 				Hosts:       service.Hosts,
 				Port:        listener.Port,
 				Protocol:    listener.Protocol,
-			}
-
-			gatewayServices = append(gatewayServices, mapping)
+			})
 		}
 	}
 	return false, gatewayServices, nil
 }
 
-// terminatingConfigGatewayServices constructs a list of GatewayService structs
-// for insertion into the memdb table, specific to terminating gateways. The
-// boolean returned indicates that there are no changes necessary to the memdb
-// table.
+// terminatingConfigGatewayServices gives the gateway-services rows of a
+// terminating gateway. noChange is true when the stored entry has the same
+// services.
 func terminatingConfigGatewayServices(
 	tx ReadTxn,
 	gateway structs.ServiceName,
-	conf structs.ConfigEntry,
+	entry *structs.TerminatingGatewayConfigEntry,
 	entMeta *acl.EnterpriseMeta,
-) (bool, structs.GatewayServices, error) {
-	entry, ok := conf.(*structs.TerminatingGatewayConfigEntry)
-	if !ok {
-		return false, nil, fmt.Errorf("unexpected config entry type: %T", conf)
-	}
-
-	// Check if service list matches the last known list for the config entry, if it does, skip the update
-	_, c, err := configEntryTxn(tx, nil, conf.GetKind(), conf.GetName(), entMeta)
+) (noChange bool, gatewayServices structs.GatewayServices, err error) {
+	_, c, err := configEntryTxn(tx, nil, entry.GetKind(), entry.GetName(), entMeta)
 	if err != nil {
-		return false, nil, fmt.Errorf("failed to get config entry: %v", err)
+		return false, nil, fmt.Errorf("failed to get config entry: %w", err)
 	}
-	if cfg, ok := c.(*structs.TerminatingGatewayConfigEntry); ok && cfg != nil {
-		if reflect.DeepEqual(cfg.Services, entry.Services) {
-			// Services are the same, nothing to update
-			return true, nil, nil
-		}
+	if stored, ok := c.(*structs.TerminatingGatewayConfigEntry); ok && stored != nil &&
+		reflect.DeepEqual(stored.Services, entry.Services) {
+		return true, nil, nil
 	}
-
-	var gatewayServices structs.GatewayServices
 	for _, svc := range entry.Services {
-		kind, err := GatewayServiceKind(tx, svc.Name, &svc.EnterpriseMeta)
-		if err != nil {
-			return false, nil, fmt.Errorf("failed to get gateway service kind for service %s: %v", svc.Name, err)
+		kind, kindErr := GatewayServiceKind(tx, svc.Name, &svc.EnterpriseMeta)
+		if kindErr != nil {
+			return false, nil, fmt.Errorf("failed to get gateway service kind for service %s: %w", svc.Name, kindErr)
 		}
-		mapping := &structs.GatewayService{
+		gatewayServices = append(gatewayServices, &structs.GatewayService{
 			Gateway:     gateway,
 			Service:     structs.NewServiceName(svc.Name, &svc.EnterpriseMeta),
 			GatewayKind: structs.ServiceKindTerminatingGateway,
@@ -3778,493 +3771,483 @@ func terminatingConfigGatewayServices(
 			CAFile:      svc.CAFile,
 			SNI:         svc.SNI,
 			ServiceKind: kind,
-		}
-
-		gatewayServices = append(gatewayServices, mapping)
+		})
 	}
 	return false, gatewayServices, nil
 }
 
+// GatewayServiceKind gives the kind of a service that a gateway links to. A
+// service with an instance is a service. A service-defaults entry with a
+// destination is a destination. Other names are unknown.
 func GatewayServiceKind(tx ReadTxn, name string, entMeta *acl.EnterpriseMeta) (structs.GatewayServiceKind, error) {
-	serviceIter, err := tx.First(tableServices, indexService, Query{
+	instance, err := tx.First(tableServices, indexService, Query{
 		Value:          name,
 		EnterpriseMeta: *entMeta,
 	})
 	if err != nil {
 		return structs.GatewayServiceKindUnknown, err
 	}
-	if serviceIter != nil {
-		return structs.GatewayServiceKindService, err
+	if instance != nil {
+		return structs.GatewayServiceKindService, nil
 	}
 
 	_, entry, err := configEntryTxn(tx, nil, structs.ServiceDefaults, name, entMeta)
-	if err != nil {
+	if err != nil || entry == nil {
 		return structs.GatewayServiceKindUnknown, err
 	}
-	if entry != nil {
-		sd, ok := entry.(*structs.ServiceConfigEntry)
-		if !ok {
-			return structs.GatewayServiceKindUnknown, fmt.Errorf("invalid config entry type %T", entry)
-		}
-		if sd.Destination != nil {
-			return structs.GatewayServiceKindDestination, nil
-		}
+	sd, ok := entry.(*structs.ServiceConfigEntry)
+	if !ok {
+		return structs.GatewayServiceKindUnknown, fmt.Errorf("invalid config entry type %T", entry)
+	}
+	if sd.Destination != nil {
+		return structs.GatewayServiceKindDestination, nil
 	}
 	return structs.GatewayServiceKindUnknown, nil
 }
 
-// updateGatewayNamespace is used to target all services within a namespace
+// updateGatewayNamespace links a gateway to each service and each destination
+// in the namespace of a wildcard row. It also writes the wildcard row, so a
+// service that registers later gets the TLS files of the wildcard.
 func updateGatewayNamespace(tx WriteTxn, idx uint64, service *structs.GatewayService, entMeta *acl.EnterpriseMeta) error {
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
+	if err := linkWildcardServices(tx, idx, service, entMeta); err != nil {
+		return err
+	}
+	if err := linkWildcardDestinations(tx, idx, service, entMeta); err != nil {
+		return err
+	}
+	return updateGatewayService(tx, idx, service)
+}
+
+// linkWildcardServices links a gateway to each typical service in a
+// namespace. An ingress gateway needs a connect instance. A terminating
+// gateway needs an instance that is not connect native.
+func linkWildcardServices(tx WriteTxn, idx uint64, wildcard *structs.GatewayService, entMeta *acl.EnterpriseMeta) error {
 	q := Query{Value: string(structs.ServiceKindTypical), EnterpriseMeta: *entMeta}
 	services, err := tx.Get(tableServices, indexKind, q)
 	if err != nil {
-		return fmt.Errorf("failed querying services: %s", err)
+		return fmt.Errorf("failed querying services: %w", err)
 	}
-
-	// Iterate over services in namespace and insert mapping for each
-	for svc := services.Next(); svc != nil; svc = services.Next() {
-		sn := svc.(*structs.ServiceNode)
-
-		// Only associate non-consul services with gateways
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		sn := asType[*structs.ServiceNode](raw)
+		// Do not link the gateway to the servers.
 		if sn.ServiceName == structs.ConsulServiceName {
 			continue
 		}
-
-		hasConnectInstance, hasNonConnectInstance, err := serviceHasConnectInstances(tx, sn.ServiceName, entMeta)
-		if err != nil {
-			return err
+		hasConnect, hasNonConnect, instErr := serviceHasConnectInstances(tx, sn.ServiceName, entMeta)
+		if instErr != nil {
+			return instErr
 		}
-
-		if service.GatewayKind == structs.ServiceKindIngressGateway && !hasConnectInstance {
+		if !wildcardLinkWanted(wildcard.GatewayKind, hasConnect, hasNonConnect) {
 			continue
 		}
-		if service.GatewayKind == structs.ServiceKindTerminatingGateway && !hasNonConnectInstance {
-			continue
+		name := structs.NewServiceName(sn.ServiceName, &wildcard.Service.EnterpriseMeta)
+		if linkErr := linkFromWildcard(tx, idx, wildcard, name, structs.GatewayServiceKindUnknown); linkErr != nil {
+			return linkErr
 		}
-
-		existing, err := tx.First(tableGatewayServices, indexID, service.Gateway, sn.CompoundServiceName().ServiceName, service.Port)
-		if err != nil {
-			return fmt.Errorf("gateway service lookup failed: %s", err)
-		}
-		if existing != nil {
-			// If there's an existing service associated with this gateway then we skip it.
-			// This means the service was specified on its own, and the service entry overrides the wildcard entry.
-			continue
-		}
-
-		mapping := service.Clone()
-
-		mapping.Service = structs.NewServiceName(sn.ServiceName, &service.Service.EnterpriseMeta)
-		mapping.FromWildcard = true
-
-		err = updateGatewayService(tx, idx, mapping)
-		if err != nil {
-			return err
-		}
-	}
-	entries, err := tx.Get(tableConfigEntries, indexID+"_prefix", ConfigEntryKindQuery{Kind: structs.ServiceDefaults, EnterpriseMeta: *entMeta})
-	if err != nil {
-		return fmt.Errorf("failed querying entries: %s", err)
-	}
-	for entry := entries.Next(); entry != nil; entry = entries.Next() {
-		e := entry.(*structs.ServiceConfigEntry)
-		if e.Destination == nil {
-			continue
-		}
-
-		sn := structs.ServiceName{
-			Name:           e.Name,
-			EnterpriseMeta: e.EnterpriseMeta,
-		}
-		existing, err := tx.First(tableGatewayServices, indexID, service.Gateway, sn, service.Port)
-		if err != nil {
-			return fmt.Errorf("gateway service lookup failed: %s", err)
-		}
-		if existing != nil {
-			// If there's an existing service associated with this gateway then we skip it.
-			// This means the service was specified on its own, and the service entry overrides the wildcard entry.
-			continue
-		}
-
-		mapping := service.Clone()
-
-		mapping.Service = structs.NewServiceName(e.Name, &service.Service.EnterpriseMeta)
-		mapping.ServiceKind = structs.GatewayServiceKindDestination
-		mapping.FromWildcard = true
-
-		err = updateGatewayService(tx, idx, mapping)
-		if err != nil {
-			return err
-		}
-	}
-
-	// Also store a mapping for the wildcard so that the TLS creds can be pulled
-	// for new services registered in its namespace
-	err = updateGatewayService(tx, idx, service)
-	if err != nil {
-		return err
 	}
 	return nil
 }
 
-// serviceHasConnectInstances returns whether the service has at least one connect instance,
-// and at least one non-connect instance.
-func serviceHasConnectInstances(tx WriteTxn, serviceName string, entMeta *acl.EnterpriseMeta) (bool, bool, error) {
-	hasConnectInstance := false
+// linkWildcardDestinations links a gateway to each destination in a
+// namespace.
+func linkWildcardDestinations(tx WriteTxn, idx uint64, wildcard *structs.GatewayService, entMeta *acl.EnterpriseMeta) error {
+	q := ConfigEntryKindQuery{Kind: structs.ServiceDefaults, EnterpriseMeta: *entMeta}
+	entries, err := tx.Get(tableConfigEntries, indexID+"_prefix", q)
+	if err != nil {
+		return fmt.Errorf("failed querying entries: %w", err)
+	}
+	for raw := entries.Next(); raw != nil; raw = entries.Next() {
+		e := asType[*structs.ServiceConfigEntry](raw)
+		if e.Destination == nil {
+			continue
+		}
+		name := structs.NewServiceName(e.Name, &wildcard.Service.EnterpriseMeta)
+		if linkErr := linkFromWildcard(tx, idx, wildcard, name, structs.GatewayServiceKindDestination); linkErr != nil {
+			return linkErr
+		}
+	}
+	return nil
+}
+
+// wildcardLinkWanted tells if a wildcard of a gateway kind links to a
+// service with these instances.
+func wildcardLinkWanted(gatewayKind structs.ServiceKind, hasConnect, hasNonConnect bool) bool {
+	switch gatewayKind {
+	case structs.ServiceKindIngressGateway:
+		return hasConnect
+	case structs.ServiceKindTerminatingGateway:
+		return hasNonConnect
+	default:
+		return true
+	}
+}
+
+// linkFromWildcard writes a row that links the gateway of a wildcard row to
+// name. A row that the config entry names keeps its values, because that row
+// overrides the wildcard.
+func linkFromWildcard(
+	tx WriteTxn,
+	idx uint64,
+	wildcard *structs.GatewayService,
+	name structs.ServiceName,
+	kind structs.GatewayServiceKind,
+) error {
+	existing, err := tx.First(tableGatewayServices, indexID, wildcard.Gateway, name, wildcard.Port)
+	if err != nil {
+		return fmt.Errorf("gateway service lookup failed: %w", err)
+	}
+	if existing != nil {
+		return nil
+	}
+	mapping := wildcard.Clone()
+	mapping.Service = name
+	mapping.FromWildcard = true
+	if kind != structs.GatewayServiceKindUnknown {
+		mapping.ServiceKind = kind
+	}
+	return updateGatewayService(tx, idx, mapping)
+}
+
+// serviceHasConnectInstances tells if a service has a connect instance and
+// if it has an instance that is not connect native.
+func serviceHasConnectInstances(tx ReadTxn, serviceName string, entMeta *acl.EnterpriseMeta) (hasConnect, hasNonConnect bool, err error) {
 	query := Query{
 		Value:          serviceName,
 		EnterpriseMeta: *entMeta,
 	}
 	svc, err := tx.First(tableServices, indexConnect, query)
 	if err != nil {
-		return false, false, fmt.Errorf("failed service lookup: %s", err)
+		return false, false, fmt.Errorf("failed service lookup: %w", err)
 	}
-	if svc != nil {
-		hasConnectInstance = true
-	}
+	hasConnect = svc != nil
 
-	hasNonConnectInstance := false
 	iter, err := tx.Get(tableServices, indexService, query)
 	if err != nil {
-		return false, false, fmt.Errorf("failed service lookup: %s", err)
+		return false, false, fmt.Errorf("failed service lookup: %w", err)
 	}
-	for service := iter.Next(); service != nil; service = iter.Next() {
-		sn := service.(*structs.ServiceNode)
-		if !sn.ServiceConnect.Native {
-			hasNonConnectInstance = true
-			break
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		if !asType[*structs.ServiceNode](raw).ServiceConnect.Native {
+			return hasConnect, true, nil
 		}
 	}
-
-	return hasConnectInstance, hasNonConnectInstance, nil
+	return hasConnect, false, nil
 }
 
-// serviceHasConnectEnabledInstances returns whether the given service name
-// has a corresponding connect-proxy or connect-native instance.
-// This function is mostly a clone of `serviceHasConnectInstances`, but it has
-// an early return to improve performance and returns true if at least one
-// connect-native instance exists.
-func serviceHasConnectEnabledInstances(tx WriteTxn, serviceName string, entMeta *acl.EnterpriseMeta) (bool, error) {
+// serviceHasConnectEnabledInstances tells if a service has a connect proxy
+// instance or a connect native instance.
+func serviceHasConnectEnabledInstances(tx ReadTxn, serviceName string, entMeta *acl.EnterpriseMeta) (bool, error) {
 	query := Query{
 		Value:          serviceName,
 		EnterpriseMeta: *entMeta,
 	}
-
 	svc, err := tx.First(tableServices, indexConnect, query)
 	if err != nil {
 		return false, fmt.Errorf("failed service lookup: %w", err)
 	}
-	if svc != nil {
-		return true, nil
-	}
-	return false, nil
+	return svc != nil, nil
 }
 
-// updateGatewayService associates services with gateways after an eligible event
-// ie. Registering a service in a namespace targeted by a gateway
+// updateGatewayService writes a gateway-services row. It does not write a
+// row that has no change.
 func updateGatewayService(tx WriteTxn, idx uint64, mapping *structs.GatewayService) error {
-	// Check if mapping already exists in table if it's already in the table
-	// Avoid insert if nothing changed
 	existing, err := tx.First(tableGatewayServices, indexID, mapping.Gateway, mapping.Service, mapping.Port)
 	if err != nil {
-		return fmt.Errorf("gateway service lookup failed: %s", err)
+		return fmt.Errorf("gateway service lookup failed: %w", err)
 	}
+	mapping.CreateIndex = idx
 	if gs, ok := existing.(*structs.GatewayService); ok && gs != nil {
 		mapping.CreateIndex = gs.CreateIndex
 		if gs.IsSame(mapping) {
 			return nil
 		}
-	} else {
-		// We have a new mapping
-		mapping.CreateIndex = idx
 	}
 	mapping.ModifyIndex = idx
 
 	if err := tx.Insert(tableGatewayServices, mapping); err != nil {
-		return fmt.Errorf("failed inserting gateway service mapping: %s", err)
+		return fmt.Errorf("failed inserting gateway service mapping: %w", err)
 	}
-
 	if err := indexUpdateMaxTxn(tx, idx, tableGatewayServices); err != nil {
-		return fmt.Errorf("failed updating gateway-services index: %v", err)
+		return fmt.Errorf("failed updating gateway-services index: %w", err)
 	}
 	return nil
 }
 
-// checkWildcardForGatewaysAndUpdate checks whether a service matches a
-// wildcard definition in gateway config entries and if so adds it the the
-// gateway-services table.
+// checkGatewayWildcardsAndUpdate links svc to each gateway that has a
+// wildcard row in the namespace of svc. ns is the instance that the caller
+// writes now, or nil.
 func checkGatewayWildcardsAndUpdate(tx WriteTxn, idx uint64, svc *structs.ServiceName, ns *structs.NodeService, kind structs.GatewayServiceKind) error {
-	sn := structs.ServiceName{Name: structs.WildcardSpecifier, EnterpriseMeta: svc.EnterpriseMeta}
-	svcGateways, err := tx.Get(tableGatewayServices, indexService, sn)
-	if err != nil {
-		return fmt.Errorf("failed gateway lookup for %q: %s", svc.Name, err)
-	}
-
-	hasConnectInstance, hasNonConnectInstance, err := serviceHasConnectInstances(tx, svc.Name, &svc.EnterpriseMeta)
+	wildcards, err := gatewayLinksOf(tx, structs.ServiceName{Name: structs.WildcardSpecifier, EnterpriseMeta: svc.EnterpriseMeta})
 	if err != nil {
 		return err
 	}
-	// If we were passed a NodeService, this might be the first registered instance of the service
-	// so we need to count it as either a connect or non-connect instance.
+	hasConnect, hasNonConnect, err := serviceHasConnectInstances(tx, svc.Name, &svc.EnterpriseMeta)
+	if err != nil {
+		return err
+	}
+	// The table does not hold ns yet, so count it here.
 	if ns != nil {
-		if ns.Connect.Native || ns.Kind == structs.ServiceKindConnectProxy {
-			hasConnectInstance = true
-		} else {
-			hasNonConnectInstance = true
+		isConnect := ns.Connect.Native || ns.Kind == structs.ServiceKindConnectProxy
+		hasConnect = hasConnect || isConnect
+		hasNonConnect = hasNonConnect || !isConnect
+	}
+	// A terminating gateway links to a destination that has no instance.
+	if kind == structs.GatewayServiceKindDestination {
+		hasNonConnect = true
+	}
+
+	for _, wildcard := range wildcards {
+		if !wildcardLinkWanted(wildcard.GatewayKind, hasConnect, hasNonConnect) {
+			continue
 		}
-	}
-
-	for service := svcGateways.Next(); service != nil; service = svcGateways.Next() {
-		if wildcardSvc, ok := service.(*structs.GatewayService); ok && wildcardSvc != nil {
-			if wildcardSvc.GatewayKind == structs.ServiceKindIngressGateway && !hasConnectInstance {
-				continue
-			}
-			if wildcardSvc.GatewayKind == structs.ServiceKindTerminatingGateway && !hasNonConnectInstance && kind != structs.GatewayServiceKindDestination {
-				continue
-			}
-
-			// Copy the wildcard mapping and modify it
-			gatewaySvc := wildcardSvc.Clone()
-
-			gatewaySvc.Service = structs.NewServiceName(svc.Name, &svc.EnterpriseMeta)
-			gatewaySvc.FromWildcard = true
-			gatewaySvc.ServiceKind = kind
-
-			if err = updateGatewayService(tx, idx, gatewaySvc); err != nil {
-				return fmt.Errorf("Failed to associate service %q with gateway %q", gatewaySvc.Service.String(), gatewaySvc.Gateway.String())
-			}
-		}
-	}
-	return nil
-}
-
-// checkGatewayAndUpdate checks whether a service matches a
-// wildcard definition in gateway config entries and if so adds it the the
-// gateway-services table.
-func checkGatewayAndUpdate(tx WriteTxn, idx uint64, svc *structs.ServiceName, kind structs.GatewayServiceKind) error {
-	sn := structs.ServiceName{Name: svc.Name, EnterpriseMeta: svc.EnterpriseMeta}
-	svcGateways, err := tx.First(tableGatewayServices, indexService, sn)
-	if err != nil {
-		return fmt.Errorf("failed gateway lookup for %q: %s", svc.Name, err)
-	}
-
-	if service, ok := svcGateways.(*structs.GatewayService); ok && service != nil {
-		// Copy the wildcard mapping and modify it
-		gatewaySvc := service.Clone()
-
+		gatewaySvc := wildcard.Clone()
 		gatewaySvc.Service = structs.NewServiceName(svc.Name, &svc.EnterpriseMeta)
+		gatewaySvc.FromWildcard = true
 		gatewaySvc.ServiceKind = kind
-
-		if err = updateGatewayService(tx, idx, gatewaySvc); err != nil {
-			return fmt.Errorf("Failed to associate service %q with gateway %q", gatewaySvc.Service.String(), gatewaySvc.Gateway.String())
+		if linkErr := updateGatewayService(tx, idx, gatewaySvc); linkErr != nil {
+			return fmt.Errorf("failed to associate service %q with gateway %q: %w",
+				gatewaySvc.Service.String(), gatewaySvc.Gateway.String(), linkErr)
 		}
 	}
-
 	return nil
 }
 
-func cleanupGatewayWildcards(tx WriteTxn, idx uint64, sn structs.ServiceName, cleaningUpDestination bool) error {
-	// Clean up association between service name and gateways if needed
-	gateways, err := tx.Get(tableGatewayServices, indexService, sn)
-	if err != nil {
-		return fmt.Errorf("failed gateway lookup for %q: %s", sn.Name, err)
-	}
-
-	mappings := make([]*structs.GatewayService, 0)
-	for mapping := gateways.Next(); mapping != nil; mapping = gateways.Next() {
-		if gs, ok := mapping.(*structs.GatewayService); ok && gs != nil {
-			mappings = append(mappings, gs)
-		}
-	}
-
-	// Check whether there are any connect or non-connect instances remaining for this service.
-	// If there are no connect instances left, ingress gateways with a wildcard entry can remove
-	// their association with it (same with terminating gateways if there are no non-connect
-	// instances left).
-	hasConnectInstance, hasNonConnectInstance, err := serviceHasConnectInstances(tx, sn.Name, &sn.EnterpriseMeta)
+// setGatewayServiceKind sets the service kind of each gateway-services row of
+// svc.
+func setGatewayServiceKind(tx WriteTxn, idx uint64, svc *structs.ServiceName, kind structs.GatewayServiceKind) error {
+	links, err := gatewayLinksOf(tx, *svc)
 	if err != nil {
 		return err
 	}
-
-	// If we're deleting a service instance but this service is defined as a destination via config entry,
-	// keep the mapping around.
-	hasDestination := false
-	if !cleaningUpDestination {
-		q := configentry.NewKindName(structs.ServiceDefaults, sn.Name, &sn.EnterpriseMeta)
-		existing, err := tx.First(tableConfigEntries, indexID, q)
-		if err != nil {
-			return fmt.Errorf("failed config entry lookup: %s", err)
-		}
-		if existing != nil {
-			if entry, ok := existing.(*structs.ServiceConfigEntry); ok && entry.Destination != nil {
-				hasDestination = true
-			}
-		}
-	}
-
-	// Do the updates in a separate loop so we don't trash the iterator.
-	for _, m := range mappings {
-		// Only delete if association was created by a wildcard specifier.
-		// Otherwise the service was specified in the config entry, and the association should be maintained
-		// for when the service is re-registered
-		if m.FromWildcard {
-			if m.GatewayKind == structs.ServiceKindIngressGateway && hasConnectInstance {
-				continue
-			}
-			if m.GatewayKind == structs.ServiceKindTerminatingGateway && (hasNonConnectInstance || hasDestination) {
-				continue
-			}
-
-			if err := tx.Delete(tableGatewayServices, m); err != nil {
-				return fmt.Errorf("failed to truncate gateway services table: %v", err)
-			}
-			if err := indexUpdateMaxTxn(tx, idx, tableGatewayServices); err != nil {
-				return fmt.Errorf("failed updating gateway-services index: %v", err)
-			}
-		} else {
-			kind, err := GatewayServiceKind(tx, m.Service.Name, &m.Service.EnterpriseMeta)
-			if err != nil {
-				return fmt.Errorf("failed to get gateway service kind for service %s: %v", sn.Name, err)
-			}
-			checkGatewayAndUpdate(tx, idx, &structs.ServiceName{Name: m.Service.Name, EnterpriseMeta: m.Service.EnterpriseMeta}, kind)
+	for _, link := range links {
+		if linkErr := setLinkKind(tx, idx, link, kind); linkErr != nil {
+			return linkErr
 		}
 	}
 	return nil
 }
 
+// setLinkKind writes a copy of a gateway-services row with a new service
+// kind.
+func setLinkKind(tx WriteTxn, idx uint64, link *structs.GatewayService, kind structs.GatewayServiceKind) error {
+	updated := link.Clone()
+	updated.ServiceKind = kind
+	if err := updateGatewayService(tx, idx, updated); err != nil {
+		return fmt.Errorf("failed to associate service %q with gateway %q: %w",
+			updated.Service.String(), updated.Gateway.String(), err)
+	}
+	return nil
+}
+
+// gatewayLinksOf gives the gateway-services rows of a service name. The
+// caller can change the table after the call, because the rows are a copy of
+// the iterator.
+func gatewayLinksOf(tx ReadTxn, sn structs.ServiceName) ([]*structs.GatewayService, error) {
+	iter, err := tx.Get(tableGatewayServices, indexService, sn)
+	if err != nil {
+		return nil, fmt.Errorf("failed gateway lookup for %q: %w", sn.Name, err)
+	}
+	var links []*structs.GatewayService
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		links = append(links, asType[*structs.GatewayService](raw))
+	}
+	return links, nil
+}
+
+// cleanupGatewayWildcards updates the gateway-services rows of sn after a
+// delete of an instance or of a destination. A row from a wildcard goes away
+// when the service has no instance that the gateway kind needs. A row that a
+// config entry names stays, and gets the new kind of the service.
+func cleanupGatewayWildcards(tx WriteTxn, idx uint64, sn structs.ServiceName, cleaningUpDestination bool) error {
+	links, err := gatewayLinksOf(tx, sn)
+	if err != nil {
+		return err
+	}
+	hasConnect, hasNonConnect, err := remainingGatewayTargets(tx, sn, cleaningUpDestination)
+	if err != nil {
+		return err
+	}
+	kind, err := GatewayServiceKind(tx, sn.Name, &sn.EnterpriseMeta)
+	if err != nil {
+		return fmt.Errorf("failed to get gateway service kind for service %s: %w", sn.Name, err)
+	}
+	for _, link := range links {
+		if linkErr := cleanupGatewayLink(tx, idx, link, kind, hasConnect, hasNonConnect); linkErr != nil {
+			return linkErr
+		}
+	}
+	return nil
+}
+
+// remainingGatewayTargets tells if sn still has a connect instance, and if
+// it still has a target for a terminating gateway. A target for a
+// terminating gateway is an instance that is not connect native, or a
+// destination that the caller does not delete now.
+func remainingGatewayTargets(tx ReadTxn, sn structs.ServiceName, cleaningUpDestination bool) (hasConnect, hasNonConnect bool, err error) {
+	hasConnect, hasNonConnect, err = serviceHasConnectInstances(tx, sn.Name, &sn.EnterpriseMeta)
+	if err != nil || hasNonConnect || cleaningUpDestination {
+		return hasConnect, hasNonConnect, err
+	}
+	isDestination, err := serviceIsDestination(tx, sn)
+	return hasConnect, isDestination, err
+}
+
+// cleanupGatewayLink sets the kind of a row that a config entry names, and
+// deletes a row from a wildcard that has no target now.
+func cleanupGatewayLink(
+	tx WriteTxn,
+	idx uint64,
+	link *structs.GatewayService,
+	kind structs.GatewayServiceKind,
+	hasConnect, hasNonConnect bool,
+) error {
+	if !link.FromWildcard {
+		return setLinkKind(tx, idx, link, kind)
+	}
+	if wildcardLinkWanted(link.GatewayKind, hasConnect, hasNonConnect) {
+		return nil
+	}
+	if err := tx.Delete(tableGatewayServices, link); err != nil {
+		return fmt.Errorf("failed to truncate gateway services table: %w", err)
+	}
+	if err := indexUpdateMaxTxn(tx, idx, tableGatewayServices); err != nil {
+		return fmt.Errorf("failed updating gateway-services index: %w", err)
+	}
+	return nil
+}
+
+// serviceIsDestination tells if a service-defaults entry of sn has a
+// destination.
+func serviceIsDestination(tx ReadTxn, sn structs.ServiceName) (bool, error) {
+	q := configentry.NewKindName(structs.ServiceDefaults, sn.Name, &sn.EnterpriseMeta)
+	existing, err := tx.First(tableConfigEntries, indexID, q)
+	if err != nil {
+		return false, fmt.Errorf("failed config entry lookup: %w", err)
+	}
+	entry, ok := existing.(*structs.ServiceConfigEntry)
+	return ok && entry.Destination != nil, nil
+}
+
+// DumpGatewayServices gives each gateway-services row, except the wildcard
+// rows and the ingress rows from a wildcard with a different protocol.
 func (s *Store) DumpGatewayServices(ws memdb.WatchSet) (uint64, structs.GatewayServices, error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
 	iter, err := tx.Get(tableGatewayServices, indexID)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed to dump gateway-services: %s", err)
+		return 0, nil, fmt.Errorf("failed to dump gateway-services: %w", err)
 	}
 	ws.Add(iter.WatchCh())
 
-	maxIdx, results, err := s.collectGatewayServices(tx, ws, iter)
+	maxIdx, results, err := collectGatewayServices(tx, ws, iter)
 	if err != nil {
 		return 0, nil, err
 	}
-	idx := maxIndexTxn(tx, tableGatewayServices)
-
-	return lib.MaxUint64(maxIdx, idx), results, nil
+	return max(maxIdx, maxIndexTxn(tx, tableGatewayServices)), results, nil
 }
 
-func (s *Store) collectGatewayServices(tx ReadTxn, ws memdb.WatchSet, iter memdb.ResultIterator) (uint64, structs.GatewayServices, error) {
-	var maxIdx uint64
-	var results structs.GatewayServices
-
-	for obj := iter.Next(); obj != nil; obj = iter.Next() {
-		gs := obj.(*structs.GatewayService)
-		maxIdx = lib.MaxUint64(maxIdx, gs.ModifyIndex)
-
-		if gs.Service.Name != structs.WildcardSpecifier {
-			idx, matches, err := checkProtocolMatch(tx, ws, gs)
-			if err != nil {
-				return 0, nil, fmt.Errorf("failed checking protocol: %s", err)
-			}
-			maxIdx = lib.MaxUint64(maxIdx, idx)
-
-			if matches {
-				results = append(results, gs)
-			}
+// collectGatewayServices gives the rows of iter, except the wildcard rows and
+// the ingress rows from a wildcard with a different protocol.
+func collectGatewayServices(tx ReadTxn, ws memdb.WatchSet, iter memdb.ResultIterator) (maxIdx uint64, results structs.GatewayServices, err error) {
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		gs := asType[*structs.GatewayService](raw)
+		maxIdx = max(maxIdx, gs.ModifyIndex)
+		if gs.Service.Name == structs.WildcardSpecifier {
+			continue
+		}
+		idx, matches, matchErr := checkProtocolMatch(tx, ws, gs)
+		if matchErr != nil {
+			return 0, nil, fmt.Errorf("failed checking protocol: %w", matchErr)
+		}
+		maxIdx = max(maxIdx, idx)
+		if matches {
+			results = append(results, gs)
 		}
 	}
 	return maxIdx, results, nil
 }
 
-// TODO: How to handle index rolling back when a config entry is
-// deleted that references a service?
-// We might need something like the service_last_extinction index?
-func serviceGatewayNodes(tx ReadTxn, ws memdb.WatchSet, service string, kind structs.ServiceKind, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.ServiceNodes, error) {
-	if peerName != "" {
-		return 0, nil, nil
-	}
-
-	// Look up gateway name associated with the service
+// serviceGatewayNodes gives the instances of each gateway of kind that links
+// to a local service.
+func serviceGatewayNodes(
+	tx ReadTxn,
+	ws memdb.WatchSet,
+	service string,
+	kind structs.ServiceKind,
+	entMeta *acl.EnterpriseMeta,
+) (maxIdx uint64, ret structs.ServiceNodes, err error) {
 	gws, err := tx.Get(tableGatewayServices, indexService, structs.NewServiceName(service, entMeta))
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed gateway lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed gateway lookup: %w", err)
 	}
-
-	// Adding this channel to the WatchSet means that the watch will fire if a config entry targeting the service is added.
-	// Otherwise, if there's no associated gateway, then no watch channel would be returned
+	// This watch fires when a config entry links a gateway to the service
+	// later.
 	ws.Add(gws.WatchCh())
 
-	var ret structs.ServiceNodes
-	var maxIdx uint64
-
-	for gateway := gws.Next(); gateway != nil; gateway = gws.Next() {
-		mapping := gateway.(*structs.GatewayService)
-		// TODO(ingress): Test this conditional
+	for raw := gws.Next(); raw != nil; raw = gws.Next() {
+		mapping := asType[*structs.GatewayService](raw)
 		if mapping.GatewayKind != kind {
 			continue
 		}
-		maxIdx = lib.MaxUint64(maxIdx, mapping.ModifyIndex)
-
-		// Look up nodes for gateway
-		q := Query{
-			Value:          mapping.Gateway.Name,
-			EnterpriseMeta: mapping.Gateway.EnterpriseMeta,
+		maxIdx = max(maxIdx, mapping.ModifyIndex)
+		idx, nodes, gwErr := gatewayInstances(tx, ws, mapping.Gateway)
+		if gwErr != nil {
+			return 0, nil, gwErr
 		}
-		gwServices, err := tx.Get(tableServices, indexService, q)
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed service lookup: %s", err)
-		}
-
-		var exists bool
-		for svc := gwServices.Next(); svc != nil; svc = gwServices.Next() {
-			sn := svc.(*structs.ServiceNode)
-			ret = append(ret, sn)
-
-			// Tracking existence to know whether we should check extinction index for service
-			exists = true
-		}
-
-		// This prevents the index from sliding back if case all instances of the gateway service are deregistered
-		svcIdx := maxIndexForService(tx, mapping.Gateway.Name, exists, false, &mapping.Gateway.EnterpriseMeta, structs.DefaultPeerKeyword)
-		maxIdx = lib.MaxUint64(maxIdx, svcIdx)
-
-		// Ensure that blocking queries wake up if the gateway-service mapping exists, but the gateway does not exist yet
-		if !exists {
-			ws.Add(gwServices.WatchCh())
-		}
+		maxIdx = max(maxIdx, idx)
+		ret = append(ret, nodes...)
 	}
 	return maxIdx, ret, nil
 }
 
-// checkProtocolMatch filters out any GatewayService entries added from a wildcard with a protocol
-// that doesn't match the one configured in their discovery chain.
-func checkProtocolMatch(tx ReadTxn, ws memdb.WatchSet, svc *structs.GatewayService) (uint64, bool, error) {
+// gatewayInstances gives the instances of a gateway service. The index does
+// not go back when the last instance goes away.
+func gatewayInstances(tx ReadTxn, ws memdb.WatchSet, gateway structs.ServiceName) (idx uint64, nodes structs.ServiceNodes, err error) {
+	q := Query{
+		Value:          gateway.Name,
+		EnterpriseMeta: gateway.EnterpriseMeta,
+	}
+	iter, err := tx.Get(tableServices, indexService, q)
+	if err != nil {
+		return 0, nil, fmt.Errorf("failed service lookup: %w", err)
+	}
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		nodes = append(nodes, asType[*structs.ServiceNode](raw))
+	}
+	exists := len(nodes) > 0
+	idx = maxIndexForService(tx, gateway.Name, exists, false, &gateway.EnterpriseMeta, structs.DefaultPeerKeyword)
+	// Wake the query when the gateway registers after its config entry.
+	if !exists {
+		ws.Add(iter.WatchCh())
+	}
+	return idx, nodes, nil
+}
+
+// checkProtocolMatch tells if a gateway-services row stays in the results.
+// An ingress row from a wildcard stays only when its protocol is the protocol
+// of the discovery chain of the service.
+func checkProtocolMatch(tx ReadTxn, ws memdb.WatchSet, svc *structs.GatewayService) (idx uint64, matches bool, err error) {
 	if svc.GatewayKind != structs.ServiceKindIngressGateway || !svc.FromWildcard {
 		return 0, true, nil
 	}
-
 	idx, protocol, err := protocolForService(tx, ws, svc.Service)
 	if err != nil {
 		return 0, false, err
 	}
-
 	return idx, svc.Protocol == protocol, nil
 }
 
+// upsertKindServiceName writes the kind-service-names row of a service when
+// the table does not have it.
 func upsertKindServiceName(tx WriteTxn, idx uint64, kind structs.ServiceKind, name structs.ServiceName) error {
-	// TODO(peering): make this peering aware
 	q := KindServiceNameQuery{Name: name.Name, Kind: kind, EnterpriseMeta: name.EnterpriseMeta}
 	existing, err := tx.First(tableKindServiceNames, indexID, q)
-	if err != nil {
+	if err != nil || existing != nil {
 		return err
 	}
-
-	// Service name is already known. Nothing to do.
-	if existing != nil {
-		return nil
-	}
-
 	ksn := KindServiceName{
 		Kind:    kind,
 		Service: name,
@@ -4274,52 +4257,50 @@ func upsertKindServiceName(tx WriteTxn, idx uint64, kind structs.ServiceKind, na
 		},
 	}
 	if err := tx.Insert(tableKindServiceNames, &ksn); err != nil {
-		return fmt.Errorf("failed inserting %s/%s into %s: %s", kind, name.String(), tableKindServiceNames, err)
+		return fmt.Errorf("failed inserting %s/%s into %s: %w", kind, name.String(), tableKindServiceNames, err)
 	}
 	return updateKindServiceNamesIndex(tx, idx, kind, name.EnterpriseMeta)
 }
 
+// cleanupKindServiceName deletes the kind-service-names row of a service.
 func cleanupKindServiceName(tx WriteTxn, idx uint64, name structs.ServiceName, kind structs.ServiceKind) error {
 	q := KindServiceNameQuery{Name: name.Name, Kind: kind, EnterpriseMeta: name.EnterpriseMeta}
 	if _, err := tx.DeleteAll(tableKindServiceNames, indexID, q); err != nil {
-		return fmt.Errorf("failed to delete %s from %s: %s", name, tableKindServiceNames, err)
+		return fmt.Errorf("failed to delete %s from %s: %w", name, tableKindServiceNames, err)
 	}
 	return updateKindServiceNamesIndex(tx, idx, kind, name.EnterpriseMeta)
 }
 
-// CatalogDump returns all the contents of the node, service and check tables.
-// In Enterprise, this will return entries across all partitions and namespaces.
-// TODO(peering) make this peering aware?
+// CatalogDump gives each row of the node, service and check tables, in all
+// partitions and namespaces.
 func (s *Store) CatalogDump() (*structs.CatalogContents, error) {
-	tx := s.db.Txn(false)
-	contents := &structs.CatalogContents{}
+	tx := s.db.ReadTxn()
+	defer tx.Abort()
 
-	nodes, err := tx.Get(tableNodes, indexID)
+	nodes, err := dumpTable[*structs.Node](tx, tableNodes)
 	if err != nil {
-		return nil, fmt.Errorf("failed nodes lookup: %s", err)
+		return nil, err
 	}
-	for node := nodes.Next(); node != nil; node = nodes.Next() {
-		n := node.(*structs.Node)
-		contents.Nodes = append(contents.Nodes, n)
-	}
-
-	services, err := tx.Get(tableServices, indexID)
+	services, err := dumpTable[*structs.ServiceNode](tx, tableServices)
 	if err != nil {
-		return nil, fmt.Errorf("failed services lookup: %s", err)
+		return nil, err
 	}
-	for service := services.Next(); service != nil; service = services.Next() {
-		svc := service.(*structs.ServiceNode)
-		contents.Services = append(contents.Services, svc)
-	}
-
-	checks, err := tx.Get(tableChecks, indexID)
+	checks, err := dumpTable[*structs.HealthCheck](tx, tableChecks)
 	if err != nil {
-		return nil, fmt.Errorf("failed checks lookup: %s", err)
+		return nil, err
 	}
-	for check := checks.Next(); check != nil; check = checks.Next() {
-		c := check.(*structs.HealthCheck)
-		contents.Checks = append(contents.Checks, c)
-	}
+	return &structs.CatalogContents{Nodes: nodes, Services: services, Checks: checks}, nil
+}
 
-	return contents, nil
+// dumpTable gives each row of a table in the order of its ID index.
+func dumpTable[T any](tx ReadTxn, table string) ([]T, error) {
+	iter, err := tx.Get(table, indexID)
+	if err != nil {
+		return nil, fmt.Errorf("failed %s lookup: %w", table, err)
+	}
+	var rows []T
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		rows = append(rows, asType[T](raw))
+	}
+	return rows, nil
 }
