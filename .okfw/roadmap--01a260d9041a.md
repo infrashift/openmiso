@@ -126,6 +126,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 22h: the first part of `listeners.go`. New functions split the 582-line `listenersFromSnapshotConnectProxy`: the chain, destination, peered, prepared query and exposed path listeners, and the transparent outbound listener. The code makes the outbound listener only in transparent mode, so a nil listener cannot occur. `listeners.go` stays out of `.lint-clean` until the other parts are clean. The golden files stay the same.
    - Batch 22i: the second part of `listeners.go`. New functions split the inbound listener, the gateway bind addresses, the check path parser and the exposed check listener. The batch fixes two bugs. The public listener went out without its RBAC filter and TLS context when one of them failed (security, fails closed now). A gateway config value with a wrong type stopped the listeners of an ingress or API gateway. The golden files stay the same.
    - Batch 22j: the third part of `listeners.go`. New functions split the terminating gateway listener and its filter chain. They make the service, destination and fallback chains, the TLS socket and the L7 filters. One helper gives the local RBAC data. The golden files stay the same.
+   - Batch 22k: the fourth part of `listeners.go`. New functions split the mesh gateway listener and its peered service chain. They make the remote, WAN federation, peering and catch-all chains. One helper makes a TCP proxy chain. The golden files stay the same.
 5. `agent/dns`.
 6. `api`, then `command`.
 

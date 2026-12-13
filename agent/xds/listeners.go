@@ -44,7 +44,6 @@ import (
 	"github.com/infrashift/openmiso/agent/xds/accesslogs"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
 	"github.com/infrashift/openmiso/lib"
-	"github.com/infrashift/openmiso/lib/stringslice"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/sdk/iptables"
 	"github.com/infrashift/openmiso/types"
@@ -2082,229 +2081,204 @@ func (s *ResourceGenerator) makeMeshGatewayListener(name, addr string, port int,
 	if err != nil {
 		return nil, err
 	}
-
-	sniCluster, err := makeSNIClusterFilter()
-	if err != nil {
-		return nil, err
-	}
-
-	// The cluster name here doesn't matter as the sni_cluster
-	// filter will fill it in for us.
-	filterOpts := listenerFilterOpts{
-		accessLogs: &cfgSnap.Proxy.AccessLogs,
-		cluster:    "",
-		filterName: name,
-		logger:     s.Logger,
-		statPrefix: "mesh_gateway_local.",
-	}
-	tcpProxy, err := makeTCPProxyFilter(filterOpts)
-	if err != nil {
-		return nil, err
-	}
-
-	sniClusterChain := &envoy_listener_v3.FilterChain{
-		Filters: []*envoy_listener_v3.Filter{
-			sniCluster,
-			tcpProxy,
-		},
-	}
-
-	opts := makeListenerOpts{
+	l := makeListener(makeListenerOpts{
 		name:       name,
 		accessLogs: cfgSnap.Proxy.AccessLogs,
 		addr:       addr,
 		port:       port,
 		direction:  envoy_core_v3.TrafficDirection_UNSPECIFIED,
 		logger:     s.Logger,
-	}
-	l := makeListener(opts)
+	})
 	l.ListenerFilters = []*envoy_listener_v3.ListenerFilter{tlsInspector}
 
+	if l.FilterChains, err = s.meshGatewayPeeredServiceChains(cfgSnap); err != nil {
+		return nil, err
+	}
+	// The listener has one filter chain for each remote datacenter or
+	// partition.
+	keys := cfgSnap.MeshGateway.GatewayKeys()
+	err = s.addMeshGatewayRemoteChains(cfgSnap, l, name, keys)
+	if err == nil && meshGatewayWANFederation(cfgSnap) {
+		err = s.addMeshGatewayWANFederationChains(cfgSnap, l, name, keys)
+	}
+	if err == nil {
+		err = s.addMeshGatewayPeeringChains(cfgSnap, l, name)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// The SNI cluster chain has no match, so it catches all the other
+	// traffic. It must be the last chain.
+	sniClusterChain, err := s.makeMeshGatewaySNIClusterChain(cfgSnap, name)
+	if err != nil {
+		return nil, err
+	}
+	l.FilterChains = append(l.FilterChains, sniClusterChain)
+	return l, nil
+}
+
+// makeMeshGatewaySNIClusterChain returns the catch-all filter chain of a mesh
+// gateway. The sni_cluster filter sets the cluster from the SNI, so the TCP
+// proxy has no cluster name.
+func (s *ResourceGenerator) makeMeshGatewaySNIClusterChain(cfgSnap *proxycfg.ConfigSnapshot, name string) (*envoy_listener_v3.FilterChain, error) {
+	sniCluster, err := makeSNIClusterFilter()
+	if err != nil {
+		return nil, err
+	}
+	tcpProxy, err := makeTCPProxyFilter(listenerFilterOpts{
+		accessLogs: &cfgSnap.Proxy.AccessLogs,
+		cluster:    "",
+		filterName: name,
+		logger:     s.Logger,
+		statPrefix: "mesh_gateway_local.",
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &envoy_listener_v3.FilterChain{
+		Filters: []*envoy_listener_v3.Filter{sniCluster, tcpProxy},
+	}, nil
+}
+
+// makeTCPProxyChain returns a filter chain with one TCP proxy filter to the
+// cluster. The chain matches on the server names.
+func (s *ResourceGenerator) makeTCPProxyChain(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	cluster, filterName, statPrefix string,
+	serverNames ...string,
+) (*envoy_listener_v3.FilterChain, error) {
+	tcpProxy, err := makeTCPProxyFilter(listenerFilterOpts{
+		accessLogs: &cfgSnap.Proxy.AccessLogs,
+		cluster:    cluster,
+		filterName: filterName,
+		logger:     s.Logger,
+		statPrefix: statPrefix,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &envoy_listener_v3.FilterChain{
+		FilterChainMatch: makeSNIFilterChainMatch(serverNames...),
+		Filters:          []*envoy_listener_v3.Filter{tcpProxy},
+	}, nil
+}
+
+// meshGatewayPeeredServiceChains returns a filter chain for each service that
+// the mesh gateway exports to peers. A service that is not ready has no chain.
+func (s *ResourceGenerator) meshGatewayPeeredServiceChains(cfgSnap *proxycfg.ConfigSnapshot) ([]*envoy_listener_v3.FilterChain, error) {
+	var chains []*envoy_listener_v3.FilterChain
 	for _, svc := range cfgSnap.MeshGatewayValidExportedServices() {
 		peerNames := cfgSnap.MeshGateway.ExportedServicesWithPeers[svc]
-		chain := cfgSnap.MeshGateway.DiscoveryChain[svc]
+		discoChain := cfgSnap.MeshGateway.DiscoveryChain[svc]
 
-		filterChain, err := s.makeMeshGatewayPeerFilterChain(cfgSnap, svc, peerNames, chain)
+		filterChain, err := s.makeMeshGatewayPeerFilterChain(cfgSnap, svc, peerNames, discoChain)
 		if err != nil {
 			return nil, err
-		} else if filterChain == nil {
-			continue
 		}
-
-		l.FilterChains = append(l.FilterChains, filterChain)
+		if filterChain != nil {
+			chains = append(chains, filterChain)
+		}
 	}
+	return chains, nil
+}
 
-	// We need 1 Filter Chain per remote cluster
-	keys := cfgSnap.MeshGateway.GatewayKeys()
+// addMeshGatewayRemoteChains adds a filter chain for each remote datacenter or
+// partition of the gateway keys. A chain matches on all the SNI names of the
+// remote gateway.
+func (s *ResourceGenerator) addMeshGatewayRemoteChains(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	l *envoy_listener_v3.Listener,
+	name string,
+	keys []proxycfg.GatewayKey,
+) error {
 	for _, key := range keys {
 		if key.Matches(cfgSnap.Datacenter, cfgSnap.ProxyID.PartitionOrEmpty()) {
-			continue // skip local
+			continue // The local gateway has no remote chain.
 		}
-
 		clusterName := connect.GatewaySNI(key.Datacenter, key.Partition, cfgSnap.Roots.TrustDomain)
-		filterName := fmt.Sprintf("%s.%s", name, key.String())
-
-		filterOpts := listenerFilterOpts{
-			accessLogs: &cfgSnap.Proxy.AccessLogs,
-			cluster:    clusterName,
-			filterName: filterName,
-			logger:     s.Logger,
-			statPrefix: "mesh_gateway_remote.",
-		}
-		dcTCPProxy, err := makeTCPProxyFilter(filterOpts)
+		chain, err := s.makeTCPProxyChain(cfgSnap, clusterName, name+"."+key.String(),
+			"mesh_gateway_remote.", "*."+clusterName)
 		if err != nil {
-			return nil, err
+			return err
 		}
-
-		l.FilterChains = append(l.FilterChains, &envoy_listener_v3.FilterChain{
-			FilterChainMatch: &envoy_listener_v3.FilterChainMatch{
-				ServerNames: []string{fmt.Sprintf("*.%s", clusterName)},
-			},
-			Filters: []*envoy_listener_v3.Filter{
-				dcTCPProxy,
-			},
-		})
+		l.FilterChains = append(l.FilterChains, chain)
 	}
+	return nil
+}
 
-	// --------
-	// WAN Federation over mesh gateways
-	// --------
-
-	if cfgSnap.ProxyID.InDefaultPartition() &&
-		cfgSnap.ServiceMeta[structs.MetaWANFederationKey] == "1" &&
-		cfgSnap.ServerSNIFn != nil {
-
-		for _, key := range keys {
-			if key.Datacenter == cfgSnap.Datacenter {
-				continue // skip local
-			}
-			clusterName := cfgSnap.ServerSNIFn(key.Datacenter, "")
-			filterName := fmt.Sprintf("%s.%s", name, key.String())
-			filterOpts := listenerFilterOpts{
-				accessLogs: &cfgSnap.Proxy.AccessLogs,
-				cluster:    clusterName,
-				filterName: filterName,
-				logger:     s.Logger,
-				statPrefix: "mesh_gateway_remote.",
-			}
-			dcTCPProxy, err := makeTCPProxyFilter(filterOpts)
-			if err != nil {
-				return nil, err
-			}
-
-			l.FilterChains = append(l.FilterChains, &envoy_listener_v3.FilterChain{
-				FilterChainMatch: &envoy_listener_v3.FilterChainMatch{
-					ServerNames: []string{fmt.Sprintf("*.%s", clusterName)},
-				},
-				Filters: []*envoy_listener_v3.Filter{
-					dcTCPProxy,
-				},
-			})
+// addMeshGatewayWANFederationChains adds the filter chains of the WAN
+// federation over mesh gateways. Each remote datacenter gets a wildcard chain
+// to its servers. Each local server gets a chain that matches its own name.
+func (s *ResourceGenerator) addMeshGatewayWANFederationChains(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	l *envoy_listener_v3.Listener,
+	name string,
+	keys []proxycfg.GatewayKey,
+) error {
+	for _, key := range keys {
+		if key.Datacenter == cfgSnap.Datacenter {
+			continue // The local datacenter has no remote chain.
 		}
-
-		// Wildcard all flavors to each server.
-		servers, _ := cfgSnap.MeshGateway.WatchedLocalServers.Get(structs.ConsulServiceName)
-		for _, srv := range servers {
-			clusterName := cfgSnap.ServerSNIFn(cfgSnap.Datacenter, srv.Node.Node)
-
-			filterName := fmt.Sprintf("%s.%s", name, cfgSnap.Datacenter)
-			filterOpts := listenerFilterOpts{
-				accessLogs: &cfgSnap.Proxy.AccessLogs,
-				cluster:    clusterName,
-				filterName: filterName,
-				logger:     s.Logger,
-				statPrefix: "mesh_gateway_local_server.",
-			}
-			dcTCPProxy, err := makeTCPProxyFilter(filterOpts)
-			if err != nil {
-				return nil, err
-			}
-
-			l.FilterChains = append(l.FilterChains, &envoy_listener_v3.FilterChain{
-				FilterChainMatch: &envoy_listener_v3.FilterChainMatch{
-					ServerNames: []string{clusterName},
-				},
-				Filters: []*envoy_listener_v3.Filter{
-					dcTCPProxy,
-				},
-			})
-		}
-	}
-
-	// --------
-	// Peering control plane
-	// --------
-
-	// Create a single filter chain for local servers to be dialed by peers.
-	// When peering through gateways we load balance across the local servers. They cannot be addressed individually.
-	if cfgSnap.MeshConfig().PeerThroughMeshGateways() {
-		servers, _ := cfgSnap.MeshGateway.WatchedLocalServers.Get(structs.ConsulServiceName)
-
-		// Peering control-plane traffic can only ever be handled by the local leader.
-		// We avoid routing to read replicas since they will never be Raft voters.
-		if haveVoters(servers) {
-			clusterName := connect.PeeringServerSAN(cfgSnap.Datacenter, cfgSnap.Roots.TrustDomain)
-			filterName := fmt.Sprintf("%s.%s", name, cfgSnap.Datacenter)
-
-			filterOpts := listenerFilterOpts{
-				accessLogs: &cfgSnap.Proxy.AccessLogs,
-				cluster:    clusterName,
-				filterName: filterName,
-				logger:     s.Logger,
-				statPrefix: "mesh_gateway_local_peering_server.",
-			}
-			filter, err := makeTCPProxyFilter(filterOpts)
-			if err != nil {
-				return nil, err
-			}
-
-			l.FilterChains = append(l.FilterChains, &envoy_listener_v3.FilterChain{
-				FilterChainMatch: &envoy_listener_v3.FilterChainMatch{
-					ServerNames: []string{clusterName},
-				},
-				Filters: []*envoy_listener_v3.Filter{
-					filter,
-				},
-			})
-		}
-	}
-
-	// Create a filter chain per outbound peer server cluster. Listen for the SNI provided
-	// as the peer's ServerName.
-	var peerServerFilterChains []*envoy_listener_v3.FilterChain
-	for name := range cfgSnap.MeshGateway.PeerServers {
-
-		filterOpts := listenerFilterOpts{
-			accessLogs: &cfgSnap.Proxy.AccessLogs,
-			cluster:    name,
-			filterName: name,
-			logger:     s.Logger,
-			statPrefix: "mesh_gateway_remote_peering_servers.",
-		}
-		dcTCPProxy, err := makeTCPProxyFilter(filterOpts)
+		clusterName := cfgSnap.ServerSNIFn(key.Datacenter, "")
+		chain, err := s.makeTCPProxyChain(cfgSnap, clusterName, name+"."+key.String(),
+			"mesh_gateway_remote.", "*."+clusterName)
 		if err != nil {
-			return nil, err
+			return err
 		}
-
-		peerServerFilterChains = append(peerServerFilterChains, &envoy_listener_v3.FilterChain{
-			FilterChainMatch: makeSNIFilterChainMatch(name),
-			Filters: []*envoy_listener_v3.Filter{
-				dcTCPProxy,
-			},
-		})
+		l.FilterChains = append(l.FilterChains, chain)
 	}
 
-	// Sort so the output is stable and the listener doesn't get drained
-	sort.Slice(peerServerFilterChains, func(i, j int) bool {
-		return peerServerFilterChains[i].FilterChainMatch.ServerNames[0] < peerServerFilterChains[j].FilterChainMatch.ServerNames[0]
+	for _, srv := range meshGatewayLocalServers(cfgSnap) {
+		clusterName := cfgSnap.ServerSNIFn(cfgSnap.Datacenter, srv.Node.Node)
+		chain, err := s.makeTCPProxyChain(cfgSnap, clusterName, name+"."+cfgSnap.Datacenter,
+			"mesh_gateway_local_server.", clusterName)
+		if err != nil {
+			return err
+		}
+		l.FilterChains = append(l.FilterChains, chain)
+	}
+	return nil
+}
+
+// addMeshGatewayPeeringChains adds the filter chains of the peering control
+// plane. When the peers go through the mesh gateways, one chain goes to the
+// local servers. Then each outbound peer server cluster gets a chain that
+// matches the server name of the peer.
+func (s *ResourceGenerator) addMeshGatewayPeeringChains(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	l *envoy_listener_v3.Listener,
+	name string,
+) error {
+	// The traffic goes to all the local servers, because a peer cannot
+	// address one server. Only the local leader handles the peering control
+	// plane, so the chain needs a voter. A read replica is never a Raft voter.
+	if cfgSnap.MeshConfig().PeerThroughMeshGateways() && haveVoters(meshGatewayLocalServers(cfgSnap)) {
+		clusterName := connect.PeeringServerSAN(cfgSnap.Datacenter, cfgSnap.Roots.TrustDomain)
+		chain, err := s.makeTCPProxyChain(cfgSnap, clusterName, name+"."+cfgSnap.Datacenter,
+			"mesh_gateway_local_peering_server.", clusterName)
+		if err != nil {
+			return err
+		}
+		l.FilterChains = append(l.FilterChains, chain)
+	}
+
+	peerServerChains := make([]*envoy_listener_v3.FilterChain, 0, len(cfgSnap.MeshGateway.PeerServers))
+	for serverName := range cfgSnap.MeshGateway.PeerServers {
+		chain, err := s.makeTCPProxyChain(cfgSnap, serverName, serverName,
+			"mesh_gateway_remote_peering_servers.", serverName)
+		if err != nil {
+			return err
+		}
+		peerServerChains = append(peerServerChains, chain)
+	}
+	// Sort the chains, so that the output is stable and Envoy does not drain
+	// the listener.
+	sort.Slice(peerServerChains, func(i, j int) bool {
+		return peerServerChains[i].FilterChainMatch.ServerNames[0] < peerServerChains[j].FilterChainMatch.ServerNames[0]
 	})
-	l.FilterChains = append(l.FilterChains, peerServerFilterChains...)
-
-	// This needs to get tacked on at the end as it has no
-	// matching and will act as a catch all
-	l.FilterChains = append(l.FilterChains, sniClusterChain)
-
-	return l, nil
+	l.FilterChains = append(l.FilterChains, peerServerChains...)
+	return nil
 }
 
 func (s *ResourceGenerator) makeMeshGatewayPeerFilterChain(
@@ -2313,19 +2287,17 @@ func (s *ResourceGenerator) makeMeshGatewayPeerFilterChain(
 	peerNames []string,
 	chain *structs.CompiledDiscoveryChain,
 ) (*envoy_listener_v3.FilterChain, error) {
-	var (
-		useHTTPFilter = structs.IsProtocolHTTPLike(chain.Protocol)
-		// RDS, Envoy's Route Discovery Service, is only used for HTTP services.
-		useRDS = useHTTPFilter
-	)
+	// RDS, the route discovery service of Envoy, is only for HTTP services.
+	useHTTPFilter := structs.IsProtocolHTTPLike(chain.Protocol)
+	useRDS := useHTTPFilter
 	if useHTTPFilter && cfgSnap.MeshGateway.Leaf == nil {
-		return nil, nil // ignore; not ready
+		return nil, nil // The leaf is not ready. Ignore the service.
 	}
 
 	var clusterName string
 	if !useRDS {
-		// When not using RDS we must generate a cluster name to attach to the filter chain.
-		// With RDS, cluster names get attached to the dynamic routes instead.
+		// Without RDS, the filter chain needs a cluster name. With RDS, the
+		// dynamic routes have the cluster names.
 		target, err := simpleChainTarget(chain)
 		if err != nil {
 			return nil, err
@@ -2334,14 +2306,11 @@ func (s *ResourceGenerator) makeMeshGatewayPeerFilterChain(
 	}
 
 	uid := proxycfg.NewUpstreamIDFromServiceName(svc)
-
-	filterName := fmt.Sprintf("%s.%s.%s.%s", chain.ServiceName, chain.Namespace, chain.Partition, chain.Datacenter)
-
 	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
 		accessLogs:           &cfgSnap.Proxy.AccessLogs,
 		routeName:            uid.EnvoyID(),
 		clusterName:          clusterName,
-		filterName:           filterName,
+		filterName:           fmt.Sprintf("%s.%s.%s.%s", chain.ServiceName, chain.Namespace, chain.Partition, chain.Datacenter),
 		protocol:             chain.Protocol,
 		useRDS:               useRDS,
 		statPrefix:           "mesh_gateway_local_peered.",
@@ -2351,39 +2320,46 @@ func (s *ResourceGenerator) makeMeshGatewayPeerFilterChain(
 	if err != nil {
 		return nil, err
 	}
-
-	var peeredServerNames []string
-	for _, peerName := range peerNames {
-		peeredSNI := connect.PeeredServiceSNI(
-			svc.Name,
-			svc.NamespaceOrDefault(),
-			svc.PartitionOrDefault(),
-			peerName,
-			cfgSnap.Roots.TrustDomain,
-		)
-		peeredServerNames = append(peeredServerNames, peeredSNI)
-	}
 	filterChain.FilterChainMatch = &envoy_listener_v3.FilterChainMatch{
-		ServerNames: peeredServerNames,
+		ServerNames: peeredServiceSNIs(cfgSnap, svc, peerNames),
 	}
 
+	// The gateway terminates TLS only for an L7 proxy.
 	if useHTTPFilter {
-		// We only terminate TLS if we're doing an L7 proxy.
-		var peerBundles []*pbpeering.PeeringTrustBundle
-		for _, bundle := range cfgSnap.MeshGateway.PeeringTrustBundles {
-			if stringslice.Contains(peerNames, bundle.PeerName) {
-				peerBundles = append(peerBundles, bundle)
-			}
-		}
-
-		peeredTransportSocket, err := createDownstreamTransportSocketForConnectTLS(cfgSnap, peerBundles)
+		peeredTransportSocket, err := createDownstreamTransportSocketForConnectTLS(cfgSnap,
+			meshGatewayPeerBundles(cfgSnap, peerNames))
 		if err != nil {
 			return nil, err
 		}
 		filterChain.TransportSocket = peeredTransportSocket
 	}
-
 	return filterChain, nil
+}
+
+// peeredServiceSNIs returns the SNI name of the service for each peer.
+func peeredServiceSNIs(cfgSnap *proxycfg.ConfigSnapshot, svc structs.ServiceName, peerNames []string) []string {
+	names := make([]string, 0, len(peerNames))
+	for _, peerName := range peerNames {
+		names = append(names, connect.PeeredServiceSNI(
+			svc.Name,
+			svc.NamespaceOrDefault(),
+			svc.PartitionOrDefault(),
+			peerName,
+			cfgSnap.Roots.TrustDomain,
+		))
+	}
+	return names
+}
+
+// meshGatewayPeerBundles returns the trust bundles of the peers in peerNames.
+func meshGatewayPeerBundles(cfgSnap *proxycfg.ConfigSnapshot, peerNames []string) []*pbpeering.PeeringTrustBundle {
+	var bundles []*pbpeering.PeeringTrustBundle
+	for _, bundle := range cfgSnap.MeshGateway.PeeringTrustBundles {
+		if slices.Contains(peerNames, bundle.PeerName) {
+			bundles = append(bundles, bundle)
+		}
+	}
+	return bundles
 }
 
 type filterChainOpts struct {
