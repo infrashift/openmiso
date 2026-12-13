@@ -82,21 +82,19 @@ func makeRouteDiscoChainTests(enterprise bool) []routeTestCase {
 }
 
 func TestRoutesFromSnapshot(t *testing.T) {
-	// TODO: we should move all of these to TestAllResourcesFromSnapshot
-	// eventually to test all of the xDS types at once with the same input,
-	// just as it would be triggered by our xDS server.
+	// TODO: move all of these tests to TestAllResourcesFromSnapshot. That
+	// test does all the xDS types at the same time with the same input, as the
+	// xDS server does.
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
 	}
 
-	tests := []routeTestCase{
+	tests := append([]routeTestCase{
 		// TODO(rb): test match stanza skipped for grpc
 		// Start ingress gateway test cases
 		{
-			name: "ingress-config-entry-nil",
-			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				return proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry(t)
-			},
+			name:   "ingress-config-entry-nil",
+			create: proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry,
 		},
 		{
 			name: "ingress-defaults-no-chain",
@@ -215,7 +213,8 @@ func TestRoutesFromSnapshot(t *testing.T) {
 								{Kind: structs.HTTPRoute, Name: "backend-route"},
 								{Kind: structs.HTTPRoute, Name: "frontend-route"},
 								{Kind: structs.HTTPRoute, Name: "generic-route"},
-							}},
+							},
+						},
 					}
 				},
 					[]structs.BoundRoute{
@@ -255,9 +254,7 @@ func TestRoutesFromSnapshot(t *testing.T) {
 					}, nil, nil)
 			},
 		},
-	}
-
-	tests = append(tests, makeRouteDiscoChainTests(false)...)
+	}, makeRouteDiscoChainTests(false)...)
 
 	latestEnvoyVersion := xdscommon.EnvoyVersions()[0]
 	for _, envoyVersion := range xdscommon.EnvoyVersions() {
@@ -281,7 +278,7 @@ func TestRoutesFromSnapshot(t *testing.T) {
 					require.NoError(t, err)
 
 					sort.Slice(routes, func(i, j int) bool {
-						return routes[i].(*envoy_route_v3.RouteConfiguration).Name < routes[j].(*envoy_route_v3.RouteConfiguration).Name
+						return resourceSortName(t, routes[i]) < resourceSortName(t, routes[j])
 					})
 					r, err := createResponse(xdscommon.RouteType, routes)
 					require.NoError(t, err)
@@ -303,7 +300,7 @@ func TestRoutesFromSnapshot(t *testing.T) {
 }
 
 func TestEnvoyLBConfig_InjectToRouteAction(t *testing.T) {
-	var tests = []struct {
+	tests := []struct {
 		name     string
 		lb       *structs.LoadBalancer
 		expected *envoy_route_v3.RouteAction
@@ -313,7 +310,7 @@ func TestEnvoyLBConfig_InjectToRouteAction(t *testing.T) {
 			lb: &structs.LoadBalancer{
 				Policy: "",
 			},
-			// we only modify route actions for hash-based LB policies
+			// Only hash-based LB policies change the route actions.
 			expected: &envoy_route_v3.RouteAction{},
 		},
 		{
@@ -324,7 +321,7 @@ func TestEnvoyLBConfig_InjectToRouteAction(t *testing.T) {
 					ChoiceCount: 3,
 				},
 			},
-			// we only modify route actions for hash-based LB policies
+			// Only hash-based LB policies change the route actions.
 			expected: &envoy_route_v3.RouteAction{},
 		},
 		{
@@ -552,6 +549,41 @@ func TestEnvoyLBConfig_InjectToRouteAction(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, tc.expected, &ra)
+		})
+	}
+}
+
+func TestBalanceSplitWeights(t *testing.T) {
+	cases := []struct {
+		name    string
+		weights []int
+		want    []uint32
+		wantErr bool
+	}{
+		{name: "exact", weights: []int{5000, 5000}, want: []uint32{5000, 5000}},
+		{name: "rounding below the scale", weights: []int{3333, 3333, 3333}, want: []uint32{3334, 3333, 3333}},
+		{name: "above the scale", weights: []int{6000, 5000}, want: []uint32{5000, 5000}},
+		{name: "first weight too small", weights: []int{100, 11000}, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clusters := make([]*envoy_route_v3.WeightedCluster_ClusterWeight, 0, len(tc.weights))
+			total := 0
+			for _, w := range tc.weights {
+				clusters = append(clusters, &envoy_route_v3.WeightedCluster_ClusterWeight{Weight: makeUint32Value(w)})
+				total += w
+			}
+			err := balanceSplitWeights(clusters, total)
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			got := make([]uint32, 0, len(clusters))
+			for _, c := range clusters {
+				got = append(got, c.GetWeight().GetValue())
+			}
+			require.Equal(t, tc.want, got)
 		})
 	}
 }

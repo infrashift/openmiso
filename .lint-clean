@@ -175,3 +175,5 @@ agent/xds/listeners_apigateway_tls_test.go
 agent/xds/listeners_ingress.go
 agent/xds/endpoints.go
 agent/xds/endpoints_test.go
+agent/xds/routes.go
+agent/xds/routes_test.go

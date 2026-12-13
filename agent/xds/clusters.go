@@ -1078,7 +1078,7 @@ func (s *ResourceGenerator) configIngressUpstreamCluster(c *envoy_cluster_v3.Clu
 	// definition.
 	var svc *structs.IngressService
 	if lCfg, ok := cfgSnap.IngressGateway.Listeners[listenerKey]; ok {
-		svc = findIngressServiceMatchingUpstream(lCfg, *u)
+		svc = findIngressServiceMatchingUpstream(lCfg, u)
 	}
 
 	if svc != nil {

@@ -10,6 +10,7 @@ import (
 	"net"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,8 +26,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// routesFromSnapshot returns the xDS API representation of the "routes" in the
-// snapshot.
+// routesFromSnapshot returns the xDS API form of the "routes" of the snapshot.
 func (s *ResourceGenerator) routesFromSnapshot(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	if cfgSnap == nil {
 		return nil, errors.New("nil config given")
@@ -44,12 +44,12 @@ func (s *ResourceGenerator) routesFromSnapshot(cfgSnap *proxycfg.ConfigSnapshot)
 	case structs.ServiceKindMeshGateway:
 		return s.routesForMeshGateway(cfgSnap)
 	default:
-		return nil, fmt.Errorf("Invalid service kind: %v", cfgSnap.Kind)
+		return nil, fmt.Errorf("invalid service kind: %v", cfgSnap.Kind)
 	}
 }
 
-// routesFromSnapshotConnectProxy returns the xDS API representation of the
-// "routes" in the snapshot.
+// routesForConnectProxy returns the xDS API form of the "routes" of the
+// snapshot of a connect proxy.
 func (s *ResourceGenerator) routesForConnectProxy(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	var resources []proto.Message
 	for uid, chain := range cfgSnap.ConnectProxy.DiscoveryChain {
@@ -60,7 +60,7 @@ func (s *ResourceGenerator) routesForConnectProxy(cfgSnap *proxycfg.ConfigSnapsh
 		explicit := cfgSnap.ConnectProxy.UpstreamConfig[uid].HasLocalPortOrSocket()
 		implicit := cfgSnap.ConnectProxy.IsImplicitUpstream(uid)
 		if !implicit && !explicit {
-			// Discovery chain is not associated with a known explicit or implicit upstream so it is skipped.
+			// Skip the discovery chain. It has no known explicit or implicit upstream.
 			continue
 		}
 
@@ -69,16 +69,38 @@ func (s *ResourceGenerator) routesForConnectProxy(cfgSnap *proxycfg.ConfigSnapsh
 			return nil, err
 		}
 
-		route := &envoy_route_v3.RouteConfiguration{
-			Name:         uid.EnvoyID(),
-			VirtualHosts: []*envoy_route_v3.VirtualHost{virtualHost},
-			// ValidateClusters defaults to true when defined statically and false
-			// when done via RDS. Re-set the reasonable value of true to prevent
-			// null-routing traffic.
-			ValidateClusters: makeBoolValue(true),
-		}
+		route := newRouteConfiguration(uid.EnvoyID())
+		route.VirtualHosts = []*envoy_route_v3.VirtualHost{virtualHost}
 		resources = append(resources, route)
 	}
+
+	addressesMap, err := connectProxyDestinationAddresses(cfgSnap)
+	if err != nil {
+		return nil, err
+	}
+	for routeName, clusters := range addressesMap {
+		resources = append(resources, makeNamedAddressesRoute(routeName, clusters))
+	}
+
+	// TODO(rb): make sure we don't generate an empty result
+	return resources, nil
+}
+
+// newRouteConfiguration returns an empty route configuration with the name.
+func newRouteConfiguration(name string) *envoy_route_v3.RouteConfiguration {
+	return &envoy_route_v3.RouteConfiguration{
+		Name: name,
+		// ValidateClusters defaults to true when defined statically and false
+		// when done via RDS. Re-set the reasonable value of true to prevent
+		// null-routing traffic.
+		ValidateClusters: makeBoolValue(true),
+	}
+}
+
+// connectProxyDestinationAddresses returns the addresses of the HTTP
+// destinations of a connect proxy. The key of the outer map is the route
+// name. The key of the inner map is the cluster name.
+func connectProxyDestinationAddresses(cfgSnap *proxycfg.ConfigSnapshot) (map[string]map[string]string, error) {
 	addressesMap := make(map[string]map[string]string)
 	err := cfgSnap.ConnectProxy.DestinationsUpstream.ForEachKeyE(func(uid proxycfg.UpstreamID) error {
 		svcConfig, ok := cfgSnap.ConnectProxy.DestinationsUpstream.Get(uid)
@@ -86,55 +108,26 @@ func (s *ResourceGenerator) routesForConnectProxy(cfgSnap *proxycfg.ConfigSnapsh
 			return nil
 		}
 		if !structs.IsProtocolHTTPLike(svcConfig.Protocol) {
-			// Routes can only be defined for HTTP services
+			// Only HTTP services can have routes.
 			return nil
 		}
 
 		for _, address := range svcConfig.Destination.Addresses {
-
-			routeName := clusterNameForDestination(cfgSnap, "~http", fmt.Sprintf("%d", svcConfig.Destination.Port), svcConfig.NamespaceOrDefault(), svcConfig.PartitionOrDefault())
+			routeName := clusterNameForDestination(cfgSnap, "~http", strconv.Itoa(svcConfig.Destination.Port), svcConfig.NamespaceOrDefault(), svcConfig.PartitionOrDefault())
 			if _, ok := addressesMap[routeName]; !ok {
 				addressesMap[routeName] = make(map[string]string)
 			}
-			// cluster name is unique per address/port so we should not be doing any override here
+			// The cluster name is unique for each address and port, so this does not replace a value.
 			clusterName := clusterNameForDestination(cfgSnap, svcConfig.Name, address, svcConfig.NamespaceOrDefault(), svcConfig.PartitionOrDefault())
 			addressesMap[routeName][clusterName] = address
 		}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	for routeName, clusters := range addressesMap {
-		routes, err := s.makeRoutesForAddresses(routeName, clusters)
-		if err != nil {
-			return nil, err
-		}
-		if routes != nil {
-			resources = append(resources, routes...)
-		}
-	}
-
-	// TODO(rb): make sure we don't generate an empty result
-	return resources, nil
+	return addressesMap, err
 }
 
-func (s *ResourceGenerator) makeRoutesForAddresses(routeName string, addresses map[string]string) ([]proto.Message, error) {
-	var resources []proto.Message
-
-	route, err := makeNamedAddressesRoute(routeName, addresses)
-	if err != nil {
-		s.Logger.Error("failed to make route", "cluster", "error", err)
-		return nil, err
-	}
-	resources = append(resources, route)
-
-	return resources, nil
-}
-
-// routesFromSnapshotTerminatingGateway returns the xDS API representation of the "routes" in the snapshot.
-// For any HTTP service we will return a default route.
+// routesForTerminatingGateway returns the xDS API form of the "routes" of the
+// snapshot of a terminating gateway. Each HTTP service gets a default route.
 func (s *ResourceGenerator) routesForTerminatingGateway(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	if cfgSnap == nil {
 		return nil, errors.New("nil config given")
@@ -143,30 +136,11 @@ func (s *ResourceGenerator) routesForTerminatingGateway(cfgSnap *proxycfg.Config
 	var resources []proto.Message
 	for _, svc := range cfgSnap.TerminatingGateway.ValidServices() {
 		clusterName := connect.ServiceSNI(svc.Name, "", svc.NamespaceOrDefault(), svc.PartitionOrDefault(), cfgSnap.Datacenter, cfgSnap.Roots.TrustDomain)
-		cfg, err := ParseProxyConfig(cfgSnap.TerminatingGateway.ServiceConfigs[svc].ProxyConfig)
-		if err != nil {
-			// Don't hard fail on a config typo, just warn. The parse func returns
-			// default config if there is an error so it's safe to continue.
-			s.Logger.Warn(
-				"failed to parse Proxy.Config",
-				"service", svc.String(),
-				"error", err,
-			)
-		}
-		if !structs.IsProtocolHTTPLike(cfg.Protocol) {
-			// Routes can only be defined for HTTP services
-			continue
-		}
-		routes, err := s.makeRoutes(cfgSnap, svc, clusterName, true)
+		routes, err := s.terminatingGatewayServiceRoutes(cfgSnap, svc, clusterName, true)
 		if err != nil {
 			return nil, err
 		}
-		if terminatingGatewayRemovesXFCC(cfgSnap, svc) {
-			removeXFCCFromRoutes(routes)
-		}
-		if routes != nil {
-			resources = append(resources, routes...)
-		}
+		resources = append(resources, routes...)
 	}
 
 	for _, svc := range cfgSnap.TerminatingGateway.ValidDestinations() {
@@ -174,34 +148,48 @@ func (s *ResourceGenerator) routesForTerminatingGateway(cfgSnap *proxycfg.Config
 
 		for _, address := range svcConfig.Destination.Addresses {
 			clusterName := clusterNameForDestination(cfgSnap, svc.Name, address, svc.NamespaceOrDefault(), svc.PartitionOrDefault())
-			cfg, err := ParseProxyConfig(cfgSnap.TerminatingGateway.ServiceConfigs[svc].ProxyConfig)
-			if err != nil {
-				// Don't hard fail on a config typo, just warn. The parse func returns
-				// default config if there is an error so it's safe to continue.
-				s.Logger.Warn(
-					"failed to parse Proxy.Config",
-					"service", svc.String(),
-					"error", err,
-				)
-			}
-			if !structs.IsProtocolHTTPLike(cfg.Protocol) {
-				// Routes can only be defined for HTTP services
-				continue
-			}
-			routes, err := s.makeRoutes(cfgSnap, svc, clusterName, false)
+			routes, err := s.terminatingGatewayServiceRoutes(cfgSnap, svc, clusterName, false)
 			if err != nil {
 				return nil, err
 			}
-			if terminatingGatewayRemovesXFCC(cfgSnap, svc) {
-				removeXFCCFromRoutes(routes)
-			}
-			if routes != nil {
-				resources = append(resources, routes...)
-			}
+			resources = append(resources, routes...)
 		}
 	}
 
 	return resources, nil
+}
+
+// terminatingGatewayServiceRoutes returns the routes of one cluster of a
+// service of a terminating gateway. It returns no routes when the service
+// does not use HTTP.
+func (s *ResourceGenerator) terminatingGatewayServiceRoutes(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	svc structs.ServiceName,
+	clusterName string,
+	autoHostRewrite bool,
+) ([]proto.Message, error) {
+	cfg, err := ParseProxyConfig(cfgSnap.TerminatingGateway.ServiceConfigs[svc].ProxyConfig)
+	if err != nil {
+		// Do not fail on a config typo. Only log a warning. When there is an error,
+		// the parse function returns the default config, so the code can continue.
+		s.Logger.Warn(
+			"failed to parse Proxy.Config",
+			"service", svc.String(),
+			"error", err,
+		)
+	}
+	if !structs.IsProtocolHTTPLike(cfg.Protocol) {
+		// Only HTTP services can have routes.
+		return nil, nil
+	}
+	routes, err := s.makeRoutes(cfgSnap, svc, clusterName, autoHostRewrite)
+	if err != nil {
+		return nil, err
+	}
+	if terminatingGatewayRemovesXFCC(cfgSnap, svc) {
+		removeXFCCFromRoutes(routes)
+	}
+	return routes, nil
 }
 
 func (s *ResourceGenerator) makeRoutes(
@@ -272,14 +260,8 @@ func (s *ResourceGenerator) routesForMeshGateway(cfgSnap *proxycfg.ConfigSnapsho
 			return nil, err
 		}
 
-		route := &envoy_route_v3.RouteConfiguration{
-			Name:         uid.EnvoyID(),
-			VirtualHosts: []*envoy_route_v3.VirtualHost{virtualHost},
-			// ValidateClusters defaults to true when defined statically and false
-			// when done via RDS. Re-set the reasonable value of true to prevent
-			// null-routing traffic.
-			ValidateClusters: makeBoolValue(true),
-		}
+		route := newRouteConfiguration(uid.EnvoyID())
+		route.VirtualHosts = []*envoy_route_v3.VirtualHost{virtualHost}
 		resources = append(resources, route)
 	}
 
@@ -290,7 +272,7 @@ func makeNamedDefaultRouteWithLB(clusterName string, lb *structs.LoadBalancer, t
 	action := makeRouteActionFromName(clusterName)
 
 	if err := injectLBToRouteAction(lb, action.Route); err != nil {
-		return nil, fmt.Errorf("failed to apply load balancer configuration to route action: %v", err)
+		return nil, fmt.Errorf("failed to apply load balancer configuration to route action: %w", err)
 	}
 
 	// Configure Envoy to rewrite Host header
@@ -304,35 +286,24 @@ func makeNamedDefaultRouteWithLB(clusterName string, lb *structs.LoadBalancer, t
 		action.Route.Timeout = durationpb.New(timeout)
 	}
 
-	return &envoy_route_v3.RouteConfiguration{
-		Name: clusterName,
-		VirtualHosts: []*envoy_route_v3.VirtualHost{
-			{
-				Name:    clusterName,
-				Domains: []string{"*"},
-				Routes: []*envoy_route_v3.Route{
-					{
-						Match:  makeDefaultRouteMatch(),
-						Action: action,
-					},
+	route := newRouteConfiguration(clusterName)
+	route.VirtualHosts = []*envoy_route_v3.VirtualHost{
+		{
+			Name:    clusterName,
+			Domains: []string{"*"},
+			Routes: []*envoy_route_v3.Route{
+				{
+					Match:  makeDefaultRouteMatch(),
+					Action: action,
 				},
 			},
 		},
-		// ValidateClusters defaults to true when defined statically and false
-		// when done via RDS. Re-set the reasonable value of true to prevent
-		// null-routing traffic.
-		ValidateClusters: makeBoolValue(true),
-	}, nil
+	}
+	return route, nil
 }
 
-func makeNamedAddressesRoute(routeName string, addresses map[string]string) (*envoy_route_v3.RouteConfiguration, error) {
-	route := &envoy_route_v3.RouteConfiguration{
-		Name: routeName,
-		// ValidateClusters defaults to true when defined statically and false
-		// when done via RDS. Re-set the reasonable value of true to prevent
-		// null-routing traffic.
-		ValidateClusters: makeBoolValue(true),
-	}
+func makeNamedAddressesRoute(routeName string, addresses map[string]string) *envoy_route_v3.RouteConfiguration {
+	route := newRouteConfiguration(routeName)
 	for clusterName, address := range addresses {
 		action := makeRouteActionFromName(clusterName)
 		virtualHost := &envoy_route_v3.VirtualHost{
@@ -352,86 +323,92 @@ func makeNamedAddressesRoute(routeName string, addresses map[string]string) (*en
 	sort.SliceStable(route.VirtualHosts, func(i, j int) bool {
 		return route.VirtualHosts[i].Name > route.VirtualHosts[j].Name
 	})
-	return route, nil
+	return route
 }
 
-// routesForIngressGateway returns the xDS API representation of the
-// "routes" in the snapshot.
+// routesForIngressGateway returns the xDS API form of the "routes" of the
+// snapshot of an ingress gateway.
 func (s *ResourceGenerator) routesForIngressGateway(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	var result []proto.Message
 	for listenerKey, upstreams := range cfgSnap.IngressGateway.Upstreams {
 		// Do not create any route configuration for TCP listeners
-		if listenerKey.Protocol == "tcp" {
+		if listenerKey.Protocol == protocolTCP {
 			continue
 		}
-
-		// Depending on their TLS config, upstreams are either attached to the
-		// default route or have their own routes. We'll add any upstreams that
-		// don't have custom filter chains and routes to this.
-		defaultRoute := &envoy_route_v3.RouteConfiguration{
-			Name: listenerKey.RouteName(),
-			// ValidateClusters defaults to true when defined statically and false
-			// when done via RDS. Re-set the reasonable value of true to prevent
-			// null-routing traffic.
-			ValidateClusters: makeBoolValue(true),
+		routes, err := s.ingressListenerRoutes(cfgSnap, listenerKey, upstreams)
+		if err != nil {
+			return nil, err
 		}
-
-		for _, u := range upstreams {
-			uid := proxycfg.NewUpstreamID(&u)
-			chain := cfgSnap.IngressGateway.DiscoveryChain[uid]
-			if chain == nil {
-				continue
-			}
-
-			domains := generateUpstreamIngressDomains(listenerKey, u)
-			virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, uid, chain, domains, false)
-			if err != nil {
-				return nil, err
-			}
-
-			// Lookup listener and service config details from ingress gateway
-			// definition.
-			lCfg, ok := cfgSnap.IngressGateway.Listeners[listenerKey]
-			if !ok {
-				return nil, fmt.Errorf("missing ingress listener config (service %q listener on proto/port %s/%d)",
-					u.DestinationID(), listenerKey.Protocol, listenerKey.Port)
-			}
-			svc := findIngressServiceMatchingUpstream(lCfg, u)
-			if svc == nil {
-				return nil, fmt.Errorf("missing service in listener config (service %q listener on proto/port %s/%d)",
-					u.DestinationID(), listenerKey.Protocol, listenerKey.Port)
-			}
-
-			if err := injectHeaderManipToVirtualHost(svc, virtualHost); err != nil {
-				return nil, err
-			}
-
-			// See if this upstream has its own route/filter chain
-			svcRouteName := routeNameForUpstream(lCfg, *svc)
-
-			// If the routeName is the same as the default one, merge the virtual host
-			// to the default route
-			if svcRouteName == defaultRoute.Name {
-				defaultRoute.VirtualHosts = append(defaultRoute.VirtualHosts, virtualHost)
-			} else {
-				svcRoute := &envoy_route_v3.RouteConfiguration{
-					Name:             svcRouteName,
-					ValidateClusters: makeBoolValue(true),
-					VirtualHosts:     []*envoy_route_v3.VirtualHost{virtualHost},
-				}
-				result = append(result, svcRoute)
-			}
-		}
-
-		if len(defaultRoute.VirtualHosts) > 0 {
-			result = append(result, defaultRoute)
-		}
+		result = append(result, routes...)
 	}
 
 	return result, nil
 }
 
-// routesForAPIGateway returns the xDS API representation of the "routes" in the snapshot.
+// ingressListenerRoutes returns the routes of one HTTP listener of an ingress
+// gateway.
+func (s *ResourceGenerator) ingressListenerRoutes(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	listenerKey proxycfg.IngressListenerKey,
+	upstreams []structs.Upstream,
+) ([]proto.Message, error) {
+	var result []proto.Message
+
+	// The TLS config of an upstream sets if it uses the default route or its own
+	// routes. The default route gets the upstreams that do not have custom filter
+	// chains and routes.
+	defaultRoute := newRouteConfiguration(listenerKey.RouteName())
+
+	for i := range upstreams {
+		u := &upstreams[i]
+		uid := proxycfg.NewUpstreamID(u)
+		chain := cfgSnap.IngressGateway.DiscoveryChain[uid]
+		if chain == nil {
+			continue
+		}
+
+		domains := generateUpstreamIngressDomains(listenerKey, u)
+		virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, uid, chain, domains, false)
+		if err != nil {
+			return nil, err
+		}
+
+		// Lookup listener and service config details from ingress gateway
+		// definition.
+		lCfg, ok := cfgSnap.IngressGateway.Listeners[listenerKey]
+		if !ok {
+			return nil, fmt.Errorf("missing ingress listener config (service %q listener on proto/port %s/%d)",
+				u.DestinationID(), listenerKey.Protocol, listenerKey.Port)
+		}
+		svc := findIngressServiceMatchingUpstream(lCfg, u)
+		if svc == nil {
+			return nil, fmt.Errorf("missing service in listener config (service %q listener on proto/port %s/%d)",
+				u.DestinationID(), listenerKey.Protocol, listenerKey.Port)
+		}
+
+		injectHeaderManipToVirtualHost(svc, virtualHost)
+
+		// See if this upstream has its own route/filter chain
+		svcRouteName := routeNameForUpstream(lCfg, *svc)
+
+		// If the routeName is the same as the default one, merge the virtual host
+		// to the default route
+		if svcRouteName == defaultRoute.Name {
+			defaultRoute.VirtualHosts = append(defaultRoute.VirtualHosts, virtualHost)
+			continue
+		}
+		svcRoute := newRouteConfiguration(svcRouteName)
+		svcRoute.VirtualHosts = []*envoy_route_v3.VirtualHost{virtualHost}
+		result = append(result, svcRoute)
+	}
+
+	if len(defaultRoute.VirtualHosts) > 0 {
+		result = append(result, defaultRoute)
+	}
+	return result, nil
+}
+
+// routesForAPIGateway returns the xDS API form of the "routes" of the snapshot of an API gateway.
 func (s *ResourceGenerator) routesForAPIGateway(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	var result []proto.Message
 
@@ -450,48 +427,11 @@ func (s *ResourceGenerator) routesForAPIGateway(cfgSnap *proxycfg.ConfigSnapshot
 			continue
 		}
 
-		listenerRoute := &envoy_route_v3.RouteConfiguration{
-			Name: readyListener.listenerKey.RouteName(),
-			// ValidateClusters defaults to true when defined statically and false
-			// when done via RDS. Re-set the reasonable value of true to prevent
-			// null-routing traffic.
-			ValidateClusters: makeBoolValue(true),
+		listenerRoute, err := s.apiGatewayListenerRoute(cfgSnap, readyListener)
+		if err != nil {
+			return nil, err
 		}
-
-		// Consolidate all routes for this listener into the minimum possible set based on hostname matching.
-		allRoutesForListener := []*structs.HTTPRouteConfigEntry{}
-		for routeRef := range readyListener.routeReferences {
-			route, ok := cfgSnap.APIGateway.HTTPRoutes.Get(routeRef)
-			if !ok {
-				return nil, fmt.Errorf("missing route for route routeRef %s:%s", routeRef.Name, routeRef.Kind)
-			}
-			allRoutesForListener = append(allRoutesForListener, route)
-		}
-		consolidatedRoutes := discoverychain.ConsolidateHTTPRoutes(cfgSnap.APIGateway.GatewayConfig, &readyListener.listenerCfg, allRoutesForListener...)
-
-		// Produce one virtual host per hostname. If no hostname is specified for a set of
-		// Gateway + HTTPRoutes, then the virtual host will be "*".
-		for _, consolidatedRoute := range consolidatedRoutes {
-			upstream := buildHTTPRouteUpstream(consolidatedRoute, readyListener.listenerCfg)
-			uid := proxycfg.NewUpstreamID(&upstream)
-			chain := cfgSnap.APIGateway.DiscoveryChain[uid]
-			if chain == nil {
-				s.Logger.Debug("Discovery chain not found for flattened route", "discovery chain ID", uid)
-				continue
-			}
-
-			domains := generateUpstreamAPIsDomains(readyListener.listenerKey, upstream, consolidatedRoute.Hostnames)
-			virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, uid, chain, domains, false)
-			if err != nil {
-				return nil, err
-			}
-
-			listenerRoute.VirtualHosts = append(listenerRoute.VirtualHosts, virtualHost)
-		}
-
 		if len(listenerRoute.VirtualHosts) > 0 {
-			// Build up the virtual hosts in a deterministic way
-			slices.SortStableFunc(listenerRoute.VirtualHosts, func(a, b *envoy_route_v3.VirtualHost) int { return strings.Compare(a.Name, b.Name) })
 			result = append(result, listenerRoute)
 		}
 	}
@@ -499,7 +439,52 @@ func (s *ResourceGenerator) routesForAPIGateway(cfgSnap *proxycfg.ConfigSnapshot
 	return result, nil
 }
 
-func buildHTTPRouteUpstream(route structs.HTTPRouteConfigEntry, listener structs.APIGatewayListener) structs.Upstream {
+// apiGatewayListenerRoute returns the route configuration of one HTTP
+// listener of an API gateway.
+func (s *ResourceGenerator) apiGatewayListenerRoute(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	readyListener *readyListener,
+) (*envoy_route_v3.RouteConfiguration, error) {
+	listenerRoute := newRouteConfiguration(readyListener.listenerKey.RouteName())
+
+	// Combine all the routes of this listener into the smallest set, by the host names that they match.
+	allRoutesForListener := make([]*structs.HTTPRouteConfigEntry, 0, len(readyListener.routeReferences))
+	for routeRef := range readyListener.routeReferences {
+		route, ok := cfgSnap.APIGateway.HTTPRoutes.Get(routeRef)
+		if !ok {
+			return nil, fmt.Errorf("missing route for route routeRef %s:%s", routeRef.Name, routeRef.Kind)
+		}
+		allRoutesForListener = append(allRoutesForListener, route)
+	}
+	consolidatedRoutes := discoverychain.ConsolidateHTTPRoutes(cfgSnap.APIGateway.GatewayConfig, &readyListener.listenerCfg, allRoutesForListener...)
+
+	// Make one virtual host for each host name. When a set of gateway and HTTP routes
+	// has no host name, the virtual host is "*".
+	for i := range consolidatedRoutes {
+		consolidatedRoute := &consolidatedRoutes[i]
+		upstream := buildHTTPRouteUpstream(consolidatedRoute, &readyListener.listenerCfg)
+		uid := proxycfg.NewUpstreamID(&upstream)
+		chain := cfgSnap.APIGateway.DiscoveryChain[uid]
+		if chain == nil {
+			s.Logger.Debug("Discovery chain not found for flattened route", "discovery chain ID", uid)
+			continue
+		}
+
+		domains := generateUpstreamAPIsDomains(readyListener.listenerKey, &upstream, consolidatedRoute.Hostnames)
+		virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, uid, chain, domains, false)
+		if err != nil {
+			return nil, err
+		}
+
+		listenerRoute.VirtualHosts = append(listenerRoute.VirtualHosts, virtualHost)
+	}
+
+	// Build up the virtual hosts in a deterministic way
+	slices.SortStableFunc(listenerRoute.VirtualHosts, func(a, b *envoy_route_v3.VirtualHost) int { return strings.Compare(a.Name, b.Name) })
+	return listenerRoute, nil
+}
+
+func buildHTTPRouteUpstream(route *structs.HTTPRouteConfigEntry, listener *structs.APIGatewayListener) structs.Upstream {
 	return structs.Upstream{
 		DestinationName:      route.GetName(),
 		DestinationNamespace: route.NamespaceOrDefault(),
@@ -520,6 +505,7 @@ func makeHeadersValueOptions(vals map[string]string, add bool) []*envoy_core_v3.
 				Key:   k,
 				Value: v,
 			},
+			//nolint:staticcheck // SA1019: AppendAction changes the golden files and needs a newer Envoy.
 			Append: makeBoolValue(add),
 		}
 		opts = append(opts, o)
@@ -527,24 +513,22 @@ func makeHeadersValueOptions(vals map[string]string, add bool) []*envoy_core_v3.
 	return opts
 }
 
-func findIngressServiceMatchingUpstream(l structs.IngressListener, u structs.Upstream) *structs.IngressService {
-	// Hunt through for the matching service. We validate now that there is
-	// only one IngressService for each unique name although originally that
-	// wasn't checked as it didn't matter. Assume there is only one now
-	// though!
+func findIngressServiceMatchingUpstream(l structs.IngressListener, u *structs.Upstream) *structs.IngressService {
+	// Find the service that matches. The validation now makes sure that each unique
+	// name has only one IngressService. Older versions did not do this check.
+	// This code thinks that there is only one.
 	wantSID := u.DestinationID().ServiceName.ToServiceID()
 	var foundSameNSWildcard *structs.IngressService
-	for _, s := range l.Services {
-		sid := structs.NewServiceID(s.Name, &s.EnterpriseMeta)
+	for i := range l.Services {
+		svc := &l.Services[i]
+		sid := structs.NewServiceID(svc.Name, &svc.EnterpriseMeta)
 		if wantSID.Matches(sid) {
-			return &s
+			return svc
 		}
-		if s.Name == structs.WildcardSpecifier &&
-			s.NamespaceOrDefault() == wantSID.NamespaceOrDefault() &&
-			s.PartitionOrDefault() == wantSID.PartitionOrDefault() {
-			// Make a copy so we don't take a reference to the loop variable
-			found := s
-			foundSameNSWildcard = &found
+		if svc.Name == structs.WildcardSpecifier &&
+			svc.NamespaceOrDefault() == wantSID.NamespaceOrDefault() &&
+			svc.PartitionOrDefault() == wantSID.PartitionOrDefault() {
+			foundSameNSWildcard = svc
 		}
 	}
 	// Didn't find an exact match. Return the wildcard from same service if we
@@ -552,7 +536,7 @@ func findIngressServiceMatchingUpstream(l structs.IngressListener, u structs.Ups
 	return foundSameNSWildcard
 }
 
-func generateUpstreamIngressDomains(listenerKey proxycfg.IngressListenerKey, u structs.Upstream) []string {
+func generateUpstreamIngressDomains(listenerKey proxycfg.IngressListenerKey, u *structs.Upstream) []string {
 	var domains []string
 	domainsSet := make(map[string]bool)
 
@@ -561,7 +545,8 @@ func generateUpstreamIngressDomains(listenerKey proxycfg.IngressListenerKey, u s
 	case len(u.IngressHosts) > 0:
 		// If a user has specified hosts, do not add the default
 		// "<service-name>.ingress.*" prefixes
-		domains = u.IngressHosts
+		// Copy the hosts: the appends below must not change the upstream.
+		domains = slices.Clone(u.IngressHosts)
 	case namespace != structs.IntentionDefaultNamespace:
 		domains = []string{fmt.Sprintf("%s.ingress.%s.*", u.DestinationName, namespace)}
 	default:
@@ -572,16 +557,15 @@ func generateUpstreamIngressDomains(listenerKey proxycfg.IngressListenerKey, u s
 		domainsSet[h] = true
 	}
 
-	// Host headers may contain port numbers in them, so we need to make sure
-	// we match on the host with and without the port number. Well-known
-	// ports like HTTP/HTTPS are stripped from Host headers, but other ports
-	// will be in the header.
+	// Host headers can contain port numbers. So match the host with and without
+	// the port number. Host headers do not show the well-known ports (HTTP and
+	// HTTPS), but they show other ports.
 	for _, h := range domains {
 		_, _, err := net.SplitHostPort(h)
-		// Error message from Go's net/ipsock.go
-		// We check to see if a port is not missing, and ignore the
-		// error from SplitHostPort otherwise, since we have previously
-		// validated the Host values and should trust the user's input.
+		// The error message comes from net/ipsock.go of Go.
+		// Continue when the address has a port. Ignore other errors from
+		// SplitHostPort: the validation of the Host values occurred before, so
+		// the input of the user is correct.
 		if err == nil || !strings.Contains(err.Error(), "missing port in address") {
 			continue
 		}
@@ -598,9 +582,10 @@ func generateUpstreamIngressDomains(listenerKey proxycfg.IngressListenerKey, u s
 	return domains
 }
 
-func generateUpstreamAPIsDomains(listenerKey proxycfg.APIGatewayListenerKey, u structs.Upstream, hosts []string) []string {
-	u.IngressHosts = hosts
-	return generateUpstreamIngressDomains(listenerKey, u)
+func generateUpstreamAPIsDomains(listenerKey proxycfg.APIGatewayListenerKey, u *structs.Upstream, hosts []string) []string {
+	withHosts := *u
+	withHosts.IngressHosts = hosts
+	return generateUpstreamIngressDomains(listenerKey, &withHosts)
 }
 
 func (s *ResourceGenerator) makeUpstreamRouteForDiscoveryChain(
@@ -610,9 +595,6 @@ func (s *ResourceGenerator) makeUpstreamRouteForDiscoveryChain(
 	serviceDomains []string,
 	forMeshGateway bool,
 ) (*envoy_route_v3.VirtualHost, error) {
-	routeName := uid.EnvoyID()
-	var routes []*envoy_route_v3.Route
-
 	startNode := chain.Nodes[chain.StartNode]
 	if startNode == nil {
 		return nil, fmt.Errorf("missing first node in compiled discovery chain for: %s", chain.ServiceName)
@@ -623,135 +605,159 @@ func (s *ResourceGenerator) makeUpstreamRouteForDiscoveryChain(
 		return nil, err
 	}
 
+	in := &chainRouteInput{upstreamsSnapshot: upstreamsSnapshot, chain: chain, forMeshGateway: forMeshGateway}
+	var routes []*envoy_route_v3.Route
 	switch startNode.Type {
 	case structs.DiscoveryGraphNodeTypeRouter:
-		routes = make([]*envoy_route_v3.Route, 0, len(startNode.Routes))
-
-		for _, discoveryRoute := range startNode.Routes {
-			routeMatch := makeRouteMatchForDiscoveryRoute(discoveryRoute)
-
-			var (
-				routeAction *envoy_route_v3.Route_Route
-				err         error
-			)
-
-			nextNode := chain.Nodes[discoveryRoute.NextNode]
-
-			var lb *structs.LoadBalancer
-			if nextNode.LoadBalancer != nil {
-				lb = nextNode.LoadBalancer
-			}
-
-			switch nextNode.Type {
-			case structs.DiscoveryGraphNodeTypeSplitter:
-				routeAction, err = s.makeRouteActionForSplitter(upstreamsSnapshot, nextNode.Splits, chain, forMeshGateway)
-				if err != nil {
-					return nil, err
-				}
-
-			case structs.DiscoveryGraphNodeTypeResolver:
-				ra, ok := s.makeRouteActionForChainCluster(upstreamsSnapshot, nextNode.Resolver.Target, chain, forMeshGateway)
-				if !ok {
-					continue
-				}
-				routeAction = ra
-
-			default:
-				return nil, fmt.Errorf("unexpected graph node after route %q", nextNode.Type)
-			}
-
-			if err := injectLBToRouteAction(lb, routeAction.Route); err != nil {
-				return nil, fmt.Errorf("failed to apply load balancer configuration to route action: %v", err)
-			}
-
-			// TODO(rb): Better help handle the envoy case where you need (prefix=/foo/,rewrite=/) and (exact=/foo,rewrite=/) to do a full rewrite
-
-			destination := discoveryRoute.Definition.Destination
-
-			route := &envoy_route_v3.Route{}
-
-			if destination != nil {
-				if destination.PrefixRewrite != "" {
-					applyPrefixRewrite(routeAction.Route, routeMatch, destination.PrefixRewrite)
-				}
-
-				if destination.RequestTimeout > 0 {
-					routeAction.Route.Timeout = durationpb.New(destination.RequestTimeout)
-				}
-
-				if destination.IdleTimeout > 0 {
-					routeAction.Route.IdleTimeout = durationpb.New(destination.IdleTimeout)
-				}
-
-				if destination.HasRetryFeatures() {
-					routeAction.Route.RetryPolicy = getRetryPolicyForDestination(destination)
-				}
-
-				if err := injectHeaderManipToRoute(destination, route); err != nil {
-					return nil, fmt.Errorf("failed to apply header manipulation configuration to route: %v", err)
-				}
-			}
-
-			route.Match = routeMatch
-			route.Action = routeAction
-
-			routes = append(routes, route)
-		}
-
+		routes, err = s.makeRouterRoutes(in, startNode)
 	case structs.DiscoveryGraphNodeTypeSplitter:
-		routeAction, err := s.makeRouteActionForSplitter(upstreamsSnapshot, startNode.Splits, chain, forMeshGateway)
-		if err != nil {
-			return nil, err
-		}
-		var lb *structs.LoadBalancer
-		if startNode.LoadBalancer != nil {
-			lb = startNode.LoadBalancer
-		}
-		if err := injectLBToRouteAction(lb, routeAction.Route); err != nil {
-			return nil, fmt.Errorf("failed to apply load balancer configuration to route action: %v", err)
-		}
-
-		defaultRoute := &envoy_route_v3.Route{
-			Match:  makeDefaultRouteMatch(),
-			Action: routeAction,
-		}
-
-		routes = []*envoy_route_v3.Route{defaultRoute}
-
+		routes, err = s.makeSplitterDefaultRoutes(in, startNode)
 	case structs.DiscoveryGraphNodeTypeResolver:
-		routeAction, ok := s.makeRouteActionForChainCluster(upstreamsSnapshot, startNode.Resolver.Target, chain, forMeshGateway)
-		if !ok {
-			break
-		}
-		var lb *structs.LoadBalancer
-		if startNode.LoadBalancer != nil {
-			lb = startNode.LoadBalancer
-		}
-		if err := injectLBToRouteAction(lb, routeAction.Route); err != nil {
-			return nil, fmt.Errorf("failed to apply load balancer configuration to route action: %v", err)
-		}
-
-		if startNode.Resolver.RequestTimeout > 0 {
-			routeAction.Route.Timeout = durationpb.New(startNode.Resolver.RequestTimeout)
-		}
-		defaultRoute := &envoy_route_v3.Route{
-			Match:  makeDefaultRouteMatch(),
-			Action: routeAction,
-		}
-
-		routes = []*envoy_route_v3.Route{defaultRoute}
-
+		routes, err = s.makeResolverDefaultRoutes(in, startNode)
 	default:
 		return nil, fmt.Errorf("unknown first node in discovery chain of type: %s", startNode.Type)
 	}
+	if err != nil {
+		return nil, err
+	}
 
 	host := &envoy_route_v3.VirtualHost{
-		Name:    routeName,
+		Name:    uid.EnvoyID(),
 		Domains: serviceDomains,
 		Routes:  routes,
 	}
 
 	return host, nil
+}
+
+// chainRouteInput is the input of the routes of one discovery chain.
+type chainRouteInput struct {
+	upstreamsSnapshot *proxycfg.ConfigSnapshotUpstreams
+	chain             *structs.CompiledDiscoveryChain
+	forMeshGateway    bool
+}
+
+// makeRouterRoutes returns the routes of a router node.
+func (s *ResourceGenerator) makeRouterRoutes(in *chainRouteInput, startNode *structs.DiscoveryGraphNode) ([]*envoy_route_v3.Route, error) {
+	routes := make([]*envoy_route_v3.Route, 0, len(startNode.Routes))
+	for _, discoveryRoute := range startNode.Routes {
+		route, err := s.makeRouterRoute(in, discoveryRoute)
+		if err != nil {
+			return nil, err
+		}
+		if route != nil {
+			routes = append(routes, route)
+		}
+	}
+	return routes, nil
+}
+
+// makeRouterRoute returns the route of one route of a router node. It
+// returns nil and no error when the target has no cluster.
+func (s *ResourceGenerator) makeRouterRoute(in *chainRouteInput, discoveryRoute *structs.DiscoveryRoute) (*envoy_route_v3.Route, error) {
+	routeMatch := makeRouteMatchForDiscoveryRoute(discoveryRoute)
+
+	var routeAction *envoy_route_v3.Route_Route
+	nextNode := in.chain.Nodes[discoveryRoute.NextNode]
+	switch nextNode.Type {
+	case structs.DiscoveryGraphNodeTypeSplitter:
+		ra, err := s.makeRouteActionForSplitter(in.upstreamsSnapshot, nextNode.Splits, in.chain, in.forMeshGateway)
+		if err != nil {
+			return nil, err
+		}
+		routeAction = ra
+
+	case structs.DiscoveryGraphNodeTypeResolver:
+		ra, ok := s.makeRouteActionForChainCluster(in.upstreamsSnapshot, nextNode.Resolver.Target, in.chain, in.forMeshGateway)
+		if !ok {
+			return nil, nil //nolint:nilnil // No cluster is not an error.
+		}
+		routeAction = ra
+
+	default:
+		return nil, fmt.Errorf("unexpected graph node after route %q", nextNode.Type)
+	}
+
+	if err := injectLBToRouteAction(nextNode.LoadBalancer, routeAction.Route); err != nil {
+		return nil, fmt.Errorf("failed to apply load balancer configuration to route action: %w", err)
+	}
+
+	// TODO(rb): Better help handle the envoy case where you need (prefix=/foo/,rewrite=/) and (exact=/foo,rewrite=/) to do a full rewrite
+
+	route := &envoy_route_v3.Route{}
+	if destination := discoveryRoute.Definition.Destination; destination != nil {
+		applyRouteDestination(destination, routeAction, routeMatch, route)
+	}
+
+	route.Match = routeMatch
+	route.Action = routeAction
+	return route, nil
+}
+
+// applyRouteDestination applies the destination of a discovery route to the
+// route action, the route match and the route.
+func applyRouteDestination(
+	destination *structs.ServiceRouteDestination,
+	routeAction *envoy_route_v3.Route_Route,
+	routeMatch *envoy_route_v3.RouteMatch,
+	route *envoy_route_v3.Route,
+) {
+	if destination.PrefixRewrite != "" {
+		applyPrefixRewrite(routeAction.Route, routeMatch, destination.PrefixRewrite)
+	}
+
+	if destination.RequestTimeout > 0 {
+		routeAction.Route.Timeout = durationpb.New(destination.RequestTimeout)
+	}
+
+	if destination.IdleTimeout > 0 {
+		routeAction.Route.IdleTimeout = durationpb.New(destination.IdleTimeout)
+	}
+
+	if destination.HasRetryFeatures() {
+		routeAction.Route.RetryPolicy = getRetryPolicyForDestination(destination)
+	}
+
+	injectHeaderManipToRoute(destination, route)
+}
+
+// makeSplitterDefaultRoutes returns the default route of a splitter start
+// node.
+func (s *ResourceGenerator) makeSplitterDefaultRoutes(in *chainRouteInput, startNode *structs.DiscoveryGraphNode) ([]*envoy_route_v3.Route, error) {
+	routeAction, err := s.makeRouteActionForSplitter(in.upstreamsSnapshot, startNode.Splits, in.chain, in.forMeshGateway)
+	if err != nil {
+		return nil, err
+	}
+	if err := injectLBToRouteAction(startNode.LoadBalancer, routeAction.Route); err != nil {
+		return nil, fmt.Errorf("failed to apply load balancer configuration to route action: %w", err)
+	}
+
+	defaultRoute := &envoy_route_v3.Route{
+		Match:  makeDefaultRouteMatch(),
+		Action: routeAction,
+	}
+	return []*envoy_route_v3.Route{defaultRoute}, nil
+}
+
+// makeResolverDefaultRoutes returns the default route of a resolver start
+// node. It returns no routes when the target has no cluster.
+func (s *ResourceGenerator) makeResolverDefaultRoutes(in *chainRouteInput, startNode *structs.DiscoveryGraphNode) ([]*envoy_route_v3.Route, error) {
+	routeAction, ok := s.makeRouteActionForChainCluster(in.upstreamsSnapshot, startNode.Resolver.Target, in.chain, in.forMeshGateway)
+	if !ok {
+		return nil, nil
+	}
+	if err := injectLBToRouteAction(startNode.LoadBalancer, routeAction.Route); err != nil {
+		return nil, fmt.Errorf("failed to apply load balancer configuration to route action: %w", err)
+	}
+
+	if startNode.Resolver.RequestTimeout > 0 {
+		routeAction.Route.Timeout = durationpb.New(startNode.Resolver.RequestTimeout)
+	}
+	defaultRoute := &envoy_route_v3.Route{
+		Match:  makeDefaultRouteMatch(),
+		Action: routeAction,
+	}
+	return []*envoy_route_v3.Route{defaultRoute}, nil
 }
 
 func getRetryPolicyForDestination(destination *structs.ServiceRouteDestination) *envoy_route_v3.RetryPolicy {
@@ -768,8 +774,8 @@ func getRetryPolicyForDestination(destination *structs.ServiceRouteDestination) 
 	}
 
 	if destination.RetryOnConnectFailure {
-		// connect-failure can be enabled by either adding connect-failure to the RetryOn list or by using the legacy RetryOnConnectFailure option
-		// Check that it's not already in the RetryOn list, so we don't set it twice
+		// To enable connect-failure, add it to the RetryOn list or use the old RetryOnConnectFailure option.
+		// Make sure that it is not in the RetryOn list. So it does not occur two times.
 		connectFailureExists := false
 		for _, r := range retryStrings {
 			if r == "connect-failure" {
@@ -798,63 +804,14 @@ func makeRouteMatchForDiscoveryRoute(discoveryRoute *structs.DiscoveryRoute) *en
 	}
 
 	em := &envoy_route_v3.RouteMatch{}
-
-	switch {
-	case match.HTTP.PathExact != "":
-		em.PathSpecifier = &envoy_route_v3.RouteMatch_Path{
-			Path: match.HTTP.PathExact,
-		}
-	case match.HTTP.PathPrefix != "":
-		em.PathSpecifier = &envoy_route_v3.RouteMatch_Prefix{
-			Prefix: match.HTTP.PathPrefix,
-		}
-	case match.HTTP.PathRegex != "":
-		em.PathSpecifier = &envoy_route_v3.RouteMatch_SafeRegex{
-			SafeRegex: makeEnvoyRegexMatch(match.HTTP.PathRegex),
-		}
-	default:
-		em.PathSpecifier = &envoy_route_v3.RouteMatch_Prefix{
-			Prefix: "/",
-		}
-	}
+	setRoutePathSpecifier(em, match.HTTP)
 
 	if len(match.HTTP.Header) > 0 {
 		em.Headers = make([]*envoy_route_v3.HeaderMatcher, 0, len(match.HTTP.Header))
-		for _, hdr := range match.HTTP.Header {
-			eh := &envoy_route_v3.HeaderMatcher{
-				Name: hdr.Name,
+		for i := range match.HTTP.Header {
+			if eh := makeRouteHeaderMatcher(&match.HTTP.Header[i]); eh != nil {
+				em.Headers = append(em.Headers, eh)
 			}
-
-			switch {
-			case hdr.Exact != "":
-				eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_ExactMatch{
-					ExactMatch: hdr.Exact,
-				}
-			case hdr.Regex != "":
-				eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_SafeRegexMatch{
-					SafeRegexMatch: makeEnvoyRegexMatch(hdr.Regex),
-				}
-			case hdr.Prefix != "":
-				eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_PrefixMatch{
-					PrefixMatch: hdr.Prefix,
-				}
-			case hdr.Suffix != "":
-				eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_SuffixMatch{
-					SuffixMatch: hdr.Suffix,
-				}
-			case hdr.Present:
-				eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_PresentMatch{
-					PresentMatch: true,
-				}
-			default:
-				continue // skip this impossible situation
-			}
-
-			if hdr.Invert {
-				eh.InvertMatch = true
-			}
-
-			em.Headers = append(em.Headers, eh)
 		}
 	}
 
@@ -863,6 +820,7 @@ func makeRouteMatchForDiscoveryRoute(discoveryRoute *structs.DiscoveryRoute) *en
 
 		eh := &envoy_route_v3.HeaderMatcher{
 			Name: ":method",
+			//nolint:staticcheck // SA1019: StringMatch changes the golden files.
 			HeaderMatchSpecifier: &envoy_route_v3.HeaderMatcher_SafeRegexMatch{
 				SafeRegexMatch: makeEnvoyRegexMatch(methodHeaderRegex),
 			},
@@ -873,41 +831,106 @@ func makeRouteMatchForDiscoveryRoute(discoveryRoute *structs.DiscoveryRoute) *en
 
 	if len(match.HTTP.QueryParam) > 0 {
 		em.QueryParameters = make([]*envoy_route_v3.QueryParameterMatcher, 0, len(match.HTTP.QueryParam))
-		for _, qm := range match.HTTP.QueryParam {
-			eq := &envoy_route_v3.QueryParameterMatcher{
-				Name: qm.Name,
+		for i := range match.HTTP.QueryParam {
+			if eq := makeRouteQueryParamMatcher(&match.HTTP.QueryParam[i]); eq != nil {
+				em.QueryParameters = append(em.QueryParameters, eq)
 			}
-
-			switch {
-			case qm.Exact != "":
-				eq.QueryParameterMatchSpecifier = &envoy_route_v3.QueryParameterMatcher_StringMatch{
-					StringMatch: &envoy_matcher_v3.StringMatcher{
-						MatchPattern: &envoy_matcher_v3.StringMatcher_Exact{
-							Exact: qm.Exact,
-						},
-					},
-				}
-			case qm.Regex != "":
-				eq.QueryParameterMatchSpecifier = &envoy_route_v3.QueryParameterMatcher_StringMatch{
-					StringMatch: &envoy_matcher_v3.StringMatcher{
-						MatchPattern: &envoy_matcher_v3.StringMatcher_SafeRegex{
-							SafeRegex: makeEnvoyRegexMatch(qm.Regex),
-						},
-					},
-				}
-			case qm.Present:
-				eq.QueryParameterMatchSpecifier = &envoy_route_v3.QueryParameterMatcher_PresentMatch{
-					PresentMatch: true,
-				}
-			default:
-				continue // skip this impossible situation
-			}
-
-			em.QueryParameters = append(em.QueryParameters, eq)
 		}
 	}
 
 	return em
+}
+
+// setRoutePathSpecifier sets the path specifier of an HTTP route match.
+func setRoutePathSpecifier(em *envoy_route_v3.RouteMatch, match *structs.ServiceRouteHTTPMatch) {
+	switch {
+	case match.PathExact != "":
+		em.PathSpecifier = &envoy_route_v3.RouteMatch_Path{
+			Path: match.PathExact,
+		}
+	case match.PathPrefix != "":
+		em.PathSpecifier = &envoy_route_v3.RouteMatch_Prefix{
+			Prefix: match.PathPrefix,
+		}
+	case match.PathRegex != "":
+		em.PathSpecifier = &envoy_route_v3.RouteMatch_SafeRegex{
+			SafeRegex: makeEnvoyRegexMatch(match.PathRegex),
+		}
+	default:
+		em.PathSpecifier = &envoy_route_v3.RouteMatch_Prefix{
+			Prefix: "/",
+		}
+	}
+}
+
+// makeRouteHeaderMatcher returns the Envoy matcher of a header match. It
+// returns nil when the match has no condition.
+func makeRouteHeaderMatcher(hdr *structs.ServiceRouteHTTPMatchHeader) *envoy_route_v3.HeaderMatcher {
+	eh := &envoy_route_v3.HeaderMatcher{
+		Name:        hdr.Name,
+		InvertMatch: hdr.Invert,
+	}
+
+	//nolint:staticcheck // SA1019: StringMatch changes the golden files.
+	switch {
+	case hdr.Exact != "":
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_ExactMatch{
+			ExactMatch: hdr.Exact,
+		}
+	case hdr.Regex != "":
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_SafeRegexMatch{
+			SafeRegexMatch: makeEnvoyRegexMatch(hdr.Regex),
+		}
+	case hdr.Prefix != "":
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_PrefixMatch{
+			PrefixMatch: hdr.Prefix,
+		}
+	case hdr.Suffix != "":
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_SuffixMatch{
+			SuffixMatch: hdr.Suffix,
+		}
+	case hdr.Present:
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_PresentMatch{
+			PresentMatch: true,
+		}
+	default:
+		return nil // This cannot occur. Skip it.
+	}
+	return eh
+}
+
+// makeRouteQueryParamMatcher returns the Envoy matcher of a query parameter
+// match. It returns nil when the match has no condition.
+func makeRouteQueryParamMatcher(qm *structs.ServiceRouteHTTPMatchQueryParam) *envoy_route_v3.QueryParameterMatcher {
+	eq := &envoy_route_v3.QueryParameterMatcher{
+		Name: qm.Name,
+	}
+
+	switch {
+	case qm.Exact != "":
+		eq.QueryParameterMatchSpecifier = &envoy_route_v3.QueryParameterMatcher_StringMatch{
+			StringMatch: &envoy_matcher_v3.StringMatcher{
+				MatchPattern: &envoy_matcher_v3.StringMatcher_Exact{
+					Exact: qm.Exact,
+				},
+			},
+		}
+	case qm.Regex != "":
+		eq.QueryParameterMatchSpecifier = &envoy_route_v3.QueryParameterMatcher_StringMatch{
+			StringMatch: &envoy_matcher_v3.StringMatcher{
+				MatchPattern: &envoy_matcher_v3.StringMatcher_SafeRegex{
+					SafeRegex: makeEnvoyRegexMatch(qm.Regex),
+				},
+			},
+		}
+	case qm.Present:
+		eq.QueryParameterMatchSpecifier = &envoy_route_v3.QueryParameterMatcher_PresentMatch{
+			PresentMatch: true,
+		}
+	default:
+		return nil // This cannot occur. Skip it.
+	}
+	return eq
 }
 
 func makeDefaultRouteMatch() *envoy_route_v3.RouteMatch {
@@ -915,11 +938,10 @@ func makeDefaultRouteMatch() *envoy_route_v3.RouteMatch {
 		PathSpecifier: &envoy_route_v3.RouteMatch_Prefix{
 			Prefix: "/",
 		},
-		// TODO(banks) Envoy supports matching only valid GRPC
-		// requests which might be nice to add here for gRPC services
-		// but it's not supported in our current envoy SDK version
-		// although docs say it was supported by 1.8.0. Going to defer
-		// that until we've updated the deps.
+		// TODO(banks): Envoy can match only valid gRPC requests. This can be
+		// useful for gRPC services, but the current Envoy SDK version does not
+		// have it. The docs say that Envoy 1.8.0 has it. Do this after an update
+		// of the dependencies.
 	}
 }
 
@@ -975,34 +997,46 @@ func (s *ResourceGenerator) makeRouteActionForSplitter(
 			Weight: makeUint32Value(weight),
 			Name:   clusterName,
 		}
-		if err := injectHeaderManipToWeightedCluster(split.Definition, cw); err != nil {
-			return nil, err
-		}
+		injectHeaderManipToWeightedCluster(split.Definition, cw)
 
 		clusters = append(clusters, cw)
 	}
 
-	if len(clusters) <= 0 {
+	if len(clusters) == 0 {
 		return nil, fmt.Errorf("number of clusters in splitter must be > 0; got %d", len(clusters))
 	}
 
-	envoyWeightScale := 10000
-	if envoyWeightScale < totalWeight {
-		clusters[0].Weight.Value += uint32(totalWeight - envoyWeightScale)
-	} else {
-		clusters[0].Weight.Value += uint32(envoyWeightScale - totalWeight)
+	if err := balanceSplitWeights(clusters, totalWeight); err != nil {
+		return nil, err
 	}
 
 	return &envoy_route_v3.Route_Route{
 		Route: &envoy_route_v3.RouteAction{
 			ClusterSpecifier: &envoy_route_v3.RouteAction_WeightedClusters{
 				WeightedClusters: &envoy_route_v3.WeightedCluster{
-					Clusters:    clusters,
+					Clusters: clusters,
+					//nolint:staticcheck // SA1019: Envoy 1.x still reads it. A removal changes the golden files.
 					TotalWeight: makeUint32Value(envoyWeightScale), // scaled up 100%
 				},
 			},
 		},
 	}, nil
+}
+
+// envoyWeightScale is the sum of the weights of the clusters of a split. Envoy
+// uses integers, so the weights are percentages scaled up 100 times.
+const envoyWeightScale = 10000
+
+// balanceSplitWeights changes the weight of the first cluster, so that the sum
+// of the weights is envoyWeightScale. Before, the code added the excess when
+// the sum was too large, so Envoy got a sum that was not envoyWeightScale.
+func balanceSplitWeights(clusters []*envoy_route_v3.WeightedCluster_ClusterWeight, totalWeight int) error {
+	first := int(clusters[0].GetWeight().GetValue()) + envoyWeightScale - totalWeight
+	if first < 0 {
+		return fmt.Errorf("split weights add up to %d, more than %d", totalWeight, envoyWeightScale)
+	}
+	clusters[0].Weight = makeUint32Value(first)
+	return nil
 }
 
 func injectLBToRouteAction(lb *structs.LoadBalancer, action *envoy_route_v3.RouteAction) error {
@@ -1011,161 +1045,114 @@ func injectLBToRouteAction(lb *structs.LoadBalancer, action *envoy_route_v3.Rout
 	}
 
 	result := make([]*envoy_route_v3.RouteAction_HashPolicy, 0, len(lb.HashPolicies))
-	for _, policy := range lb.HashPolicies {
-		if policy.SourceIP {
-			result = append(result, &envoy_route_v3.RouteAction_HashPolicy{
-				PolicySpecifier: &envoy_route_v3.RouteAction_HashPolicy_ConnectionProperties_{
-					ConnectionProperties: &envoy_route_v3.RouteAction_HashPolicy_ConnectionProperties{
-						SourceIp: true,
-					},
-				},
-				Terminal: policy.Terminal,
-			})
-
-			continue
+	for i := range lb.HashPolicies {
+		hp, err := makeRouteHashPolicy(&lb.HashPolicies[i])
+		if err != nil {
+			return err
 		}
-
-		switch policy.Field {
-		case structs.HashPolicyHeader:
-			result = append(result, &envoy_route_v3.RouteAction_HashPolicy{
-				PolicySpecifier: &envoy_route_v3.RouteAction_HashPolicy_Header_{
-					Header: &envoy_route_v3.RouteAction_HashPolicy_Header{
-						HeaderName: policy.FieldValue,
-					},
-				},
-				Terminal: policy.Terminal,
-			})
-		case structs.HashPolicyCookie:
-			cookie := envoy_route_v3.RouteAction_HashPolicy_Cookie{
-				Name: policy.FieldValue,
-			}
-			if policy.CookieConfig != nil {
-				cookie.Path = policy.CookieConfig.Path
-
-				if policy.CookieConfig.TTL != 0*time.Second {
-					cookie.Ttl = durationpb.New(policy.CookieConfig.TTL)
-				}
-
-				// Envoy will generate a session cookie if the ttl is present and zero.
-				if policy.CookieConfig.Session {
-					cookie.Ttl = durationpb.New(0 * time.Second)
-				}
-			}
-			result = append(result, &envoy_route_v3.RouteAction_HashPolicy{
-				PolicySpecifier: &envoy_route_v3.RouteAction_HashPolicy_Cookie_{
-					Cookie: &cookie,
-				},
-				Terminal: policy.Terminal,
-			})
-		case structs.HashPolicyQueryParam:
-			result = append(result, &envoy_route_v3.RouteAction_HashPolicy{
-				PolicySpecifier: &envoy_route_v3.RouteAction_HashPolicy_QueryParameter_{
-					QueryParameter: &envoy_route_v3.RouteAction_HashPolicy_QueryParameter{
-						Name: policy.FieldValue,
-					},
-				},
-				Terminal: policy.Terminal,
-			})
-		default:
-			return fmt.Errorf("unsupported load balancer hash policy field: %v", policy.Field)
-		}
+		result = append(result, hp)
 	}
 	action.HashPolicy = result
 	return nil
 }
 
-func injectHeaderManipToRoute(dest *structs.ServiceRouteDestination, r *envoy_route_v3.Route) error {
-	if !dest.RequestHeaders.IsZero() {
-		r.RequestHeadersToAdd = append(
-			r.RequestHeadersToAdd,
-			makeHeadersValueOptions(dest.RequestHeaders.Add, true)...,
-		)
-		r.RequestHeadersToAdd = append(
-			r.RequestHeadersToAdd,
-			makeHeadersValueOptions(dest.RequestHeaders.Set, false)...,
-		)
-		r.RequestHeadersToRemove = append(
-			r.RequestHeadersToRemove,
-			dest.RequestHeaders.Remove...,
-		)
+// makeRouteHashPolicy returns the Envoy hash policy of a load balancer hash
+// policy.
+func makeRouteHashPolicy(policy *structs.HashPolicy) (*envoy_route_v3.RouteAction_HashPolicy, error) {
+	hp := &envoy_route_v3.RouteAction_HashPolicy{Terminal: policy.Terminal}
+	if policy.SourceIP {
+		hp.PolicySpecifier = &envoy_route_v3.RouteAction_HashPolicy_ConnectionProperties_{
+			ConnectionProperties: &envoy_route_v3.RouteAction_HashPolicy_ConnectionProperties{
+				SourceIp: true,
+			},
+		}
+		return hp, nil
 	}
-	if !dest.ResponseHeaders.IsZero() {
-		r.ResponseHeadersToAdd = append(
-			r.ResponseHeadersToAdd,
-			makeHeadersValueOptions(dest.ResponseHeaders.Add, true)...,
-		)
-		r.ResponseHeadersToAdd = append(
-			r.ResponseHeadersToAdd,
-			makeHeadersValueOptions(dest.ResponseHeaders.Set, false)...,
-		)
-		r.ResponseHeadersToRemove = append(
-			r.ResponseHeadersToRemove,
-			dest.ResponseHeaders.Remove...,
-		)
+
+	switch policy.Field {
+	case structs.HashPolicyHeader:
+		hp.PolicySpecifier = &envoy_route_v3.RouteAction_HashPolicy_Header_{
+			Header: &envoy_route_v3.RouteAction_HashPolicy_Header{
+				HeaderName: policy.FieldValue,
+			},
+		}
+	case structs.HashPolicyCookie:
+		hp.PolicySpecifier = &envoy_route_v3.RouteAction_HashPolicy_Cookie_{
+			Cookie: makeRouteHashCookie(policy),
+		}
+	case structs.HashPolicyQueryParam:
+		hp.PolicySpecifier = &envoy_route_v3.RouteAction_HashPolicy_QueryParameter_{
+			QueryParameter: &envoy_route_v3.RouteAction_HashPolicy_QueryParameter{
+				Name: policy.FieldValue,
+			},
+		}
+	default:
+		return nil, fmt.Errorf("unsupported load balancer hash policy field: %v", policy.Field)
 	}
-	return nil
+	return hp, nil
 }
 
-func injectHeaderManipToVirtualHost(dest *structs.IngressService, vh *envoy_route_v3.VirtualHost) error {
-	if !dest.RequestHeaders.IsZero() {
-		vh.RequestHeadersToAdd = append(
-			vh.RequestHeadersToAdd,
-			makeHeadersValueOptions(dest.RequestHeaders.Add, true)...,
-		)
-		vh.RequestHeadersToAdd = append(
-			vh.RequestHeadersToAdd,
-			makeHeadersValueOptions(dest.RequestHeaders.Set, false)...,
-		)
-		vh.RequestHeadersToRemove = append(
-			vh.RequestHeadersToRemove,
-			dest.RequestHeaders.Remove...,
-		)
+// makeRouteHashCookie returns the cookie of a cookie hash policy.
+func makeRouteHashCookie(policy *structs.HashPolicy) *envoy_route_v3.RouteAction_HashPolicy_Cookie {
+	cookie := &envoy_route_v3.RouteAction_HashPolicy_Cookie{
+		Name: policy.FieldValue,
 	}
-	if !dest.ResponseHeaders.IsZero() {
-		vh.ResponseHeadersToAdd = append(
-			vh.ResponseHeadersToAdd,
-			makeHeadersValueOptions(dest.ResponseHeaders.Add, true)...,
-		)
-		vh.ResponseHeadersToAdd = append(
-			vh.ResponseHeadersToAdd,
-			makeHeadersValueOptions(dest.ResponseHeaders.Set, false)...,
-		)
-		vh.ResponseHeadersToRemove = append(
-			vh.ResponseHeadersToRemove,
-			dest.ResponseHeaders.Remove...,
-		)
+	if policy.CookieConfig == nil {
+		return cookie
 	}
-	return nil
+	cookie.Path = policy.CookieConfig.Path
+
+	if policy.CookieConfig.TTL != 0 {
+		cookie.Ttl = durationpb.New(policy.CookieConfig.TTL)
+	}
+
+	// When the TTL is zero, Envoy makes a session cookie.
+	if policy.CookieConfig.Session {
+		cookie.Ttl = durationpb.New(0)
+	}
+	return cookie
 }
 
-func injectHeaderManipToWeightedCluster(split *structs.ServiceSplit, c *envoy_route_v3.WeightedCluster_ClusterWeight) error {
-	if !split.RequestHeaders.IsZero() {
-		c.RequestHeadersToAdd = append(
-			c.RequestHeadersToAdd,
-			makeHeadersValueOptions(split.RequestHeaders.Add, true)...,
-		)
-		c.RequestHeadersToAdd = append(
-			c.RequestHeadersToAdd,
-			makeHeadersValueOptions(split.RequestHeaders.Set, false)...,
-		)
-		c.RequestHeadersToRemove = append(
-			c.RequestHeadersToRemove,
-			split.RequestHeaders.Remove...,
-		)
+// headerManipFields are the header fields of an Envoy route, virtual host or
+// weighted cluster.
+type headerManipFields struct {
+	requestAdd     *[]*envoy_core_v3.HeaderValueOption
+	requestRemove  *[]string
+	responseAdd    *[]*envoy_core_v3.HeaderValueOption
+	responseRemove *[]string
+}
+
+// apply adds the request and response header changes to the fields.
+func (f headerManipFields) apply(request, response *structs.HTTPHeaderModifiers) {
+	if !request.IsZero() {
+		*f.requestAdd = append(*f.requestAdd, makeHeadersValueOptions(request.Add, true)...)
+		*f.requestAdd = append(*f.requestAdd, makeHeadersValueOptions(request.Set, false)...)
+		*f.requestRemove = append(*f.requestRemove, request.Remove...)
 	}
-	if !split.ResponseHeaders.IsZero() {
-		c.ResponseHeadersToAdd = append(
-			c.ResponseHeadersToAdd,
-			makeHeadersValueOptions(split.ResponseHeaders.Add, true)...,
-		)
-		c.ResponseHeadersToAdd = append(
-			c.ResponseHeadersToAdd,
-			makeHeadersValueOptions(split.ResponseHeaders.Set, false)...,
-		)
-		c.ResponseHeadersToRemove = append(
-			c.ResponseHeadersToRemove,
-			split.ResponseHeaders.Remove...,
-		)
+	if !response.IsZero() {
+		*f.responseAdd = append(*f.responseAdd, makeHeadersValueOptions(response.Add, true)...)
+		*f.responseAdd = append(*f.responseAdd, makeHeadersValueOptions(response.Set, false)...)
+		*f.responseRemove = append(*f.responseRemove, response.Remove...)
 	}
-	return nil
+}
+
+func injectHeaderManipToRoute(dest *structs.ServiceRouteDestination, r *envoy_route_v3.Route) {
+	headerManipFields{
+		requestAdd: &r.RequestHeadersToAdd, requestRemove: &r.RequestHeadersToRemove,
+		responseAdd: &r.ResponseHeadersToAdd, responseRemove: &r.ResponseHeadersToRemove,
+	}.apply(dest.RequestHeaders, dest.ResponseHeaders)
+}
+
+func injectHeaderManipToVirtualHost(dest *structs.IngressService, vh *envoy_route_v3.VirtualHost) {
+	headerManipFields{
+		requestAdd: &vh.RequestHeadersToAdd, requestRemove: &vh.RequestHeadersToRemove,
+		responseAdd: &vh.ResponseHeadersToAdd, responseRemove: &vh.ResponseHeadersToRemove,
+	}.apply(dest.RequestHeaders, dest.ResponseHeaders)
+}
+
+func injectHeaderManipToWeightedCluster(split *structs.ServiceSplit, c *envoy_route_v3.WeightedCluster_ClusterWeight) {
+	headerManipFields{
+		requestAdd: &c.RequestHeadersToAdd, requestRemove: &c.RequestHeadersToRemove,
+		responseAdd: &c.ResponseHeadersToAdd, responseRemove: &c.ResponseHeadersToRemove,
+	}.apply(split.RequestHeaders, split.ResponseHeaders)
 }
