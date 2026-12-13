@@ -8,8 +8,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
-	"sync"
 	"time"
 
 	envoy_config_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -37,7 +37,10 @@ import (
 	"github.com/infrashift/openmiso/version"
 )
 
-var errOverwhelmed = status.Error(codes.ResourceExhausted, "this server has too many xDS streams open, please try another")
+// errOverwhelmed returns the error for a stream that the server cannot take.
+func errOverwhelmed() error {
+	return status.Error(codes.ResourceExhausted, "this server has too many xDS streams open, please try another")
+}
 
 type deltaRecvResponse int
 
@@ -48,14 +51,14 @@ const (
 	deltaRecvUnknownType
 )
 
-// ADSDeltaStream is a shorter way of referring to this thing...
+// ADSDeltaStream is a short name for the delta stream type of the ADS server.
 type ADSDeltaStream = envoy_discovery_v3.AggregatedDiscoveryService_DeltaAggregatedResourcesServer
 
 // DeltaAggregatedResources implements envoy_discovery_v3.AggregatedDiscoveryServiceServer
 func (s *Server) DeltaAggregatedResources(stream ADSDeltaStream) error {
 	defer s.activeStreams.Increment(stream.Context())()
 
-	// a channel for receiving incoming requests
+	// The channel gets the requests from the stream.
 	reqCh := make(chan *envoy_discovery_v3.DeltaDiscoveryRequest)
 	// done tells the receive goroutine that processDelta does not read reqCh
 	// any more.
@@ -113,74 +116,123 @@ func (s *Server) processDelta(stream ADSDeltaStream, reqCh <-chan *envoy_discove
 		return err
 	}
 
-	// Loop state
-	var (
-		cfgSnap     *proxycfg.ConfigSnapshot
-		node        *envoy_config_core_v3.Node
-		stateCh     <-chan *proxycfg.ConfigSnapshot
-		drainCh     limiter.SessionTerminatedChan
-		watchCancel func()
-		proxyID     structs.ServiceID
-		nonce       uint64 // xDS requires a unique nonce to correlate response/request pairs
-		ready       bool   // set to true after the first snapshot arrives
+	ds := s.newDeltaStream(stream)
+	// The watch starts in the state machine. Stop it when the stream ends.
+	defer ds.cancelWatch()
 
-		streamStartTime = time.Now()
-		streamStartOnce sync.Once
-	)
+	// semscope: allow(NASA-P10-02) the stream event loop runs until the proxy closes the stream
+	for {
+		event, err := ds.waitForEvent(reqCh)
+		if err != nil {
+			return err
+		}
+		switch event {
+		case deltaEventStop:
+			return nil
+		case deltaEventSkip:
+			continue
+		case deltaEventRun:
+			// Run the state machine.
+		}
+		if err := ds.step(); err != nil {
+			return err
+		}
+	}
+}
 
-	var (
-		// resourceMap is the SoTW we are incrementally attempting to sync to envoy.
-		//
-		// type => name => proto
-		resourceMap = xdscommon.EmptyIndexedResources()
+// deltaEvent tells processDelta what to do after an event of the stream.
+type deltaEvent int
 
-		// currentVersions is the the xDS versioning represented by Resources.
-		//
-		// type => name => version (as consul knows right now)
-		currentVersions = make(map[string]map[string]string)
-	)
+const (
+	// deltaEventRun runs the state machine.
+	deltaEventRun deltaEvent = iota
+	// deltaEventSkip waits for the next event.
+	deltaEventSkip
+	// deltaEventStop ends the stream.
+	deltaEventStop
+)
 
+// deltaStream is the state of one incremental xDS stream.
+type deltaStream struct {
+	server    *Server
+	stream    ADSDeltaStream
+	generator *ResourceGenerator
+	handlers  map[string]*xDSDeltaType
+
+	cfgSnap *proxycfg.ConfigSnapshot
+	node    *envoy_config_core_v3.Node
+	stateCh <-chan *proxycfg.ConfigSnapshot
+	drainCh limiter.SessionTerminatedChan
+	// semscope: allow(NASA-P10-09) the proxycfg watch returns its cancel function
+	watchCancel func()
+	nonce       uint64 // xDS requires a unique nonce to correlate response/request pairs
+	ready       bool   // set to true after the first snapshot arrives
+
+	// need to run a small state machine to get through initial authentication.
+	state     int
+	authTimer <-chan time.Time
+
+	streamStartTime time.Time
+	streamStarted   bool
+
+	// resourceMap is the state of the world (SoTW) that the stream sends to Envoy
+	// in increments.
+	//
+	// type => name => proto
+	resourceMap *xdscommon.IndexedResources
+
+	// currentVersions are the xDS versions of the resources.
+	//
+	// type => name => version (the current versions of the server)
+	currentVersions map[string]map[string]string
+}
+
+// newDeltaStream returns the state of a new stream.
+func (s *Server) newDeltaStream(stream ADSDeltaStream) *deltaStream {
 	generator := NewResourceGenerator(
 		s.Logger.Named(logging.XDS).With("xdsVersion", "v3"),
 		s.CfgFetcher,
 		true,
 	)
+	return &deltaStream{
+		server:          s,
+		stream:          stream,
+		generator:       generator,
+		handlers:        newDeltaHandlers(generator, stream),
+		state:           stateDeltaInit,
+		streamStartTime: time.Now(),
+		resourceMap:     xdscommon.EmptyIndexedResources(),
+		currentVersions: make(map[string]map[string]string),
+	}
+}
 
-	// need to run a small state machine to get through initial authentication.
-	var state = stateDeltaInit
-
-	// Configure handlers for each type of request we currently care about.
+// newDeltaHandlers returns the handlers for each type of request we currently
+// care about.
+func newDeltaHandlers(generator *ResourceGenerator, stream ADSDeltaStream) map[string]*xDSDeltaType {
 	handlers := map[string]*xDSDeltaType{
-		xdscommon.ListenerType: newDeltaType(generator, stream, xdscommon.ListenerType, func(kind structs.ServiceKind) bool {
-			// Ingress and API gateways are allowed to inform LDS of no listeners.
-			return cfgSnap.Kind == structs.ServiceKindIngressGateway ||
-				cfgSnap.Kind == structs.ServiceKindAPIGateway
-		}),
-		xdscommon.RouteType: newDeltaType(generator, stream, xdscommon.RouteType, func(kind structs.ServiceKind) bool {
-			// Ingress and API gateways are allowed to inform RDS of no routes.
-			return cfgSnap.Kind == structs.ServiceKindIngressGateway ||
-				cfgSnap.Kind == structs.ServiceKindAPIGateway
-		}),
-		xdscommon.ClusterType: newDeltaType(generator, stream, xdscommon.ClusterType, func(kind structs.ServiceKind) bool {
-			// Mesh, Ingress, API and Terminating gateways are allowed to inform CDS of no clusters.
-			return cfgSnap.Kind == structs.ServiceKindMeshGateway ||
-				cfgSnap.Kind == structs.ServiceKindTerminatingGateway ||
-				cfgSnap.Kind == structs.ServiceKindIngressGateway ||
-				cfgSnap.Kind == structs.ServiceKindAPIGateway
-		}),
+		// Ingress and API gateways can send an empty LDS list.
+		xdscommon.ListenerType: newDeltaType(generator, stream, xdscommon.ListenerType,
+			[]structs.ServiceKind{structs.ServiceKindIngressGateway, structs.ServiceKindAPIGateway}),
+		// Ingress and API gateways can send an empty RDS list.
+		xdscommon.RouteType: newDeltaType(generator, stream, xdscommon.RouteType,
+			[]structs.ServiceKind{structs.ServiceKindIngressGateway, structs.ServiceKindAPIGateway}),
+		// Mesh, ingress, API and terminating gateways can send an empty CDS list.
+		xdscommon.ClusterType: newDeltaType(generator, stream, xdscommon.ClusterType,
+			[]structs.ServiceKind{
+				structs.ServiceKindMeshGateway, structs.ServiceKindTerminatingGateway,
+				structs.ServiceKindIngressGateway, structs.ServiceKindAPIGateway,
+			}),
 		xdscommon.EndpointType: newDeltaType(generator, stream, xdscommon.EndpointType, nil),
 		xdscommon.SecretType:   newDeltaType(generator, stream, xdscommon.SecretType, nil), // TODO allowEmptyFn
 	}
 
-	// Endpoints are stored within a Cluster (and Routes
-	// are stored within a Listener) so whenever the
-	// enclosing resource is updated the inner resource
-	// list is cleared implicitly.
+	// A cluster contains its endpoints, and a listener contains its routes. When
+	// the outer resource changes, Envoy clears the list of inner resources.
 	//
-	// When this happens we should update our local
-	// representation of envoy state to force an update.
+	// Then the server must change its copy of the Envoy state, so that it
+	// sends the inner resources again.
 	//
-	// see: https://github.com/envoyproxy/envoy/issues/13009
+	// Refer to: https://github.com/envoyproxy/envoy/issues/13009
 	handlers[xdscommon.ListenerType].deltaChild = &xDSDeltaChild{
 		childType:     handlers[xdscommon.RouteType],
 		childrenNames: make(map[string][]string),
@@ -189,243 +241,282 @@ func (s *Server) processDelta(stream ADSDeltaStream, reqCh <-chan *envoy_discove
 		childType:     handlers[xdscommon.EndpointType],
 		childrenNames: make(map[string][]string),
 	}
+	return handlers
+}
 
-	var authTimer <-chan time.Time
-	extendAuthTimer := func() {
-		authTimer = time.After(s.AuthCheckFrequency)
+// cancelWatch stops the proxycfg watch, if it started.
+func (ds *deltaStream) cancelWatch() {
+	if ds.watchCancel != nil {
+		ds.watchCancel()
+	}
+}
+
+func (ds *deltaStream) extendAuthTimer() {
+	ds.authTimer = time.After(ds.server.AuthCheckFrequency)
+}
+
+func (ds *deltaStream) checkStreamACLs() error {
+	return ds.server.authorize(ds.stream.Context(), ds.cfgSnap)
+}
+
+// waitForEvent waits for the next event of the stream and handles it.
+func (ds *deltaStream) waitForEvent(reqCh <-chan *envoy_discovery_v3.DeltaDiscoveryRequest) (deltaEvent, error) {
+	select {
+	case <-ds.drainCh:
+		ds.generator.Logger.Debug("draining stream to rebalance load")
+		metrics.IncrCounter(metricKey(metricStreamDrained), 1)
+		return deltaEventStop, errOverwhelmed()
+	case <-ds.authTimer:
+		// It's been too long since a Discovery{Request,Response} so recheck ACLs.
+		if err := ds.checkStreamACLs(); err != nil {
+			return deltaEventStop, err
+		}
+		ds.extendAuthTimer()
+		return deltaEventRun, nil
+
+	case req, ok := <-reqCh:
+		if !ok {
+			// reqCh closes when stream.Recv fails. This shows that the client stopped.
+			// The stream context stops only when the RPC method returns, and that
+			// occurs only after this function returns. So do not wait for the context.
+			return deltaEventStop, nil
+		}
+		return ds.handleRequest(req)
+
+	case cs, ok := <-ds.stateCh:
+		if !ok {
+			// stateCh closes when the server cancels the watch (with the defer at exit),
+			// or when the proxycfg.Manager gets an error that it cannot recover from.
+			// An example is a deleted ACL token.
+			//
+			// This is the second case. In the first case, the loop ended before.
+			return deltaEventStop, status.Error(codes.Aborted, "xDS stream terminated due to an irrecoverable error, please try again")
+		}
+		return deltaEventRun, ds.handleSnapshot(cs)
+	}
+}
+
+// handleRequest handles a discovery request from Envoy.
+func (ds *deltaStream) handleRequest(req *envoy_discovery_v3.DeltaDiscoveryRequest) (deltaEvent, error) {
+	ds.generator.logTraceRequest("Incremental xDS v3", req)
+
+	if req.TypeUrl == "" {
+		return deltaEventStop, status.Errorf(codes.InvalidArgument, "type URL is required for ADS")
 	}
 
-	checkStreamACLs := func(cfgSnap *proxycfg.ConfigSnapshot) error {
-		return s.authorize(stream.Context(), cfgSnap)
+	if ds.node == nil && req.Node != nil {
+		ds.node = req.Node
+		features, err := xdscommon.DetermineSupportedProxyFeatures(req.Node)
+		if err != nil {
+			return deltaEventStop, status.Error(codes.InvalidArgument, err.Error())
+		}
+		ds.generator.ProxyFeatures = features
 	}
 
-	// semscope: allow(NASA-P10-02) the stream event loop runs until the proxy closes the stream
-	for {
-		select {
-		case <-drainCh:
-			generator.Logger.Debug("draining stream to rebalance load")
-			metrics.IncrCounter(metricKey(metricStreamDrained), 1)
-			return errOverwhelmed
-		case <-authTimer:
-			// It's been too long since a Discovery{Request,Response} so recheck ACLs.
-			if err := checkStreamACLs(cfgSnap); err != nil {
-				return err
-			}
-			extendAuthTimer()
+	handler, ok := ds.handlers[req.TypeUrl]
+	if !ok {
+		return deltaEventRun, nil
+	}
+	switch handler.Recv(req) {
+	case deltaRecvNewSubscription:
+		ds.generator.Logger.Trace("subscribing to type", "typeUrl", req.TypeUrl)
 
-		case req, ok := <-reqCh:
-			if !ok {
-				// reqCh is closed when stream.Recv errors which is how we detect client
-				// going away. AFAICT the stream.Context() is only canceled once the
-				// RPC method returns which it can't until we return from this one so
-				// there's no point in blocking on that.
-				return nil
-			}
+	case deltaRecvResponseNack:
+		ds.generator.Logger.Trace("got nack response for type", "typeUrl", req.TypeUrl)
 
-			generator.logTraceRequest("Incremental xDS v3", req)
+		// New xDS resources from the same snapshot do not cause an ACK from Envoy.
+		// So wait for a new request or snapshot.
+		return deltaEventSkip, nil
 
-			if req.TypeUrl == "" {
-				return status.Errorf(codes.InvalidArgument, "type URL is required for ADS")
-			}
+	case deltaRecvResponseAck, deltaRecvUnknownType:
+		// Run the state machine.
+	}
+	return deltaEventRun, nil
+}
 
-			if node == nil && req.Node != nil {
-				node = req.Node
-				var err error
-				generator.ProxyFeatures, err = xdscommon.DetermineSupportedProxyFeatures(req.Node)
-				if err != nil {
-					return status.Error(codes.InvalidArgument, err.Error())
-				}
-			}
+// handleSnapshot makes, indexes and hashes the xDS resources of a new
+// snapshot.
+func (ds *deltaStream) handleSnapshot(cs *proxycfg.ConfigSnapshot) error {
+	ds.cfgSnap = cs
 
-			if handler, ok := handlers[req.TypeUrl]; ok {
-				switch handler.Recv(req, generator.ProxyFeatures) {
-				case deltaRecvNewSubscription:
-					generator.Logger.Trace("subscribing to type", "typeUrl", req.TypeUrl)
+	newRes, err := ds.generator.AllResourcesFromSnapshot(cs)
+	if err != nil {
+		return status.Errorf(codes.Unavailable, "failed to generate all xDS resources from the snapshot: %v", err)
+	}
 
-				case deltaRecvResponseNack:
-					generator.Logger.Trace("got nack response for type", "typeUrl", req.TypeUrl)
+	// index and hash the xDS structures
+	newResourceMap := xdscommon.IndexResources(ds.generator.Logger, newRes)
 
-					// There is no reason to believe that generating new xDS resources from the same snapshot
-					// would lead to an ACK from Envoy. Instead we continue to the top of this for loop and wait
-					// for a new request or snapshot.
-					continue
-				}
-			}
+	if ds.server.ResourceMapMutateFn != nil {
+		ds.server.ResourceMapMutateFn(newResourceMap)
+	}
 
-		case cs, ok := <-stateCh:
-			if !ok {
-				// stateCh is closed either when *we* cancel the watch (on-exit via defer)
-				// or by the proxycfg.Manager when an irrecoverable error is encountered
-				// such as the ACL token getting deleted.
-				//
-				// We know for sure that this is the latter case, because in the former we
-				// would've already exited this loop.
-				return status.Error(codes.Aborted, "xDS stream terminated due to an irrecoverable error, please try again")
-			}
-			cfgSnap = cs
+	if newResourceMap, err = ds.server.applyEnvoyExtensions(newResourceMap, cs, ds.node); err != nil {
+		// err is already a status error.
+		return err
+	}
 
-			newRes, err := generator.AllResourcesFromSnapshot(cfgSnap)
-			if err != nil {
-				return status.Errorf(codes.Unavailable, "failed to generate all xDS resources from the snapshot: %v", err)
-			}
+	if err = populateChildIndexMap(newResourceMap); err != nil {
+		return status.Errorf(codes.Unavailable, "failed to index xDS resource versions: %v", err)
+	}
 
-			// index and hash the xDS structures
-			newResourceMap := xdscommon.IndexResources(generator.Logger, newRes)
+	newVersions, err := computeResourceVersions(newResourceMap)
+	if err != nil {
+		return status.Errorf(codes.Unavailable, "failed to compute xDS resource versions: %v", err)
+	}
 
-			if s.ResourceMapMutateFn != nil {
-				s.ResourceMapMutateFn(newResourceMap)
-			}
+	ds.resourceMap = newResourceMap
+	ds.currentVersions = newVersions
+	ds.ready = true
+	return nil
+}
 
-			if newResourceMap, err = s.applyEnvoyExtensions(newResourceMap, cfgSnap, node); err != nil {
-				// err is already the result of calling status.Errorf
-				return err
-			}
-
-			if err := populateChildIndexMap(newResourceMap); err != nil {
-				return status.Errorf(codes.Unavailable, "failed to index xDS resource versions: %v", err)
-			}
-
-			newVersions, err := computeResourceVersions(newResourceMap)
-			if err != nil {
-				return status.Errorf(codes.Unavailable, "failed to compute xDS resource versions: %v", err)
-			}
-
-			resourceMap = newResourceMap
-			currentVersions = newVersions
-			ready = true
+// step runs the state machine one time.
+func (ds *deltaStream) step() error {
+	switch ds.state {
+	case stateDeltaInit:
+		return ds.startWatch()
+	case stateDeltaPendingInitialConfig:
+		if ds.cfgSnap == nil {
+			// Nothing we can do until we get the initial config
+			return nil
 		}
 
-		// Trigger state machine
-		switch state {
-		case stateDeltaInit:
-			if node == nil {
-				// This can't happen (tm) since stateCh is nil until after the first req
-				// is received but lets not panic about it.
-				continue
-			}
+		// Got config, try to authenticate next.
+		ds.state = stateDeltaRunning
+		ds.upgradeLogger()
+		ds.generator.Logger.Trace("Got initial config snapshot")
 
-			nodeName := node.GetMetadata().GetFields()["node_name"].GetStringValue()
-			if nodeName == "" {
-				nodeName = s.NodeName
-			}
+		// Process the new config now. If not, the stream does not send a response.
+		return ds.sendIfReady()
+	case stateDeltaRunning:
+		return ds.sendIfReady()
+	}
+	return nil
+}
 
-			// Start authentication process, we need the proxyID
-			proxyID = structs.NewServiceID(node.Id, parseEnterpriseMeta(node))
+// startWatch starts the proxycfg watch of the proxy of the stream.
+func (ds *deltaStream) startWatch() error {
+	if ds.node == nil {
+		// This cannot occur: stateCh is nil until the first request. But do not
+		// panic.
+		return nil
+	}
 
-			// Start watching config for that proxy
-			var err error
-			options, err := external.QueryOptionsFromContext(stream.Context())
-			if err != nil {
-				return status.Errorf(codes.Internal, "failed to watch proxy service: %s", err)
-			}
+	nodeName := ds.node.GetMetadata().GetFields()["node_name"].GetStringValue()
+	if nodeName == "" {
+		nodeName = ds.server.NodeName
+	}
 
-			stateCh, drainCh, watchCancel, err = s.CfgSrc.Watch(proxyID, nodeName, options.Token)
-			switch {
-			case errors.Is(err, limiter.ErrCapacityReached):
-				return errOverwhelmed
-			case err != nil:
-				return status.Errorf(codes.Internal, "failed to watch proxy service: %s", err)
-			}
-			// Note that in this case we _intend_ the defer to only be triggered when
-			// this whole process method ends (i.e. when streaming RPC aborts) not at
-			// the end of the current loop iteration. We have to do it in the loop
-			// here since we can't start watching until we get to this state in the
-			// state machine.
-			defer watchCancel()
+	// Start authentication process, we need the proxyID
+	proxyID := structs.NewServiceID(ds.node.Id, parseEnterpriseMeta(ds.node))
 
-			generator.Logger = generator.Logger.With("service_id", proxyID.String()) // enhance future logs
+	// Watch the config of the proxy.
+	options, err := external.QueryOptionsFromContext(ds.stream.Context())
+	if err != nil {
+		return status.Errorf(codes.Internal, "failed to watch proxy service: %s", err)
+	}
 
-			generator.Logger.Trace("watching proxy, pending initial proxycfg snapshot for xDS")
+	stateCh, drainCh, watchCancel, err := ds.server.CfgSrc.Watch(proxyID, nodeName, options.Token)
+	switch {
+	case errors.Is(err, limiter.ErrCapacityReached):
+		return errOverwhelmed()
+	case err != nil:
+		return status.Errorf(codes.Internal, "failed to watch proxy service: %s", err)
+	}
+	ds.stateCh, ds.drainCh, ds.watchCancel = stateCh, drainCh, watchCancel
 
-			// Now wait for the config so we can check ACL
-			state = stateDeltaPendingInitialConfig
-		case stateDeltaPendingInitialConfig:
-			if cfgSnap == nil {
-				// Nothing we can do until we get the initial config
-				continue
-			}
+	ds.generator.Logger = ds.generator.Logger.With("service_id", proxyID.String()) // Add the service ID to the logs.
 
-			// Got config, try to authenticate next.
-			state = stateDeltaRunning
+	ds.generator.Logger.Trace("watching proxy, pending initial proxycfg snapshot for xDS")
 
-			// Upgrade the logger
-			switch cfgSnap.Kind {
-			case structs.ServiceKindConnectProxy:
-			case structs.ServiceKindTerminatingGateway:
-				generator.Logger = generator.Logger.Named(logging.TerminatingGateway)
-			case structs.ServiceKindMeshGateway:
-				generator.Logger = generator.Logger.Named(logging.MeshGateway)
-			case structs.ServiceKindIngressGateway:
-				generator.Logger = generator.Logger.Named(logging.IngressGateway)
-			}
+	// Now wait for the config so we can check ACL
+	ds.state = stateDeltaPendingInitialConfig
+	return nil
+}
 
-			generator.Logger.Trace("Got initial config snapshot")
+// upgradeLogger names the logger after the kind of the proxy.
+func (ds *deltaStream) upgradeLogger() {
+	switch ds.cfgSnap.Kind {
+	case structs.ServiceKindTerminatingGateway:
+		ds.generator.Logger = ds.generator.Logger.Named(logging.TerminatingGateway)
+	case structs.ServiceKindMeshGateway:
+		ds.generator.Logger = ds.generator.Logger.Named(logging.MeshGateway)
+	case structs.ServiceKindIngressGateway:
+		ds.generator.Logger = ds.generator.Logger.Named(logging.IngressGateway)
+	default:
+		// The other kinds keep the logger.
+	}
+}
 
-			// Let's actually process the config we just got, or we'll miss responding
-			fallthrough
-		case stateDeltaRunning:
-			// Check ACLs on every Discovery{Request,Response}.
-			if err := checkStreamACLs(cfgSnap); err != nil {
-				return err
-			}
-			// For the first time through the state machine, this is when the
-			// timer is first started.
-			extendAuthTimer()
+// sendIfReady checks the ACLs and sends the changed resources, when the
+// stream has a snapshot.
+func (ds *deltaStream) sendIfReady() error {
+	// Check ACLs on every Discovery{Request,Response}.
+	if err := ds.checkStreamACLs(); err != nil {
+		return err
+	}
+	// For the first time through the state machine, this is when the
+	// timer is first started.
+	ds.extendAuthTimer()
 
-			if !ready {
-				generator.Logger.Trace("Skipping delta computation because we haven't gotten a snapshot yet")
-				continue
-			}
+	if !ds.ready {
+		ds.generator.Logger.Trace("Skipping delta computation because we haven't gotten a snapshot yet")
+		return nil
+	}
 
-			generator.Logger.Trace("Invoking all xDS resource handlers and sending changed data if there are any")
+	ds.generator.Logger.Trace("Invoking all xDS resource handlers and sending changed data if there are any")
 
-			streamStartOnce.Do(func() {
-				metrics.MeasureSince(metricKey(metricStreamStart), streamStartTime)
-			})
+	if !ds.streamStarted {
+		ds.streamStarted = true
+		metrics.MeasureSince(metricKey(metricStreamStart), ds.streamStartTime)
+	}
 
-			for _, op := range xDSUpdateOrder {
-				if op.TypeUrl == xdscommon.ListenerType || op.TypeUrl == xdscommon.RouteType {
-					if clusterHandler := handlers[xdscommon.ClusterType]; clusterHandler.registered && len(clusterHandler.pendingUpdates) > 0 {
-						generator.Logger.Trace("Skipping delta computation for resource because there are dependent updates pending",
-							"typeUrl", op.TypeUrl, "dependent", xdscommon.ClusterType)
-
-						// Receiving an ACK from Envoy will unblock the select statement above,
-						// and re-trigger an attempt to send these skipped updates.
-						break
-					}
-					if endpointHandler := handlers[xdscommon.EndpointType]; endpointHandler.registered && len(endpointHandler.pendingUpdates) > 0 {
-						generator.Logger.Trace("Skipping delta computation for resource because there are dependent updates pending",
-							"typeUrl", op.TypeUrl, "dependent", xdscommon.EndpointType)
-
-						// Receiving an ACK from Envoy will unblock the select statement above,
-						// and re-trigger an attempt to send these skipped updates.
-						break
-					}
-				}
-				err, _ := handlers[op.TypeUrl].SendIfNew(
-					cfgSnap.Kind,
-					currentVersions[op.TypeUrl],
-					resourceMap,
-					&nonce,
-					op.Upsert,
-					op.Remove,
-				)
-				if err != nil {
-					return status.Errorf(codes.Unavailable,
-						"failed to send %sreply for type %q: %v",
-						op.errorLogNameReplyPrefix(),
-						op.TypeUrl, err)
-				}
-			}
+	for _, op := range xDSUpdateOrder() {
+		if ds.dependentUpdatesPending(op.TypeURL) {
+			// An ACK from Envoy starts the select statement of processDelta again. Then
+			// the stream tries to send the skipped updates again. The later operations
+			// also wait for the ACK.
+			return nil
+		}
+		err := ds.handlers[op.TypeURL].SendIfNew(
+			ds.cfgSnap.Kind,
+			ds.currentVersions[op.TypeURL],
+			ds.resourceMap,
+			&ds.nonce,
+			op.Upsert,
+			op.Remove,
+		)
+		if err != nil {
+			return status.Errorf(codes.Unavailable,
+				"failed to send %sreply for type %q: %v",
+				op.errorLogNameReplyPrefix(),
+				op.TypeURL, err)
 		}
 	}
+	return nil
+}
+
+// dependentUpdatesPending tells if the listeners or the routes must wait,
+// because the clusters or the endpoints have un-ACKed updates.
+func (ds *deltaStream) dependentUpdatesPending(typeURL string) bool {
+	if typeURL != xdscommon.ListenerType && typeURL != xdscommon.RouteType {
+		return false
+	}
+	for _, dependent := range []string{xdscommon.ClusterType, xdscommon.EndpointType} {
+		if h := ds.handlers[dependent]; h.registered && len(h.pendingUpdates) > 0 {
+			ds.generator.Logger.Trace("Skipping delta computation for resource because there are dependent updates pending",
+				"typeUrl", typeURL, "dependent", dependent)
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) applyEnvoyExtensions(resources *xdscommon.IndexedResources, cfgSnap *proxycfg.ConfigSnapshot, node *envoy_config_core_v3.Node) (*xdscommon.IndexedResources, error) {
 	var err error
 	envoyVersion := xdscommon.DetermineEnvoyVersionFromNode(node)
 	misoVersion, err := goversion.NewVersion(version.Version)
-
 	if err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "failed to parse OpenMiso version")
 	}
@@ -435,7 +526,6 @@ func (s *Server) applyEnvoyExtensions(resources *xdscommon.IndexedResources, cfg
 		for i := range cfgs {
 			cfg := cfgs[i]
 			resources, err = validateAndApplyEnvoyExtension(s.Logger, cfgSnap, resources, &cfg, envoyVersion, misoVersion)
-
 			if err != nil {
 				return nil, err
 			}
@@ -573,18 +663,19 @@ func logExtensionFailure(logger hclog.Logger, required bool, msg string, params 
 	logger.Warn(msg, params...)
 }
 
-// applyEnvoyExtension safely checks whether an extension can be applied, and if so attempts to apply it.
+// applyEnvoyExtension checks if the extension can apply. If it can, the function
+// applies it.
 //
-// applyEnvoyExtension makes a copy of the provided IndexedResources, then applies the given extension to them.
-// The copy ensures against partial application if a non-required extension modifies a resource then fails at a later
-// stage; this is necessary because IndexedResources and its proto messages are all passed by reference, and
-// non-required extensions do not lead to a terminal failure in xDS updates.
+// The function applies the extension to a copy of the IndexedResources. A
+// non-required extension can change a resource and then fail. The copy
+// prevents a partial change: IndexedResources and its proto messages are
+// references, and a non-required extension does not stop the xDS updates.
 //
-// If the application is successful, the modified copy is returned. If not, the original and an error is returned.
-// Returning resources in either case allows for applying extensions in a loop and reporting on non-required extension
-// failures simultaneously.
+// When the extension applies, the function returns the changed copy. If not, it
+// returns the original and an error. So a loop can apply extensions and
+// report the failures of non-required extensions at the same time.
 func applyEnvoyExtension(extender extensioncommon.EnvoyExtender, resources *xdscommon.IndexedResources, runtimeConfig *extensioncommon.RuntimeConfig) (r *xdscommon.IndexedResources, e error) {
-	// Don't panic due to an extension misbehaving.
+	// Do not panic when an extension fails.
 	defer func() {
 		if err := recover(); err != nil {
 			r = resources
@@ -593,8 +684,8 @@ func applyEnvoyExtension(extender extensioncommon.EnvoyExtender, resources *xdsc
 		}
 	}()
 
-	// First check whether the extension is eligible for application in the current environment.
-	// Do this before copying indexed resources for the sake of efficiency.
+	// First, check if the extension can apply in this environment. Do this before
+	// the copy of the indexed resources, because the copy is expensive.
 	if !extender.CanApply(runtimeConfig) {
 		return resources, nil
 	}
@@ -608,36 +699,39 @@ func applyEnvoyExtension(extender extensioncommon.EnvoyExtender, resources *xdsc
 }
 
 // https://www.envoyproxy.io/docs/envoy/latest/api-docs/xds_protocol#eventual-consistency-considerations
-var xDSUpdateOrder = []xDSUpdateOperation{
-	// 1. SDS updates (if any) can be pushed here with no harm.
-	{TypeUrl: xdscommon.SecretType, Upsert: true},
-	// 2. CDS updates (if any) must always be pushed before the following types.
-	{TypeUrl: xdscommon.ClusterType, Upsert: true},
-	// 3. EDS updates (if any) must arrive after CDS updates for the respective clusters.
-	{TypeUrl: xdscommon.EndpointType, Upsert: true},
-	// 4. LDS updates must arrive after corresponding CDS/EDS updates.
-	{TypeUrl: xdscommon.ListenerType, Upsert: true, Remove: true},
-	// 5. RDS updates related to the newly added listeners must arrive after CDS/EDS/LDS updates.
-	{TypeUrl: xdscommon.RouteType, Upsert: true, Remove: true},
-	// 6. (NOT IMPLEMENTED YET IN CONSUL) VHDS updates (if any) related to the newly added RouteConfigurations must arrive after RDS updates.
-	// {},
-	// 7. Stale CDS clusters, related EDS endpoints (ones no longer being referenced) and SDS secrets can then be removed.
-	{TypeUrl: xdscommon.ClusterType, Remove: true},
-	{TypeUrl: xdscommon.EndpointType, Remove: true},
-	{TypeUrl: xdscommon.SecretType, Remove: true},
-	// xDS updates can be pushed independently if no new
-	// clusters/routes/listeners are added or if it’s acceptable to
-	// temporarily drop traffic during updates. Note that in case of
-	// LDS updates, the listeners will be warmed before they receive
-	// traffic, i.e. the dependent routes are fetched through RDS if
-	// configured. Clusters are warmed when adding/removing/updating
-	// clusters. On the other hand, routes are not warmed, i.e., the
-	// management plane must ensure that clusters referenced by a route
-	// are in place, before pushing the updates for a route.
+func xDSUpdateOrder() []xDSUpdateOperation {
+	return []xDSUpdateOperation{
+		// 1. Send the SDS updates (if any) here. This is safe.
+		{TypeURL: xdscommon.SecretType, Upsert: true},
+		// 2. Send the CDS updates (if any) before the types that follow.
+		{TypeURL: xdscommon.ClusterType, Upsert: true},
+		// 3. EDS updates (if any) must arrive after CDS updates for the respective clusters.
+		{TypeURL: xdscommon.EndpointType, Upsert: true},
+		// 4. Send the LDS updates after the related CDS and EDS updates.
+		{TypeURL: xdscommon.ListenerType, Upsert: true, Remove: true},
+		// 5. RDS updates related to the newly added listeners must arrive after CDS/EDS/LDS updates.
+		{TypeURL: xdscommon.RouteType, Upsert: true, Remove: true},
+		// 6. (NOT IN THE SERVER YET) Send the VHDS updates (if any) of the new
+		// RouteConfigurations after the RDS updates.
+		// {},
+		// 7. Then remove the old CDS clusters, their EDS endpoints (that nothing uses
+		// now) and the old SDS secrets.
+		{TypeURL: xdscommon.ClusterType, Remove: true},
+		{TypeURL: xdscommon.EndpointType, Remove: true},
+		{TypeURL: xdscommon.SecretType, Remove: true},
+		// The server can send the xDS updates in any order in two cases. In the
+		// first case, there are no new clusters, routes or listeners. In the
+		// second case, traffic can stop for a short time.
+		// Envoy warms the listeners of LDS updates before they get traffic: it gets
+		// the related routes through RDS, if configured. Envoy also warms the
+		// clusters when it adds, removes or changes them. But Envoy does not warm
+		// the routes. So the server must send the clusters of a route before
+		// the route update.
+	}
 }
 
 type xDSUpdateOperation struct {
-	TypeUrl string
+	TypeURL string
 	Upsert  bool
 	Remove  bool
 }
@@ -656,9 +750,8 @@ func (op *xDSUpdateOperation) errorLogNameReplyPrefix() string {
 }
 
 type xDSDeltaChild struct {
-	// childType is a type that in Envoy is actually stored within this type.
-	// Upserts of THIS type should potentially trigger dependent named
-	// resources within the child to be re-configured.
+	// childType is the type that Envoy keeps in this type. An upsert of THIS
+	// type can make the server send the related resources of the child again.
 	childType *xDSDeltaType
 
 	// childrenNames is map of parent resource names to a list of associated child resource
@@ -667,28 +760,29 @@ type xDSDeltaChild struct {
 }
 
 type xDSDeltaType struct {
-	generator    *ResourceGenerator
-	stream       ADSDeltaStream
-	typeURL      string
-	allowEmptyFn func(kind structs.ServiceKind) bool
+	generator *ResourceGenerator
+	stream    ADSDeltaStream
+	typeURL   string
+	// allowEmptyKinds are the proxy kinds that can get an empty list of
+	// this type.
+	allowEmptyKinds []structs.ServiceKind
 
 	// deltaChild contains data for an xDS child type if there is one.
 	// For example, endpoints are a child type of clusters.
 	deltaChild *xDSDeltaChild
 
-	// registered indicates if this type has been requested at least once by
-	// the proxy
+	// registered tells if the proxy requested this type one time or more.
 	registered bool
 
-	// wildcard indicates that this type was requested with no preference for
-	// specific resource names. subscribe/unsubscribe are ignored.
+	// wildcard tells that the proxy requested all the resources of this type.
+	// The type ignores subscribe and unsubscribe.
 	wildcard bool
 
 	// sentToEnvoyOnce is true after we've sent one response to envoy.
 	sentToEnvoyOnce bool
 
-	// subscriptions is the set of currently subscribed envoy resources.
-	// If wildcard == true, this will be empty.
+	// subscriptions is the set of the Envoy resources that the proxy subscribes
+	// to now. When wildcard is true, the set is empty.
 	subscriptions map[string]struct{}
 
 	// resourceVersions is the current view of CONFIRMED/ACKed updates to
@@ -713,6 +807,7 @@ func (t *xDSDeltaType) subscribed(name string) bool {
 	return subscribed
 }
 
+// PendingUpdate is an un-ACKed change of one resource.
 type PendingUpdate struct {
 	Remove  bool
 	Version string
@@ -721,14 +816,14 @@ type PendingUpdate struct {
 func newDeltaType(
 	generator *ResourceGenerator,
 	stream ADSDeltaStream,
-	typeUrl string,
-	allowEmptyFn func(kind structs.ServiceKind) bool,
+	typeURL string,
+	allowEmptyKinds []structs.ServiceKind,
 ) *xDSDeltaType {
 	return &xDSDeltaType{
 		generator:        generator,
 		stream:           stream,
-		typeURL:          typeUrl,
-		allowEmptyFn:     allowEmptyFn,
+		typeURL:          typeURL,
+		allowEmptyKinds:  allowEmptyKinds,
 		subscriptions:    make(map[string]struct{}),
 		resourceVersions: make(map[string]string),
 		pendingUpdates:   make(map[string]map[string]PendingUpdate),
@@ -738,7 +833,7 @@ func newDeltaType(
 // Recv handles new discovery requests from envoy.
 //
 // Returns true the first time a type receives a request.
-func (t *xDSDeltaType) Recv(req *envoy_discovery_v3.DeltaDiscoveryRequest, sf xdscommon.SupportedProxyFeatures) deltaRecvResponse {
+func (t *xDSDeltaType) Recv(req *envoy_discovery_v3.DeltaDiscoveryRequest) deltaRecvResponse {
 	if t == nil {
 		return deltaRecvUnknownType // not something we care about
 	}
@@ -746,129 +841,125 @@ func (t *xDSDeltaType) Recv(req *envoy_discovery_v3.DeltaDiscoveryRequest, sf xd
 
 	registeredThisTime := false
 	if !t.registered {
-		// We are in the wildcard mode if the first request of a particular
-		// type has empty subscription list
+		// The type is in wildcard mode when the first request of the type has
+		// an empty resource_names_subscribe list.
 		t.wildcard = len(req.ResourceNamesSubscribe) == 0
 		t.registered = true
 		registeredThisTime = true
 	}
 
-	/*
-		DeltaDiscoveryRequest can be sent in the following situations:
-
-		Initial message in a xDS bidirectional gRPC stream.
-
-		As an ACK or NACK response to a previous DeltaDiscoveryResponse. In
-		this case the response_nonce is set to the nonce value in the Response.
-		ACK or NACK is determined by the absence or presence of error_detail.
-
-		Spontaneous DeltaDiscoveryRequests from the client. This can be done to
-		dynamically add or remove elements from the tracked resource_names set.
-		In this case response_nonce must be omitted.
-
-	*/
-
-	/*
-		DeltaDiscoveryRequest plays two independent roles. Any
-		DeltaDiscoveryRequest can be either or both of:
-	*/
+	// Envoy sends a DeltaDiscoveryRequest in these cases:
+	//
+	// - The first message of an xDS gRPC stream.
+	// - An ACK or a NACK of a DeltaDiscoveryResponse. Then response_nonce
+	//   has the nonce of the response. A NACK has error_detail, an ACK
+	//   does not.
+	// - A request from the client that adds or removes names in the
+	//   resource_names set. Then response_nonce is empty.
+	//
+	// A DeltaDiscoveryRequest has two independent roles. A request can
+	// have one of the roles or the two roles:
 
 	if req.ResponseNonce != "" {
-		/*
-			[2] (N)ACKing an earlier resource update from the server (using
-			response_nonce, with presence of error_detail making it a NACK).
-		*/
-		if req.ErrorDetail == nil {
-			logger.Trace("got ok response from envoy proxy", "nonce", req.ResponseNonce)
-			t.ack(req.ResponseNonce)
-		} else {
+		// [2] An ACK or a NACK of a resource update from the server, with
+		// response_nonce. A NACK has error_detail.
+		if req.ErrorDetail != nil {
 			logger.Error("got error response from envoy proxy", "nonce", req.ResponseNonce,
 				"error", status.ErrorProto(req.ErrorDetail))
 			t.nack(req.ResponseNonce)
 			return deltaRecvResponseNack
 		}
+		logger.Trace("got ok response from envoy proxy", "nonce", req.ResponseNonce)
+		t.ack(req.ResponseNonce)
 	}
 
 	if registeredThisTime && len(req.InitialResourceVersions) > 0 {
-		/*
-			Additionally, the first message (for a given type_url) of a
-			reconnected gRPC stream has a third role:
-
-			[3] informing the server of the resources (and their versions) that
-			the client already possesses, using the initial_resource_versions
-			field.
-		*/
-		logger.Trace("setting initial resource versions for stream",
-			"resources", req.InitialResourceVersions)
-		t.resourceVersions = req.InitialResourceVersions
-		if !t.wildcard {
-			for k := range req.InitialResourceVersions {
-				t.subscriptions[k] = struct{}{}
-			}
-		}
+		t.setInitialResourceVersions(logger, req.InitialResourceVersions)
 	}
 
 	if !t.wildcard {
-		/*
-			[1] informing the server of what resources the client has
-			gained/lost interest in (using resource_names_subscribe and
-			resource_names_unsubscribe), or
-		*/
-		for _, name := range req.ResourceNamesSubscribe {
-			// A resource_names_subscribe field may contain resource names that
-			// the server believes the client is already subscribed to, and
-			// furthermore has the most recent versions of. However, the server
-			// must still provide those resources in the response; due to
-			// implementation details hidden from the server, the client may
-			// have “forgotten” those resources despite apparently remaining
-			// subscribed.
-			//
-			// NOTE: the server must respond with all resources listed in
-			// resource_names_subscribe, even if it believes the client has the
-			// most recent version of them. The reason: the client may have
-			// dropped them, but then regained interest before it had a chance
-			// to send the unsubscribe message.
-			//
-			// We handle that here by ALWAYS wiping the version so the diff
-			// decides to send the value.
-			_, alreadySubscribed := t.subscriptions[name]
-			t.subscriptions[name] = struct{}{}
-
-			// Reset the tracked version so we force a reply.
-			if _, alreadyTracked := t.resourceVersions[name]; alreadyTracked {
-				t.resourceVersions[name] = ""
-			}
-
-			// Certain xDS types are children of other types, meaning that if Envoy subscribes to a parent.
-			// We MUST assume that if Envoy ever had data for the children of this parent, then the child's
-			// data is gone.
-			if t.deltaChild != nil && t.deltaChild.childType.registered {
-				for _, childName := range t.deltaChild.childrenNames[name] {
-					t.ensureChildResend(name, childName)
-				}
-			}
-
-			if alreadySubscribed {
-				logger.Trace("re-subscribing resource for stream", "resource", name)
-			} else {
-				logger.Trace("subscribing resource for stream", "resource", name)
-			}
-		}
-
-		for _, name := range req.ResourceNamesUnsubscribe {
-			if _, ok := t.subscriptions[name]; !ok {
-				continue
-			}
-			delete(t.subscriptions, name)
-			logger.Trace("unsubscribing resource for stream", "resource", name)
-			// NOTE: we'll let the normal differential comparison handle cleaning up resourceVersions
-		}
+		// [1] The list of resources that the client now wants or does not
+		// want (resource_names_subscribe and resource_names_unsubscribe).
+		t.updateSubscriptions(logger, req)
 	}
 
 	if registeredThisTime {
 		return deltaRecvNewSubscription
 	}
 	return deltaRecvResponseAck
+}
+
+// setInitialResourceVersions records the versions that Envoy has.
+//
+// The first message of a type_url on a gRPC stream that connects again has
+// a third role:
+//
+// [3] The list of the resources (and their versions) that the client
+// has, in the initial_resource_versions field.
+func (t *xDSDeltaType) setInitialResourceVersions(logger hclog.Logger, versions map[string]string) {
+	logger.Trace("setting initial resource versions for stream",
+		"resources", versions)
+	t.resourceVersions = versions
+	if !t.wildcard {
+		for k := range versions {
+			t.subscriptions[k] = struct{}{}
+		}
+	}
+}
+
+// updateSubscriptions applies the subscribe and unsubscribe lists of a
+// request.
+func (t *xDSDeltaType) updateSubscriptions(logger hclog.Logger, req *envoy_discovery_v3.DeltaDiscoveryRequest) {
+	for _, name := range req.ResourceNamesSubscribe {
+		t.subscribe(logger, name)
+	}
+
+	for _, name := range req.ResourceNamesUnsubscribe {
+		if _, ok := t.subscriptions[name]; !ok {
+			continue
+		}
+		delete(t.subscriptions, name)
+		logger.Trace("unsubscribing resource for stream", "resource", name)
+		// NOTE: the usual comparison of differences cleans up resourceVersions.
+	}
+}
+
+// subscribe adds a resource to the subscriptions.
+//
+// A resource_names_subscribe field can contain names that the client
+// subscribes to already, with the newest versions. But the server must
+// still send those resources in the response: the client can have
+// "forgotten" them, although it is still subscribed.
+//
+// NOTE: the server must send all the resources of
+// resource_names_subscribe, also when it thinks that the client has their
+// newest versions. The client can drop them and then want them again,
+// before it sends the unsubscribe message.
+//
+// So this function ALWAYS clears the version. Then the comparison
+// sends the value.
+func (t *xDSDeltaType) subscribe(logger hclog.Logger, name string) {
+	_, alreadySubscribed := t.subscriptions[name]
+	t.subscriptions[name] = struct{}{}
+
+	// Reset the tracked version so we force a reply.
+	if _, alreadyTracked := t.resourceVersions[name]; alreadyTracked {
+		t.resourceVersions[name] = ""
+	}
+
+	// Some xDS types are children of other types. When Envoy subscribes to a
+	// parent, the data of the children of the parent is gone.
+	if t.deltaChild != nil && t.deltaChild.childType.registered {
+		for _, childName := range t.deltaChild.childrenNames[name] {
+			t.ensureChildResend(name, childName)
+		}
+	}
+
+	if alreadySubscribed {
+		logger.Trace("re-subscribing resource for stream", "resource", name)
+	} else {
+		logger.Trace("subscribing resource for stream", "resource", name)
+	}
 }
 
 func (t *xDSDeltaType) ack(nonce string) {
@@ -899,38 +990,36 @@ func (t *xDSDeltaType) SendIfNew(
 	resourceMap *xdscommon.IndexedResources,
 	nonce *uint64,
 	upsert, remove bool,
-) (error, bool) {
+) error {
 	if t == nil || !t.registered {
-		return nil, false
+		return nil
 	}
 
-	// Wait for Envoy to catch up with this delta type before sending something new.
+	// Wait for the ACK of the last update of this type before the next update.
 	if len(t.pendingUpdates) > 0 {
-		return nil, false
+		return nil
 	}
 
 	logger := t.generator.Logger.With("typeUrl", t.typeURL)
 
-	allowEmpty := t.allowEmptyFn != nil && t.allowEmptyFn(kind)
+	allowEmpty := slices.Contains(t.allowEmptyKinds, kind)
 
-	// Zero length resource responses should be ignored and are the result of no
-	// data yet. Notice that this caused a bug originally where we had zero
-	// healthy endpoints for an upstream that would cause Envoy to hang waiting
-	// for the EDS response. This is fixed though by ensuring we send an explicit
-	// empty LoadAssignment resource for the cluster rather than allowing junky
-	// empty resources.
+	// Ignore an empty list of resources: it shows that there is no data yet.
+	// Before, this caused a bug: with zero healthy endpoints for an upstream,
+	// Envoy waited for the EDS response and stopped. Now the server sends an
+	// explicit empty LoadAssignment for the cluster, not a bad empty resource.
 	if len(currentVersions) == 0 && !allowEmpty {
 		// Nothing to send yet
-		return nil, false
+		return nil
 	}
 
 	resp, updates, err := t.createDeltaResponse(currentVersions, resourceMap, upsert, remove)
 	if err != nil {
-		return err, false
+		return err
 	}
 
 	if resp == nil {
-		return nil, false
+		return nil
 	}
 
 	*nonce++
@@ -940,33 +1029,42 @@ func (t *xDSDeltaType) SendIfNew(
 
 	logger.Trace("sending response", "nonce", resp.Nonce)
 	if err := t.stream.Send(resp); err != nil {
-		return err, false
+		return err
 	}
 	logger.Trace("sent response", "nonce", resp.Nonce)
 
-	// Certain xDS types are children of other types, meaning that if an update is pushed for a parent,
-	// we MUST send new data for all its children. Envoy will NOT re-subscribe to the child data upon
-	// receiving updates for the parent, so we need to handle this ourselves.
-	//
-	// Note that we do not check whether the deltaChild.childType is registered here, since we send
-	// parent types before child types, meaning that it's expected on first send of a parent that
-	// there are no subscriptions for the child type.
-	if t.deltaChild != nil {
-		for name := range updates {
-			if children, ok := resourceMap.ChildIndex[t.typeURL][name]; ok {
-				// Capture the relevant child resource names on this pending update so
-				// we can know the linked children if Envoy ever re-subscribes to the parent resource.
-				t.deltaChild.childrenNames[name] = children
+	t.recordChildren(updates, resourceMap)
+	t.pendingUpdates[resp.Nonce] = updates
+	return nil
+}
 
-				for _, childName := range children {
-					t.ensureChildResend(name, childName)
-				}
-			}
+// recordChildren records the children of the updated parents, and makes sure
+// that the server sends the children again.
+//
+// Some xDS types are children of other types. After an update of a parent,
+// the server MUST send new data for all its children. Envoy does NOT
+// subscribe to the child data again after a parent update.
+//
+// Note: this does not check if the proxy registered deltaChild.childType. The server
+// sends the parent types before the child types, so the first send of a
+// parent occurs before the child type has subscriptions.
+func (t *xDSDeltaType) recordChildren(updates map[string]PendingUpdate, resourceMap *xdscommon.IndexedResources) {
+	if t.deltaChild == nil {
+		return
+	}
+	for name := range updates {
+		children, ok := resourceMap.ChildIndex[t.typeURL][name]
+		if !ok {
+			continue
+		}
+		// Capture the relevant child resource names on this pending update so
+		// we can know the linked children if Envoy ever re-subscribes to the parent resource.
+		t.deltaChild.childrenNames[name] = children
+
+		for _, childName := range children {
+			t.ensureChildResend(name, childName)
 		}
 	}
-	t.pendingUpdates[resp.Nonce] = updates
-
-	return nil, true
 }
 
 func (t *xDSDeltaType) createDeltaResponse(
@@ -976,66 +1074,13 @@ func (t *xDSDeltaType) createDeltaResponse(
 ) (*envoy_discovery_v3.DeltaDiscoveryResponse, map[string]PendingUpdate, error) {
 	// compute difference
 	var (
-		hasRelevantUpdates = false
-		updates            = make(map[string]PendingUpdate)
+		hasRelevantUpdates bool
+		updates            map[string]PendingUpdate
 	)
-
 	if t.wildcard {
-		// First find things that need updating or deleting
-		for name, envoyVers := range t.resourceVersions {
-			currVers, ok := currentVersions[name]
-			if !ok {
-				if remove {
-					hasRelevantUpdates = true
-				}
-				updates[name] = PendingUpdate{Remove: true}
-			} else if currVers != envoyVers {
-				if upsert {
-					hasRelevantUpdates = true
-				}
-				updates[name] = PendingUpdate{Version: currVers}
-			}
-		}
-
-		// Now find new things
-		for name, currVers := range currentVersions {
-			if _, known := t.resourceVersions[name]; known {
-				continue
-			}
-			if upsert {
-				hasRelevantUpdates = true
-			}
-			updates[name] = PendingUpdate{Version: currVers}
-		}
+		updates, hasRelevantUpdates = t.wildcardUpdates(currentVersions, upsert, remove)
 	} else {
-		// First find things that need updating or deleting
-
-		// Walk the list of things currently stored in envoy
-		for name, envoyVers := range t.resourceVersions {
-			if t.subscribed(name) {
-				if currVers, ok := currentVersions[name]; ok {
-					if currVers != envoyVers {
-						if upsert {
-							hasRelevantUpdates = true
-						}
-						updates[name] = PendingUpdate{Version: currVers}
-					}
-				}
-			}
-		}
-
-		// Now find new things not in envoy yet
-		for name := range t.subscriptions {
-			if _, known := t.resourceVersions[name]; known {
-				continue
-			}
-			if currVers, ok := currentVersions[name]; ok {
-				updates[name] = PendingUpdate{Version: currVers}
-				if upsert {
-					hasRelevantUpdates = true
-				}
-			}
-		}
+		updates, hasRelevantUpdates = t.subscribedUpdates(currentVersions, upsert)
 	}
 
 	if !hasRelevantUpdates && t.sentToEnvoyOnce {
@@ -1044,40 +1089,111 @@ func (t *xDSDeltaType) createDeltaResponse(
 
 	// now turn this into a disco response
 	resp := &envoy_discovery_v3.DeltaDiscoveryResponse{
-		// TODO(rb): consider putting something in SystemVersionInfo?
+		// TODO(rb): put a value in SystemVersionInfo?
 		TypeUrl: t.typeURL,
 	}
 	realUpdates := make(map[string]PendingUpdate)
 	for name, obj := range updates {
-		if obj.Remove {
-			if remove {
-				resp.RemovedResources = append(resp.RemovedResources, name)
-				realUpdates[name] = PendingUpdate{Remove: true}
-			}
-		} else if upsert {
-			resources, ok := resourceMap.Index[t.typeURL]
-			if !ok {
-				return nil, nil, fmt.Errorf("unknown type url: %s", t.typeURL)
-			}
-			res, ok := resources[name]
-			if !ok {
-				return nil, nil, fmt.Errorf("unknown name for type url %q: %s", t.typeURL, name)
-			}
-			any, err := anypb.New(res)
+		switch {
+		case obj.Remove && remove:
+			resp.RemovedResources = append(resp.RemovedResources, name)
+			realUpdates[name] = PendingUpdate{Remove: true}
+		case !obj.Remove && upsert:
+			res, err := t.deltaResource(resourceMap, name, obj.Version)
 			if err != nil {
 				return nil, nil, err
 			}
-
-			resp.Resources = append(resp.Resources, &envoy_discovery_v3.Resource{
-				Name:     name,
-				Resource: any,
-				Version:  obj.Version,
-			})
+			resp.Resources = append(resp.Resources, res)
 			realUpdates[name] = obj
 		}
 	}
 
 	return resp, realUpdates, nil
+}
+
+// wildcardUpdates returns the changes of a wildcard type. The bool tells if
+// a change is relevant for the operation.
+func (t *xDSDeltaType) wildcardUpdates(currentVersions map[string]string, upsert, remove bool) (map[string]PendingUpdate, bool) {
+	hasRelevantUpdates := false
+	updates := make(map[string]PendingUpdate)
+
+	// First, find the resources to change or to delete.
+	for name, envoyVers := range t.resourceVersions {
+		currVers, ok := currentVersions[name]
+		switch {
+		case !ok:
+			hasRelevantUpdates = hasRelevantUpdates || remove
+			updates[name] = PendingUpdate{Remove: true}
+		case currVers != envoyVers:
+			hasRelevantUpdates = hasRelevantUpdates || upsert
+			updates[name] = PendingUpdate{Version: currVers}
+		}
+	}
+
+	// Now find new things
+	for name, currVers := range currentVersions {
+		if _, known := t.resourceVersions[name]; known {
+			continue
+		}
+		hasRelevantUpdates = hasRelevantUpdates || upsert
+		updates[name] = PendingUpdate{Version: currVers}
+	}
+	return updates, hasRelevantUpdates
+}
+
+// subscribedUpdates returns the changes of the subscribed resources of a type.
+// The bool tells if a change is relevant for the operation.
+func (t *xDSDeltaType) subscribedUpdates(currentVersions map[string]string, upsert bool) (map[string]PendingUpdate, bool) {
+	hasRelevantUpdates := false
+	updates := make(map[string]PendingUpdate)
+
+	// First, find the resources to change or to delete.
+
+	// Walk the list of things currently stored in envoy
+	for name, envoyVers := range t.resourceVersions {
+		if !t.subscribed(name) {
+			continue
+		}
+		currVers, ok := currentVersions[name]
+		if !ok || currVers == envoyVers {
+			continue
+		}
+		hasRelevantUpdates = hasRelevantUpdates || upsert
+		updates[name] = PendingUpdate{Version: currVers}
+	}
+
+	// Now find new things not in envoy yet
+	for name := range t.subscriptions {
+		if _, known := t.resourceVersions[name]; known {
+			continue
+		}
+		if currVers, ok := currentVersions[name]; ok {
+			updates[name] = PendingUpdate{Version: currVers}
+			hasRelevantUpdates = hasRelevantUpdates || upsert
+		}
+	}
+	return updates, hasRelevantUpdates
+}
+
+// deltaResource returns the discovery resource of one resource of the type.
+func (t *xDSDeltaType) deltaResource(resourceMap *xdscommon.IndexedResources, name, resVersion string) (*envoy_discovery_v3.Resource, error) {
+	resources, ok := resourceMap.Index[t.typeURL]
+	if !ok {
+		return nil, fmt.Errorf("unknown type url: %s", t.typeURL)
+	}
+	res, ok := resources[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown name for type url %q: %s", t.typeURL, name)
+	}
+	anyRes, err := anypb.New(res)
+	if err != nil {
+		return nil, err
+	}
+	return &envoy_discovery_v3.Resource{
+		Name:     name,
+		Resource: anyRes,
+		Version:  resVersion,
+	}, nil
 }
 
 func (t *xDSDeltaType) ensureChildResend(parentName, childName string) {
@@ -1126,12 +1242,12 @@ func (t *xDSDeltaType) forgetPendingUpdates(name string) bool {
 
 func computeResourceVersions(resourceMap *xdscommon.IndexedResources) (map[string]map[string]string, error) {
 	out := make(map[string]map[string]string)
-	for typeUrl, resources := range resourceMap.Index {
+	for typeURL, resources := range resourceMap.Index {
 		m, err := hashResourceMap(resources)
 		if err != nil {
-			return nil, fmt.Errorf("failed to hash resources for %q: %v", typeUrl, err)
+			return nil, fmt.Errorf("failed to hash resources for %q: %w", typeURL, err)
 		}
-		out[typeUrl] = m
+		out[typeURL] = m
 	}
 	return out, nil
 }
@@ -1139,7 +1255,10 @@ func computeResourceVersions(resourceMap *xdscommon.IndexedResources) (map[strin
 func populateChildIndexMap(resourceMap *xdscommon.IndexedResources) error {
 	// LDS and RDS have a more complicated relationship.
 	for name, res := range resourceMap.Index[xdscommon.ListenerType] {
-		listener := res.(*envoy_listener_v3.Listener)
+		listener, ok := res.(*envoy_listener_v3.Listener)
+		if !ok {
+			return fmt.Errorf("listener %q has the type %T", name, res)
+		}
 		rdsRouteNames, err := extractRdsResourceNames(listener)
 		if err != nil {
 			return err
@@ -1160,23 +1279,21 @@ func hashResourceMap(resources map[string]proto.Message) (map[string]string, err
 	for name, res := range resources {
 		h, err := hashResource(res)
 		if err != nil {
-			return nil, fmt.Errorf("failed to hash resource %q: %v", name, err)
+			return nil, fmt.Errorf("failed to hash resource %q: %w", name, err)
 		}
 		m[name] = h
 	}
 	return m, nil
 }
 
-// hashResource will take a resource and create a SHA256 hash sum out of the marshaled bytes
+// hashResource returns the SHA256 hash of the marshaled bytes of a resource.
 func hashResource(res proto.Message) (string, error) {
-	h := sha256.New()
 	marshaller := proto.MarshalOptions{Deterministic: true}
 
 	data, err := marshaller.Marshal(res)
 	if err != nil {
 		return "", err
 	}
-	h.Write(data)
-
-	return hex.EncodeToString(h.Sum(nil)), nil
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }

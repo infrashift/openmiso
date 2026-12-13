@@ -177,3 +177,4 @@ agent/xds/endpoints.go
 agent/xds/endpoints_test.go
 agent/xds/routes.go
 agent/xds/routes_test.go
+agent/xds/delta.go
