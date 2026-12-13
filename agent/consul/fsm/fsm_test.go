@@ -55,7 +55,7 @@ func TestFSM_IgnoreUnknown(t *testing.T) {
 	buf, err := structs.Encode(msgType, req)
 	assert.Nil(t, err)
 
-	// Apply should work, even though not supported
+	// Apply must work, although the FSM does not support it.
 	resp := fsm.Apply(makeLog(buf))
 	err, ok := resp.(error)
 	assert.False(t, ok, "response: %s", err)

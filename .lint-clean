@@ -101,3 +101,12 @@ agent/consul/state/peering_test.go
 agent/consul/state/config_entry_test.go
 agent/consul/state/acl_test.go
 agent/consul/state/catalog_test.go
+agent/consul/fsm/commands_ce.go
+agent/consul/fsm/commands_ce_test.go
+agent/consul/fsm/fsm.go
+agent/consul/fsm/fsm_test.go
+agent/consul/fsm/log_verification_chunking_shim.go
+agent/consul/fsm/snapshot_ce.go
+agent/consul/fsm/snapshot_ce_test.go
+agent/consul/fsm/snapshot.go
+agent/consul/fsm/snapshot_test.go

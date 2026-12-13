@@ -1,9 +1,12 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package fsm is the finite state machine that Raft applies to the state
+// store. It also writes and restores the snapshots of the state store.
 package fsm
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -18,54 +21,37 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/logging"
 )
 
-// command is a command method on the FSM.
-type command func(buf []byte, index uint64) interface{}
-
 // unboundCommand is a command method on the FSM, not yet bound to an FSM
-// instance.
+// instance. commandTable gives the command for each message type.
+//
+// semscope: allow(NASA-P10-09) the apply table holds one method expression for each message type.
 type unboundCommand func(c *FSM, buf []byte, index uint64) interface{}
 
-// commands is a map from message type to unbound command.
-var commands map[structs.MessageType]unboundCommand
-
-// registerCommand registers a new command with the FSM, which should be done
-// at package init() time.
-func registerCommand(msg structs.MessageType, fn unboundCommand) {
-	if commands == nil {
-		commands = make(map[structs.MessageType]unboundCommand)
-	}
-	if commands[msg] != nil {
-		panic(fmt.Errorf("Message %d is already registered", msg))
-	}
-	commands[msg] = fn
-}
-
-// FSM implements a finite state machine that is used
-// along with Raft to provide strong consistency. We implement
-// this outside the Server to avoid exposing this outside the package.
+// FSM is a finite state machine. Raft uses it to give strong
+// consistency. It is outside the Server, so that the package
+// does not show it to other packages.
 type FSM struct {
 	deps    Deps
 	logger  hclog.Logger
 	chunker *raftchunking.ChunkingFSM
 
-	// apply is built off the commands global and is used to route apply
-	// operations to their appropriate handlers.
-	apply map[structs.MessageType]command
+	// apply comes from commandTable. It sends each apply operation to its
+	// handler.
+	apply map[structs.MessageType]unboundCommand
 
-	// stateLock is only used to protect outside callers to State() from
-	// racing with Restore(), which is called by Raft (it puts in a totally
-	// new state store). Everything internal here is synchronized by the
-	// Raft side, so doesn't need to lock this.
+	// stateLock keeps outside callers of State() from a race with Restore().
+	// Raft calls Restore(), which puts in a new state store. Raft
+	// synchronizes all internal calls here, so they do not need to lock
+	// this.
 	stateLock sync.RWMutex
 	state     *state.Store
-
-	publisher *stream.EventPublisher
 }
 
-// New is used to construct a new FSM with a blank state.
+// New makes a new FSM with a blank state.
 //
 // Deprecated: use NewFromDeps.
 func New(gc *state.TombstoneGC, logger hclog.Logger) (*FSM, error) {
@@ -82,10 +68,12 @@ func New(gc *state.TombstoneGC, logger hclog.Logger) (*FSM, error) {
 type Deps struct {
 	// Logger used to emit log messages
 	Logger hclog.Logger
-	// NewStateStore returns a state.Store which the FSM will use to make changes
+	// NewStateStore returns a state.Store that the FSM uses to make changes
 	// to the state.
-	// NewStateStore will be called once when the FSM is created and again any
-	// time Restore() is called.
+	// The FSM calls NewStateStore one time when it starts, and again each
+	// time Restore() runs.
+	//
+	// semscope: allow(NASA-P10-09) the server gives the constructor of its state store.
 	NewStateStore func() *state.Store
 
 	Publisher *stream.EventPublisher
@@ -100,51 +88,45 @@ func NewFromDeps(deps Deps) *FSM {
 	fsm := &FSM{
 		deps:   deps,
 		logger: deps.Logger.Named(logging.FSM),
-		apply:  make(map[structs.MessageType]command),
+		apply:  commandTable(),
 		state:  deps.NewStateStore(),
-	}
-
-	// Build out the apply dispatch table based on the registered commands.
-	for msg, fn := range commands {
-		thisFn := fn
-		fsm.apply[msg] = func(buf []byte, index uint64) interface{} {
-			return thisFn(fsm, buf, index)
-		}
 	}
 
 	fsm.chunker = raftchunking.NewChunkingFSM(fsm, nil)
 
-	// register the streaming snapshot handlers if an event publisher was provided.
+	// Register the stream snapshot handlers if the deps have an event publisher.
 	fsm.registerStreamSnapshotHandlers()
 
 	return fsm
 }
 
+// ChunkingFSM returns the FSM that Raft uses. It puts the chunk FSM in a shim
+// that knows the checkpoints of the LogStore verify.
 func (c *FSM) ChunkingFSM() raft.FSM {
 	// Wrap the chunker in a shim. This is not a ChunkingFSM any more but the only
 	// caller of this passes it directly to Raft as a raft.FSM.
 	return &logVerificationChunkingShim{chunker: c.chunker}
 }
 
-// State is used to return a handle to the current state
+// State returns a handle to the current state.
 func (c *FSM) State() *state.Store {
 	c.stateLock.RLock()
 	defer c.stateLock.RUnlock()
 	return c.state
 }
 
+// Apply applies a Raft log entry to the state store. It implements raft.FSM.
 func (c *FSM) Apply(log *raft.Log) interface{} {
 	buf := log.Data
 	msgType := structs.MessageType(buf[0])
 
-	// This is tricky stuff. We no longer let the ChunkingFSM wrap us completely
-	// because Chunking FSM doesn't know how to handle raft log verification
-	// checkpoints properly. So instead we have to be extra careful to correctly
-	// call into the chunking FSM when we need it.
+	// Be careful here. The `ChunkingFSM` does not wrap us fully now, because
+	// it cannot correctly process the checkpoints that verify the raft log.
+	// So we must call the `ChunkingFSM` correctly when we need it.
 
-	// Check if this message type should be ignored when unknown. This is
-	// used so that new commands can be added with developer control if older
-	// versions can safely ignore the command, or if they should crash.
+	// Check if the FSM must ignore this message type when it does not know it.
+	// With this, a developer can add new commands and select if older
+	// versions can safely ignore the command, or if they must crash.
 	ignoreUnknown := false
 	if msgType&structs.IgnoreUnknownTypeFlag == structs.IgnoreUnknownTypeFlag {
 		msgType &= ^structs.IgnoreUnknownTypeFlag
@@ -153,18 +135,21 @@ func (c *FSM) Apply(log *raft.Log) interface{} {
 
 	// Apply based on the dispatch table, if possible.
 	if fn := c.apply[msgType]; fn != nil {
-		return fn(buf[1:], log.Index)
+		return fn(c, buf[1:], log.Index)
 	}
 
-	// Otherwise, see if it's safe to ignore. If not, we have to panic so
-	// that we crash and our state doesn't diverge.
-	if ignoreUnknown {
-		c.logger.Warn("ignoring unknown message type, upgrade to newer version", "type", msgType)
-		return nil
+	// If the FSM cannot ignore the type, it must stop. If not, its state is
+	// different from the state of the other servers.
+	if !ignoreUnknown {
+		c.logger.Error("failed to apply request: unknown message type", "type", msgType, "data", buf)
 	}
-	panic(fmt.Errorf("failed to apply request: %#v", buf))
+	assert.That(ignoreUnknown, "the FSM knows each message type that it cannot ignore")
+	c.logger.Warn("ignoring unknown message type, upgrade to newer version", "type", msgType)
+	return nil
 }
 
+// Snapshot returns a snapshot of the state store and the chunk FSM. It
+// implements raft.FSM.
 func (c *FSM) Snapshot() (raft.FSMSnapshot, error) {
 	defer func(start time.Time) {
 		c.logger.Info("snapshot created", "duration", time.Since(start).String())
@@ -181,10 +166,10 @@ func (c *FSM) Snapshot() (raft.FSMSnapshot, error) {
 	}, nil
 }
 
-// Restore streams in the snapshot and replaces the current state store with a
-// new one based on the snapshot if all goes OK during the restore.
+// Restore reads the snapshot stream. If the restore succeeds, it replaces the
+// current state store with a new one from the snapshot.
 func (c *FSM) Restore(old io.ReadCloser) error {
-	defer old.Close()
+	defer c.closeSnapshot(old)
 
 	stateNew := c.deps.NewStateStore()
 
@@ -192,73 +177,94 @@ func (c *FSM) Restore(old io.ReadCloser) error {
 	restore := stateNew.Restore()
 	defer restore.Abort()
 
-	handler := func(header *SnapshotHeader, msg structs.MessageType, dec *codec.Decoder) error {
-		switch {
-		case msg == structs.ChunkingStateType:
-			chunkState := &raftchunking.State{
-				ChunkMap: make(raftchunking.ChunkMap),
-			}
-			if err := dec.Decode(chunkState); err != nil {
-				return err
-			}
-			if err := c.chunker.RestoreState(chunkState); err != nil {
-				return err
-			}
-		case restorers[msg] != nil:
-			fn := restorers[msg]
-			if err := fn(header, restore, dec); err != nil {
-				return err
-			}
-		default:
-			if msg >= 64 {
-				return fmt.Errorf("msg type <%d> is not a known log entry. OpenMiso cannot restore it", msg)
-			} else {
-				return fmt.Errorf("Unrecognized msg type %d", msg)
-			}
-		}
-		return nil
-	}
-	if err := ReadSnapshot(old, handler); err != nil {
+	if err := ReadSnapshot(old, c.restoreHandler(restore)); err != nil {
 		return err
 	}
-
 	if err := restore.Commit(); err != nil {
 		return err
 	}
+	c.swapState(stateNew)
+	return nil
+}
 
-	// External code might be calling State(), so we need to synchronize
-	// here to make sure we swap in the new state store atomically.
+// closeSnapshot closes the snapshot reader of a restore.
+func (c *FSM) closeSnapshot(r io.Closer) {
+	if err := r.Close(); err != nil {
+		c.logger.Warn("failed to close the snapshot", "error", err)
+	}
+}
+
+// restoreHandler returns the ReadSnapshot handler of a restore. The handler
+// restores the chunk FSM state and each record of the restorer table.
+func (c *FSM) restoreHandler(restore *state.Restore) SnapshotHandler {
+	restorers := restorerTable()
+	return func(header *SnapshotHeader, msg structs.MessageType, dec *codec.Decoder) error {
+		if msg == structs.ChunkingStateType {
+			return c.restoreChunkState(dec)
+		}
+		if fn := restorers[msg]; fn != nil {
+			return fn(header, restore, dec)
+		}
+		if msg >= 64 {
+			return fmt.Errorf("msg type <%d> is not a known log entry. OpenMiso cannot restore it", msg)
+		}
+		return fmt.Errorf("unrecognized msg type %d", msg)
+	}
+}
+
+// restoreChunkState decodes the state of the chunk FSM and restores it.
+func (c *FSM) restoreChunkState(dec *codec.Decoder) error {
+	chunkState := &raftchunking.State{
+		ChunkMap: make(raftchunking.ChunkMap),
+	}
+	if err := dec.Decode(chunkState); err != nil {
+		return err
+	}
+	return c.chunker.RestoreState(chunkState)
+}
+
+// swapState puts in the restored state store and abandons the old one.
+func (c *FSM) swapState(stateNew *state.Store) {
+	// External code can call State() at the same time, so we must synchronize
+	// here to swap in the new state store atomically.
 	c.stateLock.Lock()
 	stateOld := c.state
 	c.state = stateNew
 
-	// Tell the EventPublisher to cycle anything watching these topics. Replacement
-	// of the state store means that indexes could have gone backwards and data changed.
+	// Tell the EventPublisher to reset all watches of these topics. A new state
+	// store can have lower indexes and different data.
 	//
-	// This needs to happen while holding the state lock to ensure its not racey. If we
-	// did this outside of the locked section closer to where we abandon the old store
-	// then there would be a possibility for new streams to be opened that would get
-	// a snapshot from the cache sourced from old data but would be receiving events
-	// for new data. To prevent that inconsistency we refresh the topics while holding
-	// the lock which ensures that any subscriptions to topics for FSM generated events
+	// Do this while we hold the state lock, to prevent a race. If we did this
+	// after the locked section, a new stream could start between the two steps.
+	// That stream could get a snapshot from the cache with old data, and then get
+	// events for new data. To prevent that, we refresh the topics while we hold
+	// the lock. Then all subscriptions to topics for FSM events see the new data.
 	if c.deps.Publisher != nil {
-		c.deps.Publisher.RefreshTopic(state.EventTopicServiceHealth)
-		c.deps.Publisher.RefreshTopic(state.EventTopicServiceHealthConnect)
-		c.deps.Publisher.RefreshTopic(state.EventTopicCARoots)
+		for _, topic := range []stream.Topic{
+			state.EventTopicServiceHealth,
+			state.EventTopicServiceHealthConnect,
+			state.EventTopicCARoots,
+		} {
+			err := c.deps.Publisher.RefreshTopic(topic)
+			assert.That(err == nil, "NewFromDeps registers a snapshot handler for each refreshed topic")
+		}
 	}
 	c.stateLock.Unlock()
 
-	// Signal that the old state store has been abandoned. This is required
-	// because we don't operate on it any more, we just throw it away, so
-	// blocking queries won't see any changes and need to be woken up.
+	// Tell the old state store that we do not use it now. We discard it, so
+	// the queries that wait on it do not see changes. This signal wakes them.
 	stateOld.Abandon()
-
-	return nil
 }
 
-// ReadSnapshot decodes each message type and utilizes the handler function to
-// process each message type individually
-func ReadSnapshot(r io.Reader, handler func(header *SnapshotHeader, msg structs.MessageType, dec *codec.Decoder) error) error {
+// SnapshotHandler processes one record of a snapshot. ReadSnapshot calls it
+// for each record.
+//
+// semscope: allow(NASA-P10-09) each caller of ReadSnapshot gives its own handler.
+type SnapshotHandler func(header *SnapshotHeader, msg structs.MessageType, dec *codec.Decoder) error
+
+// ReadSnapshot decodes each message type and calls the handler to process
+// each message type individually.
+func ReadSnapshot(r io.Reader, handler SnapshotHandler) error {
 	// Create a decoder
 	dec := codec.NewDecoder(r, structs.MsgpackHandle)
 
@@ -269,11 +275,12 @@ func ReadSnapshot(r io.Reader, handler func(header *SnapshotHeader, msg structs.
 	}
 
 	// Populate the new state
-	msgType := make([]byte, 1)
+	var msgType [1]byte
+	// semscope: allow(NASA-P10-02) the loop reads the snapshot stream until it ends or a read fails
 	for {
 		// Read the message type
-		_, err := r.Read(msgType)
-		if err == io.EOF {
+		_, err := r.Read(msgType[:])
+		if errors.Is(err, io.EOF) {
 			return nil
 		} else if err != nil {
 			return err
@@ -288,100 +295,54 @@ func ReadSnapshot(r io.Reader, handler func(header *SnapshotHeader, msg structs.
 	}
 }
 
+// snapshotFunc reads the snapshot of one event topic from a state store.
+//
+// semscope: allow(NASA-P10-09) the topic table holds one method expression of state.Store for each topic.
+type snapshotFunc func(s *state.Store, req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error)
+
+// topicSnapshot is the snapshot function of one event topic.
+type topicSnapshot struct {
+	topic    stream.Topic
+	snapshot snapshotFunc
+	// wildcard tells if a client can subscribe to the topic with a wildcard.
+	wildcard bool
+}
+
+// topicSnapshots returns the snapshot function of each event topic that the
+// FSM publishes.
+func topicSnapshots() []topicSnapshot {
+	return []topicSnapshot{
+		{state.EventTopicServiceHealth, (*state.Store).ServiceHealthSnapshot, false},
+		{state.EventTopicServiceHealthConnect, (*state.Store).ServiceHealthSnapshot, false},
+		{state.EventTopicCARoots, (*state.Store).CARootsSnapshot, false},
+		{state.EventTopicMeshConfig, (*state.Store).MeshConfigSnapshot, true},
+		{state.EventTopicServiceResolver, (*state.Store).ServiceResolverSnapshot, true},
+		{state.EventTopicIngressGateway, (*state.Store).IngressGatewaySnapshot, true},
+		{state.EventTopicServiceIntentions, (*state.Store).ServiceIntentionsSnapshot, true},
+		{state.EventTopicServiceList, (*state.Store).ServiceListSnapshot, true},
+		{state.EventTopicServiceDefaults, (*state.Store).ServiceDefaultsSnapshot, true},
+		{state.EventTopicAPIGateway, (*state.Store).APIGatewaySnapshot, true},
+		{state.EventTopicInlineCertificate, (*state.Store).InlineCertificateSnapshot, true},
+		{state.EventTopicHTTPRoute, (*state.Store).HTTPRouteSnapshot, true},
+		{state.EventTopicTCPRoute, (*state.Store).TCPRouteSnapshot, true},
+		{state.EventTopicBoundAPIGateway, (*state.Store).BoundAPIGatewaySnapshot, true},
+		{state.EventTopicIPRateLimit, (*state.Store).IPRateLimiterSnapshot, true},
+		{state.EventTopicSamenessGroup, (*state.Store).SamenessGroupSnapshot, true},
+		{state.EventTopicJWTProvider, (*state.Store).JWTProviderSnapshot, true},
+	}
+}
+
+// registerStreamSnapshotHandlers registers a snapshot handler for each event
+// topic with the event publisher, if the deps have one.
 func (c *FSM) registerStreamSnapshotHandlers() {
 	if c.deps.Publisher == nil {
 		return
 	}
-
-	err := c.deps.Publisher.RegisterHandler(state.EventTopicServiceHealth, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().ServiceHealthSnapshot(req, buf)
-	}, false)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicServiceHealthConnect, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().ServiceHealthSnapshot(req, buf)
-	}, false)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicCARoots, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().CARootsSnapshot(req, buf)
-	}, false)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicMeshConfig, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().MeshConfigSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicServiceResolver, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().ServiceResolverSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicIngressGateway, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().IngressGatewaySnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicServiceIntentions, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().ServiceIntentionsSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicServiceList, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().ServiceListSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicServiceDefaults, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().ServiceDefaultsSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicAPIGateway, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().APIGatewaySnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicInlineCertificate, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().InlineCertificateSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicHTTPRoute, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().HTTPRouteSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicTCPRoute, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().TCPRouteSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicBoundAPIGateway, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().BoundAPIGatewaySnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicIPRateLimit, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().IPRateLimiterSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicSamenessGroup, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().SamenessGroupSnapshot(req, buf)
-	}, true)
-	panicIfErr(err)
-
-	err = c.deps.Publisher.RegisterHandler(state.EventTopicJWTProvider, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
-		return c.State().JWTProviderSnapshot(req, buf)
-	}, true)
-
-	panicIfErr(err)
-}
-
-func panicIfErr(err error) {
-	if err != nil {
-		panic(fmt.Errorf("fatal error encountered registering streaming snapshot handlers: %w", err))
+	for _, ts := range topicSnapshots() {
+		fn := ts.snapshot
+		err := c.deps.Publisher.RegisterHandler(ts.topic, func(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
+			return fn(c.State(), req, buf)
+		}, ts.wildcard)
+		assert.That(err == nil, "each event topic has one snapshot handler")
 	}
 }

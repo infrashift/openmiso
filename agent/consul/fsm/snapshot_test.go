@@ -36,7 +36,7 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 		},
 	})
 
-	fsm.state.SystemMetadataSet(10, &structs.SystemMetadataEntry{Key: structs.SystemMetadataVirtualIPsEnabled, Value: "true"})
+	require.NoError(t, fsm.state.SystemMetadataSet(10, &structs.SystemMetadataEntry{Key: structs.SystemMetadataVirtualIPsEnabled, Value: "true"}))
 
 	// Add some state
 	node1 := &structs.Node{
@@ -64,37 +64,37 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	connectConf := structs.ServiceConnect{
 		Native: true,
 	}
-	fsm.state.EnsureService(3, "foo", &structs.NodeService{
+	require.NoError(t, fsm.state.EnsureService(3, "foo", &structs.NodeService{
 		ID:      "web",
 		Service: "web",
 		Tags:    nil,
 		Address: "127.0.0.1",
 		Port:    80,
 		Connect: connectConf,
-	})
+	}))
 
 	psn := structs.PeeredServiceName{ServiceName: structs.NewServiceName("web", nil)}
 	vip, err := fsm.state.VirtualIPForService(psn)
 	require.NoError(t, err)
 	require.Equal(t, vip, "240.0.0.1")
 
-	fsm.state.EnsureService(4, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"primary"}, Address: "127.0.0.1", Port: 5000})
-	fsm.state.EnsureService(5, "baz", &structs.NodeService{ID: "web", Service: "web", Tags: nil, Address: "127.0.0.2", Port: 80})
+	require.NoError(t, fsm.state.EnsureService(4, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"primary"}, Address: "127.0.0.1", Port: 5000}))
+	require.NoError(t, fsm.state.EnsureService(5, "baz", &structs.NodeService{ID: "web", Service: "web", Tags: nil, Address: "127.0.0.2", Port: 80}))
 
-	fsm.state.EnsureService(6, "baz", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"secondary"}, Address: "127.0.0.2", Port: 5000})
-	fsm.state.EnsureCheck(7, &structs.HealthCheck{
+	require.NoError(t, fsm.state.EnsureService(6, "baz", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"secondary"}, Address: "127.0.0.2", Port: 5000}))
+	require.NoError(t, fsm.state.EnsureCheck(7, &structs.HealthCheck{
 		Node:      "foo",
 		CheckID:   "web",
 		Name:      "web connectivity",
 		Status:    api.HealthPassing,
 		ServiceID: "web",
-	})
-	fsm.state.KVSSet(8, &structs.DirEntry{
+	}))
+	require.NoError(t, fsm.state.KVSSet(8, &structs.DirEntry{
 		Key:   "/test",
 		Value: []byte("foo"),
-	})
+	}))
 	session := &structs.Session{ID: generateUUID(), Node: "foo"}
-	fsm.state.SessionCreate(9, session)
+	require.NoError(t, fsm.state.SessionCreate(9, session))
 
 	policy := &structs.ACLPolicy{
 		ID:          structs.ACLPolicyGlobalManagementID,
@@ -159,11 +159,11 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	}
 	require.NoError(t, fsm.state.ACLBindingRuleSet(1, bindingRule))
 
-	fsm.state.KVSSet(11, &structs.DirEntry{
+	require.NoError(t, fsm.state.KVSSet(11, &structs.DirEntry{
 		Key:   "/remove",
 		Value: []byte("foo"),
-	})
-	fsm.state.KVSDelete(12, "/remove", nil)
+	}))
+	require.NoError(t, fsm.state.KVSDelete(12, "/remove", nil))
 	idx, _, err := fsm.state.KVSList(nil, "/remove", nil)
 	require.NoError(t, err)
 	require.EqualValues(t, 12, idx, "bad index")
@@ -263,7 +263,7 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	_, gatewayServices, err := fsm.state.GatewayServices(nil, "ingress", structs.DefaultEnterpriseMetaInDefaultPartition())
 	require.NoError(t, err)
 
-	// Raft Chunking
+	// The Raft chunk FSM.
 	chunkState := &raftchunking.State{
 		ChunkMap: make(raftchunking.ChunkMap),
 	}
@@ -398,7 +398,7 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	require.NoError(t, fsm.state.FederationStateSet(21, fedState1))
 	require.NoError(t, fsm.state.FederationStateSet(22, fedState2))
 
-	// Update a node, service and health check to make sure the ModifyIndexes are preserved correctly after restore.
+	// Update a node, service and health check to make sure that the restore keeps the correct ModifyIndexes.
 	require.NoError(t, fsm.state.EnsureNode(23, &structs.Node{
 		ID:         "610918a6-464f-fa9b-1a95-03bd6e88ed92",
 		Node:       "foo",
@@ -445,32 +445,32 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	}
 	require.NoError(t, fsm.state.EnsureConfigEntry(27, meshConfig))
 
-	// Connect-native services for virtual IP generation
+	// Connect-native services that get virtual IPs.
 	systemMetadataEntry = &structs.SystemMetadataEntry{
 		Key:   structs.SystemMetadataVirtualIPsEnabled,
 		Value: "true",
 	}
 	require.NoError(t, fsm.state.SystemMetadataSet(28, systemMetadataEntry))
 
-	fsm.state.EnsureService(29, "foo", &structs.NodeService{
+	require.NoError(t, fsm.state.EnsureService(29, "foo", &structs.NodeService{
 		ID:      "frontend",
 		Service: "frontend",
 		Address: "127.0.0.1",
 		Port:    8000,
 		Connect: connectConf,
-	})
+	}))
 	psn = structs.PeeredServiceName{ServiceName: structs.NewServiceName("frontend", nil)}
 	vip, err = fsm.state.VirtualIPForService(psn)
 	require.NoError(t, err)
 	require.Equal(t, vip, "240.0.0.3")
 
-	fsm.state.EnsureService(30, "foo", &structs.NodeService{
+	require.NoError(t, fsm.state.EnsureService(30, "foo", &structs.NodeService{
 		ID:      "backend",
 		Service: "backend",
 		Address: "127.0.0.1",
 		Port:    9000,
 		Connect: connectConf,
-	})
+	}))
 	psn = structs.PeeredServiceName{ServiceName: structs.NewServiceName("backend", nil)}
 	vip, err = fsm.state.VirtualIPForService(psn)
 	require.NoError(t, err)
@@ -548,14 +548,14 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	sink := &MockSink{buf, false}
 	require.NoError(t, snap.Persist(sink))
 
-	// create an encoder to handle some custom persisted data
-	// this is mainly to inject data that would no longer ever
-	// be persisted but that we still need to be able to restore
+	// Create an encoder for some custom persisted data.
+	// With it, we add data that the store does not persist now,
+	// but that the restore must still read.
 	encoder := codec.NewEncoder(sink, structs.MsgpackHandle)
 
-	// Persist a ACLToken without a Hash - the state store will
-	// now tack these on but we want to ensure we can restore
-	// tokens without a hash and have the hash be set.
+	// Persist an ACLToken without a Hash. The state store now adds
+	// the hash, but we must make sure that the restore of a token
+	// without a hash sets the hash.
 	token2 := &structs.ACLToken{
 		AccessorID:  "4464e4c2-1c55-4c37-978a-66cb3abe6587",
 		SecretID:    "fc8708dc-c5ae-4bb2-a9af-a1ca456548fb",
@@ -589,13 +589,12 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	// Verify the contents
 	_, nodes, err := fsm2.state.Nodes(nil, nil, "")
 	require.NoError(t, err)
-	require.Len(t, nodes, 2, "incorect number of nodes: %v", nodes)
+	require.Len(t, nodes, 2, "incorrect number of nodes: %v", nodes)
 
-	// validate the first node. Note that this test relies on stable
-	// iteration through the memdb index and the fact that node2 has
-	// a name of "baz" so it should be indexed before node1 with a
-	// name of "foo". If memdb our our indexing changes this is likely
-	// to break.
+	// Verify the first node. This test needs a stable iteration
+	// through the memdb index. node2 has the name "baz", so the
+	// index has it before node1 with the name "foo". If memdb or
+	// our index changes, this test can break.
 	require.Equal(t, node2.ID, nodes[0].ID)
 	require.Equal(t, "baz", nodes[0].Node)
 	require.Equal(t, "dc1", nodes[0].Datacenter)
@@ -658,44 +657,44 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, vip, "240.0.0.5")
 
-	// Verify key is set
+	// Verify that the key has the value.
 	_, d, err := fsm2.state.KVSGet(nil, "/test", nil)
 	require.NoError(t, err)
 	require.EqualValues(t, "foo", d.Value)
 
-	// Verify session is restored
+	// Verify that the restore has the session.
 	idx, s, err := fsm2.state.SessionGet(nil, session.ID, nil)
 	require.NoError(t, err)
 	require.Equal(t, "foo", s.Node)
 	require.EqualValues(t, 9, idx)
 
-	// Verify ACL Binding Rule is restored
+	// Verify that the restore has the ACL Binding Rule.
 	_, bindingRule2, err := fsm2.state.ACLBindingRuleGetByID(nil, bindingRule.ID, nil)
 	require.NoError(t, err)
 	require.Equal(t, bindingRule, bindingRule2)
 
-	// Verify ACL Auth Methods are restored
+	// Verify that the restore has the ACL Auth Methods.
 	_, authMethods, err := fsm2.state.ACLAuthMethodList(nil, nil)
 	require.NoError(t, err)
 	require.Len(t, authMethods, 2)
 	require.Equal(t, "some-method", authMethods[0].Name)
 	require.Equal(t, "some-method2", authMethods[1].Name)
 
-	// Verify ACL Token is restored
+	// Verify that the restore has the ACL Token.
 	_, rtoken, err := fsm2.state.ACLTokenGetByAccessor(nil, token.AccessorID, nil)
 	require.NoError(t, err)
 	require.NotNil(t, rtoken)
-	// the state store function will add on the Hash if its empty
+	// The state store function adds the Hash if it is empty.
 	require.NotEmpty(t, rtoken.Hash)
 	token.CreateTime = token.CreateTime.Round(0).UTC()
 	rtoken.CreateTime = rtoken.CreateTime.Round(0).UTC()
 
-	// note that this can work because the state store will add the Hash to the token before
-	// storing. That token just happens to be a pointer to the one in this function so it
+	// This works because the state store adds the Hash to the token before
+	// it stores it. That token is a pointer to the token in this function, so it
 	// adds the Hash to our local var.
 	require.Equal(t, token, rtoken)
 
-	// Verify ACLToken without hash computes the Hash during restoration
+	// Verify that the restore computes the Hash for an ACLToken without a hash.
 	_, rtoken, err = fsm2.state.ACLTokenGetByAccessor(nil, token2.AccessorID, nil)
 	require.NoError(t, err)
 	require.NotNil(t, rtoken)
@@ -706,67 +705,68 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	rtoken.CreateTime = rtoken.CreateTime.Round(0).UTC()
 	require.Equal(t, token2, rtoken)
 
-	// Verify the acl-token-bootstrap index was restored
+	// Verify that the restore has the acl-token-bootstrap index.
 	canBootstrap, index, err := fsm2.state.CanBootstrapACLToken()
 	require.NoError(t, err)
 	require.False(t, canBootstrap)
 	require.True(t, index > 0)
 
-	// Verify ACL Role is restored
+	// Verify that the restore has the ACL Role.
 	_, role2, err := fsm2.state.ACLRoleGetByID(nil, role.ID, nil)
 	require.NoError(t, err)
 	require.Equal(t, role, role2)
 
-	// Verify ACL Policy is restored
+	// Verify that the restore has the ACL Policy.
 	_, policy2, err := fsm2.state.ACLPolicyGetByID(nil, structs.ACLPolicyGlobalManagementID, nil)
 	require.NoError(t, err)
 	require.Equal(t, policy, policy2)
 
-	// Verify tombstones are restored
+	// Verify that the restore has the tombstones.
 	func() {
 		snap := fsm2.state.Snapshot()
 		defer snap.Close()
-		stones, err := snap.Tombstones()
-		require.NoError(t, err)
-		stone := stones.Next().(*state.Tombstone)
+		stones, stonesErr := snap.Tombstones()
+		require.NoError(t, stonesErr)
+		stone, ok := stones.Next().(*state.Tombstone)
+		require.True(t, ok)
 		require.NotNil(t, stone)
 		require.Equal(t, "/remove", stone.Key)
 		require.Nil(t, stones.Next())
 	}()
 
-	// Verify coordinates are restored
+	// Verify that the restore has the coordinates.
 	_, coords, err := fsm2.state.Coordinates(nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, updates, coords)
 
-	// Verify queries are restored.
+	// Verify that the restore has the queries.
 	_, queries, err := fsm2.state.PreparedQueryList(nil)
 	require.NoError(t, err)
 	require.Len(t, queries, 1)
 	require.Equal(t, &query, queries[0])
 
-	// Verify autopilot config is restored.
+	// Verify that the restore has the autopilot config.
 	_, restoredConf, err := fsm2.state.AutopilotConfig()
 	require.NoError(t, err)
 	require.Equal(t, autopilotConf, restoredConf)
 
-	// Verify CA roots are restored.
+	// Verify that the restore has the CA roots.
 	_, roots, err = fsm2.state.CARoots(nil)
 	require.NoError(t, err)
 	require.Len(t, roots, 2)
 
-	// Verify provider state is restored.
+	// Verify that the restore has the provider state.
 	_, provider, err := fsm2.state.CAProviderState("asdf")
 	require.NoError(t, err)
 	require.Equal(t, "foo", provider.PrivateKey)
 	require.Equal(t, "bar", provider.RootCert)
 
-	// Verify CA configuration is restored.
+	// Verify that the restore has the CA configuration.
 	_, caConf, err := fsm2.state.CAConfig(nil)
 	require.NoError(t, err)
 	require.Equal(t, caConfig, caConf)
 
-	// Verify config entries are restored
+	// Verify that the restore has the config entries.
 	_, serviceConfEntry, err := fsm2.state.ConfigEntry(nil, structs.ServiceDefaults, "foo", structs.DefaultEnterpriseMetaInDefaultPartition())
 	require.NoError(t, err)
 	require.Equal(t, serviceConfig, serviceConfEntry)
@@ -787,7 +787,7 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, newChunkState, chunkState)
 
-	// Verify federation states are restored.
+	// Verify that the restore has the federation states.
 	_, fedStateLoaded1, err := fsm2.state.FederationStateGet(nil, "dc1")
 	require.NoError(t, err)
 	require.Equal(t, fedState1, fedStateLoaded1)
@@ -801,18 +801,18 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	require.Equal(t, len(nodes), nodeUsage.Nodes)
 	require.NotZero(t, idx)
 
-	// Verify system metadata is restored.
+	// Verify that the restore has the system metadata.
 	_, systemMetadataLoaded, err := fsm2.state.SystemMetadataList(nil)
 	require.NoError(t, err)
 	require.Len(t, systemMetadataLoaded, 2)
 	require.Equal(t, systemMetadataEntry, systemMetadataLoaded[1])
 
-	// Verify service-intentions is restored
+	// Verify that the restore has the service-intentions.
 	_, serviceIxnEntry, err := fsm2.state.ConfigEntry(nil, structs.ServiceIntentions, "foo", structs.DefaultEnterpriseMetaInDefaultPartition())
 	require.NoError(t, err)
 	require.Equal(t, serviceIxn, serviceIxnEntry)
 
-	// Verify mesh config entry is restored
+	// Verify that the restore has the mesh config entry.
 	_, meshConfigEntry, err := fsm2.state.ConfigEntry(nil, structs.MeshConfig, structs.MeshConfigMesh, structs.DefaultEnterpriseMetaInDefaultPartition())
 	require.NoError(t, err)
 	require.Equal(t, meshConfig, meshConfigEntry)
@@ -825,7 +825,7 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 		require.Equal(t, expect[i], sn.Service.Name)
 	}
 
-	// Verify peering is restored
+	// Verify that the restore has the peering.
 	idx, prngRestored, err := fsm2.state.PeeringRead(nil, state.Query{
 		Value: "qux",
 	})
@@ -834,7 +834,7 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	require.NotNil(t, prngRestored)
 	require.Equal(t, "qux", prngRestored.Name)
 
-	// Verify peering secrets are restored
+	// Verify that the restore has the peering secrets.
 	secretsRestored, err := fsm2.state.PeeringSecretsRead(nil, "1fabcd52-1d46-49b0-b1d8-71559aee47f5")
 	require.NoError(t, err)
 	expectSecrets := &pbpeering.PeeringSecrets{
@@ -850,14 +850,14 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 
 	uuids := []string{"389bbcdf-1c31-47d6-ae96-f2a3f4c45f84", "0b7812d4-32d9-4e54-b1b3-4d97084982a0"}
 	for _, id := range uuids {
-		free, err := fsm2.state.ValidateProposedPeeringSecretUUID(id)
-		require.NoError(t, err)
+		free, validateErr := fsm2.state.ValidateProposedPeeringSecretUUID(id)
+		require.NoError(t, validateErr)
 
-		// The UUIDs in the peering secret should be tracked as in use.
+		// The store must record the UUIDs in the peering secret as in use.
 		require.False(t, free)
 	}
 
-	// Verify peering trust bundle is restored
+	// Verify that the restore has the peering trust bundle.
 	idx, ptbRestored, err := fsm2.state.PeeringTrustBundleRead(nil, state.Query{
 		Value: "qux",
 	})
@@ -901,7 +901,7 @@ func TestFSM_BadRestore_CE(t *testing.T) {
 			return state.NewStateStore(nil)
 		},
 	})
-	fsm.state.EnsureNode(1, &structs.Node{Node: "foo", Address: "127.0.0.1"})
+	require.NoError(t, fsm.state.EnsureNode(1, &structs.Node{Node: "foo", Address: "127.0.0.1"}))
 	abandonCh := fsm.state.AbandonCh()
 
 	// Do a bad restore.
@@ -960,16 +960,16 @@ func TestFSM_BadSnapshot_NilCAConfig(t *testing.T) {
 	require.NoError(t, fsm2.Restore(sink))
 
 	// Make sure there's no entry in the CA config table.
-	state := fsm2.State()
-	idx, config, err := state.CAConfig(nil)
+	store := fsm2.State()
+	idx, config, err := store.CAConfig(nil)
 	require.NoError(t, err)
 	require.EqualValues(t, 0, idx)
 	require.Nil(t, config)
 }
 
-// This test asserts that ServiceVirtualIP, which made a breaking change
-// in 1.13.0, can still restore from older snapshots which use the old
-// state.ServiceVirtualIP type.
+// This test asserts that ServiceVirtualIP can still restore from older
+// snapshots that use the old state.ServiceVirtualIP type. Consul 1.13.0
+// made an incompatible change to that type.
 func Test_restoreServiceVirtualIP(t *testing.T) {
 	psn := structs.PeeredServiceName{
 		ServiceName: structs.ServiceName{
@@ -1007,7 +1007,7 @@ func Test_restoreServiceVirtualIP(t *testing.T) {
 		ip, err := fsm.State().VirtualIPForService(psn)
 		require.NoError(t, err)
 
-		// 240->224 due to addIPOffset
+		// 240->224 because of addIPOffset.
 		require.Equal(t, "224.0.0.2", ip)
 	}
 

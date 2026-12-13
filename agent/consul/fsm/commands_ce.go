@@ -13,139 +13,175 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
-var CommandsSummaries = []prometheus.SummaryDefinition{
-	{
-		Name: []string{"fsm", "register"},
-		Help: "Measures the time it takes to apply a catalog register operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "deregister"},
-		Help: "Measures the time it takes to apply a catalog deregister operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "kvs"},
-		Help: "Measures the time it takes to apply the given KV operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "session"},
-		Help: "Measures the time it takes to apply the given session operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "acl"},
-		Help: "Measures the time it takes to apply the given ACL operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "tombstone"},
-		Help: "Measures the time it takes to apply the given tombstone operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "coordinate", "batch-update"},
-		Help: "Measures the time it takes to apply the given batch coordinate update to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "prepared-query"},
-		Help: "Measures the time it takes to apply the given prepared query update operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "txn"},
-		Help: "Measures the time it takes to apply the given transaction update to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "autopilot"},
-		Help: "Measures the time it takes to apply the given autopilot update to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "intention"},
-		Help: "Measures the time it takes to apply an intention operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "ca"},
-		Help: "Measures the time it takes to apply CA configuration operations to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "ca", "leaf"},
-		Help: "Measures the time it takes to apply an operation while signing a leaf certificate.",
-	},
-	{
-		Name: []string{"fsm", "acl", "token"},
-		Help: "Measures the time it takes to apply an ACL token operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "acl", "policy"},
-		Help: "Measures the time it takes to apply an ACL policy operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "acl", "bindingrule"},
-		Help: "Measures the time it takes to apply an ACL binding rule operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "acl", "authmethod"},
-		Help: "Measures the time it takes to apply an ACL authmethod operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "system_metadata"},
-		Help: "Measures the time it takes to apply a system metadata operation to the FSM.",
-	},
-	{
-		Name: []string{"fsm", "peering"},
-		Help: "Measures the time it takes to apply a peering operation to the FSM.",
-	},
-	// TODO(kit): We generate the config-entry fsm summaries by reading off of the request. It is
-	//  possible to statically declare these when we know all of the names, but I didn't get to it
-	//  in this patch. Config-entries are known though and we should add these in the future.
-	// {
-	// 	Name:        []string{"fsm", "config_entry", req.Entry.GetKind()},
-	// 	Help:        "",
-	// },
+// The parts of the FSM metric names and the values of the op label.
+const (
+	metricFSM            = "fsm"
+	metricACL            = "acl"
+	metricToken          = "token"
+	metricPolicy         = "policy"
+	metricBindingRule    = "bindingrule"
+	metricAuthMethod     = "authmethod"
+	metricSystemMetadata = "system_metadata"
+	metricPeering        = "peering"
+	metricConfigEntry    = "config_entry"
+
+	opUpsert = "upsert"
+	opDelete = "delete"
+	opWrite  = "write"
+)
+
+// CommandsSummaries returns the summary metrics of the FSM commands.
+func CommandsSummaries() []prometheus.SummaryDefinition {
+	return append(catalogCommandSummaries(), aclCommandSummaries()...)
 }
 
-func init() {
-	registerCommand(structs.RegisterRequestType, (*FSM).applyRegister)
-	registerCommand(structs.DeregisterRequestType, (*FSM).applyDeregister)
-	registerCommand(structs.KVSRequestType, (*FSM).applyKVSOperation)
-	registerCommand(structs.SessionRequestType, (*FSM).applySessionOperation)
-	// DEPRECATED (ACL-Legacy-Compat) - Only needed for v1 ACL compat
-	registerCommand(structs.DeprecatedACLRequestType, (*FSM).deprecatedApplyACLOperation)
-	registerCommand(structs.TombstoneRequestType, (*FSM).applyTombstoneOperation)
-	registerCommand(structs.CoordinateBatchUpdateType, (*FSM).applyCoordinateBatchUpdate)
-	registerCommand(structs.PreparedQueryRequestType, (*FSM).applyPreparedQueryOperation)
-	registerCommand(structs.TxnRequestType, (*FSM).applyTxn)
-	registerCommand(structs.AutopilotRequestType, (*FSM).applyAutopilotUpdate)
-	registerCommand(structs.IntentionRequestType, (*FSM).applyIntentionOperation)
-	registerCommand(structs.ConnectCARequestType, (*FSM).applyConnectCAOperation)
-	registerCommand(structs.ACLTokenSetRequestType, (*FSM).applyACLTokenSetOperation)
-	registerCommand(structs.ACLTokenDeleteRequestType, (*FSM).applyACLTokenDeleteOperation)
-	registerCommand(structs.ACLBootstrapRequestType, (*FSM).applyACLTokenBootstrap)
-	registerCommand(structs.ACLPolicySetRequestType, (*FSM).applyACLPolicySetOperation)
-	registerCommand(structs.ACLPolicyDeleteRequestType, (*FSM).applyACLPolicyDeleteOperation)
-	registerCommand(structs.ConnectCALeafRequestType, (*FSM).applyConnectCALeafOperation)
-	registerCommand(structs.ConfigEntryRequestType, (*FSM).applyConfigEntryOperation)
-	registerCommand(structs.ACLRoleSetRequestType, (*FSM).applyACLRoleSetOperation)
-	registerCommand(structs.ACLRoleDeleteRequestType, (*FSM).applyACLRoleDeleteOperation)
-	registerCommand(structs.ACLBindingRuleSetRequestType, (*FSM).applyACLBindingRuleSetOperation)
-	registerCommand(structs.ACLBindingRuleDeleteRequestType, (*FSM).applyACLBindingRuleDeleteOperation)
-	registerCommand(structs.ACLAuthMethodSetRequestType, (*FSM).applyACLAuthMethodSetOperation)
-	registerCommand(structs.ACLAuthMethodDeleteRequestType, (*FSM).applyACLAuthMethodDeleteOperation)
-	registerCommand(structs.FederationStateRequestType, (*FSM).applyFederationStateOperation)
-	registerCommand(structs.SystemMetadataRequestType, (*FSM).applySystemMetadataOperation)
-	registerCommand(structs.PeeringWriteType, (*FSM).applyPeeringWrite)
-	registerCommand(structs.PeeringDeleteType, (*FSM).applyPeeringDelete)
-	registerCommand(structs.PeeringTerminateByIDType, (*FSM).applyPeeringTerminate)
-	registerCommand(structs.PeeringTrustBundleWriteType, (*FSM).applyPeeringTrustBundleWrite)
-	registerCommand(structs.PeeringTrustBundleDeleteType, (*FSM).applyPeeringTrustBundleDelete)
-	registerCommand(structs.PeeringSecretsWriteType, (*FSM).applyPeeringSecretsWrite)
-	registerCommand(structs.UpdateVirtualIPRequestType, (*FSM).applyManualVirtualIPs)
+// catalogCommandSummaries returns the summary metrics of the catalog, KV,
+// session, query, Connect and intention commands.
+func catalogCommandSummaries() []prometheus.SummaryDefinition {
+	return []prometheus.SummaryDefinition{
+		{
+			Name: []string{metricFSM, "register"},
+			Help: "Measures the time it takes to apply a catalog register operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "deregister"},
+			Help: "Measures the time it takes to apply a catalog deregister operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "kvs"},
+			Help: "Measures the time it takes to apply the given KV operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "session"},
+			Help: "Measures the time it takes to apply the given session operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, metricACL},
+			Help: "Measures the time it takes to apply the given ACL operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "tombstone"},
+			Help: "Measures the time it takes to apply the given tombstone operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "coordinate", "batch-update"},
+			Help: "Measures the time it takes to apply the given batch coordinate update to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "prepared-query"},
+			Help: "Measures the time it takes to apply the given prepared query update operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "txn"},
+			Help: "Measures the time it takes to apply the given transaction update to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "autopilot"},
+			Help: "Measures the time it takes to apply the given autopilot update to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "intention"},
+			Help: "Measures the time it takes to apply an intention operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "ca"},
+			Help: "Measures the time it takes to apply CA configuration operations to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, "ca", "leaf"},
+			Help: "Measures the time it takes to apply an operation while signing a leaf certificate.",
+		},
+	}
+}
+
+// aclCommandSummaries returns the summary metrics of the ACL, system metadata
+// and peering commands.
+func aclCommandSummaries() []prometheus.SummaryDefinition {
+	return []prometheus.SummaryDefinition{
+		{
+			Name: []string{metricFSM, metricACL, metricToken},
+			Help: "Measures the time it takes to apply an ACL token operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, metricACL, metricPolicy},
+			Help: "Measures the time it takes to apply an ACL policy operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, metricACL, metricBindingRule},
+			Help: "Measures the time it takes to apply an ACL binding rule operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, metricACL, metricAuthMethod},
+			Help: "Measures the time it takes to apply an ACL authmethod operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, metricSystemMetadata},
+			Help: "Measures the time it takes to apply a system metadata operation to the FSM.",
+		},
+		{
+			Name: []string{metricFSM, metricPeering},
+			Help: "Measures the time it takes to apply a peering operation to the FSM.",
+		},
+		// TODO(kit): We make the config-entry fsm summaries from the request. We can
+		//  declare them statically when we know all of the names, but this patch does not do it.
+		//  We know the config-entries, so we must add these in the future.
+		// {
+		// 	Name:        []string{metricFSM, metricConfigEntry, req.Entry.GetKind()},
+		// 	Help:        "",
+		// },
+	}
+}
+
+// commandTable returns the command for each message type. A map literal
+// cannot have the same key two times, so each message type has one command.
+func commandTable() map[structs.MessageType]unboundCommand {
+	return map[structs.MessageType]unboundCommand{
+		structs.RegisterRequestType:   (*FSM).applyRegister,
+		structs.DeregisterRequestType: (*FSM).applyDeregister,
+		structs.KVSRequestType:        (*FSM).applyKVSOperation,
+		structs.SessionRequestType:    (*FSM).applySessionOperation,
+		// Deprecated (ACL-Legacy-Compat): only the v1 ACL compatibility needs this.
+		structs.DeprecatedACLRequestType:        (*FSM).deprecatedApplyACLOperation,
+		structs.TombstoneRequestType:            (*FSM).applyTombstoneOperation,
+		structs.CoordinateBatchUpdateType:       (*FSM).applyCoordinateBatchUpdate,
+		structs.PreparedQueryRequestType:        (*FSM).applyPreparedQueryOperation,
+		structs.TxnRequestType:                  (*FSM).applyTxn,
+		structs.AutopilotRequestType:            (*FSM).applyAutopilotUpdate,
+		structs.IntentionRequestType:            (*FSM).applyIntentionOperation,
+		structs.ConnectCARequestType:            (*FSM).applyConnectCAOperation,
+		structs.ACLTokenSetRequestType:          (*FSM).applyACLTokenSetOperation,
+		structs.ACLTokenDeleteRequestType:       (*FSM).applyACLTokenDeleteOperation,
+		structs.ACLBootstrapRequestType:         (*FSM).applyACLTokenBootstrap,
+		structs.ACLPolicySetRequestType:         (*FSM).applyACLPolicySetOperation,
+		structs.ACLPolicyDeleteRequestType:      (*FSM).applyACLPolicyDeleteOperation,
+		structs.ConnectCALeafRequestType:        (*FSM).applyConnectCALeafOperation,
+		structs.ConfigEntryRequestType:          (*FSM).applyConfigEntryOperation,
+		structs.ACLRoleSetRequestType:           (*FSM).applyACLRoleSetOperation,
+		structs.ACLRoleDeleteRequestType:        (*FSM).applyACLRoleDeleteOperation,
+		structs.ACLBindingRuleSetRequestType:    (*FSM).applyACLBindingRuleSetOperation,
+		structs.ACLBindingRuleDeleteRequestType: (*FSM).applyACLBindingRuleDeleteOperation,
+		structs.ACLAuthMethodSetRequestType:     (*FSM).applyACLAuthMethodSetOperation,
+		structs.ACLAuthMethodDeleteRequestType:  (*FSM).applyACLAuthMethodDeleteOperation,
+		structs.FederationStateRequestType:      (*FSM).applyFederationStateOperation,
+		structs.SystemMetadataRequestType:       (*FSM).applySystemMetadataOperation,
+		structs.PeeringWriteType:                (*FSM).applyPeeringWrite,
+		structs.PeeringDeleteType:               (*FSM).applyPeeringDelete,
+		structs.PeeringTerminateByIDType:        (*FSM).applyPeeringTerminate,
+		structs.PeeringTrustBundleWriteType:     (*FSM).applyPeeringTrustBundleWrite,
+		structs.PeeringTrustBundleDeleteType:    (*FSM).applyPeeringTrustBundleDelete,
+		structs.PeeringSecretsWriteType:         (*FSM).applyPeeringSecretsWrite,
+		structs.UpdateVirtualIPRequestType:      (*FSM).applyManualVirtualIPs,
+	}
 }
 
 func (c *FSM) applyRegister(buf []byte, index uint64) interface{} {
-	defer metrics.MeasureSince([]string{"fsm", "register"}, time.Now())
+	defer metrics.MeasureSince([]string{metricFSM, "register"}, time.Now())
 	var req structs.RegisterRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
 	// Apply all updates in a single transaction
 	if err := c.state.EnsureRegistration(index, &req); err != nil {
@@ -156,26 +192,25 @@ func (c *FSM) applyRegister(buf []byte, index uint64) interface{} {
 }
 
 func (c *FSM) applyDeregister(buf []byte, index uint64) interface{} {
-	defer metrics.MeasureSince([]string{"fsm", "deregister"}, time.Now())
+	defer metrics.MeasureSince([]string{metricFSM, "deregister"}, time.Now())
 	var req structs.DeregisterRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
 	// Either remove the service entry or the whole node. The precedence
 	// here is also baked into vetDeregisterWithACL() in acl.go, so if you
 	// make changes here, be sure to also adjust the code over there.
-	if req.ServiceID != "" {
+	switch {
+	case req.ServiceID != "":
 		if err := c.state.DeleteService(index, req.Node, req.ServiceID, &req.EnterpriseMeta, req.PeerName); err != nil {
 			c.logger.Warn("DeleteNodeService failed", "error", err)
 			return err
 		}
-	} else if req.CheckID != "" {
+	case req.CheckID != "":
 		if err := c.state.DeleteCheck(index, req.Node, req.CheckID, &req.EnterpriseMeta, req.PeerName); err != nil {
 			c.logger.Warn("DeleteNodeCheck failed", "error", err)
 			return err
 		}
-	} else {
+	default:
 		if err := c.state.DeleteNode(index, req.Node, &req.EnterpriseMeta, req.PeerName); err != nil {
 			c.logger.Warn("DeleteNode failed", "error", err)
 			return err
@@ -186,10 +221,8 @@ func (c *FSM) applyDeregister(buf []byte, index uint64) interface{} {
 
 func (c *FSM) applyKVSOperation(buf []byte, index uint64) interface{} {
 	var req structs.KVSRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "kvs"}, time.Now(),
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "kvs"}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: string(req.Op)}})
 	switch req.Op {
 	case api.KVSet:
@@ -223,7 +256,7 @@ func (c *FSM) applyKVSOperation(buf []byte, index uint64) interface{} {
 		}
 		return act
 	default:
-		err := fmt.Errorf("Invalid KVS operation '%s'", req.Op)
+		err := fmt.Errorf("invalid KVS operation '%s'", req.Op)
 		c.logger.Warn("Invalid KVS operation", "operation", req.Op)
 		return err
 	}
@@ -231,10 +264,8 @@ func (c *FSM) applyKVSOperation(buf []byte, index uint64) interface{} {
 
 func (c *FSM) applySessionOperation(buf []byte, index uint64) interface{} {
 	var req structs.SessionRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "session"}, time.Now(),
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "session"}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: string(req.Op)}})
 	switch req.Op {
 	case structs.SessionCreate:
@@ -246,7 +277,7 @@ func (c *FSM) applySessionOperation(buf []byte, index uint64) interface{} {
 		return c.state.SessionDestroy(index, req.Session.ID, &req.Session.EnterpriseMeta)
 	default:
 		c.logger.Warn("Invalid Session operation", "operation", req.Op)
-		return fmt.Errorf("Invalid Session operation '%s'", req.Op)
+		return fmt.Errorf("invalid Session operation '%s'", req.Op)
 	}
 }
 
@@ -256,30 +287,26 @@ func (c *FSM) deprecatedApplyACLOperation(_ []byte, _ uint64) interface{} {
 
 func (c *FSM) applyTombstoneOperation(buf []byte, index uint64) interface{} {
 	var req structs.TombstoneRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "tombstone"}, time.Now(),
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "tombstone"}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: string(req.Op)}})
 	switch req.Op {
 	case structs.TombstoneReap:
 		return c.state.ReapTombstones(index, req.ReapIndex)
 	default:
 		c.logger.Warn("Invalid Tombstone operation", "operation", req.Op)
-		return fmt.Errorf("Invalid Tombstone operation '%s'", req.Op)
+		return fmt.Errorf("invalid Tombstone operation '%s'", req.Op)
 	}
 }
 
 // applyCoordinateBatchUpdate processes a batch of coordinate updates and applies
-// them in a single underlying transaction. This interface isn't 1:1 with the outer
-// update interface that the coordinate endpoint exposes, so we made it single
-// purpose and avoided the opcode convention.
+// them in a single transaction of the state store. This interface is not 1:1 with
+// the outer update interface of the coordinate endpoint. So it has a single
+// purpose and does not use an opcode.
 func (c *FSM) applyCoordinateBatchUpdate(buf []byte, index uint64) interface{} {
 	var updates structs.Coordinates
-	if err := structs.Decode(buf, &updates); err != nil {
-		panic(fmt.Errorf("failed to decode batch updates: %v", err))
-	}
-	defer metrics.MeasureSince([]string{"fsm", "coordinate", "batch-update"}, time.Now())
+	c.mustDecode(structs.Decode(buf, &updates), "batch updates")
+	defer metrics.MeasureSince([]string{metricFSM, "coordinate", "batch-update"}, time.Now())
 	if err := c.state.CoordinateBatchUpdate(index, updates); err != nil {
 		return err
 	}
@@ -290,11 +317,9 @@ func (c *FSM) applyCoordinateBatchUpdate(buf []byte, index uint64) interface{} {
 // state store.
 func (c *FSM) applyPreparedQueryOperation(buf []byte, index uint64) interface{} {
 	var req structs.PreparedQueryRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "prepared-query"}, time.Now(),
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "prepared-query"}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: string(req.Op)}})
 	switch req.Op {
 	case structs.PreparedQueryCreate, structs.PreparedQueryUpdate:
@@ -303,16 +328,14 @@ func (c *FSM) applyPreparedQueryOperation(buf []byte, index uint64) interface{} 
 		return c.state.PreparedQueryDelete(index, req.Query.ID)
 	default:
 		c.logger.Warn("Invalid PreparedQuery operation", "operation", req.Op)
-		return fmt.Errorf("Invalid PreparedQuery operation '%s'", req.Op)
+		return fmt.Errorf("invalid PreparedQuery operation '%s'", req.Op)
 	}
 }
 
 func (c *FSM) applyTxn(buf []byte, index uint64) interface{} {
 	var req structs.TxnRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSince([]string{"fsm", "txn"}, time.Now())
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSince([]string{metricFSM, "txn"}, time.Now())
 	results, errors := c.state.TxnRW(index, req.Ops)
 	return structs.TxnResponse{
 		Results: results,
@@ -322,10 +345,8 @@ func (c *FSM) applyTxn(buf []byte, index uint64) interface{} {
 
 func (c *FSM) applyAutopilotUpdate(buf []byte, index uint64) interface{} {
 	var req structs.AutopilotSetConfigRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSince([]string{"fsm", "autopilot"}, time.Now())
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSince([]string{metricFSM, "autopilot"}, time.Now())
 
 	if req.CAS {
 		act, err := c.state.AutopilotCASConfig(index, req.Config.ModifyIndex, &req.Config)
@@ -340,11 +361,9 @@ func (c *FSM) applyAutopilotUpdate(buf []byte, index uint64) interface{} {
 // applyIntentionOperation applies the given intention operation to the state store.
 func (c *FSM) applyIntentionOperation(buf []byte, index uint64) interface{} {
 	var req structs.IntentionRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "intention"}, time.Now(),
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "intention"}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: string(req.Op)}})
 
 	// The server stores intentions only in service-intentions config
@@ -359,11 +378,9 @@ func (c *FSM) applyIntentionOperation(buf []byte, index uint64) interface{} {
 // applyConnectCAOperation applies the given CA operation to the state store.
 func (c *FSM) applyConnectCAOperation(buf []byte, index uint64) interface{} {
 	var req structs.CARequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "ca"}, time.Now(),
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "ca"}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: string(req.Op)}})
 
 	result := ApplyConnectCAOperationFromRequest(c.state, &req, index)
@@ -373,73 +390,56 @@ func (c *FSM) applyConnectCAOperation(buf []byte, index uint64) interface{} {
 	return result
 }
 
-func ApplyConnectCAOperationFromRequest(state *state.Store, req *structs.CARequest, index uint64) interface{} {
+// ApplyConnectCAOperationFromRequest applies a CA operation to the state store
+// and gives the apply result.
+func ApplyConnectCAOperationFromRequest(store *state.Store, req *structs.CARequest, index uint64) interface{} {
 	switch req.Op {
 	case structs.CAOpSetConfig:
 		if req.Config.ModifyIndex != 0 {
-			act, err := state.CACheckAndSetConfig(index, req.Config.ModifyIndex, req.Config)
-			if err != nil {
-				return err
-			}
-
-			return act
+			return casResult(store.CACheckAndSetConfig(index, req.Config.ModifyIndex, req.Config))
 		}
-
-		return state.CASetConfig(index, req.Config)
+		return store.CASetConfig(index, req.Config)
 	case structs.CAOpSetRoots:
-		act, err := state.CARootSetCAS(index, req.Index, req.Roots)
-		if err != nil {
-			return err
-		}
-
-		return act
+		return casResult(store.CARootSetCAS(index, req.Index, req.Roots))
 	case structs.CAOpSetProviderState:
-		act, err := state.CASetProviderState(index, req.ProviderState)
-		if err != nil {
-			return err
-		}
-
-		return act
+		return casResult(store.CASetProviderState(index, req.ProviderState))
 	case structs.CAOpDeleteProviderState:
-		if err := state.CADeleteProviderState(index, req.ProviderState.ID); err != nil {
+		if err := store.CADeleteProviderState(index, req.ProviderState.ID); err != nil {
 			return err
 		}
-
 		return true
 	case structs.CAOpSetRootsAndConfig:
-		act, err := state.CARootSetCAS(index, req.Index, req.Roots)
-		if err != nil {
-			return err
+		act, err := store.CARootSetCAS(index, req.Index, req.Roots)
+		if err != nil || !act {
+			return casResult(act, err)
 		}
-		if !act {
-			return act
-		}
-
-		act, err = state.CACheckAndSetConfig(index, req.Config.ModifyIndex, req.Config)
-		if err != nil {
-			return err
-		}
-		return act
+		return casResult(store.CACheckAndSetConfig(index, req.Config.ModifyIndex, req.Config))
 	case structs.CAOpIncrementProviderSerialNumber:
-		sn, err := state.CAIncrementProviderSerialNumber(index)
+		sn, err := store.CAIncrementProviderSerialNumber(index)
 		if err != nil {
 			return err
 		}
-
 		return sn
 	default:
-		return fmt.Errorf("Invalid CA operation '%s'", req.Op)
+		return fmt.Errorf("invalid CA operation '%s'", req.Op)
 	}
 }
 
-// applyConnectCALeafOperation applies an operation while signing a leaf certificate.
+// casResult gives the apply result of a check-and-set write: the error if the
+// write failed, or the result of the check.
+func casResult(act bool, err error) interface{} {
+	if err != nil {
+		return err
+	}
+	return act
+}
+
+// applyConnectCALeafOperation applies an operation when the CA signs a leaf certificate.
 func (c *FSM) applyConnectCALeafOperation(buf []byte, index uint64) interface{} {
 	var req structs.CALeafRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "ca", "leaf"}, time.Now(),
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "ca", "leaf"}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: string(req.Op)}})
 	switch req.Op {
 	case structs.CALeafOpIncrementIndex:
@@ -450,17 +450,15 @@ func (c *FSM) applyConnectCALeafOperation(buf []byte, index uint64) interface{} 
 		return index
 	default:
 		c.logger.Warn("Invalid CA Leaf operation", "operation", req.Op)
-		return fmt.Errorf("Invalid CA operation '%s'", req.Op)
+		return fmt.Errorf("invalid CA operation '%s'", req.Op)
 	}
 }
 
 func (c *FSM) applyACLTokenSetOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLTokenBatchSetRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "token"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "upsert"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, metricToken}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opUpsert}})
 
 	opts := state.ACLTokenSetOptions{
 		CAS:                          req.CAS,
@@ -473,43 +471,35 @@ func (c *FSM) applyACLTokenSetOperation(buf []byte, index uint64) interface{} {
 
 func (c *FSM) applyACLTokenDeleteOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLTokenBatchDeleteRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "token"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "delete"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, metricToken}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opDelete}})
 
 	return c.state.ACLTokenBatchDelete(index, req.TokenIDs)
 }
 
 func (c *FSM) applyACLTokenBootstrap(buf []byte, index uint64) interface{} {
 	var req structs.ACLTokenBootstrapRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "token"}, time.Now(),
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, metricToken}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: "bootstrap"}})
 	return c.state.ACLBootstrap(index, req.ResetIndex, &req.Token)
 }
 
 func (c *FSM) applyACLPolicySetOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLPolicyBatchSetRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "policy"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "upsert"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, metricPolicy}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opUpsert}})
 
 	return c.state.ACLPolicyBatchSet(index, req.Policies)
 }
 
 func (c *FSM) applyACLPolicyDeleteOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLPolicyBatchDeleteRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "policy"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "delete"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, metricPolicy}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opDelete}})
 
 	return c.state.ACLPolicyBatchDelete(index, req.PolicyIDs)
 }
@@ -518,28 +508,26 @@ func (c *FSM) applyConfigEntryOperation(buf []byte, index uint64) interface{} {
 	req := structs.ConfigEntryRequest{
 		Entry: &structs.ProxyConfigEntry{},
 	}
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
 	switch req.Op {
 	case structs.ConfigEntryUpsertCAS:
-		defer metrics.MeasureSinceWithLabels([]string{"fsm", "config_entry", req.Entry.GetKind()}, time.Now(),
-			[]metrics.Label{{Name: "op", Value: "upsert"}})
+		defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricConfigEntry, req.Entry.GetKind()}, time.Now(),
+			[]metrics.Label{{Name: "op", Value: opUpsert}})
 		updated, err := c.state.EnsureConfigEntryCAS(index, req.Entry.GetRaftIndex().ModifyIndex, req.Entry)
 		if err != nil {
 			return err
 		}
 		return updated
 	case structs.ConfigEntryUpsert:
-		defer metrics.MeasureSinceWithLabels([]string{"fsm", "config_entry", req.Entry.GetKind()}, time.Now(),
-			[]metrics.Label{{Name: "op", Value: "upsert"}})
+		defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricConfigEntry, req.Entry.GetKind()}, time.Now(),
+			[]metrics.Label{{Name: "op", Value: opUpsert}})
 		if err := c.state.EnsureConfigEntry(index, req.Entry); err != nil {
 			return err
 		}
 		return true
 	case structs.ConfigEntryUpsertWithStatusCAS:
-		defer metrics.MeasureSinceWithLabels([]string{"fsm", "config_entry", req.Entry.GetKind()}, time.Now(),
+		defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricConfigEntry, req.Entry.GetKind()}, time.Now(),
 			[]metrics.Label{{Name: "op", Value: "upsert_with_status"}})
 		updated, err := c.state.EnsureConfigEntryWithStatusCAS(index, req.Entry.GetRaftIndex().ModifyIndex, req.Entry)
 		if err != nil {
@@ -547,16 +535,16 @@ func (c *FSM) applyConfigEntryOperation(buf []byte, index uint64) interface{} {
 		}
 		return updated
 	case structs.ConfigEntryDeleteCAS:
-		defer metrics.MeasureSinceWithLabels([]string{"fsm", "config_entry", req.Entry.GetKind()}, time.Now(),
-			[]metrics.Label{{Name: "op", Value: "delete"}})
+		defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricConfigEntry, req.Entry.GetKind()}, time.Now(),
+			[]metrics.Label{{Name: "op", Value: opDelete}})
 		deleted, err := c.state.DeleteConfigEntryCAS(index, req.Entry.GetRaftIndex().ModifyIndex, req.Entry)
 		if err != nil {
 			return err
 		}
 		return deleted
 	case structs.ConfigEntryDelete:
-		defer metrics.MeasureSinceWithLabels([]string{"fsm", "config_entry", req.Entry.GetKind()}, time.Now(),
-			[]metrics.Label{{Name: "op", Value: "delete"}})
+		defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricConfigEntry, req.Entry.GetKind()}, time.Now(),
+			[]metrics.Label{{Name: "op", Value: opDelete}})
 		return c.state.DeleteConfigEntry(index, req.Entry.GetKind(), req.Entry.GetName(), req.Entry.GetEnterpriseMeta())
 	default:
 		return fmt.Errorf("invalid config entry operation type: %v", req.Op)
@@ -565,87 +553,73 @@ func (c *FSM) applyConfigEntryOperation(buf []byte, index uint64) interface{} {
 
 func (c *FSM) applyACLRoleSetOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLRoleBatchSetRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "role"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "upsert"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, "role"}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opUpsert}})
 
 	return c.state.ACLRoleBatchSet(index, req.Roles, req.AllowMissingLinks)
 }
 
 func (c *FSM) applyACLRoleDeleteOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLRoleBatchDeleteRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "role"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "delete"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, "role"}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opDelete}})
 
 	return c.state.ACLRoleBatchDelete(index, req.RoleIDs)
 }
 
 func (c *FSM) applyACLBindingRuleSetOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLBindingRuleBatchSetRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "bindingrule"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "upsert"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, metricBindingRule}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opUpsert}})
 
 	return c.state.ACLBindingRuleBatchSet(index, req.BindingRules)
 }
 
 func (c *FSM) applyACLBindingRuleDeleteOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLBindingRuleBatchDeleteRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "bindingrule"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "delete"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, metricBindingRule}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opDelete}})
 
 	return c.state.ACLBindingRuleBatchDelete(index, req.BindingRuleIDs)
 }
 
 func (c *FSM) applyACLAuthMethodSetOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLAuthMethodBatchSetRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "authmethod"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "upsert"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, metricAuthMethod}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opUpsert}})
 
 	return c.state.ACLAuthMethodBatchSet(index, req.AuthMethods)
 }
 
 func (c *FSM) applyACLAuthMethodDeleteOperation(buf []byte, index uint64) interface{} {
 	var req structs.ACLAuthMethodBatchDeleteRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "acl", "authmethod"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "delete"}})
+	c.mustDecode(structs.Decode(buf, &req), "request")
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricACL, metricAuthMethod}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opDelete}})
 
 	return c.state.ACLAuthMethodBatchDelete(index, req.AuthMethodNames, &req.EnterpriseMeta)
 }
 
 func (c *FSM) applyFederationStateOperation(buf []byte, index uint64) interface{} {
 	var req structs.FederationStateRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
 	switch req.Op {
 	case structs.FederationStateUpsert:
-		defer metrics.MeasureSinceWithLabels([]string{"fsm", "federation_state", req.State.Datacenter}, time.Now(),
-			[]metrics.Label{{Name: "op", Value: "upsert"}})
+		defer metrics.MeasureSinceWithLabels([]string{metricFSM, "federation_state", req.State.Datacenter}, time.Now(),
+			[]metrics.Label{{Name: "op", Value: opUpsert}})
 		if err := c.state.FederationStateSet(index, req.State); err != nil {
 			return err
 		}
 		return true
 	case structs.FederationStateDelete:
-		defer metrics.MeasureSinceWithLabels([]string{"fsm", "federation_state", req.State.Datacenter}, time.Now(),
-			[]metrics.Label{{Name: "op", Value: "delete"}})
+		defer metrics.MeasureSinceWithLabels([]string{metricFSM, "federation_state", req.State.Datacenter}, time.Now(),
+			[]metrics.Label{{Name: "op", Value: opDelete}})
 		return c.state.FederationStateDelete(index, req.State.Datacenter)
 	default:
 		return fmt.Errorf("invalid federation state operation type: %v", req.Op)
@@ -654,21 +628,19 @@ func (c *FSM) applyFederationStateOperation(buf []byte, index uint64) interface{
 
 func (c *FSM) applySystemMetadataOperation(buf []byte, index uint64) interface{} {
 	var req structs.SystemMetadataRequest
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
 	switch req.Op {
 	case structs.SystemMetadataUpsert:
-		defer metrics.MeasureSinceWithLabels([]string{"fsm", "system_metadata"}, time.Now(),
-			[]metrics.Label{{Name: "op", Value: "upsert"}})
+		defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricSystemMetadata}, time.Now(),
+			[]metrics.Label{{Name: "op", Value: opUpsert}})
 		if err := c.state.SystemMetadataSet(index, req.Entry); err != nil {
 			return err
 		}
 		return true
 	case structs.SystemMetadataDelete:
-		defer metrics.MeasureSinceWithLabels([]string{"fsm", "system_metadata"}, time.Now(),
-			[]metrics.Label{{Name: "op", Value: "delete"}})
+		defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricSystemMetadata}, time.Now(),
+			[]metrics.Label{{Name: "op", Value: opDelete}})
 		return c.state.SystemMetadataDelete(index, req.Entry)
 	default:
 		return fmt.Errorf("invalid system metadata operation type: %v", req.Op)
@@ -677,24 +649,20 @@ func (c *FSM) applySystemMetadataOperation(buf []byte, index uint64) interface{}
 
 func (c *FSM) applyPeeringWrite(buf []byte, index uint64) interface{} {
 	var req pbpeering.PeeringWriteRequest
-	if err := structs.DecodeProto(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode peering write request: %v", err))
-	}
+	c.mustDecode(structs.DecodeProto(buf, &req), "peering write request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "peering"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "write"}})
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricPeering}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opWrite}})
 
 	return c.state.PeeringWrite(index, &req)
 }
 
 func (c *FSM) applyPeeringDelete(buf []byte, index uint64) interface{} {
 	var req pbpeering.PeeringDeleteRequest
-	if err := structs.DecodeProto(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode peering delete request: %v", err))
-	}
+	c.mustDecode(structs.DecodeProto(buf, &req), "peering delete request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "peering"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "delete"}})
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricPeering}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opDelete}})
 
 	q := state.Query{
 		Value:          req.Name,
@@ -705,23 +673,19 @@ func (c *FSM) applyPeeringDelete(buf []byte, index uint64) interface{} {
 
 func (c *FSM) applyPeeringSecretsWrite(buf []byte, index uint64) interface{} {
 	var req pbpeering.SecretsWriteRequest
-	if err := structs.DecodeProto(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode peering secrets write request: %v", err))
-	}
+	c.mustDecode(structs.DecodeProto(buf, &req), "peering secrets write request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "peering_secrets"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "write"}})
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "peering_secrets"}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opWrite}})
 
 	return c.state.PeeringSecretsWrite(index, &req)
 }
 
 func (c *FSM) applyPeeringTerminate(buf []byte, index uint64) interface{} {
 	var req pbpeering.PeeringTerminateByIDRequest
-	if err := structs.DecodeProto(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode peering delete request: %v", err))
-	}
+	c.mustDecode(structs.DecodeProto(buf, &req), "peering delete request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "peering"}, time.Now(),
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricPeering}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: "terminate"}})
 
 	return c.state.PeeringTerminateByID(index, req.ID)
@@ -729,24 +693,20 @@ func (c *FSM) applyPeeringTerminate(buf []byte, index uint64) interface{} {
 
 func (c *FSM) applyPeeringTrustBundleWrite(buf []byte, index uint64) interface{} {
 	var req pbpeering.PeeringTrustBundleWriteRequest
-	if err := structs.DecodeProto(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode peering trust bundle write request: %v", err))
-	}
+	c.mustDecode(structs.DecodeProto(buf, &req), "peering trust bundle write request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "peering_trust_bundle"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "write"}})
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "peering_trust_bundle"}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opWrite}})
 
 	return c.state.PeeringTrustBundleWrite(index, req.PeeringTrustBundle)
 }
 
 func (c *FSM) applyPeeringTrustBundleDelete(buf []byte, index uint64) interface{} {
 	var req pbpeering.PeeringTrustBundleDeleteRequest
-	if err := structs.DecodeProto(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode peering trust bundle delete request: %v", err))
-	}
+	c.mustDecode(structs.DecodeProto(buf, &req), "peering trust bundle delete request")
 
-	defer metrics.MeasureSinceWithLabels([]string{"fsm", "peering_trust_bundle"}, time.Now(),
-		[]metrics.Label{{Name: "op", Value: "delete"}})
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, "peering_trust_bundle"}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opDelete}})
 
 	q := state.Query{
 		Value:          req.Name,
@@ -757,9 +717,7 @@ func (c *FSM) applyPeeringTrustBundleDelete(buf []byte, index uint64) interface{
 
 func (c *FSM) applyManualVirtualIPs(buf []byte, index uint64) interface{} {
 	var req state.ServiceVirtualIP
-	if err := structs.Decode(buf, &req); err != nil {
-		panic(fmt.Errorf("failed to decode request: %v", err))
-	}
+	c.mustDecode(structs.Decode(buf, &req), "request")
 
 	found, unassignedFrom, err := c.state.AssignManualServiceVIPs(index, req.Service, req.ManualIPs)
 	if err != nil {
@@ -770,4 +728,15 @@ func (c *FSM) applyManualVirtualIPs(buf []byte, index uint64) interface{} {
 		Found:          found,
 		UnassignedFrom: unassignedFrom,
 	}
+}
+
+// mustDecode stops the FSM if a Raft log entry did not decode. Each server
+// applies the same log, so a log entry that does not decode is a fault of the
+// program. If the FSM continues, its state is different from the state of the
+// other servers.
+func (c *FSM) mustDecode(err error, what string) {
+	if err != nil {
+		c.logger.Error("failed to decode the Raft log entry", "entry", what, "error", err)
+	}
+	assert.That(err == nil, "each Raft log entry decodes")
 }

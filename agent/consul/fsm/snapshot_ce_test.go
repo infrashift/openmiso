@@ -26,8 +26,8 @@ func TestRestoreFromEnterprise(t *testing.T) {
 		},
 	})
 
-	// To verify if a proper message is displayed when Consul CE tries to
-	//  unsuccessfully restore entries from a Consul Ent snapshot.
+	// Verify that Consul CE shows a correct message when it cannot
+	//  restore entries from a Consul Ent snapshot.
 	buf := bytes.NewBuffer(nil)
 	sink := &MockSink{buf, false}
 
@@ -46,10 +46,11 @@ func TestRestoreFromEnterprise(t *testing.T) {
 		LastIndex: 0,
 	}
 	encoder := codec.NewEncoder(sink, structs.MsgpackHandle)
-	encoder.Encode(&header)
-	sink.Write([]byte{byte(structs.MessageType(entMockEntry.ID))})
-	encoder.Encode(entMockEntry)
+	require.NoError(t, encoder.Encode(&header))
+	_, err := sink.Write([]byte{byte(structs.MessageType(entMockEntry.ID))}) //nolint:gosec // G115: the mock ID is 65.
+	require.NoError(t, err)
+	require.NoError(t, encoder.Encode(entMockEntry))
 
 	require.EqualError(t, fsm.Restore(sink), "msg type <65> is not a known log entry. OpenMiso cannot restore it")
-	sink.Cancel()
+	require.NoError(t, sink.Cancel())
 }

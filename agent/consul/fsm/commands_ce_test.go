@@ -25,16 +25,15 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	libassert "github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 )
 
-func generateUUID() (ret string) {
-	var err error
-	if ret, err = uuid.GenerateUUID(); err != nil {
-		panic(fmt.Sprintf("Unable to generate a UUID, %v", err))
-	}
-	return ret
+func generateUUID() string {
+	id, err := uuid.GenerateUUID()
+	libassert.That(err == nil, "the random source gives a UUID")
+	return id
 }
 
 func generateRandomCoordinate() *coordinate.Coordinate {
@@ -72,7 +71,7 @@ func TestFSM_RegisterNode(t *testing.T) {
 		t.Fatalf("resp: %v", resp)
 	}
 
-	// Verify we are registered
+	// Verify that the registration exists.
 	_, node, err := fsm.state.GetNode("foo", nil, "")
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -131,7 +130,7 @@ func TestFSM_RegisterNode_Service(t *testing.T) {
 		t.Fatalf("resp: %v", resp)
 	}
 
-	// Verify we are registered
+	// Verify that the registration exists.
 	_, node, err := fsm.state.GetNode("foo", nil, "")
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -203,7 +202,7 @@ func TestFSM_DeregisterService(t *testing.T) {
 		t.Fatalf("resp: %v", resp)
 	}
 
-	// Verify we are registered
+	// Verify that the registration exists.
 	_, node, err := fsm.state.GetNode("foo", nil, "")
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -266,7 +265,7 @@ func TestFSM_DeregisterCheck(t *testing.T) {
 		t.Fatalf("resp: %v", resp)
 	}
 
-	// Verify we are registered
+	// Verify that the registration exists.
 	_, node, err := fsm.state.GetNode("foo", nil, "")
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -484,7 +483,7 @@ func TestFSM_KVSDeleteCheckAndSet(t *testing.T) {
 		t.Fatalf("resp: %v", resp)
 	}
 
-	// Verify key is set
+	// Verify that the key has the value.
 	_, d, err := fsm.state.KVSGet(nil, "/test/path", nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -501,7 +500,7 @@ func TestFSM_KVSDeleteCheckAndSet(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 	resp = fsm.Apply(makeLog(buf))
-	if resp.(bool) != true {
+	if ok, isBool := resp.(bool); !isBool || !ok {
 		t.Fatalf("resp: %v", resp)
 	}
 
@@ -541,7 +540,7 @@ func TestFSM_KVSCheckAndSet(t *testing.T) {
 		t.Fatalf("resp: %v", resp)
 	}
 
-	// Verify key is set
+	// Verify that the key has the value.
 	_, d, err := fsm.state.KVSGet(nil, "/test/path", nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -559,11 +558,11 @@ func TestFSM_KVSCheckAndSet(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 	resp = fsm.Apply(makeLog(buf))
-	if resp.(bool) != true {
+	if ok, isBool := resp.(bool); !isBool || !ok {
 		t.Fatalf("resp: %v", resp)
 	}
 
-	// Verify key is updated
+	// Verify that the key has the new value.
 	_, d, err = fsm.state.KVSGet(nil, "/test/path", nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -610,7 +609,7 @@ func TestFSM_KVSLock(t *testing.T) {
 		t.Fatalf("resp: %v", resp)
 	}
 
-	// Verify key is locked
+	// Verify that the key has a lock.
 	_, d, err := fsm.state.KVSGet(nil, "/test/path", nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -681,7 +680,7 @@ func TestFSM_KVSUnlock(t *testing.T) {
 		t.Fatalf("resp: %v", resp)
 	}
 
-	// Verify key is unlocked
+	// Verify that the key has no lock.
 	_, d, err := fsm.state.KVSGet(nil, "/test/path", nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -782,12 +781,13 @@ func TestFSM_SessionCreate_Destroy(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 	resp := fsm.Apply(makeLog(buf))
-	if err, ok := resp.(error); ok {
-		t.Fatalf("resp: %v", err)
+	if respErr, ok := resp.(error); ok {
+		t.Fatalf("resp: %v", respErr)
 	}
 
 	// Get the session
-	id := resp.(string)
+	id, ok := resp.(string)
+	require.True(t, ok, "resp: %v", resp)
 	_, session, err := fsm.state.SessionGet(nil, id, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -980,8 +980,8 @@ func TestFSM_TombstoneReap(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 	resp := fsm.Apply(makeLog(buf))
-	if err, ok := resp.(error); ok {
-		t.Fatalf("resp: %v", err)
+	if respErr, ok := resp.(error); ok {
+		t.Fatalf("resp: %v", respErr)
 	}
 
 	// Verify the tombstones are gone
@@ -1004,7 +1004,7 @@ func TestFSM_Txn(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Set a key using a transaction.
+	// Set a key with a transaction.
 	req := structs.TxnRequest{
 		Datacenter: "dc1",
 		Ops: structs.TxnOps{
@@ -1029,7 +1029,7 @@ func TestFSM_Txn(t *testing.T) {
 		t.Fatalf("bad response type: %T", resp)
 	}
 
-	// Verify key is set directly in the state store.
+	// Verify the key directly in the state store.
 	_, d, err := fsm.state.KVSGet(nil, "/test/path", nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -1047,7 +1047,7 @@ func TestFSM_Autopilot(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Set the autopilot config using a request.
+	// Set the autopilot config with a request.
 	req := structs.AutopilotSetConfigRequest{
 		Datacenter: "dc1",
 		Config: structs.AutopilotConfig{
@@ -1065,7 +1065,7 @@ func TestFSM_Autopilot(t *testing.T) {
 		t.Fatalf("bad: %v", resp)
 	}
 
-	// Verify key is set directly in the state store.
+	// Verify the key directly in the state store.
 	_, config, err := fsm.state.AutopilotConfig()
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -1080,7 +1080,7 @@ func TestFSM_Autopilot(t *testing.T) {
 		t.Fatalf("bad: %v", config.MaxTrailingLogs)
 	}
 
-	// Now use CAS and provide an old index
+	// Now use CAS and give an old index.
 	req.CAS = true
 	req.Config.CleanupDeadServers = false
 	req.Config.ModifyIndex = config.ModifyIndex - 1
@@ -1175,7 +1175,7 @@ func TestFSM_CAConfig(t *testing.T) {
 	fsm, err := New(nil, logger)
 	assert.Nil(t, err)
 
-	// Set the autopilot config using a request.
+	// Set the autopilot config with a request.
 	req := structs.CARequest{
 		Op: structs.CAOpSetConfig,
 		Config: &structs.CAConfiguration{
@@ -1194,14 +1194,14 @@ func TestFSM_CAConfig(t *testing.T) {
 		t.Fatalf("bad: %v", resp)
 	}
 
-	// Verify key is set directly in the state store.
+	// Verify the key directly in the state store.
 	_, config, err := fsm.state.CAConfig(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	var conf *structs.ConsulCAProviderConfig
-	if err := mapstructure.WeakDecode(config.Config, &conf); err != nil {
-		t.Fatalf("error decoding config: %s, %v", err, config.Config)
+	if decodeErr := mapstructure.WeakDecode(config.Config, &conf); decodeErr != nil {
+		t.Fatalf("error decoding config: %s, %v", decodeErr, config.Config)
 	}
 	if got, want := config.Provider, req.Config.Provider; got != want {
 		t.Fatalf("got %v, want %v", got, want)
@@ -1216,7 +1216,7 @@ func TestFSM_CAConfig(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
-	// Now use CAS and provide an old index
+	// Now use CAS and give an old index.
 	req.Config.Provider = "static"
 	req.Config.ModifyIndex = config.ModifyIndex - 1
 	buf, err = structs.Encode(structs.ConnectCARequestType, req)
@@ -1256,7 +1256,7 @@ func TestFSM_CARoots(t *testing.T) {
 	{
 		buf, err := structs.Encode(structs.ConnectCARequestType, req)
 		assert.Nil(t, err)
-		assert.True(t, fsm.Apply(makeLog(buf)).(bool))
+		assert.Equal(t, true, fsm.Apply(makeLog(buf)))
 	}
 
 	// Verify it's in the state store.
@@ -1294,14 +1294,14 @@ func TestFSM_CABuiltinProvider(t *testing.T) {
 	{
 		buf, err := structs.Encode(structs.ConnectCARequestType, req)
 		assert.Nil(t, err)
-		assert.True(t, fsm.Apply(makeLog(buf)).(bool))
+		assert.Equal(t, true, fsm.Apply(makeLog(buf)))
 	}
 
 	// Verify it's in the state store.
 	{
-		_, state, err := fsm.state.CAProviderState("foo")
+		_, providerState, err := fsm.state.CAProviderState("foo")
 		assert.Nil(t, err)
-		assert.Equal(t, expected, state)
+		assert.Equal(t, expected, providerState)
 	}
 }
 
@@ -1341,8 +1341,8 @@ func TestFSM_ConfigEntry(t *testing.T) {
 	{
 		_, config, err := fsm.state.ConfigEntry(nil, structs.ProxyDefaults, "global", nil)
 		require.NoError(t, err)
-		entry.RaftIndex.CreateIndex = 1
-		entry.RaftIndex.ModifyIndex = 1
+		entry.CreateIndex = 1
+		entry.ModifyIndex = 1
 		require.Equal(t, entry, config)
 	}
 }
@@ -1385,9 +1385,11 @@ func TestFSM_ConfigEntry_StatusCAS(t *testing.T) {
 	{
 		_, config, err := fsm.state.ConfigEntry(nil, structs.APIGateway, "global", nil)
 		require.NoError(t, err)
-		entry.RaftIndex.CreateIndex = 1
-		entry.RaftIndex.ModifyIndex = 1
-		require.Equal(t, entry.DefaultStatus(), config.(*structs.APIGatewayConfigEntry).GetStatus())
+		entry.CreateIndex = 1
+		entry.ModifyIndex = 1
+		gw, ok := config.(*structs.APIGatewayConfigEntry)
+		require.True(t, ok)
+		require.Equal(t, entry.DefaultStatus(), gw.GetStatus())
 	}
 
 	// do a status update
@@ -1414,13 +1416,15 @@ func TestFSM_ConfigEntry_StatusCAS(t *testing.T) {
 	{
 		_, config, err := fsm.state.ConfigEntry(nil, structs.APIGateway, "global", nil)
 		require.NoError(t, err)
-		entry.RaftIndex.ModifyIndex = 2
-		conditions := config.(*structs.APIGatewayConfigEntry).Status.Conditions
+		entry.ModifyIndex = 2
+		gw, ok := config.(*structs.APIGatewayConfigEntry)
+		require.True(t, ok)
+		conditions := gw.Status.Conditions
 		require.Len(t, conditions, 1)
 		require.Equal(t, string(api.ConditionStatusTrue), conditions[0].Status)
 	}
 
-	// attempt to change the status with a regular update and make sure it's ignored
+	// Try to change the status with a regular update and make sure that the store ignores it.
 	entry.Status = structs.Status{
 		Conditions: []structs.Condition{{
 			Status: "Bar",
@@ -1444,7 +1448,9 @@ func TestFSM_ConfigEntry_StatusCAS(t *testing.T) {
 	{
 		_, config, err := fsm.state.ConfigEntry(nil, structs.APIGateway, "global", nil)
 		require.NoError(t, err)
-		conditions := config.(*structs.APIGatewayConfigEntry).Status.Conditions
+		gw, ok := config.(*structs.APIGatewayConfigEntry)
+		require.True(t, ok)
+		conditions := gw.Status.Conditions
 		require.Len(t, conditions, 1)
 		require.Equal(t, string(api.ConditionStatusTrue), conditions[0].Status)
 	}
@@ -1464,12 +1470,12 @@ func TestFSM_ConfigEntry_DeleteCAS(t *testing.T) {
 	}
 	require.NoError(t, fsm.state.EnsureConfigEntry(1, entry))
 
-	// Raft index is populated by EnsureConfigEntry, hold on to it so that we can
+	// EnsureConfigEntry sets the Raft index. Keep it, so that we can
 	// restore it later.
 	raftIndex := entry.RaftIndex
 	require.NotZero(t, raftIndex.ModifyIndex)
 
-	// Attempt a CAS delete with an invalid index.
+	// Try a CAS delete with an invalid index.
 	entry = entry.Clone()
 	entry.RaftIndex = structs.RaftIndex{
 		ModifyIndex: 99,
@@ -1487,7 +1493,7 @@ func TestFSM_ConfigEntry_DeleteCAS(t *testing.T) {
 	require.True(t, isBool)
 	require.False(t, didDelete)
 
-	// Attempt a CAS delete with a valid index.
+	// Try a CAS delete with a valid index.
 	entry.RaftIndex = raftIndex
 	buf, err = structs.Encode(structs.ConfigEntryRequestType, req)
 	require.NoError(t, err)
@@ -1499,10 +1505,10 @@ func TestFSM_ConfigEntry_DeleteCAS(t *testing.T) {
 	require.True(t, didDelete)
 }
 
-// This adapts another test by chunking the encoded data and then performing
-// out-of-order applies of half the logs. It then snapshots, restores to a new
-// FSM, and applies the rest. The goal is to verify that chunking snapshotting
-// works as expected.
+// This test changes another test. It cuts the encoded data into chunks and then
+// applies half the logs out of order. Then it makes a snapshot, restores to a new
+// FSM, and applies the rest. It verifies that a snapshot of the chunk FSM
+// works correctly.
 func TestFSM_Chunking_Lifecycle(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
@@ -1549,7 +1555,7 @@ func TestFSM_Chunking_Lifecycle(t *testing.T) {
 			chunkInfo := &raftchunkingtypes.ChunkInfo{
 				OpNum:       uint64(32 + i),
 				SequenceNum: uint32(j),
-				NumChunks:   uint32(len(buf)),
+				NumChunks:   uint32(len(buf)), //nolint:gosec // G115: the test has few chunks.
 			}
 			chunkBytes, err := proto.Marshal(chunkInfo)
 			require.NoError(t, err)
@@ -1562,8 +1568,8 @@ func TestFSM_Chunking_Lifecycle(t *testing.T) {
 		logOfLogs = append(logOfLogs, logs)
 	}
 
-	// The reason for the skipping is to test out-of-order applies which are
-	// theoretically possible. Apply some logs from each set of chunks, but not
+	// We skip some logs to test out-of-order applies, which can occur in
+	// theory. Apply some logs from each set of chunks, but not
 	// the full set, and out of order.
 	for _, logs := range logOfLogs {
 		resp := fsm.chunker.Apply(logs[8])
@@ -1625,7 +1631,7 @@ func TestFSM_Chunking_Lifecycle(t *testing.T) {
 		assert.True(t, ok)
 	}
 
-	// Verify we are registered
+	// Verify that the registration exists.
 	for i := 0; i < 10; i++ {
 		_, node, err := fsm2.state.GetNode(fmt.Sprintf("foo%d", i), nil, "")
 		require.NoError(t, err)
@@ -1679,16 +1685,16 @@ func TestFSM_Chunking_TermChange(t *testing.T) {
 		buf[0:2],
 		buf[2:],
 	}
-	var logs []*raft.Log
+	logs := make([]*raft.Log, 0, len(chunks))
 	for i, b := range chunks {
 		chunkInfo := &raftchunkingtypes.ChunkInfo{
 			OpNum:       uint64(32),
 			SequenceNum: uint32(i),
-			NumChunks:   uint32(len(chunks)),
+			NumChunks:   uint32(len(chunks)), //nolint:gosec // G115: the test has few chunks.
 		}
-		chunkBytes, err := proto.Marshal(chunkInfo)
-		if err != nil {
-			t.Fatal(err)
+		chunkBytes, marshalErr := proto.Marshal(chunkInfo)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
 		}
 		logs = append(logs, &raft.Log{
 			Term:       uint64(i),
@@ -1697,7 +1703,7 @@ func TestFSM_Chunking_TermChange(t *testing.T) {
 		})
 	}
 
-	// We should see nil for both
+	// We must see nil for both.
 	for _, log := range logs {
 		resp := fsm.chunker.Apply(log)
 		assert.Nil(t, resp)
@@ -1713,7 +1719,7 @@ func TestFSM_Chunking_TermChange(t *testing.T) {
 
 	logs[1].Term = uint64(0)
 
-	// We should see nil only for the first one
+	// We must see nil only for the first one.
 	for i, log := range logs {
 		resp := fsm.chunker.Apply(log)
 		if i == 0 {

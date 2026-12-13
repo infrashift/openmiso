@@ -491,8 +491,8 @@ func getPrometheusDefs(cfg *config.RuntimeConfig, isServer bool) ([]prometheus.G
 		consul.SessionSummaries,
 		consul.SessionEndpointSummaries,
 		consul.TxnSummaries,
-		fsm.CommandsSummaries,
-		fsm.SnapshotSummaries,
+		fsm.CommandsSummaries(),
+		fsm.SnapshotSummaries(),
 		raftSummaries,
 		xds.StatsSummaries,
 	}
