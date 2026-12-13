@@ -20,6 +20,7 @@ import (
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
@@ -105,20 +106,10 @@ func removeSourcePrecedence(rbacIxns []*rbacIntention, intentionDefaultAction in
 	// mark the rule itself for erasure.
 	numRetained := 0
 	for i := len(rbacIxns) - 1; i >= 0; i-- {
-		for j := i + 1; j < len(rbacIxns); j++ {
-			if rbacIxns[j].Skip {
-				continue
-			}
-			// [i] is the intention candidate that we are distributing
-			// [j] is the thing to maybe NOT [i] from
-			if ixnSourceMatches(rbacIxns[i].Source, rbacIxns[j].Source) {
-				rbacIxns[j].NotSources = append(rbacIxns[j].NotSources, rbacIxns[i].Source)
-			}
-		}
+		distributeNotSource(rbacIxns, i)
 		if rbacIxns[i].Action == intentionDefaultAction {
-			// Lower precedence intentions that match the default intention
-			// action are skipped, since they're handled by the default
-			// catch-all.
+			// Skip the lower precedence intentions that have the default intention
+			// action. The default catch-all rule handles them.
 			rbacIxns[i].Skip = true // mark for deletion
 		} else {
 			numRetained++
@@ -141,6 +132,21 @@ func removeSourcePrecedence(rbacIxns []*rbacIntention, intentionDefaultAction in
 	return out
 }
 
+// distributeNotSource adds the source of intention i as a NOT source to each
+// later intention that is not skipped and that the source matches.
+func distributeNotSource(rbacIxns []*rbacIntention, i int) {
+	for j := i + 1; j < len(rbacIxns); j++ {
+		if rbacIxns[j].Skip {
+			continue
+		}
+		// [i] is the intention to distribute.
+		// [j] is the intention that can get NOT [i].
+		if ixnSourceMatches(rbacIxns[i].Source, rbacIxns[j].Source) {
+			rbacIxns[j].NotSources = append(rbacIxns[j].NotSources, rbacIxns[i].Source)
+		}
+	}
+}
+
 func removeIntentionPrecedence(rbacIxns []*rbacIntention, intentionDefaultAction intentionAction, localInfo rbacLocalInfo) []*rbacIntention {
 	// Remove source precedence. After this completes precedence doesn't matter
 	// between any two intentions.
@@ -152,8 +158,8 @@ func removeIntentionPrecedence(rbacIxns []*rbacIntention, intentionDefaultAction
 		// doesn't matter between any two permissions on this intention.
 		rbacIxn.Permissions = removePermissionPrecedence(rbacIxn.Permissions, intentionDefaultAction)
 		if rbacIxn.Action == intentionActionLayer7 && len(rbacIxn.Permissions) == 0 {
-			// All of the permissions must have had the default action type and
-			// were removed. Mark this for removal below.
+			// All the permissions had the default action type, and the code removed
+			// them. Mark the intention, so that the code below removes it.
 			rbacIxn.Skip = true
 		} else {
 			numRetained++
@@ -164,8 +170,8 @@ func removeIntentionPrecedence(rbacIxns []*rbacIntention, intentionDefaultAction
 		return rbacIxns
 	}
 
-	// We previously used the absence of permissions (above) as a signal to
-	// mark the entire intention for removal. Now do the deletions.
+	// Above, the code marked each intention without permissions. Now remove
+	// the marked intentions.
 	out := make([]*rbacIntention, 0, numRetained)
 	for _, rixn := range rbacIxns {
 		if !rixn.Skip {
@@ -192,17 +198,16 @@ func removePermissionPrecedence(perms []*rbacPermission, intentionDefaultAction 
 			if perms[j].Skip {
 				continue
 			}
-			// [i] is the permission candidate that we are distributing
-			// [j] is the thing to maybe NOT [i] from
+			// [i] is the permission to distribute.
+			// [j] is the permission that can get NOT [i].
 			perms[j].NotPerms = append(
 				perms[j].NotPerms,
 				perms[i].Perm,
 			)
 		}
 		if perms[i].Action == intentionDefaultAction {
-			// Lower precedence permissions that match the default intention
-			// action are skipped, since they're handled by the default
-			// catch-all.
+			// Skip the lower precedence permissions that have the default intention
+			// action. The default catch-all rule handles them.
 			perms[i].Skip = true // mark for deletion
 		} else {
 			numRetained++
@@ -239,61 +244,81 @@ func intentionToIntermediateRBACForm(
 		Precedence: ixn.Precedence,
 	}
 
-	// imported services will have addition metadata used to override SpiffeID creation
+	// Imported services have more metadata. It changes the SPIFFE ID.
 	if bundle != nil {
 		rixn.Source.ExportedPartition = bundle.ExportedPartition
 		rixn.Source.TrustDomain = bundle.TrustDomain
 	}
 
 	if isHTTP && ixn.JWT != nil {
-		var jwts []*JWTInfo
-		for _, prov := range ixn.JWT.Providers {
-			jwtProvider, ok := providerMap[prov.Name]
-
-			if !ok {
-				return nil, fmt.Errorf("provider specified in intention does not exist. Provider name: %s", prov.Name)
-			}
-			jwts = append(jwts, newJWTInfo(prov, jwtProvider))
+		jwts, err := jwtInfosForProviders(ixn.JWT.Providers, providerMap)
+		if err != nil {
+			return nil, err
 		}
-
 		rixn.jwtInfos = jwts
 	}
 
-	if len(ixn.Permissions) > 0 {
-		if isHTTP {
-			rixn.Action = intentionActionLayer7
-			rixn.Permissions = make([]*rbacPermission, 0, len(ixn.Permissions))
-			for _, perm := range ixn.Permissions {
-				rbacPerm := rbacPermission{
-					Definition: perm,
-					Action:     intentionActionFromString(perm.Action),
-					Perm:       convertPermission(perm),
-				}
-
-				if perm.JWT != nil {
-					var jwts []*JWTInfo
-					for _, prov := range perm.JWT.Providers {
-						jwtProvider, ok := providerMap[prov.Name]
-						if !ok {
-							return nil, fmt.Errorf("provider specified in intention does not exist. Provider name: %s", prov.Name)
-						}
-						jwts = append(jwts, newJWTInfo(prov, jwtProvider))
-					}
-					if len(jwts) > 0 {
-						rbacPerm.jwtInfos = jwts
-					}
-				}
-				rixn.Permissions = append(rixn.Permissions, &rbacPerm)
-			}
-		} else {
-			// In case L7 intentions slip through to here, treat them as deny intentions.
-			rixn.Action = intentionActionDeny
-		}
-	} else {
+	switch {
+	case len(ixn.Permissions) == 0:
 		rixn.Action = intentionActionFromString(ixn.Action)
+	case isHTTP:
+		rixn.Action = intentionActionLayer7
+		perms, err := makeRBACPermissions(ixn.Permissions, providerMap)
+		if err != nil {
+			return nil, err
+		}
+		rixn.Permissions = perms
+	default:
+		// In case L7 intentions slip through to here, treat them as deny intentions.
+		rixn.Action = intentionActionDeny
 	}
 
 	return rixn, nil
+}
+
+// makeRBACPermissions returns the intermediate form of the L7 permissions of
+// an intention.
+func makeRBACPermissions(
+	perms []*structs.IntentionPermission,
+	providerMap map[string]*structs.JWTProviderConfigEntry,
+) ([]*rbacPermission, error) {
+	out := make([]*rbacPermission, 0, len(perms))
+	for _, perm := range perms {
+		rbacPerm := &rbacPermission{
+			Definition: perm,
+			Action:     intentionActionFromString(perm.Action),
+			Perm:       convertPermission(perm),
+		}
+
+		if perm.JWT != nil {
+			jwts, err := jwtInfosForProviders(perm.JWT.Providers, providerMap)
+			if err != nil {
+				return nil, err
+			}
+			if len(jwts) > 0 {
+				rbacPerm.jwtInfos = jwts
+			}
+		}
+		out = append(out, rbacPerm)
+	}
+	return out, nil
+}
+
+// jwtInfosForProviders returns the JWT data of each provider. Each provider
+// must have a config entry in providerMap.
+func jwtInfosForProviders(
+	providers []*structs.IntentionJWTProvider,
+	providerMap map[string]*structs.JWTProviderConfigEntry,
+) ([]*JWTInfo, error) {
+	var jwts []*JWTInfo
+	for _, prov := range providers {
+		jwtProvider, ok := providerMap[prov.Name]
+		if !ok {
+			return nil, fmt.Errorf("provider specified in intention does not exist. Provider name: %s", prov.Name)
+		}
+		jwts = append(jwts, newJWTInfo(prov, jwtProvider))
+	}
+	return jwts, nil
 }
 
 func newJWTInfo(p *structs.IntentionJWTProvider, ce *structs.JWTProviderConfigEntry) *JWTInfo {
@@ -305,9 +330,9 @@ func newJWTInfo(p *structs.IntentionJWTProvider, ce *structs.JWTProviderConfigEn
 
 type intentionAction int
 
+// JWTInfo is the JWT data of an intention or a permission.
 type JWTInfo struct {
-	// Provider issuer
-	// this information is coming from the config entry
+	// Issuer is the issuer of the provider. It comes from the config entry.
 	Issuer string
 	// Provider is the intention provider
 	Provider *structs.IntentionJWTProvider
@@ -322,10 +347,10 @@ const (
 func intentionActionFromBool(v bool) intentionAction {
 	if v {
 		return intentionActionAllow
-	} else {
-		return intentionActionDeny
 	}
+	return intentionActionDeny
 }
+
 func intentionActionFromString(s structs.IntentionAction) intentionAction {
 	if s == structs.IntentionActionAllow {
 		return intentionActionAllow
@@ -336,9 +361,8 @@ func intentionActionFromString(s structs.IntentionAction) intentionAction {
 type rbacService struct {
 	structs.ServiceName
 
-	// Peer, ExportedPartition, and TrustDomain are
-	// only applicable to imported services and are
-	// used to override SPIFFEID fields.
+	// Peer, ExportedPartition and TrustDomain apply only to imported
+	// services. They change fields of the SPIFFE ID.
 	Peer              string
 	ExportedPartition string
 	TrustDomain       string
@@ -351,14 +375,12 @@ type rbacIntention struct {
 	Permissions []*rbacPermission
 	Precedence  int
 
-	// JWTInfo is used to track intentions' JWT information
-	// This information is used to update HTTP filters for
-	// JWT Payload & claims validation
+	// jwtInfos keep the JWT data of the intention. The code uses them to
+	// update the HTTP filters that verify the JWT payload and claims.
 	jwtInfos []*JWTInfo
 
-	// Skip is field used to indicate that this intention can be deleted in the
-	// final pass. Items marked as true should generally not escape the method
-	// that marked them.
+	// Skip shows that the final pass can delete this intention. A true value
+	// usually does not leave the method that set it.
 	Skip bool
 
 	ComputedPrincipal *envoy_rbac_v3.Principal
@@ -366,18 +388,19 @@ type rbacIntention struct {
 
 func (r *rbacIntention) FlattenPrincipal(localInfo rbacLocalInfo) *envoy_rbac_v3.Principal {
 	var principal *envoy_rbac_v3.Principal
-	if !localInfo.expectXFCC {
+	switch {
+	case !localInfo.expectXFCC:
 		principal = r.flattenPrincipalFromCert()
-	} else if r.Source.Peer == "" {
-		// NOTE: ixnSourceMatches should enforce that all of Source and NotSources
-		// are peered or not-peered, so we only need to look at the Source element.
+	case r.Source.Peer == "":
+		// NOTE: ixnSourceMatches makes sure that Source and all NotSources are
+		// all peered or all not peered. So only the Source element is necessary.
 		principal = r.flattenPrincipalFromCert() // intention is not relevant to peering
-	} else {
-		// If this intention is an L7 peered one, then it is exclusively resolvable
-		// using XFCC, rather than the TLS SAN field.
+	default:
+		// Only XFCC can resolve an L7 peered intention. The TLS SAN field
+		// cannot.
 		fromXFCC := r.flattenPrincipalFromXFCC()
 
-		// Use of the XFCC one is gated on coming directly from our own gateways.
+		// Use the XFCC principal only for traffic from our own gateways.
 		gwIDPattern := makeSpiffeMeshGatewayPattern(localInfo.trustDomain, localInfo.partition)
 
 		principal = andPrincipals([]*envoy_rbac_v3.Principal{
@@ -434,27 +457,27 @@ type rbacPermission struct {
 	Perm     *envoy_rbac_v3.Permission
 	NotPerms []*envoy_rbac_v3.Permission
 
-	// JWTInfo is used to track intentions' JWT information
-	// This information is used to update HTTP filters for
-	// JWT Payload & claims validation
+	// jwtInfos keep the JWT data of the permission. The code uses them to
+	// update the HTTP filters that verify the JWT payload and claims.
 	jwtInfos []*JWTInfo
 
-	// Skip is field used to indicate that this permission can be deleted in
-	// the final pass. Items marked as true should generally not escape the
-	// method that marked them.
+	// Skip shows that the final pass can delete this permission. A true value
+	// usually does not leave the method that set it.
 	Skip bool
 
 	ComputedPermission *envoy_rbac_v3.Permission
 }
 
-// Flatten ensure the permission rules, not-rules, and jwt validation rules are merged into a single computed permission.
+// Flatten merges the permission rules, the NOT rules and the JWT validation
+// rules into one computed permission.
 //
-// Details on JWTInfo section:
-// For each JWTInfo (AKA provider required), this builds 1 single permission that validates that the jwt has
-// the right issuer (`iss`) field and validates the claims (if any).
+// The JWTInfo part: for each JWTInfo (a required provider), Flatten makes one
+// permission. It verifies the issuer (`iss`) field and the claims (if any) of
+// the JWT.
 //
-// After generating a single permission per info, it combines all the info permissions into a single OrPermission.
-// This orPermission is then attached to initial computed permission for jwt payload and claims validation.
+// Then Flatten combines the permissions of all the infos into one OR
+// permission. It adds the OR permission to the computed permission, to
+// verify the JWT payload and claims.
 func (p *rbacPermission) Flatten() *envoy_rbac_v3.Permission {
 	computedPermission := p.Perm
 	if len(p.NotPerms) == 0 && len(p.jwtInfos) == 0 {
@@ -490,16 +513,16 @@ func (p *rbacPermission) Flatten() *envoy_rbac_v3.Permission {
 	return andPermissions([]*envoy_rbac_v3.Permission{computedPermission, jwtPerm})
 }
 
-// simplifyNotSourceSlice will collapse NotSources elements together if any element is
-// a subset of another.
-// For example "default/web" is a subset of "default/*" because it is covered by the wildcard.
+// simplifyNotSourceSlice combines the NotSources elements when an element is
+// a subset of another element.
+// For example, "default/web" is a subset of "default/*": the wildcard covers it.
 func simplifyNotSourceSlice(notSources []rbacService) []rbacService {
 	if len(notSources) <= 1 {
 		return notSources
 	}
 
-	// Sort, keeping the least wildcarded elements first.
-	// More specific elements have a higher precedence over more wildcarded elements.
+	// Sort, with the elements with the fewest wildcards first. The more specific
+	// elements have a higher precedence than the elements with more wildcards.
 	sort.SliceStable(notSources, func(i, j int) bool {
 		return countWild(notSources[i]) < countWild(notSources[j])
 	})
@@ -533,53 +556,44 @@ type rbacLocalInfo struct {
 
 // makeRBACRules translates Consul intentions into RBAC Policies for Envoy.
 //
-// Consul lets you define up to 9 different kinds of intentions that apply at
-// different levels of precedence (this is limited to 4 if not using Consul
-// Enterprise). Each intention in this flat list (sorted by precedence) can either
-// be an allow rule or a deny rule. Here’s a concrete example of this at work:
+// Consul has up to 9 kinds of intentions with different levels of precedence.
+// Without Consul Enterprise, there are 4 kinds. Each intention in this flat list
+// (in the order of precedence) is an allow rule or a deny rule. An example:
 //
 //	intern/trusted-app => billing/payment-svc : ALLOW (prec=9)
 //	intern/*           => billing/payment-svc : DENY  (prec=8)
 //	*/*                => billing/payment-svc : ALLOW (prec=7)
 //	::: ACL default policy :::                : DENY  (prec=N/A)
 //
-// In contrast, Envoy lets you either configure a filter to be based on an
-// allow-list or a deny-list based on the action attribute of the RBAC rules
-// struct.
+// Envoy has a different model. The action attribute of the RBAC rules struct
+// makes a filter an allow-list or a deny-list.
 //
-// On the surface it would seem that the configuration model of Consul
-// intentions is incompatible with that of Envoy’s RBAC engine. For any given
-// destination service Consul’s model requires evaluating a list of rules and
-// short circuiting later rules once an earlier rule matches. After a rule is
-// found to match then we decide if it is allow/deny. Envoy on the other hand
-// requires the rules to express all conditions to allow access or all conditions
-// to deny access.
+// The two models look incompatible. For a destination service, the Consul
+// model reads a list of rules and stops at the first rule that matches. That
+// rule gives allow or deny. Envoy needs rules that give all the conditions to
+// allow access, or all the conditions to deny access.
 //
-// Despite the surface incompatibility it is possible to marry these two
-// models. For clarity I’ll rewrite the earlier example intentions in an
-// abbreviated form:
+// But it is possible to join the two models. The example intentions in a
+// short form:
 //
 //	A         : ALLOW
 //	B         : DENY
 //	C         : ALLOW
 //	<default> : DENY
 //
-//	 1. Given that the overall intention default is set to deny, we start by
-//	    choosing to build an allow-list in Envoy (this is also the variant that I find
-//	    easier to think about).
-//	 2. Next we traverse the list in precedence order (top down) and any DENY
-//	    intentions are combined with later intentions using logical operations.
-//	 3. Now that all of the intentions result in the same action (allow) we have
-//	    successfully removed precedence and we can express this in as a set of Envoy
-//	    RBAC policies.
+//	 1. The intention default is deny. Thus make an allow-list in Envoy.
+//	 2. Read the list in the order of precedence (from the top). Combine each
+//	    DENY intention with the later intentions with logical operations.
+//	 3. Now all the intentions have the same action (allow). The precedence is
+//	    gone, and a set of Envoy RBAC policies can express the rules.
 //
-// After this the earlier A/B/C/default list becomes:
+// After this, the A/B/C/default list becomes:
 //
 //	A            : ALLOW
 //	C AND NOT(B) : ALLOW
 //	<default>    : DENY
 //
-// Which really is just an allow-list of [A, C AND NOT(B)]
+// This is an allow-list of [A, C AND NOT(B)].
 func makeRBACRules(
 	intentions structs.SimplifiedIntentions,
 	intentionDefaultAllow bool,
@@ -588,18 +602,13 @@ func makeRBACRules(
 	peerTrustBundles []*pbpeering.PeeringTrustBundle,
 	providerMap map[string]*structs.JWTProviderConfigEntry,
 ) (*envoy_rbac_v3.RBAC, error) {
-	// TODO(banks,rb): Implement revocation list checking?
+	// TODO(banks,rb): check the list of revoked certificates?
 
-	// TODO(peering): mkeeler asked that these maps come from proxycfg instead of
-	// being constructed in xds to save memory allocation and gc pressure. Low priority.
-	trustBundlesByPeer := make(map[string]*pbpeering.PeeringTrustBundle, len(peerTrustBundles))
-	for _, ptb := range peerTrustBundles {
-		trustBundlesByPeer[ptb.PeerName] = ptb
-	}
+	trustBundlesByPeer := trustBundlesByPeerName(peerTrustBundles)
 
 	localInfo.expectXFCC = expectPeeredXFCC(intentions, isHTTP, peerTrustBundles)
 
-	// First build up just the basic principal matches.
+	// First, make only the basic principal matches.
 	rbacIxns, err := intentionListToIntermediateRBACForm(intentions, localInfo, isHTTP, trustBundlesByPeer, providerMap)
 	if err != nil {
 		return nil, err
@@ -608,51 +617,26 @@ func makeRBACRules(
 	// Normalize: if we are in default-deny then all intentions must be allows and vice versa
 	intentionDefaultAction := intentionActionFromBool(intentionDefaultAllow)
 
-	var rbacAction envoy_rbac_v3.RBAC_Action
-	if intentionDefaultAllow {
-		// The RBAC policies deny access to principals. The rest is allowed.
-		// This is block-list style access control.
-		rbacAction = envoy_rbac_v3.RBAC_DENY
-	} else {
-		// The RBAC policies grant access to principals. The rest is denied.
-		// This is safe-list style access control. This is the default type.
-		rbacAction = envoy_rbac_v3.RBAC_ALLOW
-	}
-
 	// Remove source and permissions precedence.
 	rbacIxns = removeIntentionPrecedence(rbacIxns, intentionDefaultAction, localInfo)
 
-	// For L4: we should generate one big Policy listing all Principals
-	// For L7: we should generate one Policy per Principal and list all of the Permissions
+	// For L4: make one large policy with all the principals.
+	// For L7: make one policy for each principal, with all the permissions.
 	rbac := &envoy_rbac_v3.RBAC{
-		Action:   rbacAction,
+		Action:   rbacActionForDefault(intentionDefaultAllow),
 		Policies: make(map[string]*envoy_rbac_v3.Policy),
 	}
 
 	var principalsL4 []*envoy_rbac_v3.Principal
 	for i, rbacIxn := range rbacIxns {
-		if rbacIxn.Action == intentionActionLayer7 {
-			if len(rbacIxn.Permissions) == 0 {
-				panic("invalid state: L7 intention has no permissions")
-			}
-			if !isHTTP {
-				panic("invalid state: L7 permissions present for TCP service")
-			}
-
-			rbacPrincipals := optimizePrincipals([]*envoy_rbac_v3.Principal{rbacIxn.ComputedPrincipal})
-			// For L7: we should generate one Policy per Principal and list all of the Permissions
-			policy := &envoy_rbac_v3.Policy{
-				Principals:  rbacPrincipals,
-				Permissions: make([]*envoy_rbac_v3.Permission, 0, len(rbacIxn.Permissions)),
-			}
-			for _, perm := range rbacIxn.Permissions {
-				policy.Permissions = append(policy.Permissions, perm.ComputedPermission)
-			}
-			rbac.Policies[fmt.Sprintf("consul-intentions-layer7-%d", i)] = policy
-		} else {
-			// For L4: we should generate one big Policy listing all Principals
+		if rbacIxn.Action != intentionActionLayer7 {
+			// For L4: make one large policy with all the principals.
 			principalsL4 = append(principalsL4, rbacIxn.ComputedPrincipal)
+			continue
 		}
+		assert.That(len(rbacIxn.Permissions) > 0, "invalid state: L7 intention has no permissions")
+		assert.That(isHTTP, "invalid state: L7 permissions present for TCP service")
+		rbac.Policies[fmt.Sprintf("consul-intentions-layer7-%d", i)] = makeL7Policy(rbacIxn)
 	}
 	if len(principalsL4) > 0 {
 		rbac.Policies["consul-intentions-layer4"] = &envoy_rbac_v3.Policy{
@@ -667,15 +651,55 @@ func makeRBACRules(
 	return rbac, nil
 }
 
-// addJWTPrincipal ensure the passed RBAC/Network principal is associated with
-// a JWT principal when JWTs validation is required.
+// trustBundlesByPeerName returns the trust bundles by the name of the peer.
+func trustBundlesByPeerName(peerTrustBundles []*pbpeering.PeeringTrustBundle) map[string]*pbpeering.PeeringTrustBundle {
+	// TODO(peering): mkeeler asked that proxycfg supplies these maps, not xds.
+	// Then xds allocates less memory, and the GC has less work. Low priority.
+	trustBundlesByPeer := make(map[string]*pbpeering.PeeringTrustBundle, len(peerTrustBundles))
+	for _, ptb := range peerTrustBundles {
+		trustBundlesByPeer[ptb.PeerName] = ptb
+	}
+	return trustBundlesByPeer
+}
+
+// rbacActionForDefault returns the RBAC action for the default intention
+// action.
+func rbacActionForDefault(intentionDefaultAllow bool) envoy_rbac_v3.RBAC_Action {
+	if intentionDefaultAllow {
+		// The RBAC policies deny access to principals. They allow the rest.
+		// This is the deny-list type of access control.
+		return envoy_rbac_v3.RBAC_DENY
+	}
+	// The RBAC policies grant access to principals. They deny the rest.
+	// This is the allow-list type of access control. It is the default type.
+	return envoy_rbac_v3.RBAC_ALLOW
+}
+
+// makeL7Policy returns the policy of an L7 intention: one policy for the
+// principal, with all the permissions.
+func makeL7Policy(rbacIxn *rbacIntention) *envoy_rbac_v3.Policy {
+	rbacPrincipals := optimizePrincipals([]*envoy_rbac_v3.Principal{rbacIxn.ComputedPrincipal})
+	policy := &envoy_rbac_v3.Policy{
+		Principals:  rbacPrincipals,
+		Permissions: make([]*envoy_rbac_v3.Permission, 0, len(rbacIxn.Permissions)),
+	}
+	for _, perm := range rbacIxn.Permissions {
+		policy.Permissions = append(policy.Permissions, perm.ComputedPermission)
+	}
+	return policy
+}
+
+// addJWTPrincipal adds a JWT principal to the RBAC or network principal, when
+// the intention needs JWT validation.
 //
-// For each jwtInfo, this builds a first principal that validates that the jwt has the right issuer (`iss`).
-// It collects all the claims principal and combines them into a single principal using jwtClaimsToPrincipals.
-// It then combines the issuer principal and the claims principal into a single principal.
+// For each jwtInfo, it makes a principal that verifies the issuer (`iss`) of
+// the JWT. It combines all the claim principals into one principal with
+// jwtClaimsToPrincipals. Then it combines the issuer principal and the claims
+// principal into one principal.
 //
-// After generating a single principal per info, it combines all the info principals into a single jwt OrPrincipal.
-// This orPrincipal is then attached to the RBAC/NETWORK principal for jwt payload validation.
+// Then it combines the principals of all the infos into one JWT OR principal.
+// It adds the OR principal to the RBAC or network principal, to verify the
+// JWT payload.
 func addJWTPrincipal(principal *envoy_rbac_v3.Principal, infos []*JWTInfo) *envoy_rbac_v3.Principal {
 	if len(infos) == 0 {
 		return principal
@@ -706,7 +730,7 @@ func addJWTPrincipal(principal *envoy_rbac_v3.Principal, infos []*JWTInfo) *envo
 }
 
 func jwtClaimsToPrincipals(claims []*structs.IntentionJWTClaimVerification, payloadkey string) *envoy_rbac_v3.Principal {
-	ps := make([]*envoy_rbac_v3.Principal, 0)
+	ps := make([]*envoy_rbac_v3.Principal, 0, len(claims))
 
 	for _, claim := range claims {
 		ps = append(ps, jwtClaimToPrincipal(claim, payloadkey))
@@ -721,11 +745,13 @@ func jwtClaimsToPrincipals(claims []*structs.IntentionJWTClaimVerification, payl
 	}
 }
 
-// jwtClaimToPrincipal takes in a payloadkey which is the metadata key. This key is generated by using provider name
-// and a jwt_payload prefix. See buildPayloadInMetadataKey in agent/xds/jwt_authn.go
+// jwtClaimToPrincipal gets a payloadKey, which is the metadata key. The key
+// has the provider name and a jwt_payload prefix. Refer to
+// buildPayloadInMetadataKey in agent/xds/jwt_authn.go.
 //
-// This uniquely generated payloadKey is the first segment in the path to validate the JWT claims. The subsequent segments
-// come from the Path included in the IntentionJWTClaimVerification param.
+// The unique payloadKey is the first segment of the path that validates the
+// JWT claims. The other segments come from the Path of the
+// IntentionJWTClaimVerification parameter.
 func jwtClaimToPrincipal(c *structs.IntentionJWTClaimVerification, payloadKey string) *envoy_rbac_v3.Principal {
 	segments := pathToSegments(c.Path, payloadKey)
 	return segmentToPrincipal(segments, c.Value)
@@ -733,6 +759,7 @@ func jwtClaimToPrincipal(c *structs.IntentionJWTClaimVerification, payloadKey st
 
 func segmentToPrincipal(segments []*envoy_matcher_v3.MetadataMatcher_PathSegment, v string) *envoy_rbac_v3.Principal {
 	return &envoy_rbac_v3.Principal{
+		//nolint:staticcheck // SA1019: SourcedMetadata changes the golden files and needs a newer Envoy.
 		Identifier: &envoy_rbac_v3.Principal_Metadata{
 			Metadata: &envoy_matcher_v3.MetadataMatcher{
 				Filter: jwtEnvoyFilter,
@@ -767,6 +794,7 @@ func jwtClaimToPermission(c *structs.IntentionJWTClaimVerification, payloadKey s
 
 func segmentToPermission(segments []*envoy_matcher_v3.MetadataMatcher_PathSegment, v string) *envoy_rbac_v3.Permission {
 	return &envoy_rbac_v3.Permission{
+		//nolint:staticcheck // SA1019: SourcedMetadata changes the golden files and needs a newer Envoy.
 		Rule: &envoy_rbac_v3.Permission_Metadata{
 			Metadata: &envoy_matcher_v3.MetadataMatcher{
 				Filter: jwtEnvoyFilter,
@@ -785,10 +813,10 @@ func segmentToPermission(segments []*envoy_matcher_v3.MetadataMatcher_PathSegmen
 	}
 }
 
-// pathToSegments generates an array of MetadataMatcher_PathSegment that starts with the payloadkey
-// and is followed by all existing strings in the path.
+// pathToSegments returns an array of MetadataMatcher_PathSegment. The first
+// segment is the payloadKey. The strings of the path come after it.
 //
-// eg. calling: pathToSegments([]string{"perms", "roles"}, "jwt_payload_okta") should return the following:
+// For example, pathToSegments([]string{"perms", "roles"}, "jwt_payload_okta") returns:
 //
 //	[]*envoy_matcher_v3.MetadataMatcher_PathSegment{
 //		{
@@ -802,7 +830,6 @@ func segmentToPermission(segments []*envoy_matcher_v3.MetadataMatcher_PathSegmen
 //		},
 //	},
 func pathToSegments(paths []string, payloadKey string) []*envoy_matcher_v3.MetadataMatcher_PathSegment {
-
 	segments := make([]*envoy_matcher_v3.MetadataMatcher_PathSegment, 0, len(paths))
 	segments = append(segments, makeSegment(payloadKey))
 
@@ -821,28 +848,29 @@ func makeSegment(key string) *envoy_matcher_v3.MetadataMatcher_PathSegment {
 
 func optimizePrincipals(orig []*envoy_rbac_v3.Principal) []*envoy_rbac_v3.Principal {
 	// If they are all ORs, then OR them together.
-	var orIds []*envoy_rbac_v3.Principal
+	var orIDs []*envoy_rbac_v3.Principal
 	for _, p := range orig {
 		or, ok := p.Identifier.(*envoy_rbac_v3.Principal_OrIds)
 		if !ok {
 			return orig
 		}
-		orIds = append(orIds, or.OrIds.Ids...)
+		orIDs = append(orIDs, or.OrIds.Ids...)
 	}
 
-	return []*envoy_rbac_v3.Principal{orPrincipals(orIds)}
+	return []*envoy_rbac_v3.Principal{orPrincipals(orIDs)}
 }
 
-// removeSameSourceIntentions will iterate over intentions and remove any lower precedence
-// intentions that share the same source. Intentions are sorted by descending precedence
-// so once a source has been seen, additional intentions with the same source can be dropped.
+// removeSameSourceIntentions removes the lower precedence intentions that
+// have the same source. The intentions are in the order of precedence, from
+// high to low. So after the first intention of a source, the function can
+// drop the other intentions of that source.
 //
 // Example for the default/web service:
 // input: [(backend/* -> default/web), (backend/* -> default/*)]
 // output: [(backend/* -> default/web)]
 //
-// (backend/* -> default/*) was dropped because it is already known that any service
-// in the backend namespace can target default/web.
+// The function dropped (backend/* -> default/*): all the services of the
+// backend namespace can already send to default/web.
 func removeSameSourceIntentions(intentions structs.SimplifiedIntentions) structs.SimplifiedIntentions {
 	if len(intentions) < 2 {
 		return intentions
@@ -874,8 +902,8 @@ func removeSameSourceIntentions(intentions structs.SimplifiedIntentions) structs
 	return out
 }
 
-// ixnSourceMatches determines if the 'tester' service name is matched by the
-// 'against' service name via wildcard rules.
+// ixnSourceMatches tells if the 'against' service name matches the 'tester'
+// service name with the wildcard rules.
 //
 // For instance:
 // - (web, api)               		=> false, because these have no wildcards
@@ -884,10 +912,9 @@ func removeSameSourceIntentions(intentions structs.SimplifiedIntentions) structs
 // - (default/*, */*)         		=> true,  "any service in any NS" includes "all services in the default NS"
 // - (default/default/*, other/*/*) => false, "any service in "other" partition" does NOT include services in the default partition"
 //
-// Peer and partition must be exact names and cannot be compared with wildcards.
+// Peer and partition must be exact names. Wildcards do not apply to them.
 func ixnSourceMatches(tester, against rbacService) bool {
-	// We assume that we can't have the same intention twice before arriving
-	// here.
+	// The same intention cannot occur two times here.
 	numWildTester := countWild(tester)
 	numWildAgainst := countWild(against)
 
@@ -907,21 +934,17 @@ func ixnSourceMatches(tester, against rbacService) bool {
 // countWild counts the number of wildcard values in the given namespace and name.
 func countWild(src rbacService) int {
 	// If Partition is wildcard, panic because it's not supported
-	if src.PartitionOrDefault() == structs.WildcardSpecifier {
-		panic("invalid state: intention references wildcard partition")
-	}
-	if src.Peer == structs.WildcardSpecifier {
-		panic("invalid state: intention references wildcard peer")
-	}
+	assert.That(src.PartitionOrDefault() != structs.WildcardSpecifier, "invalid state: intention references wildcard partition")
+	assert.That(src.Peer != structs.WildcardSpecifier, "invalid state: intention references wildcard peer")
 
 	// If NS is wildcard, it must be 2 since wildcards only follow exact
 	if src.NamespaceOrDefault() == structs.WildcardSpecifier {
 		return 2
 	}
 
-	// Same reasoning as above, a wildcard can only follow an exact value
-	// and an exact value cannot follow a wildcard, so if name is a wildcard
-	// we must have exactly one.
+	// For the same reason, a wildcard can only follow an exact value, and an
+	// exact value cannot follow a wildcard. So a wildcard name gives exactly
+	// one.
 	if src.Name == structs.WildcardSpecifier {
 		return 1
 	}
@@ -987,10 +1010,10 @@ func authenticatedPatternPrincipal(pattern string) *envoy_rbac_v3.Principal {
 }
 
 func xfccPrincipal(src rbacService) *envoy_rbac_v3.Principal {
-	// Same match we normally would use.
+	// This is the usual match.
 	idPattern := makeSpiffePattern(src)
 
-	// Remove the leading ^ and trailing $.
+	// Remove the first ^ and the last $.
 	idPattern = idPattern[1 : len(idPattern)-1]
 
 	// Anchor to the first XFCC component. Envoy can add more fields, such as
@@ -1020,11 +1043,15 @@ func xfccPrincipal(src rbacService) *envoy_rbac_v3.Principal {
 	}
 }
 
-const anyPath = `[^/]+`
-const trustDomain = anyPath + "." + anyPath
+const (
+	anyPath     = `[^/]+`
+	trustDomain = anyPath + "." + anyPath
+)
 
-// downstreamServiceIdentityMatcher needs to match XFCC headers in two cases:
-// 1. Requests to cluster peered services through a mesh gateway. In this case, the XFCC header looks like the following (I added a new line after each ; for readability)
+// downstreamServiceIdentityMatcher must match XFCC headers in two cases:
+// 1. Requests to cluster peered services through a mesh gateway.
+//
+// The XFCC header is as follows (with a new line after each ; for clarity):
 // By=spiffe://950df996-caef-ddef-ec5f-8d18a153b7b2.consul/gateway/mesh/dc/alpha;
 // Hash=...;
 // Cert=...;
@@ -1045,8 +1072,8 @@ const trustDomain = anyPath + "." + anyPath
 // Subject="";
 // URI=spiffe://ae9dbea8-c1dd-7356-b211-c564f7917100.consul/ns/default/dc/primary/svc/s1
 //
-// In either case, the regex matches the downstream service's spiffe id because mesh gateways use a different spiffe id format.
-// Envoy requires us to include the trailing and leading .* to properly extract the properly submatch.
+// In the two cases, the regex matches the SPIFFE ID of the downstream service, because mesh gateways use a different SPIFFE ID format.
+// Envoy needs the .* at the start and at the end, to extract the submatch correctly.
 const downstreamServiceIdentityMatcher = ".*URI=spiffe://(" + trustDomain +
 	")(?:/ap/(" + anyPath +
 	"))?/ns/(" + anyPath +
@@ -1054,8 +1081,6 @@ const downstreamServiceIdentityMatcher = ".*URI=spiffe://(" + trustDomain +
 	")/svc/([^/;,]+).*"
 
 func parseXFCCToDynamicMetaHTTPFilter() (*envoy_http_v3.HttpFilter, error) {
-	var rules []*envoy_http_header_to_meta_v3.Config_Rule
-
 	fields := []struct {
 		name string
 		sub  string
@@ -1082,6 +1107,7 @@ func parseXFCCToDynamicMetaHTTPFilter() (*envoy_http_v3.HttpFilter, error) {
 		},
 	}
 
+	rules := make([]*envoy_http_header_to_meta_v3.Config_Rule, 0, len(fields))
 	for _, f := range fields {
 		rules = append(rules, &envoy_http_header_to_meta_v3.Config_Rule{
 			Header: "x-forwarded-client-cert",
@@ -1091,6 +1117,7 @@ func parseXFCCToDynamicMetaHTTPFilter() (*envoy_http_v3.HttpFilter, error) {
 				RegexValueRewrite: &envoy_matcher_v3.RegexMatchAndSubstitute{
 					Pattern: &envoy_matcher_v3.RegexMatcher{
 						Regex: downstreamServiceIdentityMatcher,
+						//nolint:staticcheck // SA1019: a removal changes the golden files. Envoy uses RE2 also without it.
 						EngineType: &envoy_matcher_v3.RegexMatcher_GoogleRe2{
 							GoogleRe2: &envoy_matcher_v3.RegexMatcher_GoogleRE2{},
 						},
@@ -1114,19 +1141,14 @@ func makeSpiffePattern(src rbacService) string {
 		svc  = src.Name
 	)
 
-	// Validate proper wildcarding
-	if ns == structs.WildcardSpecifier && svc != structs.WildcardSpecifier {
-		panic(fmt.Sprintf("not possible to have a wildcarded namespace %q but an exact service %q", ns, svc))
-	}
-	if ap == structs.WildcardSpecifier {
-		panic("not possible to have a wildcarded source partition")
-	}
-	if src.Peer == structs.WildcardSpecifier {
-		panic("not possible to have a wildcarded source peer")
-	}
+	// Verify the wildcards.
+	assert.That(ns != structs.WildcardSpecifier || svc == structs.WildcardSpecifier,
+		"not possible to have a wildcarded namespace but an exact service")
+	assert.That(ap != structs.WildcardSpecifier, "not possible to have a wildcarded source partition")
+	assert.That(src.Peer != structs.WildcardSpecifier, "not possible to have a wildcarded source peer")
 
-	// If service is imported from a peer, the SpiffeID must
-	// refer to its remote partition and trust domain.
+	// When the service comes from a peer, the SPIFFE ID must have the
+	// remote partition and trust domain.
 	if src.Peer != "" {
 		ap = src.ExportedPartition
 		host = src.TrustDomain
@@ -1188,97 +1210,14 @@ func convertPermission(perm *structs.IntentionPermission) *envoy_rbac_v3.Permiss
 
 	var parts []*envoy_rbac_v3.Permission
 
-	switch {
-	case perm.HTTP.PathExact != "":
-		parts = append(parts, &envoy_rbac_v3.Permission{
-			Rule: &envoy_rbac_v3.Permission_UrlPath{
-				UrlPath: &envoy_matcher_v3.PathMatcher{
-					Rule: &envoy_matcher_v3.PathMatcher_Path{
-						Path: &envoy_matcher_v3.StringMatcher{
-							MatchPattern: &envoy_matcher_v3.StringMatcher_Exact{
-								Exact: perm.HTTP.PathExact,
-							},
-						},
-					},
-				},
-			},
-		})
-	case perm.HTTP.PathPrefix != "":
-		parts = append(parts, &envoy_rbac_v3.Permission{
-			Rule: &envoy_rbac_v3.Permission_UrlPath{
-				UrlPath: &envoy_matcher_v3.PathMatcher{
-					Rule: &envoy_matcher_v3.PathMatcher_Path{
-						Path: &envoy_matcher_v3.StringMatcher{
-							MatchPattern: &envoy_matcher_v3.StringMatcher_Prefix{
-								Prefix: perm.HTTP.PathPrefix,
-							},
-						},
-					},
-				},
-			},
-		})
-	case perm.HTTP.PathRegex != "":
-		parts = append(parts, &envoy_rbac_v3.Permission{
-			Rule: &envoy_rbac_v3.Permission_UrlPath{
-				UrlPath: &envoy_matcher_v3.PathMatcher{
-					Rule: &envoy_matcher_v3.PathMatcher_Path{
-						Path: &envoy_matcher_v3.StringMatcher{
-							MatchPattern: &envoy_matcher_v3.StringMatcher_SafeRegex{
-								SafeRegex: makeEnvoyRegexMatch(perm.HTTP.PathRegex),
-							},
-						},
-					},
-				},
-			},
-		})
+	if pathPerm := makePathPermission(perm.HTTP); pathPerm != nil {
+		parts = append(parts, pathPerm)
 	}
 
-	for _, hdr := range perm.HTTP.Header {
-		eh := &envoy_route_v3.HeaderMatcher{
-			Name: hdr.Name,
+	for i := range perm.HTTP.Header {
+		if hdrPerm := makeHeaderPermission(&perm.HTTP.Header[i]); hdrPerm != nil {
+			parts = append(parts, hdrPerm)
 		}
-
-		switch {
-		case hdr.Contains != "" || hdr.IgnoreCase:
-			hdrCopy := hdr
-			sm := makeHeaderStringMatcher(&hdrCopy)
-			if sm == nil {
-				continue // The config entry check does not let this occur.
-			}
-			eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_StringMatch{StringMatch: sm}
-		case hdr.Exact != "":
-			eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_ExactMatch{
-				ExactMatch: hdr.Exact,
-			}
-		case hdr.Regex != "":
-			eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_SafeRegexMatch{
-				SafeRegexMatch: makeEnvoyRegexMatch(hdr.Regex),
-			}
-		case hdr.Prefix != "":
-			eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_PrefixMatch{
-				PrefixMatch: hdr.Prefix,
-			}
-		case hdr.Suffix != "":
-			eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_SuffixMatch{
-				SuffixMatch: hdr.Suffix,
-			}
-		case hdr.Present:
-			eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_PresentMatch{
-				PresentMatch: true,
-			}
-		default:
-			continue // skip this impossible situation
-		}
-
-		if hdr.Invert {
-			eh.InvertMatch = true
-		}
-
-		parts = append(parts, &envoy_rbac_v3.Permission{
-			Rule: &envoy_rbac_v3.Permission_Header{
-				Header: eh,
-			},
-		})
 	}
 
 	if len(perm.HTTP.Methods) > 0 {
@@ -1286,6 +1225,7 @@ func convertPermission(perm *structs.IntentionPermission) *envoy_rbac_v3.Permiss
 
 		eh := &envoy_route_v3.HeaderMatcher{
 			Name: ":method",
+			//nolint:staticcheck // SA1019: StringMatch changes the golden files.
 			HeaderMatchSpecifier: &envoy_route_v3.HeaderMatcher_SafeRegexMatch{
 				SafeRegexMatch: makeEnvoyRegexMatch(methodHeaderRegex),
 			},
@@ -1298,9 +1238,93 @@ func convertPermission(perm *structs.IntentionPermission) *envoy_rbac_v3.Permiss
 		})
 	}
 
-	// NOTE: if for some reason we errantly allow a permission to be defined
-	// with a body of "http{}" then we'll end up treating that like "ANY" here.
+	// NOTE: if a permission has the body "http{}" by error, this code
+	// handles it as "ANY".
 	return andPermissions(parts)
+}
+
+// makePathPermission returns the permission of the path match of an HTTP
+// permission. It returns nil when the permission has no path match.
+func makePathPermission(http *structs.IntentionHTTPPermission) *envoy_rbac_v3.Permission {
+	var sm *envoy_matcher_v3.StringMatcher
+	switch {
+	case http.PathExact != "":
+		sm = &envoy_matcher_v3.StringMatcher{
+			MatchPattern: &envoy_matcher_v3.StringMatcher_Exact{
+				Exact: http.PathExact,
+			},
+		}
+	case http.PathPrefix != "":
+		sm = &envoy_matcher_v3.StringMatcher{
+			MatchPattern: &envoy_matcher_v3.StringMatcher_Prefix{
+				Prefix: http.PathPrefix,
+			},
+		}
+	case http.PathRegex != "":
+		sm = &envoy_matcher_v3.StringMatcher{
+			MatchPattern: &envoy_matcher_v3.StringMatcher_SafeRegex{
+				SafeRegex: makeEnvoyRegexMatch(http.PathRegex),
+			},
+		}
+	default:
+		return nil
+	}
+	return &envoy_rbac_v3.Permission{
+		Rule: &envoy_rbac_v3.Permission_UrlPath{
+			UrlPath: &envoy_matcher_v3.PathMatcher{
+				Rule: &envoy_matcher_v3.PathMatcher_Path{
+					Path: sm,
+				},
+			},
+		},
+	}
+}
+
+// makeHeaderPermission returns the permission of a header match. It returns
+// nil when the match has no condition.
+func makeHeaderPermission(hdr *structs.IntentionHTTPHeaderPermission) *envoy_rbac_v3.Permission {
+	eh := &envoy_route_v3.HeaderMatcher{
+		Name:        hdr.Name,
+		InvertMatch: hdr.Invert,
+	}
+
+	//nolint:staticcheck // SA1019: StringMatch changes the golden files.
+	switch {
+	case hdr.Contains != "" || hdr.IgnoreCase:
+		sm := makeHeaderStringMatcher(hdr)
+		if sm == nil {
+			return nil // The config entry check does not let this occur.
+		}
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_StringMatch{StringMatch: sm}
+	case hdr.Exact != "":
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_ExactMatch{
+			ExactMatch: hdr.Exact,
+		}
+	case hdr.Regex != "":
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_SafeRegexMatch{
+			SafeRegexMatch: makeEnvoyRegexMatch(hdr.Regex),
+		}
+	case hdr.Prefix != "":
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_PrefixMatch{
+			PrefixMatch: hdr.Prefix,
+		}
+	case hdr.Suffix != "":
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_SuffixMatch{
+			SuffixMatch: hdr.Suffix,
+		}
+	case hdr.Present:
+		eh.HeaderMatchSpecifier = &envoy_route_v3.HeaderMatcher_PresentMatch{
+			PresentMatch: true,
+		}
+	default:
+		return nil // This cannot occur. Skip it.
+	}
+
+	return &envoy_rbac_v3.Permission{
+		Rule: &envoy_rbac_v3.Permission_Header{
+			Header: eh,
+		},
+	}
 }
 
 func notPermission(perm *envoy_rbac_v3.Permission) *envoy_rbac_v3.Permission {
