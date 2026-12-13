@@ -179,3 +179,5 @@ agent/xds/routes.go
 agent/xds/routes_test.go
 agent/xds/delta.go
 agent/xds/rbac.go
+agent/xds/clusters.go
+agent/xds/clusters_regress_test.go

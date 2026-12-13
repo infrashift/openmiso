@@ -97,15 +97,11 @@ func ParseProxyConfig(m map[string]interface{}) (ProxyConfig, error) {
 		WeaklyTypedInput: true,
 	}
 	decoder, err := mapstructure.NewDecoder(decodeConf)
-	if err != nil {
-		return cfg, err
-	}
-	err = decoder.Decode(m)
-	if err != nil {
-		return cfg, err
+	if err == nil {
+		err = decoder.Decode(m)
 	}
 
-	// Set the defaults (also when it returns an error)
+	// Set the defaults, also when the parse fails.
 	if cfg.Protocol == "" {
 		cfg.Protocol = protocolTCP
 	} else {
@@ -154,7 +150,7 @@ type GatewayConfig struct {
 
 // ParseGatewayConfig returns the GatewayConfig of an opaque map. If the parse
 // fails, it returns the error and the default config. Then the caller can
-// select if and how to report the error
+// select if and how to report the error.
 func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
 	var cfg GatewayConfig
 	d, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
@@ -164,14 +160,11 @@ func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
 		Result:           &cfg,
 		WeaklyTypedInput: true,
 	})
-	if err != nil {
-		return cfg, err
-	}
-	err = d.Decode(m)
-	if err != nil {
-		return cfg, err
+	if err == nil {
+		err = d.Decode(m)
 	}
 
+	// Set the defaults, also when the parse fails.
 	if cfg.ConnectTimeoutMs < 1 {
 		cfg.ConnectTimeoutMs = 5000
 	}

@@ -448,6 +448,12 @@ change it.
   request.
 - The peering stream used a new heartbeat context for each heartbeat. A timer
   now resets the heartbeat timeout.
+- An ingress gateway with a failover discovery chain and a connection limit
+  gets its clusters. Before, the cluster code panicked, and the gateway got no
+  clusters.
+- A proxy or gateway config value with a wrong type gives a warning, and the
+  proxy uses the default value. Before, the proxy got no clusters, or Envoy
+  rejected the clusters because their connect timeout was 0.
 
 ### Security
 

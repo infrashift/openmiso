@@ -857,7 +857,7 @@ func (s *ResourceGenerator) resolverNodeEndpoints(
 	if err != nil {
 		return nil, err
 	}
-	upstreamConfig := finalizeUpstreamConfig(rawUpstreamConfig, in.chain, node.Resolver.ConnectTimeout)
+	upstreamConfig := finalizeUpstreamConfig(&rawUpstreamConfig, in.chain, node.Resolver.ConnectTimeout)
 
 	mappedTargets, err := s.mapDiscoChainTargets(in.cfgSnap, in.chain, node, upstreamConfig.Protocol, in.forMeshGateway)
 	if err != nil {
