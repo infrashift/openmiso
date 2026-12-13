@@ -50,7 +50,8 @@ func nodeChecksIndexer() indexerSingle[multiValueID, *sessionCheck] {
 	}
 }
 
-// indexFromNodeCheckID creates an index key from a sessionCheck structure
+// indexFromNodeCheckID gives an index key from the node and the check of a
+// sessionCheck.
 func indexFromNodeCheckID(e *sessionCheck) ([]byte, error) {
 	var b indexBuilder
 	v := strings.ToLower(e.Node)
@@ -68,25 +69,26 @@ func indexFromNodeCheckID(e *sessionCheck) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// sessionDeleteWithSession deletes a session and sets the sessions index.
 func sessionDeleteWithSession(tx WriteTxn, session *structs.Session, idx uint64) error {
 	if err := tx.Delete(tableSessions, session); err != nil {
-		return fmt.Errorf("failed deleting session: %s", err)
+		return fmt.Errorf("failed deleting session: %w", err)
 	}
 
-	// Update the indexes
 	err := tx.Insert(tableIndex, &IndexEntry{"sessions", idx})
 	if err != nil {
-		return fmt.Errorf("failed updating sessions index: %v", err)
+		return fmt.Errorf("failed updating sessions index: %w", err)
 	}
 	return nil
 }
 
-func insertSessionTxn(tx WriteTxn, session *structs.Session, idx uint64, updateMax bool, _ bool) error {
+// insertSessionTxn adds a session and a mapping for each of its checks.
+// When updateMax is true, the sessions index only goes up.
+func insertSessionTxn(tx WriteTxn, session *structs.Session, idx uint64, updateMax, _ bool) error {
 	if err := tx.Insert(tableSessions, session); err != nil {
 		return err
 	}
 
-	// Insert the check mappings
 	for _, checkID := range session.CheckIDs() {
 		mapping := &sessionCheck{
 			Node:    session.Node,
@@ -94,97 +96,93 @@ func insertSessionTxn(tx WriteTxn, session *structs.Session, idx uint64, updateM
 			Session: session.ID,
 		}
 		if err := tx.Insert(tableSessionChecks, mapping); err != nil {
-			return fmt.Errorf("failed inserting session check mapping: %s", err)
+			return fmt.Errorf("failed inserting session check mapping: %w", err)
 		}
 	}
 
-	// Update the index
 	if updateMax {
 		if err := indexUpdateMaxTxn(tx, idx, "sessions"); err != nil {
-			return fmt.Errorf("failed updating sessions index: %v", err)
+			return fmt.Errorf("failed updating sessions index: %w", err)
 		}
-	} else {
-		err := tx.Insert(tableIndex, &IndexEntry{"sessions", idx})
-		if err != nil {
-			return fmt.Errorf("failed updating sessions index: %v", err)
-		}
+		return nil
 	}
-
+	if err := tx.Insert(tableIndex, &IndexEntry{"sessions", idx}); err != nil {
+		return fmt.Errorf("failed updating sessions index: %w", err)
+	}
 	return nil
 }
 
-func allNodeSessionsTxn(tx ReadTxn, node string, _ string) (structs.Sessions, error) {
+// allNodeSessionsTxn gives the sessions of a node in each partition.
+func allNodeSessionsTxn(tx ReadTxn, node, _ string) (structs.Sessions, error) {
 	return nodeSessionsTxn(tx, nil, node, nil)
 }
 
-func nodeSessionsTxn(tx ReadTxn,
-	ws memdb.WatchSet, node string, entMeta *acl.EnterpriseMeta) (structs.Sessions, error) {
-
+// nodeSessionsTxn gives the sessions of a node.
+func nodeSessionsTxn(tx ReadTxn, ws memdb.WatchSet, node string, _ *acl.EnterpriseMeta) (structs.Sessions, error) {
 	sessions, err := tx.Get(tableSessions, indexNode, Query{Value: node})
 	if err != nil {
-		return nil, fmt.Errorf("failed session lookup: %s", err)
+		return nil, fmt.Errorf("failed session lookup: %w", err)
 	}
 	ws.Add(sessions.WatchCh())
 
 	var result structs.Sessions
-	for session := sessions.Next(); session != nil; session = sessions.Next() {
-		result = append(result, session.(*structs.Session))
+	for raw := sessions.Next(); raw != nil; raw = sessions.Next() {
+		result = append(result, asType[*structs.Session](raw))
 	}
 	return result, nil
 }
 
-func sessionMaxIndex(tx ReadTxn, entMeta *acl.EnterpriseMeta) uint64 {
+// sessionMaxIndex gives the index of the sessions table.
+func sessionMaxIndex(tx ReadTxn, _ *acl.EnterpriseMeta) uint64 {
 	return maxIndexTxn(tx, "sessions")
 }
 
+// validateSessionChecksTxn checks that each check of the session exists and
+// is not critical.
 func validateSessionChecksTxn(tx ReadTxn, session *structs.Session) error {
-	// Go over the session checks and ensure they exist.
 	for _, checkID := range session.CheckIDs() {
 		check, err := tx.First(tableChecks, indexID, NodeCheckQuery{Node: session.Node, CheckID: string(checkID)})
 		if err != nil {
-			return fmt.Errorf("failed check lookup: %s", err)
+			return fmt.Errorf("failed check lookup: %w", err)
 		}
 		if check == nil {
-			return fmt.Errorf("Missing check '%s' registration", checkID)
+			return fmt.Errorf("missing check '%s' registration", checkID)
 		}
 
-		// Verify that the check is not in critical state
-		status := check.(*structs.HealthCheck).Status
+		status := asType[*structs.HealthCheck](check).Status
 		if status == api.HealthCritical {
-			return fmt.Errorf("Check '%s' is in %s state", checkID, status)
+			return fmt.Errorf("check '%s' is in %s state", checkID, status)
 		}
 	}
 	return nil
 }
 
-// SessionList returns a slice containing all of the active sessions.
+// SessionList gives all the active sessions.
 func (s *Store) SessionList(ws memdb.WatchSet, entMeta *acl.EnterpriseMeta) (uint64, structs.Sessions, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// Get the table index.
 	idx := sessionMaxIndex(tx, entMeta)
 
 	var result structs.Sessions
-
-	// Query all of the active sessions.
 	sessions, err := tx.Get(tableSessions, indexID+"_prefix", Query{})
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed session lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed session lookup: %w", err)
 	}
 	ws.Add(sessions.WatchCh())
-	// Go over the sessions and create a slice of them.
-	for session := sessions.Next(); session != nil; session = sessions.Next() {
-		result = append(result, session.(*structs.Session))
+	for raw := sessions.Next(); raw != nil; raw = sessions.Next() {
+		result = append(result, asType[*structs.Session](raw))
 	}
 
 	return idx, result, nil
 }
 
+// maxIndexTxnSessions gives the index of the sessions table.
 func maxIndexTxnSessions(tx *memdb.Txn, _ *acl.EnterpriseMeta) uint64 {
 	return maxIndexTxn(tx, tableSessions)
 }
 
+// SessionListAll gives the active sessions of each partition.
 func (s *Store) SessionListAll(ws memdb.WatchSet) (uint64, structs.Sessions, error) {
 	return s.SessionList(ws, nil)
 }

@@ -57,6 +57,7 @@ change it.
 
 ### Changed
 
+- The state store errors for a session check, a UUID length and a UUID with too many hyphens start with a lowercase letter.
 - The ACL errors start with a lowercase letter, for example `invalid key policy`, `invalid policy: invalid Name`, `requested policy does not exist`, `cannot resolve root ACL` and `failed to parse ACL rules`. The error for a session, event or query rule now names the rule (Phase 6).
 - A value that auto-config gives and a configuration file sets to a different value is an error, which names each key. Before, the file won. For example, the servers send their `tls.internal_rpc.verify_outgoing`, so a client that sets `tls.defaults.verify_outgoing: true` needs servers with the same value (ADR-0008).
 - The agent reads each secret from a file. Give the path in `encrypt_file`, `acl.tokens.<name>_file`, `auto_config.intro_token_file`, `telemetry.circonus_api_token_file`, or `token_file` of a service or a check. A key without `_file`, for example `acl.tokens.agent`, is an error that names the `_file` key. The agent removes the white space at the two ends of the file. An empty file, or a file larger than 64 KiB, is an error (ADR-0008).

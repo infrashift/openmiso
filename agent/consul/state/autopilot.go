@@ -11,8 +11,8 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// autopilotConfigTableSchema returns a new table schema used for storing
-// the autopilot configuration
+// autopilotConfigTableSchema gives the table schema of the autopilot
+// configuration.
 func autopilotConfigTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: "autopilot-config",
@@ -22,14 +22,14 @@ func autopilotConfigTableSchema() *memdb.TableSchema {
 				AllowMissing: true,
 				Unique:       true,
 				Indexer: &memdb.ConditionalIndex{
-					Conditional: func(obj interface{}) (bool, error) { return true, nil },
+					Conditional: func(_ interface{}) (bool, error) { return true, nil },
 				},
 			},
 		},
 	}
 }
 
-// Autopilot is used to pull the autopilot config from the snapshot.
+// Autopilot gives the autopilot configuration of the snapshot.
 func (s *Snapshot) Autopilot() (*structs.AutopilotConfig, error) {
 	c, err := s.tx.First("autopilot-config", "id")
 	if err != nil {
@@ -44,24 +44,23 @@ func (s *Snapshot) Autopilot() (*structs.AutopilotConfig, error) {
 	return config, nil
 }
 
-// Autopilot is used when restoring from a snapshot.
+// Autopilot adds the autopilot configuration of a snapshot.
 func (s *Restore) Autopilot(config *structs.AutopilotConfig) error {
 	if err := s.tx.Insert("autopilot-config", config); err != nil {
-		return fmt.Errorf("failed restoring autopilot config: %s", err)
+		return fmt.Errorf("failed restoring autopilot config: %w", err)
 	}
 
 	return nil
 }
 
-// AutopilotConfig is used to get the current Autopilot configuration.
+// AutopilotConfig gives the autopilot configuration.
 func (s *Store) AutopilotConfig() (uint64, *structs.AutopilotConfig, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// Get the autopilot config
 	c, err := tx.First("autopilot-config", "id")
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed autopilot config lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed autopilot config lookup: %w", err)
 	}
 
 	config, ok := c.(*structs.AutopilotConfig)
@@ -72,7 +71,7 @@ func (s *Store) AutopilotConfig() (uint64, *structs.AutopilotConfig, error) {
 	return config.ModifyIndex, config, nil
 }
 
-// AutopilotSetConfig is used to set the current Autopilot configuration.
+// AutopilotSetConfig sets the autopilot configuration.
 func (s *Store) AutopilotSetConfig(idx uint64, config *structs.AutopilotConfig) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -84,52 +83,49 @@ func (s *Store) AutopilotSetConfig(idx uint64, config *structs.AutopilotConfig) 
 	return tx.Commit()
 }
 
-// AutopilotCASConfig is used to try updating the Autopilot configuration with a
-// given Raft index. If the CAS index specified is not equal to the last observed index
-// for the config, then the call is a noop,
+// AutopilotCASConfig sets the autopilot configuration only when cidx is the
+// ModifyIndex of the current configuration. Else it does nothing and gives
+// false.
 func (s *Store) AutopilotCASConfig(idx, cidx uint64, config *structs.AutopilotConfig) (bool, error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Check for an existing config
-	existing, err := tx.First("autopilot-config", "id")
+	current, err := tx.First("autopilot-config", "id")
 	if err != nil {
-		return false, fmt.Errorf("failed autopilot config lookup: %s", err)
+		return false, fmt.Errorf("failed autopilot config lookup: %w", err)
 	}
 
-	// If the existing index does not match the provided CAS
-	// index arg, then we shouldn't update anything and can safely
-	// return early here.
-	e, ok := existing.(*structs.AutopilotConfig)
+	// A different index means a different configuration. Do not change it.
+	e, ok := current.(*structs.AutopilotConfig)
 	if !ok || e.ModifyIndex != cidx {
 		return false, nil
 	}
 
-	if err := autopilotSetConfigTxn(tx, idx, config); err != nil {
-		return false, err
+	if setErr := autopilotSetConfigTxn(tx, idx, config); setErr != nil {
+		return false, setErr
 	}
 
 	err = tx.Commit()
 	return err == nil, err
 }
 
+// autopilotSetConfigTxn writes the autopilot configuration and sets its
+// indexes.
 func autopilotSetConfigTxn(tx WriteTxn, idx uint64, config *structs.AutopilotConfig) error {
-	// Check for an existing config
-	existing, err := tx.First("autopilot-config", "id")
+	current, err := tx.First("autopilot-config", "id")
 	if err != nil {
-		return fmt.Errorf("failed autopilot config lookup: %s", err)
+		return fmt.Errorf("failed autopilot config lookup: %w", err)
 	}
 
-	// Set the indexes.
-	if existing != nil {
-		config.CreateIndex = existing.(*structs.AutopilotConfig).CreateIndex
+	if current != nil {
+		config.CreateIndex = asType[*structs.AutopilotConfig](current).CreateIndex
 	} else {
 		config.CreateIndex = idx
 	}
 	config.ModifyIndex = idx
 
 	if err := tx.Insert("autopilot-config", config); err != nil {
-		return fmt.Errorf("failed updating autopilot config: %s", err)
+		return fmt.Errorf("failed updating autopilot config: %w", err)
 	}
 	return nil
 }

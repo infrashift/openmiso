@@ -22,8 +22,7 @@ const (
 	indexSamenessGroupDefault = "sameness-group-default-for-failover"
 )
 
-// configTableSchema returns a new table schema used to store global
-// config entries.
+// configTableSchema gives the table schema of the config entries.
 func configTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableConfigEntries,
@@ -78,31 +77,8 @@ func configTableSchema() *memdb.TableSchema {
 	}
 }
 
-// configEntryIndexable is required because while structs.ConfigEntry
-// has a GetEnterpriseMeta method, it does not directly expose the
-// required NamespaceOrDefault and PartitionOrDefault methods of
-// enterpriseIndexable.
-//
-// Config entries that embed *acl.EnterpriseMeta will automatically
-// implement this interface.
-type configEntryIndexable interface {
-	structs.ConfigEntry
-	enterpriseIndexable
-}
-
-var _ configEntryIndexable = (*structs.ExportedServicesConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.SamenessGroupConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.IngressGatewayConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.MeshConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.ProxyConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.ServiceConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.ServiceIntentionsConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.ServiceResolverConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.ServiceRouterConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.ServiceSplitterConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.TerminatingGatewayConfigEntry)(nil)
-var _ configEntryIndexable = (*structs.JWTProviderConfigEntry)(nil)
-
+// indexFromConfigEntry gives the index key of the kind and the name of an
+// entry.
 func indexFromConfigEntry(c structs.ConfigEntry) ([]byte, error) {
 	if c.GetName() == "" || c.GetKind() == "" {
 		return nil, errMissingValueForIndex
@@ -111,17 +87,5 @@ func indexFromConfigEntry(c structs.ConfigEntry) ([]byte, error) {
 	var b indexBuilder
 	b.String(strings.ToLower(c.GetKind()))
 	b.String(strings.ToLower(c.GetName()))
-	return b.Bytes(), nil
-}
-
-// indexKindFromConfigEntry indexes kinds without a namespace for any config
-// entries that span all namespaces.
-func indexKindFromConfigEntry(c configEntryIndexable) ([]byte, error) {
-	if c.GetKind() == "" {
-		return nil, errMissingValueForIndex
-	}
-
-	var b indexBuilder
-	b.String(strings.ToLower(c.GetKind()))
 	return b.Bytes(), nil
 }

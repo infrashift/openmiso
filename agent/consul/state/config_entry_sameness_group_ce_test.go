@@ -6,9 +6,19 @@ package state
 import (
 	"testing"
 
-	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/hashicorp/go-memdb"
 	"github.com/stretchr/testify/require"
+
+	"github.com/infrashift/openmiso/agent/structs"
 )
+
+func TestSamenessGroupDefaultIndex_IsAMultiIndexer(t *testing.T) {
+	var idx interface{} = &SamenessGroupDefaultIndex{}
+	_, ok := idx.(memdb.MultiIndexer)
+	require.True(t, ok)
+	_, ok = idx.(memdb.Indexer)
+	require.True(t, ok)
+}
 
 func TestStore_SamenessGroup_checkSamenessGroup(t *testing.T) {
 	s := testStateStore(t)

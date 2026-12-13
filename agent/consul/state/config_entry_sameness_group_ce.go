@@ -11,40 +11,40 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// SamenessGroupDefaultIndex is a placeholder for CE. Sameness-groups are enterprise only.
+// SamenessGroupDefaultIndex is the index of the default sameness group. It
+// gives no keys. TODO(ADR-0013): Phase 7 adds the sameness groups.
 type SamenessGroupDefaultIndex struct{}
 
-var _ memdb.Indexer = (*SamenessGroupDefaultIndex)(nil)
-var _ memdb.MultiIndexer = (*SamenessGroupDefaultIndex)(nil)
-
-func (*SamenessGroupDefaultIndex) FromObject(obj interface{}) (bool, [][]byte, error) {
+// FromObject gives no key for an object.
+func (*SamenessGroupDefaultIndex) FromObject(_ interface{}) (ok bool, keys [][]byte, err error) {
 	return false, nil, nil
 }
 
-func (*SamenessGroupDefaultIndex) FromArgs(args ...interface{}) ([]byte, error) {
+// FromArgs gives no key for the arguments.
+func (*SamenessGroupDefaultIndex) FromArgs(_ ...interface{}) ([]byte, error) {
 	return nil, nil
 }
 
-func checkSamenessGroup(tx ReadTxn, newConfig structs.ConfigEntry) error {
+// checkSamenessGroup rejects each sameness-group config entry.
+// TODO(ADR-0013): Phase 7 adds the sameness groups.
+func checkSamenessGroup(_ ReadTxn, _ structs.ConfigEntry) error {
 	return fmt.Errorf("sameness-groups are an enterprise-only feature")
 }
 
-// getExportedServicesConfigEntryTxn is a convenience method for fetching a
-// sameness-group config entries.
-//
-// If an override KEY is present for the requested config entry, the index
-// returned will be 0. Any override VALUE (nil or otherwise) will be returned
-// if there is a KEY match.
+// getSamenessGroupConfigEntryTxn gives a sameness-group config entry. It
+// gives no entry. TODO(ADR-0013): Phase 7 adds the sameness groups.
 func getSamenessGroupConfigEntryTxn(
-	tx ReadTxn,
-	ws memdb.WatchSet,
-	name string,
-	overrides map[configentry.KindName]structs.ConfigEntry,
-	partition string,
+	_ ReadTxn,
+	_ memdb.WatchSet,
+	_ string,
+	_ map[configentry.KindName]structs.ConfigEntry,
+	_ string,
 ) (uint64, *structs.SamenessGroupConfigEntry, error) {
 	return 0, nil, nil
 }
 
-func getDefaultSamenessGroup(tx ReadTxn, ws memdb.WatchSet, partition string) (uint64, *structs.SamenessGroupConfigEntry, error) {
+// getDefaultSamenessGroup gives the default sameness group of a partition. It
+// gives no group. TODO(ADR-0013): Phase 7 adds the sameness groups.
+func getDefaultSamenessGroup(_ ReadTxn, _ memdb.WatchSet, _ string) (uint64, *structs.SamenessGroupConfigEntry, error) {
 	return 0, nil, nil
 }

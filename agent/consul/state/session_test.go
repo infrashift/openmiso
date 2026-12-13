@@ -116,7 +116,7 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		Checks: []types.CheckID{"check1"},
 	}
 	err = s.SessionCreate(3, sess)
-	if err == nil || !strings.Contains(err.Error(), "Missing check") {
+	if err == nil || !strings.Contains(err.Error(), "missing check") {
 		t.Fatalf("expected missing check error, got: %#v", err)
 	}
 

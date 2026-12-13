@@ -16,6 +16,8 @@ import (
 
 const tableCoordinates = "coordinates"
 
+// indexFromCoordinate gives the index key of the node and the segment of a
+// coordinate.
 func indexFromCoordinate(c *structs.Coordinate) ([]byte, error) {
 	if c.Node == "" {
 		return nil, errMissingValueForIndex
@@ -27,6 +29,7 @@ func indexFromCoordinate(c *structs.Coordinate) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// indexNodeFromCoordinate gives the index key of the node of a coordinate.
 func indexNodeFromCoordinate(c *structs.Coordinate) ([]byte, error) {
 	if c.Node == "" {
 		return nil, errMissingValueForIndex
@@ -37,6 +40,8 @@ func indexNodeFromCoordinate(c *structs.Coordinate) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// indexFromCoordinateQuery gives the index key of the node and the segment
+// of a query.
 func indexFromCoordinateQuery(q CoordinateQuery) ([]byte, error) {
 	if q.Node == "" {
 		return nil, errMissingValueForIndex
@@ -48,18 +53,19 @@ func indexFromCoordinateQuery(q CoordinateQuery) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// CoordinateQuery is a query for the coordinate of a node in a segment.
 type CoordinateQuery struct {
 	Node      string
 	Segment   string
 	Partition string
 }
 
+// PartitionOrDefault gives the partition, or the default partition.
 func (c CoordinateQuery) PartitionOrDefault() string {
 	return acl.PartitionOrDefault(c.Partition)
 }
 
-// coordinatesTableSchema returns a new table schema used for storing
-// network coordinates.
+// coordinatesTableSchema gives the table schema of the network coordinates.
 func coordinatesTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableCoordinates,
@@ -87,7 +93,7 @@ func coordinatesTableSchema() *memdb.TableSchema {
 	}
 }
 
-// Coordinates is used to pull all the coordinates from the snapshot.
+// Coordinates gives all the coordinates of the snapshot.
 func (s *Snapshot) Coordinates() (memdb.ResultIterator, error) {
 	iter, err := s.tx.Get(tableCoordinates, indexID)
 	if err != nil {
@@ -96,32 +102,30 @@ func (s *Snapshot) Coordinates() (memdb.ResultIterator, error) {
 	return iter, nil
 }
 
-// Coordinates is used when restoring from a snapshot. For general inserts, use
-// CoordinateBatchUpdate. We do less vetting of the updates here because they
-// already got checked on the way in during a batch update.
+// Coordinates adds the coordinates of a snapshot. For other inserts, use
+// CoordinateBatchUpdate. The batch update checked these coordinates, so this
+// function does fewer checks.
 func (s *Restore) Coordinates(idx uint64, updates structs.Coordinates) error {
 	for _, update := range updates {
-		// Skip any bad data that may have gotten into the database from
-		// a bad client in the past.
+		// Ignore a coordinate that is not valid.
 		if !update.Coord.IsValid() {
 			continue
 		}
 
 		if err := ensureCoordinateTxn(s.tx, idx, update); err != nil {
-			return fmt.Errorf("failed restoring coordinate: %s", err)
+			return fmt.Errorf("failed restoring coordinate: %w", err)
 		}
 	}
 
 	return nil
 }
 
-// Coordinate returns a map of coordinates for the given node, indexed by
-// network segment.
+// Coordinate gives the coordinates of a node, with the network segment as
+// the key.
 func (s *Store) Coordinate(ws memdb.WatchSet, node string, entMeta *acl.EnterpriseMeta) (uint64, lib.CoordinateSet, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
@@ -133,95 +137,92 @@ func (s *Store) Coordinate(ws memdb.WatchSet, node string, entMeta *acl.Enterpri
 		EnterpriseMeta: *entMeta,
 	})
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed coordinate lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed coordinate lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
 
 	results := make(lib.CoordinateSet)
 	for raw := iter.Next(); raw != nil; raw = iter.Next() {
-		coord := raw.(*structs.Coordinate)
+		coord := asType[*structs.Coordinate](raw)
 		results[coord.Segment] = coord.Coord
 	}
 	return tableIdx, results, nil
 }
 
-// Coordinates queries for all nodes with coordinates.
+// Coordinates gives the coordinates of all the nodes.
 func (s *Store) Coordinates(ws memdb.WatchSet, entMeta *acl.EnterpriseMeta) (uint64, structs.Coordinates, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
 
-	// Get the table index.
 	idx := coordinatesMaxIndex(tx, entMeta)
-
-	// Pull all the coordinates.
 	iter, err := tx.Get(tableCoordinates, indexID+"_prefix", entMeta)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed coordinate lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed coordinate lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
 
 	var results structs.Coordinates
-	for coord := iter.Next(); coord != nil; coord = iter.Next() {
-		results = append(results, coord.(*structs.Coordinate))
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		results = append(results, asType[*structs.Coordinate](raw))
 	}
 	return idx, results, nil
 }
 
-// CoordinateBatchUpdate processes a batch of coordinate updates and applies
-// them in a single transaction.
+// CoordinateBatchUpdate writes a batch of coordinates in one transaction.
 func (s *Store) CoordinateBatchUpdate(idx uint64, updates structs.Coordinates) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Upsert the coordinates.
 	for _, update := range updates {
-		// Skip any bad data that may have gotten into the database from
-		// a bad client in the past.
-		if !update.Coord.IsValid() {
-			continue
-		}
-
-		entMeta := update.GetEnterpriseMeta()
-
-		// Since the cleanup of coordinates is tied to deletion of
-		// nodes, we silently drop any updates for nodes that we don't
-		// know about. This might be possible during normal operation
-		// if we happen to get a coordinate update for a node that
-		// hasn't been able to add itself to the catalog yet. Since we
-		// don't carefully sequence this, and since it will fix itself
-		// on the next coordinate update from that node, we don't return
-		// an error or log anything.
-		node, err := tx.First(tableNodes, indexID, Query{
-			Value:          update.Node,
-			EnterpriseMeta: *entMeta,
-		})
-		if err != nil {
-			return fmt.Errorf("failed node lookup: %s", err)
-		}
-		if node == nil {
-			continue
-		}
-
-		if err := ensureCoordinateTxn(tx, idx, update); err != nil {
-			return fmt.Errorf("failed inserting coordinate: %s", err)
+		if err := coordinateUpdateTxn(tx, idx, update); err != nil {
+			return err
 		}
 	}
 
 	return tx.Commit()
 }
 
+// coordinateUpdateTxn writes one coordinate of a batch. It ignores a
+// coordinate that is not valid, and a coordinate of a node that is not in the
+// catalog.
+func coordinateUpdateTxn(tx WriteTxn, idx uint64, update *structs.Coordinate) error {
+	if !update.Coord.IsValid() {
+		return nil
+	}
+
+	// When the store deletes a node, it also deletes its coordinates. A node can send a
+	// coordinate before it is in the catalog. Its next coordinate then
+	// gets the correct result, so ignore the coordinate and log nothing.
+	entMeta := update.GetEnterpriseMeta()
+	node, err := tx.First(tableNodes, indexID, Query{
+		Value:          update.Node,
+		EnterpriseMeta: *entMeta,
+	})
+	if err != nil {
+		return fmt.Errorf("failed node lookup: %w", err)
+	}
+	if node == nil {
+		return nil
+	}
+
+	if err := ensureCoordinateTxn(tx, idx, update); err != nil {
+		return fmt.Errorf("failed inserting coordinate: %w", err)
+	}
+	return nil
+}
+
+// deleteCoordinateTxn deletes a coordinate and sets the coordinate indexes.
 func deleteCoordinateTxn(tx WriteTxn, idx uint64, coord *structs.Coordinate) error {
 	if err := tx.Delete(tableCoordinates, coord); err != nil {
-		return fmt.Errorf("failed deleting coordinate: %s", err)
+		return fmt.Errorf("failed deleting coordinate: %w", err)
 	}
 
 	if err := updateCoordinatesIndexes(tx, idx, coord.GetEnterpriseMeta()); err != nil {
-		return fmt.Errorf("failed updating coordinate index: %s", err)
+		return fmt.Errorf("failed updating coordinate index: %w", err)
 	}
 
 	return nil

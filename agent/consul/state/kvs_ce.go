@@ -13,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// kvsIndexer gives the ID indexer of the KV table.
 func kvsIndexer() indexerSingleWithPrefix[singleValueID, singleValueID, any] {
 	return indexerSingleWithPrefix[singleValueID, singleValueID, any]{
 		readIndex:   indexFromIDValue,
@@ -21,9 +22,10 @@ func kvsIndexer() indexerSingleWithPrefix[singleValueID, singleValueID, any] {
 	}
 }
 
+// prefixIndexForIDValue gives the prefix key of a KV query.
 func prefixIndexForIDValue(arg interface{}) ([]byte, error) {
 	switch v := arg.(type) {
-	// DeletePrefix always uses a string, pass it along unmodified
+	// DeletePrefix gives a string. Use it as it is.
 	case string:
 		return []byte(v), nil
 	case acl.EnterpriseMeta:
@@ -31,7 +33,7 @@ func prefixIndexForIDValue(arg interface{}) ([]byte, error) {
 	case singleValueID:
 		var b indexBuilder
 		if v.IDValue() != "" {
-			// Omit null terminator, because we want to prefix match keys
+			// Remove the null terminator, so the key matches as a prefix.
 			b.String(v.IDValue())
 		}
 		prefix := bytes.Trim(b.Bytes(), "\x00")
@@ -40,36 +42,39 @@ func prefixIndexForIDValue(arg interface{}) ([]byte, error) {
 	return nil, fmt.Errorf("unexpected type %T for singleValueID prefix index", arg)
 }
 
-func insertKVTxn(tx WriteTxn, entry *structs.DirEntry, updateMax bool, _ bool) error {
+// insertKVTxn adds a KV entry and sets the KV index. When updateMax is
+// true, the index only goes up.
+func insertKVTxn(tx WriteTxn, entry *structs.DirEntry, updateMax, _ bool) error {
 	if err := tx.Insert(tableKVs, entry); err != nil {
 		return err
 	}
 
 	if updateMax {
 		if err := indexUpdateMaxTxn(tx, entry.ModifyIndex, tableKVs); err != nil {
-			return fmt.Errorf("failed updating kvs index: %v", err)
+			return fmt.Errorf("failed updating kvs index: %w", err)
 		}
-	} else {
-		if err := tx.Insert(tableIndex, &IndexEntry{tableKVs, entry.ModifyIndex}); err != nil {
-			return fmt.Errorf("failed updating kvs index: %s", err)
-		}
+		return nil
+	}
+	if err := tx.Insert(tableIndex, &IndexEntry{tableKVs, entry.ModifyIndex}); err != nil {
+		return fmt.Errorf("failed updating kvs index: %w", err)
 	}
 	return nil
 }
 
-func kvsListEntriesTxn(tx ReadTxn, ws memdb.WatchSet, prefix string, entMeta acl.EnterpriseMeta) (uint64, structs.DirEntries, error) {
+// kvsListEntriesTxn gives the KV entries with the prefix and the highest
+// ModifyIndex of the entries.
+func kvsListEntriesTxn(tx ReadTxn, ws memdb.WatchSet, prefix string, _ acl.EnterpriseMeta) (uint64, structs.DirEntries, error) {
 	var ents structs.DirEntries
 	var lindex uint64
 
 	entries, err := tx.Get(tableKVs, indexID+"_prefix", prefix)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed kvs lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed kvs lookup: %w", err)
 	}
 	ws.Add(entries.WatchCh())
 
-	// Gather all of the keys found
-	for entry := entries.Next(); entry != nil; entry = entries.Next() {
-		e := entry.(*structs.DirEntry)
+	for raw := entries.Next(); raw != nil; raw = entries.Next() {
+		e := asType[*structs.DirEntry](raw)
 		ents = append(ents, e)
 		if e.ModifyIndex > lindex {
 			lindex = e.ModifyIndex
@@ -78,41 +83,44 @@ func kvsListEntriesTxn(tx ReadTxn, ws memdb.WatchSet, prefix string, entMeta acl
 	return lindex, ents, nil
 }
 
-// kvsDeleteTreeTxn is the inner method that does a recursive delete inside an
-// existing transaction.
+// kvsDeleteTreeTxn deletes each KV entry with the prefix, in the
+// transaction tx. It adds one tombstone for the prefix.
 func (s *Store) kvsDeleteTreeTxn(tx WriteTxn, idx uint64, prefix string, entMeta *acl.EnterpriseMeta) error {
-	// For prefix deletes, only insert one tombstone and delete the entire subtree
 	deleted, err := tx.DeletePrefix(tableKVs, indexID+"_prefix", prefix)
 	if err != nil {
-		return fmt.Errorf("failed recursive deleting kvs entry: %s", err)
+		return fmt.Errorf("failed recursive deleting kvs entry: %w", err)
+	}
+	if !deleted {
+		return nil
 	}
 
-	if deleted {
-		if prefix != "" { // don't insert a tombstone if the entire tree is deleted, all watchers on keys will see the max_index of the tree
-			if err := s.kvsGraveyard.InsertTxn(tx, prefix, idx, entMeta); err != nil {
-				return fmt.Errorf("failed adding to graveyard: %s", err)
-			}
+	// An empty prefix deletes the full tree and gets no tombstone. The
+	// watchers of the keys then see the index of the tree.
+	if prefix != "" {
+		if err := s.kvsGraveyard.InsertTxn(tx, prefix, idx, entMeta); err != nil {
+			return fmt.Errorf("failed adding to graveyard: %w", err)
 		}
+	}
 
-		if err := tx.Insert(tableIndex, &IndexEntry{"kvs", idx}); err != nil {
-			return fmt.Errorf("failed updating index: %s", err)
-		}
+	if err := tx.Insert(tableIndex, &IndexEntry{"kvs", idx}); err != nil {
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 	return nil
 }
 
-func kvsMaxIndex(tx ReadTxn, entMeta acl.EnterpriseMeta) uint64 {
+// kvsMaxIndex gives the highest index of the KV and the tombstone tables.
+func kvsMaxIndex(tx ReadTxn, _ acl.EnterpriseMeta) uint64 {
 	return maxIndexTxn(tx, "kvs", "tombstones")
 }
 
+// kvsDeleteWithEntry deletes a KV entry and sets the KV index.
 func kvsDeleteWithEntry(tx WriteTxn, entry *structs.DirEntry, idx uint64) error {
-	// Delete the entry and update the index.
 	if err := tx.Delete(tableKVs, entry); err != nil {
-		return fmt.Errorf("failed deleting kvs entry: %s", err)
+		return fmt.Errorf("failed deleting kvs entry: %w", err)
 	}
 
 	if err := tx.Insert(tableIndex, &IndexEntry{tableKVs, idx}); err != nil {
-		return fmt.Errorf("failed updating kvs index: %s", err)
+		return fmt.Errorf("failed updating kvs index: %w", err)
 	}
 
 	return nil

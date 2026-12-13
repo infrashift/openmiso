@@ -36,3 +36,11 @@ agent/consul/state/config_entry_events.go
 agent/consul/state/connect_ca_events.go
 agent/consul/state/graveyard_test.go
 agent/consul/state/delay_ce.go
+agent/consul/state/config_entry_sameness_group_ce.go
+agent/consul/state/config_entry_schema.go
+agent/consul/state/autopilot.go
+agent/consul/state/query.go
+agent/consul/state/session_ce.go
+agent/consul/state/kvs_ce.go
+agent/consul/state/system_metadata.go
+agent/consul/state/coordinate.go
