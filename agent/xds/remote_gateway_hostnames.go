@@ -6,6 +6,7 @@ package xds
 import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // remoteGatewayHostnameEndpoints returns the mesh gateways of a chain target
@@ -29,14 +30,16 @@ func remoteGatewayHostnameEndpoints(
 		return nil
 	}
 	key := proxycfg.GatewayKey{Datacenter: target.Datacenter, Partition: target.Partition}
-
+	assert.That(!localKey.Matches(key.Datacenter, key.Partition), "the key is not the local gateway key")
+	gateways := gatewayEndpoints[key.String()]
 	var out structs.CheckServiceNodes
-	for _, n := range gatewayEndpoints[key.String()] {
+	for _, n := range gateways {
 		// semscope: allow(NASA-P10-07) the Raft index and the port do not tell if the address is a host name
 		_, addr, _ := n.BestAddress(true)
 		if !structs.IsIP(addr) {
 			out = append(out, n)
 		}
 	}
+	assert.That(len(out) <= len(gateways), "the result is a subset of the gateways")
 	return out
 }

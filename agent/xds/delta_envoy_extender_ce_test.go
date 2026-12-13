@@ -801,7 +801,7 @@ end`,
 						}
 
 						sort.Slice(msgs, entity.sorter(msgs))
-						r, err := createResponse(entity.key, "00000001", "00000001", msgs)
+						r, err := createResponse(entity.key, msgs)
 						require.NoError(t, err)
 
 						t.Run(entity.name, func(t *testing.T) {

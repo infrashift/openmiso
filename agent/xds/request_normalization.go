@@ -21,7 +21,9 @@ func incomingRequestNormalization(cfgSnap *proxycfg.ConfigSnapshot) *structs.Req
 	if mesh == nil || mesh.HTTP == nil || mesh.HTTP.Incoming == nil || mesh.HTTP.Incoming.RequestNormalization == nil {
 		return &structs.RequestNormalizationMeshConfig{}
 	}
-	return mesh.HTTP.Incoming.RequestNormalization
+	rn := mesh.HTTP.Incoming.RequestNormalization
+	assert.That(rn != nil, "the request normalization is set")
+	return rn
 }
 
 // applyRequestNormalization sets the request normalization of an inbound HTTP
@@ -49,27 +51,36 @@ func applyRequestNormalization(hcm *envoy_http_v3.HttpConnectionManager, rn *str
 // escapedSlashesAction returns the Envoy action for a path with an escaped
 // slash. An empty or unknown value gives UNESCAPE_AND_REDIRECT.
 func escapedSlashesAction(value string) envoy_http_v3.HttpConnectionManager_PathWithEscapedSlashesAction {
+	action := envoy_http_v3.HttpConnectionManager_UNESCAPE_AND_REDIRECT
 	switch value {
 	case structs.PathWithEscapedSlashesKeepUnchanged:
-		return envoy_http_v3.HttpConnectionManager_KEEP_UNCHANGED
+		action = envoy_http_v3.HttpConnectionManager_KEEP_UNCHANGED
 	case structs.PathWithEscapedSlashesRejectRequest:
-		return envoy_http_v3.HttpConnectionManager_REJECT_REQUEST
+		action = envoy_http_v3.HttpConnectionManager_REJECT_REQUEST
 	case structs.PathWithEscapedSlashesUnescapeAndForward:
-		return envoy_http_v3.HttpConnectionManager_UNESCAPE_AND_FORWARD
-	default:
-		return envoy_http_v3.HttpConnectionManager_UNESCAPE_AND_REDIRECT
+		action = envoy_http_v3.HttpConnectionManager_UNESCAPE_AND_FORWARD
 	}
+	// IMPLEMENTATION_SPECIFIC_DEFAULT lets Envoy select the action. That is not safe.
+	assert.That(action != envoy_http_v3.HttpConnectionManager_IMPLEMENTATION_SPECIFIC_DEFAULT,
+		"the action is explicit")
+	_, known := envoy_http_v3.HttpConnectionManager_PathWithEscapedSlashesAction_name[int32(action)]
+	assert.That(known, "the action is a known Envoy value")
+	return action
 }
 
 // underscoresAction returns the Envoy action for a header name with an
 // underscore. An empty or unknown value gives ALLOW.
 func underscoresAction(value string) envoy_core_v3.HttpProtocolOptions_HeadersWithUnderscoresAction {
+	action := envoy_core_v3.HttpProtocolOptions_ALLOW
 	switch value {
 	case structs.HeadersWithUnderscoresRejectRequest:
-		return envoy_core_v3.HttpProtocolOptions_REJECT_REQUEST
+		action = envoy_core_v3.HttpProtocolOptions_REJECT_REQUEST
 	case structs.HeadersWithUnderscoresDropHeader:
-		return envoy_core_v3.HttpProtocolOptions_DROP_HEADER
-	default:
-		return envoy_core_v3.HttpProtocolOptions_ALLOW
+		action = envoy_core_v3.HttpProtocolOptions_DROP_HEADER
 	}
+	_, known := envoy_core_v3.HttpProtocolOptions_HeadersWithUnderscoresAction_name[int32(action)]
+	assert.That(known, "the action is a known Envoy value")
+	assert.That(action != envoy_core_v3.HttpProtocolOptions_REJECT_REQUEST || value == structs.HeadersWithUnderscoresRejectRequest,
+		"only an explicit setting rejects a request")
+	return action
 }

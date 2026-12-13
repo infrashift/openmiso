@@ -29,10 +29,10 @@ func (s *ResourceGenerator) logTraceProto(msg string, pb proto.Message, response
 		dir = "response"
 	}
 
-	// Duplicate the request so we can scrub the huge Node field for logging.
-	// If the cloning fails, then log anyway but don't scrub the node field.
+	// Copy the request, so that we can remove the large Node field from the log.
+	// If the copy fails, log the request with the node field.
 	if dup, err := copystructure.Copy(pb); err == nil {
-		pb = dup.(proto.Message)
+		pb = dup.(proto.Message) //nolint:errcheck,forcetypeassert // copystructure.Copy returns the type of its input.
 
 		// strip the node field
 		switch x := pb.(type) {
@@ -47,7 +47,7 @@ func (s *ResourceGenerator) logTraceProto(msg string, pb proto.Message, response
 		Indent: "  ",
 	}
 
-	out := ""
+	var out string
 	outBytes, err := m.Marshal(pb)
 	if err != nil {
 		out = "<ERROR: " + err.Error() + ">"

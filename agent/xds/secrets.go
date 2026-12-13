@@ -13,8 +13,8 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// secretsFromSnapshot returns the xDS API representation of the "secrets"
-// in the snapshot
+// secretsFromSnapshot returns the "secrets" of the snapshot in the
+// format of the xDS API
 func (s *ResourceGenerator) secretsFromSnapshot(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	if cfgSnap == nil {
 		return nil, errors.New("nil config given")
@@ -28,6 +28,6 @@ func (s *ResourceGenerator) secretsFromSnapshot(cfgSnap *proxycfg.ConfigSnapshot
 		structs.ServiceKindAPIGateway:
 		return nil, nil
 	default:
-		return nil, fmt.Errorf("Invalid service kind: %v", cfgSnap.Kind)
+		return nil, fmt.Errorf("invalid service kind: %v", cfgSnap.Kind)
 	}
 }

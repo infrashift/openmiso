@@ -326,7 +326,7 @@ func getPrometheusDefs(cfg *config.RuntimeConfig, isServer bool) ([]prometheus.G
 		consul.RPCGauges,
 		consul.SessionGauges,
 		grpcWare.StatsGauges,
-		xds.StatsGauges,
+		xds.StatsGauges(),
 		usagemetrics.Gauges,
 		consul.ReplicationGauges,
 		CertExpirationGauges,
@@ -412,7 +412,7 @@ func getPrometheusDefs(cfg *config.RuntimeConfig, isServer bool) ([]prometheus.G
 		consul.RPCCounters,
 		grpcWare.StatsCounters,
 		local.StateCounters,
-		xds.StatsCounters,
+		xds.StatsCounters(),
 		raftCounters,
 		rate.Counters,
 	}
@@ -494,7 +494,7 @@ func getPrometheusDefs(cfg *config.RuntimeConfig, isServer bool) ([]prometheus.G
 		fsm.CommandsSummaries(),
 		fsm.SnapshotSummaries(),
 		raftSummaries,
-		xds.StatsSummaries,
+		xds.StatsSummaries(),
 	}
 	// Flatten definitions
 	// NOTE(kit): Do we actually want to create a set here so we can ensure definition names are unique?

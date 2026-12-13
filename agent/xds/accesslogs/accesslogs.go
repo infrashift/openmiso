@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package accesslogs makes the Envoy access log config of a proxy.
 package accesslogs
 
 import (
@@ -48,10 +49,10 @@ const (
 `
 )
 
-// MakeAccessLogs returns a fully-hydrated slice of Envoy Access log configurations based
-// on the proxy-defaults settings. Currently only one access logger is supported.
-// Listeners (as opposed to listener filters) can trigger an access log filter with the boolean.
-// Tests are located in agent/xds/listeners_test.go.
+// MakeAccessLogs returns the full Envoy access log configurations of the
+// proxy-defaults settings. Now the code supports only one access logger.
+// Listeners (not listener filters) can add an access log filter with the boolean.
+// The tests are in agent/xds/listeners_test.go.
 func MakeAccessLogs(logs *structs.AccessLogsConfig, isListener bool) ([]*envoy_accesslog_v3.AccessLog, error) {
 	if logs == nil || !logs.Enabled {
 		return nil, nil
@@ -103,36 +104,11 @@ func getLogger(logs *structs.AccessLogsConfig) (*anypb.Any, error) {
 	}
 }
 
-// getLogFormat returns an Envoy log format object that is compatible with all log sinks.
-// If a format is not provided in the proxy-defaults, the default JSON format is used.
+// getLogFormat returns an Envoy log format object that all log sinks accept.
+// If the proxy-defaults have no format, it uses the default JSON format.
 func getLogFormat(logs *structs.AccessLogsConfig) (*envoy_core_v3.SubstitutionFormatString, error) {
-
-	var format, formatType string
-	if logs.TextFormat == "" && logs.JSONFormat == "" {
-		format = defaultJSONFormat
-		formatType = "json"
-	} else if logs.JSONFormat != "" {
-		format = logs.JSONFormat
-		formatType = "json"
-	} else {
-		format = logs.TextFormat
-		formatType = "text"
-	}
-
-	switch formatType {
-	case "json":
-		jsonFormat := structpb.Struct{}
-		if err := jsonFormat.UnmarshalJSON([]byte(format)); err != nil {
-			return nil, fmt.Errorf("could not unmarshal JSON format string: %w", err)
-		}
-
-		return &envoy_core_v3.SubstitutionFormatString{
-			Format: &envoy_core_v3.SubstitutionFormatString_JsonFormat{
-				JsonFormat: &jsonFormat,
-			},
-		}, nil
-	case "text":
-		textFormat := lib.EnsureTrailingNewline(format)
+	if logs.JSONFormat == "" && logs.TextFormat != "" {
+		textFormat := lib.EnsureTrailingNewline(logs.TextFormat)
 		return &envoy_core_v3.SubstitutionFormatString{
 			Format: &envoy_core_v3.SubstitutionFormatString_TextFormatSource{
 				TextFormatSource: &envoy_core_v3.DataSource{
@@ -142,12 +118,25 @@ func getLogFormat(logs *structs.AccessLogsConfig) (*envoy_core_v3.SubstitutionFo
 				},
 			},
 		}, nil
-	default:
-		return nil, fmt.Errorf("invalid log format type")
 	}
+
+	format := logs.JSONFormat
+	if format == "" {
+		format = defaultJSONFormat
+	}
+	jsonFormat := structpb.Struct{}
+	if err := jsonFormat.UnmarshalJSON([]byte(format)); err != nil {
+		return nil, fmt.Errorf("could not unmarshal JSON format string: %w", err)
+	}
+
+	return &envoy_core_v3.SubstitutionFormatString{
+		Format: &envoy_core_v3.SubstitutionFormatString_JsonFormat{
+			JsonFormat: &jsonFormat,
+		},
+	}, nil
 }
 
-// getStdoutLogger returns Envoy's representation of a stdout log sink with the provided format.
+// getStdoutLogger returns the Envoy config of a stdout log sink with the given format.
 func getStdoutLogger(logFormat *envoy_core_v3.SubstitutionFormatString) (*anypb.Any, error) {
 	return anypb.New(&envoy_streamaccesslog_v3.StdoutAccessLog{
 		AccessLogFormat: &envoy_streamaccesslog_v3.StdoutAccessLog_LogFormat{
@@ -156,7 +145,7 @@ func getStdoutLogger(logFormat *envoy_core_v3.SubstitutionFormatString) (*anypb.
 	})
 }
 
-// getStderrLogger returns Envoy's representation of a stderr log sink with the provided format.
+// getStderrLogger returns the Envoy config of a stderr log sink with the given format.
 func getStderrLogger(logFormat *envoy_core_v3.SubstitutionFormatString) (*anypb.Any, error) {
 	return anypb.New(&envoy_streamaccesslog_v3.StderrAccessLog{
 		AccessLogFormat: &envoy_streamaccesslog_v3.StderrAccessLog_LogFormat{
@@ -165,7 +154,7 @@ func getStderrLogger(logFormat *envoy_core_v3.SubstitutionFormatString) (*anypb.
 	})
 }
 
-// getFileLogger returns Envoy's representation of a file log sink with the provided format and path to a file.
+// getFileLogger returns the Envoy config of a file log sink with the given format and file path.
 func getFileLogger(logFormat *envoy_core_v3.SubstitutionFormatString, path string) (*anypb.Any, error) {
 	return anypb.New(&envoy_fileaccesslog_v3.FileAccessLog{
 		AccessLogFormat: &envoy_fileaccesslog_v3.FileAccessLog_LogFormat{
@@ -175,9 +164,9 @@ func getFileLogger(logFormat *envoy_core_v3.SubstitutionFormatString, path strin
 	})
 }
 
-// getListenerAccessLogFilter returns a filter that will be used on listeners to decide when a log is emitted.
-// Set to "NR" which corresponds to "No route configured for a given request in addition
-// to 404 response code, or no matching filter chain for a downstream connection."
+// getListenerAccessLogFilter returns the filter that tells a listener when to write a log.
+// The value is "NR". It means: no route for the request and a 404 response code,
+// or no filter chain that agrees with a downstream connection.
 func getListenerAccessLogFilter() *envoy_accesslog_v3.AccessLogFilter {
 	return &envoy_accesslog_v3.AccessLogFilter{
 		FilterSpecifier: &envoy_accesslog_v3.AccessLogFilter_ResponseFlagFilter{

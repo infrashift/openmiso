@@ -4,31 +4,23 @@
 package xds
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"sync"
 )
 
+// ipv6SupportProcFile exists only when the kernel supports IPv6.
 const ipv6SupportProcFile = "/proc/net/if_inet6"
 
-var (
-	ipv6SupportOnce  sync.Once
-	ipv6Supported    bool
-	ipv6SupportedErr error
-)
-
+// kernelSupportsIPv6 tells if the kernel supports IPv6. A stat of a proc file
+// is cheap, so the function does not keep the result.
 func kernelSupportsIPv6() (bool, error) {
-	ipv6SupportOnce.Do(func() {
-		ipv6Supported, ipv6SupportedErr = checkIfKernelSupportsIPv6()
-	})
-	return ipv6Supported, ipv6SupportedErr
-}
-
-func checkIfKernelSupportsIPv6() (bool, error) {
 	_, err := os.Stat(ipv6SupportProcFile)
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
-	} else if err != nil {
+	}
+	if err != nil {
 		return false, fmt.Errorf("error checking for ipv6 support file %s: %w", ipv6SupportProcFile, err)
 	}
 

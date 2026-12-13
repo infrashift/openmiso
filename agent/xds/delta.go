@@ -204,7 +204,7 @@ func (s *Server) processDelta(stream ADSDeltaStream, reqCh <-chan *envoy_discove
 		select {
 		case <-drainCh:
 			generator.Logger.Debug("draining stream to rebalance load")
-			metrics.IncrCounter([]string{"xds", "server", "streamDrained"}, 1)
+			metrics.IncrCounter(metricKey(metricStreamDrained), 1)
 			return errOverwhelmed
 		case <-authTimer:
 			// It's been too long since a Discovery{Request,Response} so recheck ACLs.
@@ -380,7 +380,7 @@ func (s *Server) processDelta(stream ADSDeltaStream, reqCh <-chan *envoy_discove
 			generator.Logger.Trace("Invoking all xDS resource handlers and sending changed data if there are any")
 
 			streamStartOnce.Do(func() {
-				metrics.MeasureSince([]string{"xds", "server", "streamStart"}, streamStartTime)
+				metrics.MeasureSince(metricKey(metricStreamStart), streamStartTime)
 			})
 
 			for _, op := range xDSUpdateOrder {

@@ -14,8 +14,8 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 )
 
-// ResourceGenerator is associated with a single gRPC stream and creates xDS
-// resources for a single client.
+// ResourceGenerator belongs to one gRPC stream and creates xDS
+// resources for one client.
 type ResourceGenerator struct {
 	Logger         hclog.Logger
 	CfgFetcher     ConfigFetcher
@@ -24,6 +24,7 @@ type ResourceGenerator struct {
 	ProxyFeatures xdscommon.SupportedProxyFeatures
 }
 
+// NewResourceGenerator returns a ResourceGenerator for one stream.
 func NewResourceGenerator(
 	logger hclog.Logger,
 	cfgFetcher ConfigFetcher,
@@ -36,20 +37,22 @@ func NewResourceGenerator(
 	}
 }
 
+// AllResourcesFromSnapshot returns the resources of each xDS type for the
+// snapshot.
 func (g *ResourceGenerator) AllResourcesFromSnapshot(cfgSnap *proxycfg.ConfigSnapshot) (map[string][]proto.Message, error) {
 	all := make(map[string][]proto.Message)
-	for _, typeUrl := range []string{xdscommon.ListenerType, xdscommon.RouteType, xdscommon.ClusterType, xdscommon.EndpointType, xdscommon.SecretType} {
-		res, err := g.resourcesFromSnapshot(typeUrl, cfgSnap)
+	for _, typeURL := range []string{xdscommon.ListenerType, xdscommon.RouteType, xdscommon.ClusterType, xdscommon.EndpointType, xdscommon.SecretType} {
+		res, err := g.resourcesFromSnapshot(typeURL, cfgSnap)
 		if err != nil {
-			return nil, fmt.Errorf("failed to generate xDS resources for %q: %v", typeUrl, err)
+			return nil, fmt.Errorf("failed to generate xDS resources for %q: %w", typeURL, err)
 		}
-		all[typeUrl] = res
+		all[typeURL] = res
 	}
 	return all, nil
 }
 
-func (g *ResourceGenerator) resourcesFromSnapshot(typeUrl string, cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
-	switch typeUrl {
+func (g *ResourceGenerator) resourcesFromSnapshot(typeURL string, cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
+	switch typeURL {
 	case xdscommon.ListenerType:
 		return g.listenersFromSnapshot(cfgSnap)
 	case xdscommon.RouteType:
@@ -61,6 +64,6 @@ func (g *ResourceGenerator) resourcesFromSnapshot(typeUrl string, cfgSnap *proxy
 	case xdscommon.SecretType:
 		return g.secretsFromSnapshot(cfgSnap)
 	default:
-		return nil, fmt.Errorf("unknown typeUrl: %s", typeUrl)
+		return nil, fmt.Errorf("unknown typeUrl: %s", typeURL)
 	}
 }

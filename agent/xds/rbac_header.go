@@ -7,6 +7,7 @@ import (
 	envoy_matcher_v3 "github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3"
 
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // makeHeaderStringMatcher returns the string matcher of a header permission
@@ -14,6 +15,7 @@ import (
 // permission has no Exact, Prefix, Suffix or Contains value. The config entry
 // check does not let this occur.
 func makeHeaderStringMatcher(hdr *structs.IntentionHTTPHeaderPermission) *envoy_matcher_v3.StringMatcher {
+	assert.That(hdr != nil, "the header permission must not be nil")
 	sm := &envoy_matcher_v3.StringMatcher{IgnoreCase: hdr.IgnoreCase}
 	switch {
 	case hdr.Exact != "":
@@ -27,5 +29,6 @@ func makeHeaderStringMatcher(hdr *structs.IntentionHTTPHeaderPermission) *envoy_
 	default:
 		return nil
 	}
+	assert.That(sm.MatchPattern != nil, "a string matcher has a match pattern")
 	return sm
 }

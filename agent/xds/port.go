@@ -5,7 +5,10 @@ package xds
 
 import (
 	"fmt"
+	"math"
 	"strconv"
+
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // parsePort reads a TCP or UDP port number from text. The callers put the
@@ -16,8 +19,11 @@ func parsePort(s string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("invalid port %q: %w", s, err)
 	}
+	assert.That(n <= math.MaxUint16, "ParseUint with bit size 16 gives at most 65535")
 	if n == 0 {
 		return 0, fmt.Errorf("invalid port %q: the port must be 1 to 65535", s)
 	}
-	return int(n), nil
+	port := int(n)
+	assert.That(port >= 1 && port <= math.MaxUint16, "a port is 1 to 65535")
+	return port, nil
 }

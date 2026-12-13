@@ -535,7 +535,7 @@ func TestEndpointsFromSnapshot(t *testing.T) {
 					sort.Slice(endpoints, func(i, j int) bool {
 						return endpoints[i].(*envoy_endpoint_v3.ClusterLoadAssignment).ClusterName < endpoints[j].(*envoy_endpoint_v3.ClusterLoadAssignment).ClusterName
 					})
-					r, err := createResponse(xdscommon.EndpointType, "00000001", "00000001", endpoints)
+					r, err := createResponse(xdscommon.EndpointType, endpoints)
 					require.NoError(t, err)
 
 					t.Run("current", func(t *testing.T) {

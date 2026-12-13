@@ -5,41 +5,10 @@ package xds
 
 import (
 	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
-	envoy_discovery_v3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	envoy_matcher_v3 "github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3"
 
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
-
-func createResponse(typeURL string, version, nonce string, resources []proto.Message) (*envoy_discovery_v3.DiscoveryResponse, error) {
-	anys := make([]*anypb.Any, 0, len(resources))
-	for _, r := range resources {
-		if r == nil {
-			continue
-		}
-		if any, ok := r.(*anypb.Any); ok {
-			anys = append(anys, any)
-			continue
-		}
-		data, err := proto.Marshal(r)
-		if err != nil {
-			return nil, err
-		}
-		anys = append(anys, &anypb.Any{
-			TypeUrl: typeURL,
-			Value:   data,
-		})
-	}
-	resp := &envoy_discovery_v3.DiscoveryResponse{
-		VersionInfo: version,
-		Resources:   anys,
-		TypeUrl:     typeURL,
-		Nonce:       nonce,
-	}
-	return resp, nil
-}
 
 func makePipeAddress(path string, mode uint32) *envoy_core_v3.Address {
 	return &envoy_core_v3.Address{
@@ -58,7 +27,7 @@ func makeAddress(ip string, port int) *envoy_core_v3.Address {
 			SocketAddress: &envoy_core_v3.SocketAddress{
 				Address: ip,
 				PortSpecifier: &envoy_core_v3.SocketAddress_PortValue{
-					PortValue: uint32(port),
+					PortValue: uint32(port), //nolint:gosec // G115: Envoy rejects a port that is not 0 to 65535.
 				},
 			},
 		},
@@ -66,7 +35,7 @@ func makeAddress(ip string, port int) *envoy_core_v3.Address {
 }
 
 func makeUint32Value(n int) *wrapperspb.UInt32Value {
-	return &wrapperspb.UInt32Value{Value: uint32(n)}
+	return &wrapperspb.UInt32Value{Value: uint32(n)} //nolint:gosec // G115: the callers give config values that Envoy checks.
 }
 
 func makeBoolValue(n bool) *wrapperspb.BoolValue {
@@ -75,6 +44,7 @@ func makeBoolValue(n bool) *wrapperspb.BoolValue {
 
 func makeEnvoyRegexMatch(patt string) *envoy_matcher_v3.RegexMatcher {
 	return &envoy_matcher_v3.RegexMatcher{
+		//nolint:staticcheck // SA1019: Envoy uses RE2 also without this field. A removal changes all golden files.
 		EngineType: &envoy_matcher_v3.RegexMatcher_GoogleRe2{
 			GoogleRe2: &envoy_matcher_v3.RegexMatcher_GoogleRE2{},
 		},

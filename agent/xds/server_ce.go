@@ -10,6 +10,6 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-func parseEnterpriseMeta(node *envoy_core_v3.Node) *acl.EnterpriseMeta {
+func parseEnterpriseMeta(_ *envoy_core_v3.Node) *acl.EnterpriseMeta {
 	return structs.DefaultEnterpriseMetaInDefaultPartition()
 }

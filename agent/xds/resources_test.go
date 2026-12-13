@@ -8,11 +8,10 @@ import (
 	"sort"
 	"testing"
 
-	envoy_cluster_v3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_endpoint_v3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
-	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
-	envoy_route_v3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
-	envoy_tls_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
+	envoy_discovery_v3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/consul/discoverychain"
@@ -27,7 +26,7 @@ import (
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
-var testTypeUrlToPrettyName = map[string]string{
+var testTypeURLToPrettyName = map[string]string{
 	xdscommon.ListenerType: "listeners",
 	xdscommon.RouteType:    "routes",
 	xdscommon.ClusterType:  "clusters",
@@ -38,8 +37,8 @@ var testTypeUrlToPrettyName = map[string]string{
 type goldenTestCase struct {
 	name   string
 	create func(t testinf.T) *proxycfg.ConfigSnapshot
-	// Setup is called before the test starts. It is passed the snapshot from
-	// TestConfigSnapshot and is allowed to modify it in any way to setup the
+	// The test calls Setup before it starts. Setup gets the snapshot from
+	// TestConfigSnapshot and can change it in any way to set up the
 	// test input.
 	setup              func(snap *proxycfg.ConfigSnapshot)
 	overrideGoldenName string
@@ -63,7 +62,7 @@ func TestAllResourcesFromSnapshot(t *testing.T) {
 		// Sanity check default with no overrides first
 		snap := tt.create(t)
 
-		// TODO: it would be nice to be able to ensure these snapshots are always valid before we use them in a test.
+		// TODO: make sure that these snapshots are always valid before a test uses them.
 		// require.True(t, snap.Valid())
 
 		// We need to replace the TLS certs with deterministic ones to make golden
@@ -75,7 +74,7 @@ func TestAllResourcesFromSnapshot(t *testing.T) {
 			tt.setup(snap)
 		}
 
-		// Need server just for logger dependency
+		// The server is necessary only for the logger
 		g := NewResourceGenerator(testutil.Logger(t), nil, false)
 		g.ProxyFeatures = sf
 		if tt.generatorSetup != nil {
@@ -85,39 +84,26 @@ func TestAllResourcesFromSnapshot(t *testing.T) {
 		resources, err := g.AllResourcesFromSnapshot(snap)
 		require.NoError(t, err)
 
-		typeUrls := []string{
+		typeURLs := []string{
 			xdscommon.ListenerType,
 			xdscommon.RouteType,
 			xdscommon.ClusterType,
 			xdscommon.EndpointType,
 			xdscommon.SecretType,
 		}
-		require.Len(t, resources, len(typeUrls))
+		require.Len(t, resources, len(typeURLs))
 
-		for _, typeUrl := range typeUrls {
-			prettyName := testTypeUrlToPrettyName[typeUrl]
+		for _, typeURL := range typeURLs {
+			prettyName := testTypeURLToPrettyName[typeURL]
 			t.Run(prettyName, func(t *testing.T) {
-				items, ok := resources[typeUrl]
+				items, ok := resources[typeURL]
 				require.True(t, ok)
 
 				sort.Slice(items, func(i, j int) bool {
-					switch typeUrl {
-					case xdscommon.ListenerType:
-						return items[i].(*envoy_listener_v3.Listener).Name < items[j].(*envoy_listener_v3.Listener).Name
-					case xdscommon.RouteType:
-						return items[i].(*envoy_route_v3.RouteConfiguration).Name < items[j].(*envoy_route_v3.RouteConfiguration).Name
-					case xdscommon.ClusterType:
-						return items[i].(*envoy_cluster_v3.Cluster).Name < items[j].(*envoy_cluster_v3.Cluster).Name
-					case xdscommon.EndpointType:
-						return items[i].(*envoy_endpoint_v3.ClusterLoadAssignment).ClusterName < items[j].(*envoy_endpoint_v3.ClusterLoadAssignment).ClusterName
-					case xdscommon.SecretType:
-						return items[i].(*envoy_tls_v3.Secret).Name < items[j].(*envoy_tls_v3.Secret).Name
-					default:
-						panic("not possible")
-					}
+					return resourceSortName(t, items[i]) < resourceSortName(t, items[j])
 				})
 
-				r, err := createResponse(typeUrl, "00000001", "00000001", items)
+				r, err := createResponse(typeURL, items)
 				require.NoError(t, err)
 
 				gotJSON := protoToJSON(t, r)
@@ -133,6 +119,7 @@ func TestAllResourcesFromSnapshot(t *testing.T) {
 		}
 	}
 
+	//nolint:prealloc // The cases come from a literal and four generators.
 	tests := []testcase{
 		{
 			name: "defaults",
@@ -144,8 +131,8 @@ func TestAllResourcesFromSnapshot(t *testing.T) {
 			name: "connect-proxy-exported-to-peers",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					// This test is only concerned about the SPIFFE cert validator config in the public listener
-					// so we empty out the upstreams to avoid generating unnecessary upstream listeners.
+					// This test checks only the SPIFFE cert validator config of the public listener.
+					// So we remove the upstreams, and the test does not make upstream listeners.
 					ns.Proxy.Upstreams = structs.Upstreams{}
 				}, []proxycfg.UpdateEvent{
 					{
@@ -453,4 +440,49 @@ func getAPIGatewayGoldenTestCases(t *testing.T) []goldenTestCase {
 			},
 		},
 	}
+}
+
+// resourceSortName returns the name that the test sorts a resource by.
+func resourceSortName(t *testing.T, m proto.Message) string {
+	t.Helper()
+	switch r := m.(type) {
+	case *envoy_endpoint_v3.ClusterLoadAssignment:
+		return r.GetClusterName()
+	case interface{ GetName() string }:
+		return r.GetName()
+	default:
+		t.Fatalf("unexpected resource type %T", m)
+		return ""
+	}
+}
+
+// createResponse returns a discovery response with the resources. The
+// golden files have the version and the nonce "00000001".
+func createResponse(typeURL string, resources []proto.Message) (*envoy_discovery_v3.DiscoveryResponse, error) {
+	const version, nonce = "00000001", "00000001"
+	anys := make([]*anypb.Any, 0, len(resources))
+	for _, r := range resources {
+		if r == nil {
+			continue
+		}
+		if a, ok := r.(*anypb.Any); ok {
+			anys = append(anys, a)
+			continue
+		}
+		data, err := proto.Marshal(r)
+		if err != nil {
+			return nil, err
+		}
+		anys = append(anys, &anypb.Any{
+			TypeUrl: typeURL,
+			Value:   data,
+		})
+	}
+	resp := &envoy_discovery_v3.DiscoveryResponse{
+		VersionInfo: version,
+		Resources:   anys,
+		TypeUrl:     typeURL,
+		Nonce:       nonce,
+	}
+	return resp, nil
 }

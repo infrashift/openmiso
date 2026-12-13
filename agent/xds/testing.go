@@ -23,9 +23,9 @@ import (
 	"google.golang.org/grpc/metadata"
 )
 
-// TestADSDeltaStream mocks
-// discovery.AggregatedDiscoveryService_DeltaAggregatedResourcesServer to allow
-// testing the ADS handler.
+// TestADSDeltaStream is a mock of
+// discovery.AggregatedDiscoveryService_DeltaAggregatedResourcesServer for the
+// tests of the ADS handler.
 type TestADSDeltaStream struct {
 	stubGrpcServerStream
 	sendCh chan *envoy_discovery_v3.DeltaDiscoveryResponse
@@ -35,14 +35,16 @@ type TestADSDeltaStream struct {
 	sendErr error
 }
 
+// semscope: allow(NASA-P10-06) a compile-time check that TestADSDeltaStream is an ADSDeltaStream
 var _ ADSDeltaStream = (*TestADSDeltaStream)(nil)
 
-func NewTestADSDeltaStream(t testing.T, ctx context.Context) *TestADSDeltaStream {
+// NewTestADSDeltaStream returns a test stream with the context ctx.
+func NewTestADSDeltaStream(_ testing.T, ctx context.Context) *TestADSDeltaStream {
 	s := &TestADSDeltaStream{
 		sendCh: make(chan *envoy_discovery_v3.DeltaDiscoveryResponse, 1),
 		recvCh: make(chan *envoy_discovery_v3.DeltaDiscoveryRequest, 1),
 	}
-	s.stubGrpcServerStream.ctx = ctx
+	s.ctx = ctx
 	return s
 }
 
@@ -60,6 +62,7 @@ func (s *TestADSDeltaStream) Send(r *envoy_discovery_v3.DeltaDiscoveryResponse) 
 	return nil
 }
 
+// SetSendErr makes each next Send return err.
 func (s *TestADSDeltaStream) SetSendErr(err error) {
 	s.mu.Lock()
 	s.sendErr = err
@@ -80,7 +83,7 @@ type TestEnvoy struct {
 	mu sync.Mutex
 
 	ctx    context.Context
-	cancel func()
+	cancel context.CancelFunc
 
 	proxyID string
 	token   string
@@ -95,8 +98,8 @@ type TestEnvoy struct {
 // NewTestEnvoy creates a TestEnvoy instance.
 func NewTestEnvoy(t testing.T, proxyID, token string) *TestEnvoy {
 	ctx, cancel := context.WithCancel(context.Background())
-	// If a token is given, attach it to the context in the same way gRPC attaches
-	// metadata in calls and stream contexts.
+	// If the caller gives a token, attach it to the context as gRPC attaches
+	// metadata to calls and stream contexts.
 	if token != "" {
 		ctx = metadata.NewIncomingContext(ctx,
 			metadata.Pairs("x-miso-token", token))
@@ -125,33 +128,31 @@ func stringToEnvoyVersion(vs string) (*envoy_type_v3.SemanticVersion, bool) {
 		return nil, false
 	}
 
-	major, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return nil, false
-	}
-	minor, err := strconv.Atoi(parts[1])
-	if err != nil {
-		return nil, false
-	}
-	patch, err := strconv.Atoi(parts[2])
-	if err != nil {
-		return nil, false
+	var nums [3]uint32
+	for i, part := range parts {
+		n, err := strconv.ParseUint(part, 10, 32)
+		if err != nil {
+			return nil, false
+		}
+		nums[i] = uint32(n)
 	}
 
 	return &envoy_type_v3.SemanticVersion{
-		MajorNumber: uint32(major),
-		MinorNumber: uint32(minor),
-		Patch:       uint32(patch),
+		MajorNumber: nums[0],
+		MinorNumber: nums[1],
+		Patch:       nums[2],
 	}, true
 }
 
+// SetSendErr makes each next Send of the stream return err.
 func (e *TestEnvoy) SetSendErr(err error) {
 	e.deltaStream.SetSendErr(err)
 }
 
 // SendDeltaReq sends a delta request from the test server.
 //
-// NOTE: the input request is mutated before sending by injecting the node.
+// NOTE: this function changes the input request: it adds the node before it
+// sends the request.
 func (e *TestEnvoy) SendDeltaReq(
 	t testing.T,
 	typeURL string,
@@ -160,6 +161,7 @@ func (e *TestEnvoy) SendDeltaReq(
 	e.sendDeltaReq(t, typeURL, nil, req)
 }
 
+// SendDeltaReqACK sends an ACK for the response with the nonce.
 func (e *TestEnvoy) SendDeltaReqACK(
 	t testing.T,
 	typeURL string,
@@ -168,6 +170,7 @@ func (e *TestEnvoy) SendDeltaReqACK(
 	e.sendDeltaReq(t, typeURL, &nonce, nil)
 }
 
+// SendDeltaReqNACK sends a NACK with the error for the response with the nonce.
 func (e *TestEnvoy) SendDeltaReqNACK(
 	t testing.T,
 	typeURL string,
@@ -245,6 +248,7 @@ type stubGrpcServerStream struct {
 	grpc.ServerStream
 }
 
+// semscope: allow(NASA-P10-06) a compile-time check that stubGrpcServerStream is a grpc.ServerStream
 var _ grpc.ServerStream = (*stubGrpcServerStream)(nil)
 
 // SetHeader implements grpc.ServerStream as part of ADSDeltaStream
@@ -267,11 +271,11 @@ func (s *stubGrpcServerStream) Context() context.Context {
 }
 
 // SendMsg implements grpc.ServerStream as part of ADSDeltaStream
-func (s *stubGrpcServerStream) SendMsg(m interface{}) error {
+func (s *stubGrpcServerStream) SendMsg(_ interface{}) error {
 	return nil
 }
 
 // RecvMsg implements grpc.ServerStream as part of ADSDeltaStream
-func (s *stubGrpcServerStream) RecvMsg(m interface{}) error {
+func (s *stubGrpcServerStream) RecvMsg(_ interface{}) error {
 	return nil
 }

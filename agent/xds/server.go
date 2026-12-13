@@ -27,69 +27,91 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-var (
-	StatsGauges = []prometheus.GaugeDefinition{
+// The names of the xDS server metrics.
+const (
+	metricSubsystem              = "server"
+	metricStreams                = "streams"
+	metricStreamsUnauthenticated = "streamsUnauthenticated"
+	metricStreamDrained          = "streamDrained"
+	metricStreamStart            = "streamStart"
+)
+
+// metricKey returns the key of an xDS server metric.
+func metricKey(name string) []string {
+	return []string{"xds", metricSubsystem, name}
+}
+
+// StatsGauges returns the gauge definitions of the xDS server.
+func StatsGauges() []prometheus.GaugeDefinition {
+	return []prometheus.GaugeDefinition{
 		{
-			Name: []string{"xds", "server", "streams"},
+			Name: metricKey(metricStreams),
 			Help: "Measures the number of active xDS streams handled by the server split by protocol version.",
 		},
 		{
-			Name: []string{"xds", "server", "streamsUnauthenticated"},
+			Name: metricKey(metricStreamsUnauthenticated),
 			Help: "Counts the number of active xDS streams handled by the server that are unauthenticated because ACLs are not enabled or ACL tokens were missing.",
 		},
 	}
-	StatsCounters = []prometheus.CounterDefinition{
+}
+
+// StatsCounters returns the counter definitions of the xDS server.
+func StatsCounters() []prometheus.CounterDefinition {
+	return []prometheus.CounterDefinition{
 		{
-			Name: []string{"xds", "server", "streamDrained"},
+			Name: metricKey(metricStreamDrained),
 			Help: "Counts the number of xDS streams that are drained when rebalancing the load between servers.",
 		},
 	}
-	StatsSummaries = []prometheus.SummaryDefinition{
+}
+
+// StatsSummaries returns the summary definitions of the xDS server.
+func StatsSummaries() []prometheus.SummaryDefinition {
+	return []prometheus.SummaryDefinition{
 		{
-			Name: []string{"xds", "server", "streamStart"},
+			Name: metricKey(metricStreamStart),
 			Help: "Measures the time in milliseconds after an xDS stream is opened until xDS resources are first generated for the stream.",
 		},
 	}
-)
+}
 
-// ADSStream is a shorter way of referring to this thing...
+// ADSStream is a short name for this type.
 type ADSStream = envoy_discovery_v3.AggregatedDiscoveryService_StreamAggregatedResourcesServer
 
 const (
-	// LocalAgentClusterName is the name we give the local agent "cluster" in
-	// Envoy config. Note that all cluster names may collide with service names
-	// since we want cluster names and service names to match to enable nice
-	// metrics correlation without massaging prefixes on cluster names.
+	// LocalAgentClusterName is the name of the local agent "cluster" in the
+	// Envoy config. Note: a cluster name can be the same as a service name,
+	// because we keep the cluster names and the service names the same. Then it
+	// is easy to compare the metrics, without prefixes on the cluster names.
 	//
-	// We should probably make this more unlikely to collied however changing it
-	// potentially breaks upgrade compatibility without restarting all Envoy's as
-	// it will no longer match their existing cluster name. Changing this will
-	// affect metrics output so could break dashboards (for local agent traffic).
+	// A name that is less likely to be the same as a service name is better. But a
+	// change can break upgrades: each Envoy must restart, because the name is no
+	// longer the same as its cluster name. A change also changes the metrics, and
+	// can break dashboards (for local agent traffic).
 	//
-	// We should probably just make it configurable if anyone actually has
-	// services named "local_agent" in the future.
+	// If a user has a service with the name "local_agent", make this name
+	// configurable.
 	LocalAgentClusterName = "local_agent"
 
-	// OriginalDestinationClusterName is the name we give to the passthrough
-	// cluster which redirects transparently-proxied requests to their original
-	// destination outside the mesh. This cluster prevents Consul from blocking
-	// connections to destinations outside of the catalog when in transparent
-	// proxy mode.
+	// OriginalDestinationClusterName is the name of the passthrough cluster.
+	// It sends transparently-proxied requests to their original destination
+	// outside the mesh. In transparent proxy mode, this cluster lets
+	// connections go to destinations that are not in the catalog.
 	OriginalDestinationClusterName = "original-destination"
 
-	// DefaultAuthCheckFrequency is the default value for
-	// Server.AuthCheckFrequency to use when the zero value is provided.
+	// DefaultAuthCheckFrequency is the default value of
+	// Server.AuthCheckFrequency, for when it is zero.
 	DefaultAuthCheckFrequency = 5 * time.Minute
 )
 
-// ACLResolverFunc is a shim to resolve ACLs. Since ACL enforcement is so far
-// entirely agent-local and all uses private methods this allows a simple shim
-// to be written in the agent package to allow resolving without tightly
-// coupling this to the agent.
+// ACLResolverFunc is a shim to resolve ACLs. The ACL checks are local to the
+// agent and use private methods. So the agent package can give a simple shim
+// that resolves ACLs, and this package does not depend on the agent.
+// semscope: allow(NASA-P10-09) the agent package gives the ACL resolver
 type ACLResolverFunc func(id string) (acl.Authorizer, error)
 
-// ConfigFetcher is the interface the agent needs to expose
-// for the xDS server to fetch agent config, currently only one field is fetched
+// ConfigFetcher is the interface that the agent gives to the xDS
+// server to get the agent config. Now the server gets only one field
 type ConfigFetcher interface {
 	AdvertiseAddrLAN() string
 }
@@ -100,10 +122,10 @@ type ProxyConfigSource interface {
 	Watch(id structs.ServiceID, nodeName string, token string) (<-chan *proxycfg.ConfigSnapshot, limiter.SessionTerminatedChan, proxycfg.CancelFunc, error)
 }
 
-// Server represents a gRPC server that can handle xDS requests from Envoy. All
-// of it's public members must be set before the gRPC server is started.
+// Server is a gRPC server for the xDS requests of Envoy. Set all
+// of its public members before the gRPC server starts.
 //
-// A full description of the XDS protocol can be found at
+// For a full description of the XDS protocol, see
 // https://www.envoyproxy.io/docs/envoy/latest/api-docs/xds_protocol
 type Server struct {
 	NodeName     string
@@ -112,13 +134,14 @@ type Server struct {
 	ResolveToken ACLResolverFunc
 	CfgFetcher   ConfigFetcher
 
-	// AuthCheckFrequency is how often we should re-check the credentials used
-	// during a long-lived gRPC Stream after it has been initially established.
-	// This is only used during idle periods of stream interactions (i.e. when
-	// there has been no recent DiscoveryRequest).
+	// AuthCheckFrequency is the interval at which we check again the credentials
+	// of a long-lived gRPC Stream after it starts. We use it only when the
+	// stream is idle (when there was no recent DiscoveryRequest).
 	AuthCheckFrequency time.Duration
 
-	// ResourceMapMutateFn exclusively exists for testing purposes.
+	// ResourceMapMutateFn is only for the tests.
+	//
+	// semscope: allow(NASA-P10-09) a test hook that changes the resource map
 	ResourceMapMutateFn func(resourceMap *xdscommon.IndexedResources)
 
 	activeStreams *activeStreamCounters
@@ -131,31 +154,40 @@ type activeStreamCounters struct {
 	unauthenticated atomic.Uint64
 }
 
+// Increment increases the stream gauges, and returns the function that
+// decreases them.
+//
+// semscope: allow(NASA-P10-09) the caller defers the returned function
 func (c *activeStreamCounters) Increment(ctx context.Context) func() {
-	// If no ACL token is found, increase the gauge.
-	o, _ := external.QueryOptionsFromContext(ctx)
-	if o.Token == "" {
+	// If there is no ACL token, increase the gauge. Without query options,
+	// the stream has no token.
+	token := ""
+	if o, err := external.QueryOptionsFromContext(ctx); err == nil {
+		token = o.Token
+	}
+	if token == "" {
 		unauthn := c.unauthenticated.Add(1)
-		metrics.SetGauge([]string{"xds", "server", "streamsUnauthenticated"}, float32(unauthn))
+		metrics.SetGauge(metricKey(metricStreamsUnauthenticated), float32(unauthn))
 	}
 
 	// Historically there had been a "v2" version.
 	labels := []metrics.Label{{Name: "version", Value: "v3"}}
 	count := c.xDSv3.Add(1)
-	metrics.SetGaugeWithLabels([]string{"xds", "server", "streams"}, float32(count), labels)
+	metrics.SetGaugeWithLabels(metricKey(metricStreams), float32(count), labels)
 
-	// This closure should be called in a defer to decrement the gauges after the stream is closed.
+	// Call this closure in a defer, to decrease the gauges after the stream closes.
 	return func() {
-		if o.Token == "" {
+		if token == "" {
 			unauthn := c.unauthenticated.Add(^uint64(0))
-			metrics.SetGauge([]string{"xds", "server", "streamsUnauthenticated"}, float32(unauthn))
+			metrics.SetGauge(metricKey(metricStreamsUnauthenticated), float32(unauthn))
 		}
 
 		count := c.xDSv3.Add(^uint64(0))
-		metrics.SetGaugeWithLabels([]string{"xds", "server", "streams"}, float32(count), labels)
+		metrics.SetGaugeWithLabels(metricKey(metricStreams), float32(count), labels)
 	}
 }
 
+// NewServer returns an xDS server.
 func NewServer(
 	nodeName string,
 	logger hclog.Logger,
@@ -179,7 +211,7 @@ func NewServer(
 // the only xDS API we directly support for now.
 //
 // Deprecated: use DeltaAggregatedResources instead
-func (s *Server) StreamAggregatedResources(stream ADSStream) error {
+func (s *Server) StreamAggregatedResources(_ ADSStream) error {
 	return errors.New("not implemented")
 }
 
@@ -195,25 +227,25 @@ func (s *Server) authenticate(ctx context.Context) (acl.Authorizer, error) {
 	}
 
 	authz, err := s.ResolveToken(options.Token)
-	if acl.IsErrNotFound(err) {
+	switch {
+	case acl.IsErrNotFound(err):
 		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated: %v", err)
-	} else if acl.IsErrPermissionDenied(err) {
+	case acl.IsErrPermissionDenied(err):
 		return nil, status.Error(codes.PermissionDenied, err.Error())
-	} else if err != nil {
+	case err != nil:
 		return nil, status.Errorf(codes.Internal, "error resolving acl token: %v", err)
 	}
 	return authz, nil
 }
 
-// authorize the xDS request using the token stored in ctx. This authorization is
-// a bit different from most interfaces. Instead of explicitly authorizing or
-// filtering each piece of data in the response, the request is authorized
-// by checking the token has `service:write` for the service ID of the destination
-// service (for kind=ConnectProxy), or the gateway service (for other kinds).
-// This authorization strategy requires that agent/proxycfg only fetches data
-// using a token with the same permissions, and that it stores the data by
-// proxy ID. We assume that any data in the snapshot was already filtered,
-// which allows this authorization to be a shallow authorization check
+// authorize checks the xDS request with the token in ctx. This check is
+// not the same as in most interfaces. It does not check or filter
+// each data item of the response. It makes sure that the token has `service:write`
+// for the service ID of the request. That is the destination service for
+// kind=ConnectProxy, or the gateway service for the other kinds.
+// For this, agent/proxycfg must get data only with a token that has the same
+// permissions, and must keep the data by proxy ID. We think that all data in
+// the snapshot is already filtered. So this check can be shallow
 // for all the data in a ConfigSnapshot.
 func (s *Server) authorize(ctx context.Context, cfgSnap *proxycfg.ConfigSnapshot) error {
 	if cfgSnap == nil {
@@ -228,12 +260,12 @@ func (s *Server) authorize(ctx context.Context, cfgSnap *proxycfg.ConfigSnapshot
 	var authzContext acl.AuthorizerContext
 	switch cfgSnap.Kind {
 	case structs.ServiceKindConnectProxy:
-		cfgSnap.ProxyID.EnterpriseMeta.FillAuthzContext(&authzContext)
+		cfgSnap.ProxyID.FillAuthzContext(&authzContext)
 		if err := authz.ToAllowAuthorizer().ServiceWriteAllowed(cfgSnap.Proxy.DestinationServiceName, &authzContext); err != nil {
 			return status.Error(codes.PermissionDenied, err.Error())
 		}
 	case structs.ServiceKindMeshGateway, structs.ServiceKindTerminatingGateway, structs.ServiceKindIngressGateway, structs.ServiceKindAPIGateway:
-		cfgSnap.ProxyID.EnterpriseMeta.FillAuthzContext(&authzContext)
+		cfgSnap.ProxyID.FillAuthzContext(&authzContext)
 		if err := authz.ToAllowAuthorizer().ServiceWriteAllowed(cfgSnap.Service, &authzContext); err != nil {
 			return status.Error(codes.PermissionDenied, err.Error())
 		}

@@ -29,6 +29,7 @@ func expectPeeredXFCC(
 		return false
 	}
 	for _, ixn := range intentions {
+		assert.That(ixn != nil, "an intention must not be nil")
 		if ixn.SourcePeer != "" {
 			return true
 		}
@@ -60,6 +61,7 @@ func setInboundXFCC(opts *listenerFilterOpts, peered bool) {
 	}
 	opts.forwardClientPolicy = envoy_http_v3.HttpConnectionManager_APPEND_FORWARD
 	opts.removeXFCCForApp = true
+	assert.That(opts.forwardClientDetails, "the listener forwards the client details")
 }
 
 // terminatingGatewayRemovesXFCC tells if the routes of a service of a
@@ -88,5 +90,6 @@ func removeXFCCFromRoutes(resources []proto.Message) {
 		route, ok := resource.(*envoy_route_v3.RouteConfiguration)
 		assert.That(ok, "a route resource must be a route configuration")
 		route.RequestHeadersToRemove = append(route.RequestHeadersToRemove, xfccHeader)
+		assert.That(len(route.RequestHeadersToRemove) > 0, "the route removes the XFCC header")
 	}
 }

@@ -722,7 +722,7 @@ func (s *ResourceGenerator) endpointsFromDiscoveryChain(
 		}
 		upstreamConfig := finalizeUpstreamConfig(rawUpstreamConfig, chain, node.Resolver.ConnectTimeout)
 
-		mappedTargets, err := s.mapDiscoChainTargets(cfgSnap, chain, node, upstreamConfig, forMeshGateway)
+		mappedTargets, err := s.mapDiscoChainTargets(cfgSnap, chain, node, upstreamConfig.Protocol, forMeshGateway)
 		if err != nil {
 			return nil, err
 		}

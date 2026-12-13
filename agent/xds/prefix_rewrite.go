@@ -34,4 +34,5 @@ func applyPrefixRewrite(action *envoy_route_v3.RouteAction, match *envoy_route_v
 		Pattern:      makeEnvoyRegexMatch("^" + regexp.QuoteMeta(strings.TrimSuffix(prefix, "/")) + "/*"),
 		Substitution: rewrite,
 	}
+	assert.That(action.PrefixRewrite == "", "the action has only one rewrite")
 }

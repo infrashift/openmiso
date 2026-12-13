@@ -9,11 +9,13 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// CustomizeClusterName adds the CustomizationHash of the chain to the
+// cluster name, if the chain has one.
 func CustomizeClusterName(clusterName string, chain *structs.CompiledDiscoveryChain) string {
 	if chain == nil || chain.CustomizationHash == "" {
 		return clusterName
 	}
-	// Use a colon to delimit this prefix instead of a dot to avoid a
-	// theoretical collision problem with subsets.
+	// Use a colon after this prefix, not a dot. Then the name cannot
+	// be the same as the name of a subset.
 	return fmt.Sprintf("%s~%s", chain.CustomizationHash, clusterName)
 }

@@ -866,7 +866,7 @@ func TestClustersFromSnapshot(t *testing.T) {
 						return clusters[i].(*envoy_cluster_v3.Cluster).Name < clusters[j].(*envoy_cluster_v3.Cluster).Name
 					})
 
-					r, err := createResponse(xdscommon.ClusterType, "00000001", "00000001", clusters)
+					r, err := createResponse(xdscommon.ClusterType, clusters)
 					require.NoError(t, err)
 
 					t.Run("current", func(t *testing.T) {
