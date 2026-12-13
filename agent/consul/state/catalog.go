@@ -740,25 +740,27 @@ func (s *Store) deleteNodeSessionsTxn(tx WriteTxn, idx uint64, nodeName string, 
 	return nil
 }
 
-// EnsureService is called to upsert creation of a given NodeService.
+// EnsureService writes a service instance of a node.
 func (s *Store) EnsureService(idx uint64, node string, svc *structs.NodeService) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Call the service registration upsert
 	if err := ensureServiceTxn(tx, idx, node, false, svc); err != nil {
 		return err
 	}
-
 	return tx.Commit()
 }
 
+// errCASCompareFailed tells that a CAS write did not occur, because the CAS
+// index did not match.
+// semscope: allow(NASA-P10-06) a sentinel error.
 var errCASCompareFailed = errors.New("compare-and-set: comparison failed")
 
-// ensureServiceCASTxn updates a service only if the existing index matches the given index.
-// Returns an error if the write didn't happen and nil if write was successful.
+// ensureServiceCASTxn writes a service instance only when the CAS index of
+// svc matches the stored instance. A CAS index of 0 writes the instance only
+// when it does not exist. It gives errCASCompareFailed when the write does
+// not occur.
 func ensureServiceCASTxn(tx WriteTxn, idx uint64, node string, svc *structs.NodeService) error {
-	// Retrieve the existing service.
 	existing, err := tx.First(tableServices, indexID,
 		NodeServiceQuery{
 			EnterpriseMeta: svc.EnterpriseMeta,
@@ -767,29 +769,22 @@ func ensureServiceCASTxn(tx WriteTxn, idx uint64, node string, svc *structs.Node
 			PeerName:       svc.PeerName,
 		})
 	if err != nil {
-		return fmt.Errorf("failed service lookup: %s", err)
+		return fmt.Errorf("failed service lookup: %w", err)
 	}
-
-	// Check if the we should do the set. A ModifyIndex of 0 means that
-	// we are doing a set-if-not-exists.
-	if svc.ModifyIndex == 0 && existing != nil {
+	var storedIndex uint64
+	if existing != nil {
+		storedIndex = asType[*structs.ServiceNode](existing).ModifyIndex
+	}
+	if (existing == nil) != (svc.ModifyIndex == 0) || svc.ModifyIndex != storedIndex {
 		return errCASCompareFailed
 	}
-	if svc.ModifyIndex != 0 && existing == nil {
-		return errCASCompareFailed
-	}
-	e, ok := existing.(*structs.ServiceNode)
-	if ok && svc.ModifyIndex != 0 && svc.ModifyIndex != e.ModifyIndex {
-		return errCASCompareFailed
-	}
-
 	return ensureServiceTxn(tx, idx, node, false, svc)
 }
 
-// ensureServiceTxn is used to upsert a service registration within an
-// existing memdb transaction.
+// ensureServiceTxn writes a service instance of a node in tx. It also writes
+// the gateway links, the service names and the virtual IPs of the instance.
+// It can add virtual IP addresses to the tagged addresses of svc.
 func ensureServiceTxn(tx WriteTxn, idx uint64, node string, preserveIndexes bool, svc *structs.NodeService) error {
-	// Check for existing service
 	existing, err := tx.First(tableServices, indexID, NodeServiceQuery{
 		EnterpriseMeta: svc.EnterpriseMeta,
 		Node:           node,
@@ -797,287 +792,269 @@ func ensureServiceTxn(tx WriteTxn, idx uint64, node string, preserveIndexes bool
 		PeerName:       svc.PeerName,
 	})
 	if err != nil {
-		return fmt.Errorf("failed service lookup: %s", err)
+		return fmt.Errorf("failed service lookup: %w", err)
 	}
-
-	if err = structs.ValidateServiceMetadata(svc.Kind, svc.Meta, false); err != nil {
-		return fmt.Errorf("Invalid Service Meta for node %s and serviceID %s: %v", node, svc.ID, err)
+	if metaErr := structs.ValidateServiceMetadata(svc.Kind, svc.Meta, false); metaErr != nil {
+		return fmt.Errorf("invalid service meta for node %s and serviceID %s: %w", node, svc.ID, metaErr)
 	}
-
 	if svc.PeerName == "" {
-		// Do not associate non-typical services with gateways or consul services
-		if svc.Kind == structs.ServiceKindTypical && svc.Service != structs.ConsulServiceName {
-			// Check if this service is covered by a gateway's wildcard specifier, we force the service kind to a gateway-service here as that take precedence
-			sn := structs.NewServiceName(svc.Service, &svc.EnterpriseMeta)
-			if err = checkGatewayWildcardsAndUpdate(tx, idx, &sn, svc, structs.GatewayServiceKindService); err != nil {
-				return fmt.Errorf("failed updating gateway mapping: %s", err)
-			}
-			if err = setGatewayServiceKind(tx, idx, &sn, structs.GatewayServiceKindService); err != nil {
-				return fmt.Errorf("failed updating gateway mapping: %s", err)
-			}
-		}
-		// Only upsert KindServiceName if service is local
-		if err := upsertKindServiceName(tx, idx, svc.Kind, svc.CompoundServiceName()); err != nil {
-			return fmt.Errorf("failed to persist service name: %v", err)
+		if linkErr := linkLocalServiceTxn(tx, idx, svc); linkErr != nil {
+			return linkErr
 		}
 	}
-
-	// Update the gateway mappings if it's a connect service
 	if svc.Kind == structs.ServiceKindConnectProxy || svc.Connect.Native {
-		service := svc.Service
-		if svc.Kind == structs.ServiceKindConnectProxy {
-			service = svc.Proxy.DestinationServiceName
-		}
-		sn := structs.ServiceName{Name: service, EnterpriseMeta: svc.EnterpriseMeta}
-		if err = checkGatewayWildcardsAndUpdate(tx, idx, &sn, svc, structs.GatewayServiceKindService); err != nil {
-			return fmt.Errorf("failed updating gateway mapping: %s", err)
-		}
-
-		if svc.PeerName == "" && sn.Name != "" {
-			if err := upsertKindServiceName(tx, idx, structs.ServiceKindConnectEnabled, sn); err != nil {
-				return fmt.Errorf("failed to persist service name as connect-enabled: %v", err)
-			}
-		}
-
-		// Update the virtual IP for the service
-		supported, err := virtualIPsSupported(tx, nil)
-		if err != nil {
-			return err
-		}
-		if supported && sn.Name != "" {
-			psn := structs.PeeredServiceName{Peer: svc.PeerName, ServiceName: sn}
-			vip, err := assignServiceVirtualIP(tx, idx, psn)
-			if err != nil {
-				return fmt.Errorf("failed updating virtual IP: %s", err)
-			}
-			if svc.TaggedAddresses == nil {
-				svc.TaggedAddresses = make(map[string]structs.ServiceAddress)
-			}
-			svc.TaggedAddresses[structs.TaggedAddressVirtualIP] = structs.ServiceAddress{Address: vip, Port: svc.Port}
+		if connectErr := linkConnectServiceTxn(tx, idx, svc); connectErr != nil {
+			return connectErr
 		}
 	}
+	if svc.PeerName == "" && svc.Kind == structs.ServiceKindTerminatingGateway {
+		if vipErr := addTermGatewayVirtualIPsTxn(tx, idx, svc); vipErr != nil {
+			return vipErr
+		}
+	}
+	var stored *structs.ServiceNode
+	if existing != nil {
+		stored = asType[*structs.ServiceNode](existing)
+	}
+	return writeServiceNodeTxn(tx, idx, node, preserveIndexes, svc, stored)
+}
 
+// linkLocalServiceTxn links a typical local service to the gateways that
+// name it or that have a wildcard for it. It also writes the service name
+// of the kind of svc.
+func linkLocalServiceTxn(tx WriteTxn, idx uint64, svc *structs.NodeService) error {
+	assert.That(svc.PeerName == "", "only a local service has gateway links")
+	// A gateway does not link to the servers or to a service of another
+	// kind. A gateway link makes the kind of the name a service.
+	if svc.Kind == structs.ServiceKindTypical && svc.Service != structs.ConsulServiceName {
+		sn := structs.NewServiceName(svc.Service, &svc.EnterpriseMeta)
+		if err := checkGatewayWildcardsAndUpdate(tx, idx, &sn, svc, structs.GatewayServiceKindService); err != nil {
+			return fmt.Errorf("failed updating gateway mapping: %w", err)
+		}
+		if err := setGatewayServiceKind(tx, idx, &sn, structs.GatewayServiceKindService); err != nil {
+			return fmt.Errorf("failed updating gateway mapping: %w", err)
+		}
+	}
+	if err := upsertKindServiceName(tx, idx, svc.Kind, svc.CompoundServiceName()); err != nil {
+		return fmt.Errorf("failed to persist service name: %w", err)
+	}
+	return nil
+}
+
+// linkConnectServiceTxn links the service of a connect proxy or a connect
+// native instance to the gateways with a wildcard for it. It writes the
+// connect-enabled service name, and it adds the virtual IP of the service
+// to the tagged addresses of svc.
+func linkConnectServiceTxn(tx WriteTxn, idx uint64, svc *structs.NodeService) error {
+	service := svc.Service
+	if svc.Kind == structs.ServiceKindConnectProxy {
+		service = svc.Proxy.DestinationServiceName
+	}
+	sn := structs.ServiceName{Name: service, EnterpriseMeta: svc.EnterpriseMeta}
+	if err := checkGatewayWildcardsAndUpdate(tx, idx, &sn, svc, structs.GatewayServiceKindService); err != nil {
+		return fmt.Errorf("failed updating gateway mapping: %w", err)
+	}
+	if sn.Name == "" {
+		return nil
+	}
 	if svc.PeerName == "" {
-		// If there's a terminating gateway config entry for this service, populate the tagged addresses
-		// with virtual IP mappings.
-		termGatewayVIPsSupported, err := terminatingGatewayVirtualIPsSupported(tx, nil)
-		if err != nil {
-			return err
-		}
-		if termGatewayVIPsSupported && svc.Kind == structs.ServiceKindTerminatingGateway {
-			_, conf, err := configEntryTxn(tx, nil, structs.TerminatingGateway, svc.Service, &svc.EnterpriseMeta)
-			if err != nil {
-				return fmt.Errorf("failed to retrieve terminating gateway config: %s", err)
-			}
-			if conf != nil {
-				termGatewayConf := conf.(*structs.TerminatingGatewayConfigEntry)
-				addrs, err := getTermGatewayVirtualIPs(tx, idx, termGatewayConf.Services, &svc.EnterpriseMeta)
-				if err != nil {
-					return err
-				}
-				if svc.TaggedAddresses == nil {
-					svc.TaggedAddresses = make(map[string]structs.ServiceAddress)
-				}
-				for key, addr := range addrs {
-					svc.TaggedAddresses[key] = addr
-				}
-			}
+		if err := upsertKindServiceName(tx, idx, structs.ServiceKindConnectEnabled, sn); err != nil {
+			return fmt.Errorf("failed to persist service name as connect-enabled: %w", err)
 		}
 	}
+	supported, err := virtualIPsSupported(tx, nil)
+	if err != nil || !supported {
+		return err
+	}
+	psn := structs.PeeredServiceName{Peer: svc.PeerName, ServiceName: sn}
+	vip, err := assignServiceVirtualIP(tx, idx, psn)
+	if err != nil {
+		return fmt.Errorf("failed updating virtual IP: %w", err)
+	}
+	if svc.TaggedAddresses == nil {
+		svc.TaggedAddresses = make(map[string]structs.ServiceAddress)
+	}
+	svc.TaggedAddresses[structs.TaggedAddressVirtualIP] = structs.ServiceAddress{Address: vip, Port: svc.Port}
+	return nil
+}
 
-	// Create the service node entry and populate the indexes. Note that
-	// conversion doesn't populate any of the node-specific information.
-	// That's always populated when we read from the state store.
+// addTermGatewayVirtualIPsTxn adds the virtual IPs of the services of a
+// terminating gateway to the tagged addresses of the gateway instance svc.
+func addTermGatewayVirtualIPsTxn(tx WriteTxn, idx uint64, svc *structs.NodeService) error {
+	supported, err := terminatingGatewayVirtualIPsSupported(tx, nil)
+	if err != nil || !supported {
+		return err
+	}
+	_, conf, err := configEntryTxn(tx, nil, structs.TerminatingGateway, svc.Service, &svc.EnterpriseMeta)
+	if err != nil {
+		return fmt.Errorf("failed to retrieve terminating gateway config: %w", err)
+	}
+	if conf == nil {
+		return nil
+	}
+	termGatewayConf, ok := conf.(*structs.TerminatingGatewayConfigEntry)
+	assert.That(ok, "a terminating gateway entry has the terminating gateway type")
+	addrs, err := getTermGatewayVirtualIPs(tx, idx, termGatewayConf.Services, &svc.EnterpriseMeta)
+	if err != nil {
+		return err
+	}
+	if svc.TaggedAddresses == nil {
+		svc.TaggedAddresses = make(map[string]structs.ServiceAddress, len(addrs))
+	}
+	stdmaps.Copy(svc.TaggedAddresses, addrs)
+	return nil
+}
+
+// writeServiceNodeTxn writes the row of a service instance. The node must
+// exist. The store does not write a row that has no change. The row does not
+// hold the node data. A read adds it.
+func writeServiceNodeTxn(
+	tx WriteTxn,
+	idx uint64,
+	node string,
+	preserveIndexes bool,
+	svc *structs.NodeService,
+	stored *structs.ServiceNode,
+) error {
 	entry := svc.ToServiceNode(node)
-	// Get the node
 	n, err := tx.First(tableNodes, indexID, Query{
 		Value:          node,
 		EnterpriseMeta: svc.EnterpriseMeta,
 		PeerName:       svc.PeerName,
 	})
 	if err != nil {
-		return fmt.Errorf("failed node lookup: %s", err)
+		return fmt.Errorf("failed node lookup: %w", err)
 	}
 	if n == nil {
 		return ErrMissingNode
 	}
-	if existing != nil {
-		serviceNode := existing.(*structs.ServiceNode)
-		entry.CreateIndex = serviceNode.CreateIndex
-		entry.ModifyIndex = serviceNode.ModifyIndex
-		// We cannot return here because: we want to keep existing behavior (ex: failed node lookup -> ErrMissingNode)
-		// It might be modified in future, but it requires changing many unit tests
-		// Enforcing saving the entry also ensures that if we add default values in .ToServiceNode()
-		// those values will be saved even if node is not really modified for a while.
-		if entry.IsSameService(serviceNode) {
+	if stored != nil {
+		entry.CreateIndex = stored.CreateIndex
+		entry.ModifyIndex = stored.ModifyIndex
+		if entry.IsSameService(stored) {
 			return nil
 		}
 	}
 	if !preserveIndexes {
 		entry.ModifyIndex = idx
-		if existing == nil {
+		if stored == nil {
 			entry.CreateIndex = idx
 		}
 	}
-
-	// Insert the service and update the index
 	return catalogInsertService(tx, entry)
 }
 
-// assignServiceVirtualIP assigns a virtual IP to the target service and updates
-// the global virtual IP counter if necessary.
+// assignServiceVirtualIP gives the virtual IP of a service. A service
+// without a virtual IP gets a freed virtual IP, or the next virtual IP of the
+// counter.
 func assignServiceVirtualIP(tx WriteTxn, idx uint64, psn structs.PeeredServiceName) (string, error) {
 	serviceVIP, err := tx.First(tableServiceVirtualIPs, indexID, psn)
 	if err != nil {
-		return "", fmt.Errorf("failed service virtual IP lookup: %s", err)
+		return "", fmt.Errorf("failed service virtual IP lookup: %w", err)
 	}
-
-	// Service already has a virtual IP assigned, nothing to do.
 	if serviceVIP != nil {
-		sVIP := serviceVIP.(ServiceVirtualIP).IP
-		result, offsetErr := addIPOffset(startingVirtualIP(), sVIP)
-		if offsetErr != nil {
-			return "", offsetErr
-		}
-
-		return result.String(), nil
+		return virtualIPString(asType[ServiceVirtualIP](serviceVIP).IP)
 	}
 
-	// Get the next available virtual IP, drawing from any freed from deleted services
-	// first and then falling back to the global counter if none are available.
-	latestVIP, err := tx.First(tableFreeVirtualIPs, indexCounterOnly, false)
+	ip, err := takeFreeVirtualIPTxn(tx)
 	if err != nil {
-		return "", fmt.Errorf("failed virtual IP index lookup: %s", err)
+		return "", err
 	}
-	if latestVIP == nil {
-		latestVIP, err = tx.First(tableFreeVirtualIPs, indexCounterOnly, true)
-		if err != nil {
-			return "", fmt.Errorf("failed virtual IP index lookup: %s", err)
-		}
-	}
-	if latestVIP != nil {
-		if err := tx.Delete(tableFreeVirtualIPs, latestVIP); err != nil {
-			return "", fmt.Errorf("failed updating freed virtual IP table: %v", err)
-		}
-	}
-
-	var latest FreeVirtualIP
-	if latestVIP == nil {
-		latest = FreeVirtualIP{
-			IP:        net.IPv4zero,
-			IsCounter: true,
-		}
-	} else {
-		latest = latestVIP.(FreeVirtualIP)
-	}
-
-	// Store the next virtual IP from the counter if there aren't any freed IPs to draw from.
-	// Then increment to store the next free virtual IP.
-	newEntry := FreeVirtualIP{
-		IP:        latest.IP,
-		IsCounter: latest.IsCounter,
-	}
-	if latest.IsCounter {
-		newEntry.IP = make(net.IP, len(latest.IP))
-		copy(newEntry.IP, latest.IP)
-		for i := len(newEntry.IP) - 1; i >= 0; i-- {
-			newEntry.IP[i]++
-			if newEntry.IP[i] != 0 {
-				break
-			}
-		}
-
-		// Out of virtual IPs, fail registration.
-		if newEntry.IP.Equal(virtualIPMaxOffset()) {
-			return "", fmt.Errorf("cannot allocate any more unique service virtual IPs")
-		}
-
-		if err := tx.Insert(tableFreeVirtualIPs, newEntry); err != nil {
-			return "", fmt.Errorf("failed updating freed virtual IP table: %v", err)
-		}
-	}
-
 	assignedVIP := ServiceVirtualIP{
 		Service: psn,
-		IP:      newEntry.IP,
+		IP:      ip,
 		RaftIndex: structs.RaftIndex{
 			ModifyIndex: idx,
 			CreateIndex: idx,
 		},
 	}
 	if err := tx.Insert(tableServiceVirtualIPs, assignedVIP); err != nil {
-		return "", fmt.Errorf("failed inserting service virtual IP entry: %s", err)
+		return "", fmt.Errorf("failed inserting service virtual IP entry: %w", err)
 	}
 	if err := updateVirtualIPMaxIndexes(tx, idx, psn.ServiceName.PartitionOrDefault(), psn.Peer); err != nil {
 		return "", err
 	}
+	return virtualIPString(assignedVIP.IP)
+}
 
-	result, err := addIPOffset(startingVirtualIP(), assignedVIP.IP)
+// virtualIPString gives the address of a virtual IP offset.
+func virtualIPString(offset net.IP) (string, error) {
+	result, err := addIPOffset(startingVirtualIP(), offset)
 	if err != nil {
 		return "", err
 	}
 	return result.String(), nil
 }
 
-// AssignManualServiceVIPs attempts to associate a list of manual virtual IP addresses with a given service name.
-// Any IP addresses given will be removed from other services in the same partition. This is done to ensure
-// that a manual VIP can only exist once for a given partition.
-// This function returns:
-// - a bool indicating whether the given service exists.
-// - a list of service names that had ip addresses removed from them.
-// - an error indicating success or failure of the call.
-func (s *Store) AssignManualServiceVIPs(idx uint64, psn structs.PeeredServiceName, ips []string) (bool, []structs.PeeredServiceName, error) {
+// takeFreeVirtualIPTxn gives the offset of a virtual IP that no service has.
+// It takes a freed offset first. When no offset is free, it takes the next
+// offset of the counter and writes the counter again.
+func takeFreeVirtualIPTxn(tx WriteTxn) (net.IP, error) {
+	latestVIP, err := tx.First(tableFreeVirtualIPs, indexCounterOnly, false)
+	if err != nil {
+		return nil, fmt.Errorf("failed virtual IP index lookup: %w", err)
+	}
+	if latestVIP == nil {
+		latestVIP, err = tx.First(tableFreeVirtualIPs, indexCounterOnly, true)
+		if err != nil {
+			return nil, fmt.Errorf("failed virtual IP index lookup: %w", err)
+		}
+	}
+	latest := FreeVirtualIP{IP: net.IPv4zero, IsCounter: true}
+	if latestVIP != nil {
+		if delErr := tx.Delete(tableFreeVirtualIPs, latestVIP); delErr != nil {
+			return nil, fmt.Errorf("failed updating freed virtual IP table: %w", delErr)
+		}
+		latest = asType[FreeVirtualIP](latestVIP)
+	}
+	if !latest.IsCounter {
+		return latest.IP, nil
+	}
+
+	next := FreeVirtualIP{IP: nextIP(latest.IP), IsCounter: true}
+	if next.IP.Equal(virtualIPMaxOffset()) {
+		return nil, errors.New("cannot allocate any more unique service virtual IPs")
+	}
+	if err := tx.Insert(tableFreeVirtualIPs, next); err != nil {
+		return nil, fmt.Errorf("failed updating freed virtual IP table: %w", err)
+	}
+	return next.IP, nil
+}
+
+// nextIP gives a copy of ip plus one.
+func nextIP(ip net.IP) net.IP {
+	next := make(net.IP, len(ip))
+	copy(next, ip)
+	for i := len(next) - 1; i >= 0; i-- {
+		next[i]++
+		if next[i] != 0 {
+			break
+		}
+	}
+	return next
+}
+
+// AssignManualServiceVIPs gives a service the manual virtual IPs ips. It
+// removes each of ips from the other services of the partition, because a
+// manual virtual IP is unique in a partition. It tells if the service
+// exists, and it gives the services that lost a manual virtual IP.
+func (s *Store) AssignManualServiceVIPs(idx uint64, psn structs.PeeredServiceName, ips []string) (found bool, changed []structs.PeeredServiceName, err error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// First remove the given IPs from any existing services, to avoid duplicate assignments.
-	assignedIPs := map[string]struct{}{}
-	for _, ip := range ips {
-		assignedIPs[ip] = struct{}{}
+	modifiedEntries, err := removeManualIPsTxn(tx, idx, psn, ips)
+	if err != nil {
+		return false, nil, err
 	}
-	modifiedEntries := make(map[structs.PeeredServiceName]struct{})
-	for ip := range assignedIPs {
-		entry, err := tx.First(tableServiceVirtualIPs, indexManualVIPs, psn.ServiceName.PartitionOrDefault(), ip)
-		if err != nil {
-			return false, nil, fmt.Errorf("failed service virtual IP lookup: %s", err)
-		}
-
-		if entry == nil {
-			continue
-		}
-
-		newEntry := entry.(ServiceVirtualIP)
-		if newEntry.Service.ServiceName.Matches(psn.ServiceName) {
-			continue
-		}
-
-		// Rebuild this entry's list of manual IPs, removing any that are present
-		// in new list we're assigning.
-		var filteredIPs []string
-		for _, existingIP := range newEntry.ManualIPs {
-			if _, ok := assignedIPs[existingIP]; !ok {
-				filteredIPs = append(filteredIPs, existingIP)
-			}
-		}
-
-		newEntry.ManualIPs = filteredIPs
-		newEntry.ModifyIndex = idx
-		if err := tx.Insert(tableServiceVirtualIPs, newEntry); err != nil {
-			return false, nil, fmt.Errorf("failed inserting service virtual IP entry: %s", err)
-		}
-		modifiedEntries[newEntry.Service] = struct{}{}
-	}
-
 	entry, err := tx.First(tableServiceVirtualIPs, indexID, psn)
 	if err != nil {
-		return false, nil, fmt.Errorf("failed service virtual IP lookup: %s", err)
+		return false, nil, fmt.Errorf("failed service virtual IP lookup: %w", err)
 	}
-
 	if entry == nil {
 		return false, nil, nil
 	}
 
-	newEntry := entry.(ServiceVirtualIP)
+	newEntry := asType[ServiceVirtualIP](entry)
 	// Do not write when nothing changes. Before, an update with the same
 	// addresses increased the Raft indexes, and each query that waits on
 	// them returned a new answer.
@@ -1086,18 +1063,57 @@ func (s *Store) AssignManualServiceVIPs(idx uint64, psn structs.PeeredServiceNam
 	}
 	newEntry.ManualIPs = ips
 	newEntry.ModifyIndex = idx
-
 	if err := tx.Insert(tableServiceVirtualIPs, newEntry); err != nil {
-		return false, nil, fmt.Errorf("failed inserting service virtual IP entry: %s", err)
+		return false, nil, fmt.Errorf("failed inserting service virtual IP entry: %w", err)
 	}
 	if err := updateVirtualIPMaxIndexes(tx, idx, psn.ServiceName.PartitionOrDefault(), psn.Peer); err != nil {
 		return false, nil, err
 	}
-	if err = tx.Commit(); err != nil {
+	if err := tx.Commit(); err != nil {
 		return false, nil, err
 	}
-
 	return true, maps.SliceOfKeys(modifiedEntries), nil
+}
+
+// removeManualIPsTxn removes each of ips from the manual virtual IPs of the
+// other services in the partition of psn. It gives the changed services.
+func removeManualIPsTxn(
+	tx WriteTxn,
+	idx uint64,
+	psn structs.PeeredServiceName,
+	ips []string,
+) (map[structs.PeeredServiceName]struct{}, error) {
+	assignedIPs := make(map[string]struct{}, len(ips))
+	for _, ip := range ips {
+		assignedIPs[ip] = struct{}{}
+	}
+	modifiedEntries := make(map[structs.PeeredServiceName]struct{})
+	for ip := range assignedIPs {
+		entry, err := tx.First(tableServiceVirtualIPs, indexManualVIPs, psn.ServiceName.PartitionOrDefault(), ip)
+		if err != nil {
+			return nil, fmt.Errorf("failed service virtual IP lookup: %w", err)
+		}
+		if entry == nil {
+			continue
+		}
+		other := asType[ServiceVirtualIP](entry)
+		if other.Service.ServiceName.Matches(psn.ServiceName) {
+			continue
+		}
+		var filteredIPs []string
+		for _, existingIP := range other.ManualIPs {
+			if _, ok := assignedIPs[existingIP]; !ok {
+				filteredIPs = append(filteredIPs, existingIP)
+			}
+		}
+		other.ManualIPs = filteredIPs
+		other.ModifyIndex = idx
+		if err := tx.Insert(tableServiceVirtualIPs, other); err != nil {
+			return nil, fmt.Errorf("failed inserting service virtual IP entry: %w", err)
+		}
+		modifiedEntries[other.Service] = struct{}{}
+	}
+	return modifiedEntries, nil
 }
 
 // sameIPSet returns true when a and b have the same addresses. It ignores the
@@ -1117,56 +1133,53 @@ func sameIPSet(a, b []string) bool {
 	return len(setA) == len(setB)
 }
 
+// updateVirtualIPMaxIndexes sets the virtual IP index of a partition. For
+// an imported service, it also sets the index of the imported virtual IPs.
 func updateVirtualIPMaxIndexes(txn WriteTxn, idx uint64, partition, peerName string) error {
-	// update per-partition max index
 	if err := indexUpdateMaxTxn(txn, idx, partitionedIndexEntryName(tableServiceVirtualIPs, partition)); err != nil {
 		return fmt.Errorf("failed while updating partitioned index: %w", err)
 	}
-	if peerName != "" {
-		// track a separate max index for imported services
-		if err := indexUpdateMaxTxn(txn, idx, partitionedIndexEntryName(tableServiceVirtualIPs+".imported", partition)); err != nil {
-			return fmt.Errorf("failed while updating partitioned index for imported services: %w", err)
-		}
+	if peerName == "" {
+		return nil
+	}
+	if err := indexUpdateMaxTxn(txn, idx, partitionedIndexEntryName(tableServiceVirtualIPs+".imported", partition)); err != nil {
+		return fmt.Errorf("failed while updating partitioned index for imported services: %w", err)
 	}
 	return nil
 }
 
+// addIPOffset gives the IPv4 address a plus the offset b.
 func addIPOffset(a, b net.IP) (net.IP, error) {
 	a4 := a.To4()
 	b4 := b.To4()
 	if a4 == nil || b4 == nil {
 		return nil, errors.New("ip is not ipv4")
 	}
-
 	var raw uint64
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		raw = raw<<8 + uint64(a4[i]) + uint64(b4[i])
 	}
 	return net.IPv4(byte(raw>>24), byte(raw>>16), byte(raw>>8), byte(raw)), nil
 }
 
+// virtualIPsSupported tells if all servers support virtual IPs.
 func virtualIPsSupported(tx ReadTxn, ws memdb.WatchSet) (bool, error) {
-	_, entry, err := systemMetadataGetTxn(tx, ws, structs.SystemMetadataVirtualIPsEnabled)
-	if err != nil {
-		return false, fmt.Errorf("failed system metadata lookup: %s", err)
-	}
-	if entry == nil {
-		return false, nil
-	}
-
-	return entry.Value != "", nil
+	return systemMetadataSet(tx, ws, structs.SystemMetadataVirtualIPsEnabled)
 }
 
+// terminatingGatewayVirtualIPsSupported tells if all servers support virtual
+// IPs for the services of terminating gateways.
 func terminatingGatewayVirtualIPsSupported(tx ReadTxn, ws memdb.WatchSet) (bool, error) {
-	_, entry, err := systemMetadataGetTxn(tx, ws, structs.SystemMetadataTermGatewayVirtualIPsEnabled)
-	if err != nil {
-		return false, fmt.Errorf("failed system metadata lookup: %s", err)
-	}
-	if entry == nil {
-		return false, nil
-	}
+	return systemMetadataSet(tx, ws, structs.SystemMetadataTermGatewayVirtualIPsEnabled)
+}
 
-	return entry.Value != "", nil
+// systemMetadataSet tells if a system metadata key has a value.
+func systemMetadataSet(tx ReadTxn, ws memdb.WatchSet, key string) (bool, error) {
+	_, entry, err := systemMetadataGetTxn(tx, ws, key)
+	if err != nil {
+		return false, fmt.Errorf("failed system metadata lookup: %w", err)
+	}
+	return entry != nil && entry.Value != "", nil
 }
 
 // Services returns all services along with a list of associated tags.

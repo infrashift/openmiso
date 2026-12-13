@@ -101,6 +101,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 18a: catalog.go, the mesh topology. Only the removed web UI read the topology, so the batch removes `Internal.ServiceTopology`, the `mesh-topology` table and the code that wrote it. This removes 2,961 lines.
    - Batch 18b: catalog.go, the gateway-services code. Smaller functions replace the long gateway functions. setGatewayServiceKind replaces checkGatewayAndUpdate and sets the kind of each gateway link of a service. The cleanup of a gateway link checks the error of each write.
    - Batch 18c: catalog.go, the node code. Smaller functions replace the registration, the node write and the node delete. Two functions replace the virtual IP range variables.
+   - Batch 18d: catalog.go, the service write and the virtual IP code. Smaller functions replace the service write, the virtual IP assignment and the manual virtual IP assignment.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.
