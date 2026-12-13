@@ -184,7 +184,6 @@ func TestStructs_CAConfiguration_MsgpackEncodeDecode(t *testing.T) {
 	}
 
 	for name, tc := range cases {
-		tc := tc
 		t.Run(name, func(t *testing.T) {
 			t.Run("old encoder and old decoder", func(t *testing.T) {
 				decoderCase(t, tc, handle1, handle1)

@@ -12,6 +12,8 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// ParseConsulCAConfig decodes the raw configuration of the built-in CA
+// provider and checks it.
 func ParseConsulCAConfig(raw map[string]interface{}) (*structs.ConsulCAProviderConfig, error) {
 	config := defaultConsulCAProviderConfig()
 	decodeConf := &mapstructure.DecoderConfig{
@@ -26,7 +28,7 @@ func ParseConsulCAConfig(raw map[string]interface{}) (*structs.ConsulCAProviderC
 	}
 
 	if err := decoder.Decode(raw); err != nil {
-		return nil, fmt.Errorf("error decoding config: %s", err)
+		return nil, fmt.Errorf("error decoding config: %w", err)
 	}
 
 	if config.PrivateKey == "" && config.RootCert != "" {
@@ -49,6 +51,7 @@ func defaultConsulCAProviderConfig() structs.ConsulCAProviderConfig {
 		CommonCAProviderConfig: defaultCommonConfig(),
 	}
 }
+
 func defaultCommonConfig() structs.CommonCAProviderConfig {
 	return structs.CommonCAProviderConfig{
 		LeafCertTTL:         3 * 24 * time.Hour,

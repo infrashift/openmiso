@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package ca has the Connect CA providers: the built-in provider, Vault and
+// AWS ACM Private CA.
 package ca
 
 import (
@@ -12,15 +14,15 @@ import (
 )
 
 func validateSetIntermediate(intermediatePEM, rootPEM string, spiffeID *connect.SpiffeIDSigning) error {
-	// Get the key from the incoming intermediate cert so we can compare it
-	// to the currently stored key.
+	// Get the key from the new intermediate cert, so that we can compare it
+	// to the stored key.
 	intermediate, err := connect.ParseCert(intermediatePEM)
 	if err != nil {
-		return fmt.Errorf("error parsing intermediate PEM: %v", err)
+		return fmt.Errorf("error parsing intermediate PEM: %w", err)
 	}
 
-	// Validate the remaining fields and make sure the intermediate validates against
-	// the given root cert.
+	// Verify the other fields, and make sure that the given root cert verifies the
+	// intermediate.
 	if !intermediate.IsCA {
 		return fmt.Errorf("intermediate is not a CA certificate")
 	}
@@ -37,16 +39,16 @@ func validateSetIntermediate(intermediatePEM, rootPEM string, spiffeID *connect.
 		Roots: pool,
 	})
 	if err != nil {
-		return fmt.Errorf("could not verify intermediate cert against root: %v", err)
+		return fmt.Errorf("could not verify intermediate cert against root: %w", err)
 	}
 
 	return nil
 }
 
-func validateIntermediateSignedByPrivateKey(intermediatePEM string, privateKey string) error {
+func validateIntermediateSignedByPrivateKey(intermediatePEM, privateKey string) error {
 	intermediate, err := connect.ParseCert(intermediatePEM)
 	if err != nil {
-		return fmt.Errorf("error parsing intermediate PEM: %v", err)
+		return fmt.Errorf("error parsing intermediate PEM: %w", err)
 	}
 
 	privKey, err := connect.ParseSigner(privateKey)
@@ -70,12 +72,11 @@ func validateIntermediateSignedByPrivateKey(intermediatePEM string, privateKey s
 }
 
 func validateSignIntermediate(csr *x509.CertificateRequest, spiffeID *connect.SpiffeIDSigning) error {
-	// We explicitly _don't_ require that the CSR has a valid SPIFFE signing URI
-	// SAN because AWS PCA doesn't let us set one :(. We need to relax it here
-	// otherwise it would be impossible to migrate from built-in provider to AWS
-	// in multiple DCs without downtime. Nothing in Connect actually checks that
-	// currently so this is OK for now but it's sad we have to break the SPIFFE
-	// spec for AWS sake. Hopefully they'll add that ability soon.
+	// We do _not_ make a valid SPIFFE signing URI SAN necessary in the CSR,
+	// because AWS PCA cannot set one. Without this relaxed check, a move from
+	// the built-in provider to AWS in more than one DC needs downtime. Now Connect
+	// does not check that value, so this is OK. But it does not obey the SPIFFE
+	// spec, because of AWS.
 	uriCount := len(csr.URIs)
 	if uriCount > 0 {
 		if uriCount != 1 {

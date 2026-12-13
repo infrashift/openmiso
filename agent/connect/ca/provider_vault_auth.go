@@ -12,27 +12,30 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// VaultAuthenticator defines the interface for logging into Vault using an auth method.
+// VaultAuthenticator is the interface that logs in to Vault with an auth method.
 type VaultAuthenticator interface {
 	// Login to Vault and return a Vault token.
 	Login(ctx context.Context, client *api.Client) (*api.Secret, error)
 }
 
-// LoginDataGenerator is used to generate the login data for a Vault login API request.
+// LoginDataGeneratorFn makes the login data of a Vault login API request.
+//
+// semscope: allow(NASA-P10-09) each auth method gives its own login data generator.
 type LoginDataGeneratorFn func(authMethod *structs.VaultAuthMethod) (map[string]any, error)
 
+// semscope: allow(NASA-P10-06) a compile-time check that VaultAuthClient is a VaultAuthenticator
 var _ VaultAuthenticator = (*VaultAuthClient)(nil)
 
 // VaultAuthClient is a VaultAuthenticator that logs into Vault through the /auth/<method>/login API.
 type VaultAuthClient struct {
 	// AuthMethod holds the configuration for the Vault auth method login.
 	AuthMethod *structs.VaultAuthMethod
-	// LoginPath is optional and can be used to explicitly set the API path that the client
-	// will use for a login request. If it is empty the path will be derived from AuthMethod.MountPath.
+	// LoginPath is optional. It sets the API path of the login request of the client.
+	// If it is empty, the client gets the path from AuthMethod.MountPath.
 	LoginPath string
-	// LoginDataGen derives the parameter map containing the data for the login API request.
-	// For some auth methods this is needed to transform the AuthMethod.Params into the login data
-	// used for the API request.
+	// LoginDataGen makes the parameter map with the data of the login API request.
+	// Some auth methods need it to change the AuthMethod.Params into the login data
+	// of the API request.
 	LoginDataGen LoginDataGeneratorFn
 }
 
@@ -48,12 +51,12 @@ func NewVaultAPIAuthClient(authMethod *structs.VaultAuthMethod, loginPath string
 }
 
 // Login performs a Vault login operation and returns the associated Vault token.
-func (c *VaultAuthClient) Login(ctx context.Context, client *api.Client) (*api.Secret, error) {
+func (c *VaultAuthClient) Login(ctx context.Context, client *api.Client) (*api.Secret, error) { //nolint:contextcheck // A caller without a context gets the background context.
 	var err error
 	loginData := c.AuthMethod.Params
 
-	// If a login data generator is provided then use it to transform the auth method params
-	// into the appropriate login data for the API request.
+	// If there is a login data generator, use it to change the auth method params
+	// into the login data of the API request.
 	if c.LoginDataGen != nil {
 		loginData, err = c.LoginDataGen(c.AuthMethod)
 		if err != nil {
@@ -79,11 +82,11 @@ func toMapStringString(in map[string]interface{}) (map[string]string, error) {
 	return out, nil
 }
 
-// legacyCheck is used to see if all the parameters needed to /login have been
-// hardcoded in the auth-method's config Parameters field.
-// Note it returns true if any /login specific fields are found (vs. all). This
-// is because the AWS client has multiple possible ways to call /login with
-// different parameters.
+// legacyCheck tells if the config Parameters field of the auth method has all
+// the parameters that /login needs.
+// Note: it returns true if it finds one or more /login fields (not all). The
+// AWS client can call /login in more than one way, with different
+// parameters.
 func legacyCheck(params map[string]any, expectedKeys ...string) bool {
 	for _, key := range expectedKeys {
 		if v, ok := params[key]; ok && v != "" {
@@ -92,3 +95,20 @@ func legacyCheck(params map[string]any, expectedKeys ...string) bool {
 	}
 	return false
 }
+
+// stringParam returns the string value of a parameter of an auth method, or an
+// error if the value is not a string.
+func stringParam(params map[string]any, key string) (string, error) {
+	v, ok := params[key].(string)
+	if !ok {
+		return "", fmt.Errorf("missing '%s' value", key)
+	}
+	return v, nil
+}
+
+// paramRole and paramJWT are the parameter names and the login request fields
+// that more than one auth method uses.
+const (
+	paramRole = "role"
+	paramJWT  = "jwt"
+)

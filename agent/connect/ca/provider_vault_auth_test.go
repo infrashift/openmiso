@@ -14,6 +14,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -85,8 +86,9 @@ func TestVaultCAProvider_GCPAuthClient(t *testing.T) {
 			require.NotNil(t, auth)
 
 			if c.isExplicit {
-				// in this case a JWT is provided so we'll call the login API directly using a VaultAuthClient.
-				_ = auth.(*VaultAuthClient)
+				// here the test gives a JWT, so we call the login API directly with a VaultAuthClient.
+				_, ok := auth.(*VaultAuthClient)
+				require.True(t, ok)
 			} else {
 				// in this case gcpAuth gets the JWT and sends the login request.
 				_, ok := auth.(*gcpAuth)
@@ -318,7 +320,7 @@ func TestVaultCAProvider_AzureAuthClient(t *testing.T) {
 	instanceJSON, err := json.Marshal(instance)
 	require.NoError(t, err)
 	identity := identityData{AccessToken: "a-jwt-token"}
-	identityJSON, err := json.Marshal(identity)
+	identityJSON, err := json.Marshal(identity) //nolint:gosec // G117: a test value, not a secret.
 	require.NoError(t, err)
 
 	msi := httptest.NewServer(http.HandlerFunc(
@@ -326,35 +328,34 @@ func TestVaultCAProvider_AzureAuthClient(t *testing.T) {
 			url := r.URL.Path
 			switch url {
 			case "/metadata/instance":
-				w.Write(instanceJSON)
+				_, writeErr := w.Write(instanceJSON)
+				assert.NoError(t, writeErr)
 			case "/metadata/identity/oauth2/token":
-				w.Write(identityJSON)
+				_, writeErr := w.Write(identityJSON)
+				assert.NoError(t, writeErr)
 			default:
 				t.Errorf("unexpected testing URL: %s", url)
 			}
 		}))
 
-	origIn, origId := instanceEndpoint, identityEndpoint
-	instanceEndpoint = msi.URL + "/metadata/instance"
-	identityEndpoint = msi.URL + "/metadata/identity/oauth2/token"
-	defer func() {
-		instanceEndpoint, identityEndpoint = origIn, origId
-	}()
+	md := defaultAzureMetadata()
+	md.instanceEndpoint = msi.URL + "/metadata/instance"
+	md.identityEndpoint = msi.URL + "/metadata/identity/oauth2/token"
 
 	t.Run("get-metadata-instance-info", func(t *testing.T) {
-		md, err := getMetadataInfo(instanceEndpoint, nil)
+		data, err := md.get(md.instanceEndpoint, nil)
 		require.NoError(t, err)
 		var testInstance instanceData
-		err = json.Unmarshal(md, &testInstance)
+		err = json.Unmarshal(data, &testInstance)
 		require.NoError(t, err)
 		require.Equal(t, testInstance, instance)
 	})
 
 	t.Run("get-metadata-identity-info", func(t *testing.T) {
-		md, err := getMetadataInfo(identityEndpoint, nil)
+		data, err := md.get(md.identityEndpoint, nil)
 		require.NoError(t, err)
 		var testIdentity identityData
-		err = json.Unmarshal(md, &testIdentity)
+		err = json.Unmarshal(data, &testIdentity)
 		require.NoError(t, err)
 		require.Equal(t, testIdentity, identity)
 	})
@@ -419,7 +420,7 @@ func TestVaultCAProvider_AzureAuthClient(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			auth, err := NewAzureAuthClient(c.authMethod)
+			auth, err := newAzureAuthClient(c.authMethod, md)
 			if c.expErr != nil {
 				require.EqualError(t, err, c.expErr.Error())
 				return
@@ -437,7 +438,7 @@ func TestVaultCAProvider_AzureAuthClient(t *testing.T) {
 func TestVaultCAProvider_JwtAuthClient(t *testing.T) {
 	tokenF, err := os.CreateTemp("", "token-path")
 	require.NoError(t, err)
-	defer func() { os.Remove(tokenF.Name()) }()
+	defer func() { require.NoError(t, os.Remove(tokenF.Name())) }()
 	_, err = tokenF.WriteString("test-token")
 	require.NoError(t, err)
 	err = tokenF.Close()
@@ -511,7 +512,7 @@ func TestVaultCAProvider_JwtAuthClient(t *testing.T) {
 func TestVaultCAProvider_K8sAuthClient(t *testing.T) {
 	tokenF, err := os.CreateTemp("", "token-path")
 	require.NoError(t, err)
-	defer func() { os.Remove(tokenF.Name()) }()
+	defer func() { require.NoError(t, os.Remove(tokenF.Name())) }()
 	_, err = tokenF.WriteString("test-token")
 	require.NoError(t, err)
 	err = tokenF.Close()
@@ -591,12 +592,12 @@ func TestVaultCAProvider_AppRoleAuthClient(t *testing.T) {
 	err = secretFd.Close()
 	require.NoError(t, err)
 
-	roleIdPath := roleFd.Name()
-	secretIdPath := secretFd.Name()
+	roleIDPath := roleFd.Name()
+	secretIDPath := secretFd.Name()
 
 	defer func() {
-		os.Remove(secretFd.Name())
-		os.Remove(roleFd.Name())
+		require.NoError(t, os.Remove(secretFd.Name()))
+		require.NoError(t, os.Remove(roleFd.Name()))
 	}()
 
 	cases := map[string]struct {
@@ -608,8 +609,8 @@ func TestVaultCAProvider_AppRoleAuthClient(t *testing.T) {
 			authMethod: &structs.VaultAuthMethod{
 				Type: "approle",
 				Params: map[string]any{
-					"role_id_file_path":   roleIdPath,
-					"secret_id_file_path": secretIdPath,
+					"role_id_file_path":   roleIDPath,
+					"secret_id_file_path": secretIDPath,
 				},
 			},
 			expData: map[string]any{
@@ -621,7 +622,7 @@ func TestVaultCAProvider_AppRoleAuthClient(t *testing.T) {
 			authMethod: &structs.VaultAuthMethod{
 				Type: "approle",
 				Params: map[string]any{
-					"role_id_file_path": roleIdPath,
+					"role_id_file_path": roleIDPath,
 				},
 			},
 			expData: map[string]any{

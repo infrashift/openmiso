@@ -33,9 +33,6 @@ const (
 	// gcpDefaultMountPath is the mount path of the GCP auth method when the
 	// configuration does not give one.
 	gcpDefaultMountPath = "gcp"
-	// gcpParamRole and gcpParamJWT are the fields of the login request.
-	gcpParamRole = "role"
-	gcpParamJWT  = "jwt"
 	// gcpJWTLifetime is the lifetime of an IAM JWT. The plugin refuses a JWT
 	// with a lifetime of more than 15 minutes by default.
 	gcpJWTLifetime = 10 * time.Minute
@@ -72,7 +69,7 @@ type gcpAuth struct {
 func NewGCPAuthClient(authMethod *structs.VaultAuthMethod) (VaultAuthenticator, error) {
 	// When the configuration has a JWT, send it to the login API without
 	// a change.
-	if legacyCheck(authMethod.Params, gcpParamJWT) {
+	if legacyCheck(authMethod.Params, paramJWT) {
 		return NewVaultAPIAuthClient(authMethod, ""), nil
 	}
 
@@ -82,7 +79,7 @@ func NewGCPAuthClient(authMethod *structs.VaultAuthMethod) (VaultAuthenticator, 
 	}
 	auth := &gcpAuth{
 		mountPath:      authMethod.MountPath,
-		role:           params[gcpParamRole],
+		role:           params[paramRole],
 		loginType:      params["type"],
 		serviceAccount: params["service_account_email"],
 		cloud:          gcpAPI{},
@@ -124,8 +121,8 @@ func (a *gcpAuth) Login(ctx context.Context, client *api.Client) (*api.Secret, e
 		return nil, fmt.Errorf("GCP auth: %w", err)
 	}
 	return client.Logical().WriteWithContext(ctx, fmt.Sprintf("auth/%s/login", a.mountPath), map[string]any{
-		gcpParamRole: a.role,
-		gcpParamJWT:  jwt,
+		paramRole: a.role,
+		paramJWT:  jwt,
 	})
 }
 

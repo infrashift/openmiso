@@ -11,18 +11,19 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// NewK8sAuthClient makes the client of the Vault Kubernetes auth method.
 func NewK8sAuthClient(authMethod *structs.VaultAuthMethod) (*VaultAuthClient, error) {
 	params := authMethod.Params
-	role, ok := params["role"].(string)
+	role, ok := params[paramRole].(string)
 	if !ok || strings.TrimSpace(role) == "" {
 		return nil, fmt.Errorf("missing 'role' value")
 	}
 	// don't check for `token_path` as it is optional
 
 	authClient := NewVaultAPIAuthClient(authMethod, "")
-	// Note the `jwt` can be passed directly in the authMethod as a Param value
-	// is a freeform map in the config where they could hardcode it.
-	if legacyCheck(params, "jwt") {
+	// Note: the authMethod can give the `jwt` directly as a Param value. Params
+	// is a freeform map in the config, so a user can hardcode it.
+	if legacyCheck(params, paramJWT) {
 		return authClient, nil
 	}
 
@@ -30,21 +31,25 @@ func NewK8sAuthClient(authMethod *structs.VaultAuthMethod) (*VaultAuthClient, er
 	return authClient, nil
 }
 
+// K8sLoginDataGen reads the service account token from its file.
 func K8sLoginDataGen(authMethod *structs.VaultAuthMethod) (map[string]any, error) {
 	params := authMethod.Params
-	role := params["role"].(string)
+	role, err := stringParam(params, paramRole)
+	if err != nil {
+		return nil, err
+	}
 
 	// read token from file on path
 	tokenPath, ok := params["token_path"].(string)
 	if !ok || strings.TrimSpace(tokenPath) == "" {
 		tokenPath = defaultK8SServiceAccountTokenPath
 	}
-	rawToken, err := os.ReadFile(tokenPath)
+	rawToken, err := os.ReadFile(tokenPath) //nolint:gosec // G304: the operator gives the path in the auth method config.
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{
-		"role": role,
-		"jwt":  strings.TrimSpace(string(rawToken)),
+		paramRole: role,
+		paramJWT:  strings.TrimSpace(string(rawToken)),
 	}, nil
 }

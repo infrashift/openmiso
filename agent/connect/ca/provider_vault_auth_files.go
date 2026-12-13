@@ -20,10 +20,12 @@ const maxAuthFileDirs = 64
 // can read when connect.ca_auth_file_dirs is not set: the directory of the
 // Kubernetes service account token.
 func DefaultCAAuthFileDirs() []string {
-	return []string{
+	dirs := []string{
 		"/var/run/secrets/kubernetes.io/serviceaccount",
 		"/run/secrets/kubernetes.io/serviceaccount",
 	}
+	assert.That(len(dirs) <= maxAuthFileDirs, "the default directories are in the limit")
+	return dirs
 }
 
 // vaultAuthFilePaths returns the files that an auth method reads at login.
@@ -73,7 +75,9 @@ func checkVaultAuthFiles(authMethod *structs.VaultAuthMethod, allowedDirs []stri
 	if len(allowedDirs) > maxAuthFileDirs {
 		return fmt.Errorf("connect.ca_auth_file_dirs has more than %d directories", maxAuthFileDirs)
 	}
-	for _, path := range vaultAuthFilePaths(authMethod) {
+	paths := vaultAuthFilePaths(authMethod)
+	assert.That(len(paths) <= 2, "an auth method reads at most two files")
+	for _, path := range paths {
 		if err := checkAuthFile(path, allowedDirs); err != nil {
 			return err
 		}
@@ -93,6 +97,7 @@ func checkAuthFile(path string, allowedDirs []string) error {
 	if err != nil {
 		return fmt.Errorf("cannot resolve the Vault auth file %q: %w", path, err)
 	}
+	assert.That(filepath.IsAbs(resolved), "EvalSymlinks keeps an absolute path absolute")
 	for _, dir := range allowedDirs {
 		resolvedDir, err := filepath.EvalSymlinks(dir)
 		if err != nil {
@@ -109,7 +114,9 @@ func checkAuthFile(path string, allowedDirs []string) error {
 // absolute. A Kubernetes token directory holds entries such as "..data", so
 // the check compares path elements, not a string prefix.
 func isInDir(path, dir string) bool {
+	assert.That(filepath.IsAbs(path), "the caller gives an absolute path")
 	rel, err := filepath.Rel(dir, path)
+	assert.That(err != nil || rel != "", "filepath.Rel gives \".\" for the same path, never an empty path")
 	if err != nil || rel == "." || rel == ".." {
 		return false
 	}

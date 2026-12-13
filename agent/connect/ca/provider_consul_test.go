@@ -267,7 +267,6 @@ func TestConsulCAProvider_CrossSignCA(t *testing.T) {
 	for _, tc := range tests {
 		tc := tc
 		t.Run(tc.Desc, func(t *testing.T) {
-
 			conf1 := testConsulCAConfig()
 			delegate1 := newMockDelegate(t, conf1)
 			provider1 := TestConsulProvider(t, delegate1)
@@ -293,7 +292,6 @@ func TestConsulCAProvider_CrossSignCA(t *testing.T) {
 }
 
 func testCrossSignProviders(t *testing.T, provider1, provider2 Provider) {
-
 	// Get the root from the new provider to be cross-signed.
 	root, err := provider2.GenerateCAChain()
 	require.NoError(t, err)
@@ -414,7 +412,6 @@ func TestConsulProvider_SignIntermediate(t *testing.T) {
 	for _, tc := range tests {
 		tc := tc
 		t.Run(tc.Desc, func(t *testing.T) {
-
 			conf1 := testConsulCAConfig()
 			delegate1 := newMockDelegate(t, conf1)
 			provider1 := TestConsulProvider(t, delegate1)
@@ -438,11 +435,9 @@ func TestConsulProvider_SignIntermediate(t *testing.T) {
 			testSignIntermediateCrossDC(t, provider1, provider2)
 		})
 	}
-
 }
 
 func testSignIntermediateCrossDC(t *testing.T, provider1, provider2 Provider) {
-
 	// Get the intermediate CSR from provider2.
 	csrPEM, opaque, err := provider2.GenerateIntermediateCSR()
 	require.NoError(t, err)

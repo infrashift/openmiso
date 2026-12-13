@@ -12,12 +12,14 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// left out 2 config options as we are re-using vault agent's auth config.
-// Why?
-// remove_secret_id_file_after_reading - don't remove what we don't own
-// secret_id_response_wrapping_path - wrapping the secret before writing to disk
-//                                    (which we don't need to do)
-
+// NewAppRoleAuthClient makes the client of the Vault AppRole auth method.
+//
+// It omits 2 config options, because it uses the auth config of the vault
+// agent again:
+//   - remove_secret_id_file_after_reading: do not remove a file that we do not
+//     own.
+//   - secret_id_response_wrapping_path: it wraps the secret before it goes to
+//     disk. We do not need that.
 func NewAppRoleAuthClient(authMethod *structs.VaultAuthMethod) (*VaultAuthClient, error) {
 	authClient := NewVaultAPIAuthClient(authMethod, "")
 	// check for hardcoded /login params
@@ -37,27 +39,30 @@ func NewAppRoleAuthClient(authMethod *structs.VaultAuthMethod) (*VaultAuthClient
 	return authClient, nil
 }
 
+// ArLoginDataGen reads the AppRole role ID and the optional secret ID from
+// their files.
 func ArLoginDataGen(authMethod *structs.VaultAuthMethod) (map[string]any, error) {
-	// don't need to check for legacy params as this func isn't used in that case
+	// No check for legacy params is necessary. Only the other case uses this function.
 	params := authMethod.Params
-	// role_id is required
-	roleIdFilePath := params["role_id_file_path"].(string)
-	// secret_id is optional (secret_ok is used in check below)
-	// secretIdFilePath, secret_ok := params["secret_id_file_path"].(string)
-	secretIdFilePath, hasSecret := params["secret_id_file_path"].(string)
-	if hasSecret && strings.TrimSpace(secretIdFilePath) == "" {
+	// role_id is necessary
+	roleIDFilePath, err := stringParam(params, "role_id_file_path")
+	if err != nil {
+		return nil, err
+	}
+	// secret_id is optional
+	secretIDFilePath, hasSecret := params["secret_id_file_path"].(string)
+	if hasSecret && strings.TrimSpace(secretIDFilePath) == "" {
 		hasSecret = false
 	}
 
-	var err error
 	var rawRoleID, rawSecretID []byte
 	data := make(map[string]any)
-	if rawRoleID, err = os.ReadFile(roleIdFilePath); err != nil {
+	if rawRoleID, err = os.ReadFile(roleIDFilePath); err != nil { //nolint:gosec // G304: the operator gives the path in the auth method config.
 		return nil, err
 	}
 	data["role_id"] = string(rawRoleID)
 	if hasSecret {
-		switch rawSecretID, err = os.ReadFile(secretIdFilePath); {
+		switch rawSecretID, err = os.ReadFile(secretIDFilePath); { //nolint:gosec // G304: the operator gives the path in the auth method config.
 		case err != nil:
 			return nil, err
 		case len(bytes.TrimSpace(rawSecretID)) > 0:
