@@ -42,7 +42,7 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		t.Fatalf("expected %#v, got: %#v", ErrMissingSessionID, err)
 	}
 
-	// Invalid session behavior throws error
+	// A session behavior that is not valid gives an error.
 	sess := &structs.Session{
 		ID:       testUUID(),
 		Behavior: "nope",

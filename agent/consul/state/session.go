@@ -22,6 +22,7 @@ const (
 	indexNodeCheck = "node_check"
 )
 
+// indexFromSession gives the index key of the lowercase ID of a session.
 func indexFromSession(e *structs.Session) ([]byte, error) {
 	v := strings.ToLower(e.ID)
 	if v == "" {
@@ -33,8 +34,7 @@ func indexFromSession(e *structs.Session) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// sessionsTableSchema returns a new table schema used for storing session
-// information.
+// sessionsTableSchema gives the table schema of the sessions.
 func sessionsTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableSessions,
@@ -55,8 +55,7 @@ func sessionsTableSchema() *memdb.TableSchema {
 	}
 }
 
-// sessionChecksTableSchema returns a new table schema used for storing session
-// checks.
+// sessionChecksTableSchema gives the table schema of the session checks.
 func sessionChecksTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableSessionChecks,
@@ -83,7 +82,7 @@ func sessionChecksTableSchema() *memdb.TableSchema {
 	}
 }
 
-// indexNodeFromSession creates an index key from *structs.Session
+// indexNodeFromSession gives the index key of the node of a session.
 func indexNodeFromSession(e *structs.Session) ([]byte, error) {
 	v := strings.ToLower(e.Node)
 	if v == "" {
@@ -95,7 +94,8 @@ func indexNodeFromSession(e *structs.Session) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// indexFromNodeCheckIDSession creates an index key from  sessionCheck
+// indexFromNodeCheckIDSession gives the index key of the node, the check
+// and the session of a sessionCheck.
 func indexFromNodeCheckIDSession(e *sessionCheck) ([]byte, error) {
 	var b indexBuilder
 	v := strings.ToLower(e.Node)
@@ -119,7 +119,8 @@ func indexFromNodeCheckIDSession(e *sessionCheck) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// indexSessionCheckFromSession creates an index key from  sessionCheck
+// indexSessionCheckFromSession gives the index key of the session of a
+// sessionCheck.
 func indexSessionCheckFromSession(e *sessionCheck) ([]byte, error) {
 	var b indexBuilder
 	v := strings.ToLower(e.Session)
@@ -131,32 +132,34 @@ func indexSessionCheckFromSession(e *sessionCheck) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-type CheckIDIndex struct {
-}
+// CheckIDIndex is the index of the CheckID field of an object.
+type CheckIDIndex struct{}
 
-func (index *CheckIDIndex) FromObject(obj interface{}) (bool, []byte, error) {
+// FromObject gives the lowercase key of the CheckID field of obj.
+func (index *CheckIDIndex) FromObject(obj interface{}) (ok bool, key []byte, err error) {
 	v := reflect.ValueOf(obj)
-	v = reflect.Indirect(v) // Dereference the pointer if any
+	v = reflect.Indirect(v) // Follow the pointer, if obj is a pointer.
 
 	fv := v.FieldByName("CheckID")
-	isPtr := fv.Kind() == reflect.Ptr
+	isPtr := fv.Kind() == reflect.Pointer
 	fv = reflect.Indirect(fv)
 	if !isPtr && !fv.IsValid() || !fv.CanInterface() {
 		return false, nil,
-			fmt.Errorf("field 'EnterpriseMeta' for %#v is invalid %v ", obj, isPtr)
+			fmt.Errorf("field 'CheckID' for %#v is invalid %v ", obj, isPtr)
 	}
 
 	checkID, ok := fv.Interface().(structs.CheckID)
 	if !ok {
-		return false, nil, fmt.Errorf("Field 'EnterpriseMeta' is not of type structs.EnterpriseMeta")
+		return false, nil, fmt.Errorf("field 'CheckID' is not of type structs.CheckID")
 	}
 
-	// Enforce lowercase and add null character as terminator
+	// Use the lowercase ID and a null terminator.
 	id := strings.ToLower(string(checkID.ID)) + "\x00"
 
 	return true, []byte(id), nil
 }
 
+// FromArgs gives the lowercase key of one string argument.
 func (index *CheckIDIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("must provide only a single argument")
@@ -168,18 +171,19 @@ func (index *CheckIDIndex) FromArgs(args ...interface{}) ([]byte, error) {
 
 	arg = strings.ToLower(arg)
 
-	// Add the null character as a terminator
+	// Add a null terminator.
 	arg += "\x00"
 	return []byte(arg), nil
 }
 
+// PrefixFromArgs gives the key of FromArgs without the null terminator.
 func (index *CheckIDIndex) PrefixFromArgs(args ...interface{}) ([]byte, error) {
 	val, err := index.FromArgs(args...)
 	if err != nil {
 		return nil, err
 	}
 
-	// Strip the null terminator, the rest is a prefix
+	// Remove the null terminator. The rest is the prefix.
 	n := len(val)
 	if n > 0 {
 		return val[:n-1], nil
@@ -187,7 +191,7 @@ func (index *CheckIDIndex) PrefixFromArgs(args ...interface{}) ([]byte, error) {
 	return val, nil
 }
 
-// Sessions is used to pull the full list of sessions for use during snapshots.
+// Sessions gives all the sessions of the snapshot.
 func (s *Snapshot) Sessions() (memdb.ResultIterator, error) {
 	iter, err := s.tx.Get(tableSessions, indexID)
 	if err != nil {
@@ -196,29 +200,24 @@ func (s *Snapshot) Sessions() (memdb.ResultIterator, error) {
 	return iter, nil
 }
 
-// Session is used when restoring from a snapshot. For general inserts, use
+// Session adds a session from a snapshot. For other inserts, use
 // SessionCreate.
 func (s *Restore) Session(sess *structs.Session) error {
 	if err := insertSessionTxn(s.tx, sess, sess.ModifyIndex, true, true); err != nil {
-		return fmt.Errorf("failed inserting session: %s", err)
+		return fmt.Errorf("failed inserting session: %w", err)
 	}
 
 	return nil
 }
 
-// SessionCreate is used to register a new session in the state store.
+// SessionCreate registers a new session in the store.
 func (s *Store) SessionCreate(idx uint64, sess *structs.Session) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// This code is technically able to (incorrectly) update an existing
-	// session but we never do that in practice. The upstream endpoint code
-	// always adds a unique ID when doing a create operation so we never hit
-	// an existing session again. It isn't worth the overhead to verify
-	// that here, but it's worth noting that we should never do this in the
-	// future.
-
-	// Call the session creation
+	// This code can replace a session with the same ID, which is not
+	// correct. The endpoint gives each new session a unique ID, so this
+	// does not occur. Do not call it with the ID of a current session.
 	if err := sessionCreateTxn(tx, idx, sess); err != nil {
 		return err
 	}
@@ -226,90 +225,76 @@ func (s *Store) SessionCreate(idx uint64, sess *structs.Session) error {
 	return tx.Commit()
 }
 
-// sessionCreateTxn is the inner method used for creating session entries in
-// an open transaction. Any health checks registered with the session will be
-// checked for failing status. Returns any error encountered.
+// sessionCreateTxn adds a session in the transaction tx. The node and each
+// health check of the session must exist, and no check can be critical.
 func sessionCreateTxn(tx WriteTxn, idx uint64, sess *structs.Session) error {
-	// Check that we have a session ID
 	if sess.ID == "" {
 		return ErrMissingSessionID
 	}
 
-	// Verify the session behavior is valid
 	switch sess.Behavior {
 	case "":
-		// Release by default to preserve backwards compatibility
+		// The default behavior is release.
 		sess.Behavior = structs.SessionKeysRelease
-	case structs.SessionKeysRelease:
-	case structs.SessionKeysDelete:
+	case structs.SessionKeysRelease, structs.SessionKeysDelete:
 	default:
-		return fmt.Errorf("Invalid session behavior: %s", sess.Behavior)
+		return fmt.Errorf("invalid session behavior: %s", sess.Behavior)
 	}
 
-	// Assign the indexes. ModifyIndex likely will not be used but
-	// we set it here anyways for sanity.
+	// The store does not use ModifyIndex of a session, but set it for
+	// a consistent value.
 	sess.CreateIndex = idx
 	sess.ModifyIndex = idx
 
-	// Check that the node exists
 	node, err := tx.First(tableNodes, indexID, Query{Value: sess.Node, EnterpriseMeta: *structs.DefaultEnterpriseMetaInPartition(sess.PartitionOrDefault())})
 	if err != nil {
-		return fmt.Errorf("failed node lookup: %s", err)
+		return fmt.Errorf("failed node lookup: %w", err)
 	}
 	if node == nil {
 		return ErrMissingNode
 	}
 
-	// Verify that all session checks exist
 	if err := validateSessionChecksTxn(tx, sess); err != nil {
 		return err
 	}
 
-	// Insert the session
 	if err := insertSessionTxn(tx, sess, idx, false, false); err != nil {
-		return fmt.Errorf("failed inserting session: %s", err)
+		return fmt.Errorf("failed inserting session: %w", err)
 	}
 
 	return nil
 }
 
-// SessionGet is used to retrieve an active session from the state store.
-func (s *Store) SessionGet(ws memdb.WatchSet,
-	sessionID string, entMeta *acl.EnterpriseMeta) (uint64, *structs.Session, error) {
-
+// SessionGet gives an active session.
+func (s *Store) SessionGet(ws memdb.WatchSet, sessionID string, entMeta *acl.EnterpriseMeta) (uint64, *structs.Session, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
 	idx := maxIndexTxnSessions(tx, entMeta)
 
-	// Look up the session by its ID
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
 	watchCh, session, err := tx.FirstWatch(tableSessions, indexID, Query{Value: sessionID, EnterpriseMeta: *entMeta})
-
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed session lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed session lookup: %w", err)
 	}
 	ws.Add(watchCh)
 
 	if session != nil {
-		return idx, session.(*structs.Session), nil
+		return idx, asType[*structs.Session](session), nil
 	}
 	return idx, nil, nil
 }
 
-// NodeSessions returns a set of active sessions associated
-// with the given node ID. The returned index is the highest
-// index seen from the result set.
+// NodeSessions gives the active sessions of a node and the index of the
+// sessions table.
 func (s *Store) NodeSessions(ws memdb.WatchSet, nodeID string, entMeta *acl.EnterpriseMeta) (uint64, structs.Sessions, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// Get the table index.
 	idx := maxIndexTxnSessions(tx, entMeta)
 
-	// Get all of the sessions which belong to the node
 	result, err := nodeSessionsTxn(tx, ws, nodeID, entMeta)
 	if err != nil {
 		return 0, nil, err
@@ -317,14 +302,12 @@ func (s *Store) NodeSessions(ws memdb.WatchSet, nodeID string, entMeta *acl.Ente
 	return idx, result, nil
 }
 
-// SessionDestroy is used to remove an active session. This will
-// implicitly invalidate the session and invoke the specified
-// session destroy behavior.
+// SessionDestroy deletes an active session. It also runs the destroy
+// behavior of the session on its KV entries.
 func (s *Store) SessionDestroy(idx uint64, sessionID string, entMeta *acl.EnterpriseMeta) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Call the session deletion.
 	if err := s.deleteSessionTxn(tx, idx, sessionID, entMeta); err != nil {
 		return err
 	}
@@ -332,121 +315,128 @@ func (s *Store) SessionDestroy(idx uint64, sessionID string, entMeta *acl.Enterp
 	return tx.Commit()
 }
 
-// deleteSessionTxn is the inner method, which is used to do the actual
-// session deletion and handle session invalidation, etc.
+// deleteSessionTxn deletes a session in the transaction tx. It releases or
+// deletes the KV entries that the session holds, and deletes its check
+// mappings and its prepared queries.
 func (s *Store) deleteSessionTxn(tx WriteTxn, idx uint64, sessionID string, entMeta *acl.EnterpriseMeta) error {
-	// Look up the session.
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-	sess, err := tx.First(tableSessions, indexID, Query{Value: sessionID, EnterpriseMeta: *entMeta})
+	raw, err := tx.First(tableSessions, indexID, Query{Value: sessionID, EnterpriseMeta: *entMeta})
 	if err != nil {
-		return fmt.Errorf("failed session lookup: %s", err)
+		return fmt.Errorf("failed session lookup: %w", err)
 	}
-	if sess == nil {
+	if raw == nil {
 		return nil
 	}
 
 	// Delete the session and write the new index.
-	session := sess.(*structs.Session)
+	session := asType[*structs.Session](raw)
 	if err := sessionDeleteWithSession(tx, session, idx); err != nil {
-		return fmt.Errorf("failed deleting session: %v", err)
+		return fmt.Errorf("failed deleting session: %w", err)
 	}
-
-	// Enforce the max lock delay.
-	delay := session.LockDelay
-	if delay > structs.MaxLockDelay {
-		delay = structs.MaxLockDelay
+	if err := s.invalidateSessionKeysTxn(tx, idx, session, entMeta); err != nil {
+		return err
 	}
-
-	// Snag the current now time so that all the expirations get calculated
-	// the same way.
-	now := time.Now()
-
-	// Get an iterator over all of the keys with the given session.
-	entries, err := tx.Get(tableKVs, indexSession, sessionID)
-	if err != nil {
-		return fmt.Errorf("failed kvs lookup: %s", err)
+	if err := deleteSessionChecksTxn(tx, sessionID, entMeta); err != nil {
+		return err
 	}
-	var kvs []interface{}
-	for entry := entries.Next(); entry != nil; entry = entries.Next() {
-		kvs = append(kvs, entry)
-	}
+	return deleteSessionQueriesTxn(tx, idx, sessionID)
+}
 
-	// Invalidate any held locks.
-	switch session.Behavior {
-	case structs.SessionKeysRelease:
-		for _, obj := range kvs {
-			// Note that we clone here since we are modifying the
-			// returned object and want to make sure our set op
-			// respects the transaction we are in.
-			e := obj.(*structs.DirEntry).Clone()
-			e.Session = ""
-			if err := kvsSetTxn(tx, idx, e, true); err != nil {
-				return fmt.Errorf("failed kvs update: %s", err)
-			}
-
-			// Apply the lock delay if present.
-			if delay > 0 {
-				s.lockDelay.SetExpiration(e.Key, now, delay, entMeta)
-			}
-		}
-	case structs.SessionKeysDelete:
-		for _, obj := range kvs {
-			e := obj.(*structs.DirEntry)
-			if err := s.kvsDeleteTxn(tx, idx, e.Key, entMeta); err != nil {
-				return fmt.Errorf("failed kvs delete: %s", err)
-			}
-
-			// Apply the lock delay if present.
-			if delay > 0 {
-				s.lockDelay.SetExpiration(e.Key, now, delay, entMeta)
-			}
-		}
-	default:
+// invalidateSessionKeysTxn releases or deletes each KV entry that the
+// session holds, as the behavior of the session tells. Each key gets the
+// lock delay of the session.
+func (s *Store) invalidateSessionKeysTxn(tx WriteTxn, idx uint64, session *structs.Session, entMeta *acl.EnterpriseMeta) error {
+	// A session without keys still needs a known behavior.
+	if session.Behavior != structs.SessionKeysRelease && session.Behavior != structs.SessionKeysDelete {
 		return fmt.Errorf("unknown session behavior %#v", session.Behavior)
 	}
+	delay := min(session.LockDelay, structs.MaxLockDelay)
 
-	if entMeta == nil {
-		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
+	// Use one time for all the delays.
+	now := time.Now()
+
+	entries, err := tx.Get(tableKVs, indexSession, session.ID)
+	if err != nil {
+		return fmt.Errorf("failed kvs lookup: %w", err)
 	}
-	// Delete any check mappings.
+	var kvs []*structs.DirEntry
+	for raw := entries.Next(); raw != nil; raw = entries.Next() {
+		kvs = append(kvs, asType[*structs.DirEntry](raw))
+	}
+
+	for _, entry := range kvs {
+		if err := s.invalidateSessionKeyTxn(tx, idx, session.Behavior, entry, entMeta); err != nil {
+			return err
+		}
+		if delay > 0 {
+			s.lockDelay.SetExpiration(entry.Key, now, delay, entMeta)
+		}
+	}
+	return nil
+}
+
+// invalidateSessionKeyTxn releases or deletes one KV entry of a session.
+func (s *Store) invalidateSessionKeyTxn(
+	tx WriteTxn, idx uint64, behavior structs.SessionBehavior, entry *structs.DirEntry, entMeta *acl.EnterpriseMeta,
+) error {
+	switch behavior {
+	case structs.SessionKeysRelease:
+		// Change a clone, so that the set obeys the transaction.
+		e := entry.Clone()
+		e.Session = ""
+		if err := kvsSetTxn(tx, idx, e, true); err != nil {
+			return fmt.Errorf("failed kvs update: %w", err)
+		}
+	case structs.SessionKeysDelete:
+		if err := s.kvsDeleteTxn(tx, idx, entry.Key, entMeta); err != nil {
+			return fmt.Errorf("failed kvs delete: %w", err)
+		}
+	default:
+		return fmt.Errorf("unknown session behavior %#v", behavior)
+	}
+	return nil
+}
+
+// deleteSessionChecksTxn deletes the check mappings of a session.
+func deleteSessionChecksTxn(tx WriteTxn, sessionID string, entMeta *acl.EnterpriseMeta) error {
 	mappings, err := tx.Get(tableSessionChecks, indexSession, Query{Value: sessionID, EnterpriseMeta: *entMeta})
 	if err != nil {
-		return fmt.Errorf("failed session checks lookup: %s", err)
+		return fmt.Errorf("failed session checks lookup: %w", err)
 	}
-	{
-		var objs []interface{}
-		for mapping := mappings.Next(); mapping != nil; mapping = mappings.Next() {
-			objs = append(objs, mapping)
-		}
-
-		// Do the delete in a separate loop so we don't trash the iterator.
-		for _, obj := range objs {
-			if err := tx.Delete(tableSessionChecks, obj); err != nil {
-				return fmt.Errorf("failed deleting session check: %s", err)
-			}
-		}
+	var objs []interface{}
+	for mapping := mappings.Next(); mapping != nil; mapping = mappings.Next() {
+		objs = append(objs, mapping)
 	}
 
-	// Delete any prepared queries.
+	// Delete in a second loop. A delete in the first loop changes the
+	// iterator.
+	for _, obj := range objs {
+		if err := tx.Delete(tableSessionChecks, obj); err != nil {
+			return fmt.Errorf("failed deleting session check: %w", err)
+		}
+	}
+	return nil
+}
+
+// deleteSessionQueriesTxn deletes the prepared queries of a session.
+func deleteSessionQueriesTxn(tx WriteTxn, idx uint64, sessionID string) error {
 	queries, err := tx.Get("prepared-queries", "session", sessionID)
 	if err != nil {
-		return fmt.Errorf("failed prepared query lookup: %s", err)
+		return fmt.Errorf("failed prepared query lookup: %w", err)
 	}
-	{
-		var ids []string
-		for wrapped := queries.Next(); wrapped != nil; wrapped = queries.Next() {
-			ids = append(ids, toPreparedQuery(wrapped).ID)
-		}
-
-		// Do the delete in a separate loop so we don't trash the iterator.
-		for _, id := range ids {
-			if err := preparedQueryDeleteTxn(tx, idx, id); err != nil {
-				return fmt.Errorf("failed prepared query delete: %s", err)
-			}
-		}
+	var ids []string
+	for wrapped := queries.Next(); wrapped != nil; wrapped = queries.Next() {
+		ids = append(ids, toPreparedQuery(wrapped).ID)
 	}
 
+	// Delete in a second loop. A delete in the first loop changes the
+	// iterator.
+	for _, id := range ids {
+		if err := preparedQueryDeleteTxn(tx, idx, id); err != nil {
+			return fmt.Errorf("failed prepared query delete: %w", err)
+		}
+	}
 	return nil
 }
