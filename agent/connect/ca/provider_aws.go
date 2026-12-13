@@ -27,37 +27,37 @@ import (
 )
 
 const (
-	// RootTemplateARN is the AWS-defined template we need to use when issuing a
+	// RootTemplateARN is the AWS template that we must use when we issue a
 	// root cert.
 	RootTemplateARN = "arn:aws:acm-pca:::template/RootCACertificate/V1"
 
-	// IntermediateTemplateARN is the AWS-defined template we need to use when
-	// issuing an intermediate cert.
+	// IntermediateTemplateARN is the AWS template that we must use when we
+	// issue an intermediate cert.
 	IntermediateTemplateARN = "arn:aws:acm-pca:::template/SubordinateCACertificate_PathLen0/V1"
 
-	// LeafTemplateARN is the AWS-defined template we need to use when issuing a
+	// LeafTemplateARN is the AWS template that we must use when we issue a
 	// leaf cert.
 	LeafTemplateARN = "arn:aws:acm-pca:::template/EndEntityCertificate/V1"
 
-	// IntermediateTTL is the validity duration for the intermediate certs we
-	// create.
+	// AWSIntermediateTTL is the validity duration for the intermediate certs
+	// that we make.
 	AWSIntermediateTTL = 1 * 365 * 24 * time.Hour
 
-	// SignTimout is the maximum time we will spend waiting (polling) for a leaf
-	// certificate to be signed.
+	// AWSSignTimeout is the maximum time that we poll until AWS signs a leaf
+	// certificate.
 	AWSSignTimeout = 45 * time.Second
 
-	// CreateTimeout is the maximum time we will spend waiting (polling)
-	// for the CA to be created.
+	// AWSCreateTimeout is the maximum time that we poll until AWS makes
+	// the CA.
 	AWSCreateTimeout = 2 * time.Minute
 
 	// AWSStateCAARNKey is the key in the provider State we store the ARN of the
 	// CA we created if any.
 	AWSStateCAARNKey = "CA_ARN"
 
-	// day is a more readable shorthand for a duration of 24 hours. Note time
-	// package doesn't provide time.Day due to ambiguity around DST and leap
-	// seconds where a day may not actually be 24 hours.
+	// day is a short name for a duration of 24 hours. Note: the time package
+	// has no time.Day, because with DST and leap seconds a day is not always
+	// 24 hours.
 	day = 24 * time.Hour
 )
 
@@ -118,7 +118,7 @@ func (p awsPCA) GetCertificate(ctx context.Context, in *acmpca.GetCertificateInp
 
 // AWSProvider implements Provider for AWS ACM PCA
 type AWSProvider struct {
-	stopped uint32 // atomically accessed, at start to prevent alignment issues
+	stopped uint32 // use only sync/atomic. It is first, so that its align is correct.
 	stopCh  chan struct{}
 
 	// ctx is the context of the AWS calls. Cleanup cancels it.
@@ -138,6 +138,7 @@ type AWSProvider struct {
 	logger          hclog.Logger
 }
 
+// semscope: allow(NASA-P10-06) a compile-time check that AWSProvider is a Provider
 var _ Provider = (*AWSProvider)(nil)
 
 // NewAWSProvider returns a new AWSProvider
@@ -146,7 +147,7 @@ func NewAWSProvider(logger hclog.Logger) *AWSProvider {
 }
 
 // Configure implements Provider
-func (a *AWSProvider) Configure(cfg ProviderConfig) error {
+func (a *AWSProvider) Configure(cfg ProviderConfig) error { //nolint:gocritic // hugeParam: Configure implements Provider.
 	config, err := ParseAWSCAConfig(cfg.RawConfig)
 	if err != nil {
 		return err
@@ -186,8 +187,8 @@ func (a *AWSProvider) configure(ctx context.Context, cancel context.CancelFunc,
 		a.arn = config.ExistingARN
 	} else if arn := cfg.State[AWSStateCAARNKey]; arn != "" {
 		a.arn = arn
-		// We only pass ARN through state if we created the resource. We don't
-		// "remember" previously existing resources the user configured.
+		// We keep the ARN in the state only if we made the resource. We do not
+		// "remember" resources that the user configured before.
 		a.caCreated = true
 	}
 }
@@ -230,7 +231,7 @@ func (a *AWSProvider) GenerateCAChain() (string, error) {
 	}
 
 	if a.rootPEM == "" {
-		return "", fmt.Errorf("AWS CA provider not fully Initialized")
+		return "", errors.New("AWS CA provider not fully initialized")
 	}
 	return a.rootPEM, nil
 }
@@ -239,48 +240,10 @@ func (a *AWSProvider) GenerateCAChain() (string, error) {
 // state from previous run. Otherwise it creates a new CA of the correct type
 // for this DC.
 func (a *AWSProvider) ensureCA() error {
-	// If we already have an ARN, we assume the CA is created and sanity check
-	// it's available.
+	// If we have an ARN, the CA exists. Do a quick check that it is
+	// available.
 	if a.arn != "" {
-		// Only check this once on startup not on every operation
-		if a.arnChecked {
-			return nil
-		}
-
-		// Load from the resource.
-		input := &acmpca.DescribeCertificateAuthorityInput{
-			CertificateAuthorityArn: aws.String(a.arn),
-		}
-		output, err := a.client.DescribeCertificateAuthority(a.ctx, input)
-		if err != nil {
-			return err
-		}
-		status, err := caStatus(output)
-		if err != nil {
-			return err
-		}
-		// Allow it to be active or pending a certificate (leadership might have
-		// changed during a secondary initialization for example).
-		if status != pcatypes.CertificateAuthorityStatusActive &&
-			status != pcatypes.CertificateAuthorityStatusPendingCertificate {
-			verb := "configured"
-			if a.caCreated {
-				verb = "created"
-			}
-			// Don't recreate CA that was manually disabled, force full deletion or
-			// manual recreation. We might later support this or an explicit
-			// "recreate" config option to allow rotating without a manual creation
-			// but this is simpler and less surprising default behavior if user
-			// disabled a CA due to a security concern and we just work around it.
-			return fmt.Errorf("the %s PCA is not active: status is %s", verb, status)
-		}
-
-		// Load the certs
-		if err := a.loadCACerts(); err != nil {
-			return err
-		}
-		a.arnChecked = true
-		return nil
+		return a.checkCA()
 	}
 
 	// Need to create a Private CA resource.
@@ -289,15 +252,64 @@ func (a *AWSProvider) ensureCA() error {
 		return err
 	}
 
-	// If we are in a secondary DC this is all we can do for now - the rest is
-	// handled by the Initialization routine of calling GenerateIntermediateCSR
-	// and then SetIntermediate.
+	// In a secondary DC, this is all that we can do now. The start routine
+	// does the rest: it calls GenerateIntermediateCSR and then
+	// SetIntermediate.
 	if !a.isPrimary {
 		return nil
 	}
+	return a.selfSignRoot()
+}
 
-	// CA is created and in PENDING_CERTIFCATE state, generate a self-signed cert
-	// and install it.
+// checkCA makes sure that the CA of a.arn is available, and loads its certs.
+// It does the check one time only.
+func (a *AWSProvider) checkCA() error {
+	// Only check this once on startup not on every operation
+	if a.arnChecked {
+		return nil
+	}
+
+	// Load from the resource.
+	input := &acmpca.DescribeCertificateAuthorityInput{
+		CertificateAuthorityArn: aws.String(a.arn),
+	}
+	output, err := a.client.DescribeCertificateAuthority(a.ctx, input)
+	if err != nil {
+		return err
+	}
+	status, err := caStatus(output)
+	if err != nil {
+		return err
+	}
+	// Accept the ACTIVE state and the PENDING_CERTIFICATE state. For example,
+	// the leader can change while a secondary starts.
+	if status != pcatypes.CertificateAuthorityStatusActive &&
+		status != pcatypes.CertificateAuthorityStatusPendingCertificate {
+		verb := "configured"
+		if a.caCreated {
+			verb = "created"
+		}
+		// Do not make again a CA that a user disabled. The user must delete it
+		// fully or make it again. Later we can add an explicit "recreate" config
+		// option for a rotation without a manual step. But if a user disabled a CA
+		// for a security reason, this default is simpler and safer than a
+		// workaround.
+		return fmt.Errorf("the %s PCA is not active: status is %s", verb, status)
+	}
+
+	// Load the certs
+	if err := a.loadCACerts(); err != nil {
+		return err
+	}
+	a.arnChecked = true
+	return nil
+}
+
+// selfSignRoot signs the CSR of a new root PCA with the PCA and installs the
+// cert.
+func (a *AWSProvider) selfSignRoot() error {
+	// The CA exists and is in the PENDING_CERTIFICATE state. Make a self-signed
+	// cert and install it.
 	csrPEM, err := a.getCACSR()
 	if err != nil {
 		return err
@@ -364,8 +376,28 @@ func (a *AWSProvider) createPCA() error {
 		return err
 	}
 	commonName := connect.CACN("aws", uid, a.clusterID, a.isPrimary)
+	createInput := a.createPCAInput(pcaType, keyAlg, signAlg, commonName, uid)
 
-	createInput := acmpca.CreateCertificateAuthorityInput{
+	a.logger.Debug("creating new PCA", "common_name", commonName)
+	createOutput, err := a.client.CreateCertificateAuthority(a.ctx, createInput)
+	if err != nil {
+		a.logger.Error("failed to create new PCA", "common_name", commonName, "error", err)
+		return err
+	}
+	if createOutput == nil || createOutput.CertificateAuthorityArn == nil {
+		return errors.New("invalid response from AWS PCA: no CA ARN")
+	}
+	return a.waitForPCA(*createOutput.CertificateAuthorityArn)
+}
+
+// createPCAInput returns the request that makes a new PCA.
+func (a *AWSProvider) createPCAInput(
+	pcaType pcatypes.CertificateAuthorityType,
+	keyAlg pcatypes.KeyAlgorithm,
+	signAlg pcatypes.SigningAlgorithm,
+	commonName, uid string,
+) *acmpca.CreateCertificateAuthorityInput {
+	return &acmpca.CreateCertificateAuthorityInput{
 		CertificateAuthorityType: pcaType,
 		CertificateAuthorityConfiguration: &pcatypes.CertificateAuthorityConfiguration{
 			Subject: &pcatypes.ASN1Subject{
@@ -375,8 +407,8 @@ func (a *AWSProvider) createPCA() error {
 			SigningAlgorithm: signAlg,
 		},
 		RevocationConfiguration: &pcatypes.RevocationConfiguration{
-			// TODO support CRL in future when we manage revocation in Connect more
-			// generally.
+			// TODO support CRL in the future, when Connect can revoke certificates in
+			// general.
 			CrlConfiguration: &pcatypes.CrlConfiguration{
 				Enabled: aws.Bool(false),
 			},
@@ -389,23 +421,14 @@ func (a *AWSProvider) createPCA() error {
 			{Key: aws.String("miso_datacenter"), Value: aws.String(a.datacenter)},
 		},
 	}
+}
 
-	a.logger.Debug("creating new PCA", "common_name", commonName)
-	createOutput, err := a.client.CreateCertificateAuthority(a.ctx, &createInput)
-	if err != nil {
-		a.logger.Error("failed to create new PCA", "common_name", commonName, "error", err)
-		return err
-	}
-	if createOutput == nil || createOutput.CertificateAuthorityArn == nil {
-		return errors.New("invalid response from AWS PCA: no CA ARN")
-	}
-
-	// wait for PCA to be created
-	newARN := *createOutput.CertificateAuthorityArn
+// waitForPCA waits until AWS makes the new PCA. Then it sets a.arn.
+func (a *AWSProvider) waitForPCA(newARN string) error {
 	describeInput := acmpca.DescribeCertificateAuthorityInput{
 		CertificateAuthorityArn: aws.String(newARN),
 	}
-	_, err = a.pollLoop("Private CA", AWSCreateTimeout, func() (bool, string, error) {
+	_, err := a.pollLoop("Private CA", AWSCreateTimeout, func() (bool, string, error) {
 		describeOutput, describeErr := a.client.DescribeCertificateAuthority(a.ctx, &describeInput)
 		if isInProgress(describeErr) {
 			return false, "", nil
@@ -420,8 +443,8 @@ func (a *AWSProvider) createPCA() error {
 		if status == pcatypes.CertificateAuthorityStatusPendingCertificate {
 			a.logger.Debug("new PCA is ready to accept a certificate", "pca", newARN)
 			a.arn = newARN
-			// We don't need to reload this ARN since we just created it and know what
-			// state it's in
+			// We do not load this ARN again, because we made it now and know its
+			// state
 			a.arnChecked = true
 			return true, "", nil
 		}
@@ -441,8 +464,8 @@ func (a *AWSProvider) getCACSR() (string, error) {
 		return "", err
 	}
 	if output == nil || output.Csr == nil {
-		// Probably shouldn't be able to happen but being defensive.
-		return "", fmt.Errorf("invalid response from AWS PCA: CSR is nil")
+		// This must not occur, but we check it to be safe.
+		return "", errors.New("invalid response from AWS PCA: CSR is nil")
 	}
 	return *output.Csr, nil
 }
@@ -460,14 +483,14 @@ func (a *AWSProvider) loadCACerts() error {
 	}
 
 	if a.isPrimary {
-		// Just use the cert as a root
+		// Use the cert as a root
 		a.rootPEM = lib.EnsureTrailingNewline(*output.Certificate)
 	} else {
 		a.intermediatePEM = lib.EnsureTrailingNewline(*output.Certificate)
-		// TODO(banks) support user-supplied CA being a Subordinate even in the
-		// primary DC. For now this assumes there is only one cert in the chain
+		// TODO(banks) support a Subordinate CA from the user, also in the
+		// primary DC. Now this code thinks that the chain has only one cert
 		if output.CertificateChain == nil {
-			return fmt.Errorf("Subordinate CA %s returned no chain", a.arn)
+			return fmt.Errorf("subordinate CA %s returned no chain", a.arn)
 		}
 		a.rootPEM = lib.EnsureTrailingNewline(*output.CertificateChain)
 	}
@@ -477,17 +500,26 @@ func (a *AWSProvider) loadCACerts() error {
 func (a *AWSProvider) signCSRRaw(csr *x509.CertificateRequest, templateARN string, ttl time.Duration) (string, error) {
 	// PEM encode the CSR
 	var pemBuf bytes.Buffer
-	if err := pem.Encode(&pemBuf, &pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csr.Raw}); err != nil {
+	if err := pem.Encode(&pemBuf, &pem.Block{Type: pemTypeCertificateRequest, Bytes: csr.Raw}); err != nil {
 		return "", err
 	}
 
 	return a.signCSR(pemBuf.String(), templateARN, ttl)
 }
 
-// pollWait returns how long to wait for the next poll of an async operation. We
-// optimize for times typically seen in the API. This is called _before_ the
-// first poll so we can provide a typical delay since operations are never
-// complete immediately so it's a waste to try.
+// pemTypeCertificateRequest is the PEM block type of a CSR.
+const pemTypeCertificateRequest = "CERTIFICATE REQUEST"
+
+// pollFunc does one poll of an async operation. It returns done true when the
+// operation is complete, and the result in out.
+//
+// semscope: allow(NASA-P10-09) each async operation gives its own poll function
+type pollFunc func() (done bool, out string, err error)
+
+// pollWait returns the time until the next poll of an async operation. The
+// times are the usual times of the API. The caller calls it _before_ the
+// first poll, so it gives a usual delay. An operation is never complete
+// immediately, so a poll at once has no use.
 func pollWait(attemptsMade int) time.Duration {
 	// Hard code times for now
 	waits := []time.Duration{
@@ -506,26 +538,21 @@ func pollWait(attemptsMade int) time.Duration {
 	return waits[attemptsMade]
 }
 
-func (a *AWSProvider) pollLoop(desc string, timeout time.Duration, f func() (bool, string, error)) (string, error) {
+func (a *AWSProvider) pollLoop(desc string, timeout time.Duration, f pollFunc) (string, error) {
 	attemptsMade := 0
 	start := time.Now()
 	wait := pollWait(attemptsMade)
-	for {
-		elapsed := time.Since(start)
-		if elapsed >= timeout {
-			return "", fmt.Errorf("timeout after %s waiting for %s", elapsed, desc)
-		}
-
-		a.logger.Debug(fmt.Sprintf("%s pending, waiting to check readiness", desc),
+	for time.Since(start) < timeout {
+		a.logger.Debug(desc+" pending, waiting to check readiness",
 			"wait_time", wait,
 		)
 		select {
 		case <-a.stopCh:
 			// Provider discarded
-			a.logger.Warn(fmt.Sprintf("provider instance terminated while waiting for %s.", desc))
-			return "", fmt.Errorf("provider terminated")
+			a.logger.Warn("provider instance terminated while waiting for " + desc)
+			return "", errors.New("provider terminated")
 		case <-time.After(wait):
-			// Continue looping...
+			// Continue the loop...
 		}
 
 		done, out, err := f()
@@ -533,15 +560,16 @@ func (a *AWSProvider) pollLoop(desc string, timeout time.Duration, f func() (boo
 			return "", err
 		}
 		if done {
-			return out, err
+			return out, nil
 		}
 
 		attemptsMade++
 		wait = pollWait(attemptsMade)
 	}
+	return "", fmt.Errorf("timeout after %s waiting for %s", time.Since(start), desc)
 }
 
-func (a *AWSProvider) signCSR(csrPEM string, templateARN string, ttl time.Duration) (string, error) {
+func (a *AWSProvider) signCSR(csrPEM, templateARN string, ttl time.Duration) (string, error) {
 	_, signAlg, err := keyTypeToAlgos(a.config.PrivateKeyType, a.config.PrivateKeyBits)
 	if err != nil {
 		return "", err
@@ -572,7 +600,7 @@ func (a *AWSProvider) signCSR(csrPEM string, templateARN string, ttl time.Durati
 		return "", errors.New("invalid response from AWS PCA: no certificate ARN")
 	}
 
-	// wait for certificate to be created
+	// wait until AWS makes the certificate
 	certInput := acmpca.GetCertificateInput{
 		CertificateAuthorityArn: aws.String(a.arn),
 		CertificateArn:          issueOutput.CertificateArn,
@@ -597,24 +625,24 @@ func (a *AWSProvider) signCSR(csrPEM string, templateARN string, ttl time.Durati
 }
 
 // GenerateIntermediateCSR implements Provider
-func (a *AWSProvider) GenerateIntermediateCSR() (string, string, error) {
+func (a *AWSProvider) GenerateIntermediateCSR() (csrPEM, opaque string, err error) {
 	if a.isPrimary {
-		return "", "", fmt.Errorf("provider is the root certificate authority, " +
+		return "", "", errors.New("provider is the root certificate authority, " +
 			"cannot generate an intermediate CSR")
 	}
 
-	err := a.ensureCA()
+	err = a.ensureCA()
 	if err != nil {
 		return "", "", err
 	}
 
-	// We should have the CA created now and should be able to generate the CSR.
-	pem, err := a.getCACSR()
-	return pem, "", err
+	// The CA must exist now, so we can make the CSR.
+	csrPEM, err = a.getCACSR()
+	return csrPEM, "", err
 }
 
 // SetIntermediate implements Provider
-func (a *AWSProvider) SetIntermediate(intermediatePEM string, rootPEM string, _ string) error {
+func (a *AWSProvider) SetIntermediate(intermediatePEM, rootPEM, _ string) error {
 	err := a.ensureCA()
 	if err != nil {
 		return err
@@ -647,22 +675,22 @@ func (a *AWSProvider) ActiveLeafSigningCert() (string, error) {
 	}
 
 	if a.rootPEM == "" {
-		return "", fmt.Errorf("AWS CA provider not fully Initialized")
+		return "", errors.New("AWS CA provider not fully initialized")
 	}
 
 	if a.isPrimary {
-		// In the simple case the primary DC owns a Root CA and signs with it
-		// directly so just return that for "intermediate" too since that is what we
-		// will sign leafs with.
+		// In the simple case, the primary DC owns a Root CA and signs directly with
+		// it. So return it also as the "intermediate", because it signs the
+		// leafs.
 		//
-		// TODO(banks) support user-supplied CA being a Subordinate even in the
-		// primary DC. We'd have to figure that out here and return the actual
-		// signing cert as well as somehow populate the intermediate chain.
+		// TODO(banks) support a Subordinate CA from the user, also in the
+		// primary DC. Then this code must find that case, return the real
+		// signing cert, and fill the intermediate chain.
 		return a.rootPEM, nil
 	}
 
 	if a.intermediatePEM == "" {
-		return "", fmt.Errorf("secondary AWS CA provider not fully Initialized")
+		return "", errors.New("secondary AWS CA provider not fully initialized")
 	}
 
 	return a.intermediatePEM, nil
@@ -673,7 +701,7 @@ func (a *AWSProvider) Sign(csr *x509.CertificateRequest) (string, error) {
 	connect.HackSANExtensionForCSR(csr)
 
 	if a.rootPEM == "" {
-		return "", fmt.Errorf("AWS CA provider not fully Initialized")
+		return "", errors.New("AWS CA provider not fully initialized")
 	}
 
 	a.logger.Debug("signing csr for requester",
@@ -695,8 +723,8 @@ func (a *AWSProvider) SignIntermediate(csr *x509.CertificateRequest) (string, er
 }
 
 // CrossSignCA implements Provider
-func (a *AWSProvider) CrossSignCA(newCA *x509.Certificate) (string, error) {
-	return "", fmt.Errorf("not implemented in AWS PCA provider")
+func (a *AWSProvider) CrossSignCA(_ *x509.Certificate) (string, error) {
+	return "", errors.New("not implemented in AWS PCA provider")
 }
 
 func (a *AWSProvider) disablePCA() error {
@@ -744,34 +772,33 @@ func (a *AWSProvider) Cleanup(providerTypeChange bool, otherConfig map[string]in
 			return err
 		}
 
-		// if the provider is being replaced and using an existing PCA instance
-		// then prevent deletion of that instance if the new provider uses
-		// the same instance.
+		// if a new provider replaces this provider and uses the same PCA
+		// instance, do not delete that instance.
 		if a.config.ExistingARN == awsConfig.ExistingARN {
 			return nil
 		}
 	}
 
-	if a.config.DeleteOnExit {
-		if err := a.disablePCA(); err != nil {
-			// Log the error but continue trying to delete as some errors may still
-			// allow that and this is best-effort delete anyway.
-			a.logger.Error("failed to disable PCA",
-				"pca", a.arn,
-				"error", err,
-			)
-		}
-		if err := a.deletePCA(); err != nil {
-			// Log the error but continue trying to delete as some errors may still
-			// allow that and this is best-effort delete anyway.
-			a.logger.Error("failed to delete PCA",
-				"pca", a.arn,
-				"error", err,
-			)
-		}
-		// Don't stall leader shutdown, non of the failures here are fatal.
+	if !a.config.DeleteOnExit {
 		return nil
 	}
+	if err := a.disablePCA(); err != nil {
+		// Log the error and continue to delete. The delete can work after some
+		// errors, and it is only a best-effort delete.
+		a.logger.Error("failed to disable PCA",
+			"pca", a.arn,
+			"error", err,
+		)
+	}
+	if err := a.deletePCA(); err != nil {
+		// Log the error and continue to delete. The delete can work after some
+		// errors, and it is only a best-effort delete.
+		a.logger.Error("failed to delete PCA",
+			"pca", a.arn,
+			"error", err,
+		)
+	}
+	// Do not stop the leader shutdown. No failure here is fatal.
 	return nil
 }
 
@@ -797,11 +824,13 @@ func ParseAWSCAConfig(raw map[string]interface{}) (*structs.AWSCAProviderConfig,
 		return nil, err
 	}
 
-	if err := decoder.Decode(raw); err != nil {
-		return nil, fmt.Errorf("error decoding config: %s", err)
+	err = decoder.Decode(raw)
+	if err != nil {
+		return nil, fmt.Errorf("error decoding config: %w", err)
 	}
 
-	if err := config.CommonCAProviderConfig.Validate(); err != nil {
+	err = config.Validate()
+	if err != nil {
 		return nil, err
 	}
 

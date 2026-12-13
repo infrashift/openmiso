@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,7 +26,10 @@ import (
 	"github.com/infrashift/openmiso/lib/retry"
 )
 
+// The name of the leaf cert role, and the Vault auth method types that the
+// provider knows.
 const (
+	// VaultCALeafCertRole is the name of the Vault role that signs leaf certs.
 	VaultCALeafCertRole = "leaf-cert"
 
 	VaultAuthMethodTypeAppRole      = "approle"
@@ -45,14 +49,29 @@ const (
 	VaultAuthMethodTypeToken        = "token"
 	VaultAuthMethodTypeUserpass     = "userpass"
 
-	defaultK8SServiceAccountTokenPath = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+	defaultK8SServiceAccountTokenPath = "/var/run/secrets/kubernetes.io/serviceaccount/token" //nolint:gosec // G101: a file path, not a credential.
 )
 
-var (
-	ErrBackendNotMounted     = fmt.Errorf("backend not mounted")
-	ErrBackendNotInitialized = fmt.Errorf("backend not initialized")
+// The field names of the Vault PKI API.
+const (
+	pkiFieldCertificate = "certificate"
+	pkiFieldCSR         = "csr"
+	pkiFieldKeyType     = "key_type"
+	pkiFieldTTL         = "ttl"
 )
 
+// ErrBackendNotMounted tells that the PKI mount does not exist.
+//
+// semscope: allow(NASA-P10-06) callers compare errors with this sentinel value
+var ErrBackendNotMounted = errors.New("backend not mounted")
+
+// ErrBackendNotInitialized tells that the PKI mount has no CA cert.
+//
+// semscope: allow(NASA-P10-06) callers compare errors with this sentinel value
+var ErrBackendNotInitialized = errors.New("backend not initialized")
+
+// VaultProvider is the CA provider that uses the PKI secrets engine of Vault
+// or OpenBao.
 type VaultProvider struct {
 	config *structs.VaultCAProviderConfig
 
@@ -60,6 +79,9 @@ type VaultProvider struct {
 
 	baseNamespace string
 
+	// stopWatcher stops the token renew goroutine.
+	//
+	// semscope: allow(NASA-P10-09) the cancel function of the token renew goroutine
 	stopWatcher func()
 
 	isPrimary bool
@@ -70,16 +92,17 @@ type VaultProvider struct {
 	// authFileDirs lists the directories that the auth method can read.
 	authFileDirs []string
 
-	// isConsulMountedIntermediate is used to determine if we should tune the
-	// mount if the VaultProvider is ever reconfigured. This is at most a
-	// "best guess" to determine whether this instance of Consul created the
-	// intermediate mount but will not be able to tell if an existing mount
-	// was created by Consul (in a previous running instance) or was external.
+	// isConsulMountedIntermediate tells if we must tune the mount when the
+	// VaultProvider gets a new configuration. It is only a "best guess" that
+	// this instance made the intermediate mount. It cannot tell if a previous
+	// instance or an external tool made a mount that exists.
 	isConsulMountedIntermediate bool
 }
 
+// semscope: allow(NASA-P10-06) a compile-time check that VaultProvider is a Provider
 var _ Provider = (*VaultProvider)(nil)
 
+// NewVaultProvider returns a new VaultProvider.
 func NewVaultProvider(logger hclog.Logger) *VaultProvider {
 	return &VaultProvider{
 		stopWatcher: func() {},
@@ -98,43 +121,20 @@ func vaultTLSConfig(config *structs.VaultCAProviderConfig) *vaultapi.TLSConfig {
 	}
 }
 
-// Configure sets up the provider using the given configuration.
-// Configure supports being called multiple times to re-configure the provider.
-func (v *VaultProvider) Configure(cfg ProviderConfig) error {
+// Configure sets up the provider with the given configuration. You can
+// call Configure more than one time to configure the provider again.
+func (v *VaultProvider) Configure(cfg ProviderConfig) error { //nolint:gocritic // hugeParam: Configure implements Provider.
 	config, err := ParseVaultCAConfig(cfg.RawConfig)
 	if err != nil {
 		return err
 	}
-
-	clientConf := &vaultapi.Config{
-		Address: config.Address,
-	}
-	err = clientConf.ConfigureTLS(vaultTLSConfig(config))
+	client, err := newVaultClient(config, cfg.AuthFileDirs)
 	if err != nil {
 		return err
 	}
-	client, err := vaultapi.NewClient(clientConf)
-	if err != nil {
-		return err
-	}
-
-	// We don't want to set the namespace if it's empty to prevent potential
-	// unknown behavior (what does Vault do with an empty namespace). The Vault
-	// client also makes sure the inputs are not empty strings so let's do the
-	// same.
 	if config.Namespace != "" {
-		client.SetNamespace(config.Namespace)
 		v.baseNamespace = config.Namespace
 	}
-
-	if config.AuthMethod != nil {
-		loginResp, loginErr := vaultLogin(context.Background(), client, config.AuthMethod, cfg.AuthFileDirs)
-		if loginErr != nil {
-			return loginErr
-		}
-		config.Token = loginResp.Auth.ClientToken
-	}
-	client.SetToken(config.Token)
 
 	v.config = config
 	v.client = client
@@ -143,48 +143,8 @@ func (v *VaultProvider) Configure(cfg ProviderConfig) error {
 	v.authFileDirs = cfg.AuthFileDirs
 	v.spiffeID = connect.SpiffeIDSigningForCluster(v.clusterID)
 
-	// Look up the token to see if we can auto-renew its lease.
-	secret, err := client.Auth().Token().LookupSelf()
-	if err != nil {
+	if err := v.startTokenRenewal(client, config); err != nil {
 		return err
-	} else if secret == nil {
-		return fmt.Errorf("could not look up Vault provider token: not found")
-	}
-	var token struct {
-		Renewable bool
-		TTL       int
-	}
-	if err := mapstructure.Decode(secret.Data, &token); err != nil {
-		return err
-	}
-
-	// Set up a renewer to renew the token automatically, if supported.
-	if token.Renewable || config.AuthMethod != nil {
-		lifetimeWatcher, err := client.NewLifetimeWatcher(&vaultapi.LifetimeWatcherInput{
-			Secret: &vaultapi.Secret{
-				Auth: &vaultapi.SecretAuth{
-					ClientToken:   config.Token,
-					Renewable:     token.Renewable,
-					LeaseDuration: secret.LeaseDuration,
-				},
-			},
-			Increment:     token.TTL,
-			RenewBehavior: vaultapi.RenewBehaviorIgnoreErrors,
-		})
-		if err != nil {
-			return fmt.Errorf("error beginning Vault provider token renewal: %v", err)
-		}
-
-		ctx, cancel := context.WithCancel(context.Background())
-		if v.stopWatcher != nil {
-			// stop the running watcher loop if we are re-configuring
-			v.stopWatcher()
-		}
-		v.stopWatcher = cancel
-		// NOTE: Any codepaths after v.renewToken(...) which return an error
-		// _must_ call v.stopWatcher() to prevent the renewal goroutine from
-		// leaking when the CA initialization fails and gets retried later.
-		go v.renewToken(ctx, lifetimeWatcher)
 	}
 
 	// Update the intermediate (managed) PKI mount and role
@@ -198,6 +158,94 @@ func (v *VaultProvider) Configure(cfg ProviderConfig) error {
 	return nil
 }
 
+// newVaultClient makes the Vault client of the config. It logs in with the
+// auth method of the config, if there is one, and sets config.Token.
+func newVaultClient(config *structs.VaultCAProviderConfig, authFileDirs []string) (*vaultapi.Client, error) {
+	clientConf := &vaultapi.Config{
+		Address: config.Address,
+	}
+	err := clientConf.ConfigureTLS(vaultTLSConfig(config))
+	if err != nil {
+		return nil, err
+	}
+	client, err := vaultapi.NewClient(clientConf)
+	if err != nil {
+		return nil, err
+	}
+
+	// We don't want to set the namespace if it's empty to prevent potential
+	// unknown behavior (what does Vault do with an empty namespace). The Vault
+	// client also makes sure the inputs are not empty strings so let's do the
+	// same.
+	if config.Namespace != "" {
+		client.SetNamespace(config.Namespace)
+	}
+
+	if config.AuthMethod != nil {
+		loginResp, loginErr := vaultLogin(context.Background(), client, config.AuthMethod, authFileDirs)
+		if loginErr != nil {
+			return nil, loginErr
+		}
+		config.Token = loginResp.Auth.ClientToken
+	}
+	client.SetToken(config.Token)
+	return client, nil
+}
+
+// startTokenRenewal starts the token renew goroutine, if Vault can renew the
+// token or the config has an auth method.
+func (v *VaultProvider) startTokenRenewal(client *vaultapi.Client, config *structs.VaultCAProviderConfig) error {
+	// Look up the token to see if we can auto-renew its lease.
+	secret, err := client.Auth().Token().LookupSelf()
+	if err != nil {
+		return err
+	}
+	if secret == nil {
+		return errors.New("could not look up Vault provider token: not found")
+	}
+	var token struct {
+		Renewable bool
+		TTL       int
+	}
+	err = mapstructure.Decode(secret.Data, &token)
+	if err != nil {
+		return err
+	}
+
+	// Set up a renewer to renew the token automatically, if supported.
+	if !token.Renewable && config.AuthMethod == nil {
+		return nil
+	}
+	lifetimeWatcher, err := client.NewLifetimeWatcher(&vaultapi.LifetimeWatcherInput{
+		Secret: &vaultapi.Secret{
+			Auth: &vaultapi.SecretAuth{
+				ClientToken:   config.Token,
+				Renewable:     token.Renewable,
+				LeaseDuration: secret.LeaseDuration,
+			},
+		},
+		Increment:     token.TTL,
+		RenewBehavior: vaultapi.RenewBehaviorIgnoreErrors,
+	})
+	if err != nil {
+		return fmt.Errorf("error beginning Vault provider token renewal: %w", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	if v.stopWatcher != nil {
+		// stop the watcher loop that runs, if we configure again
+		v.stopWatcher()
+	}
+	v.stopWatcher = cancel
+	// NOTE: Each code path after v.renewToken(...) that returns an error
+	// _must_ call v.stopWatcher(). If it does not, and the CA start fails and
+	// runs again later, the renew goroutine stays (a leak).
+	go v.renewToken(ctx, lifetimeWatcher)
+	return nil
+}
+
+// ValidateConfigUpdate returns an error if the new config changes the key type
+// or the key bits of the root CA without a change of RootPKIPath.
 func (v *VaultProvider) ValidateConfigUpdate(prevRaw, nextRaw map[string]interface{}) error {
 	prev, err := ParseVaultCAConfig(prevRaw)
 	if err != nil {
@@ -226,17 +274,17 @@ func (v *VaultProvider) ValidateConfigUpdate(prevRaw, nextRaw map[string]interfa
 	return nil
 }
 
-// renewToken uses a vaultapi.LifetimeWatcher to repeatedly renew our token's lease.
-// If the token can no longer be renewed and auth method is set,
-// it will re-authenticate to Vault using the auth method and restart the renewer with the new token.
+// renewToken uses a vaultapi.LifetimeWatcher to renew the lease of our token
+// again and again. If Vault does not renew the token and the config has an auth
+// method, it logs in to Vault again with the auth method. Then it starts the
+// renewer again with the new token.
 func (v *VaultProvider) renewToken(ctx context.Context, watcher *vaultapi.LifetimeWatcher) {
 	go watcher.Start()
 	defer watcher.Stop()
 
-	// These values are chosen to start the exponential backoff
-	// immediately. Since the Vault client implements its own
-	// retries, this retry is mostly to avoid resource contention
-	// and log spam.
+	// These values start the exponential backoff immediately. The
+	// Vault client has its own retries, so this retry is mostly to
+	// prevent too many resource requests and too many log lines.
 	retrier := retry.Waiter{
 		MinFailures: 1,
 		MinWait:     1 * time.Second,
@@ -255,43 +303,15 @@ func (v *VaultProvider) renewToken(ctx context.Context, watcher *vaultapi.Lifeti
 				v.logger.Error("Error renewing token for Vault provider", "error", err, "retries", retrier.Failures())
 			}
 
-			// Although the vault watcher has its own retry logic, we have encountered
-			// issues when passing an invalid Vault token which would send an error to
-			// watcher.DoneCh() immediately, causing us to start the watcher over and
-			// over again in a very tight loop.
-			if err := retrier.Wait(ctx); err != nil {
-				// only possible error is when context is cancelled
+			// The vault watcher has its own retry logic. But with a Vault token that is
+			// not valid, the watcher sent an error to watcher.DoneCh() immediately. Then
+			// we started the watcher again and again in a fast loop.
+			if waitErr := retrier.Wait(ctx); waitErr != nil {
+				// the only possible error is a cancelled context
 				return
 			}
 
-			// If the watcher has exited and auth method is enabled,
-			// re-authenticate using the auth method and set up a new watcher.
-			if v.config.AuthMethod != nil {
-				// Login to Vault using the auth method.
-				loginResp, err := vaultLogin(ctx, v.client, v.config.AuthMethod, v.authFileDirs)
-				if err != nil {
-					v.logger.Error("Error login in to Vault with %q auth method", v.config.AuthMethod.Type)
-
-					go watcher.Start()
-					continue
-				}
-
-				// Set the new token for the vault client.
-				v.client.SetToken(loginResp.Auth.ClientToken)
-				v.logger.Info("Successfully re-authenticated with Vault using auth method")
-
-				// Start the new watcher for the new token.
-				watcher, err = v.client.NewLifetimeWatcher(&vaultapi.LifetimeWatcherInput{
-					Secret:        loginResp,
-					RenewBehavior: vaultapi.RenewBehaviorIgnoreErrors,
-				})
-				if err != nil {
-					v.logger.Error("Error starting token renewal process")
-					go watcher.Start()
-					continue
-				}
-			}
-
+			watcher = v.reloginWatcher(ctx, watcher)
 			go watcher.Start()
 
 		case <-watcher.RenewCh():
@@ -299,6 +319,41 @@ func (v *VaultProvider) renewToken(ctx context.Context, watcher *vaultapi.Lifeti
 			v.logger.Info("Successfully renewed token for Vault provider")
 		}
 	}
+}
+
+// reloginWatcher logs in to Vault again with the auth method of the config,
+// and returns a new watcher for the new token. If the config has no auth
+// method, or the login fails, it returns the old watcher.
+func (v *VaultProvider) reloginWatcher(ctx context.Context, watcher *vaultapi.LifetimeWatcher) *vaultapi.LifetimeWatcher {
+	if v.config.AuthMethod == nil {
+		return watcher
+	}
+
+	// Log in to Vault with the auth method.
+	loginResp, err := vaultLogin(ctx, v.client, v.config.AuthMethod, v.authFileDirs)
+	if err != nil {
+		v.logger.Error("Error logging in to Vault with the auth method",
+			"auth_method", v.config.AuthMethod.Type,
+			"error", err,
+		)
+		return watcher
+	}
+
+	// Set the new token for the vault client.
+	v.client.SetToken(loginResp.Auth.ClientToken)
+	v.logger.Info("Successfully re-authenticated with Vault using auth method")
+
+	// Make the new watcher for the new token.
+	newWatcher, err := v.client.NewLifetimeWatcher(&vaultapi.LifetimeWatcherInput{
+		Secret:        loginResp,
+		RenewBehavior: vaultapi.RenewBehaviorIgnoreErrors,
+	})
+	if err != nil {
+		// Keep the old watcher. A nil watcher stops the server.
+		v.logger.Error("Error starting token renewal process", "error", err)
+		return watcher
+	}
+	return newWatcher
 }
 
 // State implements Provider. Vault provider needs no state other than the
@@ -310,55 +365,25 @@ func (v *VaultProvider) State() (map[string]string, error) {
 // GenerateCAChain mounts and initializes a new root PKI backend if needed.
 func (v *VaultProvider) GenerateCAChain() (string, error) {
 	if !v.isPrimary {
-		return "", fmt.Errorf("provider is not the root certificate authority")
+		return "", errors.New("provider is not the root certificate authority")
 	}
 
 	// Set up the root PKI backend if necessary.
 	rootPEM, err := v.getCA(v.config.RootPKINamespace, v.config.RootPKIPath)
-	switch err {
-	case ErrBackendNotMounted:
-
-		err := v.mountNamespaced(v.config.RootPKINamespace, v.config.RootPKIPath, &vaultapi.MountInput{
-			Type:        "pki",
-			Description: "root CA backend for OpenMiso Connect",
-			Config: vaultapi.MountConfigInput{
-				// the max lease ttl denotes the maximum ttl that secrets are created from the engine
-				// the default lease ttl is the kind of ttl that will *reliably* set the ttl to v.config.RootCertTTL
-				// https://www.vaultproject.io/docs/secrets/pki#configure-a-ca-certificate
-				MaxLeaseTTL:     v.config.RootCertTTL.String(),
-				DefaultLeaseTTL: v.config.RootCertTTL.String(),
-			},
-		})
-		if err != nil {
-			return "", fmt.Errorf("failed to mount root CA backend: %w", err)
-		}
-
-		// We want to initialize afterwards
-		fallthrough
-	case ErrBackendNotInitialized:
-		uid, err := connect.CompactUID()
+	switch {
+	case errors.Is(err, ErrBackendNotMounted):
+		err = v.mountRootPKI()
 		if err != nil {
 			return "", err
 		}
-		resp, err := v.writeNamespaced(v.config.RootPKINamespace, v.config.RootPKIPath+"root/generate/internal", map[string]interface{}{
-			"common_name": connect.CACN("vault", uid, v.clusterID, v.isPrimary),
-			"uri_sans":    v.spiffeID.URI().String(),
-			"key_type":    v.config.PrivateKeyType,
-			"key_bits":    v.config.PrivateKeyBits,
-		})
-		if err != nil {
-			return "", fmt.Errorf("failed to initialize root CA: %w", err)
-		}
-		var ok bool
-		rootPEM, ok = resp.Data["certificate"].(string)
-		if !ok {
-			return "", fmt.Errorf("unexpected response from Vault: %v", resp.Data["certificate"])
-		}
-
-	default:
-		if err != nil {
-			return "", fmt.Errorf("unexpected error while setting root PKI backend: %w", err)
-		}
+		rootPEM, err = v.generateRoot()
+	case errors.Is(err, ErrBackendNotInitialized):
+		rootPEM, err = v.generateRoot()
+	case err != nil:
+		err = fmt.Errorf("unexpected error while setting root PKI backend: %w", err)
+	}
+	if err != nil {
+		return "", err
 	}
 
 	rootChain, err := v.getCAChain(v.config.RootPKINamespace, v.config.RootPKIPath)
@@ -375,12 +400,56 @@ func (v *VaultProvider) GenerateCAChain() (string, error) {
 	return rootChain, nil
 }
 
+// mountRootPKI mounts the root PKI backend.
+func (v *VaultProvider) mountRootPKI() error {
+	err := v.mountNamespaced(v.config.RootPKINamespace, v.config.RootPKIPath, &vaultapi.MountInput{
+		Type:        "pki",
+		Description: "root CA backend for OpenMiso Connect",
+		Config: vaultapi.MountConfigInput{
+			// the max lease ttl is the maximum ttl of the secrets that the engine makes.
+			// the default lease ttl *always* sets the ttl to v.config.RootCertTTL
+			// https://www.vaultproject.io/docs/secrets/pki#configure-a-ca-certificate
+			MaxLeaseTTL:     v.config.RootCertTTL.String(),
+			DefaultLeaseTTL: v.config.RootCertTTL.String(),
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to mount root CA backend: %w", err)
+	}
+	return nil
+}
+
+// generateRoot makes the root CA in the root PKI backend and returns its cert.
+func (v *VaultProvider) generateRoot() (string, error) {
+	uid, err := connect.CompactUID()
+	if err != nil {
+		return "", err
+	}
+	resp, err := v.writeNamespaced(v.config.RootPKINamespace, v.config.RootPKIPath+"root/generate/internal", map[string]interface{}{
+		"common_name":   connect.CACN("vault", uid, v.clusterID, v.isPrimary),
+		"uri_sans":      v.spiffeID.URI().String(),
+		pkiFieldKeyType: v.config.PrivateKeyType,
+		"key_bits":      v.config.PrivateKeyBits,
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to initialize root CA: %w", err)
+	}
+	if resp == nil {
+		return "", errors.New("empty response from Vault when generating the root CA")
+	}
+	rootPEM, ok := resp.Data[pkiFieldCertificate].(string)
+	if !ok {
+		return "", fmt.Errorf("unexpected response from Vault: %v", resp.Data[pkiFieldCertificate])
+	}
+	return rootPEM, nil
+}
+
 // GenerateIntermediateCSR creates a private key and generates a CSR
-// for another datacenter's root to sign, overwriting the intermediate backend
-// in the process.
-func (v *VaultProvider) GenerateIntermediateCSR() (string, string, error) {
+// for the root of another datacenter to sign. It replaces the intermediate
+// backend.
+func (v *VaultProvider) GenerateIntermediateCSR() (csrPEM, keyID string, err error) {
 	if v.isPrimary {
-		return "", "", fmt.Errorf("provider is the root certificate authority, " +
+		return "", "", errors.New("provider is the root certificate authority, " +
 			"cannot generate an intermediate CSR")
 	}
 
@@ -393,63 +462,27 @@ func (v *VaultProvider) setupIntermediatePKIPath() error {
 	}
 
 	_, err := v.getCA(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath)
-	if err != nil {
-		if err == ErrBackendNotMounted {
-			err := v.mountNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath, &vaultapi.MountInput{
-				Type:        "pki",
-				Description: "intermediate CA backend for OpenMiso Connect",
-				Config:      mountConfig,
-			})
-			if err != nil {
-				return fmt.Errorf("failed to mount intermediate PKI backend: %w", err)
-			}
-			// Required to determine if we should tune the mount
-			// if the VaultProvider is ever reconfigured.
-			v.isConsulMountedIntermediate = true
-
-		} else if err == ErrBackendNotInitialized {
-			// If this is the first time calling setupIntermediatePKIPath, the backend
-			// will not have been initialized. Since the mount is ready we can suppress
-			// this error.
-		} else {
-			return fmt.Errorf("unexpected error while fetching intermediate CA: %w", err)
+	switch {
+	case err == nil:
+		v.tuneIntermediatePKI(&mountConfig)
+	case errors.Is(err, ErrBackendNotMounted):
+		if mountErr := v.mountIntermediatePKI(&mountConfig); mountErr != nil {
+			return mountErr
 		}
-	} else {
-		v.logger.Info("Found existing Intermediate PKI path mount",
-			"namespace", v.config.IntermediatePKINamespace,
-			"path", v.config.IntermediatePKIPath,
-		)
-
-		// This codepath requires the Vault policy:
-		//
-		//   path "/sys/mounts/<intermediate_pki_path>/tune" {
-		//     capabilities = [ "update" ]
-		//   }
-		//
-		err := v.tuneMountNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath, &mountConfig)
-		if err != nil {
-			if v.isConsulMountedIntermediate {
-				v.logger.Warn("Intermediate PKI path was mounted by OpenMiso but could not be tuned",
-					"namespace", v.config.IntermediatePKINamespace,
-					"path", v.config.IntermediatePKIPath,
-					"error", err,
-				)
-			} else {
-				v.logger.Debug("Failed to tune Intermediate PKI mount. 403 Forbidden is expected if OpenMiso does not have tune capabilities for the Intermediate PKI mount (i.e. using Vault-managed policies)",
-					"namespace", v.config.IntermediatePKINamespace,
-					"path", v.config.IntermediatePKIPath,
-					"error", err,
-				)
-			}
-		}
+	case errors.Is(err, ErrBackendNotInitialized):
+		// At the first call to setupIntermediatePKIPath, the backend has no
+		// intermediate yet. The mount is ready, so we can ignore
+		// this error.
+	default:
+		return fmt.Errorf("unexpected error while fetching intermediate CA: %w", err)
 	}
 
-	// Create the role for issuing leaf certs
+	// Create the role that issues leaf certs
 	rolePath := v.config.IntermediatePKIPath + "roles/" + VaultCALeafCertRole
 	_, err = v.writeNamespaced(v.config.IntermediatePKINamespace, rolePath, map[string]interface{}{
 		"allow_any_name":   true,
 		"allowed_uri_sans": "spiffe://*",
-		"key_type":         "any",
+		pkiFieldKeyType:    "any",
 		"max_ttl":          v.config.LeafCertTTL.String(),
 		"no_store":         true,
 		"require_cn":       false,
@@ -461,48 +494,97 @@ func (v *VaultProvider) setupIntermediatePKIPath() error {
 	return err
 }
 
+// mountIntermediatePKI mounts the intermediate PKI backend.
+func (v *VaultProvider) mountIntermediatePKI(mountConfig *vaultapi.MountConfigInput) error {
+	err := v.mountNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath, &vaultapi.MountInput{
+		Type:        "pki",
+		Description: "intermediate CA backend for OpenMiso Connect",
+		Config:      *mountConfig,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to mount intermediate PKI backend: %w", err)
+	}
+	// We use this to know if we must tune the mount
+	// when the VaultProvider gets a new configuration.
+	v.isConsulMountedIntermediate = true
+	return nil
+}
+
+// tuneIntermediatePKI tunes the intermediate PKI mount that exists. A failure
+// is not fatal, so it only logs it.
+func (v *VaultProvider) tuneIntermediatePKI(mountConfig *vaultapi.MountConfigInput) {
+	v.logger.Info("Found existing Intermediate PKI path mount",
+		"namespace", v.config.IntermediatePKINamespace,
+		"path", v.config.IntermediatePKIPath,
+	)
+
+	// This codepath requires the Vault policy:
+	//
+	//   path "/sys/mounts/<intermediate_pki_path>/tune" {
+	//     capabilities = [ "update" ]
+	//   }
+	//
+	err := v.tuneMountNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath, mountConfig)
+	if err == nil {
+		return
+	}
+	if v.isConsulMountedIntermediate {
+		v.logger.Warn("Intermediate PKI path was mounted by OpenMiso but could not be tuned",
+			"namespace", v.config.IntermediatePKINamespace,
+			"path", v.config.IntermediatePKIPath,
+			"error", err,
+		)
+		return
+	}
+	v.logger.Debug("Failed to tune Intermediate PKI mount. 403 Forbidden is expected if OpenMiso does not have tune capabilities for the Intermediate PKI mount (i.e. using Vault-managed policies)",
+		"namespace", v.config.IntermediatePKINamespace,
+		"path", v.config.IntermediatePKIPath,
+		"error", err,
+	)
+}
+
 // generateIntermediateCSR returns the CSR and key_id (only present in
 // Vault 1.11+) or any errors encountered.
-func (v *VaultProvider) generateIntermediateCSR() (string, string, error) {
+func (v *VaultProvider) generateIntermediateCSR() (csrPEM, keyID string, err error) {
 	// Generate a new intermediate CSR for the root to sign.
 	uid, err := connect.CompactUID()
 	if err != nil {
 		return "", "", err
 	}
 	data, err := v.writeNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"intermediate/generate/internal", map[string]interface{}{
-		"common_name": connect.CACN("vault", uid, v.clusterID, v.isPrimary),
-		"key_type":    v.config.PrivateKeyType,
-		"key_bits":    v.config.PrivateKeyBits,
-		"uri_sans":    v.spiffeID.URI().String(),
+		"common_name":   connect.CACN("vault", uid, v.clusterID, v.isPrimary),
+		pkiFieldKeyType: v.config.PrivateKeyType,
+		"key_bits":      v.config.PrivateKeyBits,
+		"uri_sans":      v.spiffeID.URI().String(),
 	})
 	if err != nil {
 		return "", "", err
 	}
-	if data == nil || data.Data["csr"] == "" {
-		return "", "", fmt.Errorf("got empty value when generating intermediate CSR")
+	if data == nil || data.Data[pkiFieldCSR] == "" {
+		return "", "", errors.New("got empty value when generating intermediate CSR")
 	}
-	csr, ok := data.Data["csr"].(string)
+	csr, ok := data.Data[pkiFieldCSR].(string)
 	if !ok {
-		return "", "", fmt.Errorf("csr result is not a string")
+		return "", "", errors.New("csr result is not a string")
 	}
-	// Vault 1.11+ will return a "key_id" field which helps
-	// identify the correct issuer to set as default.
+	// Vault 1.11+ returns a "key_id" field. It helps to find
+	// the correct issuer to set as default.
 	// https://github.com/hashicorp/vault/blob/e445c8b4f58dc20a0316a7fd1b5725b401c3b17a/builtin/logical/pki/path_intermediate.go#L154
-	if rawkeyId, ok := data.Data["key_id"]; ok {
-		keyId, ok := rawkeyId.(string)
+	if rawKeyID, ok := data.Data["key_id"]; ok {
+		id, ok := rawKeyID.(string)
 		if !ok {
-			return "", "", fmt.Errorf("key_id is not a string")
+			return "", "", errors.New("key_id is not a string")
 		}
-		return csr, keyId, nil
+		return csr, id, nil
 	}
 	return csr, "", nil
 }
 
-// SetIntermediate writes the incoming intermediate and root certificates to the
+// SetIntermediate writes the given intermediate and root certificates to the
 // intermediate backend (as a chain).
-func (v *VaultProvider) SetIntermediate(intermediatePEM, rootPEM, keyId string) error {
+func (v *VaultProvider) SetIntermediate(intermediatePEM, rootPEM, keyID string) error {
 	if v.isPrimary {
-		return fmt.Errorf("cannot set an intermediate using another root in the primary datacenter")
+		return errors.New("cannot set an intermediate using another root in the primary datacenter")
 	}
 
 	err := validateSetIntermediate(intermediatePEM, rootPEM, v.spiffeID)
@@ -511,15 +593,15 @@ func (v *VaultProvider) SetIntermediate(intermediatePEM, rootPEM, keyId string) 
 	}
 
 	importResp, err := v.writeNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"intermediate/set-signed", map[string]interface{}{
-		"certificate": intermediatePEM,
+		pkiFieldCertificate: intermediatePEM,
 	})
 	if err != nil {
 		return err
 	}
 
-	// Vault 1.11+ will return a non-nil response from intermediate/set-signed
+	// Vault 1.11+ returns a non-nil response from intermediate/set-signed
 	if importResp != nil {
-		err := v.setDefaultIntermediateIssuer(importResp, keyId)
+		err := v.setDefaultIntermediateIssuer(importResp, keyID)
 		if err != nil {
 			return fmt.Errorf("failed to update default intermediate issuer: %w", err)
 		}
@@ -528,107 +610,108 @@ func (v *VaultProvider) SetIntermediate(intermediatePEM, rootPEM, keyId string) 
 	return nil
 }
 
-// ActiveIntermediate returns the current intermediate certificate.
+// ActiveLeafSigningCert returns the current intermediate certificate.
 func (v *VaultProvider) ActiveLeafSigningCert() (string, error) {
 	cert, err := v.getCA(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath)
 
-	// This error is expected when calling initializeSecondaryCA for the
-	// first time. It means that the backend is mounted and ready, but
+	// We expect this error at the first call to initializeSecondaryCA.
+	// It means that the backend mount exists and is ready, but
 	// there is no intermediate.
-	// This error is swallowed because there is nothing the caller can do
-	// about it. The caller needs to handle the empty cert though and
+	// We ignore this error, because the caller cannot do anything
+	// about it. But the caller must accept the empty cert and
 	// create an intermediate CA.
-	if err == ErrBackendNotInitialized {
+	if errors.Is(err, ErrBackendNotInitialized) {
 		return "", nil
 	}
 	return cert, err
 }
 
 // getCA returns the raw CA cert for the given endpoint if there is one.
-// We have to use the raw NewRequest call here instead of Logical().Read
-// because the endpoint only returns the raw PEM contents of the CA cert
-// and not the typical format of the secrets endpoints.
+// We must use the raw NewRequest call here, not Logical().Read. The
+// endpoint returns only the raw PEM text of the CA cert, not the usual
+// format of the secrets endpoints.
 func (v *VaultProvider) getCA(namespace, path string) (string, error) {
-	resp, err := v.client.WithNamespace(v.getNamespace(namespace)).Logical().ReadRaw(path + "/ca/pem")
-	if resp != nil {
-		defer resp.Body.Close()
-	}
-	if resp != nil && resp.StatusCode == http.StatusNotFound {
-		return "", ErrBackendNotMounted
-	}
+	root, err := v.readRaw(namespace, path+"/ca/pem")
 	if err != nil {
 		return "", err
 	}
-
-	bytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	root := lib.EnsureTrailingNewline(string(bytes))
 	if root == "" {
 		return "", ErrBackendNotInitialized
 	}
-
 	return root, nil
 }
 
-// TODO: refactor to remove duplication with getCA
-func (v *VaultProvider) getCAChain(namespace, path string) (string, error) {
-	resp, err := v.client.WithNamespace(v.getNamespace(namespace)).Logical().ReadRaw(path + "/ca_chain")
+// readRaw reads the raw body of a Vault endpoint, with a new line at the end.
+// It returns ErrBackendNotMounted when the endpoint does not exist.
+func (v *VaultProvider) readRaw(namespace, path string) (string, error) {
+	resp, err := v.client.WithNamespace(v.getNamespace(namespace)).Logical().ReadRaw(path)
 	if resp != nil {
-		defer resp.Body.Close()
+		defer v.closeBody(resp.Body)
 	}
 	if resp != nil && resp.StatusCode == http.StatusNotFound {
 		return "", ErrBackendNotMounted
 	}
 	if err != nil {
 		return "", err
+	}
+	if resp == nil {
+		return "", fmt.Errorf("empty response from Vault for %s", path)
 	}
 
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", err
 	}
+	return lib.EnsureTrailingNewline(string(raw)), nil
+}
 
-	root := lib.EnsureTrailingNewline(string(raw))
-	return root, nil
+// closeBody closes a response body. A close error does not change the
+// result, so closeBody only logs it.
+func (v *VaultProvider) closeBody(body io.Closer) {
+	if err := body.Close(); err != nil {
+		v.logger.Debug("failed to close the Vault response body", "error", err)
+	}
+}
+
+// getCAChain returns the raw CA chain of the given endpoint.
+func (v *VaultProvider) getCAChain(namespace, path string) (string, error) {
+	return v.readRaw(namespace, path+"/ca_chain")
 }
 
 // GenerateLeafSigningCert mounts the configured intermediate PKI backend if
-// necessary, then generates and signs a new CA CSR using the root PKI backend
-// and updates the intermediate backend to use that new certificate.
+// necessary. Then it makes a new CA CSR, signs it with the root PKI backend,
+// and sets the intermediate backend to use that new certificate.
 func (v *VaultProvider) GenerateLeafSigningCert() (string, error) {
-	csr, keyId, err := v.generateIntermediateCSR()
+	csr, keyID, err := v.generateIntermediateCSR()
 	if err != nil {
 		return "", err
 	}
 
 	// Sign the CSR with the root backend.
 	intermediate, err := v.writeNamespaced(v.config.RootPKINamespace, v.config.RootPKIPath+"root/sign-intermediate", map[string]interface{}{
-		"csr":            csr,
+		pkiFieldCSR:      csr,
 		"use_csr_values": true,
 		"format":         "pem_bundle",
-		"ttl":            v.config.IntermediateCertTTL.String(),
+		pkiFieldTTL:      v.config.IntermediateCertTTL.String(),
 	})
 	if err != nil {
 		return "", err
 	}
-	if intermediate == nil || intermediate.Data["certificate"] == "" {
-		return "", fmt.Errorf("got empty value when generating intermediate certificate")
+	if intermediate == nil || intermediate.Data[pkiFieldCertificate] == "" {
+		return "", errors.New("got empty value when generating intermediate certificate")
 	}
 
 	// Set the intermediate backend to use the new certificate.
 	importResp, err := v.writeNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"intermediate/set-signed", map[string]interface{}{
-		"certificate": intermediate.Data["certificate"],
+		pkiFieldCertificate: intermediate.Data[pkiFieldCertificate],
 	})
 	if err != nil {
 		return "", err
 	}
 
-	// Vault 1.11+ will return a non-nil response from intermediate/set-signed
+	// Vault 1.11+ returns a non-nil response from intermediate/set-signed
 	if importResp != nil {
-		err := v.setDefaultIntermediateIssuer(importResp, keyId)
+		err := v.setDefaultIntermediateIssuer(importResp, keyID)
 		if err != nil {
 			return "", fmt.Errorf("failed to update default intermediate issuer: %w", err)
 		}
@@ -637,84 +720,100 @@ func (v *VaultProvider) GenerateLeafSigningCert() (string, error) {
 	return v.ActiveLeafSigningCert()
 }
 
-// setDefaultIntermediateIssuer updates the default issuer for
-// intermediate CA since Vault, as part of its 1.11+ support for
-// multiple issuers, no longer overwrites the default issuer when
-// generateIntermediateCSR (intermediate/generate/internal) is called.
+// setDefaultIntermediateIssuer updates the default issuer for the
+// intermediate CA. Vault 1.11+ supports more than one issuer, and it does
+// not replace the default issuer when we call
+// generateIntermediateCSR (intermediate/generate/internal).
 //
-// The response we get from calling [/intermediate/set-signed]
-// should contain a "mapping" data field we can use to cross-reference
-// with the keyId returned when calling [/intermediate/generate/internal].
+// The response of [/intermediate/set-signed] must have a "mapping"
+// data field. We compare it with the keyId that
+// [/intermediate/generate/internal] returns.
 //
-// After a new default issuer is written, this function also cleans up
-// the previous default issuer along with its associated key.
+// After it writes a new default issuer, this function also removes
+// the previous default issuer and its key.
 //
 // [/intermediate/set-signed]: https://developer.hashicorp.com/vault/api-docs/secret/pki#import-ca-certificates-and-keys
 // [/intermediate/generate/internal]: https://developer.hashicorp.com/vault/api-docs/secret/pki#generate-intermediate-csr
-func (v *VaultProvider) setDefaultIntermediateIssuer(vaultResp *vaultapi.Secret, keyId string) error {
-	if vaultResp.Data["mapping"] == nil {
-		return fmt.Errorf("expected Vault response data to have a 'mapping' key")
-	}
-	if keyId == "" {
-		return fmt.Errorf("expected non-empty keyId")
+func (v *VaultProvider) setDefaultIntermediateIssuer(vaultResp *vaultapi.Secret, keyID string) error {
+	intermediateID, err := issuerForKey(vaultResp, keyID)
+	if err != nil {
+		return err
 	}
 
-	mapping, ok := vaultResp.Data["mapping"].(map[string]any)
-	if !ok {
-		return fmt.Errorf("unexpected type for 'mapping' value in Vault response")
-	}
-
-	var intermediateId string
-	// The value in this KV pair is called "key"
-	for issuer, key := range mapping {
-		if key == keyId {
-			// Expect to find the key_id we got from Vault when we
-			// generated the intermediate CSR.
-			intermediateId = issuer
-			break
-		}
-	}
-	if intermediateId == "" {
-		return fmt.Errorf("could not find key_id %q in response from vault", keyId)
-	}
-
-	// For Vault 1.11+ it is important to GET then POST to avoid clobbering fields
-	// like `default_follows_latest_issuer`.
+	// For Vault 1.11+, do a GET and then a POST. Then we do not change fields
+	// such as `default_follows_latest_issuer`.
 	// https://developer.hashicorp.com/vault/api-docs/secret/pki#default_follows_latest_issuer
 	resp, err := v.readNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"config/issuers")
 	if err != nil {
 		return fmt.Errorf("could not read from /config/issuers: %w", err)
 	}
+	if resp == nil {
+		return errors.New("empty Vault response from /pki/config/issuers")
+	}
 	issuersConf := resp.Data
 	prevIssuer, ok := issuersConf["default"].(string)
 	if !ok {
-		return fmt.Errorf("unexpected type for 'default' value in Vault response from /pki/config/issuers")
+		return errors.New("unexpected type for 'default' value in Vault response from /pki/config/issuers")
 	}
 
-	if prevIssuer == intermediateId {
+	if prevIssuer == intermediateID {
 		return nil
 	}
 
 	// Overwrite the default issuer
-	issuersConf["default"] = intermediateId
+	issuersConf["default"] = intermediateID
 	_, err = v.writeNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"config/issuers", issuersConf)
 	if err != nil {
 		return fmt.Errorf("could not write default issuer to /config/issuers: %w", err)
 	}
+	return v.deleteIssuer(prevIssuer)
+}
 
+// issuerForKey returns the issuer ID of keyID in the "mapping" field of a
+// response from /intermediate/set-signed.
+func issuerForKey(vaultResp *vaultapi.Secret, keyID string) (string, error) {
+	if vaultResp.Data["mapping"] == nil {
+		return "", errors.New("expected Vault response data to have a 'mapping' key")
+	}
+	if keyID == "" {
+		return "", errors.New("expected non-empty keyId")
+	}
+
+	mapping, ok := vaultResp.Data["mapping"].(map[string]any)
+	if !ok {
+		return "", errors.New("unexpected type for 'mapping' value in Vault response")
+	}
+
+	// The name of the value in this KV pair is "key"
+	for issuer, key := range mapping {
+		if key == keyID {
+			// Expect to find the key_id we got from Vault when we
+			// generated the intermediate CSR.
+			return issuer, nil
+		}
+	}
+	return "", fmt.Errorf("could not find key_id %q in response from vault", keyID)
+}
+
+// deleteIssuer deletes a previous issuer and its key. A failed delete is not
+// fatal, so it only logs it.
+func (v *VaultProvider) deleteIssuer(prevIssuer string) error {
 	// Find the key_id of the previous issuer. In Consul, issuers have 1:1 relationship with
 	// keys so we can delete issuer first then the key.
-	resp, err = v.readNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"issuer/"+prevIssuer)
+	resp, err := v.readNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"issuer/"+prevIssuer)
 	if err != nil {
 		return fmt.Errorf("could not read issuer %q: %w", prevIssuer, err)
 	}
-	prevKeyId, ok := resp.Data["key_id"].(string)
+	if resp == nil {
+		return fmt.Errorf("empty Vault response for issuer %q", prevIssuer)
+	}
+	prevKeyID, ok := resp.Data["key_id"].(string)
 	if !ok {
-		return fmt.Errorf("unexpected type for 'key_id' value in Vault response")
+		return errors.New("unexpected type for 'key_id' value in Vault response")
 	}
 
-	// Delete the previously known default issuer to prevent the number of unused
-	// issuers from increasing too much.
+	// Delete the previous default issuer, so that the number of unused
+	// issuers does not become too large.
 	_, err = v.deleteNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"issuer/"+prevIssuer)
 	if err != nil {
 		v.logger.Warn("Could not delete previous issuer. Manually delete from Vault to prevent the list of issuers from growing too large.",
@@ -722,11 +821,11 @@ func (v *VaultProvider) setDefaultIntermediateIssuer(vaultResp *vaultapi.Secret,
 			"error", err)
 	}
 
-	// Keys can only be deleted if there are no more issuers referencing them.
-	_, err = v.deleteNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"key/"+prevKeyId)
+	// We can delete a key only when no issuer refers to it.
+	_, err = v.deleteNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"key/"+prevKeyID)
 	if err != nil {
 		v.logger.Warn("Could not delete previous key. Manually delete from Vault to prevent the list of keys from growing too large.",
-			"prev_key_id", prevKeyId,
+			"prev_key_id", prevKeyID,
 			"error", err)
 	}
 
@@ -734,37 +833,37 @@ func (v *VaultProvider) setDefaultIntermediateIssuer(vaultResp *vaultapi.Secret,
 }
 
 // Sign calls the configured role in the intermediate PKI backend to issue
-// a new leaf certificate based on the provided CSR, with the issuing
-// intermediate CA cert attached.
+// a new leaf certificate for the given CSR. The result includes the
+// intermediate CA cert that signs it.
 func (v *VaultProvider) Sign(csr *x509.CertificateRequest) (string, error) {
 	connect.HackSANExtensionForCSR(csr)
 
 	var pemBuf bytes.Buffer
-	if err := pem.Encode(&pemBuf, &pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csr.Raw}); err != nil {
+	if err := pem.Encode(&pemBuf, &pem.Block{Type: pemTypeCertificateRequest, Bytes: csr.Raw}); err != nil {
 		return "", err
 	}
 
 	// Use the leaf cert role to sign a new cert for this CSR.
 	response, err := v.writeNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath+"sign/"+VaultCALeafCertRole, map[string]interface{}{
-		"csr": pemBuf.String(),
-		"ttl": v.config.LeafCertTTL.String(),
+		pkiFieldCSR: pemBuf.String(),
+		pkiFieldTTL: v.config.LeafCertTTL.String(),
 	})
 	if err != nil {
-		return "", fmt.Errorf("error issuing cert: %v", err)
+		return "", fmt.Errorf("error issuing cert: %w", err)
 	}
-	if response == nil || response.Data["certificate"] == "" || response.Data["issuing_ca"] == "" {
-		return "", fmt.Errorf("certificate info returned from Vault was blank")
+	if response == nil || response.Data[pkiFieldCertificate] == "" || response.Data["issuing_ca"] == "" {
+		return "", errors.New("certificate info returned from Vault was blank")
 	}
 
-	cert, ok := response.Data["certificate"].(string)
+	cert, ok := response.Data[pkiFieldCertificate].(string)
 	if !ok {
-		return "", fmt.Errorf("certificate was not a string")
+		return "", errors.New("certificate was not a string")
 	}
 	return lib.EnsureTrailingNewline(cert), nil
 }
 
-// SignIntermediate returns a signed CA certificate with a path length constraint
-// of 0 to ensure that the certificate cannot be used to generate further CA certs.
+// SignIntermediate returns a signed CA certificate with a path length limit
+// of 0. Then nobody can use the certificate to sign more CA certs.
 func (v *VaultProvider) SignIntermediate(csr *x509.CertificateRequest) (string, error) {
 	err := validateSignIntermediate(csr, v.spiffeID)
 	if err != nil {
@@ -772,29 +871,29 @@ func (v *VaultProvider) SignIntermediate(csr *x509.CertificateRequest) (string, 
 	}
 
 	var pemBuf bytes.Buffer
-	err = pem.Encode(&pemBuf, &pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csr.Raw})
+	err = pem.Encode(&pemBuf, &pem.Block{Type: pemTypeCertificateRequest, Bytes: csr.Raw})
 	if err != nil {
 		return "", err
 	}
 
 	// Sign the CSR with the root backend.
 	data, err := v.writeNamespaced(v.config.RootPKINamespace, v.config.RootPKIPath+"root/sign-intermediate", map[string]interface{}{
-		"csr":             pemBuf.String(),
+		pkiFieldCSR:       pemBuf.String(),
 		"use_csr_values":  true,
 		"format":          "pem_bundle",
 		"max_path_length": 0,
-		"ttl":             v.config.IntermediateCertTTL.String(),
+		pkiFieldTTL:       v.config.IntermediateCertTTL.String(),
 	})
 	if err != nil {
 		return "", err
 	}
-	if data == nil || data.Data["certificate"] == "" {
-		return "", fmt.Errorf("got empty value when generating intermediate certificate")
+	if data == nil || data.Data[pkiFieldCertificate] == "" {
+		return "", errors.New("got empty value when generating intermediate certificate")
 	}
 
-	intermediate, ok := data.Data["certificate"].(string)
+	intermediate, ok := data.Data[pkiFieldCertificate].(string)
 	if !ok {
-		return "", fmt.Errorf("signed intermediate result is not a string")
+		return "", errors.New("signed intermediate result is not a string")
 	}
 
 	return lib.EnsureTrailingNewline(intermediate), nil
@@ -809,32 +908,32 @@ func (v *VaultProvider) CrossSignCA(cert *x509.Certificate) (string, error) {
 	}
 	rootCert, err := connect.ParseCert(rootPEM)
 	if err != nil {
-		return "", fmt.Errorf("error parsing root cert: %v", err)
+		return "", fmt.Errorf("error parsing root cert: %w", err)
 	}
 	if rootCert.NotAfter.Before(time.Now()) {
-		return "", fmt.Errorf("root certificate is expired")
+		return "", errors.New("root certificate is expired")
 	}
 
 	var pemBuf bytes.Buffer
-	err = pem.Encode(&pemBuf, &pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
+	err = pem.Encode(&pemBuf, &pem.Block{Type: pemTypeCertificate, Bytes: cert.Raw})
 	if err != nil {
 		return "", err
 	}
 
 	// Have the root PKI backend sign this cert.
 	response, err := v.writeNamespaced(v.config.RootPKINamespace, v.config.RootPKIPath+"root/sign-self-issued", map[string]interface{}{
-		"certificate": pemBuf.String(),
+		pkiFieldCertificate: pemBuf.String(),
 	})
 	if err != nil {
-		return "", fmt.Errorf("error having Vault cross-sign cert: %v", err)
+		return "", fmt.Errorf("error having Vault cross-sign cert: %w", err)
 	}
-	if response == nil || response.Data["certificate"] == "" {
-		return "", fmt.Errorf("certificate info returned from Vault was blank")
+	if response == nil || response.Data[pkiFieldCertificate] == "" {
+		return "", errors.New("certificate info returned from Vault was blank")
 	}
 
-	xcCert, ok := response.Data["certificate"].(string)
+	xcCert, ok := response.Data[pkiFieldCertificate].(string)
 	if !ok {
-		return "", fmt.Errorf("certificate was not a string")
+		return "", errors.New("certificate was not a string")
 	}
 
 	return lib.EnsureTrailingNewline(xcCert), nil
@@ -845,9 +944,9 @@ func (v *VaultProvider) SupportsCrossSigning() (bool, error) {
 	return true, nil
 }
 
-// Cleanup unmounts the configured intermediate PKI backend. It's fine to tear
-// this down and recreate it on small config changes because the intermediate
-// certs get bundled with the leaf certs, so there's no cost to the CA changing.
+// Cleanup unmounts the configured intermediate PKI backend. It is safe to
+// remove it and make it again for small config changes. The leaf certs include
+// the intermediate certs, so a CA change has no cost.
 func (v *VaultProvider) Cleanup(providerTypeChange bool, otherConfig map[string]interface{}) error {
 	v.Stop()
 
@@ -857,22 +956,19 @@ func (v *VaultProvider) Cleanup(providerTypeChange bool, otherConfig map[string]
 			return err
 		}
 
-		// if the intermeidate PKI path isn't changing we don't want to delete it as
-		// Cleanup is called after initializing the new provider
+		// if the intermediate PKI path stays the same, do not delete it. The
+		// new provider calls Cleanup after it starts
 		if newConfig.IntermediatePKIPath == v.config.IntermediatePKIPath {
 			return nil
 		}
 	}
 
 	err := v.unmountNamespaced(v.config.IntermediatePKINamespace, v.config.IntermediatePKIPath)
-
-	switch err {
-	case ErrBackendNotMounted, ErrBackendNotInitialized:
-		// suppress these errors if we didn't finish initialization before
+	if errors.Is(err, ErrBackendNotMounted) || errors.Is(err, ErrBackendNotInitialized) {
+		// ignore these errors if the start did not finish before
 		return nil
-	default:
-		return err
 	}
+	return err
 }
 
 // Stop shuts down the token renew goroutine.
@@ -880,7 +976,7 @@ func (v *VaultProvider) Stop() {
 	v.stopWatcher()
 }
 
-// We use raw path here
+// mountNamespaced mounts a backend at the raw path in the namespace.
 func (v *VaultProvider) mountNamespaced(namespace, path string, mountInfo *vaultapi.MountInput) error {
 	return v.client.WithNamespace(v.getNamespace(namespace)).Sys().Mount(path, mountInfo)
 }
@@ -893,15 +989,15 @@ func (v *VaultProvider) unmountNamespaced(namespace, path string) error {
 	return v.client.WithNamespace(v.getNamespace(namespace)).Sys().Unmount(path)
 }
 
-func (v *VaultProvider) readNamespaced(namespace string, resource string) (*vaultapi.Secret, error) {
+func (v *VaultProvider) readNamespaced(namespace, resource string) (*vaultapi.Secret, error) {
 	return v.client.WithNamespace(v.getNamespace(namespace)).Logical().Read(resource)
 }
 
-func (v *VaultProvider) writeNamespaced(namespace string, resource string, data map[string]interface{}) (*vaultapi.Secret, error) {
+func (v *VaultProvider) writeNamespaced(namespace, resource string, data map[string]interface{}) (*vaultapi.Secret, error) {
 	return v.client.WithNamespace(v.getNamespace(namespace)).Logical().Write(resource, data)
 }
 
-func (v *VaultProvider) deleteNamespaced(namespace string, resource string) (*vaultapi.Secret, error) {
+func (v *VaultProvider) deleteNamespaced(namespace, resource string) (*vaultapi.Secret, error) {
 	return v.client.WithNamespace(v.getNamespace(namespace)).Logical().Delete(resource)
 }
 
@@ -912,17 +1008,16 @@ func (v *VaultProvider) getNamespace(namespace string) string {
 	return v.baseNamespace
 }
 
-// autotidyIssuers sets Vault's auto-tidy to remove expired issuers
-// Returns a boolean on success for testing (as there is no post-facto way of
-// checking if it is set). Logs at info level on failure to set and why,
-// returning the log message for test purposes as well.
-func (v *VaultProvider) autotidyIssuers(path string) (bool, string) {
+// autotidyIssuers sets the auto-tidy of Vault to remove expired issuers.
+// It returns true when it succeeds, for the tests (we cannot check the
+// setting later). When it fails, it logs the cause at info level and
+// returns the log message, also for the tests.
+func (v *VaultProvider) autotidyIssuers(path string) (tidySet bool, errStr string) {
 	s, err := v.client.Logical().Write(path+"/config/auto-tidy",
 		map[string]interface{}{
 			"enabled":              true,
 			"tidy_expired_issuers": true,
 		})
-	var errStr string
 	if err != nil {
 		errStr = err.Error()
 		switch {
@@ -936,15 +1031,15 @@ func (v *VaultProvider) autotidyIssuers(path string) (bool, string) {
 		v.logger.Info("Unable to enable Vault's auto-tidy feature for expired issuers", "reason", errStr, "path", path)
 	}
 	// return values for tests
-	tidySet := false
 	if s != nil {
-		if tei, ok := s.Data["tidy_expired_issuers"]; ok {
-			tidySet, _ = tei.(bool)
+		if tei, ok := s.Data["tidy_expired_issuers"].(bool); ok {
+			tidySet = tei
 		}
 	}
 	return tidySet, errStr
 }
 
+// ParseVaultCAConfig parses and validates the Vault CA provider configuration.
 func ParseVaultCAConfig(raw map[string]interface{}) (*structs.VaultCAProviderConfig, error) {
 	config := structs.VaultCAProviderConfig{
 		CommonCAProviderConfig: defaultCommonConfig(),
@@ -964,8 +1059,9 @@ func ParseVaultCAConfig(raw map[string]interface{}) (*structs.VaultCAProviderCon
 		return nil, err
 	}
 
-	if err := decoder.Decode(raw); err != nil {
-		return nil, fmt.Errorf("error decoding config: %s", err)
+	err = decoder.Decode(raw)
+	if err != nil {
+		return nil, fmt.Errorf("error decoding config: %w", err)
 	}
 
 	if config.Token == "" && config.AuthMethod == nil {
@@ -990,7 +1086,8 @@ func ParseVaultCAConfig(raw map[string]interface{}) (*structs.VaultCAProviderCon
 		config.IntermediatePKIPath += "/"
 	}
 
-	if err := config.CommonCAProviderConfig.Validate(); err != nil {
+	err = config.Validate()
+	if err != nil {
 		return nil, err
 	}
 
@@ -1017,14 +1114,14 @@ func vaultLogin(ctx context.Context, client *vaultapi.Client, authMethod *struct
 	return resp, nil
 }
 
-// Note the authMethod's parameters (Params) is populated from a freeform map
-// in the configuration where they could hardcode values to be passed directly
-// to the `auth/*/login` endpoint. Each auth method's authentication code
-// needs to handle two cases:
-// - The legacy case (which should be deprecated) where the user has
-// hardcoded login values directly (eg. a `jwt` string)
-// - The case where they use the configuration option used in the
-// vault agent's auth methods.
+// Note: the parameters (Params) of authMethod come from a free-form map
+// in the configuration. The user can put fixed values there that go directly
+// to the `auth/*/login` endpoint. The login code of each auth method
+// must accept two cases:
+// - The legacy case (we must deprecate it), where the user gives
+// fixed login values directly (for example a `jwt` string)
+// - The case where the user gives the configuration options of the
+// auth methods of the vault agent.
 func configureVaultAuthMethod(authMethod *structs.VaultAuthMethod) (VaultAuthenticator, error) {
 	if authMethod.MountPath == "" {
 		authMethod.MountPath = authMethod.Type

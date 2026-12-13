@@ -292,6 +292,7 @@ change it.
 
 ### Fixed
 
+- The Vault CA provider does not stop the server when it cannot make a token watcher after a new login. Its log line for a failed new login now has the auth method and the error.
 - A service dump of a peer gave the raft index of the local catalog. A query that waited on the services of a peer did not see a change of the peer.
 - A node dump wrote the server version into the metadata of the stored node. Now the dump writes the version into a copy of the metadata.
 - A catalog query for the instances with a service address gave the raft index 0. A query that waited on the address returned only at its time limit. Now the query gives the index of the services.

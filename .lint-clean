@@ -133,3 +133,7 @@ agent/connect/ca/provider_aws_fake_test.go
 agent/connect/ca/provider_consul.go
 agent/connect/ca/provider_consul_test.go
 agent/connect/ca/testing.go
+agent/connect/ca/provider_aws.go
+agent/connect/ca/provider_aws_test.go
+agent/connect/ca/provider_vault.go
+agent/connect/ca/provider_vault_test.go

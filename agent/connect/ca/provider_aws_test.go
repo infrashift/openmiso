@@ -22,9 +22,8 @@ import (
 
 // skipIfAWSNotConfigured skips the test unless ENABLE_AWS_PCA_TESTS=true.
 //
-// These tests are not run in CI.  If you are making changes to the AWS provider
-// you probably want to run these tests locally. The tests will run using any
-// credentials available to the AWS SDK. See
+// CI does not run these tests. When you change the AWS provider, run these
+// tests locally. The tests use the credentials that the AWS SDK finds. See
 // https://docs.aws.amazon.com/sdk-for-go/v2/developer-guide/configure-gosdk.html
 // for a list of options.
 func skipIfAWSNotConfigured(t *testing.T) {
@@ -36,12 +35,11 @@ func skipIfAWSNotConfigured(t *testing.T) {
 }
 
 func TestAWSBootstrapAndSignPrimary(t *testing.T) {
-	// Note not parallel since we could easily hit AWS limits of too many CAs if
-	// all of these tests run at once.
+	// Note: not parallel, because AWS limits the number of CAs. If all of these
+	// tests run at the same time, they can go above that limit.
 	skipIfAWSNotConfigured(t)
 
 	for _, tc := range KeyTestCases() {
-		tc := tc
 		t.Run(tc.Desc, func(t *testing.T) {
 			cfg := map[string]interface{}{
 				"PrivateKeyType": tc.KeyType,
@@ -49,12 +47,12 @@ func TestAWSBootstrapAndSignPrimary(t *testing.T) {
 				"RootCertTTL":    "8761h",
 			}
 			provider := testAWSProvider(t, testProviderConfigPrimary(t, cfg))
-			defer provider.Cleanup(true, nil)
+			cleanupAWSProvider(t, provider)
 
 			rootPEM, err := provider.GenerateCAChain()
 			require.NoError(t, err)
 
-			// Ensure they use the right key type
+			// Make sure that they use the correct key type
 			rootCert, err := connect.ParseCert(rootPEM)
 			require.NoError(t, err)
 
@@ -63,8 +61,8 @@ func TestAWSBootstrapAndSignPrimary(t *testing.T) {
 			require.Equal(t, tc.KeyType, keyType)
 			require.Equal(t, tc.KeyBits, keyBits)
 
-			// Ensure that the root cert ttl is withing the configured value
-			// computation is similar to how we are passing the TTL thru the aws client
+			// Make sure that the root cert TTL is near the configured value. We
+			// calculate it as we do for the TTL that we send to the AWS client
 			expectedTime := time.Now().AddDate(0, 0, int(8761*60*time.Minute/day)).UTC()
 			require.WithinDuration(t, expectedTime, rootCert.NotAfter, 10*time.Minute, "expected parsed cert ttl to be the same as the value configured")
 
@@ -75,17 +73,17 @@ func TestAWSBootstrapAndSignPrimary(t *testing.T) {
 
 	t.Run("Test default root ttl for aws ca provider", func(t *testing.T) {
 		provider := testAWSProvider(t, testProviderConfigPrimary(t, nil))
-		defer provider.Cleanup(true, nil)
+		cleanupAWSProvider(t, provider)
 
 		rootPEM, err := provider.GenerateCAChain()
 		require.NoError(t, err)
 
-		// Ensure they use the right key type
+		// Make sure that they use the correct key type
 		rootCert, err := connect.ParseCert(rootPEM)
 		require.NoError(t, err)
 
-		// Ensure that the root cert ttl is withing the configured value
-		// computation is similar to how we are passing the TTL thru the aws client
+		// Make sure that the root cert TTL is near the configured value. We
+		// calculate it as we do for the TTL that we send to the AWS client
 		expectedTime := time.Now().AddDate(0, 0, int(87600*60*time.Minute/day)).UTC()
 		require.WithinDuration(t, expectedTime, rootCert.NotAfter, 10*time.Minute, "expected parsed cert ttl to be the same as the value configured")
 	})
@@ -105,17 +103,17 @@ func testSignAndValidate(t *testing.T, p Provider, rootPEM string, intermediateP
 }
 
 func TestAWSBootstrapAndSignSecondary(t *testing.T) {
-	// Note not parallel since we could easily hit AWS limits of too many CAs if
-	// all of these tests run at once.
+	// Note: not parallel, because AWS limits the number of CAs. If all of these
+	// tests run at the same time, they can go above that limit.
 	skipIfAWSNotConfigured(t)
 
 	p1 := testAWSProvider(t, testProviderConfigPrimary(t, nil))
-	defer p1.Cleanup(true, nil)
+	cleanupAWSProvider(t, p1)
 	rootPEM, err := p1.GenerateCAChain()
 	require.NoError(t, err)
 
 	p2 := testAWSProvider(t, testProviderConfigSecondary(t, nil))
-	defer p2.Cleanup(true, nil)
+	cleanupAWSProvider(t, p2)
 
 	testSignIntermediateCrossDC(t, p1, p2)
 
@@ -131,39 +129,37 @@ func TestAWSBootstrapAndSignSecondary(t *testing.T) {
 
 	// TEST LOAD FROM PREVIOUS STATE
 	{
-		// Now create new providers from the state of the first ones simulating
-		// leadership change in both DCs
+		// Make new providers from the state of the first ones. This is the same as
+		// a leader change in the two DCs
 		t.Log("Restarting Providers with State")
 
 		// Create new provider instances
 		cfg1 := testProviderConfigPrimary(t, nil)
 		cfg1.State = p1State
 		p1 = testAWSProvider(t, cfg1)
-		newRootPEM, err := p1.GenerateCAChain()
-		require.NoError(t, err)
+		newRootPEM, rootErr := p1.GenerateCAChain()
+		require.NoError(t, rootErr)
 
 		cfg2 := testProviderConfigPrimary(t, nil)
 		cfg2.State = p2State
 		p2 = testAWSProvider(t, cfg2)
-		// Need call ActiveLeafSigningCert like leader would to trigger loading from PCA
-		newIntPEM, err := p2.ActiveLeafSigningCert()
-		require.NoError(t, err)
+		// Call ActiveLeafSigningCert as the leader does, to load from the PCA
+		newIntPEM, intErr := p2.ActiveLeafSigningCert()
+		require.NoError(t, intErr)
 
-		// Root cert should not have changed
+		// The root cert must stay the same
 		require.Equal(t, rootPEM, newRootPEM)
 
-		// Secondary intermediate cert should not have changed
-		require.NoError(t, err)
+		// The secondary intermediate cert must stay the same
 		require.Equal(t, rootPEM, newRootPEM)
 		require.Equal(t, intPEM, newIntPEM)
 
-		// Should both be able to sign leafs again
+		// The two providers must sign leafs again
 		testSignAndValidate(t, p1, rootPEM, nil)
 		testSignAndValidate(t, p2, rootPEM, []string{intPEM})
 	}
 
-	// Since we have CAs created, test the use-case where User supplied CAs are
-	// used.
+	// The CAs exist now, so test the case where the user gives the CAs.
 	{
 		t.Log("Starting up Providers with ExistingARNs")
 
@@ -172,35 +168,34 @@ func TestAWSBootstrapAndSignSecondary(t *testing.T) {
 			"ExistingARN": p1State[AWSStateCAARNKey],
 		})
 		p1 = testAWSProvider(t, cfg1)
-		newRootPEM, err := p1.GenerateCAChain()
-		require.NoError(t, err)
+		newRootPEM, rootErr := p1.GenerateCAChain()
+		require.NoError(t, rootErr)
 
 		cfg2 := testProviderConfigPrimary(t, map[string]interface{}{
 			"ExistingARN": p2State[AWSStateCAARNKey],
 		})
 		cfg1.RawConfig["ExistingARN"] = p2State[AWSStateCAARNKey]
 		p2 = testAWSProvider(t, cfg2)
-		// Need call ActiveLeafSigningCert like leader would to trigger loading from PCA
-		newIntPEM, err := p2.ActiveLeafSigningCert()
-		require.NoError(t, err)
+		// Call ActiveLeafSigningCert as the leader does, to load from the PCA
+		newIntPEM, intErr := p2.ActiveLeafSigningCert()
+		require.NoError(t, intErr)
 
-		// Root cert should not have changed
+		// The root cert must stay the same
 		require.Equal(t, rootPEM, newRootPEM)
 
-		// Secondary intermediate cert should not have changed
-		require.NoError(t, err)
+		// The secondary intermediate cert must stay the same
 		require.Equal(t, rootPEM, newRootPEM)
 		require.Equal(t, intPEM, newIntPEM)
 
-		// Should both be able to sign leafs again
+		// The two providers must sign leafs again
 		testSignAndValidate(t, p1, rootPEM, nil)
 		testSignAndValidate(t, p2, rootPEM, []string{intPEM})
 	}
 
-	// Test that SetIntermediate() gives back certs with trailing new lines
+	// Make sure that SetIntermediate() returns certs that end with a new line
 	{
 
-		// "Set" root, intermediate certs without a trailing new line
+		// "Set" the root and intermediate certs without a new line at the end
 		newIntPEM := strings.TrimSuffix(intPEM, "\n")
 		newRootPEM := strings.TrimSuffix(rootPEM, "\n")
 
@@ -221,8 +216,8 @@ func TestAWSBootstrapAndSignSecondary(t *testing.T) {
 }
 
 func TestAWSBootstrapAndSignSecondaryConsul(t *testing.T) {
-	// Note not parallel since we could easily hit AWS limits of too many CAs if
-	// all of these tests run at once.
+	// Note: not parallel, because AWS limits the number of CAs. If all of these
+	// tests run at the same time, they can go above that limit.
 	skipIfAWSNotConfigured(t)
 
 	t.Run("pri=consul,sec=aws", func(t *testing.T) {
@@ -235,14 +230,14 @@ func TestAWSBootstrapAndSignSecondaryConsul(t *testing.T) {
 		require.NoError(t, err)
 
 		p2 := testAWSProvider(t, testProviderConfigSecondary(t, nil))
-		defer p2.Cleanup(true, nil)
+		cleanupAWSProvider(t, p2)
 
 		testSignIntermediateCrossDC(t, p1, p2)
 	})
 
 	t.Run("pri=aws,sec=consul", func(t *testing.T) {
 		p1 := testAWSProvider(t, testProviderConfigPrimary(t, nil))
-		defer p1.Cleanup(true, nil)
+		cleanupAWSProvider(t, p1)
 
 		_, err := p1.GenerateCAChain()
 		require.NoError(t, err)
@@ -263,15 +258,14 @@ func TestAWSNoCrossSigning(t *testing.T) {
 	skipIfAWSNotConfigured(t)
 
 	p1 := testAWSProvider(t, testProviderConfigPrimary(t, nil))
-	defer p1.Cleanup(true, nil)
-	// Don't bother initializing a PCA as that is slow and unnecessary for this
-	// test
+	cleanupAWSProvider(t, p1)
+	// Do not make a PCA. That is slow, and this test does not need it
 
 	ok, err := p1.SupportsCrossSigning()
 	require.NoError(t, err)
 	require.False(t, ok)
 
-	// Attempt to cross sign a CA should fail with sensible error
+	// A cross sign of a CA must fail with a clear error
 	ca := connect.TestCA(t, nil)
 
 	caCert, err := connect.ParseCert(ca.RootCert)
@@ -282,8 +276,8 @@ func TestAWSNoCrossSigning(t *testing.T) {
 }
 
 func TestAWSProvider_Cleanup(t *testing.T) {
-	// Note not parallel since we could easily hit AWS limits of too many CAs if
-	// all of these tests run at once.
+	// Note: not parallel, because AWS limits the number of CAs. If all of these
+	// tests run at the same time, they can go above that limit.
 	skipIfAWSNotConfigured(t)
 
 	describeCA := func(t *testing.T, provider *AWSProvider) (bool, error) {
@@ -318,23 +312,24 @@ func TestAWSProvider_Cleanup(t *testing.T) {
 	}
 
 	t.Run("provider-change", func(t *testing.T) {
-		// create a provider with the default config which will create the CA
+		// make a provider with the default config. It makes the CA
 		p1Conf := testProviderConfigPrimary(t, nil)
 		p1 := testAWSProvider(t, p1Conf)
-		p1.GenerateCAChain()
+		_, err := p1.GenerateCAChain()
+		require.NoError(t, err)
 
 		t.Cleanup(func() {
-			// This is a fail safe just in case the Cleanup routine of the
-			// second provider fails to delete the CA. In that case we want
-			// to request that the main provider delete it during Cleanup.
-			if deleted, err := describeCA(t, p1); err == nil && deleted {
-				p1.Cleanup(false, p1Conf.RawConfig)
+			// This is a safety step for when the Cleanup routine of the
+			// second provider does not delete the CA. Then the main
+			// provider must delete it during Cleanup.
+			if deleted, descErr := describeCA(t, p1); descErr == nil && deleted {
+				logCleanupError(t, p1.Cleanup(false, p1Conf.RawConfig))
 			} else {
-				p1.Cleanup(true, nil)
+				logCleanupError(t, p1.Cleanup(true, nil))
 			}
 		})
 
-		// just ensure that it got created
+		// make sure that the CA exists
 		requirePCANotDeleted(t, p1)
 
 		state, err := p1.State()
@@ -345,30 +340,31 @@ func TestAWSProvider_Cleanup(t *testing.T) {
 		})
 		p2 := testAWSProvider(t, p2Conf)
 
-		// provider change should trigger deletion of the CA
+		// a provider change must delete the CA
 		require.NoError(t, p2.Cleanup(true, nil))
 
 		requirePCADeleted(t, p1)
 	})
 
 	t.Run("arn-change", func(t *testing.T) {
-		// create a provider with the default config which will create the CA
+		// make a provider with the default config. It makes the CA
 		p1Conf := testProviderConfigPrimary(t, nil)
 		p1 := testAWSProvider(t, p1Conf)
-		p1.GenerateCAChain()
+		_, err := p1.GenerateCAChain()
+		require.NoError(t, err)
 
 		t.Cleanup(func() {
-			// This is a fail safe just in case the Cleanup routine of the
-			// second provider fails to delete the CA. In that case we want
-			// to request that the main provider delete it during Cleanup.
-			if deleted, err := describeCA(t, p1); err == nil || deleted {
-				p1.Cleanup(false, p1Conf.RawConfig)
+			// This is a safety step for when the Cleanup routine of the
+			// second provider does not delete the CA. Then the main
+			// provider must delete it during Cleanup.
+			if deleted, descErr := describeCA(t, p1); descErr == nil || deleted {
+				logCleanupError(t, p1.Cleanup(false, p1Conf.RawConfig))
 			} else {
-				p1.Cleanup(true, nil)
+				logCleanupError(t, p1.Cleanup(true, nil))
 			}
 		})
 
-		// just ensure that it got created
+		// make sure that the CA exists
 		requirePCANotDeleted(t, p1)
 
 		state, err := p1.State()
@@ -379,7 +375,7 @@ func TestAWSProvider_Cleanup(t *testing.T) {
 		})
 		p2 := testAWSProvider(t, p2Conf)
 
-		// changing the ARN should cause the other CA to be deleted
+		// a change of the ARN must delete the other CA
 		p2ConfAltARN := testProviderConfigPrimary(t, map[string]interface{}{
 			"ExistingARN": "doesnt-need-to-be-real",
 		})
@@ -389,18 +385,19 @@ func TestAWSProvider_Cleanup(t *testing.T) {
 	})
 
 	t.Run("arn-not-changed", func(t *testing.T) {
-		// create a provider with the default config which will create the CA
+		// make a provider with the default config. It makes the CA
 		p1Conf := testProviderConfigPrimary(t, nil)
 		p1 := testAWSProvider(t, p1Conf)
-		p1.GenerateCAChain()
+		_, err := p1.GenerateCAChain()
+		require.NoError(t, err)
 
 		t.Cleanup(func() {
-			// the p2 provider should not remove the CA but we need to ensure that
-			// we do clean it up
-			p1.Cleanup(true, nil)
+			// the p2 provider must not remove the CA, so we must remove it
+			// here
+			logCleanupError(t, p1.Cleanup(true, nil))
 		})
 
-		// just ensure that it got created
+		// make sure that the CA exists
 		requirePCANotDeleted(t, p1)
 
 		state, err := p1.State()
@@ -411,20 +408,37 @@ func TestAWSProvider_Cleanup(t *testing.T) {
 		})
 		p2 := testAWSProvider(t, p2Conf)
 
-		// because the ARN isn't changing we don't want to remove the CA
+		// the ARN stays the same, so the CA must stay
 		require.NoError(t, p2.Cleanup(false, p2Conf.RawConfig))
 
 		requirePCANotDeleted(t, p1)
 	})
 }
 
-func testAWSProvider(t *testing.T, cfg ProviderConfig) *AWSProvider {
+// cleanupAWSProvider stops the provider and deletes its PCA when the test
+// ends.
+func cleanupAWSProvider(t *testing.T, p *AWSProvider) {
+	t.Helper()
+	t.Cleanup(func() {
+		logCleanupError(t, p.Cleanup(true, nil))
+	})
+}
+
+// logCleanupError logs an error of a provider Cleanup.
+func logCleanupError(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Logf("failed to clean up the provider: %v", err)
+	}
+}
+
+func testAWSProvider(t *testing.T, cfg ProviderConfig) *AWSProvider { //nolint:gocritic // hugeParam: Configure takes the config by value.
 	p := NewAWSProvider(testutil.Logger(t))
 	require.NoError(t, p.Configure(cfg))
 	return p
 }
 
-func testProviderConfigPrimary(t *testing.T, cfg map[string]interface{}) ProviderConfig {
+func testProviderConfigPrimary(_ *testing.T, cfg map[string]interface{}) ProviderConfig {
 	rawCfg := make(map[string]interface{})
 	for k, v := range cfg {
 		rawCfg[k] = v

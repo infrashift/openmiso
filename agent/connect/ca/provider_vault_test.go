@@ -51,6 +51,15 @@ path "%[2]s/*"
 	capabilities = ["create", "read", "update", "delete", "list"]
 }`
 
+// lastRenewalTime returns the last_renewal_time field of a token lookup.
+func lastRenewalTime(t require.TestingT, secret *vaultapi.Secret) int64 {
+	n, ok := secret.Data["last_renewal_time"].(json.Number)
+	require.True(t, ok)
+	v, err := n.Int64()
+	require.NoError(t, err)
+	return v
+}
+
 func pkiTestPolicy(rootPath, intermediatePath string) string {
 	return fmt.Sprintf(pkiTestPolicyBase, rootPath, intermediatePath)
 }
@@ -147,7 +156,8 @@ func TestVaultCAProvider_configureVaultAuthMethod(t *testing.T) {
 				_, ok := authIF.(*gcpAuth)
 				require.True(t, ok)
 			default:
-				auth := authIF.(*VaultAuthClient)
+				auth, ok := authIF.(*VaultAuthClient)
+				require.True(t, ok)
 				require.Equal(t, authMethod, auth.AuthMethod)
 				require.Equal(t, c.expLoginPath, auth.LoginPath)
 				require.Equal(t, c.hasLDG, auth.LoginDataGen != nil)
@@ -253,6 +263,9 @@ func TestVaultCAProvider_ConfigureFailureGoroutineLeakCheck(t *testing.T) {
 	token := CreateVaultTokenWithAttrs(t, testVault.client, attr)
 
 	provider := NewVaultProvider(hclog.New(&hclog.LoggerOptions{Name: "ca.vault"}))
+	// Stop the renew goroutine, so that a next run of this test (-count) does
+	// not find it.
+	t.Cleanup(provider.Stop)
 
 	t.Run("error on Configure does not leak renewal routine", func(t *testing.T) {
 		config := map[string]any{
@@ -269,11 +282,11 @@ func TestVaultCAProvider_ConfigureFailureGoroutineLeakCheck(t *testing.T) {
 			sb := strings.Builder{}
 			require.NoError(r, profile.WriteTo(&sb, 2))
 			require.NotContains(r, sb.String(),
-				"created by github.com/infrashift/openmiso/agent/connect/ca.(*VaultProvider).Configure",
+				"created by github.com/infrashift/openmiso/agent/connect/ca.(*VaultProvider).startTokenRenewal",
 				"found renewal goroutine leak")
-			// If this test is failing because you added a new goroutine to
-			// (*VaultProvider).Configure AND that goroutine should persist
-			// even if Configure errored, then you should change the checked
+			// This test can fail after you add a new goroutine to
+			// (*VaultProvider).startTokenRenewal. If that goroutine must stay
+			// also when Configure returns an error, change the checked
 			// string to (*VaultProvider).renewToken.
 		})
 	})
@@ -293,7 +306,7 @@ func TestVaultCAProvider_ConfigureFailureGoroutineLeakCheck(t *testing.T) {
 			require.NoError(r, profile.WriteTo(&sb, 2))
 			t.Log(sb.String())
 			require.Contains(r, sb.String(),
-				"created by github.com/infrashift/openmiso/agent/connect/ca.(*VaultProvider).Configure",
+				"created by github.com/infrashift/openmiso/agent/connect/ca.(*VaultProvider).startTokenRenewal",
 				"expected renewal goroutine, got none")
 		})
 	})
@@ -330,7 +343,7 @@ func TestVaultCAProvider_RenewToken(t *testing.T) {
 
 	testVault := NewTestVaultServer(t)
 
-	// Create a token with a short TTL to be renewed by the provider.
+	// Create a token with a short TTL. The provider must renew it.
 	ttl := 1 * time.Second
 	tcr := &vaultapi.TokenCreateRequest{
 		TTL: ttl.String(),
@@ -347,15 +360,13 @@ func TestVaultCAProvider_RenewToken(t *testing.T) {
 	// Check the last renewal time.
 	secret, err = testVault.client.Auth().Token().Lookup(providerToken)
 	require.NoError(t, err)
-	firstRenewal, err := secret.Data["last_renewal_time"].(json.Number).Int64()
-	require.NoError(t, err)
+	firstRenewal := lastRenewalTime(t, secret)
 
-	// Retry past the TTL and make sure the token has been renewed.
+	// Try again after the TTL and make sure that the provider renewed the token.
 	retry.Run(t, func(r *retry.R) {
 		secret, err = testVault.client.Auth().Token().Lookup(providerToken)
 		require.NoError(r, err)
-		lastRenewal, err := secret.Data["last_renewal_time"].(json.Number).Int64()
-		require.NoError(r, err)
+		lastRenewal := lastRenewalTime(r, secret)
 		require.Greater(r, lastRenewal, firstRenewal)
 	})
 }
@@ -367,7 +378,7 @@ func TestVaultCAProvider_RenewTokenStopWatcherOnConfigure(t *testing.T) {
 
 	testVault := NewTestVaultServer(t)
 
-	// Create a token with a short TTL to be renewed by the provider.
+	// Create a token with a short TTL. The provider must renew it.
 	ttl := 1 * time.Second
 	tcr := &vaultapi.TokenCreateRequest{
 		TTL: ttl.String(),
@@ -381,8 +392,8 @@ func TestVaultCAProvider_RenewTokenStopWatcherOnConfigure(t *testing.T) {
 		"IntermediatePKIPath": "pki-intermediate/",
 	})
 
-	// overwrite stopWatcher to set flag on stop for testing
-	// be sure that original stopWatcher gets called to avoid goroutine leak
+	// replace stopWatcher, so that it sets a flag on stop for the test.
+	// make sure that the test calls the original stopWatcher, to prevent a goroutine leak
 	gotStopped := uint32(0)
 	realStop := provider.stopWatcher
 	provider.stopWatcher = func() {
@@ -393,15 +404,13 @@ func TestVaultCAProvider_RenewTokenStopWatcherOnConfigure(t *testing.T) {
 	// Check the last renewal time.
 	secret, err = testVault.client.Auth().Token().Lookup(providerToken)
 	require.NoError(t, err)
-	firstRenewal, err := secret.Data["last_renewal_time"].(json.Number).Int64()
-	require.NoError(t, err)
+	firstRenewal := lastRenewalTime(t, secret)
 
-	// Wait past the TTL and make sure the token has been renewed.
+	// Wait until after the TTL and make sure that the provider renewed the token.
 	retry.Run(t, func(r *retry.R) {
 		secret, err = testVault.client.Auth().Token().Lookup(providerToken)
 		require.NoError(r, err)
-		lastRenewal, err := secret.Data["last_renewal_time"].(json.Number).Int64()
-		require.NoError(r, err)
+		lastRenewal := lastRenewalTime(r, secret)
 		require.Greater(r, lastRenewal, firstRenewal)
 	})
 
@@ -454,7 +463,7 @@ func TestVaultCAProvider_Bootstrap(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, cert, string(bytes)+"\n")
 
-		// Should be a valid CA cert
+		// It must be a valid CA cert
 		parsed, err := connect.ParseCert(cert)
 		require.NoError(t, err)
 		require.True(t, parsed.IsCA)
@@ -580,12 +589,12 @@ func TestVaultCAProvider_SignLeaf(t *testing.T) {
 			require.Equal(t, parsed.URIs[0], spiffeService.URI())
 			firstSerial = parsed.SerialNumber.Uint64()
 
-			// Ensure the cert is valid now and expires within the correct limit.
+			// Make sure that the cert is valid now and expires in the correct limit.
 			now := time.Now()
 			require.True(t, parsed.NotAfter.Sub(now) < time.Hour)
 			require.True(t, parsed.NotBefore.Before(now))
 
-			// Make sure we can validate the cert as expected.
+			// Make sure that the cert validation succeeds.
 			require.NoError(t, connect.ValidateLeaf(rootPEM, cert, []string{intPEM}))
 			requireTrailingNewline(t, cert)
 		}
@@ -607,11 +616,11 @@ func TestVaultCAProvider_SignLeaf(t *testing.T) {
 			require.Equal(t, parsed.URIs[0], spiffeService.URI())
 			require.NotEqual(t, firstSerial, parsed.SerialNumber.Uint64())
 
-			// Ensure the cert is valid now and expires within the correct limit.
+			// Make sure that the cert is valid now and expires in the correct limit.
 			require.True(t, time.Until(parsed.NotAfter) < time.Hour)
 			require.True(t, parsed.NotBefore.Before(time.Now()))
 
-			// Make sure we can validate the cert as expected.
+			// Make sure that the cert validation succeeds.
 			require.NoError(t, connect.ValidateLeaf(rootPEM, cert, []string{intPEM}))
 		}
 	}
@@ -634,7 +643,7 @@ func TestVaultCAProvider_CrossSignCA(t *testing.T) {
 		t.Parallel()
 
 		if tc.SigningKeyType != tc.CSRKeyType {
-			// TODO: uncomment since the bug is closed
+			// TODO: enable this code again. Vault closed the bug
 			// See https://github.com/hashicorp/vault/issues/7709
 			t.Skip("Vault doesn't support cross-signing different key types yet.")
 		}
@@ -813,8 +822,8 @@ func TestVaultProvider_SignIntermediateConsul(t *testing.T) {
 		_, err := provider1.GenerateCAChain()
 		require.NoError(t, err)
 
-		// Ensure that we don't configure vault to try and mint leafs that
-		// outlive their CA during the test (which hard fails in vault).
+		// Make sure that vault does not try to make leafs that
+		// expire after their CA during the test (vault fails then).
 		intermediateCertTTL := getIntermediateCertTTL(t, conf)
 		leafCertTTL := intermediateCertTTL - 4*time.Hour
 
@@ -859,15 +868,15 @@ func TestVaultProvider_Cleanup(t *testing.T) {
 			"IntermediatePKIPath": "pki-intermediate/",
 		})
 
-		// ensure that the intermediate PKI mount exists
+		// make sure that the intermediate PKI mount exists
 		mounts, err := provider.client.Sys().ListMounts()
 		require.NoError(t, err)
 		require.Contains(t, mounts, provider.config.IntermediatePKIPath)
 
-		// call cleanup with a provider change - this should cause removal of the mount
+		// call cleanup with a provider change. This must remove the mount
 		require.NoError(t, provider.Cleanup(true, nil))
 
-		// verify the mount was removed
+		// make sure that the mount is gone
 		mounts, err = provider.client.Sys().ListMounts()
 		require.NoError(t, err)
 		require.NotContains(t, mounts, provider.config.IntermediatePKIPath)
@@ -886,23 +895,23 @@ func TestVaultProvider_Cleanup(t *testing.T) {
 			"IntermediatePKIPath": "pki-intermediate/",
 		})
 
-		// ensure that the intermediate PKI mount exists
+		// make sure that the intermediate PKI mount exists
 		mounts, err := provider.client.Sys().ListMounts()
 		require.NoError(t, err)
 		require.Contains(t, mounts, provider.config.IntermediatePKIPath)
 
-		// call cleanup with an intermediate pki path change - this should cause removal of the mount
+		// call cleanup with an intermediate pki path change. This must remove the mount
 		require.NoError(t, provider.Cleanup(false, map[string]any{
 			"Address":     testVault.Addr,
 			"Token":       token,
 			"RootPKIPath": "pki-root/",
 			//
 			"IntermediatePKIPath": "pki-intermediate-2/",
-			// Tests duration parsing after msgpack type mangling during raft apply.
+			// Tests the duration parse after msgpack changes the types during the raft apply.
 			"LeafCertTTL": []uint8("72h"),
 		}))
 
-		// verify the mount was removed
+		// make sure that the mount is gone
 		mounts, err = provider.client.Sys().ListMounts()
 		require.NoError(t, err)
 		require.NotContains(t, mounts, provider.config.IntermediatePKIPath)
@@ -921,18 +930,18 @@ func TestVaultProvider_Cleanup(t *testing.T) {
 			"IntermediatePKIPath": "pki-intermediate/",
 		})
 
-		// ensure that the intermediate PKI mount exists
+		// make sure that the intermediate PKI mount exists
 		mounts, err := provider.client.Sys().ListMounts()
 		require.NoError(t, err)
 		require.Contains(t, mounts, provider.config.IntermediatePKIPath)
 
-		// call cleanup with no config changes - this should not cause removal of the intermediate pki path
+		// call cleanup with no config changes. This must not remove the intermediate pki path
 		require.NoError(t, provider.Cleanup(false, map[string]any{
 			"Address":             testVault.Addr,
 			"Token":               token,
 			"RootPKIPath":         "pki-root/",
 			"IntermediatePKIPath": "pki-intermediate/",
-			// Tests duration parsing after msgpack type mangling during raft apply.
+			// Tests the duration parse after msgpack changes the types during the raft apply.
 			"LeafCertTTL": []uint8("72h"),
 		}))
 
@@ -1080,7 +1089,7 @@ func TestVaultProvider_RotateAuthMethodToken(t *testing.T) {
 	token := provider.client.Token()
 	require.NotEmpty(t, token)
 
-	// Check that the token is rotated after max_ttl time has passed.
+	// Make sure that the provider rotates the token after the max_ttl time.
 	require.Eventually(t, func() bool {
 		return provider.client.Token() != token
 	}, 10*time.Second, 100*time.Millisecond)
@@ -1153,7 +1162,7 @@ func TestVaultProvider_ReconfigureIntermediateTTL(t *testing.T) {
 	_, err = provider.GenerateLeafSigningCert()
 	require.NoError(t, err)
 
-	// Attempt to update the ttl without permissions for the tune endpoint - shouldn't
+	// Try to update the ttl without permissions for the tune endpoint. This must not
 	// return an error.
 	err = provider.Configure(makeProviderConfWithTTL("333h"))
 	require.NoError(t, err)
@@ -1202,9 +1211,9 @@ func TestVaultCAProvider_GenerateIntermediate(t *testing.T) {
 	orig, err := provider.ActiveLeafSigningCert()
 	require.NoError(t, err)
 
-	// This test was created to ensure that our calls to Vault
-	// returns a new Intermediate certificate and further calls
-	// to ActiveLeafSigningCert return the same new cert.
+	// This test makes sure that our calls to Vault
+	// return a new Intermediate certificate. The next calls
+	// to ActiveLeafSigningCert must return the same new cert.
 	newLeaf, err := provider.GenerateLeafSigningCert()
 	require.NoError(t, err)
 
@@ -1265,13 +1274,13 @@ func TestVaultCAProvider_DeletePreviousIssuerAndKey(t *testing.T) {
 		t.Skip("Vault version < 1.11 does not have multi issuers functionality")
 	}
 
-	// Why 2 issuers? There is always an initial issuer that
-	// gets created before we manage the lifecycle of issuers.
-	// Since we're asserting that the number doesn't grow
-	// this isn't too much of a concern.
+	// Why 2 issuers? Vault always makes a first issuer before
+	// we manage the lifecycle of issuers. We make sure
+	// that the number does not increase, so this
+	// is not a problem.
 	//
-	// Note the key "keys" refers to the IDs of the resource based
-	// on the endpoint the response is from.
+	// Note: the key "keys" refers to the IDs of the resource of
+	// the endpoint that sent the response.
 	require.Len(t, res.Data["keys"], 2)
 
 	res, err = testVault.Client().Logical().List("pki-intermediate/keys")
@@ -1297,7 +1306,7 @@ func TestVaultCAProvider_GenerateIntermediate_inSecondary(t *testing.T) {
 
 	t.Parallel()
 
-	// Primary DC will be a consul provider.
+	// The primary DC uses a consul provider.
 	conf := testConsulCAConfig()
 	delegate := newMockDelegate(t, conf)
 	primaryProvider := TestConsulProvider(t, delegate)
@@ -1305,8 +1314,8 @@ func TestVaultCAProvider_GenerateIntermediate_inSecondary(t *testing.T) {
 	_, err := primaryProvider.GenerateCAChain()
 	require.NoError(t, err)
 
-	// Ensure that we don't configure vault to try and mint leafs that
-	// outlive their CA during the test (which hard fails in vault).
+	// Make sure that vault does not try to make leafs that
+	// expire after their CA during the test (vault fails then).
 	intermediateCertTTL := getIntermediateCertTTL(t, conf)
 	leafCertTTL := intermediateCertTTL - 4*time.Hour
 
@@ -1362,9 +1371,9 @@ func TestVaultCAProvider_GenerateIntermediate_inSecondary(t *testing.T) {
 		// Give the new intermediate to provider to use.
 		require.NoError(t, provider.SetIntermediate(intermediatePEM, rootPEM, issuerID))
 
-		// This test was created to ensure that our calls to Vault
-		// returns a new Intermediate certificate and further calls
-		// to ActiveLeafSigningCert return the same new cert.
+		// This test makes sure that our calls to Vault
+		// return a new Intermediate certificate. The next calls
+		// to ActiveLeafSigningCert must return the same new cert.
 		newActiveIntermediate, err := provider.ActiveLeafSigningCert()
 		require.NoError(t, err)
 
@@ -1452,8 +1461,8 @@ func TestVaultCAProvider_ConsulManaged(t *testing.T) {
 
 	client.SetToken("root")
 
-	// We do not configure any mounts and instead let Consul
-	// be responsible for mounting root and intermediate PKI
+	// We do not configure mounts. The server mounts the
+	// root and intermediate PKI
 
 	// Generate a policy and token for the VaultProvider to use
 	require.NoError(t, client.Sys().PutPolicy("consul-ca", pkiTestPolicy("pki-root", "pki-intermediate")))
@@ -1512,7 +1521,6 @@ func TestVaultCAProvider_Namespace(t *testing.T) {
 	}
 
 	for name, c := range cases {
-		c := c
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -1528,8 +1536,8 @@ func TestVaultCAProvider_Namespace(t *testing.T) {
 			}
 
 			if len(c.namespaces) > 0 {
-				// If explicit namespaces are provided, try to create the provider before any of the namespaces
-				// have been created. Verify that the provider fails to initialize.
+				// If the test gives explicit namespaces, try to create the provider before the namespaces
+				// exist. Make sure that the provider does not start.
 				provider, err := createVaultProviderE(t, true, testVault.Addr, token, providerConfig)
 				require.Error(t, err)
 				require.NotNil(t, provider)
@@ -1544,7 +1552,7 @@ func TestVaultCAProvider_Namespace(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			// Verify that once the namespaces have been created we are able to initialize the provider.
+			// Make sure that the provider starts when the namespaces exist.
 			provider, err := createVaultProviderE(t, true, testVault.Addr, token, providerConfig)
 			require.NoError(t, err)
 			require.NotNil(t, provider)
@@ -1616,7 +1624,7 @@ func vaultProviderConfig(t *testing.T, addr, token string, rawConf map[string]an
 	conf := map[string]any{
 		"Address": addr,
 		"Token":   token,
-		// Tests duration parsing after msgpack type mangling during raft apply.
+		// Tests the duration parse after msgpack changes the types during the raft apply.
 		"LeafCertTTL": []uint8("72h"),
 	}
 
