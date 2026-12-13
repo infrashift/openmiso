@@ -81,6 +81,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - `.lint-clean` lists each clean file.
    - Batch 1: 21 small files. `asType` checks the type of a memdb value. `addTableSchemas` asserts that each table name is unique.
    - The tests skip G101 of gosec. whac checks the fake tokens of the tests.
+   - Batch 2: 12 files. The topic map of the config entry events is a function. The subscribe endpoint no longer reads the deprecated top-level fields of a request (ADR-0002).
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

@@ -110,7 +110,7 @@ func TestGraveyard_GC_Trigger(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	// Set up a fast-expiring GC.
+	// Set up a GC with a short time to live.
 	ttl, granularity := 100*time.Millisecond, 20*time.Millisecond
 	gc, err := NewTombstoneGC(ttl, granularity)
 	if err != nil {
@@ -121,13 +121,12 @@ func TestGraveyard_GC_Trigger(t *testing.T) {
 	g := NewGraveyard(gc)
 	gc.SetEnabled(true)
 
-	// Make sure there's nothing already expiring.
+	// The GC has no items that expire.
 	if gc.PendingExpiration() {
 		t.Fatalf("should not have any expiring items")
 	}
 
-	// Create a tombstone but abort the transaction, this should not trigger
-	// GC.
+	// Create a tombstone, but abort the transaction. The GC gets no hint.
 	s := testStateStore(t)
 	func() {
 		tx := s.db.WriteTxnRestore()
@@ -138,7 +137,7 @@ func TestGraveyard_GC_Trigger(t *testing.T) {
 		}
 	}()
 
-	// Make sure there's nothing already expiring.
+	// The GC has no items that expire.
 	if gc.PendingExpiration() {
 		t.Fatalf("should not have any expiring items")
 	}
@@ -197,12 +196,12 @@ func TestGraveyard_Snapshot_Restore(t *testing.T) {
 		require.NoError(t, tx.Commit())
 	}()
 
-	// Verify the index was set correctly.
+	// The store has the correct index.
 	if idx := s.maxIndex(partitionedIndexEntryName(tableTombstones, "default")); idx != 9 {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Dump them as if we are doing a snapshot.
+	// Dump the tombstones, as a snapshot does.
 	dump := func() []*Tombstone {
 		tx := s.db.Txn(false)
 		defer tx.Abort()
@@ -213,12 +212,12 @@ func TestGraveyard_Snapshot_Restore(t *testing.T) {
 		}
 		var dump []*Tombstone
 		for ti := iter.Next(); ti != nil; ti = iter.Next() {
-			dump = append(dump, ti.(*Tombstone))
+			dump = append(dump, asType[*Tombstone](ti))
 		}
 		return dump
 	}()
 
-	// Verify the dump, which should be ordered by key.
+	// The dump has the order of the keys.
 	expected := []*Tombstone{
 		{Key: "foo/bar/baz", Index: 5},
 		{Key: "foo/bar/zoo", Index: 8},
@@ -267,7 +266,7 @@ func TestGraveyard_Snapshot_Restore(t *testing.T) {
 			}
 			var dump []*Tombstone
 			for ti := iter.Next(); ti != nil; ti = iter.Next() {
-				dump = append(dump, ti.(*Tombstone))
+				dump = append(dump, asType[*Tombstone](ti))
 			}
 			return dump
 		}()

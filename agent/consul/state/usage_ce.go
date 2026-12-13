@@ -9,11 +9,21 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-type EnterpriseServiceUsage struct{}
-type EnterpriseNodeUsage struct{}
-type EnterprisePeeringUsage struct{}
-type EnterpriseKVUsage struct{}
-type EnterpriseConfigEntryUsage struct{}
+// The enterprise parts of the usage data. TODO(ADR-0013): Phase 7 adds the
+// counts for each namespace and partition.
+type (
+	// EnterpriseServiceUsage is the enterprise part of the service usage.
+	EnterpriseServiceUsage struct{}
+	// EnterpriseNodeUsage is the enterprise part of the node usage.
+	EnterpriseNodeUsage struct{}
+	// EnterprisePeeringUsage is the enterprise part of the peering usage.
+	EnterprisePeeringUsage struct{}
+	// EnterpriseKVUsage is the enterprise part of the KV usage.
+	EnterpriseKVUsage struct{}
+	// EnterpriseConfigEntryUsage is the enterprise part of the config entry
+	// usage.
+	EnterpriseConfigEntryUsage struct{}
+)
 
 func addEnterpriseNodeUsage(map[string]int, memdb.Change) {}
 
@@ -31,22 +41,22 @@ func addEnterpriseKVUsage(map[string]int, memdb.Change) {}
 
 func addEnterpriseConfigEntryUsage(map[string]int, memdb.Change) {}
 
-func compileEnterpriseServiceUsage(ws memdb.WatchSet, tx ReadTxn, usage structs.ServiceUsage) (structs.ServiceUsage, error) {
+func compileEnterpriseServiceUsage(_ memdb.WatchSet, _ ReadTxn, usage structs.ServiceUsage) (structs.ServiceUsage, error) {
 	return usage, nil
 }
 
-func compileEnterpriseNodeUsage(tx ReadTxn, usage NodeUsage) (NodeUsage, error) {
+func compileEnterpriseNodeUsage(_ ReadTxn, usage NodeUsage) (NodeUsage, error) {
 	return usage, nil
 }
 
-func compileEnterprisePeeringUsage(tx ReadTxn, usage PeeringUsage) (PeeringUsage, error) {
+func compileEnterprisePeeringUsage(_ ReadTxn, usage PeeringUsage) (PeeringUsage, error) {
 	return usage, nil
 }
 
-func compileEnterpriseKVUsage(tx ReadTxn, usage KVUsage) (KVUsage, error) {
+func compileEnterpriseKVUsage(_ ReadTxn, usage KVUsage) (KVUsage, error) {
 	return usage, nil
 }
 
-func compileEnterpriseConfigEntryUsage(tx ReadTxn, usage ConfigEntryUsage) (ConfigEntryUsage, error) {
+func compileEnterpriseConfigEntryUsage(_ ReadTxn, usage ConfigEntryUsage) (ConfigEntryUsage, error) {
 	return usage, nil
 }

@@ -18,17 +18,16 @@ type indexerTestCase struct {
 	write      indexValue
 	prefix     []indexValue
 	writeMulti indexValueMulti
-	// extra test cases can be added if the indexer has special handling for
-	// specific cases.
+	// extra holds more cases for an indexer that treats some values in a
+	// special way.
 	extra []indexerTestCase
 }
 
 type indexValue struct {
 	source   interface{}
 	expected []byte
-	// expectedIndexMissing indicates that this test case should not produce an
-	// expected value. The indexer should report a required value was missing.
-	// This field is only relevant for the writeIndex.
+	// expectedIndexMissing tells that the indexer gives no value and reports
+	// that the object has no value. Only writeIndex uses this field.
 	expectedIndexMissing bool
 }
 
@@ -41,7 +40,7 @@ func TestNewDBSchema_Indexers(t *testing.T) {
 	schema := newDBSchema()
 	require.NoError(t, schema.Validate())
 
-	var testcases = map[string]func() map[string]indexerTestCase{
+	testcases := map[string]func() map[string]indexerTestCase{
 		// acl
 		tableACLBindingRules: testIndexerTableACLBindingRules,
 		tableACLPolicies:     testIndexerTableACLPolicies,
@@ -89,10 +88,10 @@ func TestNewDBSchema_Indexers(t *testing.T) {
 	}
 }
 
-func (tc indexerTestCase) run(t *testing.T, indexer memdb.Indexer) {
+func (tc *indexerTestCase) run(t *testing.T, indexer memdb.Indexer) {
 	args := []interface{}{tc.read.source}
 	if s, ok := tc.read.source.([]interface{}); ok {
-		// Indexes using memdb.CompoundIndex must be expanded to multiple args
+		// A memdb.CompoundIndex needs one argument for each part.
 		args = s
 	}
 
@@ -144,9 +143,9 @@ func (tc indexerTestCase) run(t *testing.T, indexer memdb.Indexer) {
 		})
 	}
 
-	for _, extra := range tc.extra {
+	for i := range tc.extra {
 		t.Run("extra", func(t *testing.T) {
-			extra.run(t, indexer)
+			tc.extra[i].run(t, indexer)
 		})
 	}
 }

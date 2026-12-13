@@ -12,8 +12,8 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
-// PBToStreamSubscribeRequest takes a protobuf subscribe request and enterprise
-// metadata to properly generate the matching stream subscribe request.
+// PBToStreamSubscribeRequest gives the stream subscribe request for a
+// protobuf subscribe request and the enterprise data of the token.
 func PBToStreamSubscribeRequest(req *pbsubscribe.SubscribeRequest, entMeta acl.EnterpriseMeta) (*stream.SubscribeRequest, error) {
 	var subject stream.Subject
 
@@ -21,18 +21,7 @@ func PBToStreamSubscribeRequest(req *pbsubscribe.SubscribeRequest, entMeta acl.E
 		subject = stream.SubjectWildcard
 	} else {
 		named := req.GetNamedSubject()
-
-		// Support the (deprecated) top-level Key, Partition, Namespace, and PeerName fields.
-		if named == nil {
-			named = &pbsubscribe.NamedSubject{
-				Key:       req.Key,       // nolint:staticcheck // SA1019 intentional use of deprecated field
-				Partition: req.Partition, // nolint:staticcheck // SA1019 intentional use of deprecated field
-				Namespace: req.Namespace, // nolint:staticcheck // SA1019 intentional use of deprecated field
-				PeerName:  req.PeerName,  // nolint:staticcheck // SA1019 intentional use of deprecated field
-			}
-		}
-
-		if named.Key == "" {
+		if named.GetKey() == "" {
 			return nil, errors.New("either WildcardSubject or NamedSubject.Key is required")
 		}
 
@@ -52,10 +41,8 @@ func PBToStreamSubscribeRequest(req *pbsubscribe.SubscribeRequest, entMeta acl.E
 				EnterpriseMeta: &entMeta,
 			}
 		case EventTopicServiceList:
-			// Events on this topic are published to SubjectNone, but rather than
-			// exposing this in (and further complicating) the streaming API we rely
-			// on consumers passing WildcardSubject instead, which is functionally the
-			// same for this purpose.
+			// The store publishes the events of this topic to SubjectNone.
+			// A client gives WildcardSubject, which has the same effect.
 			return nil, fmt.Errorf("topic %s can only be consumed using WildcardSubject", EventTopicServiceList)
 		default:
 			return nil, fmt.Errorf("cannot construct subject for topic %s", req.Topic)

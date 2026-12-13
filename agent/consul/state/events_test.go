@@ -39,24 +39,6 @@ func TestPBToStreamSubscribeRequest(t *testing.T) {
 			},
 			err: nil,
 		},
-		"Deprecated top level fields": {
-			req: &pbsubscribe.SubscribeRequest{
-				Topic:     EventTopicServiceDefaults,
-				Key:       "key",       //nolint:staticcheck // SA1019: this case tests the deprecated fields.
-				Partition: "partition", //nolint:staticcheck // SA1019: this case tests the deprecated fields.
-				Namespace: "consul",    //nolint:staticcheck // SA1019: this case tests the deprecated fields.
-				PeerName:  "peer",      //nolint:staticcheck // SA1019: this case tests the deprecated fields.
-			},
-			entMeta: acl.EnterpriseMeta{},
-			expectedSubscribeRequest: &stream.SubscribeRequest{
-				Topic: EventTopicServiceDefaults,
-				Subject: EventSubjectConfigEntry{
-					Name:           "key",
-					EnterpriseMeta: &acl.EnterpriseMeta{},
-				},
-			},
-			err: nil,
-		},
 		"Service health": {
 			req: &pbsubscribe.SubscribeRequest{
 				Topic: EventTopicServiceHealth,

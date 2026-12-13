@@ -7,25 +7,29 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
-// EventTopicCARoots is the streaming topic to which events will be published
-// when the list of active CA Roots changes. Each event payload contains the
-// full list of roots.
+// EventTopicCARoots is the stream topic of the active CA roots. The store
+// publishes an event when the list of roots changes. Each payload has the
+// full list.
 //
-// Note: topics are ordinarily defined in subscribe.proto, but this one isn't
-// currently available via the Subscribe endpoint.
+// subscribe.proto defines the other topics. The Subscribe endpoint does not
+// give this topic.
 const EventTopicCARoots stream.StringTopic = "CARoots"
 
+// EventPayloadCARoots is the payload of a CA roots event.
 type EventPayloadCARoots struct {
 	CARoots structs.CARoots
 }
 
+// Subject gives stream.SubjectNone. The topic has one subject only.
 func (e EventPayloadCARoots) Subject() stream.Subject { return stream.SubjectNone }
 
+// HasReadPermission reports whether the authorizer has service:write on a
+// service in a partition and a namespace.
 func (e EventPayloadCARoots) HasReadPermission(authz acl.Authorizer) bool {
-	// Require `service:write` on any service in any partition and namespace.
 	var authzContext acl.AuthorizerContext
 	structs.WildcardEnterpriseMetaInPartition(structs.WildcardSpecifier).
 		FillAuthzContext(&authzContext)
@@ -33,12 +37,15 @@ func (e EventPayloadCARoots) HasReadPermission(authz acl.Authorizer) bool {
 	return authz.ServiceWriteAny(&authzContext) == acl.Allow
 }
 
-func (e EventPayloadCARoots) ToSubscriptionEvent(idx uint64) *pbsubscribe.Event {
-	panic("EventPayloadCARoots does not implement ToSubscriptionEvent")
+// ToSubscriptionEvent is not available. The Subscribe endpoint does not give
+// this topic, so no code calls it.
+func (e EventPayloadCARoots) ToSubscriptionEvent(_ uint64) *pbsubscribe.Event {
+	assert.That(false, "EventPayloadCARoots has no subscription event")
+	return nil
 }
 
-// caRootsChangeEvents returns an event on EventTopicCARoots whenever the list
-// of active CA Roots changes.
+// caRootsChangeEvents gives an event on EventTopicCARoots when the changes
+// include the CA roots table.
 func caRootsChangeEvents(tx ReadTxn, changes Changes) ([]stream.Event, error) {
 	var rootsChanged bool
 	for _, c := range changes.Changes {
@@ -65,8 +72,7 @@ func caRootsChangeEvents(tx ReadTxn, changes Changes) ([]stream.Event, error) {
 	}, nil
 }
 
-// caRootsSnapshot returns a stream.SnapshotFunc that provides a snapshot of
-// the current active list of CA Roots.
+// CARootsSnapshot is a stream.SnapshotFunc. It gives the active CA roots.
 func (s *Store) CARootsSnapshot(_ stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()

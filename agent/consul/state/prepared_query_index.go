@@ -13,12 +13,11 @@ import (
 // PreparedQueryIndex is a custom memdb indexer used to manage index prepared
 // query templates. None of the built-in indexers do what we need, and our
 // use case is pretty specific so it's better to put the logic here.
-type PreparedQueryIndex struct {
-}
+type PreparedQueryIndex struct{}
 
-// FromObject is used to compute the index key when inserting or updating an
-// object.
-func (*PreparedQueryIndex) FromObject(obj interface{}) (bool, []byte, error) {
+// FromObject gives the index key of an object for an insert or an update.
+// The first result is false when the query is not a template.
+func (*PreparedQueryIndex) FromObject(obj interface{}) (ok bool, key []byte, err error) {
 	wrapped, ok := obj.(*queryWrapper)
 	if !ok {
 		return false, nil, fmt.Errorf("invalid object given to index as prepared query")
@@ -34,13 +33,13 @@ func (*PreparedQueryIndex) FromObject(obj interface{}) (bool, []byte, error) {
 	return true, []byte(out), nil
 }
 
-// FromArgs is used when querying for an exact match. Since we don't add any
-// suffix we can just call the prefix version.
+// FromArgs gives the key for an exact match. The key has no suffix, so it is
+// the same as the prefix key.
 func (p *PreparedQueryIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	return p.PrefixFromArgs(args...)
 }
 
-// PrefixFromArgs is used when doing a prefix scan for an object.
+// PrefixFromArgs gives the key for a prefix scan.
 func (*PreparedQueryIndex) PrefixFromArgs(args ...interface{}) ([]byte, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("must provide only a single argument")

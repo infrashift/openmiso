@@ -1188,8 +1188,10 @@ func TestRPC_LocalTokenStrippedOnForward_GRPC(t *testing.T) {
 	// Try to use it locally (it should work)
 	testutil.RunStep(t, "token used locally should work", func(t *testing.T) {
 		arg := &pbsubscribe.SubscribeRequest{
-			Topic:      pbsubscribe.Topic_ServiceHealth,
-			Key:        "redis",
+			Topic: pbsubscribe.Topic_ServiceHealth,
+			Subject: &pbsubscribe.SubscribeRequest_NamedSubject{
+				NamedSubject: &pbsubscribe.NamedSubject{Key: "redis"},
+			},
 			Token:      localToken2.SecretID,
 			Datacenter: "dc2",
 		}

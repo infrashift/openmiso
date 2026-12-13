@@ -217,6 +217,7 @@ change it.
 
 ### Removed
 
+- The subscribe gRPC endpoint no longer reads the deprecated top-level `Key`, `Partition`, `Namespace` and `PeerName` fields of a request. Give them in `NamedSubject` (ADR-0002).
 - The `miso validate` command. Use `miso agent -config <path> -validate-only`.
 - The agent does not read the `MISO_INTRO_TOKEN` environment variable. Use `auto_config.intro_token_file`.
 - `miso agent` has no flags for settings, for example `-data-dir`, `-server`, `-bind`, `-datacenter`, `-node` or `-retry-join`. Put the value in a configuration file, or use a `@tag` and `-tag key=value` (ADR-0008).

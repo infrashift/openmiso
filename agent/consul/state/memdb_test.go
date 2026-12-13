@@ -5,12 +5,13 @@ package state
 
 import (
 	"fmt"
+	"testing"
+	"time"
+
 	"github.com/hashicorp/go-memdb"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
-	"testing"
-	"time"
 )
 
 func testValidSchema() *memdb.DBSchema {
@@ -39,9 +40,9 @@ type TestObject struct {
 	Foo string
 }
 
-// This test verify that the new data in a TXN is commited at the time that publishFunc is called.
-// To do so, the publish func is mocked, a read on ch1 means that publish is called and blocked,
-// ch2 permit to control the publish func and unblock it when receiving a signal.
+// Test_txn_Commit checks that a transaction commits its data before the
+// publish function runs. The mock publish function closes ch1 and then
+// waits on ch2. The reader closes ch2 after it reads the data.
 func Test_txn_Commit(t *testing.T) {
 	db, err := memdb.NewMemDB(testValidSchema())
 	require.NoError(t, err)
@@ -64,9 +65,9 @@ func Test_txn_Commit(t *testing.T) {
 				Index:   0,
 				publish: publishFunc.Execute,
 			}
-			get, err := tx2.Get("main", "id")
-			if err != nil {
-				return err
+			get, getErr := tx2.Get("main", "id")
+			if getErr != nil {
+				return getErr
 			}
 			close(ch2)
 			getCh <- get
@@ -77,7 +78,7 @@ func Test_txn_Commit(t *testing.T) {
 		return nil
 	})
 
-	publishFunc.On("Execute", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+	publishFunc.On("Execute", mock.Anything, mock.Anything).Run(func(_ mock.Arguments) {
 		close(ch1)
 		<-ch2
 	}).Return(nil)
@@ -91,11 +92,11 @@ func Test_txn_Commit(t *testing.T) {
 	next := get.Next()
 	require.NotNil(t, next)
 
-	val := next.(TestObject)
+	val, ok := next.(TestObject)
+	require.True(t, ok)
 	require.Equal(t, val.ID, "1")
 	require.Equal(t, val.Foo, "foo")
 
 	err = group.Wait()
 	require.NoError(t, err)
-
 }

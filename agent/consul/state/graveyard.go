@@ -19,14 +19,15 @@ type Tombstone struct {
 	acl.EnterpriseMeta
 }
 
+// IDValue gives the key of the tombstone.
 func (t Tombstone) IDValue() string {
 	return t.Key
 }
 
 // Graveyard manages a set of tombstones.
 type Graveyard struct {
-	// GC is when we create tombstones to track their time-to-live.
-	// The GC is consumed upstream to manage clearing of tombstones.
+	// gc records the time to live of each new tombstone. The leader uses
+	// it to remove the old tombstones.
 	gc *TombstoneGC
 }
 
@@ -47,10 +48,10 @@ func (g *Graveyard) InsertTxn(tx WriteTxn, key string, idx uint64, entMeta *acl.
 
 	// Insert the tombstone.
 	if err := g.insertTombstoneWithTxn(tx, "tombstones", stone, false); err != nil {
-		return fmt.Errorf("failed inserting tombstone: %s", err)
+		return fmt.Errorf("failed inserting tombstone: %w", err)
 	}
 
-	// If GC is configured, then we hint that this index requires reaping.
+	// When the graveyard has a GC, tell it that this index needs a reap.
 	if g.gc != nil {
 		tx.Defer(func() { g.gc.Hint(idx) })
 	}
@@ -62,40 +63,39 @@ func (g *Graveyard) DumpTxn(tx ReadTxn) (memdb.ResultIterator, error) {
 	return tx.Get(tableTombstones, indexID)
 }
 
-// RestoreTxn is used when restoring from a snapshot. For general inserts, use
+// RestoreTxn adds a tombstone from a snapshot. For other inserts, use
 // InsertTxn.
 func (g *Graveyard) RestoreTxn(tx WriteTxn, stone *Tombstone) error {
 	if err := g.insertTombstoneWithTxn(tx, "tombstones", stone, true); err != nil {
-		return fmt.Errorf("failed inserting tombstone: %s", err)
+		return fmt.Errorf("failed inserting tombstone: %w", err)
 	}
 
 	return nil
 }
 
-// ReapTxn cleans out all tombstones whose index values are less than or equal
-// to the given idx. This prevents unbounded storage growth of the tombstones.
+// ReapTxn deletes each tombstone with an index that is less than or equal to
+// idx. So the number of tombstones does not grow without a limit.
 func (g *Graveyard) ReapTxn(tx WriteTxn, idx uint64) error {
-	// This does a full table scan since we currently can't index on a
-	// numeric value. Since this is all in-memory and done infrequently
-	// this pretty reasonable.
+	// memdb has no index on a number, so this scans the full table. The table
+	// is in memory and the reap is not frequent.
 	stones, err := tx.Get(tableTombstones, indexID)
 	if err != nil {
-		return fmt.Errorf("failed querying tombstones: %s", err)
+		return fmt.Errorf("failed querying tombstones: %w", err)
 	}
 
-	// Find eligible tombstones.
+	// Find the tombstones to delete.
 	var objs []interface{}
 	for stone := stones.Next(); stone != nil; stone = stones.Next() {
-		if stone.(*Tombstone).Index <= idx {
+		if asType[*Tombstone](stone).Index <= idx {
 			objs = append(objs, stone)
 		}
 	}
 
-	// Delete the tombstones in a separate loop so we don't trash the
-	// iterator.
+	// Delete the tombstones in a second loop. A delete in the first loop
+	// changes the iterator.
 	for _, obj := range objs {
 		if err := tx.Delete("tombstones", obj); err != nil {
-			return fmt.Errorf("failed deleting tombstone: %s", err)
+			return fmt.Errorf("failed deleting tombstone: %w", err)
 		}
 	}
 	return nil

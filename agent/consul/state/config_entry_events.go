@@ -9,34 +9,54 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/proto/private/pbconfigentry"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
-// Adding events for a new config entry kind? Remember to update ConfigEntryFromStructs and ConfigEntryToStructs.
-var configEntryKindToTopic = map[string]stream.Topic{
-	structs.MeshConfig:        EventTopicMeshConfig,
-	structs.ServiceResolver:   EventTopicServiceResolver,
-	structs.IngressGateway:    EventTopicIngressGateway,
-	structs.ServiceIntentions: EventTopicServiceIntentions,
-	structs.ServiceDefaults:   EventTopicServiceDefaults,
-	structs.APIGateway:        EventTopicAPIGateway,
-	structs.TCPRoute:          EventTopicTCPRoute,
-	structs.HTTPRoute:         EventTopicHTTPRoute,
-	structs.InlineCertificate: EventTopicInlineCertificate,
-	structs.BoundAPIGateway:   EventTopicBoundAPIGateway,
-	structs.RateLimitIPConfig: EventTopicIPRateLimit,
-	structs.SamenessGroup:     EventTopicSamenessGroup,
-	structs.JWTProvider:       EventTopicJWTProvider,
+// configEntryKindToTopic gives the event topic of a config entry kind. The
+// second result is false for a kind without events. When you add a kind,
+// also change ConfigEntryFromStructs and ConfigEntryToStructs.
+func configEntryKindToTopic(kind string) (stream.Topic, bool) {
+	switch kind {
+	case structs.MeshConfig:
+		return EventTopicMeshConfig, true
+	case structs.ServiceResolver:
+		return EventTopicServiceResolver, true
+	case structs.IngressGateway:
+		return EventTopicIngressGateway, true
+	case structs.ServiceIntentions:
+		return EventTopicServiceIntentions, true
+	case structs.ServiceDefaults:
+		return EventTopicServiceDefaults, true
+	case structs.APIGateway:
+		return EventTopicAPIGateway, true
+	case structs.TCPRoute:
+		return EventTopicTCPRoute, true
+	case structs.HTTPRoute:
+		return EventTopicHTTPRoute, true
+	case structs.InlineCertificate:
+		return EventTopicInlineCertificate, true
+	case structs.BoundAPIGateway:
+		return EventTopicBoundAPIGateway, true
+	case structs.RateLimitIPConfig:
+		return EventTopicIPRateLimit, true
+	case structs.SamenessGroup:
+		return EventTopicSamenessGroup, true
+	case structs.JWTProvider:
+		return EventTopicJWTProvider, true
+	}
+	return nil, false
 }
 
-// EventSubjectConfigEntry is a stream.Subject used to route and receive events
-// for a specific config entry (kind is encoded in the topic).
+// EventSubjectConfigEntry is the stream.Subject of the events of one config
+// entry. The topic gives the kind.
 type EventSubjectConfigEntry struct {
 	Name           string
 	EnterpriseMeta *acl.EnterpriseMeta
 }
 
+// String gives the partition, the namespace and the name.
 func (s EventSubjectConfigEntry) String() string {
 	return fmt.Sprintf(
 		"%s/%s/%s",
@@ -46,11 +66,13 @@ func (s EventSubjectConfigEntry) String() string {
 	)
 }
 
+// EventPayloadConfigEntry is the payload of a config entry event.
 type EventPayloadConfigEntry struct {
 	Op    pbsubscribe.ConfigEntryUpdate_UpdateOp
 	Value structs.ConfigEntry
 }
 
+// Subject gives the subject of the config entry.
 func (e EventPayloadConfigEntry) Subject() stream.Subject {
 	return EventSubjectConfigEntry{
 		Name:           e.Value.GetName(),
@@ -58,10 +80,12 @@ func (e EventPayloadConfigEntry) Subject() stream.Subject {
 	}
 }
 
+// HasReadPermission reports whether the authorizer can read the entry.
 func (e EventPayloadConfigEntry) HasReadPermission(authz acl.Authorizer) bool {
 	return e.Value.CanRead(authz) == nil
 }
 
+// ToSubscriptionEvent gives the protobuf form of the event.
 func (e EventPayloadConfigEntry) ToSubscriptionEvent(idx uint64) *pbsubscribe.Event {
 	return &pbsubscribe.Event{
 		Index: idx,
@@ -74,17 +98,17 @@ func (e EventPayloadConfigEntry) ToSubscriptionEvent(idx uint64) *pbsubscribe.Ev
 	}
 }
 
-// ConfigEntryEventsFromChanges returns events that will be emitted when config
-// entries change in the state store.
-func ConfigEntryEventsFromChanges(tx ReadTxn, changes Changes) ([]stream.Event, error) {
+// ConfigEntryEventsFromChanges gives the events for the config entries that
+// the changes affect.
+func ConfigEntryEventsFromChanges(_ ReadTxn, changes Changes) ([]stream.Event, error) {
 	var events []stream.Event
 	for _, c := range changes.Changes {
 		if c.Table != tableConfigEntries {
 			continue
 		}
 
-		configEntry := changeObject(c).(structs.ConfigEntry)
-		topic, ok := configEntryKindToTopic[configEntry.GetKind()]
+		configEntry := asType[structs.ConfigEntry](changeObject(c))
+		topic, ok := configEntryKindToTopic(configEntry.GetKind())
 		if !ok {
 			continue
 		}
@@ -140,7 +164,7 @@ func (s *Store) TCPRouteSnapshot(req stream.SubscribeRequest, buf stream.Snapsho
 	return s.configEntrySnapshot(structs.TCPRoute, req, buf)
 }
 
-// HTTPRouteSnapshot is a stream.SnapshotFunc that retuns a snapshot of
+// HTTPRouteSnapshot is a stream.SnapshotFunc that returns a snapshot of
 // http-route config entries.
 func (s *Store) HTTPRouteSnapshot(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
 	return s.configEntrySnapshot(structs.HTTPRoute, req, buf)
@@ -200,7 +224,8 @@ func (s *Store) configEntrySnapshot(kind string, req stream.SubscribeRequest, bu
 	}
 
 	if l := len(entries); l != 0 {
-		topic := configEntryKindToTopic[kind]
+		topic, ok := configEntryKindToTopic(kind)
+		assert.That(ok, "a config entry snapshot needs a kind with a topic")
 		events := make([]stream.Event, l)
 		for i, e := range entries {
 			events[i] = configEntryEvent(topic, idx, pbsubscribe.ConfigEntryUpdate_Upsert, e)

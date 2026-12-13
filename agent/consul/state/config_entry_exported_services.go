@@ -12,13 +12,13 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// SimplifiedExportedServices contains a version of the exported-services that has
-// been flattened by removing all of the sameness group references and replacing
-// them with corresponding partition / peer entries.
+// SimplifiedExportedServices is an exported-services config entry without
+// sameness groups. Each sameness group becomes the partitions and the peers
+// of the group.
 type SimplifiedExportedServices structs.ExportedServicesConfigEntry
 
-// ToPartitionMap is only used by the partition exporting logic.
-// It returns a map[namespace][service] => []consuming_partitions
+// ToPartitionMap gives a map from the namespace and the service to the
+// partitions that get the service. Only the partition exports use it.
 func (e *SimplifiedExportedServices) ToPartitionMap() map[string]map[string][]string {
 	resp := make(map[string]map[string][]string)
 	for _, svc := range e.Services {
@@ -39,12 +39,11 @@ func (e *SimplifiedExportedServices) ToPartitionMap() map[string]map[string][]st
 	return resp
 }
 
-// getExportedServicesConfigEntryTxn is a convenience method for fetching a
-// exported-services kind of config entry.
+// getExportedServicesConfigEntryTxn gives the exported-services config entry
+// of a partition.
 //
-// If an override KEY is present for the requested config entry, the index
-// returned will be 0. Any override VALUE (nil or otherwise) will be returned
-// if there is a KEY match.
+// When overrides has the key of the entry, the function gives the value of
+// overrides, also nil, and the index 0.
 func getExportedServicesConfigEntryTxn(
 	tx ReadTxn,
 	ws memdb.WatchSet,

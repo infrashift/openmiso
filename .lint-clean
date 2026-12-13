@@ -24,3 +24,15 @@ agent/consul/state/events_test.go
 agent/consul/state/graveyard_ce.go
 agent/consul/state/coordinate_ce.go
 agent/consul/state/schema.go
+agent/consul/state/events.go
+agent/consul/state/prepared_query_index.go
+agent/consul/state/usage_ce.go
+agent/consul/state/acl_events.go
+agent/consul/state/config_entry_exported_services.go
+agent/consul/state/memdb_test.go
+agent/consul/state/graveyard.go
+agent/consul/state/schema_test.go
+agent/consul/state/config_entry_events.go
+agent/consul/state/connect_ca_events.go
+agent/consul/state/graveyard_test.go
+agent/consul/state/delay_ce.go
