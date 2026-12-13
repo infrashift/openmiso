@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,7 +53,7 @@ import (
 
 const virtualIPTag = "virtual"
 
-// listenersFromSnapshot returns the xDS API representation of the "listeners" in the snapshot.
+// listenersFromSnapshot returns the xDS API form of the "listeners" in the snapshot.
 func (s *ResourceGenerator) listenersFromSnapshot(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	if cfgSnap == nil {
 		return nil, errors.New("nil config given")
@@ -67,508 +68,647 @@ func (s *ResourceGenerator) listenersFromSnapshot(cfgSnap *proxycfg.ConfigSnapsh
 		structs.ServiceKindAPIGateway:
 		return s.listenersFromSnapshotGateway(cfgSnap)
 	default:
-		return nil, fmt.Errorf("Invalid service kind: %v", cfgSnap.Kind)
+		return nil, fmt.Errorf("invalid service kind: %v", cfgSnap.Kind)
 	}
 }
 
-// listenersFromSnapshotConnectProxy returns the "listeners" for a connect proxy service
+// listenersFromSnapshotConnectProxy returns the "listeners" for a connect
+// proxy service.
 func (s *ResourceGenerator) listenersFromSnapshotConnectProxy(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
-	resources := make([]proto.Message, 1)
-	var err error
-
-	// Configure inbound listener.
-	resources[0], err = s.makeInboundListener(cfgSnap, xdscommon.PublicListenerName)
+	inbound, err := s.makeInboundListener(cfgSnap, xdscommon.PublicListenerName)
 	if err != nil {
 		return nil, err
 	}
+	resources := []proto.Message{inbound}
 
-	// This outboundListener is exclusively used when transparent proxy mode is active.
-	// In that situation there is a single listener where we are redirecting outbound traffic,
-	// and each upstream gets a filter chain attached to that listener.
-	var outboundListener *envoy_listener_v3.Listener
+	in, err := s.newOutboundInput(cfgSnap)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.collectOutbound(in)
+	if err != nil {
+		return nil, err
+	}
+	resources = append(resources, out.listeners...)
 
-	if cfgSnap.Proxy.Mode == structs.ProxyModeTransparent {
-		port := iptables.DefaultTProxyOutboundPort
-		if cfgSnap.Proxy.TransparentProxy.OutboundListenerPort != 0 {
-			port = cfgSnap.Proxy.TransparentProxy.OutboundListenerPort
-		}
-
-		originalDstFilter, err := makeEnvoyListenerFilter("envoy.filters.listener.original_dst", &envoy_original_dst_v3.OriginalDst{})
-		if err != nil {
-			return nil, err
-		}
-
-		opts := makeListenerOpts{
-			name:       xdscommon.OutboundListenerName,
-			accessLogs: cfgSnap.Proxy.AccessLogs,
-			addr:       "127.0.0.1",
-			port:       port,
-			direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
-			logger:     s.Logger,
-		}
-		outboundListener = makeListener(opts)
-		outboundListener.FilterChains = make([]*envoy_listener_v3.FilterChain, 0)
-
-		outboundListener.ListenerFilters = []*envoy_listener_v3.ListenerFilter{
-			// The original_dst filter is a listener filter that recovers the original destination
-			// address before the iptables redirection. This filter is needed for transparent
-			// proxies because they route to upstreams using filter chains that match on the
-			// destination IP address. If the filter is not present, no chain will match.
-			originalDstFilter,
-		}
+	outboundListener, err := s.makeTransparentOutboundListener(in, out)
+	if err != nil {
+		return nil, err
+	}
+	if outboundListener != nil {
+		resources = append(resources, outboundListener)
 	}
 
+	queryListeners, err := s.preparedQueryListeners(in)
+	if err != nil {
+		return nil, err
+	}
+	resources = append(resources, queryListeners...)
+
+	exposedListeners, err := s.exposedPathListeners(cfgSnap)
+	if err != nil {
+		return nil, err
+	}
+	return append(resources, exposedListeners...), nil
+}
+
+// collectOutbound returns the outbound listeners and the transparent filter
+// chains of the upstreams with a discovery chain, the destinations and the
+// upstreams from cluster peers.
+func (s *ResourceGenerator) collectOutbound(in *outboundInput) (*outboundResult, error) {
+	out := &outboundResult{}
+	if err := s.addChainUpstreams(in, out); err != nil {
+		return nil, err
+	}
+	if err := s.addDestinationUpstreams(in, out); err != nil {
+		return nil, err
+	}
+	if err := s.addPeeredUpstreams(in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// outboundInput holds the data that the outbound listeners of a connect
+// proxy need.
+type outboundInput struct {
+	cfgSnap           *proxycfg.ConfigSnapshot
+	upstreamsSnapshot *proxycfg.ConfigSnapshotUpstreams
+	tracing           *envoy_http_v3.HttpConnectionManager_Tracing
+}
+
+// outboundResult collects the outbound listeners of a connect proxy, and the
+// filter chains of its transparent outbound listener.
+type outboundResult struct {
+	listeners         []proto.Message
+	filterChains      []*envoy_listener_v3.FilterChain
+	needTLSInspector  bool
+	needHTTPInspector bool
+}
+
+// addTransparentChain adds the filter chain of a transparent upstream. It
+// adds the chain only when the chain matches on addresses.
+func (out *outboundResult) addTransparentChain(fc *envoy_listener_v3.FilterChain) {
+	if fc.FilterChainMatch != nil && len(fc.FilterChainMatch.PrefixRanges) > 0 {
+		out.filterChains = append(out.filterChains, fc)
+	}
+}
+
+// addUserListener adds the listener of the envoy_listener_json escape hatch.
+// It returns an error when the JSON is not correct.
+func (out *outboundResult) addUserListener(listenerJSON string) error {
+	l, err := makeListenerFromUserConfig(listenerJSON)
+	if err != nil {
+		return err
+	}
+	out.listeners = append(out.listeners, l)
+	return nil
+}
+
+// userListenerOrLog returns the listener of the envoy_listener_json escape
+// hatch. When the JSON is not correct, it logs the error and returns nil.
+func (s *ResourceGenerator) userListenerOrLog(uid proxycfg.UpstreamID, listenerJSON string) *envoy_listener_v3.Listener {
+	l, err := makeListenerFromUserConfig(listenerJSON)
+	if err != nil {
+		s.Logger.Error("failed to parse envoy_listener_json",
+			"upstream", uid,
+			"error", err)
+		return nil
+	}
+	return l
+}
+
+// newOutboundInput returns the data of the outbound listeners: the upstreams
+// snapshot and the tracing config of the proxy.
+func (s *ResourceGenerator) newOutboundInput(cfgSnap *proxycfg.ConfigSnapshot) (*outboundInput, error) {
 	proxyCfg, err := ParseProxyConfig(cfgSnap.Proxy.Config)
 	if err != nil {
-		// Don't hard fail on a config typo, just warn. The parse func returns
-		// default config if there is an error so it's safe to continue.
+		// Do not fail on a config error. Log a warning. On an error, the parse
+		// function returns the default config, so it is safe to continue.
 		s.Logger.Warn("failed to parse Connect.Proxy.Config", "error", err)
 	}
-	var tracing *envoy_http_v3.HttpConnectionManager_Tracing
+
+	in := &outboundInput{cfgSnap: cfgSnap}
 	if proxyCfg.ListenerTracingJSON != "" {
-		if tracing, err = makeTracingFromUserConfig(proxyCfg.ListenerTracingJSON); err != nil {
+		if in.tracing, err = makeTracingFromUserConfig(proxyCfg.ListenerTracingJSON); err != nil {
 			s.Logger.Warn("failed to parse ListenerTracingJSON config", "error", err)
 		}
 	}
 
-	upstreamsSnapshot, err := cfgSnap.ToConfigSnapshotUpstreams()
+	in.upstreamsSnapshot, err = cfgSnap.ToConfigSnapshotUpstreams()
 	if err != nil {
 		return nil, err
 	}
+	return in, nil
+}
 
-	for uid, chain := range cfgSnap.ConnectProxy.DiscoveryChain {
-		upstreamCfg, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
-		if skip {
-			// Discovery chain is not associated with a known explicit or implicit upstream so it is skipped.
-			continue
-		}
+// makeExplicitUpstreamListener returns the listener of an upstream with a
+// local bind port or socket path. The listener has one filter chain.
+func (s *ResourceGenerator) makeExplicitUpstreamListener(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	uid proxycfg.UpstreamID,
+	upstreamCfg *structs.Upstream,
+	balanceType string,
+	fc *envoy_listener_v3.FilterChain,
+) *envoy_listener_v3.Listener {
+	l := makeListener(makeListenerOpts{
+		name:       uid.EnvoyID(),
+		accessLogs: cfgSnap.Proxy.AccessLogs,
+		direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
+		logger:     s.Logger,
+		upstream:   upstreamCfg,
+	})
+	s.injectConnectionBalanceConfig(balanceType, l)
+	l.FilterChains = []*envoy_listener_v3.FilterChain{fc}
+	return l
+}
 
-		cfg := s.getAndModifyUpstreamConfigForListener(uid, upstreamCfg, chain)
-
-		// If escape hatch is present, create a listener from it and move on to the next
-		if cfg.EnvoyListenerJSON != "" {
-			upstreamListener, err := makeListenerFromUserConfig(cfg.EnvoyListenerJSON)
-			if err != nil {
-				return nil, err
-			}
-			resources = append(resources, upstreamListener)
-			continue
-		}
-
-		// RDS, Envoy's Route Discovery Service, is only used for HTTP services with a customized discovery chain.
-		useRDS := chain.Protocol != "tcp" && !chain.Default
-
-		var clusterName string
-		if !useRDS {
-			// When not using RDS we must generate a cluster name to attach to the filter chain.
-			// With RDS, cluster names get attached to the dynamic routes instead.
-			target, err := simpleChainTarget(chain)
-			if err != nil {
-				return nil, err
-			}
-
-			clusterName = s.getTargetClusterName(upstreamsSnapshot, chain, target.ID, false)
-			if clusterName == "" {
-				continue
-			}
-		}
-
-		filterName := fmt.Sprintf("%s.%s.%s.%s", chain.ServiceName, chain.Namespace, chain.Partition, chain.Datacenter)
-
-		// Generate the upstream listeners for when they are explicitly set with a local bind port or socket path
-		if upstreamCfg != nil && upstreamCfg.HasLocalPortOrSocket() {
-			filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
-				accessLogs:  &cfgSnap.Proxy.AccessLogs,
-				routeName:   uid.EnvoyID(),
-				clusterName: clusterName,
-				filterName:  filterName,
-				protocol:    cfg.Protocol,
-				useRDS:      useRDS,
-				tracing:     tracing,
-			})
-			if err != nil {
-				return nil, err
-			}
-
-			opts := makeListenerOpts{
-				name:       uid.EnvoyID(),
-				accessLogs: cfgSnap.Proxy.AccessLogs,
-				direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
-				logger:     s.Logger,
-				upstream:   upstreamCfg,
-			}
-			upstreamListener := makeListener(opts)
-			s.injectConnectionBalanceConfig(cfg.BalanceOutboundConnections, upstreamListener)
-			upstreamListener.FilterChains = []*envoy_listener_v3.FilterChain{
-				filterChain,
-			}
-			resources = append(resources, upstreamListener)
-
-			// Avoid creating filter chains below for upstreams that have dedicated listeners
-			continue
-		}
-
-		// The rest of this loop is used exclusively for transparent proxies.
-		// Below we create a filter chain per upstream, rather than a listener per upstream
-		// as we do for explicit upstreams above.
-
-		filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
-			accessLogs:  &cfgSnap.Proxy.AccessLogs,
-			routeName:   uid.EnvoyID(),
-			clusterName: clusterName,
-			filterName:  filterName,
-			protocol:    cfg.Protocol,
-			useRDS:      useRDS,
-			tracing:     tracing,
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		endpoints := cfgSnap.ConnectProxy.WatchedUpstreamEndpoints[uid][chain.ID()]
-		uniqueAddrs := make(map[string]struct{})
-
-		if chain.Partition == cfgSnap.ProxyID.PartitionOrDefault() {
-			for _, ip := range chain.AutoVirtualIPs {
-				uniqueAddrs[ip] = struct{}{}
-			}
-			for _, ip := range chain.ManualVirtualIPs {
-				uniqueAddrs[ip] = struct{}{}
-			}
-		}
-
-		// Match on the virtual IP for the upstream service (identified by the chain's ID).
-		// We do not match on all endpoints here since it would lead to load balancing across
-		// all instances when any instance address is dialed.
-		for _, e := range endpoints {
-			if e.Service.Kind == structs.ServiceKind(structs.TerminatingGateway) {
-				key := structs.ServiceGatewayVirtualIPTag(chain.CompoundServiceName())
-
-				if vip := e.Service.TaggedAddresses[key]; vip.Address != "" {
-					uniqueAddrs[vip.Address] = struct{}{}
-				}
-
-				continue
-			}
-			if vip := e.Service.TaggedAddresses[structs.TaggedAddressVirtualIP]; vip.Address != "" {
-				uniqueAddrs[vip.Address] = struct{}{}
-			}
-
-			// The virtualIPTag is used by consul-k8s to store the ClusterIP for a service.
-			// We only match on this virtual IP if the upstream is in the proxy's partition.
-			// This is because the IP is not guaranteed to be unique across k8s clusters.
-			if acl.EqualPartitions(e.Node.PartitionOrDefault(), cfgSnap.ProxyID.PartitionOrDefault()) {
-				if vip := e.Service.TaggedAddresses[virtualIPTag]; vip.Address != "" {
-					uniqueAddrs[vip.Address] = struct{}{}
-				}
-			}
-		}
-		if len(uniqueAddrs) > 2 {
-			s.Logger.Debug("detected multiple virtual IPs for an upstream, all will be used to match traffic",
-				"upstream", uid, "ip_count", len(uniqueAddrs))
-		}
-
-		// For every potential address we collected, create the appropriate address prefix to match on.
-		// In this case we are matching on exact addresses, so the prefix is the address itself,
-		// and the prefix length is based on whether it's IPv4 or IPv6.
-		filterChain.FilterChainMatch = makeFilterChainMatchFromAddrs(uniqueAddrs)
-
-		// Only attach the filter chain if there are addresses to match on
-		if filterChain.FilterChainMatch != nil && len(filterChain.FilterChainMatch.PrefixRanges) > 0 {
-			outboundListener.FilterChains = append(outboundListener.FilterChains, filterChain)
+// addChainUpstreams adds the listeners and the filter chains of the upstreams
+// with a discovery chain.
+func (s *ResourceGenerator) addChainUpstreams(in *outboundInput, out *outboundResult) error {
+	for uid, chain := range in.cfgSnap.ConnectProxy.DiscoveryChain {
+		if err := s.addChainUpstream(in, out, uid, chain); err != nil {
+			return err
 		}
 	}
-	requiresTLSInspector := false
-	requiresHTTPInspector := false
+	return nil
+}
 
-	configuredPorts := make(map[int]interface{})
-	err = cfgSnap.ConnectProxy.DestinationsUpstream.ForEachKeyE(func(uid proxycfg.UpstreamID) error {
-		svcConfig, ok := cfgSnap.ConnectProxy.DestinationsUpstream.Get(uid)
+// addChainUpstream adds the listener or the transparent filter chain of an
+// upstream with a discovery chain.
+func (s *ResourceGenerator) addChainUpstream(
+	in *outboundInput,
+	out *outboundResult,
+	uid proxycfg.UpstreamID,
+	chain *structs.CompiledDiscoveryChain,
+) error {
+	cfgSnap := in.cfgSnap
+	upstreamCfg, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
+	if skip {
+		// The discovery chain has no known explicit or implicit upstream.
+		return nil
+	}
+
+	cfg := s.getAndModifyUpstreamConfigForListener(uid, upstreamCfg, chain)
+
+	// The escape hatch replaces the listener of the upstream.
+	if cfg.EnvoyListenerJSON != "" {
+		return out.addUserListener(cfg.EnvoyListenerJSON)
+	}
+
+	// Only HTTP services with a customized discovery chain use RDS (the Envoy
+	// Route Discovery Service).
+	useRDS := chain.Protocol != protocolTCP && !chain.Default
+
+	// Without RDS, the filter chain needs a cluster name. With RDS, the
+	// dynamic routes get the cluster names.
+	clusterName := ""
+	if !useRDS {
+		var err error
+		if clusterName, err = s.chainClusterName(in, chain); err != nil || clusterName == "" {
+			return err
+		}
+	}
+
+	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+		accessLogs:  &cfgSnap.Proxy.AccessLogs,
+		routeName:   uid.EnvoyID(),
+		clusterName: clusterName,
+		filterName:  fmt.Sprintf("%s.%s.%s.%s", chain.ServiceName, chain.Namespace, chain.Partition, chain.Datacenter),
+		protocol:    cfg.Protocol,
+		useRDS:      useRDS,
+		tracing:     in.tracing,
+	})
+	if err != nil {
+		return err
+	}
+
+	// An upstream with a local bind port or socket path gets its own listener.
+	if upstreamCfg != nil && upstreamCfg.HasLocalPortOrSocket() {
+		out.listeners = append(out.listeners,
+			s.makeExplicitUpstreamListener(cfgSnap, uid, upstreamCfg, cfg.BalanceOutboundConnections, filterChain))
+		return nil
+	}
+
+	// A transparent proxy has one outbound listener, with a filter chain for
+	// each upstream.
+	filterChain.FilterChainMatch = makeFilterChainMatchFromAddrs(s.chainVirtualIPs(cfgSnap, uid, chain))
+	out.addTransparentChain(filterChain)
+	return nil
+}
+
+// chainClusterName returns the cluster name of the only target of a discovery
+// chain. It returns an empty name when the cluster is not ready.
+func (s *ResourceGenerator) chainClusterName(in *outboundInput, chain *structs.CompiledDiscoveryChain) (string, error) {
+	target, err := simpleChainTarget(chain)
+	if err != nil {
+		return "", err
+	}
+	return s.getTargetClusterName(in.upstreamsSnapshot, chain, target.ID, false), nil
+}
+
+// chainVirtualIPs returns the virtual IPs of the upstream of a discovery
+// chain. The transparent proxy matches the traffic on these addresses. It does
+// not match on all the endpoints. If it did, a dial to an instance address
+// could go to any of the instances.
+func (s *ResourceGenerator) chainVirtualIPs(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	uid proxycfg.UpstreamID,
+	chain *structs.CompiledDiscoveryChain,
+) map[string]struct{} {
+	uniqueAddrs := make(map[string]struct{})
+	if chain.Partition == cfgSnap.ProxyID.PartitionOrDefault() {
+		for _, ip := range chain.AutoVirtualIPs {
+			uniqueAddrs[ip] = struct{}{}
+		}
+		for _, ip := range chain.ManualVirtualIPs {
+			uniqueAddrs[ip] = struct{}{}
+		}
+	}
+
+	endpoints := cfgSnap.ConnectProxy.WatchedUpstreamEndpoints[uid][chain.ID()]
+	for i := range endpoints {
+		e := &endpoints[i]
+		if e.Service.Kind == structs.ServiceKind(structs.TerminatingGateway) {
+			key := structs.ServiceGatewayVirtualIPTag(chain.CompoundServiceName())
+			if vip := e.Service.TaggedAddresses[key]; vip.Address != "" {
+				uniqueAddrs[vip.Address] = struct{}{}
+			}
+			continue
+		}
+		addEndpointVirtualIPs(uniqueAddrs, e, cfgSnap.ProxyID.PartitionOrDefault())
+	}
+	s.logManyVirtualIPs(uid, uniqueAddrs)
+	return uniqueAddrs
+}
+
+// addEndpointVirtualIPs adds the virtual IPs of an endpoint to uniqueAddrs.
+func addEndpointVirtualIPs(uniqueAddrs map[string]struct{}, e *structs.CheckServiceNode, proxyPartition string) {
+	if vip := e.Service.TaggedAddresses[structs.TaggedAddressVirtualIP]; vip.Address != "" {
+		uniqueAddrs[vip.Address] = struct{}{}
+	}
+
+	// consul-k8s keeps the ClusterIP of a service in the virtualIPTag. Match
+	// on it only when the upstream is in the partition of the proxy: the IP
+	// is not always unique across k8s clusters. For a service from a peer,
+	// the partitions are always equal.
+	if acl.EqualPartitions(e.Node.PartitionOrDefault(), proxyPartition) {
+		if vip := e.Service.TaggedAddresses[virtualIPTag]; vip.Address != "" {
+			uniqueAddrs[vip.Address] = struct{}{}
+		}
+	}
+}
+
+// logManyVirtualIPs logs a debug message when an upstream has more than two
+// virtual IPs.
+func (s *ResourceGenerator) logManyVirtualIPs(uid proxycfg.UpstreamID, uniqueAddrs map[string]struct{}) {
+	if len(uniqueAddrs) > 2 {
+		s.Logger.Debug("detected multiple virtual IPs for an upstream, all will be used to match traffic",
+			"upstream", uid, "ip_count", len(uniqueAddrs))
+	}
+}
+
+// addDestinationUpstreams adds the filter chains of the destinations of the
+// upstreams to the transparent outbound listener.
+func (s *ResourceGenerator) addDestinationUpstreams(in *outboundInput, out *outboundResult) error {
+	configuredPorts := make(map[int]struct{})
+	return in.cfgSnap.ConnectProxy.DestinationsUpstream.ForEachKeyE(func(uid proxycfg.UpstreamID) error {
+		svcConfig, ok := in.cfgSnap.ConnectProxy.DestinationsUpstream.Get(uid)
 		if !ok || svcConfig == nil {
 			return nil
 		}
 
-		if structs.IsProtocolHTTPLike(svcConfig.Protocol) {
-			if _, ok := configuredPorts[svcConfig.Destination.Port]; ok {
-				return nil
-			}
-			configuredPorts[svcConfig.Destination.Port] = struct{}{}
-			const name = "~http" // name used for the shared route name
-			routeName := clusterNameForDestination(cfgSnap, name, fmt.Sprintf("%d", svcConfig.Destination.Port), svcConfig.NamespaceOrDefault(), svcConfig.PartitionOrDefault())
-			filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
-				accessLogs: &cfgSnap.Proxy.AccessLogs,
-				routeName:  routeName,
-				filterName: routeName,
-				protocol:   svcConfig.Protocol,
-				useRDS:     true,
-				tracing:    tracing,
-			})
-			if err != nil {
-				return err
-			}
-			filterChain.FilterChainMatch = makeFilterChainMatchFromAddressWithPort("", svcConfig.Destination.Port)
-			outboundListener.FilterChains = append(outboundListener.FilterChains, filterChain)
-			requiresHTTPInspector = true
-		} else {
-			for _, address := range svcConfig.Destination.Addresses {
-				clusterName := clusterNameForDestination(cfgSnap, uid.Name, address, uid.NamespaceOrDefault(), uid.PartitionOrDefault())
+		if !structs.IsProtocolHTTPLike(svcConfig.Protocol) {
+			return s.addTCPDestination(in, out, uid, svcConfig)
+		}
+		// All the HTTP destinations on a port share one filter chain.
+		if _, ok := configuredPorts[svcConfig.Destination.Port]; ok {
+			return nil
+		}
+		configuredPorts[svcConfig.Destination.Port] = struct{}{}
+		return s.addHTTPDestination(in, out, svcConfig)
+	})
+}
 
-				filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
-					accessLogs:  &cfgSnap.Proxy.AccessLogs,
-					routeName:   uid.EnvoyID(),
-					clusterName: clusterName,
-					filterName:  clusterName,
-					protocol:    svcConfig.Protocol,
-					tracing:     tracing,
-				})
-				if err != nil {
-					return err
-				}
+// addHTTPDestination adds the shared RDS filter chain of the HTTP
+// destinations on the port of svcConfig.
+func (s *ResourceGenerator) addHTTPDestination(in *outboundInput, out *outboundResult, svcConfig *structs.ServiceConfigEntry) error {
+	const name = "~http" // the name of the shared route
+	routeName := clusterNameForDestination(in.cfgSnap, name, strconv.Itoa(svcConfig.Destination.Port), svcConfig.NamespaceOrDefault(), svcConfig.PartitionOrDefault())
+	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+		accessLogs: &in.cfgSnap.Proxy.AccessLogs,
+		routeName:  routeName,
+		filterName: routeName,
+		protocol:   svcConfig.Protocol,
+		useRDS:     true,
+		tracing:    in.tracing,
+	})
+	if err != nil {
+		return err
+	}
+	filterChain.FilterChainMatch = makeFilterChainMatchFromAddressWithPort("", svcConfig.Destination.Port)
+	out.filterChains = append(out.filterChains, filterChain)
+	out.needHTTPInspector = true
+	return nil
+}
 
-				filterChain.FilterChainMatch = makeFilterChainMatchFromAddressWithPort(address, svcConfig.Destination.Port)
-				outboundListener.FilterChains = append(outboundListener.FilterChains, filterChain)
+// addTCPDestination adds a filter chain for each address of a TCP
+// destination.
+func (s *ResourceGenerator) addTCPDestination(
+	in *outboundInput,
+	out *outboundResult,
+	uid proxycfg.UpstreamID,
+	svcConfig *structs.ServiceConfigEntry,
+) error {
+	for _, address := range svcConfig.Destination.Addresses {
+		clusterName := clusterNameForDestination(in.cfgSnap, uid.Name, address, uid.NamespaceOrDefault(), uid.PartitionOrDefault())
 
-				requiresTLSInspector = len(filterChain.FilterChainMatch.ServerNames) != 0 || requiresTLSInspector
-			}
+		filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+			accessLogs:  &in.cfgSnap.Proxy.AccessLogs,
+			routeName:   uid.EnvoyID(),
+			clusterName: clusterName,
+			filterName:  clusterName,
+			protocol:    svcConfig.Protocol,
+			tracing:     in.tracing,
+		})
+		if err != nil {
+			return err
+		}
+
+		filterChain.FilterChainMatch = makeFilterChainMatchFromAddressWithPort(address, svcConfig.Destination.Port)
+		out.filterChains = append(out.filterChains, filterChain)
+		out.needTLSInspector = out.needTLSInspector || len(filterChain.FilterChainMatch.ServerNames) != 0
+	}
+	return nil
+}
+
+// addPeeredUpstreams adds the listeners and the filter chains of the explicit
+// and implicit upstreams from cluster peers. These upstreams have no
+// discovery chains.
+func (s *ResourceGenerator) addPeeredUpstreams(in *outboundInput, out *outboundResult) error {
+	for _, uid := range in.cfgSnap.ConnectProxy.PeeredUpstreamIDs() {
+		if err := s.addPeeredUpstream(in, out, uid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addPeeredUpstream adds the listener or the transparent filter chain of an
+// upstream from a cluster peer.
+func (s *ResourceGenerator) addPeeredUpstream(in *outboundInput, out *outboundResult, uid proxycfg.UpstreamID) error {
+	cfgSnap := in.cfgSnap
+	upstreamCfg, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
+	if skip { // The upstream is not a known explicit or implicit upstream.
+		return nil
+	}
+
+	peerMeta, found := cfgSnap.ConnectProxy.UpstreamPeerMeta(uid)
+	if !found {
+		s.Logger.Warn("failed to fetch upstream peering metadata for listener", "uid", uid)
+	}
+	cfg := s.getAndModifyUpstreamConfigForPeeredListener(uid, upstreamCfg, peerMeta)
+
+	// The escape hatch replaces the listener of the upstream.
+	if cfg.EnvoyListenerJSON != "" {
+		if l := s.userListenerOrLog(uid, cfg.EnvoyListenerJSON); l != nil {
+			out.listeners = append(out.listeners, l)
 		}
 		return nil
+	}
+
+	tbs, ok := cfgSnap.ConnectProxy.UpstreamPeerTrustBundles.Get(uid.Peer)
+	if !ok {
+		// This cannot occur: each upstream in the loop has a trust bundle.
+		return fmt.Errorf("trust bundle not ready for peer %s", uid.Peer)
+	}
+	clusterName := generatePeeredClusterName(uid, tbs)
+
+	// An upstream with a local bind port or socket path gets its own listener.
+	if upstreamCfg != nil && upstreamCfg.HasLocalPortOrSocket() {
+		l, err := s.makePeeredExplicitListener(cfgSnap, uid, upstreamCfg, &cfg, clusterName)
+		if err != nil {
+			return err
+		}
+		out.listeners = append(out.listeners, l)
+		return nil
+	}
+
+	// A transparent proxy has one outbound listener, with a filter chain for
+	// each upstream.
+	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+		accessLogs:  &cfgSnap.Proxy.AccessLogs,
+		routeName:   uid.EnvoyID(),
+		clusterName: clusterName,
+		filterName: fmt.Sprintf("%s.%s.%s",
+			uid.Name,
+			uid.NamespaceOrDefault(),
+			uid.Peer),
+		protocol:   cfg.Protocol,
+		useRDS:     false,
+		statPrefix: "upstream_peered.",
+		tracing:    in.tracing,
+	})
+	if err != nil {
+		return err
+	}
+	filterChain.FilterChainMatch = makeFilterChainMatchFromAddrs(s.peerVirtualIPs(cfgSnap, uid))
+	out.addTransparentChain(filterChain)
+	return nil
+}
+
+// makePeeredExplicitListener returns the listener of an upstream from a
+// cluster peer with a local bind port or socket path.
+func (s *ResourceGenerator) makePeeredExplicitListener(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	uid proxycfg.UpstreamID,
+	upstreamCfg *structs.Upstream,
+	cfg *structs.UpstreamConfig,
+	clusterName string,
+) (*envoy_listener_v3.Listener, error) {
+	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+		accessLogs:  &cfgSnap.Proxy.AccessLogs,
+		clusterName: clusterName,
+		filterName: fmt.Sprintf("%s.%s.%s",
+			upstreamCfg.DestinationName,
+			upstreamCfg.DestinationNamespace,
+			upstreamCfg.DestinationPeer),
+		routeName:  uid.EnvoyID(),
+		protocol:   cfg.Protocol,
+		useRDS:     false,
+		statPrefix: "upstream_peered.",
 	})
 	if err != nil {
 		return nil, err
 	}
+	return s.makeExplicitUpstreamListener(cfgSnap, uid, upstreamCfg, cfg.BalanceOutboundConnections, filterChain), nil
+}
 
-	if requiresTLSInspector {
+// peerVirtualIPs returns the virtual IPs of an upstream from a cluster peer.
+// The transparent proxy matches the traffic on these addresses.
+func (s *ResourceGenerator) peerVirtualIPs(cfgSnap *proxycfg.ConfigSnapshot, uid proxycfg.UpstreamID) map[string]struct{} {
+	uniqueAddrs := make(map[string]struct{})
+	endpoints, ok := cfgSnap.ConnectProxy.PeerUpstreamEndpoints.Get(uid)
+	if !ok {
+		return uniqueAddrs
+	}
+	for i := range endpoints {
+		addEndpointVirtualIPs(uniqueAddrs, &endpoints[i], cfgSnap.ProxyID.PartitionOrDefault())
+	}
+	s.logManyVirtualIPs(uid, uniqueAddrs)
+	return uniqueAddrs
+}
+
+// makeTransparentOutboundListener returns the outbound listener of a
+// transparent proxy, with the filter chains of out. It returns nil when the
+// proxy is not transparent, and when the listener has no filter chain.
+func (s *ResourceGenerator) makeTransparentOutboundListener(in *outboundInput, out *outboundResult) (*envoy_listener_v3.Listener, error) {
+	cfgSnap := in.cfgSnap
+	if cfgSnap.Proxy.Mode != structs.ProxyModeTransparent {
+		return nil, nil
+	}
+
+	l, err := s.makeTransparentListenerShell(cfgSnap, out)
+	if err != nil {
+		return nil, err
+	}
+
+	// Add a passthrough for each mesh endpoint that a client can dial
+	// directly, without a virtual IP.
+	passthroughChains, err := s.makePassthroughFilterChains(cfgSnap)
+	if err != nil {
+		return nil, err
+	}
+	out.filterChains = append(out.filterChains, passthroughChains...)
+	sortFilterChains(out.filterChains)
+	l.FilterChains = out.filterChains
+
+	// Add a catch-all filter chain. It is a TCP proxy to destinations outside
+	// the mesh.
+	if meshConf := cfgSnap.MeshConfig(); meshConf == nil ||
+		!meshConf.TransparentProxy.MeshDestinationsOnly {
+		filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+			accessLogs:  &cfgSnap.Proxy.AccessLogs,
+			clusterName: OriginalDestinationClusterName,
+			filterName:  OriginalDestinationClusterName,
+			protocol:    protocolTCP,
+		})
+		if err != nil {
+			return nil, err
+		}
+		l.DefaultFilterChain = filterChain
+	}
+
+	// Add the outbound listener only when it has a filter chain.
+	if len(l.FilterChains) == 0 && l.DefaultFilterChain == nil {
+		return nil, nil
+	}
+	return l, nil
+}
+
+// makeTransparentListenerShell returns the outbound listener of a transparent
+// proxy with its listener filters, but without filter chains.
+func (s *ResourceGenerator) makeTransparentListenerShell(cfgSnap *proxycfg.ConfigSnapshot, out *outboundResult) (*envoy_listener_v3.Listener, error) {
+	port := iptables.DefaultTProxyOutboundPort
+	if cfgSnap.Proxy.TransparentProxy.OutboundListenerPort != 0 {
+		port = cfgSnap.Proxy.TransparentProxy.OutboundListenerPort
+	}
+
+	// The original_dst listener filter gets the original destination address
+	// from before the iptables redirect. A transparent proxy needs it: its
+	// filter chains match on the destination IP address. Without the filter,
+	// no chain matches.
+	originalDstFilter, err := makeEnvoyListenerFilter("envoy.filters.listener.original_dst", &envoy_original_dst_v3.OriginalDst{})
+	if err != nil {
+		return nil, err
+	}
+
+	l := makeListener(makeListenerOpts{
+		name:       xdscommon.OutboundListenerName,
+		accessLogs: cfgSnap.Proxy.AccessLogs,
+		addr:       localhostIPv4,
+		port:       port,
+		direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
+		logger:     s.Logger,
+	})
+	l.ListenerFilters = []*envoy_listener_v3.ListenerFilter{originalDstFilter}
+
+	if out.needTLSInspector {
 		tlsInspector, err := makeTLSInspectorListenerFilter()
 		if err != nil {
 			return nil, err
 		}
-		outboundListener.ListenerFilters = append(outboundListener.ListenerFilters, tlsInspector)
+		l.ListenerFilters = append(l.ListenerFilters, tlsInspector)
 	}
 
-	if requiresHTTPInspector {
+	if out.needHTTPInspector {
 		httpInspector, err := makeHTTPInspectorListenerFilter()
 		if err != nil {
 			return nil, err
 		}
-		outboundListener.ListenerFilters = append(outboundListener.ListenerFilters, httpInspector)
+		l.ListenerFilters = append(l.ListenerFilters, httpInspector)
 	}
+	return l, nil
+}
 
-	// Looping over explicit and implicit upstreams is only needed for cross-peer
-	// because they do not have discovery chains.
-	for _, uid := range cfgSnap.ConnectProxy.PeeredUpstreamIDs() {
-		upstreamCfg, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
-		if skip {
-			// Not associated with a known explicit or implicit upstream so it is skipped.
-			continue
-		}
+// makePassthroughFilterChains returns a passthrough filter chain for each
+// target with addresses that a client can dial directly.
+func (s *ResourceGenerator) makePassthroughFilterChains(cfgSnap *proxycfg.ConfigSnapshot) ([]*envoy_listener_v3.FilterChain, error) {
+	var passthroughChains []*envoy_listener_v3.FilterChain
+	for _, targets := range cfgSnap.ConnectProxy.PassthroughUpstreams {
+		for tid, addrs := range targets {
+			uid := proxycfg.NewUpstreamIDFromTargetID(tid)
 
-		peerMeta, found := cfgSnap.ConnectProxy.UpstreamPeerMeta(uid)
-		if !found {
-			s.Logger.Warn("failed to fetch upstream peering metadata for listener", "uid", uid)
-		}
-		cfg := s.getAndModifyUpstreamConfigForPeeredListener(uid, upstreamCfg, peerMeta)
+			sni := connect.ServiceSNI(
+				uid.Name, "", uid.NamespaceOrDefault(), uid.PartitionOrDefault(), cfgSnap.Datacenter, cfgSnap.Roots.TrustDomain)
 
-		// If escape hatch is present, create a listener from it and move on to the next
-		if cfg.EnvoyListenerJSON != "" {
-			upstreamListener, err := makeListenerFromUserConfig(cfg.EnvoyListenerJSON)
-			if err != nil {
-				s.Logger.Error("failed to parse envoy_listener_json",
-					"upstream", uid,
-					"error", err)
-				continue
-			}
-			resources = append(resources, upstreamListener)
-			continue
-		}
-
-		tbs, ok := cfgSnap.ConnectProxy.UpstreamPeerTrustBundles.Get(uid.Peer)
-		if !ok {
-			// this should never happen since we loop through upstreams with
-			// set trust bundles
-			return nil, fmt.Errorf("trust bundle not ready for peer %s", uid.Peer)
-		}
-
-		clusterName := generatePeeredClusterName(uid, tbs)
-
-		// Generate the upstream listeners for when they are explicitly set with a local bind port or socket path
-		if upstreamCfg != nil && upstreamCfg.HasLocalPortOrSocket() {
 			filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
 				accessLogs:  &cfgSnap.Proxy.AccessLogs,
-				clusterName: clusterName,
-				filterName: fmt.Sprintf("%s.%s.%s",
-					upstreamCfg.DestinationName,
-					upstreamCfg.DestinationNamespace,
-					upstreamCfg.DestinationPeer),
-				routeName:  uid.EnvoyID(),
-				protocol:   cfg.Protocol,
-				useRDS:     false,
-				statPrefix: "upstream_peered.",
+				clusterName: "passthrough~" + sni,
+				filterName:  fmt.Sprintf("%s.%s.%s.%s", uid.Name, uid.NamespaceOrDefault(), uid.PartitionOrDefault(), cfgSnap.Datacenter),
+				protocol:    protocolTCP,
 			})
 			if err != nil {
 				return nil, err
 			}
-
-			opts := makeListenerOpts{
-				name:       uid.EnvoyID(),
-				accessLogs: cfgSnap.Proxy.AccessLogs,
-				direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
-				logger:     s.Logger,
-				upstream:   upstreamCfg,
-			}
-			upstreamListener := makeListener(opts)
-			s.injectConnectionBalanceConfig(cfg.BalanceOutboundConnections, upstreamListener)
-
-			upstreamListener.FilterChains = []*envoy_listener_v3.FilterChain{
-				filterChain,
-			}
-			resources = append(resources, upstreamListener)
-
-			// Avoid creating filter chains below for upstreams that have dedicated listeners
-			continue
-		}
-
-		// The rest of this loop is used exclusively for transparent proxies.
-		// Below we create a filter chain per upstream, rather than a listener per upstream
-		// as we do for explicit upstreams above.
-
-		filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
-			accessLogs:  &cfgSnap.Proxy.AccessLogs,
-			routeName:   uid.EnvoyID(),
-			clusterName: clusterName,
-			filterName: fmt.Sprintf("%s.%s.%s",
-				uid.Name,
-				uid.NamespaceOrDefault(),
-				uid.Peer),
-			protocol:   cfg.Protocol,
-			useRDS:     false,
-			statPrefix: "upstream_peered.",
-			tracing:    tracing,
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		endpoints, _ := cfgSnap.ConnectProxy.PeerUpstreamEndpoints.Get(uid)
-		uniqueAddrs := make(map[string]struct{})
-
-		// Match on the virtual IP for the upstream service (identified by the chain's ID).
-		// We do not match on all endpoints here since it would lead to load balancing across
-		// all instances when any instance address is dialed.
-		for _, e := range endpoints {
-			if vip := e.Service.TaggedAddresses[structs.TaggedAddressVirtualIP]; vip.Address != "" {
-				uniqueAddrs[vip.Address] = struct{}{}
-			}
-
-			// The virtualIPTag is used by consul-k8s to store the ClusterIP for a service.
-			// For services imported from a peer,the partition will be equal in all cases.
-			if acl.EqualPartitions(e.Node.PartitionOrDefault(), cfgSnap.ProxyID.PartitionOrDefault()) {
-				if vip := e.Service.TaggedAddresses[virtualIPTag]; vip.Address != "" {
-					uniqueAddrs[vip.Address] = struct{}{}
-				}
-			}
-		}
-		if len(uniqueAddrs) > 2 {
-			s.Logger.Debug("detected multiple virtual IPs for an upstream, all will be used to match traffic",
-				"upstream", uid, "ip_count", len(uniqueAddrs))
-		}
-
-		// For every potential address we collected, create the appropriate address prefix to match on.
-		// In this case we are matching on exact addresses, so the prefix is the address itself,
-		// and the prefix length is based on whether it's IPv4 or IPv6.
-		filterChain.FilterChainMatch = makeFilterChainMatchFromAddrs(uniqueAddrs)
-
-		// Only attach the filter chain if there are addresses to match on
-		if filterChain.FilterChainMatch != nil && len(filterChain.FilterChainMatch.PrefixRanges) > 0 {
-			outboundListener.FilterChains = append(outboundListener.FilterChains, filterChain)
-		}
-
-	}
-
-	if outboundListener != nil {
-		// Add a passthrough for every mesh endpoint that can be dialed directly,
-		// as opposed to via a virtual IP.
-		var passthroughChains []*envoy_listener_v3.FilterChain
-
-		for _, targets := range cfgSnap.ConnectProxy.PassthroughUpstreams {
-			for tid, addrs := range targets {
-				uid := proxycfg.NewUpstreamIDFromTargetID(tid)
-
-				sni := connect.ServiceSNI(
-					uid.Name, "", uid.NamespaceOrDefault(), uid.PartitionOrDefault(), cfgSnap.Datacenter, cfgSnap.Roots.TrustDomain)
-
-				filterName := fmt.Sprintf("%s.%s.%s.%s", uid.Name, uid.NamespaceOrDefault(), uid.PartitionOrDefault(), cfgSnap.Datacenter)
-
-				filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
-					accessLogs:  &cfgSnap.Proxy.AccessLogs,
-					clusterName: "passthrough~" + sni,
-					filterName:  filterName,
-					protocol:    "tcp",
-				})
-				if err != nil {
-					return nil, err
-				}
-				filterChain.FilterChainMatch = makeFilterChainMatchFromAddrs(addrs)
-
-				passthroughChains = append(passthroughChains, filterChain)
-			}
-		}
-
-		outboundListener.FilterChains = append(outboundListener.FilterChains, passthroughChains...)
-
-		// Filter chains are stable sorted to avoid draining if the list is provided out of order
-		sort.SliceStable(outboundListener.FilterChains, func(i, j int) bool {
-			si := ""
-			sj := ""
-			if len(outboundListener.FilterChains[i].FilterChainMatch.PrefixRanges) > 0 {
-				si += outboundListener.FilterChains[i].FilterChainMatch.PrefixRanges[0].AddressPrefix +
-					"/" + outboundListener.FilterChains[i].FilterChainMatch.PrefixRanges[0].PrefixLen.String() +
-					":" + outboundListener.FilterChains[i].FilterChainMatch.DestinationPort.String()
-			}
-			if len(outboundListener.FilterChains[i].FilterChainMatch.ServerNames) > 0 {
-				si += outboundListener.FilterChains[i].FilterChainMatch.ServerNames[0] +
-					":" + outboundListener.FilterChains[i].FilterChainMatch.DestinationPort.String()
-			} else {
-				si += outboundListener.FilterChains[i].FilterChainMatch.DestinationPort.String()
-			}
-
-			if len(outboundListener.FilterChains[j].FilterChainMatch.PrefixRanges) > 0 {
-				sj += outboundListener.FilterChains[j].FilterChainMatch.PrefixRanges[0].AddressPrefix +
-					"/" + outboundListener.FilterChains[j].FilterChainMatch.PrefixRanges[0].PrefixLen.String() +
-					":" + outboundListener.FilterChains[j].FilterChainMatch.DestinationPort.String()
-			}
-			if len(outboundListener.FilterChains[j].FilterChainMatch.ServerNames) > 0 {
-				sj += outboundListener.FilterChains[j].FilterChainMatch.ServerNames[0] +
-					":" + outboundListener.FilterChains[j].FilterChainMatch.DestinationPort.String()
-			} else {
-				sj += outboundListener.FilterChains[j].FilterChainMatch.DestinationPort.String()
-			}
-
-			return si < sj
-		})
-
-		// Add a catch-all filter chain that acts as a TCP proxy to destinations outside the mesh
-		if meshConf := cfgSnap.MeshConfig(); meshConf == nil ||
-			!meshConf.TransparentProxy.MeshDestinationsOnly {
-
-			filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
-				accessLogs:  &cfgSnap.Proxy.AccessLogs,
-				clusterName: OriginalDestinationClusterName,
-				filterName:  OriginalDestinationClusterName,
-				protocol:    "tcp",
-			})
-			if err != nil {
-				return nil, err
-			}
-			outboundListener.DefaultFilterChain = filterChain
-		}
-
-		// Only add the outbound listener if configured.
-		if len(outboundListener.FilterChains) > 0 || outboundListener.DefaultFilterChain != nil {
-			resources = append(resources, outboundListener)
+			filterChain.FilterChainMatch = makeFilterChainMatchFromAddrs(addrs)
+			passthroughChains = append(passthroughChains, filterChain)
 		}
 	}
+	return passthroughChains, nil
+}
 
-	// Looping over explicit upstreams is only needed for prepared queries because they do not have discovery chains
+// sortFilterChains sorts the filter chains with a stable sort. Then a list in
+// a different order does not cause a drain.
+func sortFilterChains(chains []*envoy_listener_v3.FilterChain) {
+	sort.SliceStable(chains, func(i, j int) bool {
+		return filterChainSortKey(chains[i]) < filterChainSortKey(chains[j])
+	})
+}
+
+// filterChainSortKey returns the sort key of a filter chain: its first prefix
+// range, its first server name and its destination port.
+func filterChainSortKey(fc *envoy_listener_v3.FilterChain) string {
+	m := fc.GetFilterChainMatch()
+	key := ""
+	if len(m.GetPrefixRanges()) > 0 {
+		key += m.GetPrefixRanges()[0].GetAddressPrefix() +
+			"/" + m.GetPrefixRanges()[0].GetPrefixLen().String() +
+			":" + m.GetDestinationPort().String()
+	}
+	if len(m.GetServerNames()) > 0 {
+		key += m.GetServerNames()[0] + ":" + m.GetDestinationPort().String()
+	} else {
+		key += m.GetDestinationPort().String()
+	}
+	return key
+}
+
+// preparedQueryListeners returns the listeners of the prepared query
+// upstreams. These explicit upstreams have no discovery chains.
+func (s *ResourceGenerator) preparedQueryListeners(in *outboundInput) ([]proto.Message, error) {
+	cfgSnap := in.cfgSnap
+	var listeners []proto.Message
 	for uid, u := range cfgSnap.ConnectProxy.UpstreamConfig {
 		if u.DestinationType != structs.UpstreamDestTypePreparedQuery {
 			continue
@@ -576,33 +716,19 @@ func (s *ResourceGenerator) listenersFromSnapshotConnectProxy(cfgSnap *proxycfg.
 
 		cfg, err := structs.ParseUpstreamConfig(u.Config)
 		if err != nil {
-			// Don't hard fail on a config typo, just warn. The parse func returns
-			// default config if there is an error so it's safe to continue.
+			// Do not fail on a config error. Log a warning. On an error, the
+			// parse function returns the default config, so it is safe to
+			// continue.
 			s.Logger.Warn("failed to parse", "upstream", uid, "error", err)
 		}
 
-		// If escape hatch is present, create a listener from it and move on to the next
+		// The escape hatch replaces the listener of the upstream.
 		if cfg.EnvoyListenerJSON != "" {
-			upstreamListener, err := makeListenerFromUserConfig(cfg.EnvoyListenerJSON)
-			if err != nil {
-				s.Logger.Error("failed to parse envoy_listener_json",
-					"upstream", uid,
-					"error", err)
-				continue
+			if l := s.userListenerOrLog(uid, cfg.EnvoyListenerJSON); l != nil {
+				listeners = append(listeners, l)
 			}
-			resources = append(resources, upstreamListener)
 			continue
 		}
-
-		opts := makeListenerOpts{
-			name:       uid.EnvoyID(),
-			accessLogs: cfgSnap.Proxy.AccessLogs,
-			direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
-			logger:     s.Logger,
-			upstream:   u,
-		}
-		upstreamListener := makeListener(opts)
-		s.injectConnectionBalanceConfig(cfg.BalanceOutboundConnections, upstreamListener)
 
 		filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
 			// TODO (SNI partition) add partition for upstream SNI
@@ -611,34 +737,28 @@ func (s *ResourceGenerator) listenersFromSnapshotConnectProxy(cfgSnap *proxycfg.
 			filterName:  uid.EnvoyID(),
 			routeName:   uid.EnvoyID(),
 			protocol:    cfg.Protocol,
-			tracing:     tracing,
+			tracing:     in.tracing,
 		})
 		if err != nil {
 			return nil, err
 		}
-		upstreamListener.FilterChains = []*envoy_listener_v3.FilterChain{
-			filterChain,
-		}
-		resources = append(resources, upstreamListener)
+		listeners = append(listeners,
+			s.makeExplicitUpstreamListener(cfgSnap, uid, u, cfg.BalanceOutboundConnections, filterChain))
 	}
+	return listeners, nil
+}
 
+// exposedPathListeners returns a listener for each exposed path. When
+// Expose.Checks is true, the paths include the paths of the health checks.
+func (s *ResourceGenerator) exposedPathListeners(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	cfgSnap.Proxy.Expose.Finalize()
-	paths := cfgSnap.Proxy.Expose.Paths
-
-	// Add service health checks to the list of paths to create listeners for if needed
+	// Use a copy, so that the append does not write into the snapshot.
+	paths := slices.Clone(cfgSnap.Proxy.Expose.Paths)
 	if cfgSnap.Proxy.Expose.Checks {
-		psid := structs.NewServiceID(cfgSnap.Proxy.DestinationServiceID, &cfgSnap.ProxyID.EnterpriseMeta)
-		for _, check := range cfgSnap.ConnectProxy.WatchedServiceChecks[psid] {
-			p, err := parseCheckPath(check)
-			if err != nil {
-				s.Logger.Warn("failed to create listener for", "check", check.CheckID, "error", err)
-				continue
-			}
-			paths = append(paths, p)
-		}
+		paths = append(paths, s.exposeCheckPaths(cfgSnap, "listener")...)
 	}
 
-	// Configure additional listener for exposed check paths
+	listeners := make([]proto.Message, 0, len(paths))
 	for _, path := range paths {
 		clusterName := xdscommon.LocalAppClusterName
 		if path.LocalPathPort != cfgSnap.Proxy.LocalServicePort {
@@ -649,10 +769,9 @@ func (s *ResourceGenerator) listenersFromSnapshotConnectProxy(cfgSnap *proxycfg.
 		if err != nil {
 			return nil, err
 		}
-		resources = append(resources, l)
+		listeners = append(listeners, l)
 	}
-
-	return resources, nil
+	return listeners, nil
 }
 
 func makeFilterChainMatchFromAddrs(addrs map[string]struct{}) *envoy_listener_v3.FilterChainMatch {
@@ -1009,10 +1128,9 @@ func (s *ResourceGenerator) injectConnectFilters(cfgSnap *proxycfg.ConfigSnapsho
 
 	for idx := range listener.FilterChains {
 		// Insert our authz filter before any others
-		listener.FilterChains[idx].Filters =
-			append([]*envoy_listener_v3.Filter{
-				authzFilter,
-			}, listener.FilterChains[idx].Filters...)
+		listener.FilterChains[idx].Filters = append([]*envoy_listener_v3.Filter{
+			authzFilter,
+		}, listener.FilterChains[idx].Filters...)
 	}
 	return nil
 }
@@ -1168,7 +1286,7 @@ func createDownstreamTransportSocketForConnectTLS(cfgSnap *proxycfg.ConfigSnapsh
 	}
 
 	// Determine listener protocol type from configured service protocol. Don't hard fail on a config typo,
-	//The parse func returns default config if there is an error, so it's safe to continue.
+	// The parse func returns default config if there is an error, so it's safe to continue.
 	cfg, _ := ParseProxyConfig(cfgSnap.Proxy.Config)
 
 	// Create TLS validation context for mTLS with leaf certificate and root certs.
@@ -1626,7 +1744,6 @@ func (s *ResourceGenerator) makeTerminatingGatewayListener(
 	name, addr string,
 	port int,
 ) (*envoy_listener_v3.Listener, error) {
-
 	listenerOpts := makeListenerOpts{
 		name:       name,
 		accessLogs: cfgSnap.Proxy.AccessLogs,

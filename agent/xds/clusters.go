@@ -271,7 +271,7 @@ func (s *ResourceGenerator) exposePathClusters(cfgSnap *proxycfg.ConfigSnapshot)
 	// Use a copy, so that the append does not write into the snapshot.
 	paths := slices.Clone(cfgSnap.Proxy.Expose.Paths)
 	if cfgSnap.Proxy.Expose.Checks {
-		paths = append(paths, s.exposeCheckPaths(cfgSnap)...)
+		paths = append(paths, s.exposeCheckPaths(cfgSnap, "cluster")...)
 	}
 
 	var clusters []proto.Message
@@ -291,15 +291,15 @@ func (s *ResourceGenerator) exposePathClusters(cfgSnap *proxycfg.ConfigSnapshot)
 }
 
 // exposeCheckPaths returns the exposed paths of the health checks of the
-// service.
-func (s *ResourceGenerator) exposeCheckPaths(cfgSnap *proxycfg.ConfigSnapshot) []structs.ExposePath {
+// service. The resource is the type of resource in the log message.
+func (s *ResourceGenerator) exposeCheckPaths(cfgSnap *proxycfg.ConfigSnapshot, resource string) []structs.ExposePath {
 	psid := structs.NewServiceID(cfgSnap.Proxy.DestinationServiceID, &cfgSnap.ProxyID.EnterpriseMeta)
 	checks := cfgSnap.ConnectProxy.WatchedServiceChecks[psid]
 	paths := make([]structs.ExposePath, 0, len(checks))
 	for i := range checks {
 		p, err := parseCheckPath(checks[i])
 		if err != nil {
-			s.Logger.Warn("failed to create cluster for", "check", checks[i].CheckID, "error", err)
+			s.Logger.Warn("failed to create "+resource+" for", "check", checks[i].CheckID, "error", err)
 			continue
 		}
 		paths = append(paths, p)
