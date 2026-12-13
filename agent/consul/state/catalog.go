@@ -1182,217 +1182,205 @@ func systemMetadataSet(tx ReadTxn, ws memdb.WatchSet, key string) (bool, error) 
 	return entry != nil && entry.Value != "", nil
 }
 
-// Services returns all services along with a list of associated tags.
+// Services gives each service instance of a partition and a peer, except the
+// wildcard instances. With joinServiceNodes, each instance has its node data.
 func (s *Store) Services(ws memdb.WatchSet, entMeta *acl.EnterpriseMeta, peerName string, joinServiceNodes bool) (uint64, structs.ServiceNodes, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// Get the table index.
 	idx := catalogServicesMaxIndex(tx, entMeta, peerName)
-
-	// List all the services.
 	services, err := catalogServiceListNoWildcard(tx, entMeta, peerName)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed querying services: %s", err)
+		return 0, nil, fmt.Errorf("failed querying services: %w", err)
 	}
 	ws.Add(services.WatchCh())
 
-	var result []*structs.ServiceNode
-	for service := services.Next(); service != nil; service = services.Next() {
-		result = append(result, service.(*structs.ServiceNode))
+	var result structs.ServiceNodes
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		result = append(result, asType[*structs.ServiceNode](raw))
 	}
-	if joinServiceNodes {
-		parsedResult, err := parseServiceNodes(tx, ws, result, entMeta, peerName)
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed querying and parsing services :%s", err)
-		}
-		return idx, parsedResult, nil
+	if !joinServiceNodes {
+		return idx, result, nil
 	}
-	return idx, result, nil
+	parsedResult, err := parseServiceNodes(tx, ws, result, entMeta, peerName)
+	if err != nil {
+		return 0, nil, fmt.Errorf("failed querying and parsing services: %w", err)
+	}
+	return idx, parsedResult, nil
 }
 
+// ServiceList gives the name of each service of a partition and a peer.
 func (s *Store) ServiceList(ws memdb.WatchSet, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.ServiceList, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
 	return serviceListTxn(tx, ws, entMeta, peerName)
 }
 
+// serviceListTxn gives the name of each service of a partition and a peer.
 func serviceListTxn(tx ReadTxn, ws memdb.WatchSet, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.ServiceList, error) {
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
-
 	idx := catalogServicesMaxIndex(tx, entMeta, peerName)
-
 	services, err := tx.Get(tableServices, indexID+"_prefix", Query{
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed querying services: %s", err)
+		return 0, nil, fmt.Errorf("failed querying services: %w", err)
 	}
 	ws.Add(services.WatchCh())
 
 	unique := make(map[structs.ServiceName]struct{})
-	for service := services.Next(); service != nil; service = services.Next() {
-		svc := service.(*structs.ServiceNode)
-		unique[svc.CompoundServiceName().ServiceName] = struct{}{}
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		unique[asType[*structs.ServiceNode](raw).CompoundServiceName().ServiceName] = struct{}{}
 	}
-
 	results := make(structs.ServiceList, 0, len(unique))
 	for sn := range unique {
 		results = append(results, structs.ServiceName{Name: sn.Name, EnterpriseMeta: sn.EnterpriseMeta})
 	}
-
 	return idx, results, nil
 }
 
-// ServicesByNodeMeta returns all services, filtered by the given node metadata.
+// ServicesByNodeMeta gives the service instances of each node with all of
+// the metadata key and value pairs of filters. An empty filters map gives no
+// instance.
 func (s *Store) ServicesByNodeMeta(ws memdb.WatchSet, filters map[string]string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, []*structs.ServiceNode, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
-
-	// Get the table index.
-	idx := catalogServicesMaxIndex(tx, entMeta, peerName)
-
-	if nodeIdx := catalogNodesMaxIndex(tx, entMeta, peerName); nodeIdx > idx {
-		idx = nodeIdx
-	}
-
+	idx := max(catalogServicesMaxIndex(tx, entMeta, peerName), catalogNodesMaxIndex(tx, entMeta, peerName))
 	if len(filters) == 0 {
-		return idx, nil, nil // ServicesByNodeMeta is never called with an empty map, but just in case make it return no results.
+		return idx, nil, nil
 	}
 
-	// Retrieve all of the nodes. We'll do a lookup of just ONE KV pair, which
-	// over-matches if multiple pairs are requested, but then in the loop below
-	// we'll finish filtering.
-	var firstKey, firstValue string
-	for firstKey, firstValue = range filters {
-		break
-	}
-
+	// The index finds the nodes with one pair. The loop applies all pairs.
+	firstKey := anyKey(filters)
 	nodes, err := tx.Get(tableNodes, indexMeta, KeyValueQuery{
 		Key:            firstKey,
-		Value:          firstValue,
+		Value:          filters[firstKey],
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed nodes lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed nodes lookup: %w", err)
 	}
 	ws.Add(nodes.WatchCh())
 
-	// We don't want to track an unlimited number of services, so we pull a
-	// top-level watch to use as a fallback.
+	// The watch set has a limit. The watch on all services replaces the
+	// watches above the limit.
 	allServices, err := catalogServiceListNoWildcard(tx, entMeta, peerName)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed services lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed services lookup: %w", err)
 	}
-	allServicesCh := allServices.WatchCh()
-
-	var result structs.ServiceNodes
-	for node := nodes.Next(); node != nil; node = nodes.Next() {
-		n := node.(*structs.Node)
-		if len(filters) > 1 && !structs.SatisfiesMetaFilters(n.Meta, filters) {
-			continue
-		}
-		// List all the services on the node
-		services, err := catalogServiceListByNode(tx, n.Node, entMeta, n.PeerName, false)
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed querying services: %s", err)
-		}
-		ws.AddWithLimit(watchLimit, services.WatchCh(), allServicesCh)
-
-		for service := services.Next(); service != nil; service = services.Next() {
-			result = append(result, service.(*structs.ServiceNode))
-		}
+	result, err := servicesOfNodes(tx, ws, nodes, filters, entMeta, allServices.WatchCh())
+	if err != nil {
+		return 0, nil, err
 	}
 	return idx, result, nil
 }
 
-// maxIndexForService return the maximum Raft Index for a service
-// If the index is not set for the service, it will return the missing
-// service index.
-// The service_last_extinction is set to the last raft index when a service
-// was unregistered (or 0 if no services were ever unregistered). This
-// allows blocking queries to
-//   - return when the last instance of a service is removed
-//   - block until an instance for this service is available, or another
-//     service is unregistered.
-func maxIndexForService(tx ReadTxn, serviceName string, serviceExists, checks bool, entMeta *acl.EnterpriseMeta, peerName string) uint64 {
-	idx, _ := maxIndexAndWatchChForService(tx, serviceName, serviceExists, checks, entMeta, peerName)
-	return idx
+// servicesOfNodes gives the service instances of each node of iter that
+// satisfies filters.
+func servicesOfNodes(
+	tx ReadTxn,
+	ws memdb.WatchSet,
+	iter memdb.ResultIterator,
+	filters map[string]string,
+	entMeta *acl.EnterpriseMeta,
+	allServicesCh <-chan struct{},
+) (structs.ServiceNodes, error) {
+	var result structs.ServiceNodes
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		n := asType[*structs.Node](raw)
+		if len(filters) > 1 && !structs.SatisfiesMetaFilters(n.Meta, filters) {
+			continue
+		}
+		services, err := catalogServiceListByNode(tx, n.Node, entMeta, n.PeerName, false)
+		if err != nil {
+			return nil, fmt.Errorf("failed querying services: %w", err)
+		}
+		ws.AddWithLimit(watchLimit, services.WatchCh(), allServicesCh)
+		for svc := services.Next(); svc != nil; svc = services.Next() {
+			result = append(result, asType[*structs.ServiceNode](svc))
+		}
+	}
+	return result, nil
 }
 
-// maxIndexAndWatchChForService return the maximum Raft Index for a service. If
-// the index is not set for the service, it will return the missing service
-// index. The service_last_extinction is set to the last raft index when a
-// service was unregistered (or 0 if no services were ever unregistered). This
-// allows blocking queries to
-//   - return when the last instance of a service is removed
-//   - block until an instance for this service is available, or another
-//     service is unregistered.
-//
-// It also _may_ return a watch chan to add to a WatchSet. It will only return
-// one if the service exists, and has a service index. If it doesn't then nil is
-// returned for the chan. This allows for blocking watchers to _only_ watch this
-// one chan in the common case, falling back to watching all touched MemDB
-// indexes in more complicated cases.
+// maxIndexForService gives the raft index of a service. See
+// serviceIndexOf.
+func maxIndexForService(tx ReadTxn, serviceName string, serviceExists, checks bool, entMeta *acl.EnterpriseMeta, peerName string) uint64 {
+	return serviceIndexOf(tx, serviceName, serviceExists, checks, entMeta, peerName).idx
+}
+
+// maxIndexAndWatchChForService gives the raft index of a service and its
+// watch channel. See serviceIndexOf.
 func maxIndexAndWatchChForService(tx ReadTxn, serviceName string, serviceExists, checks bool, entMeta *acl.EnterpriseMeta, peerName string) (uint64, <-chan struct{}) {
+	si := serviceIndexOf(tx, serviceName, serviceExists, checks, entMeta, peerName)
+	return si.idx, si.ch
+}
+
+// serviceIndex is the raft index of a service and the watch channel of that
+// index. The channel can be nil.
+type serviceIndex struct {
+	idx uint64
+	ch  <-chan struct{}
+}
+
+// serviceIndexOf gives the raft index of a service. For a service that does
+// not exist, it gives the index of the last delete of the last instance of
+// a service. Then a query that waits returns when the last instance goes
+// away. It also returns when an instance registers or another service goes
+// away.
+//
+// The result has a watch channel only when the service exists and has an
+// index. Then a query can watch only this channel in the usual case.
+func serviceIndexOf(tx ReadTxn, serviceName string, serviceExists, checks bool, entMeta *acl.EnterpriseMeta, peerName string) serviceIndex {
 	if !serviceExists {
 		res, err := catalogServiceLastExtinctionIndex(tx, entMeta, peerName)
 		if missingIdx, ok := res.(*IndexEntry); ok && err == nil {
-			// Note safe to only watch the extinction index as it's not updated when new instances come along so return nil watchCh
-			return missingIdx.Value, nil
+			// This index does not change when an instance registers, so
+			// the result has no watch channel.
+			return serviceIndex{idx: missingIdx.Value}
 		}
 	}
-
 	ch, res, err := catalogServiceMaxIndex(tx, serviceName, entMeta, peerName)
 	if idx, ok := res.(*IndexEntry); ok && err == nil {
-		return idx.Value, ch
+		return serviceIndex{idx: idx.Value, ch: ch}
 	}
-	return catalogMaxIndex(tx, entMeta, peerName, checks), nil
+	return serviceIndex{idx: catalogMaxIndex(tx, entMeta, peerName, checks)}
 }
 
-// Wrapper for maxIndexAndWatchChForService that operates on a list of ServiceNodes
-func maxIndexAndWatchChsForServiceNodes(tx ReadTxn,
-	nodes structs.ServiceNodes, watchChecks bool,
-) (uint64, []<-chan struct{}) {
-	var watchChans []<-chan struct{}
-	var maxIdx uint64
-
+// maxIndexAndWatchChsForServiceNodes gives the largest raft index and the
+// watch channels of the services of nodes.
+func maxIndexAndWatchChsForServiceNodes(tx ReadTxn, nodes structs.ServiceNodes, watchChecks bool) (maxIdx uint64, watchChans []<-chan struct{}) {
 	seen := make(map[structs.ServiceName]bool)
-	for i := 0; i < len(nodes); i++ {
-		sn := structs.NewServiceName(nodes[i].ServiceName, &nodes[i].EnterpriseMeta)
-		if ok := seen[sn]; !ok {
-			idx, svcCh := maxIndexAndWatchChForService(tx, sn.Name, true, watchChecks, &sn.EnterpriseMeta, nodes[i].PeerName)
-			if idx > maxIdx {
-				maxIdx = idx
-			}
-			if svcCh != nil {
-				watchChans = append(watchChans, svcCh)
-			}
-			seen[sn] = true
+	for _, node := range nodes {
+		sn := structs.NewServiceName(node.ServiceName, &node.EnterpriseMeta)
+		if seen[sn] {
+			continue
+		}
+		seen[sn] = true
+		idx, svcCh := maxIndexAndWatchChForService(tx, sn.Name, true, watchChecks, &sn.EnterpriseMeta, node.PeerName)
+		maxIdx = max(maxIdx, idx)
+		if svcCh != nil {
+			watchChans = append(watchChans, svcCh)
 		}
 	}
-
 	return maxIdx, watchChans
 }
 
-// ConnectServiceNodes returns the nodes associated with a Connect
-// compatible destination for the given service name. This will include
-// both proxies and native integrations.
+// ConnectServiceNodes gives the connect proxies and the connect native
+// instances of a service, and the terminating gateways that link to it.
 func (s *Store) ConnectServiceNodes(ws memdb.WatchSet, serviceName string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.ServiceNodes, error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
@@ -1404,12 +1392,11 @@ func (s *Store) ConnectServiceNodes(ws memdb.WatchSet, serviceName string, entMe
 	return serviceNodesTxn(tx, ws, indexConnect, q)
 }
 
-// ServiceNodes returns the nodes associated with a given service name.
+// ServiceNodes gives the instances of a service.
 func (s *Store) ServiceNodes(ws memdb.WatchSet, serviceName string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.ServiceNodes, error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
@@ -1421,266 +1408,232 @@ func (s *Store) ServiceNodes(ws memdb.WatchSet, serviceName string, entMeta *acl
 	return serviceNodesTxn(tx, ws, indexService, q)
 }
 
+// serviceNodesTxn gives the instances of the service of q from an index of
+// the services table, with their node data. The connect index also gives
+// the terminating gateways that link to the service. The gateways add to
+// the proxies, so that a service can move to the mesh one instance at a
+// time.
 func serviceNodesTxn(tx ReadTxn, ws memdb.WatchSet, index string, q Query) (uint64, structs.ServiceNodes, error) {
-	connect := index == indexConnect
-	serviceName := q.Value
 	services, err := tx.Get(tableServices, index, q)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed service lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed service lookup: %w", err)
 	}
 	ws.Add(services.WatchCh())
 
 	var results structs.ServiceNodes
-	for service := services.Next(); service != nil; service = services.Next() {
-		results = append(results, service.(*structs.ServiceNode))
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		results = append(results, asType[*structs.ServiceNode](raw))
 	}
 
-	// If we are querying for Connect nodes, the associated proxy might be a gateway.
-	// Gateways are tracked in a separate table, and we append them to the result set.
-	// We append rather than replace since it allows users to migrate a service
-	// to the mesh with a mix of sidecars and gateways until all its instances have a sidecar.
 	var idx uint64
-	if connect && q.PeerName == "" {
-		// Look up gateway nodes associated with the service
-		gwIdx, nodes, gwErr := serviceGatewayNodes(tx, ws, serviceName, structs.ServiceKindTerminatingGateway, &q.EnterpriseMeta)
+	if index == indexConnect && q.PeerName == "" {
+		gwIdx, gateways, gwErr := terminatingGatewaysOfTxn(tx, ws, q)
 		if gwErr != nil {
-			return 0, nil, fmt.Errorf("failed gateway nodes lookup: %w", gwErr)
+			return 0, nil, gwErr
 		}
-		if idx < gwIdx {
-			idx = gwIdx
-		}
-
-		// Watch for index changes to the gateway nodes
-		svcIdx, chans := maxIndexAndWatchChsForServiceNodes(tx, nodes, false)
-		if svcIdx > idx {
-			idx = svcIdx
-		}
-		for _, ch := range chans {
-			ws.Add(ch)
-		}
-
-		for i := 0; i < len(nodes); i++ {
-			results = append(results, nodes[i])
-		}
+		idx = gwIdx
+		results = append(results, gateways...)
 	}
 
-	// Fill in the node details.
 	results, err = parseServiceNodes(tx, ws, results, &q.EnterpriseMeta, q.PeerName)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed parsing service nodes: %s", err)
+		return 0, nil, fmt.Errorf("failed parsing service nodes: %w", err)
 	}
-
-	// Get the table index.
-	// TODO (gateways) (freddy) Why do we always consider the main service index here?
-	//      This doesn't seem to make sense for Connect when there's more than 1 result
-	svcIdx := maxIndexForService(tx, serviceName, len(results) > 0, false, &q.EnterpriseMeta, q.PeerName)
-	if idx < svcIdx {
-		idx = svcIdx
-	}
-
-	return idx, results, nil
+	svcIdx := maxIndexForService(tx, q.Value, len(results) > 0, false, &q.EnterpriseMeta, q.PeerName)
+	return max(idx, svcIdx), results, nil
 }
 
-// ServiceTagNodes returns the nodes associated with a given service, filtering
-// out services that don't contain the given tags.
+// terminatingGatewaysOfTxn gives the instances of the terminating gateways
+// that link to the service of q. It watches the gateway services.
+func terminatingGatewaysOfTxn(tx ReadTxn, ws memdb.WatchSet, q Query) (uint64, structs.ServiceNodes, error) {
+	gwIdx, nodes, err := serviceGatewayNodes(tx, ws, q.Value, structs.ServiceKindTerminatingGateway, &q.EnterpriseMeta)
+	if err != nil {
+		return 0, nil, fmt.Errorf("failed gateway nodes lookup: %w", err)
+	}
+	svcIdx, chans := maxIndexAndWatchChsForServiceNodes(tx, nodes, false)
+	for _, ch := range chans {
+		ws.Add(ch)
+	}
+	return max(gwIdx, svcIdx), nodes, nil
+}
+
+// ServiceTagNodes gives the instances of a service that have all of tags.
 func (s *Store) ServiceTagNodes(ws memdb.WatchSet, service string, tags []string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.ServiceNodes, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-
 	services, err := tx.Get(tableServices, indexService, Query{
 		Value:          service,
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed service lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed service lookup: %w", err)
 	}
 	ws.Add(services.WatchCh())
 
-	// Gather all the services and apply the tag filter.
 	serviceExists := false
 	var results structs.ServiceNodes
-	for service := services.Next(); service != nil; service = services.Next() {
-		svc := service.(*structs.ServiceNode)
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		svc := asType[*structs.ServiceNode](raw)
 		serviceExists = true
 		if !serviceTagsFilter(svc, tags) {
 			results = append(results, svc)
 		}
 	}
-
-	// Fill in the node details.
 	results, err = parseServiceNodes(tx, ws, results, entMeta, peerName)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed parsing service nodes: %s", err)
+		return 0, nil, fmt.Errorf("failed parsing service nodes: %w", err)
 	}
-	// Get the table index.
-	idx := maxIndexForService(tx, service, serviceExists, false, entMeta, peerName)
-
-	return idx, results, nil
+	return maxIndexForService(tx, service, serviceExists, false, entMeta, peerName), results, nil
 }
 
-// serviceTagFilter returns true (should filter) if the given service node
-// doesn't contain the given tag.
+// serviceTagFilter returns true (filter the instance) when the instance does
+// not have tag. The match ignores the case.
 func serviceTagFilter(sn *structs.ServiceNode, tag string) bool {
-	tag = strings.ToLower(tag)
-
-	// Look for the lower cased version of the tag.
 	for _, t := range sn.ServiceTags {
-		if strings.ToLower(t) == tag {
+		if strings.EqualFold(t, tag) {
 			return false
 		}
 	}
-
-	// If we didn't hit the tag above then we should filter.
 	return true
 }
 
-// serviceTagsFilter returns true (should filter) if the given service node
-// doesn't contain the given set of tags.
+// serviceTagsFilter returns true (filter the instance) when the instance does
+// not have one or more of tags.
 func serviceTagsFilter(sn *structs.ServiceNode, tags []string) bool {
 	for _, tag := range tags {
 		if serviceTagFilter(sn, tag) {
-			// If any one of the expected tags was not found, filter the service
 			return true
 		}
 	}
-
-	// If all tags were found, don't filter the service
 	return false
 }
 
-// ServiceAddressNodes returns the nodes associated with a given service, filtering
-// out services that don't match the given serviceAddress
+// ServiceAddressNodes gives the service instances that have address as their
+// address or as a tagged address. The raft index is the index of the
+// services. Before, the index was 0, so a query that waited did not see a
+// change.
 func (s *Store) ServiceAddressNodes(ws memdb.WatchSet, address string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.ServiceNodes, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// List all the services.
+	if entMeta == nil {
+		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
+	}
+	idx := catalogServicesMaxIndex(tx, entMeta, peerName)
 	q := Query{
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	}
 	services, err := tx.Get(tableServices, indexID+"_prefix", q)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed service lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed service lookup: %w", err)
 	}
 	ws.Add(services.WatchCh())
 
-	// Gather all the services and apply the tag filter.
 	var results structs.ServiceNodes
-	for service := services.Next(); service != nil; service = services.Next() {
-		svc := service.(*structs.ServiceNode)
-		if svc.ServiceAddress == address {
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		svc := asType[*structs.ServiceNode](raw)
+		if serviceHasAddress(svc, address) {
 			results = append(results, svc)
-		} else {
-			for _, addr := range svc.ServiceTaggedAddresses {
-				if addr.Address == address {
-					results = append(results, svc)
-					break
-				}
-			}
 		}
 	}
-
-	// Fill in the node details.
 	results, err = parseServiceNodes(tx, ws, results, entMeta, peerName)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed parsing service nodes: %s", err)
+		return 0, nil, fmt.Errorf("failed parsing service nodes: %w", err)
 	}
-	return 0, results, nil
+	return idx, results, nil
 }
 
-// parseServiceNodes iterates over a services query and fills in the node details,
-// returning a ServiceNodes slice.
+// serviceHasAddress tells if an instance has address as its address or as a
+// tagged address.
+func serviceHasAddress(svc *structs.ServiceNode, address string) bool {
+	if svc.ServiceAddress == address {
+		return true
+	}
+	for _, addr := range svc.ServiceTaggedAddresses {
+		if addr.Address == address {
+			return true
+		}
+	}
+	return false
+}
+
+// parseServiceNodes gives a copy of each instance with the data of its node.
+// The copy keeps the rows of the store unchanged.
 func parseServiceNodes(tx ReadTxn, ws memdb.WatchSet, services structs.ServiceNodes, entMeta *acl.EnterpriseMeta, peerName string) (structs.ServiceNodes, error) {
-	// We don't want to track an unlimited number of nodes, so we pull a
-	// top-level watch to use as a fallback.
+	// The watch set has a limit. The watch on all nodes replaces the
+	// watches above the limit.
 	q := Query{
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	}
 	allNodes, err := tx.Get(tableNodes, indexID+"_prefix", q)
 	if err != nil {
-		return nil, fmt.Errorf("failed nodes lookup: %s", err)
+		return nil, fmt.Errorf("failed nodes lookup: %w", err)
 	}
 	allNodesCh := allNodes.WatchCh()
 
-	// Fill in the node data for each service instance.
-	var results structs.ServiceNodes
+	results := make(structs.ServiceNodes, 0, len(services))
 	for _, sn := range services {
-		// Note that we have to clone here because we don't want to
-		// modify the node-related fields on the object in the database,
-		// which is what we are referencing.
-		s := sn.PartialClone()
-
-		// Grab the corresponding node record.
-		watchCh, n, err := tx.FirstWatch(tableNodes, indexID, Query{
+		watchCh, n, nodeErr := tx.FirstWatch(tableNodes, indexID, Query{
 			Value:          sn.Node,
 			EnterpriseMeta: sn.EnterpriseMeta,
 			PeerName:       sn.PeerName,
 		})
-		if err != nil {
-			return nil, fmt.Errorf("failed node lookup: %s", err)
+		if nodeErr != nil {
+			return nil, fmt.Errorf("failed node lookup: %w", nodeErr)
 		}
 		ws.AddWithLimit(watchLimit, watchCh, allNodesCh)
 
-		// Populate the node-related fields. The tagged addresses may be
-		// used by agents to perform address translation if they are
-		// configured to do that.
-		node := n.(*structs.Node)
+		// An agent can use the tagged addresses to translate addresses.
+		node := asType[*structs.Node](n)
+		s := sn.PartialClone()
 		s.ID = node.ID
 		s.Address = node.Address
 		s.Datacenter = node.Datacenter
 		s.TaggedAddresses = node.TaggedAddresses
 		s.EnterpriseMeta.Merge(node.GetEnterpriseMeta())
 		s.NodeMeta = node.Meta
-
 		results = append(results, s)
+	}
+	if len(results) == 0 {
+		return nil, nil
 	}
 	return results, nil
 }
 
-// NodeService is used to retrieve a specific service associated with the given
-// node.
+// NodeService gives a service instance of a node.
 func (s *Store) NodeService(ws memdb.WatchSet, nodeName string, serviceID string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, *structs.NodeService, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// Get the table index.
 	idx := catalogServicesMaxIndex(tx, entMeta, peerName)
-
-	// Query the service
 	service, err := getNodeServiceTxn(tx, ws, nodeName, serviceID, entMeta, peerName)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed querying service for node %q: %s", nodeName, err)
+		return 0, nil, fmt.Errorf("failed querying service for node %q: %w", nodeName, err)
 	}
-
 	return idx, service, nil
 }
 
+// getNodeServiceTxn gives a service instance of a node, or nil.
 func getNodeServiceTxn(tx ReadTxn, ws memdb.WatchSet, nodeName, serviceID string, entMeta *acl.EnterpriseMeta, peerName string) (*structs.NodeService, error) {
 	sn, err := getServiceNodeTxn(tx, ws, nodeName, serviceID, entMeta, peerName)
-	if err != nil {
+	if err != nil || sn == nil {
 		return nil, err
 	}
-	if sn != nil {
-		return sn.ToNodeService(), nil
-	}
-	return nil, nil
+	return sn.ToNodeService(), nil
 }
 
+// getServiceNodeTxn gives the row of a service instance of a node, or nil.
 func getServiceNodeTxn(tx ReadTxn, ws memdb.WatchSet, nodeName, serviceID string, entMeta *acl.EnterpriseMeta, peerName string) (*structs.ServiceNode, error) {
-	// TODO: pass non-pointer type for ent meta
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-
-	// Query the service
 	watch, service, err := tx.FirstWatch(tableServices, indexID, NodeServiceQuery{
 		EnterpriseMeta: *entMeta,
 		Node:           nodeName,
@@ -1688,47 +1641,27 @@ func getServiceNodeTxn(tx ReadTxn, ws memdb.WatchSet, nodeName, serviceID string
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed querying service for node %q: %s", nodeName, err)
+		return nil, fmt.Errorf("failed querying service for node %q: %w", nodeName, err)
 	}
 	ws.Add(watch)
-
-	if service != nil {
-		return service.(*structs.ServiceNode), nil
+	if service == nil {
+		return nil, nil
 	}
-
-	return nil, nil
+	return asType[*structs.ServiceNode](service), nil
 }
 
-// ServiceNode is used to retrieve a specific service by service ID and node ID or name.
+// ServiceNode gives a service instance of the node with an ID or a name. The
+// ID of the result is the ID of the node.
 func (s *Store) ServiceNode(nodeID, nodeName, serviceID string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, *structs.ServiceNode, error) {
-	var (
-		node *structs.Node
-		err  error
-	)
-	if nodeID != "" {
-		_, node, err = s.GetNodeID(types.NodeID(nodeID), entMeta, peerName)
-		if err != nil {
-			return 0, nil, fmt.Errorf("Failure looking up node by ID %s: %w", nodeID, err)
-		}
-	} else if nodeName != "" {
-		_, node, err = s.GetNode(nodeName, entMeta, peerName)
-		if err != nil {
-			return 0, nil, fmt.Errorf("Failure looking up node by name %s: %w", nodeName, err)
-		}
-	} else {
-		return 0, nil, fmt.Errorf("Node ID or name required to lookup the service")
-	}
-	if node == nil {
-		return 0, nil, ErrNodeNotFound
+	node, err := s.nodeByIDOrName(nodeID, nodeName, entMeta, peerName)
+	if err != nil {
+		return 0, nil, err
 	}
 
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// Get the table index.
 	idx := catalogServicesMaxIndex(tx, entMeta, peerName)
-
-	// Query the service
 	service, err := getServiceNodeTxn(tx, nil, node.Node, serviceID, entMeta, peerName)
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed querying service for node %q: %w", node.Node, err)
@@ -1736,132 +1669,156 @@ func (s *Store) ServiceNode(nodeID, nodeName, serviceID string, entMeta *acl.Ent
 	if service != nil {
 		service.ID = node.ID
 	}
-
 	return idx, service, nil
 }
 
-func (s *Store) nodeServices(ws memdb.WatchSet, nodeNameOrID string, entMeta *acl.EnterpriseMeta, peerName string, allowWildcard bool) (bool, uint64, *structs.Node, memdb.ResultIterator, error) {
-	tx := s.db.Txn(false)
+// ErrNodeIDOrNameRequired tells that a lookup of a service instance has no
+// node ID and no node name.
+// semscope: allow(NASA-P10-06) a sentinel error.
+var ErrNodeIDOrNameRequired = errors.New("node ID or name required to lookup the service")
+
+// nodeByIDOrName gives the node with nodeID, or with nodeName when nodeID is
+// empty. It gives ErrNodeNotFound when the node does not exist.
+func (s *Store) nodeByIDOrName(nodeID, nodeName string, entMeta *acl.EnterpriseMeta, peerName string) (*structs.Node, error) {
+	var (
+		node *structs.Node
+		err  error
+	)
+	switch {
+	case nodeID != "":
+		if _, node, err = s.GetNodeID(types.NodeID(nodeID), entMeta, peerName); err != nil {
+			return nil, fmt.Errorf("failure looking up node by ID %s: %w", nodeID, err)
+		}
+	case nodeName != "":
+		if _, node, err = s.GetNode(nodeName, entMeta, peerName); err != nil {
+			return nil, fmt.Errorf("failure looking up node by name %s: %w", nodeName, err)
+		}
+	default:
+		return nil, ErrNodeIDOrNameRequired
+	}
+	if node == nil {
+		return nil, ErrNodeNotFound
+	}
+	return node, nil
+}
+
+// nodeServices finds a node by its name, or by a unique prefix of its ID. It
+// gives the raft index of the node and an iterator over its services. done
+// is true when no node matches, or when more than one node matches the ID
+// prefix.
+func (s *Store) nodeServices(ws memdb.WatchSet, nodeNameOrID string, entMeta *acl.EnterpriseMeta, peerName string, allowWildcard bool) (
+	done bool,
+	idx uint64,
+	node *structs.Node,
+	services memdb.ResultIterator,
+	err error,
+) {
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// TODO: accept non-pointer value for entMeta
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
+	node, idx, err = lookupNodeByNameOrIDTxn(tx, ws, nodeNameOrID, entMeta, peerName)
+	if err != nil || node == nil {
+		return true, idx, nil, nil, err
+	}
 
-	// Query the node by node name
+	services, err = catalogServiceListByNode(tx, node.Node, entMeta, peerName, allowWildcard)
+	if err != nil {
+		return true, 0, nil, nil, fmt.Errorf("failed querying services for node %q: %w", node.Node, err)
+	}
+	ws.Add(services.WatchCh())
+	return false, catalogNodeMaxIndex(tx, node.Node, entMeta, peerName), node, services, nil
+}
+
+// lookupNodeByNameOrIDTxn finds a node by its name, or by a unique prefix of
+// its ID. When no node matches, it gives nil and the index of the last node
+// delete. When more than one node matches the ID prefix, it gives nil and
+// index 0.
+func lookupNodeByNameOrIDTxn(
+	tx ReadTxn,
+	ws memdb.WatchSet,
+	nodeNameOrID string,
+	entMeta *acl.EnterpriseMeta,
+	peerName string,
+) (*structs.Node, uint64, error) {
 	watchCh, n, err := tx.FirstWatch(tableNodes, indexID, Query{
 		Value:          nodeNameOrID,
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return true, 0, nil, nil, fmt.Errorf("node lookup failed: %s", err)
+		return nil, 0, fmt.Errorf("node lookup failed: %w", err)
 	}
-
 	if n != nil {
 		ws.Add(watchCh)
-	} else {
-		if len(nodeNameOrID) < minUUIDLookupLen {
-			ws.Add(watchCh)
-			return true, 0, nil, nil, nil
-		}
+		return asType[*structs.Node](n), 0, nil
+	}
+	if len(nodeNameOrID) < minUUIDLookupLen {
+		ws.Add(watchCh)
+		return nil, 0, nil
+	}
 
-		// Attempt to lookup the node by its node ID
-		iter, err := tx.Get(tableNodes, indexUUID+"_prefix", Query{
-			Value:          resizeNodeLookupKey(nodeNameOrID),
-			EnterpriseMeta: *entMeta,
-			PeerName:       peerName,
-		})
-		if err != nil {
-			ws.Add(watchCh)
-			idx := catalogNodeLastExtinctionIndex(tx, entMeta, peerName)
-			return true, idx, nil, nil, nil
-		}
-
+	iter, err := tx.Get(tableNodes, indexUUID+"_prefix", Query{
+		Value:          resizeNodeLookupKey(nodeNameOrID),
+		EnterpriseMeta: *entMeta,
+		PeerName:       peerName,
+	})
+	// The index gives an error for a key that is not hex. Then the key is
+	// not an ID prefix, and no node matches.
+	if err == nil {
 		n = iter.Next()
-		if n == nil {
-			// No nodes matched, even with the Node ID: add a watch on the node name.
-			ws.Add(watchCh)
-			idx := catalogNodeLastExtinctionIndex(tx, entMeta, peerName)
-			return true, idx, nil, nil, nil
-		}
-
-		idWatchCh := iter.WatchCh()
-		if iter.Next() != nil {
-			// More than one match present: Watch on the node name channel and return
-			// an empty result (node lookups can not be ambiguous).
-			ws.Add(watchCh)
-			return true, 0, nil, nil, nil
-		}
-
-		ws.Add(idWatchCh)
 	}
-
-	node := n.(*structs.Node)
-	nodeName := node.Node
-
-	// Read all of the services
-	services, err := catalogServiceListByNode(tx, nodeName, entMeta, peerName, allowWildcard)
-	if err != nil {
-		return true, 0, nil, nil, fmt.Errorf("failed querying services for node %q: %s", nodeName, err)
+	if n == nil {
+		// No node matches. Watch the node name.
+		ws.Add(watchCh)
+		return nil, catalogNodeLastExtinctionIndex(tx, entMeta, peerName), nil
 	}
-	ws.Add(services.WatchCh())
-
-	// Get the table index.
-	idx := catalogNodeMaxIndex(tx, nodeName, entMeta, peerName)
-
-	return false, idx, node, services, nil
+	idWatchCh := iter.WatchCh()
+	if iter.Next() != nil {
+		// A node lookup cannot be ambiguous. Watch the node name.
+		ws.Add(watchCh)
+		return nil, 0, nil
+	}
+	ws.Add(idWatchCh)
+	return asType[*structs.Node](n), 0, nil
 }
 
-// NodeServices is used to query service registrations by node name or UUID.
+// NodeServices gives the service instances of a node with a name or an ID,
+// in a map of service IDs.
 func (s *Store) NodeServices(ws memdb.WatchSet, nodeNameOrID string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, *structs.NodeServices, error) {
 	done, idx, node, services, err := s.nodeServices(ws, nodeNameOrID, entMeta, peerName, false)
 	if done || err != nil {
 		return idx, nil, err
 	}
-
-	// Initialize the node services struct
 	ns := &structs.NodeServices{
 		Node:     node,
 		Services: make(map[string]*structs.NodeService),
 	}
-
-	if services != nil {
-		// Add all of the services to the map.
-		for service := services.Next(); service != nil; service = services.Next() {
-			svc := service.(*structs.ServiceNode).ToNodeService()
-			ns.Services[svc.ID] = svc
-		}
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		svc := asType[*structs.ServiceNode](raw).ToNodeService()
+		ns.Services[svc.ID] = svc
 	}
-
 	return idx, ns, nil
 }
 
-// NodeServices is used to query service registrations by node name or UUID.
+// NodeServiceList gives the service instances of a node with a name or an
+// ID, in a list.
 func (s *Store) NodeServiceList(ws memdb.WatchSet, nodeNameOrID string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, *structs.NodeServiceList, error) {
 	done, idx, node, services, err := s.nodeServices(ws, nodeNameOrID, entMeta, peerName, true)
 	if done || err != nil {
 		return idx, nil, err
 	}
-
 	if idx == 0 {
 		return 0, nil, nil
 	}
-
-	// Initialize the node services struct
 	ns := &structs.NodeServiceList{
 		Node: node,
 	}
-
-	if services != nil {
-		// Add all of the services to the map.
-		for service := services.Next(); service != nil; service = services.Next() {
-			svc := service.(*structs.ServiceNode).ToNodeService()
-			ns.Services = append(ns.Services, svc)
-		}
+	for raw := services.Next(); raw != nil; raw = services.Next() {
+		ns.Services = append(ns.Services, asType[*structs.ServiceNode](raw).ToNodeService())
 	}
-
 	return idx, ns, nil
 }
 

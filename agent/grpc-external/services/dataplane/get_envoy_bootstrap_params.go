@@ -6,7 +6,6 @@ package dataplane
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -47,7 +46,7 @@ func (s *Server) GetEnvoyBootstrapParams(ctx context.Context, req *pbdataplane.G
 		logger.Error("Error looking up service", "error", err)
 		if errors.Is(err, state.ErrNodeNotFound) {
 			return nil, status.Error(codes.NotFound, err.Error())
-		} else if strings.Contains(err.Error(), "Node ID or name required") {
+		} else if errors.Is(err, state.ErrNodeIDOrNameRequired) {
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		} else {
 			return nil, status.Error(codes.Internal, "Failure looking up service")

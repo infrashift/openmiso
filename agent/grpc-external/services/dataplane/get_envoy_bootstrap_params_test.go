@@ -311,7 +311,7 @@ func TestGetEnvoyBootstrapParams_Error(t *testing.T) {
 			req: &pbdataplane.GetEnvoyBootstrapParamsRequest{
 				ServiceId: proxyServiceID},
 			expectedErrCode: codes.InvalidArgument,
-			expecteErrMsg:   "Node ID or name required to lookup the service",
+			expecteErrMsg:   "node ID or name required to lookup the service",
 		},
 	}
 

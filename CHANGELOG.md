@@ -57,7 +57,7 @@ change it.
 
 ### Changed
 
-- The node and service errors of the catalog start with a lowercase letter. This includes the error about a node name that another node has, and the error about service metadata.
+- The node and service errors of the catalog start with a lowercase letter. Examples are the errors about a node name that another node has, about service metadata, and about a lookup without a node ID or name.
 
 - The ACL errors of the state store start with a lowercase letter, for example `no such policy with ID: <id>` and `a role with name "web" already exists`.
 - The jwt-provider errors of a service-intentions write start with a lowercase letter, for example `referenced JWT provider does not exist. Provider name: okta`.
@@ -289,6 +289,8 @@ change it.
   `CHANGELOG-HASHICORP-CONSUL-1.16.3.md`.
 
 ### Fixed
+
+- A catalog query for the instances with a service address gave the raft index 0. A query that waited on the address returned only at its time limit. Now the query gives the index of the services.
 
 - Two or more terminating gateways can name one service. Before, a write or a delete of a destination for that service changed the link of only one gateway. The other gateways then used the wrong kind for the service, and their proxies did not get the destination. Now each gateway link gets the new kind.
 

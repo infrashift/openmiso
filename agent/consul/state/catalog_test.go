@@ -299,7 +299,7 @@ func TestStateStore_EnsureRegistration(t *testing.T) {
 
 			// lookup service without node name or ID
 			_, _, err = s.ServiceNode("", "", "redis1", nil, peerName)
-			testutil.RequireErrorContains(t, err, "Node ID or name required to lookup the service")
+			require.ErrorIs(t, err, ErrNodeIDOrNameRequired)
 		}
 		verifyCheck := func(t *testing.T) {
 			checks := structs.HealthChecks{
@@ -7798,4 +7798,33 @@ func TestStateStore_GatewayServiceKindAllGateways(t *testing.T) {
 		require.Len(t, out, 1)
 		require.Equal(t, structs.GatewayServiceKindUnknown, out[0].ServiceKind, gw)
 	}
+}
+
+// TestStateStore_ServiceAddressNodes_Index checks that a lookup by service
+// address gives the raft index of the services. Before, the index was 0, so
+// a query that waited on the address did not see a change.
+func TestStateStore_ServiceAddressNodes_Index(t *testing.T) {
+	s := testStateStore(t)
+	testRegisterNode(t, s, 1, "foo")
+	require.NoError(t, s.EnsureService(2, "foo", &structs.NodeService{
+		ID:      "api",
+		Service: "api",
+		Address: "10.1.2.3",
+		Port:    80,
+	}))
+
+	idx, out, err := s.ServiceAddressNodes(nil, "10.1.2.3", structs.DefaultEnterpriseMetaInDefaultPartition(), "")
+	require.NoError(t, err)
+	require.Len(t, out, 1)
+	require.Equal(t, uint64(2), idx)
+
+	require.NoError(t, s.EnsureService(3, "foo", &structs.NodeService{
+		ID:      "web",
+		Service: "web",
+		Address: "10.1.2.4",
+		Port:    80,
+	}))
+	idx, _, err = s.ServiceAddressNodes(nil, "10.1.2.3", structs.DefaultEnterpriseMetaInDefaultPartition(), "")
+	require.NoError(t, err)
+	require.Equal(t, uint64(3), idx)
 }
