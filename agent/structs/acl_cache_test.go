@@ -104,7 +104,7 @@ func TestStructs_ACLCaches(t *testing.T) {
 		entry := cache.GetAuthorizer("foo")
 		require.NotNil(t, entry)
 		require.NotNil(t, entry.Authorizer)
-		require.True(t, entry.Authorizer == acl.DenyAll())
+		require.Equal(t, acl.DenyAll(), entry.Authorizer)
 	})
 
 	t.Run("Roles", func(t *testing.T) {

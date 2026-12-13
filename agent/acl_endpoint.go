@@ -179,7 +179,7 @@ func (s *HTTPHandlers) ACLPolicyRead(resp http.ResponseWriter, req *http.Request
 	if out.Policy == nil {
 		// if no error was returned above, the policy does not exist
 		resp.WriteHeader(http.StatusNotFound)
-		msg := acl.ACLResourceNotExistError("policy", args.EnterpriseMeta)
+		msg := acl.ResourceNotExistError("policy", args.EnterpriseMeta)
 		return nil, HTTPError{StatusCode: http.StatusNotFound, Reason: msg.Error()}
 	}
 
@@ -416,7 +416,7 @@ func (s *HTTPHandlers) ACLTokenGet(resp http.ResponseWriter, req *http.Request, 
 	if out.Token == nil {
 		// if no error was returned above, the token does not exist
 		resp.WriteHeader(http.StatusNotFound)
-		msg := acl.ACLResourceNotExistError("token", args.EnterpriseMeta)
+		msg := acl.ResourceNotExistError("token", args.EnterpriseMeta)
 		return nil, HTTPError{StatusCode: http.StatusNotFound, Reason: msg.Error()}
 	}
 
@@ -625,7 +625,7 @@ func (s *HTTPHandlers) ACLRoleRead(resp http.ResponseWriter, req *http.Request, 
 	if out.Role == nil {
 		// if not permission denied error is returned above, role does not exist
 		resp.WriteHeader(http.StatusNotFound)
-		msg := acl.ACLResourceNotExistError("role", args.EnterpriseMeta)
+		msg := acl.ResourceNotExistError("role", args.EnterpriseMeta)
 		return nil, HTTPError{StatusCode: http.StatusNotFound, Reason: msg.Error()}
 	}
 
@@ -779,7 +779,7 @@ func (s *HTTPHandlers) ACLBindingRuleRead(resp http.ResponseWriter, req *http.Re
 	if out.BindingRule == nil {
 		// if no error was returned above, the binding rule does not exist
 		resp.WriteHeader(http.StatusNotFound)
-		msg := acl.ACLResourceNotExistError("binding rule", args.EnterpriseMeta)
+		msg := acl.ResourceNotExistError("binding rule", args.EnterpriseMeta)
 		return nil, HTTPError{StatusCode: http.StatusNotFound, Reason: msg.Error()}
 	}
 
@@ -928,7 +928,7 @@ func (s *HTTPHandlers) ACLAuthMethodRead(resp http.ResponseWriter, req *http.Req
 	if out.AuthMethod == nil {
 		// if no error was returned above, the auth method does not exist
 		resp.WriteHeader(http.StatusNotFound)
-		msg := acl.ACLResourceNotExistError("auth method", args.EnterpriseMeta)
+		msg := acl.ResourceNotExistError("auth method", args.EnterpriseMeta)
 		return nil, HTTPError{StatusCode: http.StatusNotFound, Reason: msg.Error()}
 	}
 

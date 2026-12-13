@@ -3,234 +3,209 @@
 
 package acl
 
-import "github.com/stretchr/testify/mock"
+import (
+	"github.com/stretchr/testify/mock"
 
+	"github.com/infrashift/openmiso/lib/assert"
+)
+
+// MockAuthorizer is an Authorizer for tests. A test gives the result of each
+// method with the testify mock API.
 type MockAuthorizer struct {
 	mock.Mock
 }
 
+// decision returns the first result of a mocked call. The test that sets up
+// the mock must give an EnforcementDecision.
+func decision(ret mock.Arguments) EnforcementDecision {
+	d, ok := ret.Get(0).(EnforcementDecision)
+	assert.That(ok, "the mock must return an EnforcementDecision")
+	return d
+}
+
+// NamespaceRead gives the decision to read a namespace.
 func (m *MockAuthorizer) NamespaceRead(s string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(s, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(s, ctx))
 }
 
+// NamespaceWrite gives the decision to change a namespace.
 func (m *MockAuthorizer) NamespaceWrite(s string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(s, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(s, ctx))
 }
 
-var _ Authorizer = (*MockAuthorizer)(nil)
-
-// ACLRead checks for permission to list all the ACLs
+// ACLRead gives the decision to read the ACL objects.
 func (m *MockAuthorizer) ACLRead(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// ACLWrite checks for permission to manipulate ACLs
+// ACLWrite gives the decision to change the ACL objects.
 func (m *MockAuthorizer) ACLWrite(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// AgentRead checks for permission to read from agent endpoints for a
-// given node.
+// AgentRead gives the decision to read the agent endpoints of a node.
 func (m *MockAuthorizer) AgentRead(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// AgentWrite checks for permission to make changes via agent endpoints
-// for a given node.
+// AgentWrite gives the decision to change a node through the agent endpoints.
 func (m *MockAuthorizer) AgentWrite(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// EventRead determines if a specific event can be queried.
+// EventRead gives the decision to read a user event.
 func (m *MockAuthorizer) EventRead(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// EventWrite determines if a specific event may be fired.
+// EventWrite gives the decision to send a user event.
 func (m *MockAuthorizer) EventWrite(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// IntentionDefaultAllow determines the default authorized behavior
-// when no intentions match a Connect request.
+// IntentionDefaultAllow gives the decision to allow a mesh connection that no
+// intention matches.
 func (m *MockAuthorizer) IntentionDefaultAllow(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// IntentionRead determines if a specific intention can be read.
+// IntentionRead gives the decision to read an intention.
 func (m *MockAuthorizer) IntentionRead(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// IntentionWrite determines if a specific intention can be
-// created, modified, or deleted.
+// IntentionWrite gives the decision to create, change or delete an intention.
 func (m *MockAuthorizer) IntentionWrite(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// KeyList checks for permission to list keys under a prefix
+// KeyList gives the decision to list the keys under a prefix.
 func (m *MockAuthorizer) KeyList(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// KeyRead checks for permission to read a given key
+// KeyRead gives the decision to read a key.
 func (m *MockAuthorizer) KeyRead(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// KeyWrite checks for permission to write a given key
+// KeyWrite gives the decision to write a key.
 func (m *MockAuthorizer) KeyWrite(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// KeyWritePrefix checks for permission to write to an
-// entire key prefix. This means there must be no sub-policies
-// that deny a write.
+// KeyWritePrefix gives the decision to write all the keys under a prefix. A
+// rule under the prefix that does not give write denies it.
 func (m *MockAuthorizer) KeyWritePrefix(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// KeyringRead determines if the encryption keyring used in
-// the gossip layer can be read.
+// KeyringRead gives the decision to read the gossip keyring.
 func (m *MockAuthorizer) KeyringRead(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// KeyringWrite determines if the keyring can be manipulated
+// KeyringWrite gives the decision to change the gossip keyring.
 func (m *MockAuthorizer) KeyringWrite(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// NodeRead checks for permission to read (discover) a given node.
+// NodeRead gives the decision to read (discover) a node.
 func (m *MockAuthorizer) NodeRead(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
+// NodeReadAll gives the decision to read (discover) all the nodes.
 func (m *MockAuthorizer) NodeReadAll(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// NodeWrite checks for permission to create or update (register) a
-// given node.
+// NodeWrite gives the decision to register or change a node.
 func (m *MockAuthorizer) NodeWrite(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
+// MeshRead gives the decision to use the mesh functions that read data.
 func (m *MockAuthorizer) MeshRead(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
+// MeshWrite gives the decision to use the mesh functions that change data.
 func (m *MockAuthorizer) MeshWrite(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// PeeringRead determines if the read-only Consul peering functions
-// can be used.
+// PeeringRead gives the decision to use the peering functions that read data.
 func (m *MockAuthorizer) PeeringRead(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// PeeringWrite determines if the state-changing Consul peering
-// functions can be used.
+// PeeringWrite gives the decision to use the peering functions that change
+// data.
 func (m *MockAuthorizer) PeeringWrite(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// OperatorRead determines if the read-only Consul operator functions
-// can be used.	ret := m.Called(segment, ctx)
+// OperatorRead gives the decision to use the operator functions that read
+// data.
 func (m *MockAuthorizer) OperatorRead(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// OperatorWrite determines if the state-changing Consul operator
-// functions can be used.
+// OperatorWrite gives the decision to use the operator functions that change
+// data.
 func (m *MockAuthorizer) OperatorWrite(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// PreparedQueryRead determines if a specific prepared query can be read
-// to show its contents (this is not used for execution).
+// PreparedQueryRead gives the decision to read the contents of a prepared
+// query. It does not control who can run the query.
 func (m *MockAuthorizer) PreparedQueryRead(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// PreparedQueryWrite determines if a specific prepared query can be
-// created, modified, or deleted.
+// PreparedQueryWrite gives the decision to create, change or delete a
+// prepared query.
 func (m *MockAuthorizer) PreparedQueryWrite(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// ServiceRead checks for permission to read a given service
+// ServiceRead gives the decision to read a service.
 func (m *MockAuthorizer) ServiceRead(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
+// ServiceReadAll gives the decision to read all the services.
 func (m *MockAuthorizer) ServiceReadAll(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// ServiceWrite checks for permission to create or update a given
-// service
+// ServiceWrite gives the decision to register or change a service.
 func (m *MockAuthorizer) ServiceWrite(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// ServiceWriteAny checks for service:write on any service
+// ServiceWriteAny gives the decision to write at least one service.
 func (m *MockAuthorizer) ServiceWriteAny(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
-// SessionRead checks for permission to read sessions for a given node.
+// SessionRead gives the decision to read the sessions of a node.
 func (m *MockAuthorizer) SessionRead(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// SessionWrite checks for permission to create sessions for a given
-// node.
+// SessionWrite gives the decision to create a session for a node.
 func (m *MockAuthorizer) SessionWrite(segment string, ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(segment, ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(segment, ctx))
 }
 
-// Snapshot checks for permission to take and restore snapshots.
+// Snapshot gives the decision to save and restore snapshots.
 func (m *MockAuthorizer) Snapshot(ctx *AuthorizerContext) EnforcementDecision {
-	ret := m.Called(ctx)
-	return ret.Get(0).(EnforcementDecision)
+	return decision(m.Called(ctx))
 }
 
+// ToAllowAuthorizer gives an AllowAuthorizer that wraps the authorizer.
 func (p *MockAuthorizer) ToAllowAuthorizer() AllowAuthorizer {
 	return AllowAuthorizer{Authorizer: p}
 }

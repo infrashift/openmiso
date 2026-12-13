@@ -24,7 +24,7 @@ description: "How semscope and golangci-lint apply each NASA Power of 10 rule to
 | 02 bounded loops | Error. A service event loop needs a comment that gives the reason: `// semscope: allow(NASA-P10-02) <reason>` on the line above the loop. | A retry loop needs a maximum count or a deadline |
 | 03 no dynamic allocation | Warning. Go has a garbage collector. | Preallocate, use bounded channels |
 | 04 functions of 60 lines or less | Error | `funlen`, `gocognit`, `nestif` |
-| 05 two assertions in each function (average) | Error | No `panic` in request paths |
+| 05 two assertions in each function (average) | Error for new code. The full scan of an inherited clean path omits it. See [ADR-0006](/decisions/adr-0006-assertions-only-for-program-invariants--01a260d90439.md). | No `panic` in request paths |
 | 06 smallest scope | Error. A codec handle that keeps a cache for each type can be a package variable, with a comment that gives the reason: `// semscope: allow(NASA-P10-06) <reason>` on the line above the variable. | `gochecknoglobals` |
 | 07 check return values | Error | `errcheck`, `forcetypeassert` |
 | 08 limited preprocessor | Error. Linux only. | `depguard` for `unsafe` and cgo |

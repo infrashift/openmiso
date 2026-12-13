@@ -9,35 +9,27 @@ import (
 	"strings"
 )
 
-// These error constants define the standard ACL error types. The values
-// must not be changed since the error values are sent via RPC calls
-// from older clients and may not have the correct type.
+// The text of the ACL errors. An RPC error loses its type, so the IsErr*
+// functions compare the text. Keep the text the same on each server.
 const (
 	errNotFound         = "ACL not found"
-	errRootDenied       = "Cannot resolve root ACL"
+	errRootDenied       = "cannot resolve root ACL"
 	errDisabled         = "ACL support disabled"
 	errPermissionDenied = "Permission denied"
-	errInvalidParent    = "Invalid Parent"
 )
 
 var (
-	// ErrNotFound indicates there is no matching ACL.
-	ErrNotFound = errors.New(errNotFound)
+	// ErrNotFound tells that no ACL object has the given ID.
+	ErrNotFound = errors.New(errNotFound) // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrRootDenied is returned when attempting to resolve a root ACL.
-	ErrRootDenied = errors.New(errRootDenied)
+	// ErrRootDenied tells that a token tries to use a root policy name.
+	ErrRootDenied = errors.New(errRootDenied) // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrDisabled is returned when ACL changes are not permitted since
-	// they are disabled.
-	ErrDisabled = errors.New(errDisabled)
+	// ErrDisabled tells that the ACL system is off.
+	ErrDisabled = errors.New(errDisabled) // semscope: allow(NASA-P10-06) a sentinel error
 
-	// ErrPermissionDenied is returned when an ACL based rejection
-	// happens.
-	ErrPermissionDenied = PermissionDeniedError{}
-
-	// ErrInvalidParent is returned when a remotely resolve ACL
-	// token claims to have a non-root parent
-	ErrInvalidParent = errors.New(errInvalidParent)
+	// ErrPermissionDenied tells that an ACL rule denies the operation.
+	ErrPermissionDenied = PermissionDeniedError{} // semscope: allow(NASA-P10-06) a sentinel error
 )
 
 // IsErrNotFound checks if the given error message is comparable to
@@ -64,27 +56,27 @@ func IsErrPermissionDenied(err error) bool {
 	return err != nil && strings.Contains(err.Error(), errPermissionDenied)
 }
 
-// Arguably this should be some sort of union type.
-// The usage of Cause and the rest of the fields is entirely disjoint.
+// PermissionDeniedError tells that an ACL rule denies an operation. An
+// error has a Cause, or it has the other fields. It does not have both.
 type PermissionDeniedError struct {
+	// Cause tells the reason, for example a token that is not valid.
 	Cause string
 
-	// Accessor contains information on the accessor used e.g. "token <GUID>"
+	// Accessor is the AccessorID of the token.
 	Accessor string
-	// Resource (e.g. Service)
+	// Resource is the type of the resource, for example service.
 	Resource Resource
-	// Access level (e.g. Read)
+	// AccessLevel is the access that the operation needs, for example read.
 	AccessLevel AccessLevel
-	// e.g. "sidecar-proxy-1"
+	// ResourceID is the name of the resource, for example "sidecar-proxy-1".
 	ResourceID ResourceDescriptor
 }
 
-// Initially we may not have attribution information; that will become more complete as we work this change through
-// There are generally three classes of errors
-// 1) Named entities without a context
-// 2) Unnamed entities with a context
-// 3) Completely context free checks (global permissions)
-// 4) Errors that only have a cause (for example bad token)
+// Error gives the text of the error. There are four types of errors:
+//  1. A named resource without a context.
+//  2. A resource without a name, with a context.
+//  3. A global permission without a context.
+//  4. An error with only a cause, for example a token that is not valid.
 func (e PermissionDeniedError) Error() string {
 	var message strings.Builder
 	message.WriteString(errPermissionDenied)
@@ -94,7 +86,7 @@ func (e PermissionDeniedError) Error() string {
 		fmt.Fprintf(&message, ": %s", e.Cause)
 		return message.String()
 	}
-	// Should only be empty when default struct is used.
+	// Only ErrPermissionDenied has no resource.
 	if e.Resource == "" {
 		return message.String()
 	}
@@ -117,17 +109,21 @@ func (e PermissionDeniedError) Error() string {
 	return message.String()
 }
 
+// PermissionDenied gives a PermissionDeniedError with only a cause. The cause
+// is the result of fmt.Sprintf with msg and args.
 func PermissionDenied(msg string, args ...interface{}) PermissionDeniedError {
 	cause := fmt.Sprintf(msg, args...)
 	return PermissionDeniedError{Cause: cause}
 }
 
-// TODO Extract information from Authorizer
+// PermissionDeniedByACL gives a PermissionDeniedError for a named resource.
 func PermissionDeniedByACL(authz Authorizer, context *AuthorizerContext, resource Resource, accessLevel AccessLevel, resourceID string) PermissionDeniedError {
 	desc := NewResourceDescriptor(resourceID, context)
 	return PermissionDeniedError{Accessor: extractAccessorID(authz), Resource: resource, AccessLevel: accessLevel, ResourceID: desc}
 }
 
+// PermissionDeniedByACLUnnamed gives a PermissionDeniedError for a resource
+// without a name.
 func PermissionDeniedByACLUnnamed(authz Authorizer, context *AuthorizerContext, resource Resource, accessLevel AccessLevel) PermissionDeniedError {
 	desc := NewResourceDescriptor("", context)
 	return PermissionDeniedError{Accessor: extractAccessorID(authz), Resource: resource, AccessLevel: accessLevel, ResourceID: desc}
@@ -144,9 +140,11 @@ func extractAccessorID(authz interface{}) string {
 	return accessor
 }
 
-func ACLResourceNotExistError(resourceType string, entMeta EnterpriseMeta) error {
+// ResourceNotExistError gives an error that wraps ErrNotFound for an ACL
+// object of the given type.
+func ResourceNotExistError(resourceType string, entMeta EnterpriseMeta) error {
 	if ns := entMeta.NamespaceOrEmpty(); ns != "" {
-		return fmt.Errorf("Requested %s not found in namespace %s: %w", resourceType, ns, ErrNotFound)
+		return fmt.Errorf("requested %s not found in namespace %s: %w", resourceType, ns, ErrNotFound)
 	}
-	return fmt.Errorf("Requested %s does not exist: %w", resourceType, ErrNotFound)
+	return fmt.Errorf("requested %s does not exist: %w", resourceType, ErrNotFound)
 }

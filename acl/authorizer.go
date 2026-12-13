@@ -6,24 +6,24 @@ package acl
 import (
 	"fmt"
 	"strings"
+
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
+// EnforcementDecision is the result of an Authorizer method.
 type EnforcementDecision int
 
 const (
-	// Deny returned from an Authorizer enforcement method indicates
-	// that a corresponding rule was found and that access should be denied
+	// Deny tells that a rule applies and that the rule denies the access.
 	Deny EnforcementDecision = iota
-	// Allow returned from an Authorizer enforcement method indicates
-	// that a corresponding rule was found and that access should be allowed
+	// Allow tells that a rule applies and that the rule allows the access.
 	Allow
-	// Default returned from an Authorizer enforcement method indicates
-	// that a corresponding rule was not found and that whether access
-	// should be granted or denied should be deferred to the default
-	// access level
+	// Default tells that no rule applies. The default policy, or the next
+	// authorizer in the chain, makes the decision.
 	Default
 )
 
+// String gives the name of the decision.
 func (d EnforcementDecision) String() string {
 	switch d {
 	case Allow:
@@ -37,8 +37,10 @@ func (d EnforcementDecision) String() string {
 	}
 }
 
+// Resource is the type of a resource that an ACL rule controls.
 type Resource string
 
+// The types of the resources.
 const (
 	ResourceACL       Resource = "acl"
 	ResourceAgent     Resource = "agent"
@@ -57,192 +59,187 @@ const (
 
 // Authorizer is the interface for policy enforcement.
 type Authorizer interface {
-	// ACLRead checks for permission to list all the ACLs
+	// ACLRead gives the decision to read the ACL objects.
 	ACLRead(*AuthorizerContext) EnforcementDecision
 
-	// ACLWrite checks for permission to manipulate ACLs
+	// ACLWrite gives the decision to change the ACL objects.
 	ACLWrite(*AuthorizerContext) EnforcementDecision
 
-	// AgentRead checks for permission to read from agent endpoints for a
-	// given node.
+	// AgentRead gives the decision to read the agent endpoints of a node.
 	AgentRead(string, *AuthorizerContext) EnforcementDecision
 
-	// AgentWrite checks for permission to make changes via agent endpoints
-	// for a given node.
+	// AgentWrite gives the decision to change a node through the agent
+	// endpoints.
 	AgentWrite(string, *AuthorizerContext) EnforcementDecision
 
-	// EventRead determines if a specific event can be queried.
+	// EventRead gives the decision to read a user event.
 	EventRead(string, *AuthorizerContext) EnforcementDecision
 
-	// EventWrite determines if a specific event may be fired.
+	// EventWrite gives the decision to send a user event.
 	EventWrite(string, *AuthorizerContext) EnforcementDecision
 
-	// IntentionDefaultAllow determines the default authorized behavior
-	// when no intentions match a Connect request.
+	// IntentionDefaultAllow gives the decision to allow a mesh connection that
+	// no intention matches.
 	IntentionDefaultAllow(*AuthorizerContext) EnforcementDecision
 
-	// IntentionRead determines if a specific intention can be read.
+	// IntentionRead gives the decision to read an intention.
 	IntentionRead(string, *AuthorizerContext) EnforcementDecision
 
-	// IntentionWrite determines if a specific intention can be
-	// created, modified, or deleted.
+	// IntentionWrite gives the decision to create, change or delete an
+	// intention.
 	IntentionWrite(string, *AuthorizerContext) EnforcementDecision
 
-	// KeyList checks for permission to list keys under a prefix
+	// KeyList gives the decision to list the keys under a prefix.
 	KeyList(string, *AuthorizerContext) EnforcementDecision
 
-	// KeyRead checks for permission to read a given key
+	// KeyRead gives the decision to read a key.
 	KeyRead(string, *AuthorizerContext) EnforcementDecision
 
-	// KeyWrite checks for permission to write a given key
+	// KeyWrite gives the decision to write a key.
 	KeyWrite(string, *AuthorizerContext) EnforcementDecision
 
-	// KeyWritePrefix checks for permission to write to an
-	// entire key prefix. This means there must be no sub-policies
-	// that deny a write.
+	// KeyWritePrefix gives the decision to write all the keys under a prefix. A
+	// rule under the prefix that does not give write denies it.
 	KeyWritePrefix(string, *AuthorizerContext) EnforcementDecision
 
-	// KeyringRead determines if the encryption keyring used in
-	// the gossip layer can be read.
+	// KeyringRead gives the decision to read the gossip keyring.
 	KeyringRead(*AuthorizerContext) EnforcementDecision
 
-	// KeyringWrite determines if the keyring can be manipulated
+	// KeyringWrite gives the decision to change the gossip keyring.
 	KeyringWrite(*AuthorizerContext) EnforcementDecision
 
-	// MeshRead determines if the read-only Consul mesh functions
-	// can be used.
+	// MeshRead gives the decision to use the mesh functions that read data.
 	MeshRead(*AuthorizerContext) EnforcementDecision
 
-	// MeshWrite determines if the state-changing Consul mesh
-	// functions can be used.
+	// MeshWrite gives the decision to use the mesh functions that change data.
 	MeshWrite(*AuthorizerContext) EnforcementDecision
 
-	// PeeringRead determines if the read-only Consul peering functions
-	// can be used.
+	// PeeringRead gives the decision to use the peering functions that read
+	// data.
 	PeeringRead(*AuthorizerContext) EnforcementDecision
 
-	// PeeringWrite determines if the stage-changing Consul peering
-	// functions can be used.
+	// PeeringWrite gives the decision to use the peering functions that change
+	// data.
 	PeeringWrite(*AuthorizerContext) EnforcementDecision
 
-	// NodeRead checks for permission to read (discover) a given node.
+	// NodeRead gives the decision to read (discover) a node.
 	NodeRead(string, *AuthorizerContext) EnforcementDecision
 
-	// NodeReadAll checks for permission to read (discover) all nodes.
+	// NodeReadAll gives the decision to read (discover) all the nodes.
 	NodeReadAll(*AuthorizerContext) EnforcementDecision
 
-	// NodeWrite checks for permission to create or update (register) a
-	// given node.
+	// NodeWrite gives the decision to register or change a node.
 	NodeWrite(string, *AuthorizerContext) EnforcementDecision
 
-	// OperatorRead determines if the read-only Consul operator functions
-	// can be used.
+	// OperatorRead gives the decision to use the operator functions that read
+	// data.
 	OperatorRead(*AuthorizerContext) EnforcementDecision
 
-	// OperatorWrite determines if the state-changing Consul operator
-	// functions can be used.
+	// OperatorWrite gives the decision to use the operator functions that change
+	// data.
 	OperatorWrite(*AuthorizerContext) EnforcementDecision
 
-	// PreparedQueryRead determines if a specific prepared query can be read
-	// to show its contents (this is not used for execution).
+	// PreparedQueryRead gives the decision to read the contents of a prepared
+	// query. It does not control who can run the query.
 	PreparedQueryRead(string, *AuthorizerContext) EnforcementDecision
 
-	// PreparedQueryWrite determines if a specific prepared query can be
-	// created, modified, or deleted.
+	// PreparedQueryWrite gives the decision to create, change or delete a
+	// prepared query.
 	PreparedQueryWrite(string, *AuthorizerContext) EnforcementDecision
 
-	// ServiceRead checks for permission to read a given service
+	// ServiceRead gives the decision to read a service.
 	ServiceRead(string, *AuthorizerContext) EnforcementDecision
 
-	// ServiceReadAll checks for permission to read all services
+	// ServiceReadAll gives the decision to read all the services.
 	ServiceReadAll(*AuthorizerContext) EnforcementDecision
 
-	// ServiceWrite checks for permission to create or update a given
-	// service
+	// ServiceWrite gives the decision to register or change a service.
 	ServiceWrite(string, *AuthorizerContext) EnforcementDecision
 
-	// ServiceWriteAny checks for write permission on any service
+	// ServiceWriteAny gives the decision to write at least one service.
 	ServiceWriteAny(*AuthorizerContext) EnforcementDecision
 
-	// SessionRead checks for permission to read sessions for a given node.
+	// SessionRead gives the decision to read the sessions of a node.
 	SessionRead(string, *AuthorizerContext) EnforcementDecision
 
-	// SessionWrite checks for permission to create sessions for a given
-	// node.
+	// SessionWrite gives the decision to create a session for a node.
 	SessionWrite(string, *AuthorizerContext) EnforcementDecision
 
-	// Snapshot checks for permission to take and restore snapshots.
+	// Snapshot gives the decision to save and restore snapshots.
 	Snapshot(*AuthorizerContext) EnforcementDecision
 
 	// Embedded Interface for Consul Enterprise specific ACL enforcement
 	enterpriseAuthorizer
 
-	// ToAllowAuthorizer is needed until we can use ResolveResult in all the places this interface is used.
+	// ToAllowAuthorizer gives an AllowAuthorizer that wraps the authorizer.
 	ToAllowAuthorizer() AllowAuthorizer
 }
 
-// AllowAuthorizer is a wrapper to expose the *Allowed methods.
-// This and the ToAllowAuthorizer function exist to tide us over until the ResolveResult struct
-// is moved into acl.
+// AllowAuthorizer wraps an Authorizer and adds the *Allowed methods. Each
+// of these methods returns a permission error that names the token.
 type AllowAuthorizer struct {
 	Authorizer
 	AccessorID string
 }
 
-// ACLReadAllowed checks for permission to list all the ACLs
+// ACLReadAllowed returns an error when the decision to read the ACL objects
+// is not Allow.
 func (a AllowAuthorizer) ACLReadAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.ACLRead(ctx) != Allow {
+	if a.ACLRead(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourceACL, AccessRead)
 	}
 	return nil
 }
 
-// ACLWriteAllowed checks for permission to manipulate ACLs
+// ACLWriteAllowed returns an error when the decision to change the ACL
+// objects is not Allow.
 func (a AllowAuthorizer) ACLWriteAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.ACLWrite(ctx) != Allow {
+	if a.ACLWrite(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourceACL, AccessWrite)
 	}
 	return nil
 }
 
-// AgentReadAllowed checks for permission to read from agent endpoints for a
-// given node.
+// AgentReadAllowed returns an error when the decision to read the agent
+// endpoints of a node is not Allow.
 func (a AllowAuthorizer) AgentReadAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.AgentRead(name, ctx) != Allow {
+	if a.AgentRead(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceAgent, AccessRead, name)
 	}
 	return nil
 }
 
-// AgentWriteAllowed checks for permission to make changes via agent endpoints
-// for a given node.
+// AgentWriteAllowed returns an error when the decision to change a node
+// through the agent endpoints is not Allow.
 func (a AllowAuthorizer) AgentWriteAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.AgentWrite(name, ctx) != Allow {
+	if a.AgentWrite(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceAgent, AccessWrite, name)
 	}
 	return nil
 }
 
-// EventReadAllowed determines if a specific event can be queried.
+// EventReadAllowed returns an error when the decision to read a user event is
+// not Allow.
 func (a AllowAuthorizer) EventReadAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.EventRead(name, ctx) != Allow {
+	if a.EventRead(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceEvent, AccessRead, name)
 	}
 	return nil
 }
 
-// EventWriteAllowed determines if a specific event may be fired.
+// EventWriteAllowed returns an error when the decision to send a user event
+// is not Allow.
 func (a AllowAuthorizer) EventWriteAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.EventWrite(name, ctx) != Allow {
+	if a.EventWrite(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceEvent, AccessWrite, name)
 	}
 	return nil
 }
 
-// IntentionDefaultAllowAllowed determines the default authorized behavior
-// when no intentions match a Connect request.
+// IntentionDefaultAllowAllowed returns an error when the decision to allow a
+// mesh connection that no intention matches is not Allow.
 func (a AllowAuthorizer) IntentionDefaultAllowAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.IntentionDefaultAllow(ctx) != Allow {
+	if a.IntentionDefaultAllow(ctx) != Allow {
 		// This is a bit nuanced, in that this isn't set by a rule, but inherited globally
 		// TODO(acl-error-enhancements) revisit when we have full accessor info
 		return PermissionDeniedError{Cause: "Denied by intention default"}
@@ -250,345 +247,361 @@ func (a AllowAuthorizer) IntentionDefaultAllowAllowed(ctx *AuthorizerContext) er
 	return nil
 }
 
-// IntentionReadAllowed determines if a specific intention can be read.
+// IntentionReadAllowed returns an error when the decision to read an
+// intention is not Allow.
 func (a AllowAuthorizer) IntentionReadAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.IntentionRead(name, ctx) != Allow {
+	if a.IntentionRead(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceIntention, AccessRead, name)
 	}
 	return nil
 }
 
-// IntentionWriteAllowed determines if a specific intention can be
-// created, modified, or deleted.
+// IntentionWriteAllowed returns an error when the decision to create, change
+// or delete an intention is not Allow.
 func (a AllowAuthorizer) IntentionWriteAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.IntentionWrite(name, ctx) != Allow {
+	if a.IntentionWrite(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceIntention, AccessWrite, name)
 	}
 	return nil
 }
 
-// KeyListAllowed checks for permission to list keys under a prefix
+// KeyListAllowed returns an error when the decision to list the keys under a
+// prefix is not Allow.
 func (a AllowAuthorizer) KeyListAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.KeyList(name, ctx) != Allow {
+	if a.KeyList(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceKey, AccessList, name)
 	}
 	return nil
 }
 
-// KeyReadAllowed checks for permission to read a given key
+// KeyReadAllowed returns an error when the decision to read a key is not
+// Allow.
 func (a AllowAuthorizer) KeyReadAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.KeyRead(name, ctx) != Allow {
+	if a.KeyRead(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceKey, AccessRead, name)
 	}
 	return nil
 }
 
-// KeyWriteAllowed checks for permission to write a given key
+// KeyWriteAllowed returns an error when the decision to write a key is not
+// Allow.
 func (a AllowAuthorizer) KeyWriteAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.KeyWrite(name, ctx) != Allow {
+	if a.KeyWrite(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceKey, AccessWrite, name)
 	}
 	return nil
 }
 
-// KeyWritePrefixAllowed checks for permission to write to an
-// entire key prefix. This means there must be no sub-policies
-// that deny a write.
+// KeyWritePrefixAllowed returns an error when the decision to write all the
+// keys under a prefix is not Allow.
 func (a AllowAuthorizer) KeyWritePrefixAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.KeyWritePrefix(name, ctx) != Allow {
-		// TODO(acl-error-enhancements) revisit this message; we may need to do some extra plumbing inside of KeyWritePrefix to
-		// return properly detailed information.
+	if a.KeyWritePrefix(name, ctx) != Allow {
+		// The error does not tell which rule under the prefix denies the
+		// write.
 		return PermissionDeniedByACL(a, ctx, ResourceKey, AccessWrite, name)
 	}
 	return nil
 }
 
-// KeyringReadAllowed determines if the encryption keyring used in
-// the gossip layer can be read.
+// KeyringReadAllowed returns an error when the decision to read the gossip
+// keyring is not Allow.
 func (a AllowAuthorizer) KeyringReadAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.KeyringRead(ctx) != Allow {
+	if a.KeyringRead(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourceKeyring, AccessRead)
 	}
 	return nil
 }
 
-// KeyringWriteAllowed determines if the keyring can be manipulated
+// KeyringWriteAllowed returns an error when the decision to change the gossip
+// keyring is not Allow.
 func (a AllowAuthorizer) KeyringWriteAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.KeyringWrite(ctx) != Allow {
+	if a.KeyringWrite(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourceKeyring, AccessWrite)
 	}
 	return nil
 }
 
-// MeshReadAllowed determines if the read-only Consul mesh functions
-// can be used.
+// MeshReadAllowed returns an error when the decision to use the mesh
+// functions that read data is not Allow.
 func (a AllowAuthorizer) MeshReadAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.MeshRead(ctx) != Allow {
+	if a.MeshRead(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourceMesh, AccessRead)
 	}
 	return nil
 }
 
-// MeshWriteAllowed determines if the state-changing Consul mesh
-// functions can be used.
+// MeshWriteAllowed returns an error when the decision to use the mesh
+// functions that change data is not Allow.
 func (a AllowAuthorizer) MeshWriteAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.MeshWrite(ctx) != Allow {
+	if a.MeshWrite(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourceMesh, AccessWrite)
 	}
 	return nil
 }
 
-// PeeringReadAllowed determines if the read-only Consul peering functions
-// can be used.
+// PeeringReadAllowed returns an error when the decision to use the peering
+// functions that read data is not Allow.
 func (a AllowAuthorizer) PeeringReadAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.PeeringRead(ctx) != Allow {
+	if a.PeeringRead(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourcePeering, AccessRead)
 	}
 	return nil
 }
 
-// PeeringWriteAllowed determines if the state-changing Consul peering
-// functions can be used.
+// PeeringWriteAllowed returns an error when the decision to use the peering
+// functions that change data is not Allow.
 func (a AllowAuthorizer) PeeringWriteAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.PeeringWrite(ctx) != Allow {
+	if a.PeeringWrite(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourcePeering, AccessWrite)
 	}
 	return nil
 }
 
-// NodeReadAllowed checks for permission to read (discover) a given node.
+// NodeReadAllowed returns an error when the decision to read (discover) a
+// node is not Allow.
 func (a AllowAuthorizer) NodeReadAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.NodeRead(name, ctx) != Allow {
+	if a.NodeRead(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceNode, AccessRead, name)
 	}
 	return nil
 }
 
-// NodeReadAllAllowed checks for permission to read (discover) all nodes.
+// NodeReadAllAllowed returns an error when the decision to read (discover)
+// all the nodes is not Allow.
 func (a AllowAuthorizer) NodeReadAllAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.NodeReadAll(ctx) != Allow {
+	if a.NodeReadAll(ctx) != Allow {
 		// This is only used to gate certain UI functions right now (e.g metrics)
 		return PermissionDeniedByACL(a, ctx, ResourceNode, AccessRead, "all nodes")
 	}
 	return nil
 }
 
-// NodeWriteAllowed checks for permission to create or update (register) a
-// given node.
+// NodeWriteAllowed returns an error when the decision to register or change a
+// node is not Allow.
 func (a AllowAuthorizer) NodeWriteAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.NodeWrite(name, ctx) != Allow {
+	if a.NodeWrite(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceNode, AccessWrite, name)
 	}
 	return nil
 }
 
-// OperatorReadAllowed determines if the read-only Consul operator functions
-// can be used.
+// OperatorReadAllowed returns an error when the decision to use the operator
+// functions that read data is not Allow.
 func (a AllowAuthorizer) OperatorReadAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.OperatorRead(ctx) != Allow {
+	if a.OperatorRead(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourceOperator, AccessRead)
 	}
 	return nil
 }
 
-// OperatorWriteAllowed determines if the state-changing Consul operator
-// functions can be used.
+// OperatorWriteAllowed returns an error when the decision to use the operator
+// functions that change data is not Allow.
 func (a AllowAuthorizer) OperatorWriteAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.OperatorWrite(ctx) != Allow {
+	if a.OperatorWrite(ctx) != Allow {
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourceOperator, AccessWrite)
 	}
 	return nil
 }
 
-// PreparedQueryReadAllowed determines if a specific prepared query can be read
-// to show its contents (this is not used for execution).
+// PreparedQueryReadAllowed returns an error when the decision to read the
+// contents of a prepared query is not Allow.
 func (a AllowAuthorizer) PreparedQueryReadAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.PreparedQueryRead(name, ctx) != Allow {
+	if a.PreparedQueryRead(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceQuery, AccessRead, name)
 	}
 	return nil
 }
 
-// PreparedQueryWriteAllowed determines if a specific prepared query can be
-// created, modified, or deleted.
+// PreparedQueryWriteAllowed returns an error when the decision to create,
+// change or delete a prepared query is not Allow.
 func (a AllowAuthorizer) PreparedQueryWriteAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.PreparedQueryWrite(name, ctx) != Allow {
+	if a.PreparedQueryWrite(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceQuery, AccessWrite, name)
 	}
 	return nil
 }
 
-// ServiceReadAllowed checks for permission to read a given service
+// ServiceReadAllowed returns an error when the decision to read a service is
+// not Allow.
 func (a AllowAuthorizer) ServiceReadAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.ServiceRead(name, ctx) != Allow {
+	if a.ServiceRead(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceService, AccessRead, name)
 	}
 	return nil
 }
 
-// ServiceReadAllAllowed checks for permission to read all services
+// ServiceReadAllAllowed returns an error when the decision to read all the
+// services is not Allow.
 func (a AllowAuthorizer) ServiceReadAllAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.ServiceReadAll(ctx) != Allow {
+	if a.ServiceReadAll(ctx) != Allow {
 		// This is only used to gate certain UI functions right now (e.g metrics)
 		return PermissionDeniedByACL(a, ctx, ResourceService, AccessRead, "all services") // read
 	}
 	return nil
 }
 
-// ServiceWriteAllowed checks for permission to create or update a given
-// service
+// ServiceWriteAllowed returns an error when the decision to register or
+// change a service is not Allow.
 func (a AllowAuthorizer) ServiceWriteAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.ServiceWrite(name, ctx) != Allow {
+	if a.ServiceWrite(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceService, AccessWrite, name)
 	}
 	return nil
 }
 
-// ServiceWriteAnyAllowed checks for write permission on any service
+// ServiceWriteAnyAllowed returns an error when the decision to write at least
+// one service is not Allow.
 func (a AllowAuthorizer) ServiceWriteAnyAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.ServiceWriteAny(ctx) != Allow {
+	if a.ServiceWriteAny(ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceService, AccessWrite, "any service")
 	}
 	return nil
 }
 
-// SessionReadAllowed checks for permission to read sessions for a given node.
+// SessionReadAllowed returns an error when the decision to read the sessions
+// of a node is not Allow.
 func (a AllowAuthorizer) SessionReadAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.SessionRead(name, ctx) != Allow {
+	if a.SessionRead(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceSession, AccessRead, name)
 	}
 	return nil
 }
 
-// SessionWriteAllowed checks for permission to create sessions for a given
-// node.
+// SessionWriteAllowed returns an error when the decision to create a session
+// for a node is not Allow.
 func (a AllowAuthorizer) SessionWriteAllowed(name string, ctx *AuthorizerContext) error {
-	if a.Authorizer.SessionWrite(name, ctx) != Allow {
+	if a.SessionWrite(name, ctx) != Allow {
 		return PermissionDeniedByACL(a, ctx, ResourceSession, AccessWrite, name)
 	}
 	return nil
 }
 
-// SnapshotAllowed checks for permission to take and restore snapshots.
+// SnapshotAllowed returns an error when the decision to save and restore
+// snapshots is not Allow.
 func (a AllowAuthorizer) SnapshotAllowed(ctx *AuthorizerContext) error {
-	if a.Authorizer.Snapshot(ctx) != Allow {
-		// Implementation of this currently just checks acl write
+	if a.Snapshot(ctx) != Allow {
+		// The snapshot decision is the decision to write the ACL objects.
 		return PermissionDeniedByACLUnnamed(a, ctx, ResourceACL, AccessWrite)
 	}
 	return nil
 }
 
-func Enforce(authz Authorizer, rsc Resource, segment string, access string, ctx *AuthorizerContext) (EnforcementDecision, error) {
+// Enforce gives the decision of authz for one access to one resource. The
+// access is "read", "write", "list" or "write-prefix", in any case. Only the
+// key resource has "list" and "write-prefix".
+func Enforce(authz Authorizer, rsc Resource, segment, access string, ctx *AuthorizerContext) (EnforcementDecision, error) {
+	assert.That(authz != nil, "Enforce needs an authorizer")
 	lowerAccess := strings.ToLower(access)
 
-	switch rsc {
-	case ResourceACL:
-		switch lowerAccess {
-		case "read":
-			return authz.ACLRead(ctx), nil
-		case "write":
-			return authz.ACLWrite(ctx), nil
+	decision, ok := Default, false
+	switch lowerAccess {
+	case "read":
+		decision, ok = enforceRead(authz, rsc, segment, ctx)
+	case "write":
+		decision, ok = enforceWrite(authz, rsc, segment, ctx)
+	case "list":
+		if rsc == ResourceKey {
+			decision, ok = authz.KeyList(segment, ctx), true
 		}
-	case ResourceAgent:
-		switch lowerAccess {
-		case "read":
-			return authz.AgentRead(segment, ctx), nil
-		case "write":
-			return authz.AgentWrite(segment, ctx), nil
+	case "write-prefix":
+		if rsc == ResourceKey {
+			decision, ok = authz.KeyWritePrefix(segment, ctx), true
 		}
-	case ResourceEvent:
-		switch lowerAccess {
-		case "read":
-			return authz.EventRead(segment, ctx), nil
-		case "write":
-			return authz.EventWrite(segment, ctx), nil
-		}
-	case ResourceIntention:
-		switch lowerAccess {
-		case "read":
-			return authz.IntentionRead(segment, ctx), nil
-		case "write":
-			return authz.IntentionWrite(segment, ctx), nil
-		}
-	case ResourceKey:
-		switch lowerAccess {
-		case "read":
-			return authz.KeyRead(segment, ctx), nil
-		case "list":
-			return authz.KeyList(segment, ctx), nil
-		case "write":
-			return authz.KeyWrite(segment, ctx), nil
-		case "write-prefix":
-			return authz.KeyWritePrefix(segment, ctx), nil
-		}
-	case ResourceKeyring:
-		switch lowerAccess {
-		case "read":
-			return authz.KeyringRead(ctx), nil
-		case "write":
-			return authz.KeyringWrite(ctx), nil
-		}
-	case ResourceMesh:
-		switch lowerAccess {
-		case "read":
-			return authz.MeshRead(ctx), nil
-		case "write":
-			return authz.MeshWrite(ctx), nil
-		}
-	case ResourceNode:
-		switch lowerAccess {
-		case "read":
-			return authz.NodeRead(segment, ctx), nil
-		case "write":
-			return authz.NodeWrite(segment, ctx), nil
-		}
-	case ResourceOperator:
-		switch lowerAccess {
-		case "read":
-			return authz.OperatorRead(ctx), nil
-		case "write":
-			return authz.OperatorWrite(ctx), nil
-		}
-	case ResourceQuery:
-		switch lowerAccess {
-		case "read":
-			return authz.PreparedQueryRead(segment, ctx), nil
-		case "write":
-			return authz.PreparedQueryWrite(segment, ctx), nil
-		}
-	case ResourceService:
-		switch lowerAccess {
-		case "read":
-			return authz.ServiceRead(segment, ctx), nil
-		case "write":
-			return authz.ServiceWrite(segment, ctx), nil
-		}
-	case ResourceSession:
-		switch lowerAccess {
-		case "read":
-			return authz.SessionRead(segment, ctx), nil
-		case "write":
-			return authz.SessionWrite(segment, ctx), nil
-		}
-	case ResourcePeering:
-		switch lowerAccess {
-		case "read":
-			return authz.PeeringRead(ctx), nil
-		case "write":
-			return authz.PeeringWrite(ctx), nil
-		}
-	default:
-		if processed, decision, err := enforceEnterprise(authz, rsc, segment, lowerAccess, ctx); processed {
-			return decision, err
-		}
-		return Deny, fmt.Errorf("Invalid ACL resource requested: %q", rsc)
 	}
-
-	return Deny, fmt.Errorf("Invalid access level for %s resource: %s", rsc, access)
+	if ok {
+		return decision, nil
+	}
+	if isKnownResource(rsc) {
+		return Deny, fmt.Errorf("invalid access level for %s resource: %s", rsc, access)
+	}
+	if processed, decision, err := enforceEnterprise(authz, rsc, segment, lowerAccess, ctx); processed {
+		return decision, err
+	}
+	return Deny, fmt.Errorf("invalid ACL resource requested: %q", rsc)
 }
 
-// NewAuthorizerFromRules is a convenience function to invoke NewPolicyFromSource followed by NewPolicyAuthorizer with
-// the parse policy.
+// isKnownResource reports whether Enforce knows the resource without the
+// enterprise resources.
+func isKnownResource(rsc Resource) bool {
+	switch rsc {
+	case ResourceACL, ResourceAgent, ResourceEvent, ResourceIntention, ResourceKey,
+		ResourceKeyring, ResourceMesh, ResourceNode, ResourceOperator, ResourceQuery,
+		ResourceService, ResourceSession, ResourcePeering:
+		return true
+	}
+	return false
+}
+
+// enforceRead gives the read decision for a resource. The second result is
+// false when the resource is not known.
+func enforceRead(authz Authorizer, rsc Resource, segment string, ctx *AuthorizerContext) (EnforcementDecision, bool) {
+	switch rsc {
+	case ResourceACL:
+		return authz.ACLRead(ctx), true
+	case ResourceAgent:
+		return authz.AgentRead(segment, ctx), true
+	case ResourceEvent:
+		return authz.EventRead(segment, ctx), true
+	case ResourceIntention:
+		return authz.IntentionRead(segment, ctx), true
+	case ResourceKey:
+		return authz.KeyRead(segment, ctx), true
+	case ResourceKeyring:
+		return authz.KeyringRead(ctx), true
+	case ResourceMesh:
+		return authz.MeshRead(ctx), true
+	case ResourceNode:
+		return authz.NodeRead(segment, ctx), true
+	case ResourceOperator:
+		return authz.OperatorRead(ctx), true
+	case ResourceQuery:
+		return authz.PreparedQueryRead(segment, ctx), true
+	case ResourceService:
+		return authz.ServiceRead(segment, ctx), true
+	case ResourceSession:
+		return authz.SessionRead(segment, ctx), true
+	case ResourcePeering:
+		return authz.PeeringRead(ctx), true
+	}
+	return Default, false
+}
+
+// enforceWrite gives the write decision for a resource. The second result is
+// false when the resource is not known.
+func enforceWrite(authz Authorizer, rsc Resource, segment string, ctx *AuthorizerContext) (EnforcementDecision, bool) {
+	switch rsc {
+	case ResourceACL:
+		return authz.ACLWrite(ctx), true
+	case ResourceAgent:
+		return authz.AgentWrite(segment, ctx), true
+	case ResourceEvent:
+		return authz.EventWrite(segment, ctx), true
+	case ResourceIntention:
+		return authz.IntentionWrite(segment, ctx), true
+	case ResourceKey:
+		return authz.KeyWrite(segment, ctx), true
+	case ResourceKeyring:
+		return authz.KeyringWrite(ctx), true
+	case ResourceMesh:
+		return authz.MeshWrite(ctx), true
+	case ResourceNode:
+		return authz.NodeWrite(segment, ctx), true
+	case ResourceOperator:
+		return authz.OperatorWrite(ctx), true
+	case ResourceQuery:
+		return authz.PreparedQueryWrite(segment, ctx), true
+	case ResourceService:
+		return authz.ServiceWrite(segment, ctx), true
+	case ResourceSession:
+		return authz.SessionWrite(segment, ctx), true
+	case ResourcePeering:
+		return authz.PeeringWrite(ctx), true
+	}
+	return Default, false
+}
+
+// NewAuthorizerFromRules parses the rules with NewPolicyFromSource and
+// gives a policy authorizer for the policy.
 func NewAuthorizerFromRules(rules string, conf *Config, meta *EnterprisePolicyMeta) (Authorizer, error) {
 	policy, err := NewPolicyFromSource(rules, conf, meta)
 	if err != nil {

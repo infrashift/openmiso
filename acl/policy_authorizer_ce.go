@@ -14,13 +14,13 @@ func (authz *enterprisePolicyAuthorizer) enforce(_ *EnterpriseRule, _ *Authorize
 	return Default
 }
 
-// NewPolicyAuthorizer merges the policies and returns an Authorizer that will enforce them
+// NewPolicyAuthorizer merges the policies and gives an Authorizer for them.
 func NewPolicyAuthorizer(policies []*Policy, entConfig *Config) (Authorizer, error) {
 	return newPolicyAuthorizer(policies, entConfig)
 }
 
-// NewPolicyAuthorizerWithDefaults will actually created a ChainedAuthorizer with
-// the policies compiled into one Authorizer and the backup policy of the defaultAuthz
+// NewPolicyAuthorizerWithDefaults gives a ChainedAuthorizer. The first
+// authorizer has the merged policies, and defaultAuthz is the second.
 func NewPolicyAuthorizerWithDefaults(defaultAuthz Authorizer, policies []*Policy, entConfig *Config) (Authorizer, error) {
 	authz, err := newPolicyAuthorizer(policies, entConfig)
 	if err != nil {

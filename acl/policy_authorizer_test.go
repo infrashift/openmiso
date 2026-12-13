@@ -11,10 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Note that many of the policy authorizer tests still live in acl_test.go. These utilize a default policy or layer
-// up multiple authorizers just like before the latest overhaul of the ACL package. To reduce the code diff and to
-// ensure compatibility from version to version those tests have been only minimally altered. The tests in this
-// file are specific to the newer functionality.
+// TestPolicyAuthorizer tests one policy authorizer without a default policy.
+// The tests in acl_test.go use a default policy and a chain of authorizers.
 func TestPolicyAuthorizer(t *testing.T) {
 	type aclCheck struct {
 		name   string
@@ -29,9 +27,9 @@ func TestPolicyAuthorizer(t *testing.T) {
 	}
 
 	cases := map[string]aclTest{
-		// This test ensures that if the policy doesn't define a rule then the policy authorizer will
-		// return no concrete enforcement decision. This allows deferring to some defaults in another
-		// authorizer including usage of a default overall policy of "deny"
+		// A policy without rules gives Default for each operation. Then
+		// the next authorizer, for example the default deny policy, makes
+		// the decision.
 		"Defaults": {
 			policy: &Policy{},
 			checks: []aclCheck{
@@ -546,8 +544,6 @@ func TestPolicyAuthorizer(t *testing.T) {
 	}
 
 	for name, tcase := range cases {
-		name := name
-		tcase := tcase
 		t.Run(name, func(t *testing.T) {
 			authz, err := NewPolicyAuthorizer([]*Policy{tcase.policy}, nil)
 			require.NoError(t, err)
@@ -595,7 +591,7 @@ func TestAnyAllowed(t *testing.T) {
 						prefix: &policyAuthorizerRule{access: AccessWrite},
 					},
 				},
-				// this shouldn't affect whether anyAllowed returns things are allowed
+				// This rule does not change the result of anyAllowed.
 				{
 					segment: "foo",
 					value: &policyAuthorizerRadixLeaf{

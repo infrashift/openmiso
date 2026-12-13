@@ -33,7 +33,7 @@ func TestNewPolicyFromSource_CUE(t *testing.T) {
 
 	t.Run("an unknown key is an error", func(t *testing.T) {
 		_, err := NewPolicyFromSource(`nodes: foo: policy: "read"`, nil, nil)
-		require.ErrorContains(t, err, "Failed to parse ACL rules")
+		require.ErrorContains(t, err, "failed to parse ACL rules")
 		require.ErrorContains(t, err, "nodes")
 	})
 
@@ -61,11 +61,11 @@ func TestNewPolicyFromSource_CUE(t *testing.T) {
 
 	t.Run("hcl is an error", func(t *testing.T) {
 		_, err := NewPolicyFromSource(`node "foo" { policy = "read" }`, nil, nil)
-		require.ErrorContains(t, err, "Failed to parse ACL rules")
+		require.ErrorContains(t, err, "failed to parse ACL rules")
 	})
 
 	t.Run("a value that is not concrete is an error", func(t *testing.T) {
 		_, err := NewPolicyFromSource(`node: foo: policy: string`, nil, nil)
-		require.ErrorContains(t, err, "Failed to parse ACL rules")
+		require.ErrorContains(t, err, "failed to parse ACL rules")
 	})
 }

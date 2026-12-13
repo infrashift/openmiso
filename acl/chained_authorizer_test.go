@@ -14,99 +14,131 @@ var _ Authorizer = testAuthorizer(Allow)
 func (authz testAuthorizer) ACLRead(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) ACLWrite(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) AgentRead(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) AgentWrite(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) EventRead(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) EventWrite(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) IntentionDefaultAllow(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) IntentionRead(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) IntentionWrite(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) KeyList(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) KeyRead(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) KeyWrite(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) KeyWritePrefix(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) KeyringRead(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) KeyringWrite(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) NodeRead(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) NodeReadAll(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) NodeWrite(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) MeshRead(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) MeshWrite(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) PeeringRead(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) PeeringWrite(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) OperatorRead(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) OperatorWrite(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) PreparedQueryRead(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) PreparedQueryWrite(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) ServiceRead(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) ServiceReadAll(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) ServiceWrite(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) ServiceWriteAny(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) SessionRead(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) SessionWrite(string, *AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
+
 func (authz testAuthorizer) Snapshot(*AuthorizerContext) EnforcementDecision {
 	return EnforcementDecision(authz)
 }
@@ -283,5 +315,4 @@ func TestChainedAuthorizer(t *testing.T) {
 		checkAllowSessionWrite(t, authz, "foo", nil)
 		checkAllowSnapshot(t, authz, "foo", nil)
 	})
-
 }

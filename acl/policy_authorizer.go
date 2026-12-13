@@ -5,6 +5,8 @@ package acl
 
 import (
 	"github.com/armon/go-radix"
+
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 type policyAuthorizer struct {
@@ -35,9 +37,8 @@ type policyAuthorizer struct {
 	// preparedQueryRules contains the prepared query exact-match policies
 	preparedQueryRules *radix.Tree
 
-	// keyringRule contains the keyring policies. The keyring has
-	// a very simple yes/no without prefix matching, so here we
-	// don't need to use a radix tree.
+	// keyringRule contains the keyring policy. The keyring has one rule
+	// and no prefixes, so it has no radix tree.
 	keyringRule *policyAuthorizerRule
 
 	// operatorRule contains the operator policies.
@@ -53,31 +54,38 @@ type policyAuthorizer struct {
 	enterprisePolicyAuthorizer
 }
 
-// policyAuthorizerRule is a struct to hold an ACL policy decision along
-// with extra Consul Enterprise specific policy
+// policyAuthorizerRule holds the access level of one rule and the
+// enterprise part of the rule.
 type policyAuthorizerRule struct {
-	// decision is the enforcement decision for this rule
+	// access is the access level of the rule.
 	access AccessLevel
 
-	// Embedded Consul Enterprise specific policy
 	EnterpriseRule
 }
 
-// policyAuthorizerRadixLeaf is used as the main
-// structure for storing in the radix.Tree's within the
-// PolicyAuthorizer
+// policyAuthorizerRadixLeaf is the value of each node in the radix trees of
+// the policy authorizer. It holds the exact rule and the prefix rule for one
+// segment.
 type policyAuthorizerRadixLeaf struct {
 	exact  *policyAuthorizerRule
 	prefix *policyAuthorizerRule
 }
 
-// getPolicy first attempts to get an exact match for the segment from the "exact" tree and then falls
-// back to getting the policy for the longest prefix from the "prefix" tree
+// radixLeaf gives the leaf of a radix tree of the policy authorizer. Only
+// insertPolicyIntoRadix puts values into these trees.
+func radixLeaf(raw interface{}) *policyAuthorizerRadixLeaf {
+	leaf, ok := raw.(*policyAuthorizerRadixLeaf)
+	assert.That(ok, "a policy radix tree holds only policy leaves")
+	return leaf
+}
+
+// getPolicy gives the exact rule for the segment. When the tree has no exact
+// rule for the segment, it gives the longest prefix rule.
 func getPolicy(segment string, tree *radix.Tree) (policy *policyAuthorizerRule, found bool) {
 	found = false
 
 	tree.WalkPath(segment, func(path string, leaf interface{}) bool {
-		policies := leaf.(*policyAuthorizerRadixLeaf)
+		policies := radixLeaf(leaf)
 		if policies.exact != nil && path == segment {
 			found = true
 			policy = policies.exact
@@ -93,10 +101,10 @@ func getPolicy(segment string, tree *radix.Tree) (policy *policyAuthorizerRule, 
 	return
 }
 
-// insertPolicyIntoRadix will insert or update part of the leaf node within the radix tree corresponding to the
-// given segment. To update only one of the exact match or prefix match policy, set the value you want to leave alone
-// to nil when calling the function.
-func insertPolicyIntoRadix(segment string, policy string, ent *EnterpriseRule, tree *radix.Tree, prefix bool) error {
+// insertPolicyIntoRadix sets the exact rule or the prefix rule of the leaf
+// for the segment. When prefix is true, it sets the prefix rule. It keeps
+// the other rule of the leaf.
+func insertPolicyIntoRadix(segment, policy string, ent *EnterpriseRule, tree *radix.Tree, prefix bool) error {
 	al, err := AccessLevelFromString(policy)
 	if err != nil {
 		return err
@@ -112,7 +120,7 @@ func insertPolicyIntoRadix(segment string, policy string, ent *EnterpriseRule, t
 	var policyLeaf *policyAuthorizerRadixLeaf
 	leaf, found := tree.Get(segment)
 	if found {
-		policyLeaf = leaf.(*policyAuthorizerRadixLeaf)
+		policyLeaf = radixLeaf(leaf)
 	} else {
 		policyLeaf = &policyAuthorizerRadixLeaf{}
 		tree.Insert(segment, policyLeaf)
@@ -127,21 +135,21 @@ func insertPolicyIntoRadix(segment string, policy string, ent *EnterpriseRule, t
 	return nil
 }
 
-// enforce is a convenience function to
-func enforce(rule AccessLevel, requiredPermission AccessLevel) EnforcementDecision {
+// enforce gives the decision of an access level for a required access.
+func enforce(rule, requiredPermission AccessLevel) EnforcementDecision {
 	switch rule {
 	case AccessWrite:
-		// grants read, list and write permissions
+		// gives read, list and write
 		return Allow
 	case AccessList:
-		// grants read and list permissions
+		// gives read and list
 		if requiredPermission == AccessList || requiredPermission == AccessRead {
 			return Allow
 		} else {
 			return Deny
 		}
 	case AccessRead:
-		// grants just read permissions
+		// gives only read
 		if requiredPermission == AccessRead {
 			return Allow
 		} else {
@@ -165,179 +173,135 @@ func defaultIsAllow(decision EnforcementDecision) EnforcementDecision {
 	}
 }
 
+// radixRule is one rule for a radix tree of the policy authorizer.
+type radixRule struct {
+	segment string
+	policy  string
+	ent     *EnterpriseRule
+	tree    *radix.Tree
+	prefix  bool
+}
+
+// loadRules puts the rules of the policy into the authorizer. The
+// authorizer must be new.
 func (p *policyAuthorizer) loadRules(policy *PolicyRules) error {
-	// Load the agent policy (exact matches)
-	for _, ap := range policy.Agents {
-		if err := insertPolicyIntoRadix(ap.Node, ap.Policy, nil, p.agentRules, false); err != nil {
+	assert.That(policy != nil, "loadRules needs the policy rules")
+	rules := p.agentKeyNodeRules(policy)
+	rules = append(rules, p.serviceAndIntentionRules(policy)...)
+	rules = append(rules, p.sessionEventQueryRules(policy)...)
+	for _, r := range rules {
+		if err := insertPolicyIntoRadix(r.segment, r.policy, r.ent, r.tree, r.prefix); err != nil {
 			return err
 		}
 	}
+	return p.loadSingleRules(policy)
+}
 
-	// Load the agent policy (prefix matches)
-	for _, ap := range policy.AgentPrefixes {
-		if err := insertPolicyIntoRadix(ap.Node, ap.Policy, nil, p.agentRules, true); err != nil {
-			return err
-		}
+func (p *policyAuthorizer) agentKeyNodeRules(policy *PolicyRules) []radixRule {
+	out := make([]radixRule, 0, len(policy.Agents)+len(policy.AgentPrefixes)+
+		len(policy.Keys)+len(policy.KeyPrefixes)+len(policy.Nodes)+len(policy.NodePrefixes))
+	for _, r := range policy.Agents {
+		out = append(out, radixRule{r.Node, r.Policy, nil, p.agentRules, false})
 	}
-
-	// Load the key policy (exact matches)
-	for _, kp := range policy.Keys {
-		if err := insertPolicyIntoRadix(kp.Prefix, kp.Policy, &kp.EnterpriseRule, p.keyRules, false); err != nil {
-			return err
-		}
+	for _, r := range policy.AgentPrefixes {
+		out = append(out, radixRule{r.Node, r.Policy, nil, p.agentRules, true})
 	}
-
-	// Load the key policy (prefix matches)
-	for _, kp := range policy.KeyPrefixes {
-		if err := insertPolicyIntoRadix(kp.Prefix, kp.Policy, &kp.EnterpriseRule, p.keyRules, true); err != nil {
-			return err
-		}
+	for _, r := range policy.Keys {
+		out = append(out, radixRule{r.Prefix, r.Policy, &r.EnterpriseRule, p.keyRules, false})
 	}
-
-	// Load the node policy (exact matches)
-	for _, np := range policy.Nodes {
-		if err := insertPolicyIntoRadix(np.Name, np.Policy, &np.EnterpriseRule, p.nodeRules, false); err != nil {
-			return err
-		}
+	for _, r := range policy.KeyPrefixes {
+		out = append(out, radixRule{r.Prefix, r.Policy, &r.EnterpriseRule, p.keyRules, true})
 	}
-
-	// Load the node policy (prefix matches)
-	for _, np := range policy.NodePrefixes {
-		if err := insertPolicyIntoRadix(np.Name, np.Policy, &np.EnterpriseRule, p.nodeRules, true); err != nil {
-			return err
-		}
+	for _, r := range policy.Nodes {
+		out = append(out, radixRule{r.Name, r.Policy, &r.EnterpriseRule, p.nodeRules, false})
 	}
-
-	// Load the service policy (exact matches)
-	for _, sp := range policy.Services {
-		if err := insertPolicyIntoRadix(sp.Name, sp.Policy, &sp.EnterpriseRule, p.serviceRules, false); err != nil {
-			return err
-		}
-
-		intention := sp.Intentions
-		if intention == "" {
-			switch sp.Policy {
-			case PolicyRead, PolicyWrite:
-				intention = PolicyRead
-			default:
-				intention = PolicyDeny
-			}
-		}
-
-		if err := insertPolicyIntoRadix(sp.Name, intention, &sp.EnterpriseRule, p.intentionRules, false); err != nil {
-			return err
-		}
+	for _, r := range policy.NodePrefixes {
+		out = append(out, radixRule{r.Name, r.Policy, &r.EnterpriseRule, p.nodeRules, true})
 	}
+	return out
+}
 
-	// Load the service policy (prefix matches)
-	for _, sp := range policy.ServicePrefixes {
-		if err := insertPolicyIntoRadix(sp.Name, sp.Policy, &sp.EnterpriseRule, p.serviceRules, true); err != nil {
-			return err
-		}
-
-		intention := sp.Intentions
-		if intention == "" {
-			switch sp.Policy {
-			case PolicyRead, PolicyWrite:
-				intention = PolicyRead
-			default:
-				intention = PolicyDeny
-			}
-		}
-
-		if err := insertPolicyIntoRadix(sp.Name, intention, &sp.EnterpriseRule, p.intentionRules, true); err != nil {
-			return err
-		}
+// serviceAndIntentionRules gives the service rules and the intention rules.
+// A service rule without an intentions policy gives read on the intentions
+// when the service policy gives read or write. Else it gives deny.
+func (p *policyAuthorizer) serviceAndIntentionRules(policy *PolicyRules) []radixRule {
+	out := make([]radixRule, 0, 2*(len(policy.Services)+len(policy.ServicePrefixes)))
+	for _, r := range policy.Services {
+		out = append(out,
+			radixRule{r.Name, r.Policy, &r.EnterpriseRule, p.serviceRules, false},
+			radixRule{r.Name, intentionPolicy(r), &r.EnterpriseRule, p.intentionRules, false})
 	}
-
-	// Load the session policy (exact matches)
-	for _, sp := range policy.Sessions {
-		if err := insertPolicyIntoRadix(sp.Node, sp.Policy, nil, p.sessionRules, false); err != nil {
-			return err
-		}
+	for _, r := range policy.ServicePrefixes {
+		out = append(out,
+			radixRule{r.Name, r.Policy, &r.EnterpriseRule, p.serviceRules, true},
+			radixRule{r.Name, intentionPolicy(r), &r.EnterpriseRule, p.intentionRules, true})
 	}
+	return out
+}
 
-	// Load the session policy (prefix matches)
-	for _, sp := range policy.SessionPrefixes {
-		if err := insertPolicyIntoRadix(sp.Node, sp.Policy, nil, p.sessionRules, true); err != nil {
-			return err
-		}
+func intentionPolicy(r *ServiceRule) string {
+	if r.Intentions != "" {
+		return r.Intentions
 	}
-
-	// Load the event policy (exact matches)
-	for _, ep := range policy.Events {
-		if err := insertPolicyIntoRadix(ep.Event, ep.Policy, nil, p.eventRules, false); err != nil {
-			return err
-		}
+	if r.Policy == PolicyRead || r.Policy == PolicyWrite {
+		return PolicyRead
 	}
+	return PolicyDeny
+}
 
-	// Load the event policy (prefix matches)
-	for _, ep := range policy.EventPrefixes {
-		if err := insertPolicyIntoRadix(ep.Event, ep.Policy, nil, p.eventRules, true); err != nil {
-			return err
-		}
+func (p *policyAuthorizer) sessionEventQueryRules(policy *PolicyRules) []radixRule {
+	out := make([]radixRule, 0, len(policy.Sessions)+len(policy.SessionPrefixes)+
+		len(policy.Events)+len(policy.EventPrefixes)+len(policy.PreparedQueries)+len(policy.PreparedQueryPrefixes))
+	for _, r := range policy.Sessions {
+		out = append(out, radixRule{r.Node, r.Policy, nil, p.sessionRules, false})
 	}
-
-	// Load the prepared query policy (exact matches)
-	for _, qp := range policy.PreparedQueries {
-		if err := insertPolicyIntoRadix(qp.Prefix, qp.Policy, nil, p.preparedQueryRules, false); err != nil {
-			return err
-		}
+	for _, r := range policy.SessionPrefixes {
+		out = append(out, radixRule{r.Node, r.Policy, nil, p.sessionRules, true})
 	}
-
-	// Load the prepared query policy (prefix matches)
-	for _, qp := range policy.PreparedQueryPrefixes {
-		if err := insertPolicyIntoRadix(qp.Prefix, qp.Policy, nil, p.preparedQueryRules, true); err != nil {
-			return err
-		}
+	for _, r := range policy.Events {
+		out = append(out, radixRule{r.Event, r.Policy, nil, p.eventRules, false})
 	}
-
-	// Load the acl policy
-	if policy.ACL != "" {
-		access, err := AccessLevelFromString(policy.ACL)
-		if err != nil {
-			return err
-		}
-		p.aclRule = &policyAuthorizerRule{access: access}
+	for _, r := range policy.EventPrefixes {
+		out = append(out, radixRule{r.Event, r.Policy, nil, p.eventRules, true})
 	}
-
-	// Load the keyring policy
-	if policy.Keyring != "" {
-		access, err := AccessLevelFromString(policy.Keyring)
-		if err != nil {
-			return err
-		}
-		p.keyringRule = &policyAuthorizerRule{access: access}
+	for _, r := range policy.PreparedQueries {
+		out = append(out, radixRule{r.Prefix, r.Policy, nil, p.preparedQueryRules, false})
 	}
-
-	// Load the operator policy
-	if policy.Operator != "" {
-		access, err := AccessLevelFromString(policy.Operator)
-		if err != nil {
-			return err
-		}
-		p.operatorRule = &policyAuthorizerRule{access: access}
+	for _, r := range policy.PreparedQueryPrefixes {
+		out = append(out, radixRule{r.Prefix, r.Policy, nil, p.preparedQueryRules, true})
 	}
+	return out
+}
 
-	// Load the mesh policy
-	if policy.Mesh != "" {
-		access, err := AccessLevelFromString(policy.Mesh)
-		if err != nil {
-			return err
-		}
-		p.meshRule = &policyAuthorizerRule{access: access}
+// loadSingleRules loads the rules that have one level for all resources.
+func (p *policyAuthorizer) loadSingleRules(policy *PolicyRules) error {
+	var err error
+	if p.aclRule, err = singleRule(policy.ACL); err != nil {
+		return err
 	}
-
-	// Load the peering policy
-	if policy.Peering != "" {
-		access, err := AccessLevelFromString(policy.Peering)
-		if err != nil {
-			return err
-		}
-		p.peeringRule = &policyAuthorizerRule{access: access}
+	if p.keyringRule, err = singleRule(policy.Keyring); err != nil {
+		return err
 	}
+	if p.operatorRule, err = singleRule(policy.Operator); err != nil {
+		return err
+	}
+	if p.meshRule, err = singleRule(policy.Mesh); err != nil {
+		return err
+	}
+	p.peeringRule, err = singleRule(policy.Peering)
+	return err
+}
 
-	return nil
+// singleRule gives nil for an empty policy.
+func singleRule(policy string) (*policyAuthorizerRule, error) {
+	if policy == "" {
+		return nil, nil
+	}
+	access, err := AccessLevelFromString(policy)
+	if err != nil {
+		return nil, err
+	}
+	return &policyAuthorizerRule{access: access}, nil
 }
 
 func newPolicyAuthorizer(policies []*Policy, ent *Config) (*policyAuthorizer, error) {
@@ -358,7 +322,7 @@ func newPolicyAuthorizerFromRules(rules *PolicyRules, ent *Config) (*policyAutho
 		preparedQueryRules: radix.New(),
 	}
 
-	p.enterprisePolicyAuthorizer.init(ent)
+	p.init(ent)
 
 	if err := p.loadRules(rules); err != nil {
 		return nil, err
@@ -367,18 +331,18 @@ func newPolicyAuthorizerFromRules(rules *PolicyRules, ent *Config) (*policyAutho
 	return p, nil
 }
 
-// enforceCallbacks are to be passed to anyAllowed or allAllowed. The interface{}
-// parameter will be a value stored in the radix.Tree passed to those functions.
-// prefixOnly indicates that only we only want to consider the prefix matching rule
-// if any. The return value indicates whether this one leaf node in the tree would
-// allow, deny or make no decision regarding some authorization.
+// enforceCallback gives the decision of one leaf of a radix tree for
+// anyAllowed and allAllowed. The raw argument is the value of the leaf. When
+// prefixOnly is true, the callback uses only the prefix rule of the leaf.
+//
+// semscope: allow(NASA-P10-09) each caller gives a function literal, so a reader and a tool can follow it.
 type enforceCallback func(raw interface{}, prefixOnly bool) EnforcementDecision
 
 func anyAllowed(tree *radix.Tree, enforceFn enforceCallback) EnforcementDecision {
 	decision := Default
 
-	// special case for handling a catch-all prefix rule. If the rule would Deny access then our default decision
-	// should be to Deny, but this decision should still be overridable with other more specific rules.
+	// The empty prefix rule applies to all segments. When it gives Deny, the
+	// result is Deny, but a more specific rule can still give Allow.
 	if raw, found := tree.Get(""); found {
 		decision = enforceFn(raw, true)
 		if decision == Allow {
@@ -386,7 +350,7 @@ func anyAllowed(tree *radix.Tree, enforceFn enforceCallback) EnforcementDecision
 		}
 	}
 
-	tree.Walk(func(path string, raw interface{}) bool {
+	tree.Walk(func(_ string, raw interface{}) bool {
 		if enforceFn(raw, false) == Allow {
 			decision = Allow
 			return true
@@ -401,21 +365,17 @@ func anyAllowed(tree *radix.Tree, enforceFn enforceCallback) EnforcementDecision
 func allAllowed(tree *radix.Tree, enforceFn enforceCallback) EnforcementDecision {
 	decision := Default
 
-	// look for a "" prefix rule
+	// The empty prefix rule applies to all segments. When it gives Allow,
+	// each other rule must also give Allow. When it gives Deny, the result is
+	// Deny.
 	if raw, found := tree.Get(""); found {
-		// ensure that the empty prefix rule would allow the access
-		// if it does allow it we still must check all the other rules to ensure
-		// nothing overrides the top level grant with a different access level
-		// if not we can return early
 		decision = enforceFn(raw, true)
-
-		// the top level prefix rule denied access so we can return early.
 		if decision == Deny {
 			return Deny
 		}
 	}
 
-	tree.Walk(func(path string, raw interface{}) bool {
+	tree.Walk(func(_ string, raw interface{}) bool {
 		if enforceFn(raw, false) == Deny {
 			decision = Deny
 			return true
@@ -428,7 +388,7 @@ func allAllowed(tree *radix.Tree, enforceFn enforceCallback) EnforcementDecision
 
 func (authz *policyAuthorizer) anyAllowed(tree *radix.Tree, requiredPermission AccessLevel) EnforcementDecision {
 	return anyAllowed(tree, func(raw interface{}, prefixOnly bool) EnforcementDecision {
-		leaf := raw.(*policyAuthorizerRadixLeaf)
+		leaf := radixLeaf(raw)
 		decision := Default
 
 		if leaf.prefix != nil {
@@ -445,7 +405,7 @@ func (authz *policyAuthorizer) anyAllowed(tree *radix.Tree, requiredPermission A
 
 func (authz *policyAuthorizer) allAllowed(tree *radix.Tree, requiredPermission AccessLevel) EnforcementDecision {
 	return allAllowed(tree, func(raw interface{}, prefixOnly bool) EnforcementDecision {
-		leaf := raw.(*policyAuthorizerRadixLeaf)
+		leaf := radixLeaf(raw)
 		prefixDecision := Default
 
 		if leaf.prefix != nil {
@@ -468,7 +428,7 @@ func (authz *policyAuthorizer) allAllowed(tree *radix.Tree, requiredPermission A
 	})
 }
 
-// ACLRead checks if listing of ACLs is allowed
+// ACLRead gives the decision to read the ACL objects.
 func (p *policyAuthorizer) ACLRead(*AuthorizerContext) EnforcementDecision {
 	if p.aclRule != nil {
 		return enforce(p.aclRule.access, AccessRead)
@@ -476,7 +436,7 @@ func (p *policyAuthorizer) ACLRead(*AuthorizerContext) EnforcementDecision {
 	return Default
 }
 
-// ACLWrite checks if modification of ACLs is allowed
+// ACLWrite gives the decision to change the ACL objects.
 func (p *policyAuthorizer) ACLWrite(*AuthorizerContext) EnforcementDecision {
 	if p.aclRule != nil {
 		return enforce(p.aclRule.access, AccessWrite)
@@ -484,8 +444,7 @@ func (p *policyAuthorizer) ACLWrite(*AuthorizerContext) EnforcementDecision {
 	return Default
 }
 
-// AgentRead checks for permission to read from agent endpoints for a given
-// node.
+// AgentRead gives the decision to read the agent endpoints of a node.
 func (p *policyAuthorizer) AgentRead(node string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(node, p.agentRules); ok {
 		return enforce(rule.access, AccessRead)
@@ -493,8 +452,7 @@ func (p *policyAuthorizer) AgentRead(node string, _ *AuthorizerContext) Enforcem
 	return Default
 }
 
-// AgentWrite checks for permission to make changes via agent endpoints for a
-// given node.
+// AgentWrite gives the decision to change a node through the agent endpoints.
 func (p *policyAuthorizer) AgentWrite(node string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(node, p.agentRules); ok {
 		return enforce(rule.access, AccessWrite)
@@ -502,7 +460,7 @@ func (p *policyAuthorizer) AgentWrite(node string, _ *AuthorizerContext) Enforce
 	return Default
 }
 
-// Snapshot checks if taking and restoring snapshots is allowed.
+// Snapshot gives the decision to save and restore snapshots.
 func (p *policyAuthorizer) Snapshot(_ *AuthorizerContext) EnforcementDecision {
 	if p.aclRule != nil {
 		return enforce(p.aclRule.access, AccessWrite)
@@ -510,8 +468,7 @@ func (p *policyAuthorizer) Snapshot(_ *AuthorizerContext) EnforcementDecision {
 	return Default
 }
 
-// EventRead is used to determine if the policy allows for a
-// specific user event to be read.
+// EventRead gives the decision to read a user event.
 func (p *policyAuthorizer) EventRead(name string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(name, p.eventRules); ok {
 		return enforce(rule.access, AccessRead)
@@ -519,8 +476,7 @@ func (p *policyAuthorizer) EventRead(name string, _ *AuthorizerContext) Enforcem
 	return Default
 }
 
-// EventWrite is used to determine if new events can be created
-// (fired) by the policy.
+// EventWrite gives the decision to send a user event.
 func (p *policyAuthorizer) EventWrite(name string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(name, p.eventRules); ok {
 		return enforce(rule.access, AccessWrite)
@@ -528,15 +484,15 @@ func (p *policyAuthorizer) EventWrite(name string, _ *AuthorizerContext) Enforce
 	return Default
 }
 
-// IntentionDefaultAllow returns whether the default behavior when there are
-// no matching intentions is to allow or deny.
+// IntentionDefaultAllow gives the decision to allow a mesh connection that no
+// intention matches.
 func (p *policyAuthorizer) IntentionDefaultAllow(_ *AuthorizerContext) EnforcementDecision {
-	// We always go up, this can't be determined by a policy.
+	// A policy has no rule for this decision. The next authorizer in the
+	// chain makes it.
 	return Default
 }
 
-// IntentionRead checks if writing (creating, updating, or deleting) of an
-// intention is allowed.
+// IntentionRead gives the decision to read an intention.
 func (p *policyAuthorizer) IntentionRead(prefix string, _ *AuthorizerContext) EnforcementDecision {
 	if prefix == "*" {
 		return p.anyAllowed(p.intentionRules, AccessRead)
@@ -548,8 +504,7 @@ func (p *policyAuthorizer) IntentionRead(prefix string, _ *AuthorizerContext) En
 	return Default
 }
 
-// IntentionWrite checks if writing (creating, updating, or deleting) of an
-// intention is allowed.
+// IntentionWrite gives the decision to create, change or delete an intention.
 func (p *policyAuthorizer) IntentionWrite(prefix string, _ *AuthorizerContext) EnforcementDecision {
 	if prefix == "*" {
 		return p.allAllowed(p.intentionRules, AccessWrite)
@@ -561,7 +516,7 @@ func (p *policyAuthorizer) IntentionWrite(prefix string, _ *AuthorizerContext) E
 	return Default
 }
 
-// KeyRead returns if a key is allowed to be read
+// KeyRead gives the decision to read a key.
 func (p *policyAuthorizer) KeyRead(key string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(key, p.keyRules); ok {
 		return enforce(rule.access, AccessRead)
@@ -569,7 +524,7 @@ func (p *policyAuthorizer) KeyRead(key string, _ *AuthorizerContext) Enforcement
 	return Default
 }
 
-// KeyList returns if a key is allowed to be listed
+// KeyList gives the decision to list the keys under a prefix.
 func (p *policyAuthorizer) KeyList(key string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(key, p.keyRules); ok {
 		return enforce(rule.access, AccessList)
@@ -577,102 +532,60 @@ func (p *policyAuthorizer) KeyList(key string, _ *AuthorizerContext) Enforcement
 	return Default
 }
 
-// KeyWrite returns if a key is allowed to be written
+// KeyWrite gives the decision to write a key.
 func (p *policyAuthorizer) KeyWrite(key string, entCtx *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(key, p.keyRules); ok {
 		decision := enforce(rule.access, AccessWrite)
 		if decision == Allow {
-			return defaultIsAllow(p.enterprisePolicyAuthorizer.enforce(&rule.EnterpriseRule, entCtx))
+			return defaultIsAllow(p.enforce(&rule.EnterpriseRule, entCtx))
 		}
 		return decision
 	}
 	return Default
 }
 
-// KeyWritePrefix returns if a prefix is allowed to be written
-//
-// This is mainly used to detect whether a whole tree within
-// the KV can be removed. For that reason we must be able to
-// delete everything under the prefix. First we must have "write"
-// on the prefix itself
+// KeyWritePrefix gives the decision to write all the keys under a prefix. A
+// rule under the prefix that does not give write denies it.
 func (p *policyAuthorizer) KeyWritePrefix(prefix string, _ *AuthorizerContext) EnforcementDecision {
-	// Conditions for Allow:
-	//   * The longest prefix match rule that would apply to the given prefix
-	//     grants AccessWrite
-	//   AND
-	//   * There are no rules (exact or prefix match) within/under the given prefix
-	//     that would NOT grant AccessWrite.
-	//
-	// Conditions for Deny:
-	//   * The longest prefix match rule that would apply to the given prefix
-	//     does not grant AccessWrite.
-	//   OR
-	//   * There is 1+ rules (exact or prefix match) within/under the given prefix
-	//     that do NOT grant AccessWrite.
-	//
-	// Conditions for Default:
-	//   * There is no prefix match rule that would appy to the given prefix.
-	//   AND
-	//   * There are no rules (exact or prefix match) within/under the given prefix
-	//     that would NOT grant AccessWrite.
+	baseAccess := p.keyPrefixBaseAccess(prefix)
+	if baseAccess == Deny || p.keyRuleUnderPrefixDeniesWrite(prefix) {
+		return Deny
+	}
+	return baseAccess
+}
 
+// keyPrefixBaseAccess gives the decision of the longest prefix rule that
+// applies to the prefix. WalkPath starts at the root and goes down to the
+// prefix, so the last prefix rule is the longest.
+func (p *policyAuthorizer) keyPrefixBaseAccess(prefix string) EnforcementDecision {
 	baseAccess := Default
-
-	// Look for a prefix rule that would apply to the prefix we are checking
-	// WalkPath starts at the root and walks down to the given prefix.
-	// Therefore the last prefix rule we see is the one that matters
-	p.keyRules.WalkPath(prefix, func(path string, leaf interface{}) bool {
-		rule := leaf.(*policyAuthorizerRadixLeaf)
-
+	p.keyRules.WalkPath(prefix, func(_ string, raw interface{}) bool {
+		rule := radixLeaf(raw)
 		if rule.prefix != nil {
-			if rule.prefix.access != AccessWrite {
-				baseAccess = Deny
-			} else {
+			baseAccess = Deny
+			if rule.prefix.access == AccessWrite {
 				baseAccess = Allow
 			}
 		}
 		return false
 	})
-
-	// baseAccess will be Deny only when a prefix rule was found and it didn't
-	// grant AccessWrite. Otherwise the access level will be Default or Allow
-	// neither of which should be returned right now.
-	if baseAccess == Deny {
-		return baseAccess
-	}
-
-	// Look if any of our children do not allow write access. This loop takes
-	// into account both prefix and exact match rules.
-	withinPrefixAccess := Default
-	p.keyRules.WalkPrefix(prefix, func(path string, leaf interface{}) bool {
-		rule := leaf.(*policyAuthorizerRadixLeaf)
-
-		if rule.prefix != nil && rule.prefix.access != AccessWrite {
-			withinPrefixAccess = Deny
-			return true
-		}
-		if rule.exact != nil && rule.exact.access != AccessWrite {
-			withinPrefixAccess = Deny
-			return true
-		}
-
-		return false
-	})
-
-	// Deny the write if any sub-rules may be violated. If none are violated then
-	// we can defer to the baseAccess.
-	if withinPrefixAccess == Deny {
-		return Deny
-	}
-
-	// either Default or Allow at this point. Allow if there was a prefix rule
-	// that was applicable and it granted write access. Default if there was
-	// no applicable rule.
 	return baseAccess
 }
 
-// KeyringRead is used to determine if the keyring can be
-// read by the current ACL token.
+// keyRuleUnderPrefixDeniesWrite reports whether a prefix rule or an exact
+// rule under the prefix does not give write.
+func (p *policyAuthorizer) keyRuleUnderPrefixDeniesWrite(prefix string) bool {
+	denied := false
+	p.keyRules.WalkPrefix(prefix, func(_ string, raw interface{}) bool {
+		rule := radixLeaf(raw)
+		denied = (rule.prefix != nil && rule.prefix.access != AccessWrite) ||
+			(rule.exact != nil && rule.exact.access != AccessWrite)
+		return denied
+	})
+	return denied
+}
+
+// KeyringRead gives the decision to read the gossip keyring.
 func (p *policyAuthorizer) KeyringRead(*AuthorizerContext) EnforcementDecision {
 	if p.keyringRule != nil {
 		return enforce(p.keyringRule.access, AccessRead)
@@ -680,7 +593,7 @@ func (p *policyAuthorizer) KeyringRead(*AuthorizerContext) EnforcementDecision {
 	return Default
 }
 
-// KeyringWrite determines if the keyring can be manipulated.
+// KeyringWrite gives the decision to change the gossip keyring.
 func (p *policyAuthorizer) KeyringWrite(*AuthorizerContext) EnforcementDecision {
 	if p.keyringRule != nil {
 		return enforce(p.keyringRule.access, AccessWrite)
@@ -688,7 +601,7 @@ func (p *policyAuthorizer) KeyringWrite(*AuthorizerContext) EnforcementDecision 
 	return Default
 }
 
-// MeshRead determines if the read-only mesh functions are allowed.
+// MeshRead gives the decision to use the mesh functions that read data.
 func (p *policyAuthorizer) MeshRead(ctx *AuthorizerContext) EnforcementDecision {
 	if p.meshRule != nil {
 		return enforce(p.meshRule.access, AccessRead)
@@ -697,8 +610,7 @@ func (p *policyAuthorizer) MeshRead(ctx *AuthorizerContext) EnforcementDecision 
 	return p.OperatorRead(ctx)
 }
 
-// MeshWrite determines if the state-changing mesh functions are
-// allowed.
+// MeshWrite gives the decision to use the mesh functions that change data.
 func (p *policyAuthorizer) MeshWrite(ctx *AuthorizerContext) EnforcementDecision {
 	if p.meshRule != nil {
 		return enforce(p.meshRule.access, AccessWrite)
@@ -707,7 +619,7 @@ func (p *policyAuthorizer) MeshWrite(ctx *AuthorizerContext) EnforcementDecision
 	return p.OperatorWrite(ctx)
 }
 
-// PeeringRead determines if the read-only peering functions are allowed.
+// PeeringRead gives the decision to use the peering functions that read data.
 func (p *policyAuthorizer) PeeringRead(ctx *AuthorizerContext) EnforcementDecision {
 	if p.peeringRule != nil {
 		return enforce(p.peeringRule.access, AccessRead)
@@ -716,8 +628,8 @@ func (p *policyAuthorizer) PeeringRead(ctx *AuthorizerContext) EnforcementDecisi
 	return p.OperatorRead(ctx)
 }
 
-// PeeringWrite determines if the state-changing peering functions are
-// allowed.
+// PeeringWrite gives the decision to use the peering functions that change
+// data.
 func (p *policyAuthorizer) PeeringWrite(ctx *AuthorizerContext) EnforcementDecision {
 	if p.peeringRule != nil {
 		return enforce(p.peeringRule.access, AccessWrite)
@@ -726,7 +638,8 @@ func (p *policyAuthorizer) PeeringWrite(ctx *AuthorizerContext) EnforcementDecis
 	return p.OperatorWrite(ctx)
 }
 
-// OperatorRead determines if the read-only operator functions are allowed.
+// OperatorRead gives the decision to use the operator functions that read
+// data.
 func (p *policyAuthorizer) OperatorRead(*AuthorizerContext) EnforcementDecision {
 	if p.operatorRule != nil {
 		return enforce(p.operatorRule.access, AccessRead)
@@ -734,8 +647,8 @@ func (p *policyAuthorizer) OperatorRead(*AuthorizerContext) EnforcementDecision 
 	return Default
 }
 
-// OperatorWrite determines if the state-changing operator functions are
-// allowed.
+// OperatorWrite gives the decision to use the operator functions that change
+// data.
 func (p *policyAuthorizer) OperatorWrite(*AuthorizerContext) EnforcementDecision {
 	if p.operatorRule != nil {
 		return enforce(p.operatorRule.access, AccessWrite)
@@ -743,13 +656,13 @@ func (p *policyAuthorizer) OperatorWrite(*AuthorizerContext) EnforcementDecision
 	return Default
 }
 
-// NodeRead checks if reading (discovery) of a node is allowed
+// NodeRead gives the decision to read (discover) a node.
 func (p *policyAuthorizer) NodeRead(name string, ctx *AuthorizerContext) EnforcementDecision {
-	// When reading a node imported from a peer we consider it to be allowed when:
-	//  - The request comes from a locally authenticated service, meaning that it
-	//    has service:write permissions on some name.
-	//  - The requester has permissions to read all nodes in its local cluster,
-	//    therefore it can also read imported nodes.
+	// A node that a peer exports is readable when one of these is true:
+	//  - The request comes from a local service. That service has
+	//    service:write on a name.
+	//  - The token can read all the local nodes, so it can also read the
+	//    nodes that peers export.
 	if ctx.PeerOrEmpty() != "" {
 		if p.ServiceWriteAny(nil) == Allow {
 			return Allow
@@ -762,11 +675,12 @@ func (p *policyAuthorizer) NodeRead(name string, ctx *AuthorizerContext) Enforce
 	return Default
 }
 
+// NodeReadAll gives the decision to read (discover) all the nodes.
 func (p *policyAuthorizer) NodeReadAll(_ *AuthorizerContext) EnforcementDecision {
 	return p.allAllowed(p.nodeRules, AccessRead)
 }
 
-// NodeWrite checks if writing (registering) a node is allowed
+// NodeWrite gives the decision to register or change a node.
 func (p *policyAuthorizer) NodeWrite(name string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(name, p.nodeRules); ok {
 		return enforce(rule.access, AccessWrite)
@@ -774,8 +688,8 @@ func (p *policyAuthorizer) NodeWrite(name string, _ *AuthorizerContext) Enforcem
 	return Default
 }
 
-// PreparedQueryRead checks if reading (listing) of a prepared query is
-// allowed - this isn't execution, just listing its contents.
+// PreparedQueryRead gives the decision to read the contents of a prepared
+// query. It does not control who can run the query.
 func (p *policyAuthorizer) PreparedQueryRead(prefix string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(prefix, p.preparedQueryRules); ok {
 		return enforce(rule.access, AccessRead)
@@ -783,8 +697,8 @@ func (p *policyAuthorizer) PreparedQueryRead(prefix string, _ *AuthorizerContext
 	return Default
 }
 
-// PreparedQueryWrite checks if writing (creating, updating, or deleting) of a
-// prepared query is allowed.
+// PreparedQueryWrite gives the decision to create, change or delete a
+// prepared query.
 func (p *policyAuthorizer) PreparedQueryWrite(prefix string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(prefix, p.preparedQueryRules); ok {
 		return enforce(rule.access, AccessWrite)
@@ -792,13 +706,13 @@ func (p *policyAuthorizer) PreparedQueryWrite(prefix string, _ *AuthorizerContex
 	return Default
 }
 
-// ServiceRead checks if reading (discovery) of a service is allowed
+// ServiceRead gives the decision to read a service.
 func (p *policyAuthorizer) ServiceRead(name string, ctx *AuthorizerContext) EnforcementDecision {
-	// When reading a service imported from a peer we consider it to be allowed when:
-	//  - The request comes from a locally authenticated service, meaning that it
-	//    has service:write permissions on some name.
-	//  - The requester has permissions to read all services in its local cluster,
-	//    therefore it can also read imported services.
+	// A service that a peer exports is readable when one of these is true:
+	//  - The request comes from a local service. That service has
+	//    service:write on a name.
+	//  - The token can read all the local services, so it can also read the
+	//    services that peers export.
 	if ctx.PeerOrEmpty() != "" {
 		if p.ServiceWriteAny(nil) == Allow {
 			return Allow
@@ -811,11 +725,12 @@ func (p *policyAuthorizer) ServiceRead(name string, ctx *AuthorizerContext) Enfo
 	return Default
 }
 
+// ServiceReadAll gives the decision to read all the services.
 func (p *policyAuthorizer) ServiceReadAll(_ *AuthorizerContext) EnforcementDecision {
 	return p.allAllowed(p.serviceRules, AccessRead)
 }
 
-// ServiceWrite checks if writing (registering) a service is allowed
+// ServiceWrite gives the decision to register or change a service.
 func (p *policyAuthorizer) ServiceWrite(name string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(name, p.serviceRules); ok {
 		return enforce(rule.access, AccessWrite)
@@ -823,11 +738,12 @@ func (p *policyAuthorizer) ServiceWrite(name string, _ *AuthorizerContext) Enfor
 	return Default
 }
 
+// ServiceWriteAny gives the decision to write at least one service.
 func (p *policyAuthorizer) ServiceWriteAny(_ *AuthorizerContext) EnforcementDecision {
 	return p.anyAllowed(p.serviceRules, AccessWrite)
 }
 
-// SessionRead checks for permission to read sessions for a given node.
+// SessionRead gives the decision to read the sessions of a node.
 func (p *policyAuthorizer) SessionRead(node string, _ *AuthorizerContext) EnforcementDecision {
 	if rule, ok := getPolicy(node, p.sessionRules); ok {
 		return enforce(rule.access, AccessRead)
@@ -835,7 +751,7 @@ func (p *policyAuthorizer) SessionRead(node string, _ *AuthorizerContext) Enforc
 	return Default
 }
 
-// SessionWrite checks for permission to create sessions for a given node.
+// SessionWrite gives the decision to create a session for a node.
 func (p *policyAuthorizer) SessionWrite(node string, _ *AuthorizerContext) EnforcementDecision {
 	// Check for an exact rule or catch-all
 	if rule, ok := getPolicy(node, p.sessionRules); ok {
@@ -844,6 +760,7 @@ func (p *policyAuthorizer) SessionWrite(node string, _ *AuthorizerContext) Enfor
 	return Default
 }
 
+// ToAllowAuthorizer gives an AllowAuthorizer that wraps the authorizer.
 func (p *policyAuthorizer) ToAllowAuthorizer() AllowAuthorizer {
 	return AllowAuthorizer{Authorizer: p}
 }

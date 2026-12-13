@@ -26,6 +26,11 @@ NASA Power of 10 rule 5 asks for two assertions in each function, on average. Go
 - Return an error for data from users, files, the network, other tools or the Raft log.
 - Do not write an assertion that is always true only to increase the count.
 - golangci-lint (`forbidigo`) does not allow `panic` outside `lib/assert`.
+- Rule 05 of the NASA Power of 10 rule map asks for 2 assertions in each function on average. It applies only to new code. The user chose this on 2026-12-12, at the start of Phase 6.
+  - An inherited clean path is a path that Consul 1.16.3 has at the fork commit `1123b47`. Its full scan omits rule 05. `scripts/lint-code.sh` finds the inherited paths with `git cat-file`.
+  - A clean path that is new after the fork gets all the rules, rule 05 included.
+  - The reason: most functions of the inherited packages are short methods, for example the methods of `acl.Authorizer`. Two assertions in each of them are assertions that are always true. This decision does not allow them.
+  - Phase 6 still adds an assertion to an inherited function when the function has a real invariant.
 
 ## Consequences
 

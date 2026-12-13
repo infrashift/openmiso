@@ -3,299 +3,316 @@
 
 package acl
 
-var (
-	// allowAll is a singleton policy which allows all
-	// non-management actions
-	allowAll Authorizer = &staticAuthorizer{
-		allowManage:  false,
-		defaultAllow: true,
-	}
-
-	// denyAll is a singleton policy which denies all actions
-	denyAll Authorizer = &staticAuthorizer{
-		allowManage:  false,
-		defaultAllow: false,
-	}
-
-	// manageAll is a singleton policy which allows all
-	// actions, including management
-	manageAll Authorizer = &staticAuthorizer{
-		allowManage:  true,
-		defaultAllow: true,
-	}
-)
-
-// StaticAuthorizer is used to implement a base ACL policy. It either
-// allows or denies all requests. This can be used as a parent
-// ACL to act in a denylist or allowlist mode.
+// staticAuthorizer gives the same decision for each operation. It is the
+// base of the default allow, default deny and manage policies.
 type staticAuthorizer struct {
 	allowManage  bool
 	defaultAllow bool
 }
 
-func (s *staticAuthorizer) ACLRead(*AuthorizerContext) EnforcementDecision {
+// ACLRead gives the decision to read the ACL objects.
+func (s staticAuthorizer) ACLRead(*AuthorizerContext) EnforcementDecision {
 	if s.allowManage {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) ACLWrite(*AuthorizerContext) EnforcementDecision {
+// ACLWrite gives the decision to change the ACL objects.
+func (s staticAuthorizer) ACLWrite(*AuthorizerContext) EnforcementDecision {
 	if s.allowManage {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) AgentRead(string, *AuthorizerContext) EnforcementDecision {
+// AgentRead gives the decision to read the agent endpoints of a node.
+func (s staticAuthorizer) AgentRead(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) AgentWrite(string, *AuthorizerContext) EnforcementDecision {
+// AgentWrite gives the decision to change a node through the agent endpoints.
+func (s staticAuthorizer) AgentWrite(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) EventRead(string, *AuthorizerContext) EnforcementDecision {
+// EventRead gives the decision to read a user event.
+func (s staticAuthorizer) EventRead(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) EventWrite(string, *AuthorizerContext) EnforcementDecision {
+// EventWrite gives the decision to send a user event.
+func (s staticAuthorizer) EventWrite(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) IntentionDefaultAllow(*AuthorizerContext) EnforcementDecision {
+// IntentionDefaultAllow gives the decision to allow a mesh connection that no
+// intention matches.
+func (s staticAuthorizer) IntentionDefaultAllow(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) IntentionRead(string, *AuthorizerContext) EnforcementDecision {
+// IntentionRead gives the decision to read an intention.
+func (s staticAuthorizer) IntentionRead(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) IntentionWrite(string, *AuthorizerContext) EnforcementDecision {
+// IntentionWrite gives the decision to create, change or delete an intention.
+func (s staticAuthorizer) IntentionWrite(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) KeyRead(string, *AuthorizerContext) EnforcementDecision {
+// KeyRead gives the decision to read a key.
+func (s staticAuthorizer) KeyRead(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) KeyList(string, *AuthorizerContext) EnforcementDecision {
+// KeyList gives the decision to list the keys under a prefix.
+func (s staticAuthorizer) KeyList(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) KeyWrite(string, *AuthorizerContext) EnforcementDecision {
+// KeyWrite gives the decision to write a key.
+func (s staticAuthorizer) KeyWrite(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) KeyWritePrefix(string, *AuthorizerContext) EnforcementDecision {
+// KeyWritePrefix gives the decision to write all the keys under a prefix. A
+// rule under the prefix that does not give write denies it.
+func (s staticAuthorizer) KeyWritePrefix(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) KeyringRead(*AuthorizerContext) EnforcementDecision {
+// KeyringRead gives the decision to read the gossip keyring.
+func (s staticAuthorizer) KeyringRead(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) KeyringWrite(*AuthorizerContext) EnforcementDecision {
+// KeyringWrite gives the decision to change the gossip keyring.
+func (s staticAuthorizer) KeyringWrite(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) NodeRead(string, *AuthorizerContext) EnforcementDecision {
+// NodeRead gives the decision to read (discover) a node.
+func (s staticAuthorizer) NodeRead(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) NodeReadAll(*AuthorizerContext) EnforcementDecision {
+// NodeReadAll gives the decision to read (discover) all the nodes.
+func (s staticAuthorizer) NodeReadAll(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) NodeWrite(string, *AuthorizerContext) EnforcementDecision {
+// NodeWrite gives the decision to register or change a node.
+func (s staticAuthorizer) NodeWrite(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) MeshRead(*AuthorizerContext) EnforcementDecision {
+// MeshRead gives the decision to use the mesh functions that read data.
+func (s staticAuthorizer) MeshRead(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) MeshWrite(*AuthorizerContext) EnforcementDecision {
+// MeshWrite gives the decision to use the mesh functions that change data.
+func (s staticAuthorizer) MeshWrite(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) PeeringRead(*AuthorizerContext) EnforcementDecision {
+// PeeringRead gives the decision to use the peering functions that read data.
+func (s staticAuthorizer) PeeringRead(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) PeeringWrite(*AuthorizerContext) EnforcementDecision {
+// PeeringWrite gives the decision to use the peering functions that change
+// data.
+func (s staticAuthorizer) PeeringWrite(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) OperatorRead(*AuthorizerContext) EnforcementDecision {
+// OperatorRead gives the decision to use the operator functions that read
+// data.
+func (s staticAuthorizer) OperatorRead(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) OperatorWrite(*AuthorizerContext) EnforcementDecision {
+// OperatorWrite gives the decision to use the operator functions that change
+// data.
+func (s staticAuthorizer) OperatorWrite(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) PreparedQueryRead(string, *AuthorizerContext) EnforcementDecision {
+// PreparedQueryRead gives the decision to read the contents of a prepared
+// query. It does not control who can run the query.
+func (s staticAuthorizer) PreparedQueryRead(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) PreparedQueryWrite(string, *AuthorizerContext) EnforcementDecision {
+// PreparedQueryWrite gives the decision to create, change or delete a
+// prepared query.
+func (s staticAuthorizer) PreparedQueryWrite(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) ServiceRead(string, *AuthorizerContext) EnforcementDecision {
+// ServiceRead gives the decision to read a service.
+func (s staticAuthorizer) ServiceRead(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) ServiceReadAll(*AuthorizerContext) EnforcementDecision {
+// ServiceReadAll gives the decision to read all the services.
+func (s staticAuthorizer) ServiceReadAll(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) ServiceWrite(string, *AuthorizerContext) EnforcementDecision {
+// ServiceWrite gives the decision to register or change a service.
+func (s staticAuthorizer) ServiceWrite(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) ServiceWriteAny(*AuthorizerContext) EnforcementDecision {
+// ServiceWriteAny gives the decision to write at least one service.
+func (s staticAuthorizer) ServiceWriteAny(*AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) SessionRead(string, *AuthorizerContext) EnforcementDecision {
+// SessionRead gives the decision to read the sessions of a node.
+func (s staticAuthorizer) SessionRead(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) SessionWrite(string, *AuthorizerContext) EnforcementDecision {
+// SessionWrite gives the decision to create a session for a node.
+func (s staticAuthorizer) SessionWrite(string, *AuthorizerContext) EnforcementDecision {
 	if s.defaultAllow {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) Snapshot(_ *AuthorizerContext) EnforcementDecision {
+// Snapshot gives the decision to save and restore snapshots.
+func (s staticAuthorizer) Snapshot(_ *AuthorizerContext) EnforcementDecision {
 	if s.allowManage {
 		return Allow
 	}
 	return Deny
 }
 
-func (s *staticAuthorizer) ToAllowAuthorizer() AllowAuthorizer {
+// ToAllowAuthorizer gives an AllowAuthorizer that wraps the authorizer.
+func (s staticAuthorizer) ToAllowAuthorizer() AllowAuthorizer {
 	return AllowAuthorizer{Authorizer: s}
 }
 
-// AllowAll returns an Authorizer that allows all operations
+// AllowAll returns an Authorizer that allows all operations, but not the
+// management operations.
 func AllowAll() Authorizer {
-	return allowAll
+	return staticAuthorizer{allowManage: false, defaultAllow: true}
 }
 
-// DenyAll returns an Authorizer that denies all operations
+// DenyAll returns an Authorizer that denies all operations.
 func DenyAll() Authorizer {
-	return denyAll
+	return staticAuthorizer{allowManage: false, defaultAllow: false}
 }
 
-// ManageAll returns an Authorizer that can manage all resources
+// ManageAll returns an Authorizer that allows all operations, also the
+// management operations.
 func ManageAll() Authorizer {
-	return manageAll
+	return staticAuthorizer{allowManage: true, defaultAllow: true}
 }
 
-// RootAuthorizer returns a possible Authorizer if the ID matches a root policy.
-//
-// TODO: rename this function. While the returned authorizer is used as a root
-// authorizer in some cases, in others it is not. A more appropriate name might
-// be NewAuthorizerFromPolicyName.
+// RootAuthorizer gives the static authorizer for a root policy name:
+// "allow", "deny" or "manage". For a different name it gives nil.
 func RootAuthorizer(id string) Authorizer {
 	switch id {
 	case "allow":
-		return allowAll
+		return AllowAll()
 	case "deny":
-		return denyAll
+		return DenyAll()
 	case "manage":
-		return manageAll
+		return ManageAll()
 	default:
 		return nil
 	}

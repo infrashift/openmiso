@@ -6,8 +6,11 @@ package acl
 import (
 	"fmt"
 	"strings"
+
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
+// The access levels as text in a policy.
 const (
 	PolicyDeny  = "deny"
 	PolicyRead  = "read"
@@ -15,8 +18,11 @@ const (
 	PolicyWrite = "write"
 )
 
+// AccessLevel is the access that a rule gives or that an operation needs.
 type AccessLevel int
 
+// The access levels. A higher level includes the lower levels, but deny
+// includes none.
 const (
 	AccessUnknown AccessLevel = iota
 	AccessDeny
@@ -25,6 +31,7 @@ const (
 	AccessWrite
 )
 
+// String gives the access level as text in a policy.
 func (l AccessLevel) String() string {
 	switch l {
 	case AccessDeny:
@@ -40,6 +47,8 @@ func (l AccessLevel) String() string {
 	}
 }
 
+// AccessLevelFromString parses an access level. The case of the text has no
+// effect.
 func AccessLevelFromString(level string) (AccessLevel, error) {
 	switch strings.ToLower(level) {
 	case PolicyDeny:
@@ -55,6 +64,7 @@ func AccessLevelFromString(level string) (AccessLevel, error) {
 	}
 }
 
+// PolicyRules holds the rules of a policy for each type of resource.
 type PolicyRules struct {
 	ACL                   string
 	Agents                []*AgentRule
@@ -77,14 +87,14 @@ type PolicyRules struct {
 	Peering               string
 }
 
-// Policy is used to represent the policy specified by an ACL configuration.
+// Policy holds the rules of an ACL policy.
 type Policy struct {
 	PolicyRules
 	EnterprisePolicyRules
 }
 
-// AgentRule represents a rule for working with agent endpoints on nodes
-// with specific name prefixes.
+// AgentRule is a rule for the agent endpoints of the nodes with a name or a
+// name prefix.
 type AgentRule struct {
 	Node   string
 	Policy string
@@ -111,16 +121,15 @@ type ServiceRule struct {
 	Name   string
 	Policy string
 
-	// Intentions is the policy for intentions where this service is the
-	// destination. This may be empty, in which case the Policy determines
-	// the intentions policy.
+	// Intentions is the policy for the intentions that have this service
+	// as the target. When it is empty, Policy sets the intentions policy.
 	Intentions string
 
 	EnterpriseRule
 }
 
-// SessionRule represents a rule for making sessions tied to specific node
-// name prefixes.
+// SessionRule is a rule to create sessions for the nodes with a name or a
+// name prefix.
 type SessionRule struct {
 	Node   string
 	Policy string
@@ -150,138 +159,162 @@ func isPolicyValid(policy string, allowList bool) bool {
 	return true
 }
 
-func (pr *PolicyRules) Validate(conf *Config) error {
-	// Validate the acl policy - this one is allowed to be empty
-	if pr.ACL != "" && !isPolicyValid(pr.ACL, false) {
-		return fmt.Errorf("Invalid acl policy: %#v", pr.ACL)
+// Check checks the access level of each rule. A policy that is empty is
+// valid for the rules of one level, for example acl and keyring.
+func (pr *PolicyRules) Check(conf *Config) error {
+	assert.That(pr != nil, "Check needs the policy rules")
+	if err := pr.validateSingle(); err != nil {
+		return err
 	}
+	if err := pr.validateAgentsAndKeys(conf); err != nil {
+		return err
+	}
+	if err := pr.validateNodes(conf); err != nil {
+		return err
+	}
+	if err := pr.validateServices(conf); err != nil {
+		return err
+	}
+	return pr.validateSessionsEventsQueries()
+}
 
-	// Validate the agent policy
+// validateSingle checks the rules that have one level for all resources.
+func (pr *PolicyRules) validateSingle() error {
+	single := []struct{ name, policy string }{
+		{"acl", pr.ACL},
+		{"keyring", pr.Keyring},
+		{"operator", pr.Operator},
+		{"mesh", pr.Mesh},
+		{"peering", pr.Peering},
+	}
+	for _, p := range single {
+		if p.policy != "" && !isPolicyValid(p.policy, false) {
+			return fmt.Errorf("invalid %s policy: %#v", p.name, p.policy)
+		}
+	}
+	return nil
+}
+
+func (pr *PolicyRules) validateAgentsAndKeys(conf *Config) error {
 	for _, ap := range pr.Agents {
 		if !isPolicyValid(ap.Policy, false) {
-			return fmt.Errorf("Invalid agent policy: %#v", ap)
+			return fmt.Errorf("invalid agent policy: %#v", ap)
 		}
 	}
 	for _, ap := range pr.AgentPrefixes {
 		if !isPolicyValid(ap.Policy, false) {
-			return fmt.Errorf("Invalid agent_prefix policy: %#v", ap)
+			return fmt.Errorf("invalid agent_prefix policy: %#v", ap)
 		}
 	}
-
-	// Validate the key policy
 	for _, kp := range pr.Keys {
-		if !isPolicyValid(kp.Policy, true) {
-			return fmt.Errorf("Invalid key policy: %#v", kp)
-		}
-		if err := kp.EnterpriseRule.Validate(kp.Policy, conf); err != nil {
-			return fmt.Errorf("Invalid key enterprise policy: %#v, got error: %v", kp, err)
+		if err := validateKeyRule("key", kp, conf); err != nil {
+			return err
 		}
 	}
 	for _, kp := range pr.KeyPrefixes {
-		if !isPolicyValid(kp.Policy, true) {
-			return fmt.Errorf("Invalid key_prefix policy: %#v", kp)
-		}
-		if err := kp.EnterpriseRule.Validate(kp.Policy, conf); err != nil {
-			return fmt.Errorf("Invalid key_prefix enterprise policy: %#v, got error: %v", kp, err)
+		if err := validateKeyRule("key_prefix", kp, conf); err != nil {
+			return err
 		}
 	}
+	return nil
+}
 
-	// Validate the node policies
+func validateKeyRule(kind string, kp *KeyRule, conf *Config) error {
+	if !isPolicyValid(kp.Policy, true) {
+		return fmt.Errorf("invalid %s policy: %#v", kind, *kp)
+	}
+	if err := kp.Check(kp.Policy, conf); err != nil {
+		return fmt.Errorf("invalid %s enterprise policy: %#v, got error: %w", kind, *kp, err)
+	}
+	return nil
+}
+
+func (pr *PolicyRules) validateNodes(conf *Config) error {
 	for _, np := range pr.Nodes {
-		if !isPolicyValid(np.Policy, false) {
-			return fmt.Errorf("Invalid node policy: %#v", np)
-		}
-		if err := np.EnterpriseRule.Validate(np.Policy, conf); err != nil {
-			return fmt.Errorf("Invalid node enterprise policy: %#v, got error: %v", np, err)
+		if err := validateNodeRule("node", np, conf); err != nil {
+			return err
 		}
 	}
 	for _, np := range pr.NodePrefixes {
-		if !isPolicyValid(np.Policy, false) {
-			return fmt.Errorf("Invalid node_prefix policy: %#v", np)
-		}
-		if err := np.EnterpriseRule.Validate(np.Policy, conf); err != nil {
-			return fmt.Errorf("Invalid node_prefix enterprise policy: %#v, got error: %v", np, err)
+		if err := validateNodeRule("node_prefix", np, conf); err != nil {
+			return err
 		}
 	}
+	return nil
+}
 
-	// Validate the service policies
+func validateNodeRule(kind string, np *NodeRule, conf *Config) error {
+	if !isPolicyValid(np.Policy, false) {
+		return fmt.Errorf("invalid %s policy: %#v", kind, *np)
+	}
+	if err := np.Check(np.Policy, conf); err != nil {
+		return fmt.Errorf("invalid %s enterprise policy: %#v, got error: %w", kind, *np, err)
+	}
+	return nil
+}
+
+func (pr *PolicyRules) validateServices(conf *Config) error {
 	for _, sp := range pr.Services {
-		if !isPolicyValid(sp.Policy, false) {
-			return fmt.Errorf("Invalid service policy: %#v", sp)
-		}
-		if sp.Intentions != "" && !isPolicyValid(sp.Intentions, false) {
-			return fmt.Errorf("Invalid service intentions policy: %#v", sp)
-		}
-		if err := sp.EnterpriseRule.Validate(sp.Policy, conf); err != nil {
-			return fmt.Errorf("Invalid service enterprise policy: %#v, got error: %v", sp, err)
+		if err := validateServiceRule("service", sp, conf); err != nil {
+			return err
 		}
 	}
 	for _, sp := range pr.ServicePrefixes {
-		if !isPolicyValid(sp.Policy, false) {
-			return fmt.Errorf("Invalid service_prefix policy: %#v", sp)
-		}
-		if sp.Intentions != "" && !isPolicyValid(sp.Intentions, false) {
-			return fmt.Errorf("Invalid service_prefix intentions policy: %#v", sp)
-		}
-		if err := sp.EnterpriseRule.Validate(sp.Policy, conf); err != nil {
-			return fmt.Errorf("Invalid service_prefix enterprise policy: %#v, got error: %v", sp, err)
+		if err := validateServiceRule("service_prefix", sp, conf); err != nil {
+			return err
 		}
 	}
+	return nil
+}
 
-	// Validate the session policies
-	for _, sp := range pr.Sessions {
-		if !isPolicyValid(sp.Policy, false) {
-			return fmt.Errorf("Invalid session policy: %#v", sp)
-		}
+func validateServiceRule(kind string, sp *ServiceRule, conf *Config) error {
+	if !isPolicyValid(sp.Policy, false) {
+		return fmt.Errorf("invalid %s policy: %#v", kind, *sp)
 	}
-	for _, sp := range pr.SessionPrefixes {
-		if !isPolicyValid(sp.Policy, false) {
-			return fmt.Errorf("Invalid session_prefix policy: %#v", sp)
-		}
+	if sp.Intentions != "" && !isPolicyValid(sp.Intentions, false) {
+		return fmt.Errorf("invalid %s intentions policy: %#v", kind, *sp)
 	}
+	if err := sp.Check(sp.Policy, conf); err != nil {
+		return fmt.Errorf("invalid %s enterprise policy: %#v, got error: %w", kind, *sp, err)
+	}
+	return nil
+}
 
-	// Validate the user event policies
-	for _, ep := range pr.Events {
-		if !isPolicyValid(ep.Policy, false) {
-			return fmt.Errorf("Invalid event policy: %#v", ep)
+// prefixSuffix is the suffix of the name of a prefix rule list.
+const prefixSuffix = "_prefix"
+
+// namedRule is a rule that has only a name and a policy.
+type namedRule struct {
+	kind, name, policy string
+}
+
+// validateSessionsEventsQueries checks the rules that have only a name and a
+// policy.
+func (pr *PolicyRules) validateSessionsEventsQueries() error {
+	named := make([]namedRule, 0, len(pr.Sessions)+len(pr.SessionPrefixes)+len(pr.Events)+
+		len(pr.EventPrefixes)+len(pr.PreparedQueries)+len(pr.PreparedQueryPrefixes))
+	for _, r := range pr.Sessions {
+		named = append(named, namedRule{string(ResourceSession), r.Node, r.Policy})
+	}
+	for _, r := range pr.SessionPrefixes {
+		named = append(named, namedRule{string(ResourceSession) + prefixSuffix, r.Node, r.Policy})
+	}
+	for _, r := range pr.Events {
+		named = append(named, namedRule{string(ResourceEvent), r.Event, r.Policy})
+	}
+	for _, r := range pr.EventPrefixes {
+		named = append(named, namedRule{string(ResourceEvent) + prefixSuffix, r.Event, r.Policy})
+	}
+	for _, r := range pr.PreparedQueries {
+		named = append(named, namedRule{string(ResourceQuery), r.Prefix, r.Policy})
+	}
+	for _, r := range pr.PreparedQueryPrefixes {
+		named = append(named, namedRule{string(ResourceQuery) + prefixSuffix, r.Prefix, r.Policy})
+	}
+	for _, r := range named {
+		if !isPolicyValid(r.policy, false) {
+			return fmt.Errorf("invalid %s policy %q for %q", r.kind, r.policy, r.name)
 		}
-	}
-	for _, ep := range pr.EventPrefixes {
-		if !isPolicyValid(ep.Policy, false) {
-			return fmt.Errorf("Invalid event_prefix policy: %#v", ep)
-		}
-	}
-
-	// Validate the prepared query policies
-	for _, pq := range pr.PreparedQueries {
-		if !isPolicyValid(pq.Policy, false) {
-			return fmt.Errorf("Invalid query policy: %#v", pq)
-		}
-	}
-	for _, pq := range pr.PreparedQueryPrefixes {
-		if !isPolicyValid(pq.Policy, false) {
-			return fmt.Errorf("Invalid query_prefix policy: %#v", pq)
-		}
-	}
-
-	// Validate the keyring policy - this one is allowed to be empty
-	if pr.Keyring != "" && !isPolicyValid(pr.Keyring, false) {
-		return fmt.Errorf("Invalid keyring policy: %#v", pr.Keyring)
-	}
-
-	// Validate the operator policy - this one is allowed to be empty
-	if pr.Operator != "" && !isPolicyValid(pr.Operator, false) {
-		return fmt.Errorf("Invalid operator policy: %#v", pr.Operator)
-	}
-
-	// Validate the mesh policy - this one is allowed to be empty
-	if pr.Mesh != "" && !isPolicyValid(pr.Mesh, false) {
-		return fmt.Errorf("Invalid mesh policy: %#v", pr.Mesh)
-	}
-
-	// Validate the peering policy - this one is allowed to be empty
-	if pr.Peering != "" && !isPolicyValid(pr.Peering, false) {
-		return fmt.Errorf("Invalid peering policy: %#v", pr.Peering)
 	}
 	return nil
 }
@@ -292,34 +325,28 @@ func parse(rules string, conf *Config, meta *EnterprisePolicyMeta) (*Policy, err
 		return nil, err
 	}
 
-	if err := p.PolicyRules.Validate(conf); err != nil {
+	if err := p.PolicyRules.Check(conf); err != nil {
 		return nil, err
 	}
 
-	if err := p.EnterprisePolicyRules.Validate(conf); err != nil {
+	if err := p.EnterprisePolicyRules.Check(conf); err != nil {
 		return nil, err
 	}
 
 	return p, nil
 }
 
-// NewPolicyFromSource is used to parse the specified ACL rules into an
-// intermediary set of policies, before being compiled into
-// the ACL
+// NewPolicyFromSource parses and checks the CUE text of the ACL rules. An
+// empty text gives an empty policy.
 func NewPolicyFromSource(rules string, conf *Config, meta *EnterprisePolicyMeta) (*Policy, error) {
 	if rules == "" {
-		// Hot path for empty source
 		return &Policy{}, nil
 	}
-
-	var policy *Policy
-	var err error
-	policy, err = parse(rules, conf, meta)
-	return policy, err
+	return parse(rules, conf, meta)
 }
 
-// takesPrecedenceOver returns true when permission a
-// should take precedence over permission b
+// takesPrecedenceOver reports whether permission a has a higher priority than
+// permission b. Deny has the highest priority, then write, list and read.
 func takesPrecedenceOver(a, b string) bool {
 	if a == PolicyDeny {
 		return true

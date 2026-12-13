@@ -11,16 +11,15 @@ import (
 )
 
 //
-// The following 1 line functions are created to all conform to what
-// can be stored in the aclCheck type to make defining ACL tests
-// nicer in the embedded struct within TestACL
+// Each function below has the type aclCheck. The table of TestACL uses
+// them to check one decision of an authorizer.
 //
 
-func checkAllowACLRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowACLRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.ACLRead(entCtx))
 }
 
-func checkAllowACLWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowACLWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.ACLWrite(entCtx))
 }
 
@@ -40,7 +39,7 @@ func checkAllowEventWrite(t *testing.T, authz Authorizer, prefix string, entCtx 
 	require.Equal(t, Allow, authz.EventWrite(prefix, entCtx))
 }
 
-func checkAllowIntentionDefaultAllow(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowIntentionDefaultAllow(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.IntentionDefaultAllow(entCtx))
 }
 
@@ -60,11 +59,11 @@ func checkAllowKeyList(t *testing.T, authz Authorizer, prefix string, entCtx *Au
 	require.Equal(t, Allow, authz.KeyList(prefix, entCtx))
 }
 
-func checkAllowKeyringRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowKeyringRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.KeyringRead(entCtx))
 }
 
-func checkAllowKeyringWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowKeyringWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.KeyringWrite(entCtx))
 }
 
@@ -88,27 +87,27 @@ func checkAllowNodeWrite(t *testing.T, authz Authorizer, prefix string, entCtx *
 	require.Equal(t, Allow, authz.NodeWrite(prefix, entCtx))
 }
 
-func checkAllowMeshRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowMeshRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.MeshRead(entCtx))
 }
 
-func checkAllowMeshWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowMeshWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.MeshWrite(entCtx))
 }
 
-func checkAllowPeeringRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowPeeringRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.PeeringRead(entCtx))
 }
 
-func checkAllowPeeringWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowPeeringWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.PeeringWrite(entCtx))
 }
 
-func checkAllowOperatorRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowOperatorRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.OperatorRead(entCtx))
 }
 
-func checkAllowOperatorWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowOperatorWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.OperatorWrite(entCtx))
 }
 
@@ -144,15 +143,15 @@ func checkAllowSessionWrite(t *testing.T, authz Authorizer, prefix string, entCt
 	require.Equal(t, Allow, authz.SessionWrite(prefix, entCtx))
 }
 
-func checkAllowSnapshot(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkAllowSnapshot(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Allow, authz.Snapshot(entCtx))
 }
 
-func checkDenyACLRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyACLRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.ACLRead(entCtx))
 }
 
-func checkDenyACLWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyACLWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.ACLWrite(entCtx))
 }
 
@@ -172,7 +171,7 @@ func checkDenyEventWrite(t *testing.T, authz Authorizer, prefix string, entCtx *
 	require.Equal(t, Deny, authz.EventWrite(prefix, entCtx))
 }
 
-func checkDenyIntentionDefaultAllow(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyIntentionDefaultAllow(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.IntentionDefaultAllow(entCtx))
 }
 
@@ -192,11 +191,11 @@ func checkDenyKeyList(t *testing.T, authz Authorizer, prefix string, entCtx *Aut
 	require.Equal(t, Deny, authz.KeyList(prefix, entCtx))
 }
 
-func checkDenyKeyringRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyKeyringRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.KeyringRead(entCtx))
 }
 
-func checkDenyKeyringWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyKeyringWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.KeyringWrite(entCtx))
 }
 
@@ -220,27 +219,27 @@ func checkDenyNodeWrite(t *testing.T, authz Authorizer, prefix string, entCtx *A
 	require.Equal(t, Deny, authz.NodeWrite(prefix, entCtx))
 }
 
-func checkDenyMeshRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyMeshRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.MeshRead(entCtx))
 }
 
-func checkDenyMeshWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyMeshWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.MeshWrite(entCtx))
 }
 
-func checkDenyPeeringRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyPeeringRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.PeeringRead(entCtx))
 }
 
-func checkDenyPeeringWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyPeeringWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.PeeringWrite(entCtx))
 }
 
-func checkDenyOperatorRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyOperatorRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.OperatorRead(entCtx))
 }
 
-func checkDenyOperatorWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenyOperatorWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.OperatorWrite(entCtx))
 }
 
@@ -264,10 +263,6 @@ func checkDenyServiceWrite(t *testing.T, authz Authorizer, prefix string, entCtx
 	require.Equal(t, Deny, authz.ServiceWrite(prefix, entCtx))
 }
 
-func checkDenyServiceWriteAny(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
-	require.Equal(t, Deny, authz.ServiceWriteAny(entCtx))
-}
-
 func checkDenySessionRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.SessionRead(prefix, entCtx))
 }
@@ -276,15 +271,15 @@ func checkDenySessionWrite(t *testing.T, authz Authorizer, prefix string, entCtx
 	require.Equal(t, Deny, authz.SessionWrite(prefix, entCtx))
 }
 
-func checkDenySnapshot(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDenySnapshot(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Deny, authz.Snapshot(entCtx))
 }
 
-func checkDefaultACLRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultACLRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.ACLRead(entCtx))
 }
 
-func checkDefaultACLWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultACLWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.ACLWrite(entCtx))
 }
 
@@ -304,7 +299,7 @@ func checkDefaultEventWrite(t *testing.T, authz Authorizer, prefix string, entCt
 	require.Equal(t, Default, authz.EventWrite(prefix, entCtx))
 }
 
-func checkDefaultIntentionDefaultAllow(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultIntentionDefaultAllow(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.IntentionDefaultAllow(entCtx))
 }
 
@@ -324,11 +319,11 @@ func checkDefaultKeyList(t *testing.T, authz Authorizer, prefix string, entCtx *
 	require.Equal(t, Default, authz.KeyList(prefix, entCtx))
 }
 
-func checkDefaultKeyringRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultKeyringRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.KeyringRead(entCtx))
 }
 
-func checkDefaultKeyringWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultKeyringWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.KeyringWrite(entCtx))
 }
 
@@ -344,35 +339,31 @@ func checkDefaultNodeRead(t *testing.T, authz Authorizer, prefix string, entCtx 
 	require.Equal(t, Default, authz.NodeRead(prefix, entCtx))
 }
 
-func checkDefaultNodeReadAll(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
-	require.Equal(t, Default, authz.NodeReadAll(entCtx))
-}
-
 func checkDefaultNodeWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.NodeWrite(prefix, entCtx))
 }
 
-func checkDefaultMeshRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultMeshRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.MeshRead(entCtx))
 }
 
-func checkDefaultMeshWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultMeshWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.MeshWrite(entCtx))
 }
 
-func checkDefaultPeeringRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultPeeringRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.PeeringRead(entCtx))
 }
 
-func checkDefaultPeeringWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultPeeringWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.PeeringWrite(entCtx))
 }
 
-func checkDefaultOperatorRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultOperatorRead(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.OperatorRead(entCtx))
 }
 
-func checkDefaultOperatorWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultOperatorWrite(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.OperatorWrite(entCtx))
 }
 
@@ -386,10 +377,6 @@ func checkDefaultPreparedQueryWrite(t *testing.T, authz Authorizer, prefix strin
 
 func checkDefaultServiceRead(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.ServiceRead(prefix, entCtx))
-}
-
-func checkDefaultServiceReadAll(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
-	require.Equal(t, Default, authz.ServiceReadAll(entCtx))
 }
 
 func checkDefaultServiceWrite(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
@@ -408,7 +395,7 @@ func checkDefaultSessionWrite(t *testing.T, authz Authorizer, prefix string, ent
 	require.Equal(t, Default, authz.SessionWrite(prefix, entCtx))
 }
 
-func checkDefaultSnapshot(t *testing.T, authz Authorizer, prefix string, entCtx *AuthorizerContext) {
+func checkDefaultSnapshot(t *testing.T, authz Authorizer, _ string, entCtx *AuthorizerContext) {
 	require.Equal(t, Default, authz.Snapshot(entCtx))
 }
 
@@ -665,9 +652,7 @@ func TestACL(t *testing.T) {
 				},
 			},
 			checks: []aclCheck{
-				// in version 1.2.1 and below this would have failed
 				{name: "ReadAllowed", prefix: "foo", check: checkAllowPreparedQueryRead},
-				// in version 1.2.1 and below this would have failed
 				{name: "WriteAllowed", prefix: "foo", check: checkAllowPreparedQueryWrite},
 				{name: "ReadDenied", prefix: "other", check: checkDenyPreparedQueryRead},
 				{name: "WriteDenied", prefix: "other", check: checkDenyPreparedQueryWrite},
@@ -917,7 +902,6 @@ func TestACL(t *testing.T) {
 			},
 			checks: []aclCheck{
 				{name: "ReadDenied", check: checkDenyKeyringRead},
-				// in version 1.2.1 and below this would have failed
 				{name: "WriteDenied", check: checkDenyKeyringWrite},
 			},
 		},
@@ -933,7 +917,6 @@ func TestACL(t *testing.T) {
 			},
 			checks: []aclCheck{
 				{name: "ReadAllowed", check: checkAllowKeyringRead},
-				// in version 1.2.1 and below this would have failed
 				{name: "WriteDenied", check: checkDenyKeyringWrite},
 			},
 		},
@@ -1657,7 +1640,6 @@ func TestACL(t *testing.T) {
 			},
 			checks: []aclCheck{
 				{name: "ReadDenied", check: checkDenyOperatorRead},
-				// in version 1.2.1 and below this would have failed
 				{name: "WriteDenied", check: checkDenyOperatorWrite},
 			},
 		},
@@ -1673,7 +1655,6 @@ func TestACL(t *testing.T) {
 			},
 			checks: []aclCheck{
 				{name: "ReadAllowed", check: checkAllowOperatorRead},
-				// in version 1.2.1 and below this would have failed
 				{name: "WriteDenied", check: checkDenyOperatorWrite},
 			},
 		},
@@ -2955,7 +2936,6 @@ func TestACL(t *testing.T) {
 			},
 			checks: []aclCheck{
 				{name: "ReadAllowed", check: checkAllowACLRead},
-				// in version 1.2.1 and below this would have failed
 				{name: "WriteDenied", check: checkDenyACLWrite},
 			},
 		},
@@ -2971,7 +2951,6 @@ func TestACL(t *testing.T) {
 			},
 			checks: []aclCheck{
 				{name: "ReadAllowed", check: checkAllowACLRead},
-				// in version 1.2.1 and below this would have failed
 				{name: "WriteAllowed", check: checkAllowACLWrite},
 			},
 		},
@@ -3017,24 +2996,20 @@ func TestACL(t *testing.T) {
 				},
 			},
 			checks: []aclCheck{
-				// Ensure we deny access if the best match key_prefix rule does not grant
-				// write access (disregards both the default policy and any other rules with
-				// segments that may fall within the given kv prefix)
+				// Deny when the longest key_prefix rule does not give write. The
+				// default policy and the rules under the prefix have no effect.
 				{name: "DeniedTopLevelPrefix", prefix: "foo", check: checkDenyKeyWritePrefix},
-				// Allow recursive KV writes when we have a prefix rule that allows it and no
-				// other rules with segments that fall within the requested kv prefix to be written.
+				// Allow when a prefix rule gives write and no rule is under the
+				// prefix.
 				{name: "AllowedTopLevelPrefix", prefix: "baz/", check: checkAllowKeyWritePrefix},
-				// Ensure we allow recursive KV writes when we have a prefix rule that would allow it
-				// and all other rules with segments prefixed by the kv prefix to be written also allow
-				// write access.
+				// Allow when a prefix rule gives write and each rule under the
+				// prefix also gives write.
 				{name: "AllowedPrefixWithNestedWrite", prefix: "foo/", check: checkAllowKeyWritePrefix},
-				// Ensure that we deny recursive KV writes when they would be allowed for a prefix but
-				// denied by either an exact match rule or prefix match rule for a segment prefixed by
-				// the kv prefix being checked against.
+				// Deny when a prefix rule gives write, but an exact rule or a
+				// prefix rule under the prefix does not give write.
 				{name: "DenyPrefixWithNestedRead", prefix: "bar/", check: checkDenyKeyWritePrefix},
-				// Ensure that the default deny policy is used when there is no key_prefix rule
-				// for the given kv segment regardless of any rules that would grant write access
-				// to segments prefixed by the kv prefix being checked against.
+				// Use the default deny policy when no key_prefix rule applies
+				// to the prefix. The rules under the prefix have no effect.
 				{name: "DenyNoPrefixMatch", prefix: "te", check: checkDenyKeyWritePrefix},
 			},
 		},
@@ -3054,11 +3029,11 @@ func TestACL(t *testing.T) {
 				},
 			},
 			checks: []aclCheck{
-				// Ensure that we deny a key prefix write when a rule for a key within our prefix
-				// doesn't allow writing and the default policy is to allow
+				// Deny when a rule for a key under the prefix does not give write
+				// and the default policy is allow.
 				{name: "KeyWritePrefixDenied", prefix: "foo", check: checkDenyKeyWritePrefix},
-				// Ensure that the default allow policy is used when there is no prefix rule
-				// and there are no other rules regarding keys within that prefix to be written.
+				// Use the default allow policy when no prefix rule applies and no
+				// rule is under the prefix.
 				{name: "KeyWritePrefixAllowed", prefix: "bar", check: checkAllowKeyWritePrefix},
 			},
 		},
@@ -3277,7 +3252,6 @@ func TestACL_ReadAll(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Run("default deny", func(t *testing.T) {
 				body(t, tc.rules, DenyAll(), tc.check)

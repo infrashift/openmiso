@@ -71,6 +71,17 @@ Phase 5b removes the merge of the user sources and the agent flags ([ADR-0008](/
 5. Secrets come only from `*_file` fields. The agent reads no environment variable for its settings. Done. Auto-config gets its secrets from the servers, so they go in `Config.Secrets`, which no file can set. A file overrides an auto-config secret, as before. Open: the `token` of a CA provider in `connect.ca_config` stays inline, because the API also sets the CA configuration.
 6. A reload unifies the same files and tags. Auto-config gives one more unified source. Remove `miso validate`. Done. A reload already used the same load options, and a new test shows that two loads give the same result. `agent/config/conflict.go` compares the auto-config values with the user sources, without recursion.
 
+## Phase 6: steps
+
+Phase 6 makes one package at a time fully clean. A clean package is in `.lint-clean`, and the gates scan all of it: semscope, golangci-lint and lexiscope. The full scan of an inherited package omits rule 05, the assertion density ([ADR-0006](/decisions/adr-0006-assertions-only-for-program-invariants--01a260d90439.md)). Each step ends with `zmake verify` and the test groups.
+
+1. `acl`. Done. The package has no package variables, no unchecked type assertion and no function longer than 60 lines. `Enforce`, `PolicyRules.Check`, `loadRules`, `KeyWritePrefix` and the policy merger are now small functions. The merger uses two generic helpers. The comments are in STE. The ACL errors start with a lowercase letter. `PolicyRules.Validate` is now `Check`, `ACLResourceNotExistError` is now `ResourceNotExistError` and `resolver.DANGER_NO_AUTH` is now `resolver.DangerNoAuth`. The static authorizers (`AllowAll`, `DenyAll`, `ManageAll`) are values, not package variables. Two equal values compare as equal, so the ACL cache still reuses them.
+2. `agent/consul/state`, then `agent/consul/fsm`.
+3. `agent/connect/ca`, then `tlsutil`.
+4. `agent/xds`, then `agent/proxycfg`.
+5. `agent/dns`.
+6. `api`, then `command`.
+
 ## Phase 7: clean-room features (public documents only)
 
 [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules. Each feature gets its own ADR before the work starts.

@@ -22,7 +22,8 @@ terms=(
   submission voting namespace Namespace partition Partition configuration
   reflection intention Intention catalog Catalog gossip mesh proxy sidecar
   datacenter Datacenter federation peering autopilot snapshot management
-  distribution transaction normalization terminating
+  distribution transaction normalization terminating decision enforcement
+  authorization
 )
 
 args=(--fail-on warning)

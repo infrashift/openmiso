@@ -3,20 +3,23 @@
 
 package acl
 
+// The names of the partitions. TODO(ADR-0013): Phase 7 adds partitions.
 const (
+	// WildcardPartitionName matches all the partitions.
 	WildcardPartitionName = ""
-	DefaultPartitionName  = ""
+	// DefaultPartitionName is the name of the default partition.
+	DefaultPartitionName = ""
 )
 
-// Reviewer Note: This is a little bit strange; one might want it to be "" like partition name
-// However in consul/structs/intention.go we define IntentionDefaultNamespace as 'default' and so
-// we use the same here
+// DefaultNamespaceName is the name of the default namespace. The intention
+// code uses the same name.
 const DefaultNamespaceName = "default"
 
-type EnterpriseConfig struct {
-	// no fields in CE
-}
+// EnterpriseConfig holds the enterprise settings of Config. TODO(ADR-0013):
+// it has no fields yet.
+type EnterpriseConfig struct{}
 
-func (_ *EnterpriseConfig) Close() {
+// Close releases the resources of the enterprise settings.
+func (*EnterpriseConfig) Close() {
 	// do nothing
 }

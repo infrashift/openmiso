@@ -4,6 +4,7 @@
 package acl
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"testing"
@@ -11,12 +12,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func RequirePermissionDeniedError(t testing.TB, err error, authz Authorizer, _ *AuthorizerContext, resource Resource, accessLevel AccessLevel, resourceID string) {
+// RequirePermissionDeniedError fails the test when err is not a
+// PermissionDeniedError for the resource, the access level and the name.
+func RequirePermissionDeniedError(t testing.TB, err error, _ Authorizer, _ *AuthorizerContext, resource Resource, accessLevel AccessLevel, resourceID string) {
 	t.Helper()
 	if err == nil {
 		t.Fatal("An error is expected but got nil.")
 	}
-	if v, ok := err.(PermissionDeniedError); ok {
+	var v PermissionDeniedError
+	if errors.As(err, &v) {
 		require.Equal(t, v.Resource, resource)
 		require.Equal(t, v.AccessLevel, accessLevel)
 		require.Equal(t, v.ResourceID.Name, resourceID)
@@ -25,6 +29,8 @@ func RequirePermissionDeniedError(t testing.TB, err error, authz Authorizer, _ *
 	}
 }
 
+// RequirePermissionDeniedMessage fails the test when the text of the error
+// does not match the resource, the access level, the token and the name.
 func RequirePermissionDeniedMessage(t testing.TB, msg string, authz interface{}, _ *AuthorizerContext, resource Resource, accessLevel AccessLevel, resourceID string) {
 	require.NotEmpty(t, msg, "expected non-empty error message")
 
@@ -33,7 +39,7 @@ func RequirePermissionDeniedMessage(t testing.TB, msg string, authz interface{},
 	var resourceIDFound string
 	if authz == nil {
 		expr := "^Permission denied" + `: provided token` + baseRegex
-		re, _ := regexp.Compile(expr)
+		re := regexp.MustCompile(expr)
 		matched := re.FindStringSubmatch(msg)
 
 		require.NotNil(t, matched, fmt.Sprintf("RE %q didn't match %q", expr, msg))
@@ -42,7 +48,7 @@ func RequirePermissionDeniedMessage(t testing.TB, msg string, authz interface{},
 		resourceIDFound = matched[3]
 	} else {
 		expr := "^Permission denied" + `: token with AccessorID '(\S*)'` + baseRegex
-		re, _ := regexp.Compile(expr)
+		re := regexp.MustCompile(expr)
 		matched := re.FindStringSubmatch(msg)
 
 		require.NotNil(t, matched, fmt.Sprintf("RE %q didn't match %q", expr, msg))
@@ -51,6 +57,6 @@ func RequirePermissionDeniedMessage(t testing.TB, msg string, authz interface{},
 		require.Equal(t, accessLevel.String(), matched[3], "access level")
 		resourceIDFound = matched[4]
 	}
-	// AuthorizerContext information should be checked here
+	// TODO(ADR-0013): also check the namespace and the partition.
 	require.Contains(t, resourceIDFound, resourceID, "resource id")
 }

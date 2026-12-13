@@ -3,13 +3,13 @@
 
 package acl
 
-// AuthorizerContext contains extra information that can be
-// used in the determination of an ACL enforcement decision.
+// AuthorizerContext holds more data for an authorizer to make a decision.
 type AuthorizerContext struct {
-	// Peer is the name of the peer that the resource was imported from.
+	// Peer is the name of the peer that exports the resource.
 	Peer string
 }
 
+// PeerOrEmpty gives the peer name, or "" when c is nil.
 func (c *AuthorizerContext) PeerOrEmpty() string {
 	if c == nil {
 		return ""
@@ -20,6 +20,6 @@ func (c *AuthorizerContext) PeerOrEmpty() string {
 // enterpriseAuthorizer stub interface
 type enterpriseAuthorizer interface{}
 
-func enforceEnterprise(_ Authorizer, _ Resource, _ string, _ string, _ *AuthorizerContext) (bool, EnforcementDecision, error) {
+func enforceEnterprise(_ Authorizer, _ Resource, _, _ string, _ *AuthorizerContext) (bool, EnforcementDecision, error) {
 	return false, Deny, nil
 }

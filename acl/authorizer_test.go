@@ -56,7 +56,7 @@ func TestACL_Enforce(t *testing.T) {
 			resource: ResourceACL,
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "OperatorRead",
@@ -86,7 +86,7 @@ func TestACL_Enforce(t *testing.T) {
 			resource: ResourceOperator,
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "KeyringRead",
@@ -116,7 +116,7 @@ func TestACL_Enforce(t *testing.T) {
 			resource: ResourceKeyring,
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "AgentRead",
@@ -151,7 +151,7 @@ func TestACL_Enforce(t *testing.T) {
 			segment:  "foo",
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "EventRead",
@@ -186,7 +186,7 @@ func TestACL_Enforce(t *testing.T) {
 			segment:  "foo",
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "IntentionRead",
@@ -221,7 +221,7 @@ func TestACL_Enforce(t *testing.T) {
 			segment:  "foo",
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "NodeRead",
@@ -256,7 +256,7 @@ func TestACL_Enforce(t *testing.T) {
 			segment:  "foo",
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "PeeringRead",
@@ -315,7 +315,7 @@ func TestACL_Enforce(t *testing.T) {
 			segment:  "foo",
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "ServiceRead",
@@ -350,7 +350,7 @@ func TestACL_Enforce(t *testing.T) {
 			segment:  "foo",
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "SessionRead",
@@ -385,7 +385,7 @@ func TestACL_Enforce(t *testing.T) {
 			segment:  "foo",
 			access:   "list",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			method:   "KeyRead",
@@ -434,13 +434,13 @@ func TestACL_Enforce(t *testing.T) {
 			segment:  "foo",
 			access:   "deny",
 			ret:      Deny,
-			err:      "Invalid access level",
+			err:      "invalid access level",
 		},
 		{
 			resource: "not-a-real-resource",
 			access:   "read",
 			ret:      Deny,
-			err:      "Invalid ACL resource requested:",
+			err:      "invalid ACL resource requested:",
 		},
 	}
 
@@ -468,4 +468,11 @@ func TestACL_Enforce(t *testing.T) {
 			m.AssertExpectations(t)
 		})
 	}
+}
+
+// TestMockAuthorizer_IsAnAuthorizer checks at compile time that the mock has
+// each method of the Authorizer interface.
+func TestMockAuthorizer_IsAnAuthorizer(t *testing.T) {
+	var a Authorizer = &MockAuthorizer{}
+	require.NotNil(t, a)
 }

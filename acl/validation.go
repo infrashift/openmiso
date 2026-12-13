@@ -9,67 +9,68 @@ import (
 	"strings"
 )
 
+// The maximum lengths of the names.
 const (
+	// ServiceIdentityNameMaxLength is the maximum length of a service
+	// identity name.
 	ServiceIdentityNameMaxLength = 256
-	NodeIdentityNameMaxLength    = 256
-	PolicyNameMaxLength          = 128
+	// NodeIdentityNameMaxLength is the maximum length of a node identity
+	// name.
+	NodeIdentityNameMaxLength = 256
+	// PolicyNameMaxLength is the maximum length of a policy name.
+	PolicyNameMaxLength = 128
 )
 
-var (
-	validServiceIdentityName = regexp.MustCompile(`^[a-z0-9]([a-z0-9\-_]*[a-z0-9])?$`)
-	validNodeIdentityName    = regexp.MustCompile(`^[a-z0-9]([a-z0-9\-_]*[a-z0-9])?$`)
-	validPolicyName          = regexp.MustCompile(`^[A-Za-z0-9\-_]+\/?[A-Za-z0-9\-_]*$`)
-	validRoleName            = regexp.MustCompile(`^[A-Za-z0-9\-_]{1,256}$`)
-	validAuthMethodName      = regexp.MustCompile(`^[A-Za-z0-9\-_]{1,128}$`)
+// The patterns of the names. The functions below compile them at each call,
+// because they run only when a client writes an ACL object.
+const (
+	identityNamePattern   = `^[a-z0-9]([a-z0-9\-_]*[a-z0-9])?$`
+	policyNamePattern     = `^[A-Za-z0-9\-_]+/?[A-Za-z0-9\-_]*$`
+	roleNamePattern       = `^[A-Za-z0-9\-_]{1,256}$`
+	authMethodNamePattern = `^[A-Za-z0-9\-_]{1,128}$`
 )
 
-// IsValidServiceIdentityName returns true if the provided name can be used as
-// an ACLServiceIdentity ServiceName. This is more restrictive than standard
-// catalog registration, which basically takes the view that "everything is
-// valid".
+// IsValidServiceIdentityName reports whether a service identity can have
+// the name. The catalog accepts more names than this function.
 func IsValidServiceIdentityName(name string) bool {
 	if len(name) < 1 || len(name) > ServiceIdentityNameMaxLength {
 		return false
 	}
-	return validServiceIdentityName.MatchString(name)
+	return regexp.MustCompile(identityNamePattern).MatchString(name)
 }
 
-// IsValidNodeIdentityName returns true if the provided name can be used as
-// an ACLNodeIdentity NodeName. This is more restrictive than standard
-// catalog registration, which basically takes the view that "everything is
-// valid".
+// IsValidNodeIdentityName reports whether a node identity can have the
+// name. The catalog accepts more names than this function.
 func IsValidNodeIdentityName(name string) bool {
 	if len(name) < 1 || len(name) > NodeIdentityNameMaxLength {
 		return false
 	}
-	return validNodeIdentityName.MatchString(name)
+	return regexp.MustCompile(identityNamePattern).MatchString(name)
 }
 
-// ValidatePolicyName returns nil if the provided name can be used as an
-// ACLPolicy Name otherwise a useful error is returned.
+// ValidatePolicyName returns an error that gives the reason when a policy
+// cannot have the name.
 func ValidatePolicyName(name string) error {
 	if len(name) < 1 || len(name) > PolicyNameMaxLength {
-		return fmt.Errorf("Invalid Policy: invalid Name. Length must be greater than 0 and less than %d", PolicyNameMaxLength)
+		return fmt.Errorf("invalid policy: invalid Name. Length must be greater than 0 and less than %d", PolicyNameMaxLength)
 	}
 
 	if strings.HasPrefix(name, "/") || strings.HasPrefix(name, ReservedBuiltinPrefix) {
-		return fmt.Errorf("Invalid Policy: invalid Name. Names cannot be prefixed with '/' or '%s'", ReservedBuiltinPrefix)
+		return fmt.Errorf("invalid policy: invalid Name. Names cannot be prefixed with '/' or '%s'", ReservedBuiltinPrefix)
 	}
 
-	if !validPolicyName.MatchString(name) {
-		return fmt.Errorf("Invalid Policy: invalid Name. Only alphanumeric characters, a single '/', '-' and '_' are allowed")
+	if !regexp.MustCompile(policyNamePattern).MatchString(name) {
+		return fmt.Errorf("invalid policy: invalid Name. Only alphanumeric characters, a single '/', '-' and '_' are allowed")
 	}
 	return nil
 }
 
-// IsValidRoleName returns true if the provided name can be used as an
-// ACLRole Name.
+// IsValidRoleName reports whether a role can have the name.
 func IsValidRoleName(name string) bool {
-	return validRoleName.MatchString(name)
+	return regexp.MustCompile(roleNamePattern).MatchString(name)
 }
 
-// IsValidRoleName returns true if the provided name can be used as an
-// ACLAuthMethod Name.
+// IsValidAuthMethodName reports whether an auth method can have the name.
 func IsValidAuthMethodName(name string) bool {
-	return validAuthMethodName.MatchString(name)
+	return regexp.MustCompile(authMethodNamePattern).MatchString(name)
 }

@@ -1,15 +1,18 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package resolver holds the result of an ACL token resolve.
 package resolver
 
 import "github.com/infrashift/openmiso/acl"
 
-// DANGER_NO_AUTH implements an ACL resolver short-circuit authorization in
-// cases where it is handled somewhere else or expressly not required.
-type DANGER_NO_AUTH struct{}
+// DangerNoAuth is an ACL resolver that allows all operations. Use it only
+// where a different part of the program does the authorization, or where
+// no authorization is necessary.
+type DangerNoAuth struct{}
 
-// ResolveTokenAndDefaultMeta returns an authorizer with unfettered permissions.
-func (DANGER_NO_AUTH) ResolveTokenAndDefaultMeta(string, *acl.EnterpriseMeta, *acl.AuthorizerContext) (Result, error) {
+// ResolveTokenAndDefaultMeta returns an authorizer that allows all
+// operations, also the management operations.
+func (DangerNoAuth) ResolveTokenAndDefaultMeta(string, *acl.EnterpriseMeta, *acl.AuthorizerContext) (Result, error) {
 	return Result{Authorizer: acl.ManageAll()}, nil
 }
