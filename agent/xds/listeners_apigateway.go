@@ -397,7 +397,7 @@ func makeInlineFilterChain(
 	tlsContext *envoy_tls_v3.CommonTlsContext,
 ) (*envoy_listener_v3.FilterChain, error) {
 	filterOpts.filterName = name
-	filter, err := makeListenerFilter(filterOpts)
+	filter, err := makeListenerFilter(&filterOpts)
 	if err != nil {
 		return nil, err
 	}

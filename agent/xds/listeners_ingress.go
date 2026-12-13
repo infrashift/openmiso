@@ -103,7 +103,7 @@ func (s *ResourceGenerator) makeGatewayTCPListener(
 
 	filterName := fmt.Sprintf("%s.%s.%s.%s", chain.ServiceName, chain.Namespace, chain.Partition, chain.Datacenter)
 
-	l := makeListener(makeListenerOpts{
+	l := makeListener(&makeListenerOpts{
 		name:       uid.EnvoyID(),
 		accessLogs: cfgSnap.Proxy.AccessLogs,
 		addr:       address,
@@ -112,7 +112,7 @@ func (s *ResourceGenerator) makeGatewayTCPListener(
 		logger:     s.Logger,
 	})
 
-	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+	filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 		accessLogs:  &cfgSnap.Proxy.AccessLogs,
 		routeName:   uid.EnvoyID(),
 		useRDS:      useRDS,
@@ -172,7 +172,7 @@ func (s *ResourceGenerator) makeGatewaySharedListener(
 	routeName string,
 ) (*envoy_listener_v3.Listener, *listenerFilterOpts) {
 	// If multiple upstreams share this port, make a special listener for the protocol.
-	listener := makeListener(makeListenerOpts{
+	listener := makeListener(&makeListenerOpts{
 		name:       protocol,
 		accessLogs: cfgSnap.Proxy.AccessLogs,
 		addr:       address,
@@ -212,7 +212,7 @@ func setSNIFilterChains(listener *envoy_listener_v3.Listener, chains []*envoy_li
 // makeDefaultFilterChain returns the filter chain for the services that have
 // no SNI filter chain.
 func makeDefaultFilterChain(filterOpts *listenerFilterOpts, tlsContext *envoy_tls_v3.DownstreamTlsContext) (*envoy_listener_v3.FilterChain, error) {
-	defaultFilter, err := makeListenerFilter(*filterOpts)
+	defaultFilter, err := makeListenerFilter(filterOpts)
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +430,7 @@ func makeSDSOverrideFilterChain(
 	routeName := routeNameForUpstream(*listenerCfg, *svc)
 	filterOpts.filterName = routeName
 	filterOpts.routeName = routeName
-	filter, err := makeListenerFilter(filterOpts)
+	filter, err := makeListenerFilter(&filterOpts)
 	if err != nil {
 		return nil, err
 	}

@@ -44,6 +44,7 @@ import (
 	"github.com/infrashift/openmiso/agent/xds/accesslogs"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/sdk/iptables"
 	"github.com/infrashift/openmiso/types"
@@ -209,7 +210,7 @@ func (s *ResourceGenerator) makeExplicitUpstreamListener(
 	balanceType string,
 	fc *envoy_listener_v3.FilterChain,
 ) *envoy_listener_v3.Listener {
-	l := makeListener(makeListenerOpts{
+	l := makeListener(&makeListenerOpts{
 		name:       uid.EnvoyID(),
 		accessLogs: cfgSnap.Proxy.AccessLogs,
 		direction:  envoy_core_v3.TrafficDirection_OUTBOUND,
@@ -268,7 +269,7 @@ func (s *ResourceGenerator) addChainUpstream(
 		}
 	}
 
-	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+	filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 		accessLogs:  &cfgSnap.Proxy.AccessLogs,
 		routeName:   uid.EnvoyID(),
 		clusterName: clusterName,
@@ -393,7 +394,7 @@ func (s *ResourceGenerator) addDestinationUpstreams(in *outboundInput, out *outb
 func (s *ResourceGenerator) addHTTPDestination(in *outboundInput, out *outboundResult, svcConfig *structs.ServiceConfigEntry) error {
 	const name = "~http" // the name of the shared route
 	routeName := clusterNameForDestination(in.cfgSnap, name, strconv.Itoa(svcConfig.Destination.Port), svcConfig.NamespaceOrDefault(), svcConfig.PartitionOrDefault())
-	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+	filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 		accessLogs: &in.cfgSnap.Proxy.AccessLogs,
 		routeName:  routeName,
 		filterName: routeName,
@@ -421,7 +422,7 @@ func (s *ResourceGenerator) addTCPDestination(
 	for _, address := range svcConfig.Destination.Addresses {
 		clusterName := clusterNameForDestination(in.cfgSnap, uid.Name, address, uid.NamespaceOrDefault(), uid.PartitionOrDefault())
 
-		filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+		filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 			accessLogs:  &in.cfgSnap.Proxy.AccessLogs,
 			routeName:   uid.EnvoyID(),
 			clusterName: clusterName,
@@ -494,7 +495,7 @@ func (s *ResourceGenerator) addPeeredUpstream(in *outboundInput, out *outboundRe
 
 	// A transparent proxy has one outbound listener, with a filter chain for
 	// each upstream.
-	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+	filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 		accessLogs:  &cfgSnap.Proxy.AccessLogs,
 		routeName:   uid.EnvoyID(),
 		clusterName: clusterName,
@@ -524,7 +525,7 @@ func (s *ResourceGenerator) makePeeredExplicitListener(
 	cfg *structs.UpstreamConfig,
 	clusterName string,
 ) (*envoy_listener_v3.Listener, error) {
-	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+	filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 		accessLogs:  &cfgSnap.Proxy.AccessLogs,
 		clusterName: clusterName,
 		filterName: fmt.Sprintf("%s.%s.%s",
@@ -585,7 +586,7 @@ func (s *ResourceGenerator) makeTransparentOutboundListener(in *outboundInput, o
 	// the mesh.
 	if meshConf := cfgSnap.MeshConfig(); meshConf == nil ||
 		!meshConf.TransparentProxy.MeshDestinationsOnly {
-		filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+		filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 			accessLogs:  &cfgSnap.Proxy.AccessLogs,
 			clusterName: OriginalDestinationClusterName,
 			filterName:  OriginalDestinationClusterName,
@@ -621,7 +622,7 @@ func (s *ResourceGenerator) makeTransparentListenerShell(cfgSnap *proxycfg.Confi
 		return nil, err
 	}
 
-	l := makeListener(makeListenerOpts{
+	l := makeListener(&makeListenerOpts{
 		name:       xdscommon.OutboundListenerName,
 		accessLogs: cfgSnap.Proxy.AccessLogs,
 		addr:       localhostIPv4,
@@ -660,7 +661,7 @@ func (s *ResourceGenerator) makePassthroughFilterChains(cfgSnap *proxycfg.Config
 			sni := connect.ServiceSNI(
 				uid.Name, "", uid.NamespaceOrDefault(), uid.PartitionOrDefault(), cfgSnap.Datacenter, cfgSnap.Roots.TrustDomain)
 
-			filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+			filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 				accessLogs:  &cfgSnap.Proxy.AccessLogs,
 				clusterName: "passthrough~" + sni,
 				filterName:  fmt.Sprintf("%s.%s.%s.%s", uid.Name, uid.NamespaceOrDefault(), uid.PartitionOrDefault(), cfgSnap.Datacenter),
@@ -728,7 +729,7 @@ func (s *ResourceGenerator) preparedQueryListeners(in *outboundInput) ([]proto.M
 			continue
 		}
 
-		filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+		filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 			// TODO (SNI partition) add partition for upstream SNI
 			accessLogs:  &cfgSnap.Proxy.AccessLogs,
 			clusterName: connect.UpstreamSNI(u, "", cfgSnap.Datacenter, cfgSnap.Roots.TrustDomain),
@@ -792,7 +793,8 @@ func makeFilterChainMatchFromAddrs(addrs map[string]struct{}) *envoy_listener_v3
 		})
 	}
 
-	// The match rules are stable sorted to avoid draining if the list is provided out of order
+	// A stable sort of the match rules stops a drain of the listener when the
+	// list order changes.
 	sort.SliceStable(ranges, func(i, j int) bool {
 		return ranges[i].AddressPrefix < ranges[j].AddressPrefix
 	})
@@ -803,33 +805,29 @@ func makeFilterChainMatchFromAddrs(addrs map[string]struct{}) *envoy_listener_v3
 }
 
 func makeFilterChainMatchFromAddressWithPort(address string, port int) *envoy_listener_v3.FilterChainMatch {
-	ranges := make([]*envoy_core_v3.CidrRange, 0)
-
 	ip := net.ParseIP(address)
 	if ip == nil {
 		if address != "" {
 			return &envoy_listener_v3.FilterChainMatch{
 				ServerNames:     []string{address},
-				DestinationPort: &wrapperspb.UInt32Value{Value: uint32(port)},
+				DestinationPort: makeUint32Value(port),
 			}
 		}
 		return &envoy_listener_v3.FilterChainMatch{
-			DestinationPort: &wrapperspb.UInt32Value{Value: uint32(port)},
+			DestinationPort: makeUint32Value(port),
 		}
 	}
 
-	pfxLen := uint32(32)
+	pfxLen := 32
 	if ip.To4() == nil {
 		pfxLen = 128
 	}
-	ranges = append(ranges, &envoy_core_v3.CidrRange{
-		AddressPrefix: address,
-		PrefixLen:     &wrapperspb.UInt32Value{Value: pfxLen},
-	})
-
 	return &envoy_listener_v3.FilterChainMatch{
-		PrefixRanges:    ranges,
-		DestinationPort: &wrapperspb.UInt32Value{Value: uint32(port)},
+		PrefixRanges: []*envoy_core_v3.CidrRange{{
+			AddressPrefix: address,
+			PrefixLen:     makeUint32Value(pfxLen),
+		}},
+		DestinationPort: makeUint32Value(port),
 	}
 }
 
@@ -1027,24 +1025,26 @@ type makeListenerOpts struct {
 	upstream   *structs.Upstream
 }
 
-func makeListener(opts makeListenerOpts) *envoy_listener_v3.Listener {
+func makeListener(in *makeListenerOpts) *envoy_listener_v3.Listener {
+	opts := *in // The function changes its copy.
 	if opts.upstream != nil && opts.upstream.LocalBindPort == 0 && opts.upstream.LocalBindSocketPath != "" {
 		opts.path = opts.upstream.LocalBindSocketPath
 		opts.mode = opts.upstream.LocalBindSocketMode
-		return makePipeListener(opts)
+		return makePipeListener(&opts)
 	}
 	if opts.upstream != nil {
 		opts.port = opts.upstream.LocalBindPort
 		opts.addr = opts.upstream.LocalBindAddress
-		return makeListenerWithDefault(opts)
+		return makeListenerWithDefault(&opts)
 	}
 
-	return makeListenerWithDefault(opts)
+	return makeListenerWithDefault(&opts)
 }
 
-func makeListenerWithDefault(opts makeListenerOpts) *envoy_listener_v3.Listener {
-	if opts.addr == "" {
-		opts.addr = "127.0.0.1"
+func makeListenerWithDefault(opts *makeListenerOpts) *envoy_listener_v3.Listener {
+	addr := opts.addr
+	if addr == "" {
+		addr = localhostIPv4
 	}
 	accessLog, err := accesslogs.MakeAccessLogs(&opts.accessLogs, true)
 	if err != nil && opts.logger != nil {
@@ -1052,15 +1052,15 @@ func makeListenerWithDefault(opts makeListenerOpts) *envoy_listener_v3.Listener 
 		opts.logger.Warn("error generating access log xds", err)
 	}
 	return &envoy_listener_v3.Listener{
-		Name:             fmt.Sprintf("%s:%s:%d", opts.name, opts.addr, opts.port),
+		Name:             fmt.Sprintf("%s:%s:%d", opts.name, addr, opts.port),
 		AccessLog:        accessLog,
-		Address:          makeAddress(opts.addr, opts.port),
+		Address:          makeAddress(addr, opts.port),
 		TrafficDirection: opts.direction,
 	}
 }
 
-func makePipeListener(opts makeListenerOpts) *envoy_listener_v3.Listener {
-	// We've already validated this, so it should not fail.
+func makePipeListener(opts *makeListenerOpts) *envoy_listener_v3.Listener {
+	// The config checks already verified the mode, so the parse does not fail.
 	modeInt, err := strconv.ParseUint(opts.mode, 0, 32)
 	if err != nil {
 		modeInt = 0
@@ -1078,28 +1078,33 @@ func makePipeListener(opts makeListenerOpts) *envoy_listener_v3.Listener {
 	}
 }
 
-// makeListenerFromUserConfig returns the listener config decoded from an
-// arbitrary proto3 json format string or an error if it's invalid.
+// makeListenerFromUserConfig returns the listener config that a JSON string
+// gives, or an error when the string is not correct.
 //
 // The config is a JSON string in canonical proto3 form. Config that other
 // systems make is likely in this form.
 func makeListenerFromUserConfig(configJSON string) (*envoy_listener_v3.Listener, error) {
-	// Type field is present so decode it as a anypb.Any
-	var any anypb.Any
-	if err := protojson.Unmarshal([]byte(configJSON), &any); err != nil {
-		return nil, err
-	}
 	var l envoy_listener_v3.Listener
-	if err := proto.Unmarshal(any.Value, &l); err != nil {
+	if err := unmarshalUserConfig(configJSON, &l); err != nil {
 		return nil, err
 	}
 	return &l, nil
 }
 
+// unmarshalUserConfig decodes a user config into msg. The config is a JSON
+// anypb.Any with a type field.
+func unmarshalUserConfig(configJSON string, msg proto.Message) error {
+	var typed anypb.Any
+	if err := protojson.Unmarshal([]byte(configJSON), &typed); err != nil {
+		return err
+	}
+	return proto.Unmarshal(typed.Value, msg)
+}
+
 func (s *ResourceGenerator) injectConnectionBalanceConfig(balanceType string, listener *envoy_listener_v3.Listener) {
 	switch balanceType {
 	case "":
-		// Default with no balancing.
+		// By default, the listener has no balance config.
 	case structs.ConnectionExactBalance:
 		listener.ConnectionBalanceConfig = &envoy_listener_v3.Listener_ConnectionBalanceConfig{
 			BalanceType: &envoy_listener_v3.Listener_ConnectionBalanceConfig_ExactBalance_{},
@@ -1109,8 +1114,8 @@ func (s *ResourceGenerator) injectConnectionBalanceConfig(balanceType string, li
 	}
 }
 
-// Ensure that the first filter in each filter chain of a public listener is
-// the authz filter to prevent unauthorized access.
+// injectConnectFilters makes the authz filter the first filter in each filter
+// chain of a public listener. This stops unauthorized access.
 func (s *ResourceGenerator) injectConnectFilters(cfgSnap *proxycfg.ConfigSnapshot, listener *envoy_listener_v3.Listener) error {
 	authzFilter, err := makeRBACNetworkFilter(
 		cfgSnap.ConnectProxy.Intentions,
@@ -1138,70 +1143,58 @@ const (
 
 func extractRdsResourceNames(listener *envoy_listener_v3.Listener) ([]string, error) {
 	var found []string
-
 	for chainIdx, chain := range listener.FilterChains {
 		for filterIdx, filter := range chain.Filters {
 			if filter.Name != httpConnectionManagerNewName {
 				continue
 			}
-
-			tc, ok := filter.ConfigType.(*envoy_listener_v3.Filter_TypedConfig)
-			if !ok {
-				return nil, fmt.Errorf(
-					"filter chain %d has a %q filter %d with an unsupported config type: %T",
-					chainIdx,
-					filter.Name,
-					filterIdx,
-					filter.ConfigType,
-				)
+			hcm, err := decodeHCMFilter(filter)
+			if err != nil {
+				return nil, fmt.Errorf("filter chain %d, filter %d: %w", chainIdx, filterIdx, err)
 			}
-
-			var hcm envoy_http_v3.HttpConnectionManager
-			if err := tc.TypedConfig.UnmarshalTo(&hcm); err != nil {
-				return nil, err
+			if rds, ok := hcm.RouteSpecifier.(*envoy_http_v3.HttpConnectionManager_Rds); ok && rds.Rds != nil {
+				found = append(found, rds.Rds.RouteConfigName)
 			}
-
-			if hcm.RouteSpecifier == nil {
-				continue
-			}
-
-			rds, ok := hcm.RouteSpecifier.(*envoy_http_v3.HttpConnectionManager_Rds)
-			if !ok {
-				continue
-			}
-
-			if rds.Rds == nil {
-				continue
-			}
-
-			found = append(found, rds.Rds.RouteConfigName)
 		}
 	}
-
 	return found, nil
 }
 
-// Locate the existing http connect manager L4 filter and inject our RBAC filter at the top.
+// decodeHCMFilter returns the HTTP connection manager config of a filter.
+func decodeHCMFilter(filter *envoy_listener_v3.Filter) (*envoy_http_v3.HttpConnectionManager, error) {
+	tc, ok := filter.ConfigType.(*envoy_listener_v3.Filter_TypedConfig)
+	if !ok {
+		return nil, fmt.Errorf("the %q filter has an unsupported config type: %T", filter.Name, filter.ConfigType)
+	}
+	var hcm envoy_http_v3.HttpConnectionManager
+	if err := tc.TypedConfig.UnmarshalTo(&hcm); err != nil {
+		return nil, err
+	}
+	return &hcm, nil
+}
+
+// findHCMFilter returns the index of the first HTTP connection manager filter
+// of a filter chain. It accepts the old and the new filter name. It returns
+// -1 when the chain has no such filter.
+func findHCMFilter(chain *envoy_listener_v3.FilterChain) int {
+	for idx, filter := range chain.Filters {
+		if filter.Name == httpConnectionManagerOldName || filter.Name == httpConnectionManagerNewName {
+			return idx
+		}
+	}
+	return -1
+}
+
+// injectHTTPFilterOnFilterChains finds the HTTP connection manager L4 filter
+// of each filter chain and puts the RBAC filter first in it.
 func injectHTTPFilterOnFilterChains(
 	listener *envoy_listener_v3.Listener,
 	authzFilter *envoy_http_v3.HttpFilter,
 	rn *structs.RequestNormalizationMeshConfig,
 ) error {
 	for chainIdx, chain := range listener.FilterChains {
-		var (
-			hcmFilter    *envoy_listener_v3.Filter
-			hcmFilterIdx int
-		)
-
-		for filterIdx, filter := range chain.Filters {
-			if filter.Name == httpConnectionManagerOldName ||
-				filter.Name == httpConnectionManagerNewName {
-				hcmFilter = filter
-				hcmFilterIdx = filterIdx
-				break
-			}
-		}
-		if hcmFilter == nil {
+		hcmFilterIdx := findHCMFilter(chain)
+		if hcmFilterIdx < 0 {
 			return fmt.Errorf(
 				"filter chain %d lacks either a %q or %q filter",
 				chainIdx,
@@ -1209,45 +1202,33 @@ func injectHTTPFilterOnFilterChains(
 				httpConnectionManagerNewName,
 			)
 		}
-
-		var hcm envoy_http_v3.HttpConnectionManager
-		tc, ok := hcmFilter.ConfigType.(*envoy_listener_v3.Filter_TypedConfig)
-		if !ok {
-			return fmt.Errorf(
-				"filter chain %d has a %q filter with an unsupported config type: %T",
-				chainIdx,
-				hcmFilter.Name,
-				hcmFilter.ConfigType,
-			)
+		hcmFilter := chain.Filters[hcmFilterIdx]
+		hcm, err := decodeHCMFilter(hcmFilter)
+		if err != nil {
+			return fmt.Errorf("filter chain %d: %w", chainIdx, err)
 		}
 
-		if err := tc.TypedConfig.UnmarshalTo(&hcm); err != nil {
-			return err
-		}
-
-		// Insert our authz filter before any others
-		hcm.HttpFilters = append([]*envoy_http_v3.HttpFilter{
-			authzFilter,
-		}, hcm.HttpFilters...)
+		// The authz filter goes before all the other filters.
+		hcm.HttpFilters = append([]*envoy_http_v3.HttpFilter{authzFilter}, hcm.HttpFilters...)
 
 		// The authz filter must see the normalized path. The mesh config entry
 		// sets the normalization, not the user listener (CVE-2024-10005).
-		applyRequestNormalization(&hcm, rn)
+		applyRequestNormalization(hcm, rn)
 
-		// And persist the modified filter.
-		newFilter, err := makeFilter(hcmFilter.Name, &hcm)
+		// Keep the changed filter.
+		newFilter, err := makeFilter(hcmFilter.Name, hcm)
 		if err != nil {
 			return err
 		}
 		chain.Filters[hcmFilterIdx] = newFilter
 	}
-
 	return nil
 }
 
-// NOTE: This method MUST only be used for connect proxy public listeners,
-// since TLS validation will be done against root certs for all peers
-// that might dial this proxy.
+// injectConnectTLSForPublicListener adds the TLS context to a public listener.
+// Use it only for the public listeners of a connect proxy. The TLS context
+// verifies the client against the root certificates of all the peers that
+// can dial this proxy.
 func (s *ResourceGenerator) injectConnectTLSForPublicListener(cfgSnap *proxycfg.ConfigSnapshot, listener *envoy_listener_v3.Listener) error {
 	transportSocket, err := createDownstreamTransportSocketForConnectTLS(cfgSnap, cfgSnap.PeeringTrustBundles())
 	if err != nil {
@@ -1261,16 +1242,14 @@ func (s *ResourceGenerator) injectConnectTLSForPublicListener(cfgSnap *proxycfg.
 }
 
 func getAlpnProtocols(protocol string) []string {
-	var alpnProtocols []string
-
 	switch protocol {
-	case "grpc", "http2":
-		alpnProtocols = append(alpnProtocols, "h2", "http/1.1")
-	case "http":
-		alpnProtocols = append(alpnProtocols, "http/1.1")
+	case protocolGRPC, protocolHTTP2:
+		return []string{"h2", "http/1.1"}
+	case protocolHTTP:
+		return []string{"http/1.1"}
+	default:
+		return nil
 	}
-
-	return alpnProtocols
 }
 
 func createDownstreamTransportSocketForConnectTLS(cfgSnap *proxycfg.ConfigSnapshot, peerBundles []*pbpeering.PeeringTrustBundle) (*envoy_core_v3.TransportSocket, error) {
@@ -1281,9 +1260,11 @@ func createDownstreamTransportSocketForConnectTLS(cfgSnap *proxycfg.ConfigSnapsh
 		return nil, fmt.Errorf("cannot inject peering trust bundles for kind %q", cfgSnap.Kind)
 	}
 
-	// Determine listener protocol type from configured service protocol. Don't hard fail on a config typo,
-	// The parse func returns default config if there is an error, so it's safe to continue.
-	cfg, _ := ParseProxyConfig(cfgSnap.Proxy.Config)
+	// The protocol of the service sets the ALPN protocols of the listener. On
+	// a config error, the parse function returns the default config. So the
+	// listener gets the default protocol.
+	// semscope: allow(NASA-P10-07) a config error gives the default protocol
+	cfg, _ := ParseProxyConfig(cfgSnap.Proxy.Config) //nolint:errcheck // A config error gives the default protocol.
 
 	// Create TLS validation context for mTLS with leaf certificate and root certs.
 	tlsContext := makeCommonTLSContext(
@@ -1293,18 +1274,17 @@ func createDownstreamTransportSocketForConnectTLS(cfgSnap *proxycfg.ConfigSnapsh
 	)
 
 	if tlsContext != nil {
-		// Configure alpn protocols on CommonTLSContext
 		tlsContext.AlpnProtocols = getAlpnProtocols(cfg.Protocol)
 	}
 
-	// Inject peering trust bundles if this service is exported to peered clusters.
+	// When the service has exports to peered clusters, add their trust bundles.
 	if err := injectPeerTrustBundles(tlsContext, cfgSnap.Roots.TrustDomain, cfgSnap.RootPEMs(), peerBundles); err != nil {
 		return nil, err
 	}
 
 	return makeDownstreamTLSTransportSocket(&envoy_tls_v3.DownstreamTlsContext{
 		CommonTlsContext:         tlsContext,
-		RequireClientCertificate: &wrapperspb.BoolValue{Value: true},
+		RequireClientCertificate: makeBoolValue(true),
 	})
 }
 
@@ -1343,16 +1323,18 @@ func injectPeerTrustBundles(
 	return nil
 }
 
-// SPIFFECertValidatorConfig is used to validate certificates from trust domains other than our own.
-// With cluster peering we expect peered clusters to have independent certificate authorities.
-// This means that we cannot use a single set of root CA certificates to validate client certificates for mTLS,
-// but rather we need to validate against different roots depending on the trust domain of the certificate presented.
+// makeSpiffeValidatorConfig returns a SPIFFECertValidatorConfig. The config
+// verifies the certificates from other trust domains. With cluster peering,
+// each peered cluster can have its own certificate authority. So one set of
+// root CA certificates cannot verify all the mTLS client certificates. The
+// roots that verify a certificate come from the trust domain of the
+// certificate.
 func makeSpiffeValidatorConfig(trustDomain, roots string, peerBundles []*pbpeering.PeeringTrustBundle) (*anypb.Any, error) {
 	// Store the trust bundle for the local trust domain.
 	bundles := map[string]string{trustDomain: roots}
 
-	// Store the trust bundle for each trust domain of the peers this proxy is exported to.
-	// This allows us to validate traffic from other trust domains.
+	// Store the trust bundle of each peer that gets this proxy as an export.
+	// Then the proxy can verify the traffic from other trust domains.
 	for _, b := range peerBundles {
 		var pems string
 		for _, pem := range b.RootPEMs {
@@ -1376,9 +1358,9 @@ func makeSpiffeValidatorConfig(trustDomain, roots string, peerBundles []*pbpeeri
 		})
 	}
 
-	// Sort the trust domains so that the output is stable.
-	// This benefits tests but also prevents Envoy from mistakenly thinking the listener
-	// changed and needs to be drained only because this ordering is different.
+	// Sort the trust domains so that the output is stable. This helps the
+	// tests. It also stops Envoy from a drain of the listener when only the
+	// order changes.
 	sort.Slice(cfg.TrustDomains, func(i int, j int) bool {
 		return cfg.TrustDomains[i].Name < cfg.TrustDomains[j].Name
 	})
@@ -1407,7 +1389,7 @@ func (s *ResourceGenerator) makeInboundListener(cfgSnap *proxycfg.ConfigSnapshot
 	if cfg.BindPort != 0 {
 		port = cfg.BindPort
 	}
-	l := makeListener(makeListenerOpts{
+	l := makeListener(&makeListenerOpts{
 		name:       name,
 		accessLogs: cfgSnap.Proxy.AccessLogs,
 		addr:       publicBindAddress(cfgSnap, &cfg),
@@ -1581,7 +1563,7 @@ func makeInboundFilterChain(maxInbound int, opts *listenerFilterOpts) (*envoy_li
 		chain.Filters = append(chain.Filters, connectionLimitFilter)
 	}
 
-	filter, err := makeListenerFilter(*opts)
+	filter, err := makeListenerFilter(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -1634,7 +1616,7 @@ func makePermissiveFilterChain(cfgSnap *proxycfg.ConfigSnapshot, base *listenerF
 
 	opts := *base
 	opts.statPrefix += "permissive_"
-	filter, err := makeTCPProxyFilter(opts)
+	filter, err := makeTCPProxyFilter(&opts)
 	if err != nil {
 		return nil, err
 	}
@@ -1674,7 +1656,7 @@ func (s *ResourceGenerator) makeExposedCheckListener(cfgSnap *proxycfg.ConfigSna
 	// Remove the special characters from the path, so that the name is valid
 	// and probably unique.
 	strippedPath := stripNonAlphanumeric(path.Path)
-	l := makeListener(makeListenerOpts{
+	l := makeListener(&makeListenerOpts{
 		name:       "exposed_path_" + strippedPath,
 		accessLogs: cfgSnap.Proxy.AccessLogs,
 		addr:       publicBindAddress(cfgSnap, &cfg),
@@ -1684,7 +1666,7 @@ func (s *ResourceGenerator) makeExposedCheckListener(cfgSnap *proxycfg.ConfigSna
 	})
 
 	filterName := fmt.Sprintf("exposed_path_filter_%s_%d", strippedPath, path.ListenerPort)
-	f, err := makeListenerFilter(listenerFilterOpts{
+	f, err := makeListenerFilter(&listenerFilterOpts{
 		useRDS:     false,
 		protocol:   path.Protocol,
 		filterName: filterName,
@@ -1766,7 +1748,7 @@ func (s *ResourceGenerator) makeTerminatingGatewayListener(
 	name, addr string,
 	port int,
 ) (*envoy_listener_v3.Listener, error) {
-	l := makeListener(makeListenerOpts{
+	l := makeListener(&makeListenerOpts{
 		name:       name,
 		accessLogs: cfgSnap.Proxy.AccessLogs,
 		addr:       addr,
@@ -1897,7 +1879,7 @@ func (s *ResourceGenerator) makeTerminatingDestinationChains(cfgSnap *proxycfg.C
 // health checks pass. The chains of the known endpoints match first, so Envoy
 // resets the connections that get to this chain.
 func (s *ResourceGenerator) makeTerminatingFallbackChain(cfgSnap *proxycfg.ConfigSnapshot, name string) (*envoy_listener_v3.FilterChain, error) {
-	tcpProxy, err := makeTCPProxyFilter(listenerFilterOpts{
+	tcpProxy, err := makeTCPProxyFilter(&listenerFilterOpts{
 		accessLogs: &cfgSnap.Proxy.AccessLogs,
 		cluster:    "",
 		filterName: name,
@@ -1980,7 +1962,7 @@ func (s *ResourceGenerator) makeFilterChainTerminatingGateway(
 		}
 	}
 
-	filter, err := makeListenerFilter(opts)
+	filter, err := makeListenerFilter(&opts)
 	if err != nil {
 		s.Logger.Error("failed to make listener", "cluster", tgtwyOpts.cluster, "error", err)
 		return nil, err
@@ -2081,7 +2063,7 @@ func (s *ResourceGenerator) makeMeshGatewayListener(name, addr string, port int,
 	if err != nil {
 		return nil, err
 	}
-	l := makeListener(makeListenerOpts{
+	l := makeListener(&makeListenerOpts{
 		name:       name,
 		accessLogs: cfgSnap.Proxy.AccessLogs,
 		addr:       addr,
@@ -2126,7 +2108,7 @@ func (s *ResourceGenerator) makeMeshGatewaySNIClusterChain(cfgSnap *proxycfg.Con
 	if err != nil {
 		return nil, err
 	}
-	tcpProxy, err := makeTCPProxyFilter(listenerFilterOpts{
+	tcpProxy, err := makeTCPProxyFilter(&listenerFilterOpts{
 		accessLogs: &cfgSnap.Proxy.AccessLogs,
 		cluster:    "",
 		filterName: name,
@@ -2148,7 +2130,7 @@ func (s *ResourceGenerator) makeTCPProxyChain(
 	cluster, filterName, statPrefix string,
 	serverNames ...string,
 ) (*envoy_listener_v3.FilterChain, error) {
-	tcpProxy, err := makeTCPProxyFilter(listenerFilterOpts{
+	tcpProxy, err := makeTCPProxyFilter(&listenerFilterOpts{
 		accessLogs: &cfgSnap.Proxy.AccessLogs,
 		cluster:    cluster,
 		filterName: filterName,
@@ -2306,7 +2288,7 @@ func (s *ResourceGenerator) makeMeshGatewayPeerFilterChain(
 	}
 
 	uid := proxycfg.NewUpstreamIDFromServiceName(svc)
-	filterChain, err := s.makeUpstreamFilterChain(filterChainOpts{
+	filterChain, err := s.makeUpstreamFilterChain(&filterChainOpts{
 		accessLogs:           &cfgSnap.Proxy.AccessLogs,
 		routeName:            uid.EnvoyID(),
 		clusterName:          clusterName,
@@ -2376,17 +2358,18 @@ type filterChainOpts struct {
 	tracing              *envoy_http_v3.HttpConnectionManager_Tracing
 }
 
-func (s *ResourceGenerator) makeUpstreamFilterChain(opts filterChainOpts) (*envoy_listener_v3.FilterChain, error) {
-	if opts.statPrefix == "" {
-		opts.statPrefix = "upstream."
+func (s *ResourceGenerator) makeUpstreamFilterChain(opts *filterChainOpts) (*envoy_listener_v3.FilterChain, error) {
+	statPrefix := opts.statPrefix
+	if statPrefix == "" {
+		statPrefix = "upstream."
 	}
-	filter, err := makeListenerFilter(listenerFilterOpts{
+	filter, err := makeListenerFilter(&listenerFilterOpts{
 		useRDS:               opts.useRDS,
 		protocol:             opts.protocol,
 		filterName:           opts.filterName,
 		routeName:            opts.routeName,
 		cluster:              opts.clusterName,
-		statPrefix:           opts.statPrefix,
+		statPrefix:           statPrefix,
 		forwardClientDetails: opts.forwardClientDetails,
 		forwardClientPolicy:  opts.forwardClientPolicy,
 		tracing:              opts.tracing,
@@ -2429,56 +2412,44 @@ func (s *ResourceGenerator) getAndModifyUpstreamConfigForListener(
 	u *structs.Upstream,
 	chain *structs.CompiledDiscoveryChain,
 ) structs.UpstreamConfig {
-	var (
-		cfg structs.UpstreamConfig
-		err error
-	)
-
 	configMap := make(map[string]interface{})
 	if u != nil {
 		configMap = u.Config
 	}
-	if chain == nil || chain.Default {
-		cfg, err = structs.ParseUpstreamConfigNoDefaults(configMap)
-		if err != nil {
-			// Don't hard fail on a config typo, just warn. The parse func returns
-			// default config if there is an error so it's safe to continue.
-			s.Logger.Warn("failed to parse", "upstream", uid, "error", err)
-		}
-	} else {
-		// Use NoDefaults here so that we can set the protocol to the chain
-		// protocol if necessary
-		cfg, err = structs.ParseUpstreamConfigNoDefaults(configMap)
-		if err != nil {
-			// Don't hard fail on a config typo, just warn. The parse func returns
-			// default config if there is an error so it's safe to continue.
-			s.Logger.Warn("failed to parse", "upstream", uid, "error", err)
-		}
-
-		if cfg.EnvoyListenerJSON != "" {
-			s.Logger.Warn("ignoring escape hatch setting because already configured for",
-				"discovery chain", chain.ServiceName, "upstream", uid, "config", "envoy_listener_json")
-
-			// Remove from config struct so we don't use it later on
-			cfg.EnvoyListenerJSON = ""
-		}
-	}
-	protocol := cfg.Protocol
-	if chain != nil {
-		if protocol == "" {
-			protocol = chain.Protocol
-		}
-		if protocol == "" {
-			protocol = "tcp"
-		}
-	} else {
-		protocol = "tcp"
+	// The parse has no defaults, so that the chain can set the protocol.
+	cfg, err := structs.ParseUpstreamConfigNoDefaults(configMap)
+	if err != nil {
+		// Do not fail on a config error. Log a warning. On an error, the parse
+		// function returns the default config, so it is safe to continue.
+		s.Logger.Warn("failed to parse", "upstream", uid, "error", err)
 	}
 
-	// set back on the config so that we can use it from return value
-	cfg.Protocol = protocol
+	if chain != nil && !chain.Default && cfg.EnvoyListenerJSON != "" {
+		s.Logger.Warn("ignoring escape hatch setting because already configured for",
+			"discovery chain", chain.ServiceName, "upstream", uid, "config", "envoy_listener_json")
+		// Remove the setting, so that no later step uses it.
+		cfg.EnvoyListenerJSON = ""
+	}
 
+	// Keep the protocol in the config, for the callers.
+	cfg.Protocol = upstreamListenerProtocol(cfg.Protocol, chain)
 	return cfg
+}
+
+// upstreamListenerProtocol returns the protocol of an upstream listener: the
+// upstream config, else the protocol of the chain, else tcp. Without a chain,
+// the protocol is always tcp.
+func upstreamListenerProtocol(protocol string, chain *structs.CompiledDiscoveryChain) string {
+	if chain == nil {
+		return protocolTCP
+	}
+	if protocol == "" {
+		protocol = chain.Protocol
+	}
+	if protocol == "" {
+		return protocolTCP
+	}
+	return protocol
 }
 
 func (s *ResourceGenerator) getAndModifyUpstreamConfigForPeeredListener(
@@ -2498,13 +2469,13 @@ func (s *ResourceGenerator) getAndModifyUpstreamConfigForPeeredListener(
 
 	cfg, err = structs.ParseUpstreamConfigNoDefaults(configMap)
 	if err != nil {
-		// Don't hard fail on a config typo, just warn. The parse func returns
-		// default config if there is an error so it's safe to continue.
+		// Do not fail on a config error. Log a warning. On an error, the parse
+		// function returns the default config, so it is safe to continue.
 		s.Logger.Warn("failed to parse", "upstream", uid, "error", err)
 	}
 
-	// Ignore the configured protocol for peer upstreams, since it is defined by the remote
-	// cluster, which we cannot control.
+	// Ignore the protocol in the config of a peer upstream. The remote
+	// cluster sets it, and this cluster has no control over it.
 	protocol := peerMeta.Protocol
 	if protocol == "" {
 		protocol = "tcp"
@@ -2551,16 +2522,15 @@ type listenerFilterOpts struct {
 	useRDS               bool
 }
 
-func makeListenerFilter(opts listenerFilterOpts) (*envoy_listener_v3.Filter, error) {
+func makeListenerFilter(opts *listenerFilterOpts) (*envoy_listener_v3.Filter, error) {
 	switch opts.protocol {
-	case "grpc", "http2", "http":
+	case protocolGRPC, protocolHTTP2, protocolHTTP:
 		return makeHTTPFilter(opts)
-	case "tcp":
-		fallthrough
 	default:
 		if opts.useRDS {
 			return nil, fmt.Errorf("RDS is not compatible with the tcp proxy filter")
-		} else if opts.cluster == "" {
+		}
+		if opts.cluster == "" {
 			return nil, fmt.Errorf("cluster name is required for a tcp proxy filter")
 		}
 		return makeTCPProxyFilter(opts)
@@ -2588,7 +2558,7 @@ func makeSNIClusterFilter() (*envoy_listener_v3.Filter, error) {
 	return makeFilter("envoy.filters.network.sni_cluster", &envoy_sni_cluster_v3.SniCluster{})
 }
 
-func makeTCPProxyFilter(opts listenerFilterOpts) (*envoy_listener_v3.Filter, error) {
+func makeTCPProxyFilter(opts *listenerFilterOpts) (*envoy_listener_v3.Filter, error) {
 	accessLogs, err := accesslogs.MakeAccessLogs(opts.accessLogs, false)
 	if err != nil && opts.logger != nil {
 		opts.logger.Warn("could not make access log xds for tcp proxy", err)
@@ -2603,34 +2573,30 @@ func makeTCPProxyFilter(opts listenerFilterOpts) (*envoy_listener_v3.Filter, err
 }
 
 func makeConnectionLimitFilter(limit int) (*envoy_listener_v3.Filter, error) {
+	assert.That(limit > 0, "the connection limit must be more than 0")
 	cfg := &envoy_connection_limit_v3.ConnectionLimit{
 		StatPrefix:     "inbound_connection_limit",
-		MaxConnections: wrapperspb.UInt64(uint64(limit)),
+		MaxConnections: wrapperspb.UInt64(uint64(limit)), //nolint:gosec // G115: the assert makes sure that limit is more than 0.
 	}
 	return makeFilter("envoy.filters.network.connection_limit", cfg)
 }
 
 func makeStatPrefix(prefix, filterName string) string {
-	// Replace colons here because Envoy does that in the metrics for the actual
-	// clusters but doesn't in the stat prefix here while dashboards assume they
-	// will match.
-	return fmt.Sprintf("%s%s", prefix, strings.Replace(filterName, ":", "_", -1))
+	// Envoy replaces the colons in the metrics of the clusters, but not in
+	// the stat prefix. The dashboards expect that the names are the same, so
+	// replace the colons here.
+	return prefix + strings.ReplaceAll(filterName, ":", "_")
 }
 
 func makeTracingFromUserConfig(configJSON string) (*envoy_http_v3.HttpConnectionManager_Tracing, error) {
-	// Type field is present so decode it as a anypb.Any
-	var any anypb.Any
-	if err := protojson.Unmarshal([]byte(configJSON), &any); err != nil {
-		return nil, err
-	}
 	var t envoy_http_v3.HttpConnectionManager_Tracing
-	if err := proto.Unmarshal(any.Value, &t); err != nil {
+	if err := unmarshalUserConfig(configJSON, &t); err != nil {
 		return nil, err
 	}
 	return &t, nil
 }
 
-func makeHTTPFilter(opts listenerFilterOpts) (*envoy_listener_v3.Filter, error) {
+func makeHTTPFilter(opts *listenerFilterOpts) (*envoy_listener_v3.Filter, error) {
 	router, err := makeEnvoyHTTPFilter("envoy.filters.http.router", &envoy_http_router_v3.Router{})
 	if err != nil {
 		return nil, err
@@ -2642,31 +2608,76 @@ func makeHTTPFilter(opts listenerFilterOpts) (*envoy_listener_v3.Filter, error) 
 	}
 
 	cfg := &envoy_http_v3.HttpConnectionManager{
-		AccessLog:  accessLogs,
-		StatPrefix: makeStatPrefix(opts.statPrefix, opts.filterName),
-		CodecType:  envoy_http_v3.HttpConnectionManager_AUTO,
-		HttpFilters: []*envoy_http_v3.HttpFilter{
-			router,
-		},
+		AccessLog:   accessLogs,
+		StatPrefix:  makeStatPrefix(opts.statPrefix, opts.filterName),
+		CodecType:   envoy_http_v3.HttpConnectionManager_AUTO,
+		HttpFilters: []*envoy_http_v3.HttpFilter{router},
+		// By default, trace no request. The client application can send
+		// trace headers that ask for a sample.
 		Tracing: &envoy_http_v3.HttpConnectionManager_Tracing{
-			// Don't trace any requests by default unless the client application
-			// explicitly propagates trace headers that indicate this should be
-			// sampled.
 			RandomSampling: &envoy_type_v3.Percent{Value: 0.0},
 		},
-		// Explicitly enable WebSocket upgrades for all HTTP listeners
+		// Enable the WebSocket upgrades for all the HTTP listeners.
 		UpgradeConfigs: []*envoy_http_v3.HttpConnectionManager_UpgradeConfig{
 			{UpgradeType: "websocket"},
 		},
 	}
-
 	if opts.tracing != nil {
 		cfg.Tracing = opts.tracing
 	}
+	if err := setHCMRouteSpecifier(cfg, opts); err != nil {
+		return nil, err
+	}
+	if usesHTTP2(opts.protocol) {
+		cfg.Http2ProtocolOptions = &envoy_core_v3.Http2ProtocolOptions{}
+	}
+	if opts.forwardClientDetails {
+		setForwardClientDetails(cfg, opts.forwardClientPolicy)
+	}
 
+	// As injectConnectFilters does for L4, the authz filter comes first in the
+	// HTTP filters of a public listener, so that it stops unauthorized access.
+	// Only the gRPC filters come before it.
+	if len(opts.httpAuthzFilters) > 0 {
+		cfg.HttpFilters = slices.Concat(opts.httpAuthzFilters, cfg.HttpFilters)
+	}
+	if opts.requestNormalization != nil {
+		applyRequestNormalization(cfg, opts.requestNormalization)
+	}
+	if opts.protocol == protocolGRPC {
+		grpcFilters, err := makeGRPCHTTPFilters()
+		if err != nil {
+			return nil, err
+		}
+		cfg.HttpFilters = slices.Concat(grpcFilters, cfg.HttpFilters)
+	}
+	return makeFilter("envoy.filters.network.http_connection_manager", cfg)
+}
+
+// setForwardClientDetails sets the XFCC policy of an HTTP connection manager,
+// and the client certificate fields that it forwards. Without this, the
+// policy is HttpConnectionManager_SANITIZE.
+func setForwardClientDetails(
+	cfg *envoy_http_v3.HttpConnectionManager,
+	policy envoy_http_v3.HttpConnectionManager_ForwardClientCertDetails,
+) {
+	cfg.ForwardClientCertDetails = policy
+	cfg.SetCurrentClientCertDetails = &envoy_http_v3.HttpConnectionManager_SetCurrentClientCertDetails{
+		Subject: makeBoolValue(true),
+		Cert:    true,
+		Chain:   true,
+		Dns:     true,
+		Uri:     true,
+	}
+}
+
+// setHCMRouteSpecifier sets the routes of an HTTP connection manager. With
+// RDS, the routes come from ADS, and opts must have no cluster. Without RDS,
+// an inline route goes to the cluster of opts.
+func setHCMRouteSpecifier(cfg *envoy_http_v3.HttpConnectionManager, opts *listenerFilterOpts) error {
 	if opts.useRDS {
 		if opts.cluster != "" {
-			return nil, fmt.Errorf("cannot specify cluster name when using RDS")
+			return fmt.Errorf("cannot specify cluster name when using RDS")
 		}
 		cfg.RouteSpecifier = &envoy_http_v3.HttpConnectionManager_Rds{
 			Rds: &envoy_http_v3.Rds{
@@ -2679,159 +2690,111 @@ func makeHTTPFilter(opts listenerFilterOpts) (*envoy_listener_v3.Filter, error) 
 				},
 			},
 		}
-	} else {
-		if opts.cluster == "" {
-			return nil, fmt.Errorf("must specify cluster name when not using RDS")
-		}
+		return nil
+	}
 
-		route := &envoy_route_v3.Route{
-			Match: &envoy_route_v3.RouteMatch{
-				PathSpecifier: &envoy_route_v3.RouteMatch_Prefix{
-					Prefix: "/",
-				},
-				// TODO(banks) Envoy supports matching only valid GRPC
-				// requests which might be nice to add here for gRPC services
-				// but it's not supported in our current envoy SDK version
-				// although docs say it was supported by 1.8.0. Going to defer
-				// that until we've updated the deps.
+	if opts.cluster == "" {
+		return fmt.Errorf("must specify cluster name when not using RDS")
+	}
+	cfg.RouteSpecifier = &envoy_http_v3.HttpConnectionManager_RouteConfig{
+		RouteConfig: &envoy_route_v3.RouteConfiguration{
+			Name: opts.routeName,
+			VirtualHosts: []*envoy_route_v3.VirtualHost{{
+				Name:    opts.filterName,
+				Domains: []string{"*"},
+				Routes:  []*envoy_route_v3.Route{makeInlineRoute(opts)},
+			}},
+		},
+	}
+	return nil
+}
+
+// makeInlineRoute returns the inline route to the cluster of opts. The route
+// matches all the paths, or only routePath when opts has one.
+func makeInlineRoute(opts *listenerFilterOpts) *envoy_route_v3.Route {
+	action := &envoy_route_v3.RouteAction{
+		ClusterSpecifier: &envoy_route_v3.RouteAction_Cluster{Cluster: opts.cluster},
+	}
+	if opts.requestTimeoutMs != nil {
+		action.Timeout = durationpb.New(time.Duration(*opts.requestTimeoutMs) * time.Millisecond)
+	}
+	if opts.idleTimeoutMs != nil {
+		action.IdleTimeout = durationpb.New(time.Duration(*opts.idleTimeoutMs) * time.Millisecond)
+	}
+
+	route := &envoy_route_v3.Route{
+		Match: &envoy_route_v3.RouteMatch{
+			PathSpecifier: &envoy_route_v3.RouteMatch_Prefix{Prefix: "/"},
+		},
+		Action: &envoy_route_v3.Route_Route{Route: action},
+	}
+	if opts.routePath != "" {
+		route.Match.PathSpecifier = &envoy_route_v3.RouteMatch_Path{Path: opts.routePath}
+	}
+	if opts.removeXFCCForApp {
+		route.RequestHeadersToRemove = []string{xfccHeader}
+	}
+	return route
+}
+
+// makeGRPCHTTPFilters returns the HTTP filters that come first for a gRPC
+// service: the gRPC stats filter, then the gRPC HTTP/1.1 bridge.
+func makeGRPCHTTPFilters() ([]*envoy_http_v3.HttpFilter, error) {
+	grpcStatsFilter, err := makeEnvoyHTTPFilter(
+		"envoy.filters.http.grpc_stats",
+		&envoy_grpc_stats_v3.FilterConfig{
+			// Envoy 1.14 deprecated the default "stats_for_all_methods=true",
+			// and Envoy 1.18 changed it to false. Do not use the default.
+			PerMethodStatSpecifier: &envoy_grpc_stats_v3.FilterConfig_StatsForAllMethods{
+				StatsForAllMethods: makeBoolValue(true),
 			},
-			Action: &envoy_route_v3.Route_Route{
-				Route: &envoy_route_v3.RouteAction{
-					ClusterSpecifier: &envoy_route_v3.RouteAction_Cluster{
-						Cluster: opts.cluster,
-					},
-				},
-			},
-		}
-
-		if opts.requestTimeoutMs != nil {
-			r := route.GetRoute()
-			r.Timeout = durationpb.New(time.Duration(*opts.requestTimeoutMs) * time.Millisecond)
-		}
-
-		if opts.idleTimeoutMs != nil {
-			r := route.GetRoute()
-			r.IdleTimeout = durationpb.New(time.Duration(*opts.idleTimeoutMs) * time.Millisecond)
-		}
-
-		if opts.removeXFCCForApp {
-			route.RequestHeadersToRemove = []string{xfccHeader}
-		}
-
-		// If a path is provided, do not match on a catch-all prefix
-		if opts.routePath != "" {
-			route.Match.PathSpecifier = &envoy_route_v3.RouteMatch_Path{Path: opts.routePath}
-		}
-
-		cfg.RouteSpecifier = &envoy_http_v3.HttpConnectionManager_RouteConfig{
-			RouteConfig: &envoy_route_v3.RouteConfiguration{
-				Name: opts.routeName,
-				VirtualHosts: []*envoy_route_v3.VirtualHost{
-					{
-						Name:    opts.filterName,
-						Domains: []string{"*"},
-						Routes: []*envoy_route_v3.Route{
-							route,
-						},
-					},
-				},
-			},
-		}
+		},
+	)
+	if err != nil {
+		return nil, err
 	}
-
-	if opts.protocol == "http2" || opts.protocol == "grpc" {
-		cfg.Http2ProtocolOptions = &envoy_core_v3.Http2ProtocolOptions{}
+	grpcHTTP1Bridge, err := makeEnvoyHTTPFilter(
+		"envoy.filters.http.grpc_http1_bridge",
+		&envoy_grpc_http1_bridge_v3.Config{},
+	)
+	if err != nil {
+		return nil, err
 	}
-
-	// Note the default leads to setting HttpConnectionManager_SANITIZE
-	if opts.forwardClientDetails {
-		cfg.ForwardClientCertDetails = opts.forwardClientPolicy
-		cfg.SetCurrentClientCertDetails = &envoy_http_v3.HttpConnectionManager_SetCurrentClientCertDetails{
-			Subject: &wrapperspb.BoolValue{Value: true},
-			Cert:    true,
-			Chain:   true,
-			Dns:     true,
-			Uri:     true,
-		}
-	}
-
-	// Like injectConnectFilters for L4, here we ensure that the first filter
-	// (other than the "envoy.grpc_http1_bridge" filter) in the http filter
-	// chain of a public listener is the authz filter to prevent unauthorized
-	// access and that every filter chain uses our TLS certs.
-	if len(opts.httpAuthzFilters) > 0 {
-		cfg.HttpFilters = append(opts.httpAuthzFilters, cfg.HttpFilters...)
-	}
-	if opts.requestNormalization != nil {
-		applyRequestNormalization(cfg, opts.requestNormalization)
-	}
-
-	if opts.protocol == "grpc" {
-		grpcHttp1Bridge, err := makeEnvoyHTTPFilter(
-			"envoy.filters.http.grpc_http1_bridge",
-			&envoy_grpc_http1_bridge_v3.Config{},
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		// In envoy 1.14.x the default value "stats_for_all_methods=true" was
-		// deprecated, and was changed to "false" in 1.18.x. Avoid using the
-		// default. TODO: we may want to expose this to users somehow easily.
-		grpcStatsFilter, err := makeEnvoyHTTPFilter(
-			"envoy.filters.http.grpc_stats",
-			&envoy_grpc_stats_v3.FilterConfig{
-				PerMethodStatSpecifier: &envoy_grpc_stats_v3.FilterConfig_StatsForAllMethods{
-					StatsForAllMethods: makeBoolValue(true),
-				},
-			},
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		// Add grpc bridge before router and authz, and the stats in front of that.
-		cfg.HttpFilters = append([]*envoy_http_v3.HttpFilter{
-			grpcStatsFilter,
-			grpcHttp1Bridge,
-		}, cfg.HttpFilters...)
-	}
-
-	return makeFilter("envoy.filters.network.http_connection_manager", cfg)
+	return []*envoy_http_v3.HttpFilter{grpcStatsFilter, grpcHTTP1Bridge}, nil
 }
 
 func makeEnvoyListenerFilter(name string, cfg proto.Message) (*envoy_listener_v3.ListenerFilter, error) {
-	any, err := anypb.New(cfg)
+	typed, err := anypb.New(cfg)
 	if err != nil {
 		return nil, err
 	}
 	return &envoy_listener_v3.ListenerFilter{
 		Name:       name,
-		ConfigType: &envoy_listener_v3.ListenerFilter_TypedConfig{TypedConfig: any},
+		ConfigType: &envoy_listener_v3.ListenerFilter_TypedConfig{TypedConfig: typed},
 	}, nil
 }
 
 func makeFilter(name string, cfg proto.Message) (*envoy_listener_v3.Filter, error) {
-	any, err := anypb.New(cfg)
+	typed, err := anypb.New(cfg)
 	if err != nil {
 		return nil, err
 	}
 
 	return &envoy_listener_v3.Filter{
 		Name:       name,
-		ConfigType: &envoy_listener_v3.Filter_TypedConfig{TypedConfig: any},
+		ConfigType: &envoy_listener_v3.Filter_TypedConfig{TypedConfig: typed},
 	}, nil
 }
 
 func makeEnvoyHTTPFilter(name string, cfg proto.Message) (*envoy_http_v3.HttpFilter, error) {
-	any, err := anypb.New(cfg)
+	typed, err := anypb.New(cfg)
 	if err != nil {
 		return nil, err
 	}
 
 	return &envoy_http_v3.HttpFilter{
 		Name:       name,
-		ConfigType: &envoy_http_v3.HttpFilter_TypedConfig{TypedConfig: any},
+		ConfigType: &envoy_http_v3.HttpFilter_TypedConfig{TypedConfig: typed},
 	}, nil
 }
 
@@ -2891,14 +2854,14 @@ func makeUpstreamTLSTransportSocket(tlsContext *envoy_tls_v3.UpstreamTlsContext)
 }
 
 func makeTransportSocket(name string, config proto.Message) (*envoy_core_v3.TransportSocket, error) {
-	any, err := anypb.New(config)
+	typed, err := anypb.New(config)
 	if err != nil {
 		return nil, err
 	}
 	return &envoy_core_v3.TransportSocket{
 		Name: name,
 		ConfigType: &envoy_core_v3.TransportSocket_TypedConfig{
-			TypedConfig: any,
+			TypedConfig: typed,
 		},
 	}, nil
 }
@@ -2908,7 +2871,7 @@ func makeCommonTLSContextFromFiles(caFile, certFile, keyFile string) *envoy_tls_
 		TlsParams: &envoy_tls_v3.TlsParameters{},
 	}
 
-	// Verify certificate of peer if caFile is specified
+	// With a caFile, verify the certificate of the peer.
 	if caFile != "" {
 		ctx.ValidationContextType = &envoy_tls_v3.CommonTlsContext_ValidationContext{
 			ValidationContext: &envoy_tls_v3.CertificateValidationContext{
@@ -2921,7 +2884,7 @@ func makeCommonTLSContextFromFiles(caFile, certFile, keyFile string) *envoy_tls_
 		}
 	}
 
-	// Present certificate for mTLS if cert and key files are specified
+	// With a cert file and a key file, present the certificate for mTLS.
 	if certFile != "" && keyFile != "" {
 		ctx.TlsCertificates = []*envoy_tls_v3.TlsCertificate{
 			{
@@ -2943,26 +2906,27 @@ func makeCommonTLSContextFromFiles(caFile, certFile, keyFile string) *envoy_tls_
 }
 
 func validateListenerTLSConfig(tlsMinVersion types.TLSVersion, cipherSuites []types.TLSCipherSuite) error {
-	// Validate. Configuring cipher suites is only applicable to connections negotiated
-	// via TLS 1.2 or earlier. Other cases shouldn't be possible as we validate them at
-	// input but be resilient to bugs later.
-	if len(cipherSuites) != 0 {
-		if _, ok := tlsVersionsWithConfigurableCipherSuites[tlsMinVersion]; !ok {
-			return fmt.Errorf("configuring CipherSuites is only applicable to connections negotiated with TLS 1.2 or earlier, TLSMinVersion is set to %s in config", tlsMinVersion)
-		}
+	// Only a connection with TLS 1.2 or earlier has configurable cipher
+	// suites. The input checks do not permit other cases. This check stops a
+	// later bug.
+	if len(cipherSuites) != 0 && !tlsVersionHasConfigurableCipherSuites(tlsMinVersion) {
+		return fmt.Errorf("configuring CipherSuites is only applicable to connections negotiated with TLS 1.2 or earlier, TLSMinVersion is set to %s in config", tlsMinVersion)
 	}
-
 	return nil
 }
 
-var tlsVersionsWithConfigurableCipherSuites = map[types.TLSVersion]struct{}{
-	// Remove these two if Envoy ever sets TLS 1.3 as default minimum
-	types.TLSVersionUnspecified: {},
-	types.TLSVersionAuto:        {},
-
-	types.TLSv1_0: {},
-	types.TLSv1_1: {},
-	types.TLSv1_2: {},
+// tlsVersionHasConfigurableCipherSuites tells if a minimum TLS version
+// permits a cipher suite config. This is true for TLS 1.2 and earlier.
+func tlsVersionHasConfigurableCipherSuites(v types.TLSVersion) bool {
+	switch v {
+	// Remove the unspecified and auto versions if the default minimum version
+	// of Envoy becomes TLS 1.3.
+	case types.TLSVersionUnspecified, types.TLSVersionAuto,
+		types.TLSv1_0, types.TLSv1_1, types.TLSv1_2:
+		return true
+	default:
+		return false
+	}
 }
 
 func makeTLSParametersFromProxyTLSConfig(tlsConf *structs.MeshDirectionalTLSConfig) *envoy_tls_v3.TlsParameters {
@@ -2981,12 +2945,12 @@ func makeTLSParametersFromTLSConfig(
 	tlsParams := envoy_tls_v3.TlsParameters{}
 
 	if tlsMinVersion != types.TLSVersionUnspecified {
-		if minVersion, ok := envoyTLSVersions[tlsMinVersion]; ok {
+		if minVersion, ok := envoyTLSVersion(tlsMinVersion); ok {
 			tlsParams.TlsMinimumProtocolVersion = minVersion
 		}
 	}
 	if tlsMaxVersion != types.TLSVersionUnspecified {
-		if maxVersion, ok := envoyTLSVersions[tlsMaxVersion]; ok {
+		if maxVersion, ok := envoyTLSVersion(tlsMaxVersion); ok {
 			tlsParams.TlsMaximumProtocolVersion = maxVersion
 		}
 	}
@@ -2997,10 +2961,21 @@ func makeTLSParametersFromTLSConfig(
 	return &tlsParams
 }
 
-var envoyTLSVersions = map[types.TLSVersion]envoy_tls_v3.TlsParameters_TlsProtocol{
-	types.TLSVersionAuto: envoy_tls_v3.TlsParameters_TLS_AUTO,
-	types.TLSv1_0:        envoy_tls_v3.TlsParameters_TLSv1_0,
-	types.TLSv1_1:        envoy_tls_v3.TlsParameters_TLSv1_1,
-	types.TLSv1_2:        envoy_tls_v3.TlsParameters_TLSv1_2,
-	types.TLSv1_3:        envoy_tls_v3.TlsParameters_TLSv1_3,
+// envoyTLSVersion returns the Envoy protocol of a TLS version. It returns
+// false for a version that Envoy does not know.
+func envoyTLSVersion(v types.TLSVersion) (envoy_tls_v3.TlsParameters_TlsProtocol, bool) {
+	switch v {
+	case types.TLSVersionAuto:
+		return envoy_tls_v3.TlsParameters_TLS_AUTO, true
+	case types.TLSv1_0:
+		return envoy_tls_v3.TlsParameters_TLSv1_0, true
+	case types.TLSv1_1:
+		return envoy_tls_v3.TlsParameters_TLSv1_1, true
+	case types.TLSv1_2:
+		return envoy_tls_v3.TlsParameters_TLSv1_2, true
+	case types.TLSv1_3:
+		return envoy_tls_v3.TlsParameters_TLSv1_3, true
+	default:
+		return envoy_tls_v3.TlsParameters_TLS_AUTO, false
+	}
 }
