@@ -87,3 +87,5 @@ agent/consul/state/intention.go
 agent/consul/state/intention_ce.go
 agent/consul/state/peering.go
 agent/consul/state/peering_ce.go
+agent/consul/state/config_entry.go
+agent/consul/state/config_entry_ce.go

@@ -96,6 +96,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Legacy intentions: removed before batch 14, as ADR-0002 permits. The `connect-intentions` table, its snapshot records, the transaction operation, the leader routines that moved the intentions and the `ft_si` serf tag are gone.
    - Batch 14: intention.go and intention_ce.go. Shared functions read, write and delete a service-intentions entry. intentionTopologyTxn had 135 lines; a topologyQuery type and 5 smaller functions replace it. The ID-based change functions read the entry in the write transaction.
    - Batch 15: peering.go and peering_ce.go. A peerExports type replaces the 252-line exportedServicesForPeerTxn. Smaller functions replace the secrets write, PeeringWrite, PeeringTrustBundleWrite and peersForServiceTxn. A write with a new name and the ID of another peering stopped the server; it now gives an error. The peering service finds the name conflict with the shared constant PeeringNameInUseText.
+   - Batch 16: config_entry.go and config_entry_ce.go. A graphCheck type replaces the 363-line validateProposedConfigEntryInServiceGraph, and a chainReader type replaces the 266-line readDiscoveryChainConfigEntriesTxn. One generic getter replaces six typed getters. ServiceDiscoveryChain takes a pointer to its compile request and does not change it. The chain name list now uses only the overrides of chain kinds.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

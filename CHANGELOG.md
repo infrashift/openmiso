@@ -57,6 +57,7 @@ change it.
 
 ### Changed
 
+- The jwt-provider errors of a service-intentions write start with a lowercase letter, for example `referenced JWT provider does not exist. Provider name: okta`.
 - The peering write errors start with a lowercase letter, for example `missing peering ID` and `a peering already exists with the name`.
 - The state store errors that tell of an absent registration, ID or name start with a lowercase letter.
 - The error for a session behavior that is not valid starts with a lowercase letter.
@@ -284,6 +285,7 @@ change it.
 
 ### Fixed
 
+- The peer export check of a config entry write counts only service-router, service-splitter and service-resolver entries as discovery chains. Before, a write or a delete of an other kind changed the services of the check. Then the check could miss a chain that is not safe for peers.
 - A peering write with a new name and the ID of another peering gives an error. Before, the server stopped. A peering write without a peering also gives an error.
 - When the server cannot read the intentions for the service topology, the error gives the cause.
 - The error for a service-intentions config entry from `config_entries.bootstrap` when Connect is off starts with a lowercase letter.

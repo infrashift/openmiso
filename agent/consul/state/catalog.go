@@ -4487,7 +4487,7 @@ func (s *Store) ServiceTopology(
 			continue
 		}
 
-		for _, kind := range serviceGraphKinds {
+		for _, kind := range serviceGraphKinds() {
 			idx, entry, err := configEntryTxn(tx, ws, kind, un.Name, &un.EnterpriseMeta)
 			if err != nil {
 				return 0, nil, err

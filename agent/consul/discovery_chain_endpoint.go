@@ -69,7 +69,7 @@ func (c *DiscoveryChain) Get(args *structs.DiscoveryChainRequest, reply *structs
 				OverrideProtocol:       args.OverrideProtocol,
 				OverrideConnectTimeout: args.OverrideConnectTimeout,
 			}
-			index, chain, entries, err := state.ServiceDiscoveryChain(ws, args.Name, entMeta, req)
+			index, chain, entries, err := state.ServiceDiscoveryChain(ws, args.Name, entMeta, &req)
 			if err != nil {
 				return err
 			}

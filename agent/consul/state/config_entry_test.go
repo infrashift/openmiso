@@ -3477,7 +3477,7 @@ func TestStore_MutualTLSMode_Validation_InitialWrite(t *testing.T) {
 		},
 		{
 			mtlsMode: structs.MutualTLSModePermissive,
-			expErr:   permissiveModeNotAllowedError,
+			expErr:   errPermissiveModeNotAllowed,
 		},
 
 		// Mesh config entry contains AllowEnablingPermissiveMutualTLS=false
@@ -3492,7 +3492,7 @@ func TestStore_MutualTLSMode_Validation_InitialWrite(t *testing.T) {
 		{
 			mesh:     &structs.MeshConfigEntry{},
 			mtlsMode: structs.MutualTLSModePermissive,
-			expErr:   permissiveModeNotAllowedError,
+			expErr:   errPermissiveModeNotAllowed,
 		},
 
 		// Mesh config entry exists with AllowEnablingPermissiveMutualTLS=true.
@@ -3567,7 +3567,7 @@ func TestStore_MutualTLSMode_Validation_SubsequentWrite(t *testing.T) {
 				structs.MutualTLSModeStrict:  nil,
 				// Cannot transition from "" -> "permissive"
 				// Cannot transition from "strict" -> "permissive"
-				structs.MutualTLSModePermissive: permissiveModeNotAllowedError,
+				structs.MutualTLSModePermissive: errPermissiveModeNotAllowed,
 			},
 		},
 		{
@@ -3707,7 +3707,7 @@ func TestStateStore_DiscoveryChain_AttachVirtualIPs(t *testing.T) {
 		EvaluateInPartition:  psn.ServiceName.PartitionOrDefault(),
 		EvaluateInDatacenter: "dc1",
 	}
-	idx, chain, _, err := s.ServiceDiscoveryChain(nil, "foo", structs.DefaultEnterpriseMetaInDefaultPartition(), req)
+	idx, chain, _, err := s.ServiceDiscoveryChain(nil, "foo", structs.DefaultEnterpriseMetaInDefaultPartition(), &req)
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), idx)
 	require.Equal(t, []string{"240.0.0.1"}, chain.AutoVirtualIPs)
@@ -3888,4 +3888,51 @@ func TestStore_ValidateJWTProviderIsReferenced(t *testing.T) {
 	require.NoError(t, s.DeleteConfigEntry(1, structs.ServiceIntentions, ixn.Name, nil))
 	// successfully delete the provider after deleting the intention
 	require.NoError(t, s.DeleteConfigEntry(0, structs.JWTProvider, provider.Name, nil))
+}
+
+// TestListDiscoveryChainNamesTxn_Overrides checks that an override changes
+// only the entry of its own kind and name.
+func TestListDiscoveryChainNamesTxn_Overrides(t *testing.T) {
+	s := testConfigStateStore(t)
+	require.NoError(t, s.EnsureConfigEntry(10, &structs.ServiceResolverConfigEntry{
+		Kind: structs.ServiceResolver,
+		Name: "web",
+	}))
+	entMeta := *structs.DefaultEnterpriseMetaInDefaultPartition()
+
+	list := func(overrides map[configentry.KindName]structs.ConfigEntry) []structs.ServiceName {
+		t.Helper()
+		tx := s.db.ReadTxn()
+		defer tx.Abort()
+		_, names, err := listDiscoveryChainNamesTxn(tx, nil, overrides, entMeta)
+		require.NoError(t, err)
+		return names
+	}
+	web := structs.NewServiceName("web", nil)
+
+	// An exported-services entry is not a discovery chain.
+	exports := &structs.ExportedServicesConfigEntry{Name: "foo"}
+	got := list(map[configentry.KindName]structs.ConfigEntry{
+		configentry.NewKindNameForEntry(exports): exports,
+	})
+	require.Equal(t, []structs.ServiceName{web}, got)
+
+	// The deletion of a router does not hide the resolver of the same name.
+	got = list(map[configentry.KindName]structs.ConfigEntry{
+		configentry.NewKindName(structs.ServiceRouter, "web", nil): nil,
+	})
+	require.Equal(t, []structs.ServiceName{web}, got)
+
+	// The deletion of the resolver removes the chain.
+	got = list(map[configentry.KindName]structs.ConfigEntry{
+		configentry.NewKindName(structs.ServiceResolver, "web", nil): nil,
+	})
+	require.Empty(t, got)
+
+	// A proposed splitter adds a chain.
+	splitter := &structs.ServiceSplitterConfigEntry{Kind: structs.ServiceSplitter, Name: "api"}
+	got = list(map[configentry.KindName]structs.ConfigEntry{
+		configentry.NewKindNameForEntry(splitter): splitter,
+	})
+	require.Equal(t, []structs.ServiceName{structs.NewServiceName("api", nil), web}, got)
 }

@@ -74,7 +74,7 @@ func (s serverCompiledDiscoveryChain) Notify(ctx context.Context, req *structs.D
 				return 0, nil, err
 			}
 
-			index, chain, entries, err := store.ServiceDiscoveryChain(ws, req.Name, entMeta, compileReq)
+			index, chain, entries, err := store.ServiceDiscoveryChain(ws, req.Name, entMeta, &compileReq)
 			if err != nil {
 				return 0, nil, err
 			}
