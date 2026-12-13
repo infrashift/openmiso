@@ -129,6 +129,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 22k: the fourth part of `listeners.go`. New functions split the mesh gateway listener and its peered service chain. They make the remote, WAN federation, peering and catch-all chains. One helper makes a TCP proxy chain. The golden files stay the same.
    - Batch 22l: the last part of `listeners.go`. New functions split `makeHTTPFilter` and `injectHTTPFilterOnFilterChains`. Two switch functions replace the TLS package variables. The listener option structs go by pointer. `listeners.go` is in `.lint-clean`. The golden files stay the same.
    - Batch 22m: `xds.go` and 17 test files of `agent/xds` go into `.lint-clean`. The batch fixes their lint and STE findings. A test case changed a copy of each upstream, so it tested nothing new. The bug register has a row. Only `delta_test.go` of `agent/xds` stays out.
+   - Batch 22n: `delta_test.go` is in `.lint-clean`. The test reads the stream gauge, the endpoints and the extension resources with checked type assertions. All files of `agent/xds` are now in `.lint-clean`, except the generated `z_xds_packages.go` and its test. The next work is `agent/proxycfg`.
 5. `agent/dns`.
 6. `api`, then `command`.
 

@@ -26,7 +26,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/infrashift/openmiso/acl"
-	"github.com/infrashift/openmiso/agent/grpc-external/limiter"
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
@@ -37,13 +36,13 @@ import (
 	"github.com/infrashift/openmiso/version"
 )
 
-// NOTE: For these tests, prefer not using xDS protobuf "factory" methods if
-// possible to avoid using them to test themselves.
+// NOTE: For these tests, do not use the xDS protobuf "factory" methods when
+// possible. Then the tests do not use the code that they test.
 //
-// Stick to very straightforward stuff in xds_protocol_helpers_test.go.
+// Keep xds_protocol_helpers_test.go simple.
 
 func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
-	aclResolve := func(id string) (acl.Authorizer, error) {
+	aclResolve := func(_ string) (acl.Authorizer, error) {
 		// Allow all
 		return acl.RootAuthorizer("manage"), nil
 	}
@@ -73,9 +72,8 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 				}
 			})
 
-		// Send initial cluster discover. We'll assume we are testing a partial
-		// reconnect and include some initial resource versions that will be
-		// cleaned up.
+		// Send the first cluster discover. This is a partial reconnect, so it
+		// includes some old resource versions. The server removes them later.
 		envoy.SendDeltaReq(t, xdscommon.ClusterType, &envoy_discovery_v3.DeltaDiscoveryRequest{
 			InitialResourceVersions: mustMakeVersionMap(t,
 				makeTestCluster(t, snap, "tcp:geo-cache"),
@@ -104,7 +102,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 
 		// Envoy then tries to discover endpoints for those clusters.
 		envoy.SendDeltaReq(t, xdscommon.EndpointType, &envoy_discovery_v3.DeltaDiscoveryRequest{
-			// We'll assume we are testing a partial "reconnect"
+			// This is a partial "reconnect".
 			InitialResourceVersions: mustMakeVersionMap(t,
 				makeTestEndpoints(t, snap, "tcp:geo-cache"),
 			),
@@ -112,16 +110,16 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 				"db.default.dc1.internal.11111111-2222-3333-4444-555555555555.miso",
 				// "geo-cache.default.dc1.query.11111111-2222-3333-4444-555555555555.consul",
 				//
-				// Include "fake-endpoints" here to test subscribing to an unknown
-				// thing and have consul tell us there's no data for it.
+				// Include "fake-endpoints", to subscribe to an unknown name. The
+				// server must tell that it has no data for it.
 				"fake-endpoints",
 			},
 		})
 
-		// We should get a response immediately since the config is already present in
-		// the server for endpoints. Note that this should not be racy if the server
-		// is behaving well since the Cluster send above should be blocked until we
-		// deliver a new config version.
+		// The server already has the config for the endpoints, so a response
+		// comes immediately. This is not a race when the server operates
+		// correctly, because the Cluster send above blocks until the test
+		// delivers a new config version.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.EndpointType,
 			Nonce:   hexString(2),
@@ -132,10 +130,10 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 			),
 		})
 
-		// After receiving the endpoints Envoy sends an ACK for the cluster
+		// When Envoy gets the endpoints, it sends an ACK for the cluster.
 		envoy.SendDeltaReqACK(t, xdscommon.ClusterType, 1)
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// Envoy now sends listener request
@@ -144,7 +142,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 		// It also (in parallel) issues the endpoint ACK
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 2)
 
-		// And should get a response immediately.
+		// A response comes immediately.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ListenerType,
 			Nonce:   hexString(3),
@@ -155,7 +153,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 			),
 		})
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// ACKs the listener
@@ -179,7 +177,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 4)
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		requireExtensionMetrics(t, scenario, api.BuiltinLuaExtension, sid, nil)
@@ -198,7 +196,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
-		// now reconfigure the snapshot and JUST edit the endpoints to strike one of the two current endpoints for db.
+		// Change only the endpoints of the snapshot. Remove one of the two endpoints of db.
 		snap = newTestSnapshot(t, snap, "", nil)
 		deleteAllButOneEndpoint(snap, UID("db"), "db.default.default.dc1")
 		mgr.DeliverConfig(t, sid, snap)
@@ -208,7 +206,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 	})
 
 	testutil.RunStep(t, "restore endpoint subscription", func(t *testing.T) {
-		// Restore db's deleted endpoints by generating a new snapshot.
+		// Make a new snapshot. It has the deleted endpoints of db again.
 		snap = newTestSnapshot(t, snap, "", nil)
 		mgr.DeliverConfig(t, sid, snap)
 
@@ -239,14 +237,14 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 		// Force sends to fail
 		envoy.SetSendErr(errors.New("test error"))
 
-		// Trigger only an EDS update by deleting endpoints again.
+		// Delete the endpoints again. This causes only an EDS update.
 		deleteAllButOneEndpoint(snap, UID("db"), "db.default.default.dc1")
 
 		// We never send any replies about this change because we died.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 	})
 
-	envoy.Close()
+	require.NoError(t, envoy.Close())
 	select {
 	case err := <-errCh:
 		require.NoError(t, err)
@@ -256,7 +254,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 }
 
 func TestServer_DeltaAggregatedResources_v3_NackLoop(t *testing.T) {
-	aclResolve := func(id string) (acl.Authorizer, error) {
+	aclResolve := func(_ string) (acl.Authorizer, error) {
 		// Allow all
 		return acl.RootAuthorizer("manage"), nil
 	}
@@ -307,10 +305,10 @@ func TestServer_DeltaAggregatedResources_v3_NackLoop(t *testing.T) {
 			},
 		})
 
-		// We should get a response immediately since the config is already present in
-		// the server for endpoints. Note that this should not be racy if the server
-		// is behaving well since the Cluster send above should be blocked until we
-		// deliver a new config version.
+		// The server already has the config for the endpoints, so a response
+		// comes immediately. This is not a race when the server operates
+		// correctly, because the Cluster send above blocks until the test
+		// delivers a new config version.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.EndpointType,
 			Nonce:   hexString(2),
@@ -320,10 +318,10 @@ func TestServer_DeltaAggregatedResources_v3_NackLoop(t *testing.T) {
 			),
 		})
 
-		// After receiving the endpoints Envoy sends an ACK for the clusters
+		// When Envoy gets the endpoints, it sends an ACK for the clusters.
 		envoy.SendDeltaReqACK(t, xdscommon.ClusterType, 1)
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// Envoy now sends listener request
@@ -332,7 +330,7 @@ func TestServer_DeltaAggregatedResources_v3_NackLoop(t *testing.T) {
 		// It also (in parallel) issues the endpoint ACK
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 2)
 
-		// And should get a response immediately.
+		// A response comes immediately.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ListenerType,
 			Nonce:   hexString(3),
@@ -344,14 +342,14 @@ func TestServer_DeltaAggregatedResources_v3_NackLoop(t *testing.T) {
 			),
 		})
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
-		// Envoy NACKs the listener update due to the bad public listener
+		// Envoy sends a NACK for the listener update, because the public listener is bad.
 		envoy.SendDeltaReqNACK(t, xdscommon.ListenerType, 3, &rpcstatus.Status{})
 
-		// Consul should not respond until a new snapshot is delivered
-		// because the current snapshot is known to be bad.
+		// The server does not respond until the test delivers a new snapshot,
+		// because the current snapshot is bad.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 	})
 
@@ -360,25 +358,25 @@ func TestServer_DeltaAggregatedResources_v3_NackLoop(t *testing.T) {
 		snap.Port = 9999
 		mgr.DeliverConfig(t, sid, snap)
 
-		// And should send a response immediately.
+		// The server sends a response immediately.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ListenerType,
 			Nonce:   hexString(4),
 			Resources: makeTestResources(t,
-				// Send a public listener that Envoy will accept
+				// Send a public listener that Envoy accepts.
 				makeTestListener(t, snap, "tcp:public_listener"),
 				makeTestListener(t, snap, "tcp:db"),
 				makeTestListener(t, snap, "tcp:geo-cache"),
 			),
 		})
 
-		// New listener is acked now
+		// Envoy sends an ACK for the new listener.
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 4)
 
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 	})
 
-	envoy.Close()
+	require.NoError(t, envoy.Close())
 	select {
 	case err := <-errCh:
 		require.NoError(t, err)
@@ -388,7 +386,7 @@ func TestServer_DeltaAggregatedResources_v3_NackLoop(t *testing.T) {
 }
 
 func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
-	aclResolve := func(id string) (acl.Authorizer, error) {
+	aclResolve := func(_ string) (acl.Authorizer, error) {
 		// Allow all
 		return acl.RootAuthorizer("manage"), nil
 	}
@@ -433,10 +431,10 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 			},
 		})
 
-		// We should get a response immediately since the config is already present in
-		// the server for endpoints. Note that this should not be racy if the server
-		// is behaving well since the Cluster send above should be blocked until we
-		// deliver a new config version.
+		// The server already has the config for the endpoints, so a response
+		// comes immediately. This is not a race when the server operates
+		// correctly, because the Cluster send above blocks until the test
+		// delivers a new config version.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.EndpointType,
 			Nonce:   hexString(2),
@@ -446,10 +444,10 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 			),
 		})
 
-		// After receiving the endpoints Envoy sends an ACK for the clusters
+		// When Envoy gets the endpoints, it sends an ACK for the clusters.
 		envoy.SendDeltaReqACK(t, xdscommon.ClusterType, 1)
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// Envoy now sends listener request
@@ -458,7 +456,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 		// It also (in parallel) issues the endpoint ACK
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 2)
 
-		// And should get a response immediately.
+		// A response comes immediately.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ListenerType,
 			Nonce:   hexString(3),
@@ -469,13 +467,13 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 			),
 		})
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// ACKs the listener
 		envoy.SendDeltaReqACK(t, xdscommon.ListenerType, 3)
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 	})
 
@@ -493,7 +491,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 	mgr.DeliverConfig(t, sid, snap)
 
 	testutil.RunStep(t, "with-rds", func(t *testing.T) {
-		// Just the "db" listener sees a change
+		// Only the "db" listener changes.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ListenerType,
 			Nonce:   hexString(4),
@@ -502,7 +500,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 			),
 		})
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// Envoy now sends routes request
@@ -512,7 +510,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 			},
 		})
 
-		// And should get a response immediately.
+		// A response comes immediately.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.RouteType,
 			Nonce:   hexString(5),
@@ -521,14 +519,14 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 			),
 		})
 
-		// After receiving the routes, Envoy sends acks back for the listener and routes.
+		// When Envoy gets the routes, it sends ACKs for the listener and the routes.
 		envoy.SendDeltaReqACK(t, xdscommon.ListenerType, 4)
 		envoy.SendDeltaReqACK(t, xdscommon.RouteType, 5)
 
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 	})
 
-	envoy.Close()
+	require.NoError(t, envoy.Close())
 	select {
 	case err := <-errCh:
 		require.NoError(t, err)
@@ -540,15 +538,15 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2(t *testing.T) {
 func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T) {
 	// This illustrates a scenario related to https://github.com/hashicorp/consul/issues/10563
 
-	aclResolve := func(id string) (acl.Authorizer, error) {
+	aclResolve := func(_ string) (acl.Authorizer, error) {
 		// Allow all
 		return acl.RootAuthorizer("manage"), nil
 	}
 	scenario := newTestServerDeltaScenario(t, aclResolve, "web-sidecar-proxy", "", 0)
 	server, mgr, errCh, envoy := scenario.server, scenario.mgr, scenario.errCh, scenario.envoy
 
-	// This mutateFn causes any endpoint with a name containing "geo-cache" to be
-	// omitted from the response while the hack is active.
+	// While the hack is active, this mutateFn removes each endpoint with
+	// "geo-cache" in its name from the response.
 	var slowHackDisabled uint32
 	server.ResourceMapMutateFn = func(resourceMap *xdscommon.IndexedResources) {
 		if atomic.LoadUint32(&slowHackDisabled) == 1 {
@@ -601,12 +599,12 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 			},
 		})
 
-		// We should get a response immediately since the config is already present in
-		// the server for endpoints. Note that this should not be racy if the server
-		// is behaving well since the Cluster send above should be blocked until we
-		// deliver a new config version.
+		// The server already has the config for the endpoints, so a response
+		// comes immediately. This is not a race when the server operates
+		// correctly, because the Cluster send above blocks until the test
+		// delivers a new config version.
 		//
-		// NOTE: we do NOT return back geo-cache yet
+		// NOTE: the response does NOT include geo-cache yet.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.EndpointType,
 			Nonce:   hexString(2),
@@ -616,14 +614,14 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 			),
 		})
 
-		// After receiving the endpoints Envoy sends an ACK for the clusters.
-		// Envoy aims to wait to receive endpoints before ACKing clusters,
-		// but because it received an update for at least one of the clusters it cares about
-		// then it will ACK despite not having received an update for all clusters.
-		// This behavior was observed against Envoy v1.21 and v1.23.
+		// When Envoy gets the endpoints, it sends an ACK for the clusters.
+		// Envoy tries to wait for the endpoints before it sends an ACK for the
+		// clusters. It got an update for one or more of its clusters, so it sends
+		// the ACK, also without updates for all the clusters. Envoy v1.21 and
+		// v1.23 showed this behavior.
 		envoy.SendDeltaReqACK(t, xdscommon.ClusterType, 1)
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// Envoy now sends listener request
@@ -632,7 +630,7 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 		// It also (in parallel) issues the endpoint ACK
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 2)
 
-		// And should get a response immediately.
+		// A response comes immediately.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ListenerType,
 			Nonce:   hexString(3),
@@ -643,7 +641,7 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 			),
 		})
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// ACKs the listener
@@ -654,8 +652,8 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 	atomic.StoreUint32(&slowHackDisabled, 1)
 
 	testutil.RunStep(t, "delayed endpoint update finally comes in", func(t *testing.T) {
-		// Trigger the xds.Server select{} to wake up and notice our hack is disabled.
-		// The actual contents of this change are irrelevant.
+		// Wake up the select{} of xds.Server, so that it sees that the hack is off.
+		// The contents of this change are not important.
 		snap = newTestSnapshot(t, snap, "", nil)
 		mgr.DeliverConfig(t, sid, snap)
 
@@ -667,14 +665,14 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 			),
 		})
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// It also (in parallel) issues the endpoint ACK
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 4)
 	})
 
-	envoy.Close()
+	require.NoError(t, envoy.Close())
 	select {
 	case err := <-errCh:
 		require.NoError(t, err)
@@ -684,7 +682,7 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 }
 
 func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpactEndpoints(t *testing.T) {
-	aclResolve := func(id string) (acl.Authorizer, error) {
+	aclResolve := func(_ string) (acl.Authorizer, error) {
 		// Allow all
 		return acl.RootAuthorizer("manage"), nil
 	}
@@ -729,10 +727,10 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 			},
 		})
 
-		// We should get a response immediately since the config is already present in
-		// the server for endpoints. Note that this should not be racy if the server
-		// is behaving well since the Cluster send above should be blocked until we
-		// deliver a new config version.
+		// The server already has the config for the endpoints, so a response
+		// comes immediately. This is not a race when the server operates
+		// correctly, because the Cluster send above blocks until the test
+		// delivers a new config version.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.EndpointType,
 			Nonce:   hexString(2),
@@ -742,10 +740,10 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 			),
 		})
 
-		// After receiving the endpoints Envoy sends an ACK for the clusters
+		// When Envoy gets the endpoints, it sends an ACK for the clusters.
 		envoy.SendDeltaReqACK(t, xdscommon.ClusterType, 1)
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// Envoy now sends listener request
@@ -754,7 +752,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 		// It also (in parallel) issues the endpoint ACK
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 2)
 
-		// And should get a response immediately.
+		// A response comes immediately.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ListenerType,
 			Nonce:   hexString(3),
@@ -765,7 +763,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 			),
 		})
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// ACKs the listener
@@ -781,7 +779,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 		})
 		mgr.DeliverConfig(t, sid, snap)
 
-		// The cluster is updated
+		// The server updates the cluster.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ClusterType,
 			Nonce:   hexString(4),
@@ -792,8 +790,8 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 			),
 		})
 
-		// And we re-send the endpoints for the updated cluster after getting the
-		// ACK for the cluster.
+		// After the ACK for the cluster, the server sends the endpoints of the
+		// updated cluster again.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.EndpointType,
 			Nonce:   hexString(5),
@@ -807,11 +805,11 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 		envoy.SendDeltaReqACK(t, xdscommon.ClusterType, 4)
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 5)
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 	})
 
-	envoy.Close()
+	require.NoError(t, envoy.Close())
 	select {
 	case err := <-errCh:
 		require.NoError(t, err)
@@ -821,7 +819,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 }
 
 func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChangesImpactRoutes(t *testing.T) {
-	aclResolve := func(id string) (acl.Authorizer, error) {
+	aclResolve := func(_ string) (acl.Authorizer, error) {
 		// Allow all
 		return acl.RootAuthorizer("manage"), nil
 	}
@@ -872,10 +870,10 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 			},
 		})
 
-		// We should get a response immediately since the config is already present in
-		// the server for endpoints. Note that this should not be racy if the server
-		// is behaving well since the Cluster send above should be blocked until we
-		// deliver a new config version.
+		// The server already has the config for the endpoints, so a response
+		// comes immediately. This is not a race when the server operates
+		// correctly, because the Cluster send above blocks until the test
+		// delivers a new config version.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.EndpointType,
 			Nonce:   hexString(2),
@@ -885,10 +883,10 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 			),
 		})
 
-		// After receiving the endpoints Envoy sends an ACK for the clusters
+		// When Envoy gets the endpoints, it sends an ACK for the clusters.
 		envoy.SendDeltaReqACK(t, xdscommon.ClusterType, 1)
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// Envoy now sends listener request
@@ -897,7 +895,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 		// It also (in parallel) issues the endpoint ACK
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 2)
 
-		// And should get a response immediately.
+		// A response comes immediately.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ListenerType,
 			Nonce:   hexString(3),
@@ -908,7 +906,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 			),
 		})
 
-		// We are caught up, so there should be nothing queued to send.
+		// The server sent all the updates, so its send queue is empty.
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
 		// Envoy now sends routes request
@@ -918,7 +916,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 			},
 		})
 
-		// And should get a response immediately.
+		// A response comes immediately.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.RouteType,
 			Nonce:   hexString(4),
@@ -927,7 +925,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 			),
 		})
 
-		// After receiving the routes, Envoy sends acks back for the listener and routes.
+		// When Envoy gets the routes, it sends ACKs for the listener and the routes.
 		envoy.SendDeltaReqACK(t, xdscommon.ListenerType, 3)
 		envoy.SendDeltaReqACK(t, xdscommon.RouteType, 4)
 
@@ -949,7 +947,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 		})
 		mgr.DeliverConfig(t, sid, snap)
 
-		// db cluster is refreshed (unrelated to the test scenario other than it's required)
+		// The server refreshes the db cluster. The test needs this step, but it is not the subject of the test.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ClusterType,
 			Nonce:   hexString(5),
@@ -960,10 +958,10 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 
 		envoy.SendDeltaReqACK(t, xdscommon.ClusterType, 5)
 
-		// The behaviors of Cluster updates triggering re-sends of Endpoint updates
-		// tested in TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpactEndpoints
-		// triggers here. It is not explicitly under test, but we have to get past
-		// this exchange to get to the part we care about.
+		// A Cluster update causes the server to send the Endpoint updates again.
+		// TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpactEndpoints
+		// tests this behavior. This test must get past this exchange to get to
+		// its subject.
 
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.EndpointType,
@@ -975,7 +973,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 6)
 
-		// the listener is updated
+		// The server updates the listener.
 		assertDeltaResponseSent(t, envoy.deltaStream.sendCh, &envoy_discovery_v3.DeltaDiscoveryResponse{
 			TypeUrl: xdscommon.ListenerType,
 			Nonce:   hexString(7),
@@ -993,14 +991,14 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_HTTP2_RDS_listenerChan
 			),
 		})
 
-		// After receiving the routes, Envoy sends acks back for the listener and routes.
+		// When Envoy gets the routes, it sends ACKs for the listener and the routes.
 		envoy.SendDeltaReqACK(t, xdscommon.ListenerType, 7)
 		envoy.SendDeltaReqACK(t, xdscommon.RouteType, 8)
 
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 	})
 
-	envoy.Close()
+	require.NoError(t, envoy.Close())
 	select {
 	case err := <-errCh:
 		require.NoError(t, err)
@@ -1018,11 +1016,10 @@ func TestServer_DeltaAggregatedResources_v3_ACLEnforcement(t *testing.T) {
 		wantDenied  bool
 		cfgSnap     *proxycfg.ConfigSnapshot
 	}{
-		// Note that although we've stubbed actual ACL checks in the testManager
-		// ConnectAuthorize mock, by asserting against specific reason strings here
-		// even in the happy case which can't match the default one returned by the
-		// mock we are implicitly validating that the implementation used the
-		// correct token from the context.
+		// The ConnectAuthorize mock of testManager has no real ACL checks. But the
+		// test checks for specific reason strings, also when the result is a
+		// success. The default reason of the mock cannot match them. So the test
+		// also verifies that the code used the correct token from the context.
 		{
 			name:        "no ACLs configured",
 			defaultDeny: false,
@@ -1075,9 +1072,8 @@ func TestServer_DeltaAggregatedResources_v3_ACLEnforcement(t *testing.T) {
 				lock.Unlock()
 			}()
 
-			// aclResolve may be called in a goroutine even after a
-			// testcase tt returns. Capture the variable as tc so the
-			// values don't swap in the next iteration.
+			// A goroutine can call aclResolve after the test case tt returns. Keep
+			// the value in tc, so that the next iteration does not change it.
 			tc := tt
 			aclResolve := func(id string) (acl.Authorizer, error) {
 				if !tc.defaultDeny {
@@ -1085,7 +1081,7 @@ func TestServer_DeltaAggregatedResources_v3_ACLEnforcement(t *testing.T) {
 					return acl.RootAuthorizer("allow"), nil
 				}
 				if tc.acl == "" {
-					// No token and defaultDeny is denied
+					// Without a token, defaultDeny denies the request.
 					return acl.RootAuthorizer("deny"), nil
 				}
 
@@ -1096,7 +1092,7 @@ func TestServer_DeltaAggregatedResources_v3_ACLEnforcement(t *testing.T) {
 					return acl.DenyAll().ToAllowAuthorizer(), nil
 				}
 
-				// Ensure the correct token was passed
+				// Verify that the caller gave the correct token.
 				require.Equal(t, tc.token, id)
 				// Parse the ACL and enforce it
 				policy, err := acl.NewPolicyFromSource(tc.acl, nil, nil)
@@ -1118,9 +1114,9 @@ func TestServer_DeltaAggregatedResources_v3_ACLEnforcement(t *testing.T) {
 			}
 			mgr.DeliverConfig(t, sid, snap)
 
-			// Send initial listener discover, in real life Envoy always sends cluster
-			// first but it doesn't really matter and listener has a response that
-			// includes the token in the ext rbac filter so lets us test more stuff.
+			// Send the first listener discover. A real Envoy always sends the cluster
+			// discover first, but the order is not important. The listener response
+			// has the token in the ext rbac filter, so the test can check more.
 			envoy.SendDeltaReq(t, xdscommon.ListenerType, nil)
 
 			// If there is no token, check that we increment the gauge
@@ -1149,16 +1145,16 @@ func TestServer_DeltaAggregatedResources_v3_ACLEnforcement(t *testing.T) {
 				// Close the client stream since all is well. We _don't_ do this in the
 				// expected error case because we want to verify the error closes the
 				// stream from server side.
-				envoy.Close()
+				require.NoError(t, envoy.Close())
 			}
 
 			select {
 			case err := <-errCh:
 				if tt.wantDenied {
 					require.Error(t, err)
-					status, ok := status.FromError(err)
+					st, ok := status.FromError(err)
 					require.True(t, ok)
-					require.Equal(t, codes.PermissionDenied, status.Code())
+					require.Equal(t, codes.PermissionDenied, st.Code())
 					require.Contains(t, err.Error(), "Permission denied")
 					mgr.AssertWatchCancelled(t, sid)
 				} else {
@@ -1168,7 +1164,7 @@ func TestServer_DeltaAggregatedResources_v3_ACLEnforcement(t *testing.T) {
 				t.Fatalf("timed out waiting for handler to finish")
 			}
 
-			// If there is no token, check that we decrement the gauge
+			// Without a token, check that the server decrements the gauge.
 			if tt.token == "" {
 				retry.Run(t, func(r *retry.R) {
 					data := scenario.sink.Data()
@@ -1199,7 +1195,7 @@ func TestServer_DeltaAggregatedResources_v3_ACLTokenDeleted_StreamTerminatedDuri
 	validToken.Store(token)
 
 	aclResolve := func(id string) (acl.Authorizer, error) {
-		if token := validToken.Load(); token == nil || id != token.(string) {
+		if valid, ok := validToken.Load().(string); !ok || id != valid {
 			return nil, acl.ErrNotFound
 		}
 
@@ -1297,7 +1293,7 @@ func TestServer_DeltaAggregatedResources_v3_ACLTokenDeleted_StreamTerminatedInBa
 	validToken.Store(token)
 
 	aclResolve := func(id string) (acl.Authorizer, error) {
-		if token := validToken.Load(); token == nil || id != token.(string) {
+		if valid, ok := validToken.Load().(string); !ok || id != valid {
 			return nil, acl.ErrNotFound
 		}
 
@@ -1381,7 +1377,7 @@ func TestServer_DeltaAggregatedResources_v3_ACLTokenDeleted_StreamTerminatedInBa
 }
 
 func TestServer_DeltaAggregatedResources_v3_IngressEmptyResponse(t *testing.T) {
-	aclResolve := func(id string) (acl.Authorizer, error) {
+	aclResolve := func(_ string) (acl.Authorizer, error) {
 		// Allow all
 		return acl.RootAuthorizer("manage"), nil
 	}
@@ -1428,7 +1424,7 @@ func TestServer_DeltaAggregatedResources_v3_IngressEmptyResponse(t *testing.T) {
 
 	assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
-	envoy.Close()
+	require.NoError(t, envoy.Close())
 	select {
 	case err := <-errCh:
 		require.NoError(t, err)
@@ -1438,7 +1434,7 @@ func TestServer_DeltaAggregatedResources_v3_IngressEmptyResponse(t *testing.T) {
 }
 
 func TestServer_DeltaAggregatedResources_v3_CapacityReached(t *testing.T) {
-	aclResolve := func(id string) (acl.Authorizer, error) { return acl.ManageAll(), nil }
+	aclResolve := func(_ string) (acl.Authorizer, error) { return acl.ManageAll(), nil }
 
 	scenario := newTestServerDeltaScenario(t, aclResolve, "web-sidecar-proxy", "", 0)
 	mgr, errCh, envoy := scenario.mgr, scenario.errCh, scenario.envoy
@@ -1465,14 +1461,8 @@ func TestServer_DeltaAggregatedResources_v3_CapacityReached(t *testing.T) {
 	}
 }
 
-type capacityReachedLimiter struct{}
-
-func (capacityReachedLimiter) BeginSession() (limiter.Session, error) {
-	return nil, limiter.ErrCapacityReached
-}
-
 func TestServer_DeltaAggregatedResources_v3_StreamDrained(t *testing.T) {
-	aclResolve := func(id string) (acl.Authorizer, error) { return acl.ManageAll(), nil }
+	aclResolve := func(_ string) (acl.Authorizer, error) { return acl.ManageAll(), nil }
 	scenario := newTestServerDeltaScenario(t, aclResolve, "web-sidecar-proxy", "", 0)
 	mgr, errCh, envoy := scenario.mgr, scenario.errCh, scenario.envoy
 
@@ -1622,8 +1612,10 @@ func Test_validateAndApplyEnvoyExtension_Validations(t *testing.T) {
 		errString     string
 	}
 
-	envoyVersion, _ := goversion.NewVersion("1.25.0")
-	consulVersion, _ := goversion.NewVersion("1.16.0")
+	envoyVersion, err := goversion.NewVersion("1.25.0")
+	require.NoError(t, err)
+	consulVersion, err := goversion.NewVersion("1.16.0")
+	require.NoError(t, err)
 
 	svc := api.CompoundServiceName{
 		Name:      "s1",
@@ -1766,7 +1758,8 @@ func Test_applyEnvoyExtension_CanApply(t *testing.T) {
 
 			result, err := applyEnvoyExtension(&extender, indexedResources, config)
 			require.NoError(t, err)
-			resultListener := result.Index[xdscommon.ListenerType][xdscommon.OutboundListenerName].(*envoy_listener_v3.Listener)
+			resultListener, ok := result.Index[xdscommon.ListenerType][xdscommon.OutboundListenerName].(*envoy_listener_v3.Listener)
+			require.True(t, ok)
 			require.Equal(t, tc.canApply, resultListener.IgnoreGlobalConnLimit)
 		})
 	}
@@ -1791,8 +1784,7 @@ func Test_applyEnvoyExtension_PartialApplicationDisallowed(t *testing.T) {
 			fail:            true,
 			returnOnFailure: true,
 		},
-		// Ensure that under normal circumstances, the extension would succeed in
-		// modifying resources.
+		// Verify that the extension changes the resources when it does not fail.
 		{
 			name: "success: resources modified",
 			fail: false,
@@ -1809,8 +1801,8 @@ func Test_applyEnvoyExtension_PartialApplicationDisallowed(t *testing.T) {
 				extender := extensioncommon.BasicEnvoyExtender{
 					Extension: &partialFailureExtension{
 						returnOnFailure: tc.returnOnFailure,
-						// Alternate which resource fails so that we can test for
-						// partial modification independent of patch order.
+						// Change which resource fails. Then the test checks a
+						// partial change, and the patch order is not important.
 						failListener: tc.fail && indexType == xdscommon.ListenerType,
 						failCluster:  tc.fail && indexType == xdscommon.ClusterType,
 					},
@@ -1826,8 +1818,8 @@ func Test_applyEnvoyExtension_PartialApplicationDisallowed(t *testing.T) {
 					},
 				}
 				cluster := &envoy_cluster_v3.Cluster{
-					Name:          xdscommon.LocalAppClusterName,
-					RespectDnsTtl: false,
+					Name:                      xdscommon.LocalAppClusterName,
+					IgnoreHealthOnHostRemoval: false,
 				}
 				listener := &envoy_listener_v3.Listener{
 					Name:                  xdscommon.OutboundListenerName,
@@ -1849,16 +1841,20 @@ func Test_applyEnvoyExtension_PartialApplicationDisallowed(t *testing.T) {
 					require.NoError(t, err)
 				}
 
-				resultListener := result.Index[xdscommon.ListenerType][xdscommon.OutboundListenerName].(*envoy_listener_v3.Listener)
-				resultCluster := result.Index[xdscommon.ClusterType][xdscommon.LocalAppClusterName].(*envoy_cluster_v3.Cluster)
+				resultListener, ok := result.Index[xdscommon.ListenerType][xdscommon.OutboundListenerName].(*envoy_listener_v3.Listener)
+				require.True(t, ok)
+				resultCluster, ok := result.Index[xdscommon.ClusterType][xdscommon.LocalAppClusterName].(*envoy_cluster_v3.Cluster)
+				require.True(t, ok)
 				require.Equal(t, !tc.fail, resultListener.IgnoreGlobalConnLimit)
-				require.Equal(t, !tc.fail, resultCluster.RespectDnsTtl)
+				require.Equal(t, !tc.fail, resultCluster.IgnoreHealthOnHostRemoval)
 
-				// Regardless of success, original values should not be modified.
-				originalListener := indexedResources.Index[xdscommon.ListenerType][xdscommon.OutboundListenerName].(*envoy_listener_v3.Listener)
-				originalCluster := indexedResources.Index[xdscommon.ClusterType][xdscommon.LocalAppClusterName].(*envoy_cluster_v3.Cluster)
+				// After a success or a failure, the original values do not change.
+				originalListener, ok := indexedResources.Index[xdscommon.ListenerType][xdscommon.OutboundListenerName].(*envoy_listener_v3.Listener)
+				require.True(t, ok)
+				originalCluster, ok := indexedResources.Index[xdscommon.ClusterType][xdscommon.LocalAppClusterName].(*envoy_cluster_v3.Cluster)
+				require.True(t, ok)
 				require.False(t, originalListener.IgnoreGlobalConnLimit)
-				require.False(t, originalCluster.RespectDnsTtl)
+				require.False(t, originalCluster.IgnoreHealthOnHostRemoval)
 			})
 		}
 	}
@@ -1913,8 +1909,8 @@ func Test_applyEnvoyExtension_HandlesPanics(t *testing.T) {
 
 			_, err := applyEnvoyExtension(&extender, indexedResources, config)
 
-			// We did not panic, good.
-			// First assert our test is valid by forcing a panic, then check the error message that was returned.
+			// There was no panic, as expected. First, make a panic to show that the
+			// test is valid. Then check the error message that the call returned.
 			if tc.panicOnCanApply {
 				require.PanicsWithError(t, "this is an expected failure in CanApply", func() {
 					extension.CanApply(config)
@@ -1923,7 +1919,7 @@ func Test_applyEnvoyExtension_HandlesPanics(t *testing.T) {
 			}
 			if tc.panicOnPatch {
 				require.PanicsWithError(t, "this is an expected failure in PatchListener", func() {
-					_, _, _ = extension.PatchListener(config.GetListenerPayload(listener))
+					_, _, _ = extension.PatchListener(config.GetListenerPayload(listener)) //nolint:errcheck // The call panics, so it returns no value.
 				})
 				require.ErrorContains(t, err, "attempt to apply Envoy extension \"maybePanicExtension\" caused an unexpected panic: this is an expected failure in PatchListener")
 			}
@@ -1961,7 +1957,7 @@ func (p *partialFailureExtension) CanApply(_ *extensioncommon.RuntimeConfig) boo
 }
 
 func (p *partialFailureExtension) PatchListener(payload extensioncommon.ListenerPayload) (*envoy_listener_v3.Listener, bool, error) {
-	// Modify original input message
+	// Change the original input message.
 	payload.Message.IgnoreGlobalConnLimit = true
 
 	err := fmt.Errorf("oops - listener patch failed")
@@ -1980,8 +1976,8 @@ func (p *partialFailureExtension) PatchListener(payload extensioncommon.Listener
 }
 
 func (p *partialFailureExtension) PatchCluster(payload extensioncommon.ClusterPayload) (*envoy_cluster_v3.Cluster, bool, error) {
-	// Modify original input message
-	payload.Message.RespectDnsTtl = true
+	// Change the original input message.
+	payload.Message.IgnoreHealthOnHostRemoval = true
 
 	err := fmt.Errorf("oops - cluster patch failed")
 	if !p.failCluster {
@@ -2008,14 +2004,14 @@ var _ extensioncommon.BasicExtension = (*maybePanicExtension)(nil)
 
 func (m *maybePanicExtension) CanApply(_ *extensioncommon.RuntimeConfig) bool {
 	if m.panicOnCanApply {
-		panic(fmt.Errorf("this is an expected failure in CanApply"))
+		panic(fmt.Errorf("this is an expected failure in CanApply")) //nolint:forbidigo // The test checks the recovery of a panic.
 	}
 	return true
 }
 
 func (m *maybePanicExtension) PatchListener(payload extensioncommon.ListenerPayload) (*envoy_listener_v3.Listener, bool, error) {
 	if m.panicOnPatch {
-		panic(fmt.Errorf("this is an expected failure in PatchListener"))
+		panic(fmt.Errorf("this is an expected failure in PatchListener")) //nolint:forbidigo // The test checks the recovery of a panic.
 	}
 	payload.Message.IgnoreGlobalConnLimit = true
 	return payload.Message, true, nil

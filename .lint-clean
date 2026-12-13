@@ -201,3 +201,4 @@ agent/xds/rbac_xfcc_test.go
 agent/xds/resources_ce_test.go
 agent/xds/xds.go
 agent/xds/xds_protocol_helpers_test.go
+agent/xds/delta_test.go
