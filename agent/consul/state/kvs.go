@@ -20,7 +20,7 @@ const (
 	indexSession = "session"
 )
 
-// kvsTableSchema returns a new table schema used for storing structs.DirEntry
+// kvsTableSchema gives the table schema of the KV entries (structs.DirEntry).
 func kvsTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableKVs,
@@ -43,7 +43,7 @@ func kvsTableSchema() *memdb.TableSchema {
 	}
 }
 
-// indexFromIDValue creates an index key from any struct that implements singleValueID
+// indexFromIDValue gives the index key of a value with a singleValueID.
 func indexFromIDValue(e singleValueID) ([]byte, error) {
 	v := e.IDValue()
 	if v == "" {
@@ -55,8 +55,8 @@ func indexFromIDValue(e singleValueID) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// tombstonesTableSchema returns a new table schema used for storing tombstones
-// during KV delete operations to prevent the index from sliding backwards.
+// tombstonesTableSchema gives the table schema of the tombstones. A KV
+// delete writes a tombstone, so that the index of a key does not go back.
 func tombstonesTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableTombstones,
@@ -71,55 +71,53 @@ func tombstonesTableSchema() *memdb.TableSchema {
 	}
 }
 
-// KVs is used to pull the full list of KVS entries for use during snapshots.
+// KVs gives all the KV entries of the snapshot.
 func (s *Snapshot) KVs() (memdb.ResultIterator, error) {
 	return s.tx.Get(tableKVs, indexID+"_prefix")
 }
 
-// Tombstones is used to pull all the tombstones from the graveyard.
+// Tombstones gives all the tombstones of the graveyard.
 func (s *Snapshot) Tombstones() (memdb.ResultIterator, error) {
 	return s.store.kvsGraveyard.DumpTxn(s.tx)
 }
 
-// KVS is used when restoring from a snapshot. Use KVSSet for general inserts.
+// KVS adds a KV entry from a snapshot. For other inserts, use KVSSet.
 func (s *Restore) KVS(entry *structs.DirEntry) error {
 	if err := insertKVTxn(s.tx, entry, true, true); err != nil {
-		return fmt.Errorf("failed inserting kvs entry: %s", err)
+		return fmt.Errorf("failed inserting kvs entry: %w", err)
 	}
 
 	return nil
 }
 
-// Tombstone is used when restoring from a snapshot. For general inserts, use
+// Tombstone adds a tombstone from a snapshot. For other inserts, use
 // Graveyard.InsertTxn.
 func (s *Restore) Tombstone(stone *Tombstone) error {
 	if err := s.store.kvsGraveyard.RestoreTxn(s.tx, stone); err != nil {
-		return fmt.Errorf("failed restoring tombstone: %s", err)
+		return fmt.Errorf("failed restoring tombstone: %w", err)
 	}
 	return nil
 }
 
-// ReapTombstones is used to delete all the tombstones with an index
-// less than or equal to the given index. This is used to prevent
-// unbounded storage growth of the tombstones.
-func (s *Store) ReapTombstones(idx uint64, index uint64) error {
+// ReapTombstones deletes all the tombstones with an index of index or
+// lower, so that the tombstones do not grow without a limit.
+func (s *Store) ReapTombstones(idx, index uint64) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
 	if err := s.kvsGraveyard.ReapTxn(tx, index); err != nil {
-		return fmt.Errorf("failed to reap kvs tombstones: %s", err)
+		return fmt.Errorf("failed to reap kvs tombstones: %w", err)
 	}
 
 	return tx.Commit()
 }
 
-// KVSSet is used to store a key/value pair.
+// KVSSet writes a KV entry.
 func (s *Store) KVSSet(idx uint64, entry *structs.DirEntry) error {
-	entry.EnterpriseMeta.Normalize()
+	entry.Normalize()
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Perform the actual set.
 	if err := kvsSetTxn(tx, idx, entry, false); err != nil {
 		return err
 	}
@@ -127,17 +125,18 @@ func (s *Store) KVSSet(idx uint64, entry *structs.DirEntry) error {
 	return tx.Commit()
 }
 
-// kvsSetTxn is used to insert or update a key/value pair in the state
-// store. It is the inner method used and handles only the actual storage.
-// If updateSession is true, then the incoming entry will set the new
-// session (should be validated before calling this). Otherwise, we will keep
-// whatever the existing session is.
+// kvsSetTxn adds or updates a KV entry in the transaction tx. If
+// updateSession is true, the entry sets its session, and the caller must
+// examine the session first. If not, the entry keeps the current session.
 func kvsSetTxn(tx WriteTxn, idx uint64, entry *structs.DirEntry, updateSession bool) error {
-	existingNode, err := tx.First(tableKVs, indexID, entry)
+	raw, err := tx.First(tableKVs, indexID, entry)
 	if err != nil {
-		return fmt.Errorf("failed kvs lookup: %s", err)
+		return fmt.Errorf("failed kvs lookup: %w", err)
 	}
-	existing, _ := existingNode.(*structs.DirEntry)
+	var current *structs.DirEntry
+	if raw != nil {
+		current = asType[*structs.DirEntry](raw)
+	}
 
 	// The API gives null for a key with an empty value. The RPC codec gives
 	// a zero-length value as an empty slice, so the store keeps nil.
@@ -145,47 +144,41 @@ func kvsSetTxn(tx WriteTxn, idx uint64, entry *structs.DirEntry, updateSession b
 		entry.Value = nil
 	}
 
-	// Set the CreateIndex.
-	if existing != nil {
-		entry.CreateIndex = existing.CreateIndex
-	} else {
-		entry.CreateIndex = idx
+	entry.CreateIndex = idx
+	if current != nil {
+		entry.CreateIndex = current.CreateIndex
 	}
 
-	// Preserve the existing session unless told otherwise. The "existing"
-	// session for a new entry is "no session".
+	// Keep the current session, if the caller does not set it. A new entry
+	// has no current session.
 	if !updateSession {
-		if existing != nil {
-			entry.Session = existing.Session
-		} else {
-			entry.Session = ""
+		entry.Session = ""
+		if current != nil {
+			entry.Session = current.Session
 		}
 	}
 
-	// Set the ModifyIndex.
-	if existing != nil && existing.Equal(entry) {
-		// Skip further writing in the state store if the entry is not actually
-		// changed. Nevertheless, the input's ModifyIndex should be reset
-		// since the TXN API returns a copy in the response.
-		entry.ModifyIndex = existing.ModifyIndex
+	if current != nil && current.Equal(entry) {
+		// The entry did not change, so do not write it. But set the
+		// ModifyIndex of the input, because the TXN API gives a copy of it
+		// in the response.
+		entry.ModifyIndex = current.ModifyIndex
 		return nil
 	}
 	entry.ModifyIndex = idx
 
-	// Store the kv pair in the state store and update the index.
 	if err := insertKVTxn(tx, entry, false, false); err != nil {
-		return fmt.Errorf("failed inserting kvs entry: %s", err)
+		return fmt.Errorf("failed inserting kvs entry: %w", err)
 	}
 
 	return nil
 }
 
-// KVSGet is used to retrieve a key/value pair from the state store.
+// KVSGet gives the KV entry of the key, or nil.
 func (s *Store) KVSGet(ws memdb.WatchSet, key string, entMeta *acl.EnterpriseMeta) (uint64, *structs.DirEntry, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// TODO: accept non-pointer entMeta
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
@@ -193,36 +186,28 @@ func (s *Store) KVSGet(ws memdb.WatchSet, key string, entMeta *acl.EnterpriseMet
 	return kvsGetTxn(tx, ws, key, *entMeta)
 }
 
-// kvsGetTxn is the inner method that gets a KVS entry inside an existing
-// transaction.
-func kvsGetTxn(tx ReadTxn,
-	ws memdb.WatchSet, key string, entMeta acl.EnterpriseMeta) (uint64, *structs.DirEntry, error) {
-
-	// Get the table index.
+// kvsGetTxn gives the KV entry of the key in the transaction tx, or nil.
+func kvsGetTxn(tx ReadTxn, ws memdb.WatchSet, key string, entMeta acl.EnterpriseMeta) (uint64, *structs.DirEntry, error) {
 	idx := kvsMaxIndex(tx, entMeta)
 
 	watchCh, entry, err := tx.FirstWatch(tableKVs, indexID, Query{Value: key, EnterpriseMeta: entMeta})
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed kvs lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed kvs lookup: %w", err)
 	}
 	ws.Add(watchCh)
 	if entry != nil {
-		return idx, entry.(*structs.DirEntry), nil
+		return idx, asType[*structs.DirEntry](entry), nil
 	}
 	return idx, nil, nil
 }
 
-// KVSList is used to list out all keys under a given prefix. If the
-// prefix is left empty, all keys in the KVS will be returned. The returned
-// is the max index of the returned kvs entries or applicable tombstones, or
-// else it's the full table indexes for kvs and tombstones.
-func (s *Store) KVSList(ws memdb.WatchSet,
-	prefix string, entMeta *acl.EnterpriseMeta) (uint64, structs.DirEntries, error) {
-
+// KVSList gives all the KV entries with the prefix. An empty prefix gives
+// all the entries. The index is the highest index of the entries and of
+// their tombstones. For an empty prefix, it is the index of the tables.
+func (s *Store) KVSList(ws memdb.WatchSet, prefix string, entMeta *acl.EnterpriseMeta) (uint64, structs.DirEntries, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// TODO: accept non-pointer entMeta
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
@@ -230,48 +215,42 @@ func (s *Store) KVSList(ws memdb.WatchSet,
 	return s.kvsListTxn(tx, ws, prefix, *entMeta)
 }
 
-// kvsListTxn is the inner method that gets a list of KVS entries matching a
-// prefix.
-func (s *Store) kvsListTxn(tx ReadTxn,
-	ws memdb.WatchSet, prefix string, entMeta acl.EnterpriseMeta) (uint64, structs.DirEntries, error) {
-
-	// Get the table indexes.
+// kvsListTxn gives the KV entries with the prefix in the transaction tx.
+func (s *Store) kvsListTxn(tx ReadTxn, ws memdb.WatchSet, prefix string, entMeta acl.EnterpriseMeta) (uint64, structs.DirEntries, error) {
 	idx := kvsMaxIndex(tx, entMeta)
 
 	lindex, entries, err := kvsListEntriesTxn(tx, ws, prefix, entMeta)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed kvs lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed kvs lookup: %w", err)
 	}
 
-	// Check for the highest index in the graveyard. If the prefix is empty
-	// then just use the full table indexes since we are listing everything.
+	// Use the highest index of the graveyard too. For an empty prefix the
+	// list has all the entries, so use the index of the tables.
 	if prefix != "" {
-		gindex, err := s.kvsGraveyard.GetMaxIndexTxn(tx, prefix, &entMeta)
+		var gindex uint64
+		gindex, err = s.kvsGraveyard.GetMaxIndexTxn(tx, prefix, &entMeta)
 		if err != nil {
-			return 0, nil, fmt.Errorf("failed graveyard lookup: %s", err)
+			return 0, nil, fmt.Errorf("failed graveyard lookup: %w", err)
 		}
-		if gindex > lindex {
-			lindex = gindex
-		}
+		lindex = max(lindex, gindex)
 	} else {
 		lindex = idx
 	}
 
-	// Use the sub index if it was set and there are entries, otherwise use
-	// the full table index from above.
+	// Use the index of the entries when it is not zero. If not, use the
+	// index of the tables.
 	if lindex != 0 {
 		idx = lindex
 	}
 	return idx, entries, nil
 }
 
-// KVSDelete is used to perform a shallow delete on a single key in the
-// the state store.
+// KVSDelete deletes the entry of one key. It does not delete the keys
+// below it.
 func (s *Store) KVSDelete(idx uint64, key string, entMeta *acl.EnterpriseMeta) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Perform the actual delete
 	if err := s.kvsDeleteTxn(tx, idx, key, entMeta); err != nil {
 		return err
 	}
@@ -279,35 +258,31 @@ func (s *Store) KVSDelete(idx uint64, key string, entMeta *acl.EnterpriseMeta) e
 	return tx.Commit()
 }
 
-// kvsDeleteTxn is the inner method used to perform the actual deletion
-// of a key/value pair within an existing transaction.
+// kvsDeleteTxn deletes the KV entry of the key in the transaction tx, and
+// writes a tombstone.
 func (s *Store) kvsDeleteTxn(tx WriteTxn, idx uint64, key string, entMeta *acl.EnterpriseMeta) error {
-
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
 
-	// Look up the entry in the state store.
 	entry, err := tx.First(tableKVs, indexID, Query{Value: key, EnterpriseMeta: *entMeta})
 	if err != nil {
-		return fmt.Errorf("failed kvs lookup: %s", err)
+		return fmt.Errorf("failed kvs lookup: %w", err)
 	}
 	if entry == nil {
 		return nil
 	}
 
-	// Create a tombstone.
-	if err := s.kvsGraveyard.InsertTxn(tx, key, idx, entMeta); err != nil {
-		return fmt.Errorf("failed adding to graveyard: %s", err)
+	err = s.kvsGraveyard.InsertTxn(tx, key, idx, entMeta)
+	if err != nil {
+		return fmt.Errorf("failed adding to graveyard: %w", err)
 	}
 
-	return kvsDeleteWithEntry(tx, entry.(*structs.DirEntry), idx)
+	return kvsDeleteWithEntry(tx, asType[*structs.DirEntry](entry), idx)
 }
 
-// KVSDeleteCAS is used to try doing a KV delete operation with a given
-// raft index. If the CAS index specified is not equal to the last
-// observed index for the given key, then the call is a noop, otherwise
-// a normal KV delete is invoked.
+// KVSDeleteCAS deletes the KV entry of the key at the Raft index idx, if
+// cidx is the ModifyIndex of the entry. If not, it does nothing.
 func (s *Store) KVSDeleteCAS(idx, cidx uint64, key string, entMeta *acl.EnterpriseMeta) (bool, error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -321,36 +296,32 @@ func (s *Store) KVSDeleteCAS(idx, cidx uint64, key string, entMeta *acl.Enterpri
 	return err == nil, err
 }
 
-// kvsDeleteCASTxn is the inner method that does a CAS delete within an existing
-// transaction.
+// kvsDeleteCASTxn deletes the KV entry of the key in the transaction tx, if
+// cidx is the ModifyIndex of the entry.
 func (s *Store) kvsDeleteCASTxn(tx WriteTxn, idx, cidx uint64, key string, entMeta *acl.EnterpriseMeta) (bool, error) {
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
 	entry, err := tx.First(tableKVs, indexID, Query{Value: key, EnterpriseMeta: *entMeta})
 	if err != nil {
-		return false, fmt.Errorf("failed kvs lookup: %s", err)
+		return false, fmt.Errorf("failed kvs lookup: %w", err)
 	}
 
-	// If the existing index does not match the provided CAS
-	// index arg, then we shouldn't update anything and can safely
-	// return early here.
+	// A different ModifyIndex changes nothing. A key without an entry
+	// gives true, because the key is already deleted.
 	e, ok := entry.(*structs.DirEntry)
 	if !ok || e.ModifyIndex != cidx {
 		return entry == nil, nil
 	}
 
-	// Call the actual deletion if the above passed.
 	if err := s.kvsDeleteTxn(tx, idx, key, entMeta); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-// KVSSetCAS is used to do a check-and-set operation on a KV entry. The
-// ModifyIndex in the provided entry is used to determine if we should
-// write the entry to the state store or bail. Returns a bool indicating
-// if a write happened and any error.
+// KVSSetCAS writes the KV entry, if its ModifyIndex is the ModifyIndex of
+// the current entry. The boolean result tells whether the write occurred.
 func (s *Store) KVSSetCAS(idx uint64, entry *structs.DirEntry) (bool, error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -364,37 +335,34 @@ func (s *Store) KVSSetCAS(idx uint64, entry *structs.DirEntry) (bool, error) {
 	return err == nil, err
 }
 
-// kvsSetCASTxn is the inner method used to do a CAS inside an existing
-// transaction.
+// kvsSetCASTxn writes the KV entry in the transaction tx, if its
+// ModifyIndex is the ModifyIndex of the current entry. A ModifyIndex of 0
+// writes the entry only if the key has no entry.
 func kvsSetCASTxn(tx WriteTxn, idx uint64, entry *structs.DirEntry) (bool, error) {
-	existing, err := tx.First(tableKVs, indexID, entry)
+	current, err := tx.First(tableKVs, indexID, entry)
 	if err != nil {
-		return false, fmt.Errorf("failed kvs lookup: %s", err)
+		return false, fmt.Errorf("failed kvs lookup: %w", err)
 	}
 
-	// Check if the we should do the set. A ModifyIndex of 0 means that
-	// we are doing a set-if-not-exists.
-	if entry.ModifyIndex == 0 && existing != nil {
+	if entry.ModifyIndex == 0 && current != nil {
 		return false, nil
 	}
-	if entry.ModifyIndex != 0 && existing == nil {
+	if entry.ModifyIndex != 0 && current == nil {
 		return false, nil
 	}
-	e, ok := existing.(*structs.DirEntry)
+	e, ok := current.(*structs.DirEntry)
 	if ok && entry.ModifyIndex != 0 && entry.ModifyIndex != e.ModifyIndex {
 		return false, nil
 	}
 
-	// If we made it this far, we should perform the set.
 	if err := kvsSetTxn(tx, idx, entry, false); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-// KVSDeleteTree is used to do a recursive delete on a key prefix
-// in the state store. If any keys are modified, the last index is
-// set, otherwise this is a no-op.
+// KVSDeleteTree deletes all the KV entries with the prefix. If it deletes
+// an entry, it sets the index. If not, it does nothing.
 func (s *Store) KVSDeleteTree(idx uint64, prefix string, entMeta *acl.EnterpriseMeta) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -406,14 +374,13 @@ func (s *Store) KVSDeleteTree(idx uint64, prefix string, entMeta *acl.Enterprise
 	return tx.Commit()
 }
 
-// KVSLockDelay returns the expiration time for any lock delay associated with
-// the given key.
+// KVSLockDelay gives the expiration time of the lock delay of the key.
 func (s *Store) KVSLockDelay(key string, entMeta *acl.EnterpriseMeta) time.Time {
 	return s.lockDelay.GetExpiration(key, entMeta)
 }
 
-// KVSLock is similar to KVSSet but only performs the set if the lock can be
-// acquired.
+// KVSLock writes the KV entry, as KVSSet does, but only if the session of
+// the entry gets the lock.
 func (s *Store) KVSLock(idx uint64, entry *structs.DirEntry) (bool, error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -427,58 +394,55 @@ func (s *Store) KVSLock(idx uint64, entry *structs.DirEntry) (bool, error) {
 	return err == nil, err
 }
 
-// kvsLockTxn is the inner method that does a lock inside an existing
-// transaction.
+// kvsLockTxn writes the KV entry in the transaction tx, if the session of
+// the entry gets the lock.
 func kvsLockTxn(tx WriteTxn, idx uint64, entry *structs.DirEntry) (bool, error) {
-	// Verify that a session is present.
 	if entry.Session == "" {
 		return false, fmt.Errorf("missing session")
 	}
 
-	// Verify that the session exists.
 	sess, err := tx.First(tableSessions, indexID, Query{Value: entry.Session, EnterpriseMeta: entry.EnterpriseMeta})
 	if err != nil {
-		return false, fmt.Errorf("failed session lookup: %s", err)
+		return false, fmt.Errorf("failed session lookup: %w", err)
 	}
 	if sess == nil {
 		return false, fmt.Errorf("invalid session %#v", entry.Session)
 	}
 
-	existing, err := tx.First(tableKVs, indexID, entry)
+	raw, err := tx.First(tableKVs, indexID, entry)
 	if err != nil {
-		return false, fmt.Errorf("failed kvs lookup: %s", err)
+		return false, fmt.Errorf("failed kvs lookup: %w", err)
 	}
 
-	// Set up the entry, using the existing entry if present.
-	if existing != nil {
-		e := existing.(*structs.DirEntry)
-		if e.Session == entry.Session {
-			// We already hold this lock, good to go.
-			entry.CreateIndex = e.CreateIndex
-			entry.LockIndex = e.LockIndex
-		} else if e.Session != "" {
-			// Bail out, someone else holds this lock.
+	entry.CreateIndex = idx
+	entry.LockIndex = 1
+	if raw != nil {
+		current := asType[*structs.DirEntry](raw)
+		switch current.Session {
+		case entry.Session:
+			// The session holds the lock already.
+			entry.CreateIndex = current.CreateIndex
+			entry.LockIndex = current.LockIndex
+		case "":
+			// The session gets a new lock.
+			entry.CreateIndex = current.CreateIndex
+			entry.LockIndex = current.LockIndex + 1
+		default:
+			// A different session holds the lock.
 			return false, nil
-		} else {
-			// Set up a new lock with this session.
-			entry.CreateIndex = e.CreateIndex
-			entry.LockIndex = e.LockIndex + 1
 		}
-	} else {
-		entry.CreateIndex = idx
-		entry.LockIndex = 1
 	}
 	entry.ModifyIndex = idx
 
-	// If we made it this far, we should perform the set.
-	if err := kvsSetTxn(tx, idx, entry, true); err != nil {
+	err = kvsSetTxn(tx, idx, entry, true)
+	if err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-// KVSUnlock is similar to KVSSet but only performs the set if the lock can be
-// unlocked (the key must already exist and be locked).
+// KVSUnlock writes the KV entry, as KVSSet does, but only if the session
+// of the entry holds the lock. The key must exist and have a lock.
 func (s *Store) KVSUnlock(idx uint64, entry *structs.DirEntry) (bool, error) {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -492,61 +456,54 @@ func (s *Store) KVSUnlock(idx uint64, entry *structs.DirEntry) (bool, error) {
 	return err == nil, err
 }
 
-// kvsUnlockTxn is the inner method that does an unlock inside an existing
-// transaction.
+// kvsUnlockTxn writes the KV entry without a session in the transaction
+// tx, if the session of the entry holds the lock.
 func kvsUnlockTxn(tx WriteTxn, idx uint64, entry *structs.DirEntry) (bool, error) {
-	// Verify that a session is present.
 	if entry.Session == "" {
 		return false, fmt.Errorf("missing session")
 	}
 
-	existing, err := tx.First(tableKVs, indexID, entry)
+	raw, err := tx.First(tableKVs, indexID, entry)
 	if err != nil {
-		return false, fmt.Errorf("failed kvs lookup: %s", err)
+		return false, fmt.Errorf("failed kvs lookup: %w", err)
 	}
-
-	// Bail if there's no existing key.
-	if existing == nil {
+	if raw == nil {
 		return false, nil
 	}
 
-	// Make sure the given session is the lock holder.
-	e := existing.(*structs.DirEntry)
-	if e.Session != entry.Session {
+	current := asType[*structs.DirEntry](raw)
+	if current.Session != entry.Session {
 		return false, nil
 	}
 
-	// Clear the lock and update the entry.
 	entry.Session = ""
-	entry.LockIndex = e.LockIndex
-	entry.CreateIndex = e.CreateIndex
+	entry.LockIndex = current.LockIndex
+	entry.CreateIndex = current.CreateIndex
 	entry.ModifyIndex = idx
 
-	// If we made it this far, we should perform the set.
-	if err := kvsSetTxn(tx, idx, entry, true); err != nil {
+	err = kvsSetTxn(tx, idx, entry, true)
+	if err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-// kvsCheckSessionTxn checks to see if the given session matches the current
-// entry for a key.
-func kvsCheckSessionTxn(tx WriteTxn,
-	key string, session string, entMeta *acl.EnterpriseMeta) (*structs.DirEntry, error) {
-
+// kvsCheckSessionTxn gives the KV entry of the key, if session is the
+// session of the entry. If not, it gives an error.
+func kvsCheckSessionTxn(tx WriteTxn, key, session string, entMeta *acl.EnterpriseMeta) (*structs.DirEntry, error) {
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
 
 	entry, err := tx.First(tableKVs, indexID, Query{Value: key, EnterpriseMeta: *entMeta})
 	if err != nil {
-		return nil, fmt.Errorf("failed kvs lookup: %s", err)
+		return nil, fmt.Errorf("failed kvs lookup: %w", err)
 	}
 	if entry == nil {
 		return nil, fmt.Errorf("failed to check session, key %q doesn't exist", key)
 	}
 
-	e := entry.(*structs.DirEntry)
+	e := asType[*structs.DirEntry](entry)
 	if e.Session != session {
 		return nil, fmt.Errorf("failed session check for key %q, current session %q != %q", key, e.Session, session)
 	}
@@ -554,20 +511,18 @@ func kvsCheckSessionTxn(tx WriteTxn,
 	return e, nil
 }
 
-// kvsCheckIndexTxn checks to see if the given modify index matches the current
-// entry for a key.
-func kvsCheckIndexTxn(tx WriteTxn,
-	key string, cidx uint64, entMeta acl.EnterpriseMeta) (*structs.DirEntry, error) {
-
+// kvsCheckIndexTxn gives the KV entry of the key, if cidx is the
+// ModifyIndex of the entry. If not, it gives an error.
+func kvsCheckIndexTxn(tx WriteTxn, key string, cidx uint64, entMeta acl.EnterpriseMeta) (*structs.DirEntry, error) {
 	entry, err := tx.First(tableKVs, indexID, Query{Value: key, EnterpriseMeta: entMeta})
 	if err != nil {
-		return nil, fmt.Errorf("failed kvs lookup: %s", err)
+		return nil, fmt.Errorf("failed kvs lookup: %w", err)
 	}
 	if entry == nil {
 		return nil, fmt.Errorf("failed to check index, key %q doesn't exist", key)
 	}
 
-	e := entry.(*structs.DirEntry)
+	e := asType[*structs.DirEntry](entry)
 	if e.ModifyIndex != cidx {
 		return nil, fmt.Errorf("failed index check for key %q, current modify index %d != %d", key, e.ModifyIndex, cidx)
 	}

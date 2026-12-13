@@ -91,6 +91,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 9: session.go. deleteSessionTxn calls four small functions. The CheckIDIndex errors name the CheckID field.
    - Batch 10: memdb.go, state_store.go and prepared_query.go. watchLimit and the event topics are constants, the UUID check has no package regexp, and the sentinel errors start with a lowercase letter.
    - Batch 11: connect_ca.go and usage.go. CALeafSetIndex commits its transaction, and ConfigEntryUsage examines the lookup error before it reads the entry.
+   - Batch 12: kvs.go. The lock function uses a switch on the session of the current entry.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

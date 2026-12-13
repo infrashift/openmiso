@@ -80,3 +80,4 @@ agent/consul/state/state_store.go
 agent/consul/state/prepared_query.go
 agent/consul/state/connect_ca.go
 agent/consul/state/usage.go
+agent/consul/state/kvs.go
