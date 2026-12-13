@@ -5,6 +5,7 @@ package ca
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -23,14 +24,22 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-var (
-	// NotBefore will be CertificateTimeDriftBuffer in the past to account for
-	// time drift between different servers.
-	CertificateTimeDriftBuffer = time.Minute
+// CertificateTimeDriftBuffer is the time between NotBefore of a signed
+// intermediate and now, because the clocks of the servers can drift.
+//
+// semscope: allow(NASA-P10-06) the leader tests in agent/consul set it to 0
+var CertificateTimeDriftBuffer = time.Minute //nolint:gochecknoglobals // The leader tests in agent/consul set it to 0.
 
-	ErrNotInitialized = errors.New("provider not initialized")
-)
+// ErrNotInitialized tells that the provider has no CA yet.
+//
+// semscope: allow(NASA-P10-06) callers compare errors with this sentinel value
+var ErrNotInitialized = errors.New("provider not initialized")
 
+// pemTypeCertificate is the PEM block type of a certificate.
+const pemTypeCertificate = "CERTIFICATE"
+
+// ConsulProvider is the built-in CA provider. It keeps its keys and
+// certificates in the state store.
 type ConsulProvider struct {
 	Delegate ConsulProviderStateDelegate
 
@@ -41,24 +50,28 @@ type ConsulProvider struct {
 	spiffeID  *connect.SpiffeIDSigning
 	logger    hclog.Logger
 
-	// testState is only used to test Consul leader's handling of providers that
-	// need to persist state. Consul provider actually manages it's state directly
-	// in the FSM since it is highly sensitive not (root private keys) not just
-	// metadata for lookups. We could make a whole mock provider to keep this out
-	// of Consul but that would still need to be configurable through real config
-	// and is a lot more boilerplate to test this for equivalent functionality.
+	// Only the tests use testState. They test how the leader processes providers
+	// that keep state. The Consul provider keeps its own state directly in the
+	// FSM, because it is secret (root private keys), not only metadata.
+	// A full mock provider can keep this out of the server code. But the real
+	// config must configure it too, and it needs much more test code for the
+	// same function.
 	testState map[string]string
 
-	sync.RWMutex
+	// mu makes sure that two signs do not use the same serial number.
+	mu sync.Mutex
 }
 
+// semscope: allow(NASA-P10-06) a compile-time check that ConsulProvider is a Provider
 var _ Provider = (*ConsulProvider)(nil)
 
-// NewConsulProvider returns a new ConsulProvider that is ready to be used.
+// NewConsulProvider returns a new ConsulProvider that is ready for use.
 func NewConsulProvider(delegate ConsulProviderStateDelegate, logger hclog.Logger) *ConsulProvider {
 	return &ConsulProvider{Delegate: delegate, logger: logger}
 }
 
+// ConsulProviderStateDelegate reads and writes the provider state in the
+// state store.
 type ConsulProviderStateDelegate interface {
 	ProviderState(id string) (*structs.CAConsulProviderState, error)
 	ApplyCARequest(*structs.CARequest) (interface{}, error)
@@ -69,8 +82,8 @@ func hexStringHash(input string) string {
 	return connect.HexString(hash[:])
 }
 
-// Configure sets up the provider using the given configuration.
-func (c *ConsulProvider) Configure(cfg ProviderConfig) error {
+// Configure sets up the provider with the given configuration.
+func (c *ConsulProvider) Configure(cfg ProviderConfig) error { //nolint:gocritic // hugeParam: Configure implements Provider.
 	// Parse the raw config and update our ID.
 	config, err := ParseConsulCAConfig(cfg.RawConfig)
 	if err != nil {
@@ -82,7 +95,7 @@ func (c *ConsulProvider) Configure(cfg ProviderConfig) error {
 	c.isPrimary = cfg.IsPrimary
 	c.spiffeID = connect.SpiffeIDSigningForCluster(c.clusterID)
 
-	// Passthrough test state for state handling tests. See testState doc.
+	// Keep the test state for the state tests. See the testState doc.
 	c.parseTestState(cfg.RawConfig, cfg.State)
 
 	// Exit early if the state store has an entry for this provider's config.
@@ -95,41 +108,9 @@ func (c *ConsulProvider) Configure(cfg ProviderConfig) error {
 		return nil
 	}
 
-	oldIDs := []string{
-		hexStringHash(fmt.Sprintf("%s,%s,%v", config.PrivateKey, config.RootCert, cfg.IsPrimary)),
-		fmt.Sprintf("%s,%s", config.PrivateKey, config.RootCert),
-	}
-
-	// Check if there are any entries with old ID schemes.
-	for _, oldID := range oldIDs {
-		providerState, err = c.Delegate.ProviderState(oldID)
-		if err != nil {
-			return err
-		}
-
-		// Found an entry with the old ID, so update it to the new ID and
-		// delete the old entry.
-		if providerState != nil {
-			newState := *providerState
-			newState.ID = c.id
-			createReq := &structs.CARequest{
-				Op:            structs.CAOpSetProviderState,
-				ProviderState: &newState,
-			}
-			if _, err := c.Delegate.ApplyCARequest(createReq); err != nil {
-				return err
-			}
-
-			deleteReq := &structs.CARequest{
-				Op:            structs.CAOpDeleteProviderState,
-				ProviderState: providerState,
-			}
-			if _, err := c.Delegate.ApplyCARequest(deleteReq); err != nil {
-				return err
-			}
-
-			return nil
-		}
+	migrated, err := c.migrateOldProviderState(config, cfg.IsPrimary)
+	if err != nil || migrated {
+		return err
 	}
 
 	args := &structs.CARequest{
@@ -145,11 +126,52 @@ func (c *ConsulProvider) Configure(cfg ProviderConfig) error {
 	return nil
 }
 
-// State implements Provider. Consul actually does store all it's state in raft
-// but it manages it independently through a separate table already so this is a
-// no-op. This method just passes through testState which allows tests to verify
-// state handling behavior without needing to plumb a full test mock provider
-// right through Consul server code.
+// migrateOldProviderState moves a provider state with an old ID to the new
+// ID. It returns true if it found such a state.
+func (c *ConsulProvider) migrateOldProviderState(config *structs.ConsulCAProviderConfig, isPrimary bool) (bool, error) {
+	oldIDs := []string{
+		hexStringHash(fmt.Sprintf("%s,%s,%v", config.PrivateKey, config.RootCert, isPrimary)),
+		fmt.Sprintf("%s,%s", config.PrivateKey, config.RootCert),
+	}
+
+	// Check if there are any entries with old ID schemes.
+	for _, oldID := range oldIDs {
+		providerState, err := c.Delegate.ProviderState(oldID)
+		if err != nil {
+			return false, err
+		}
+		if providerState == nil {
+			continue
+		}
+
+		// Found an entry with the old ID, so update it to the new ID and
+		// delete the old entry.
+		newState := *providerState
+		newState.ID = c.id
+		createReq := &structs.CARequest{
+			Op:            structs.CAOpSetProviderState,
+			ProviderState: &newState,
+		}
+		if _, err := c.Delegate.ApplyCARequest(createReq); err != nil {
+			return false, err
+		}
+
+		deleteReq := &structs.CARequest{
+			Op:            structs.CAOpDeleteProviderState,
+			ProviderState: providerState,
+		}
+		if _, err := c.Delegate.ApplyCARequest(deleteReq); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+// State implements Provider. The Consul provider stores all its state in raft,
+// but in a separate table that it manages itself. So this does nothing. The
+// method only returns testState. With it, the tests can verify the state
+// behavior without a full test mock provider in the server code.
 func (c *ConsulProvider) State() (map[string]string, error) {
 	return c.testState, nil
 }
@@ -184,12 +206,12 @@ func (c *ConsulProvider) GenerateCAChain() (string, error) {
 	if c.config.RootCert == "" {
 		nextSerial, err := c.incrementAndGetNextSerialNumber()
 		if err != nil {
-			return "", fmt.Errorf("error computing next serial number: %v", err)
+			return "", fmt.Errorf("error computing next serial number: %w", err)
 		}
 
 		ca, err := c.generateCA(newState.PrivateKey, nextSerial, c.config.RootCertTTL)
 		if err != nil {
-			return "", fmt.Errorf("error generating CA: %v", err)
+			return "", fmt.Errorf("error generating CA: %w", err)
 		}
 		newState.RootCert = ca
 	} else {
@@ -210,7 +232,7 @@ func (c *ConsulProvider) GenerateCAChain() (string, error) {
 
 // GenerateIntermediateCSR creates a private key and generates a CSR
 // for another datacenter's root to sign.
-func (c *ConsulProvider) GenerateIntermediateCSR() (string, string, error) {
+func (c *ConsulProvider) GenerateIntermediateCSR() (csr, opaque string, err error) {
 	providerState, err := c.getState()
 	if err != nil {
 		return "", "", err
@@ -227,7 +249,7 @@ func (c *ConsulProvider) GenerateIntermediateCSR() (string, string, error) {
 		return "", "", err
 	}
 
-	csr, err := connect.CreateCACSR(c.spiffeID, signer)
+	csr, err = connect.CreateCACSR(c.spiffeID, signer)
 	if err != nil {
 		return "", "", err
 	}
@@ -258,7 +280,7 @@ func (c *ConsulProvider) SetIntermediate(intermediatePEM, rootPEM, _ string) err
 		return fmt.Errorf("cannot set an intermediate using another root in the primary datacenter")
 	}
 
-	if err = validateSetIntermediate(intermediatePEM, rootPEM, c.spiffeID); err != nil {
+	if err := validateSetIntermediate(intermediatePEM, rootPEM, c.spiffeID); err != nil {
 		return err
 	}
 	if err := validateIntermediateSignedByPrivateKey(intermediatePEM, providerState.PrivateKey); err != nil {
@@ -280,6 +302,8 @@ func (c *ConsulProvider) SetIntermediate(intermediatePEM, rootPEM, _ string) err
 	return nil
 }
 
+// ActiveLeafSigningCert returns the root cert in the primary datacenter, and
+// the intermediate cert in a secondary datacenter.
 func (c *ConsulProvider) ActiveLeafSigningCert() (string, error) {
 	providerState, err := c.getState()
 	if err != nil {
@@ -292,12 +316,12 @@ func (c *ConsulProvider) ActiveLeafSigningCert() (string, error) {
 	return providerState.IntermediateCert, nil
 }
 
-// Remove the state store entry for this provider instance.
+// Cleanup removes the state store entry of this provider instance.
 func (c *ConsulProvider) Cleanup(_ bool, _ map[string]interface{}) error {
-	// This method only gets called for final cleanup. Therefore we don't
-	// need to worry about the case where a ca config update is made to
-	// change the cert ttls but leaving the private key and root cert the
-	// same. Changing those would change the id field on the provider.
+	// The server calls this method only for the last cleanup. So we do not
+	// examine a ca config update that changes the cert ttls, but keeps the
+	// private key and the root cert. A change of those changes the id field of
+	// the provider.
 	args := &structs.CARequest{
 		Op:            structs.CAOpDeleteProviderState,
 		ProviderState: &structs.CAConsulProviderState{ID: c.id},
@@ -309,34 +333,21 @@ func (c *ConsulProvider) Cleanup(_ bool, _ map[string]interface{}) error {
 	return nil
 }
 
-// Sign returns a new certificate valid for the given SpiffeIDService
-// using the current CA.
+// Sign returns a new certificate for the given SpiffeIDService. The
+// current CA signs it.
 func (c *ConsulProvider) Sign(csr *x509.CertificateRequest) (string, error) {
 	connect.HackSANExtensionForCSR(csr)
 
 	// Lock during the signing so we don't use the same index twice
 	// for different cert serial numbers.
-	c.Lock()
-	defer c.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-	// Get the provider state
-	providerState, err := c.getState()
+	signer, err := c.leafSigner()
 	if err != nil {
 		return "", err
 	}
-	if providerState.PrivateKey == "" {
-		return "", ErrNotInitialized
-	}
-
-	// Create the keyId for the cert from the signing private key.
-	signer, err := connect.ParseSigner(providerState.PrivateKey)
-	if err != nil {
-		return "", err
-	}
-	if signer == nil {
-		return "", ErrNotInitialized
-	}
-	keyId, err := connect.KeyId(signer.Public())
+	keyID, err := connect.KeyId(signer.Public())
 	if err != nil {
 		return "", err
 	}
@@ -354,28 +365,56 @@ func (c *ConsulProvider) Sign(csr *x509.CertificateRequest) (string, error) {
 	}
 	caCert, err := connect.ParseCert(certPEM)
 	if err != nil {
-		return "", fmt.Errorf("error parsing CA cert: %s", err)
+		return "", fmt.Errorf("error parsing CA cert: %w", err)
 	}
 
-	nextSerial, err := c.incrementAndGetNextSerialNumber()
+	sn, err := c.nextSerialNumber()
 	if err != nil {
-		return "", fmt.Errorf("error computing next serial number: %v", err)
+		return "", err
 	}
 
-	// Cert template for generation
-	sn := &big.Int{}
-	sn.SetUint64(nextSerial)
-	// Sign the certificate valid from 1 minute in the past, this helps it be
-	// accepted right away even when nodes are not in close time sync across the
-	// cluster. A minute is more than enough for typical DC clock drift.
+	// The signed certificate is valid from 1 minute in the past. Then the nodes
+	// accept it immediately, also when their clocks are not in sync. A minute is
+	// more than the usual clock drift in a DC.
 	effectiveNow := time.Now().Add(-1 * time.Minute)
-	template := x509.Certificate{
+	template := leafTemplate(csr, signer, sn)
+	template.NotAfter = effectiveNow.Add(c.config.LeafCertTTL)
+	template.NotBefore = effectiveNow
+	template.AuthorityKeyId = keyID
+	template.SubjectKeyId = subjectKeyID
+	return createCertPEM(template, caCert, csr.PublicKey, signer)
+}
+
+// leafSigner returns the signer of the provider state. It returns
+// ErrNotInitialized if the provider has no private key yet.
+func (c *ConsulProvider) leafSigner() (crypto.Signer, error) {
+	providerState, err := c.getState()
+	if err != nil {
+		return nil, err
+	}
+	if providerState.PrivateKey == "" {
+		return nil, ErrNotInitialized
+	}
+	signer, err := connect.ParseSigner(providerState.PrivateKey)
+	if err != nil {
+		return nil, err
+	}
+	if signer == nil {
+		return nil, ErrNotInitialized
+	}
+	return signer, nil
+}
+
+// leafTemplate returns the certificate template of a leaf cert for a CSR. The
+// caller sets the times and the key IDs.
+func leafTemplate(csr *x509.CertificateRequest, signer crypto.Signer, sn *big.Int) *x509.Certificate {
+	return &x509.Certificate{
 		SerialNumber: sn,
 		URIs:         csr.URIs,
 		Signature:    csr.Signature,
-		// We use the correct signature algorithm for the CA key we are signing with
-		// regardless of the algorithm used to sign the CSR signature above since
-		// the leaf might use a different key type.
+		// Use the signature algorithm of the CA key that signs. Do not use the
+		// algorithm of the CSR signature above, because the leaf can use a
+		// different key type.
 		SignatureAlgorithm:    connect.SigAlgoForKey(signer),
 		PublicKeyAlgorithm:    csr.PublicKeyAlgorithm,
 		PublicKey:             csr.PublicKey,
@@ -388,34 +427,29 @@ func (c *ConsulProvider) Sign(csr *x509.CertificateRequest) (string, error) {
 			x509.ExtKeyUsageClientAuth,
 			x509.ExtKeyUsageServerAuth,
 		},
-		NotAfter:       effectiveNow.Add(c.config.LeafCertTTL),
-		NotBefore:      effectiveNow,
-		AuthorityKeyId: keyId,
-		SubjectKeyId:   subjectKeyID,
-		DNSNames:       csr.DNSNames,
-		IPAddresses:    csr.IPAddresses,
+		DNSNames:    csr.DNSNames,
+		IPAddresses: csr.IPAddresses,
 	}
+}
 
-	// Create the certificate, PEM encode it and return that value.
+// createCertPEM signs the template with the parent and returns the new
+// certificate as PEM.
+func createCertPEM(template, parent *x509.Certificate, pub crypto.PublicKey, signer crypto.Signer) (string, error) {
+	bs, err := x509.CreateCertificate(rand.Reader, template, parent, pub, signer)
+	if err != nil {
+		return "", fmt.Errorf("error generating certificate: %w", err)
+	}
 	var buf bytes.Buffer
-	bs, err := x509.CreateCertificate(
-		rand.Reader, &template, caCert, csr.PublicKey, signer)
-	if err != nil {
-		return "", fmt.Errorf("error generating certificate: %s", err)
+	if err := pem.Encode(&buf, &pem.Block{Type: pemTypeCertificate, Bytes: bs}); err != nil {
+		return "", fmt.Errorf("error encoding certificate: %w", err)
 	}
-	err = pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: bs})
-	if err != nil {
-		return "", fmt.Errorf("error encoding certificate: %s", err)
-	}
-
-	// Set the response
 	return buf.String(), nil
 }
 
-// SignIntermediate will validate the CSR to ensure the trust domain in the
-// URI SAN matches the local one and that basic constraints for a CA certificate
-// are met. It should return a signed CA certificate with a path length constraint
-// of 0 to ensure that the certificate cannot be used to generate further CA certs.
+// SignIntermediate validates the CSR. The trust domain in the URI SAN must
+// match the local one, and the basic constraints of a CA certificate must be
+// correct. It returns a signed CA certificate with a path length constraint of
+// 0, so that the certificate cannot sign more CA certs.
 func (c *ConsulProvider) SignIntermediate(csr *x509.CertificateRequest) (string, error) {
 	providerState, err := c.getState()
 	if err != nil {
@@ -440,22 +474,19 @@ func (c *ConsulProvider) SignIntermediate(csr *x509.CertificateRequest) (string,
 	// Parse the CA cert
 	caCert, err := connect.ParseCert(providerState.RootCert)
 	if err != nil {
-		return "", fmt.Errorf("error parsing CA cert: %s", err)
+		return "", fmt.Errorf("error parsing CA cert: %w", err)
 	}
 
-	nextSerial, err := c.incrementAndGetNextSerialNumber()
+	sn, err := c.nextSerialNumber()
 	if err != nil {
-		return "", fmt.Errorf("error computing next serial number: %v", err)
+		return "", err
 	}
 
-	// Cert template for generation
-	sn := &big.Int{}
-	sn.SetUint64(nextSerial)
-	// Sign the certificate valid from 1 minute in the past, this helps it be
-	// accepted right away even when nodes are not in close time sync across the
-	// cluster. A minute is more than enough for typical DC clock drift.
+	// The signed certificate is valid from 1 minute in the past. Then the nodes
+	// accept it immediately, also when their clocks are not in sync. A minute is
+	// more than the usual clock drift in a DC.
 	effectiveNow := time.Now().Add(-1 * CertificateTimeDriftBuffer)
-	template := x509.Certificate{
+	template := &x509.Certificate{
 		SerialNumber:          sn,
 		DNSNames:              csr.DNSNames,
 		EmailAddresses:        csr.EmailAddresses,
@@ -477,27 +508,13 @@ func (c *ConsulProvider) SignIntermediate(csr *x509.CertificateRequest) (string,
 		NotBefore:      effectiveNow,
 		SubjectKeyId:   subjectKeyID,
 	}
-
-	// Create the certificate, PEM encode it and return that value.
-	var buf bytes.Buffer
-	bs, err := x509.CreateCertificate(
-		rand.Reader, &template, caCert, csr.PublicKey, signer)
-	if err != nil {
-		return "", fmt.Errorf("error generating certificate: %s", err)
-	}
-	err = pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: bs})
-	if err != nil {
-		return "", fmt.Errorf("error encoding certificate: %s", err)
-	}
-
-	// Set the response
-	return buf.String(), nil
+	return createCertPEM(template, caCert, csr.PublicKey, signer)
 }
 
 // CrossSignCA returns the given CA cert signed by the current active root.
 func (c *ConsulProvider) CrossSignCA(cert *x509.Certificate) (string, error) {
-	c.Lock()
-	defer c.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
 	if c.config.DisableCrossSigning {
 		return "", errors.New("cross-signing disabled")
@@ -511,7 +528,8 @@ func (c *ConsulProvider) CrossSignCA(cert *x509.Certificate) (string, error) {
 
 	privKey, err := connect.ParseSigner(providerState.PrivateKey)
 	if err != nil {
-		return "", fmt.Errorf("error parsing private key %q: %s", providerState.PrivateKey, err)
+		// Do not put the key in the error. The error can go to the logs.
+		return "", fmt.Errorf("error parsing private key: %w", err)
 	}
 
 	rootCA, err := connect.ParseCert(providerState.RootCert)
@@ -519,48 +537,33 @@ func (c *ConsulProvider) CrossSignCA(cert *x509.Certificate) (string, error) {
 		return "", err
 	}
 
-	keyId, err := connect.KeyId(privKey.Public())
+	keyID, err := connect.KeyId(privKey.Public())
 	if err != nil {
 		return "", err
 	}
 
-	nextSerial, err := c.incrementAndGetNextSerialNumber()
+	serialNum, err := c.nextSerialNumber()
 	if err != nil {
-		return "", fmt.Errorf("error computing next serial number: %v", err)
+		return "", err
 	}
 
-	// Create the cross-signing template from the existing root CA
-	serialNum := &big.Int{}
-	serialNum.SetUint64(nextSerial)
+	// Make the cross-sign template from the current root CA
 	template := *cert
 	template.SerialNumber = serialNum
 	template.SignatureAlgorithm = rootCA.SignatureAlgorithm
-	template.AuthorityKeyId = keyId
+	template.AuthorityKeyId = keyID
 
-	// Sign the certificate valid from 1 minute in the past, this helps it be
-	// accepted right away even when nodes are not in close time sync across the
-	// cluster. A minute is more than enough for typical DC clock drift.
+	// The signed certificate is valid from 1 minute in the past. Then the nodes
+	// accept it immediately, also when their clocks are not in sync. A minute is
+	// more than the usual clock drift in a DC.
 	effectiveNow := time.Now().Add(-1 * time.Minute)
 	template.NotBefore = effectiveNow
-	// This cross-signed cert is only needed during rotation, and only while old
-	// leaf certs are still in use. They expire within 3 days currently so 7 is
-	// safe. TODO(banks): make this be based on leaf expiry time when that is
-	// configurable.
+	// The server needs this cross-signed cert only during a rotation, while old
+	// leaf certs are in use. They expire in 3 days now, so 7 is safe.
+	// TODO(banks): use the leaf expiry time when the configuration can set
+	// it.
 	template.NotAfter = effectiveNow.AddDate(0, 0, 7)
-
-	bs, err := x509.CreateCertificate(
-		rand.Reader, &template, rootCA, cert.PublicKey, privKey)
-	if err != nil {
-		return "", fmt.Errorf("error generating CA certificate: %s", err)
-	}
-
-	var buf bytes.Buffer
-	err = pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: bs})
-	if err != nil {
-		return "", fmt.Errorf("error encoding private key: %s", err)
-	}
-
-	return buf.String(), nil
+	return createCertPEM(&template, rootCA, cert.PublicKey, privKey)
 }
 
 // SupportsCrossSigning implements Provider
@@ -568,8 +571,8 @@ func (c *ConsulProvider) SupportsCrossSigning() (bool, error) {
 	return !c.config.DisableCrossSigning, nil
 }
 
-// getState returns the current provider state from the state delegate, and returns
-// ErrNotInitialized if no entry is found.
+// getState returns the current provider state from the state delegate. It
+// returns ErrNotInitialized if there is no entry.
 func (c *ConsulProvider) getState() (*structs.CAConsulProviderState, error) {
 	providerState, err := c.Delegate.ProviderState(c.id)
 	if err != nil {
@@ -592,20 +595,33 @@ func (c *ConsulProvider) incrementAndGetNextSerialNumber() (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-
-	return raw.(uint64), nil
+	sn, ok := raw.(uint64)
+	if !ok {
+		return 0, fmt.Errorf("unexpected serial number type %T", raw)
+	}
+	return sn, nil
 }
 
-// generateCA makes a new root CA using the current private key
+// nextSerialNumber returns the next serial number of a new certificate.
+func (c *ConsulProvider) nextSerialNumber() (*big.Int, error) {
+	next, err := c.incrementAndGetNextSerialNumber()
+	if err != nil {
+		return nil, fmt.Errorf("error computing next serial number: %w", err)
+	}
+	return new(big.Int).SetUint64(next), nil
+}
+
+// generateCA makes a new root CA with the current private key
 func (c *ConsulProvider) generateCA(privateKey string, sn uint64, rootCertTTL time.Duration) (string, error) {
 	privKey, err := connect.ParseSigner(privateKey)
 	if err != nil {
-		return "", fmt.Errorf("error parsing private key %q: %s", privateKey, err)
+		// Do not put the key in the error. The error can go to the logs.
+		return "", fmt.Errorf("error parsing private key: %w", err)
 	}
 
 	// The URI (SPIFFE compatible) for the cert
 	id := connect.SpiffeIDSigningForCluster(c.clusterID)
-	keyId, err := connect.KeyId(privKey.Public())
+	keyID, err := connect.KeyId(privKey.Public())
 	if err != nil {
 		return "", err
 	}
@@ -629,54 +645,42 @@ func (c *ConsulProvider) generateCA(privateKey string, sn uint64, rootCertTTL ti
 		IsCA:           true,
 		NotAfter:       time.Now().Add(rootCertTTL),
 		NotBefore:      time.Now(),
-		AuthorityKeyId: keyId,
-		SubjectKeyId:   keyId,
+		AuthorityKeyId: keyID,
+		SubjectKeyId:   keyID,
 	}
-
-	bs, err := x509.CreateCertificate(
-		rand.Reader, &template, &template, privKey.Public(), privKey)
-	if err != nil {
-		return "", fmt.Errorf("error generating CA certificate: %s", err)
-	}
-
-	var buf bytes.Buffer
-	err = pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: bs})
-	if err != nil {
-		return "", fmt.Errorf("error encoding private key: %s", err)
-	}
-
-	return buf.String(), nil
+	return createCertPEM(&template, &template, privKey.Public(), privKey)
 }
 
 func (c *ConsulProvider) parseTestState(rawConfig map[string]interface{}, state map[string]string) {
-	c.testState = nil
-	if rawTestState, ok := rawConfig["test_state"]; ok {
-		if ts, ok := rawTestState.(map[string]string); ok {
-			c.testState = ts
-			return
-		}
-
-		// Secondary's config takes a trip through the state store before Configure
-		// is called and RPC calls that msgpack encode also have the same effect. It
-		// means we end up with map[string]string encoded as map[string]interface{}.
-		// We just handle that case. There is no struct error handling because this
-		// is test-only code (undocumented config key) and we'd rather not leave a
-		// way to error CA setup and leave cluster unavailable in prod by
-		// accidentally setting a bad test_state config.
-		if ts, ok := rawTestState.(map[string]interface{}); ok {
-			c.testState = make(map[string]string)
-			for k, v := range ts {
-				if s, ok := v.(string); ok {
-					c.testState[k] = s
-				}
-			}
-		}
-	}
-	// If config didn't explicitly specify test_state to return, but there is some
-	// actual state from a previous provider. Just use that since that is expected
-	// behavior that providers with state would preserve the state they are passed
-	// in the common case.
+	c.testState = testStateFromConfig(rawConfig["test_state"])
+	// If the config does not give test_state, but there is state from a
+	// previous provider, use that state. Usually a provider with state keeps
+	// the state that it gets.
 	if len(state) > 0 && c.testState == nil {
 		c.testState = state
+	}
+}
+
+// testStateFromConfig returns the test_state value of the config, or nil.
+func testStateFromConfig(raw interface{}) map[string]string {
+	switch ts := raw.(type) {
+	case map[string]string:
+		return ts
+	case map[string]interface{}:
+		// The config of a secondary goes through the state store before the call to
+		// Configure. The RPC calls with msgpack have the same effect. So a
+		// map[string]string becomes a map[string]interface{}. We accept that case
+		// only. There is no strict error check, because this is test-only code (a
+		// config key without docs). A bad test_state config by mistake must not stop
+		// the CA setup and make a live cluster unavailable.
+		out := make(map[string]string, len(ts))
+		for k, v := range ts {
+			if str, ok := v.(string); ok {
+				out[k] = str
+			}
+		}
+		return out
+	default:
+		return nil
 	}
 }

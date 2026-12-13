@@ -616,7 +616,7 @@ func TestVaultCAProvider_SignLeaf(t *testing.T) {
 		}
 	}
 
-	for _, tc := range KeyTestCases {
+	for _, tc := range KeyTestCases() {
 		t.Run(tc.Desc, func(t *testing.T) {
 			run(t, tc)
 		})
@@ -628,9 +628,9 @@ func TestVaultCAProvider_CrossSignCA(t *testing.T) {
 
 	t.Parallel()
 
-	tests := CASigningKeyTypeCases()
+	tests := SigningKeyTypeCases()
 
-	run := func(t *testing.T, tc CASigningKeyTypes, withSudo, expectFailure bool) {
+	run := func(t *testing.T, tc SigningKeyTypes, withSudo, expectFailure bool) {
 		t.Parallel()
 
 		if tc.SigningKeyType != tc.CSRKeyType {
@@ -719,9 +719,9 @@ func TestVaultProvider_SignIntermediate(t *testing.T) {
 
 	t.Parallel()
 
-	tests := CASigningKeyTypeCases()
+	tests := SigningKeyTypeCases()
 
-	run := func(t *testing.T, tc CASigningKeyTypes) {
+	run := func(t *testing.T, tc SigningKeyTypes) {
 		t.Parallel()
 
 		testVault1 := NewTestVaultServer(t)

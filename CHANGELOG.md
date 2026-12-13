@@ -448,6 +448,7 @@ change it.
 
 ### Security
 
+- The built-in CA provider does not put the CA private key in the error text when the key does not parse. Before, the error of a cross-sign or of a new root CA had the key, and the error can go to the logs.
 - CVE-2026-14362: a gossip push/pull message with a false node count does
   not stop the agent. memberlist 0.7.0 has the fix.
 - CVE-2026-87106: the RPC server does not allocate the length that a

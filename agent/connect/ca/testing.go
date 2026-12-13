@@ -23,37 +23,40 @@ import (
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
 
-// KeyTestCases is a list of the important CA key types that we should test
-// against when signing. For now leaf keys are always EC P256 but CA can be EC
-// (any NIST curve) or RSA (2048, 4096). Providers must be able to complete all
-// signing operations with both types that includes:
-//   - Sign must be able to sign EC P256 leaf with all these types of CA key
-//   - CrossSignCA must be able to sign all these types of new CA key with all
+// KeyTestCases is a list of the important CA key types for the signing tests.
+// Now the leaf keys are always EC P256, but a CA can be EC (any NIST curve) or
+// RSA (2048, 4096). Providers must do all signing operations with the two
+// types:
+//   - Sign must sign an EC P256 leaf with all these types of CA key
+//   - CrossSignCA must sign all these types of new CA key with all
 //     these types of old CA key.
-//   - SignIntermediate muse bt able to sign all the types of secondary
+//   - SignIntermediate must sign all the types of secondary
 //     intermediate CA key with all these types of primary CA key
-var KeyTestCases = []KeyTestCase{
-	{
-		Desc:    "Default Key Type (EC 256)",
-		KeyType: connect.DefaultPrivateKeyType,
-		KeyBits: connect.DefaultPrivateKeyBits,
-	},
-	{
-		Desc:    "RSA 2048",
-		KeyType: "rsa",
-		KeyBits: 2048,
-	},
+func KeyTestCases() []KeyTestCase {
+	return []KeyTestCase{
+		{
+			Desc:    "Default Key Type (EC 256)",
+			KeyType: connect.DefaultPrivateKeyType,
+			KeyBits: connect.DefaultPrivateKeyBits,
+		},
+		{
+			Desc:    "RSA 2048",
+			KeyType: "rsa",
+			KeyBits: 2048,
+		},
+	}
 }
 
+// KeyTestCase is one CA key type of the signing tests.
 type KeyTestCase struct {
 	Desc    string
 	KeyType string
 	KeyBits int
 }
 
-// CASigningKeyTypes is a struct with params for tests that sign one CA CSR with
+// SigningKeyTypes is a struct with params for tests that sign one CA CSR with
 // another CA key.
-type CASigningKeyTypes struct {
+type SigningKeyTypes struct {
 	Desc           string
 	SigningKeyType string
 	SigningKeyBits int
@@ -61,14 +64,15 @@ type CASigningKeyTypes struct {
 	CSRKeyBits     int
 }
 
-// CASigningKeyTypeCases returns the cross-product of the important supported CA
-// key types for generating table tests for CA signing tests (CrossSignCA and
-// SignIntermediate).
-func CASigningKeyTypeCases() []CASigningKeyTypes {
-	cases := make([]CASigningKeyTypes, 0, len(KeyTestCases)*len(KeyTestCases))
-	for _, outer := range KeyTestCases {
-		for _, inner := range KeyTestCases {
-			cases = append(cases, CASigningKeyTypes{
+// SigningKeyTypeCases returns the cross-product of the important CA key types
+// that the providers support. The CA signing table tests (CrossSignCA and
+// SignIntermediate) use it.
+func SigningKeyTypeCases() []SigningKeyTypes {
+	keyCases := KeyTestCases()
+	cases := make([]SigningKeyTypes, 0, len(keyCases)*len(keyCases))
+	for _, outer := range keyCases {
+		for _, inner := range keyCases {
+			cases = append(cases, SigningKeyTypes{
 				Desc: fmt.Sprintf("%s-%d signing %s-%d", outer.KeyType, outer.KeyBits,
 					inner.KeyType, inner.KeyBits),
 				SigningKeyType: outer.KeyType,
@@ -81,9 +85,9 @@ func CASigningKeyTypeCases() []CASigningKeyTypes {
 	return cases
 }
 
-// TestConsulProvider creates a new ConsulProvider, taking care to stub out it's
-// Logger so that logging calls don't panic. If logging output is important
-func TestConsulProvider(t testing.T, d ConsulProviderStateDelegate) *ConsulProvider {
+// TestConsulProvider makes a new ConsulProvider with a stub Logger, so that
+// the log calls do not panic.
+func TestConsulProvider(_ testing.T, d ConsulProviderStateDelegate) *ConsulProvider {
 	logger := hclog.New(&hclog.LoggerOptions{Output: io.Discard})
 	provider := &ConsulProvider{Delegate: d, logger: logger}
 	return provider
@@ -101,8 +105,8 @@ func testServerBinary() string {
 // SkipIfVaultNotPresent skips the test if the OpenBao server binary is not on
 // the PATH. The vault CA provider works with OpenBao (ADR-0017).
 func SkipIfVaultNotPresent(t testing.T) {
-	// Try to safeguard against tests that will never run in CI.
-	// This substring should match the pattern used by the
+	// Prevent tests that never run in CI.
+	// This part of the name must match the pattern of the
 	// test-connect-ca-providers CI job.
 	if !strings.Contains(t.Name(), "Vault") {
 		t.Fatalf("test name must contain Vault, otherwise CI will never run it")
@@ -114,6 +118,8 @@ func SkipIfVaultNotPresent(t testing.T) {
 	}
 }
 
+// NewTestVaultServer starts an OpenBao dev server for a test. The test cleanup
+// stops it.
 func NewTestVaultServer(t testing.T) *TestVaultServer {
 	vaultBinaryName := testServerBinary()
 	path, err := exec.LookPath(vaultBinaryName)
@@ -144,7 +150,7 @@ func NewTestVaultServer(t testing.T) *TestVaultServer {
 		clientAddr,
 		"-address",
 		clusterAddr,
-		// We pass '-dev-no-store-token' to avoid having multiple vaults oddly
+		// We give '-dev-no-store-token', so that more than one vault cannot
 		// interact and fail like this:
 		//
 		//   Error initializing Dev mode: rename /.vault-token.tmp /.vault-token: no such file or directory
@@ -152,7 +158,7 @@ func NewTestVaultServer(t testing.T) *TestVaultServer {
 		"-dev-no-store-token",
 	}
 
-	cmd := exec.Command(vaultBinaryName, args...)
+	cmd := exec.Command(vaultBinaryName, args...) //nolint:gosec,noctx // G204: the test server binary comes from the test environment. The test cleanup stops it.
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 	require.NoError(t, cmd.Start())
@@ -174,6 +180,7 @@ func NewTestVaultServer(t testing.T) *TestVaultServer {
 	return testVault
 }
 
+// TestVaultServer is an OpenBao dev server for a test.
 type TestVaultServer struct {
 	RootToken string
 	Addr      string
@@ -181,12 +188,17 @@ type TestVaultServer struct {
 	client    *vaultapi.Client
 }
 
-var printedVaultVersion sync.Once
+// printedVaultVersion prints the server version one time for each test process.
+//
+// semscope: allow(NASA-P10-06) the tests print the server version one time for each process
+var printedVaultVersion sync.Once //nolint:gochecknoglobals // The tests print the server version one time for each process.
 
+// Client returns the API client of the server, with the root token.
 func (v *TestVaultServer) Client() *vaultapi.Client {
 	return v.client
 }
 
+// WaitUntilReady waits until the server is ready and not sealed.
 func (v *TestVaultServer) WaitUntilReady(t testing.T) {
 	var version string
 	retry.Run(t, func(r *retry.R) {
@@ -207,6 +219,7 @@ func (v *TestVaultServer) WaitUntilReady(t testing.T) {
 	})
 }
 
+// Stop stops the server process and waits until it exits.
 func (v *TestVaultServer) Stop() error {
 	// There was no process
 	if v.cmd == nil {
@@ -215,12 +228,12 @@ func (v *TestVaultServer) Stop() error {
 
 	if v.cmd.Process != nil {
 		if err := v.cmd.Process.Signal(os.Interrupt); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			return fmt.Errorf("failed to kill vault server: %v", err)
+			return fmt.Errorf("failed to kill vault server: %w", err)
 		}
 	}
 
-	// wait for the process to exit to be sure that the data dir can be
-	// deleted on all platforms.
+	// wait until the process stops, so that all platforms can delete
+	// the data dir.
 	if err := v.cmd.Wait(); err != nil {
 		if strings.Contains(err.Error(), "exec: Wait was already called") {
 			return nil
@@ -232,7 +245,7 @@ func (v *TestVaultServer) Stop() error {
 
 func requireTrailingNewline(t testing.T, leafPEM string) {
 	t.Helper()
-	if len(leafPEM) == 0 {
+	if leafPEM == "" {
 		t.Fatalf("cert is empty")
 	}
 	if rune(leafPEM[len(leafPEM)-1]) != '\n' {
@@ -240,7 +253,8 @@ func requireTrailingNewline(t testing.T, leafPEM string) {
 	}
 }
 
-// The zero value implies unprivileged.
+// VaultTokenAttributes selects the policy of a test Vault token. The zero
+// value has no privileges.
 type VaultTokenAttributes struct {
 	RootPath, IntermediatePath string
 
@@ -251,6 +265,7 @@ type VaultTokenAttributes struct {
 	CustomRules string
 }
 
+// DisplayName returns the name of the token privilege.
 func (a *VaultTokenAttributes) DisplayName() string {
 	switch {
 	case a == nil:
@@ -266,6 +281,7 @@ func (a *VaultTokenAttributes) DisplayName() string {
 	}
 }
 
+// Rules returns the policy rules of the token.
 func (a *VaultTokenAttributes) Rules(t testing.T) string {
 	switch {
 	case a == nil:
@@ -283,8 +299,23 @@ func (a *VaultTokenAttributes) Rules(t testing.T) string {
 		return "" // dead code
 
 	case a.ConsulManaged:
-		// Consul Managed PKI Mounts
-		rules := fmt.Sprintf(`
+		return consulManagedRules(a.RootPath, a.IntermediatePath, a.WithSudo)
+
+	case a.VaultManaged:
+		// Vault-managed PKI root.
+		t.Fatal("TODO: implement this and use it in tests")
+		return ""
+
+	default:
+		// zero value
+		return ""
+	}
+}
+
+// consulManagedRules returns the policy rules of a token for PKI mounts that
+// the server manages.
+func consulManagedRules(rootPath, intermediatePath string, withSudo bool) string {
+	rules := fmt.Sprintf(`
 path "sys/mounts" {
   capabilities = [ "read" ]
 }
@@ -317,39 +348,27 @@ path "%[1]s/*" {
 path "%[2]s/*" {
   capabilities = [ "create", "read", "update", "delete", "list" ]
 }
-`, a.RootPath, a.IntermediatePath)
+`, rootPath, intermediatePath)
 
-		if a.WithSudo {
-			rules += fmt.Sprintf(`
+	if withSudo {
+		rules += fmt.Sprintf(`
 
 path "%[1]s/root/sign-self-issued" {
   capabilities = [ "sudo", "update" ]
 }
-`, a.RootPath)
-		}
-
-		return rules
-
-	case a.VaultManaged:
-		// Vault-managed PKI root.
-		t.Fatal("TODO: implement this and use it in tests")
-		return ""
-
-	default:
-		// zero value
-		return ""
+`, rootPath)
 	}
+	return rules
 }
 
+// CreateVaultTokenWithAttrs makes a Vault token with the policy of attr.
 func CreateVaultTokenWithAttrs(t testing.T, client *vaultapi.Client, attr *VaultTokenAttributes) string {
 	policyName, err := uuid.GenerateUUID()
 	require.NoError(t, err)
 
 	rules := attr.Rules(t)
 
-	token := createVaultTokenAndPolicy(t, client, policyName, rules)
-	// t.Logf("created vault token with scope %q: %s", attr.DisplayName(), token)
-	return token
+	return createVaultTokenAndPolicy(t, client, policyName, rules)
 }
 
 func createVaultTokenAndPolicy(t testing.T, client *vaultapi.Client, policyName, policyRules string) string {

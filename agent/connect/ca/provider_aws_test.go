@@ -40,7 +40,7 @@ func TestAWSBootstrapAndSignPrimary(t *testing.T) {
 	// all of these tests run at once.
 	skipIfAWSNotConfigured(t)
 
-	for _, tc := range KeyTestCases {
+	for _, tc := range KeyTestCases() {
 		tc := tc
 		t.Run(tc.Desc, func(t *testing.T) {
 			cfg := map[string]interface{}{

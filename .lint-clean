@@ -130,3 +130,6 @@ agent/connect/ca/provider_vault_auth_files_test.go
 agent/connect/ca/provider_vault_auth_gcp.go
 agent/connect/ca/provider_vault_auth_gcp_test.go
 agent/connect/ca/provider_aws_fake_test.go
+agent/connect/ca/provider_consul.go
+agent/connect/ca/provider_consul_test.go
+agent/connect/ca/testing.go

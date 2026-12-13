@@ -44,7 +44,7 @@ func newMockDelegate(t *testing.T, conf *structs.CAConfiguration) *consulCAMockD
 	if s == nil {
 		t.Fatalf("missing state store")
 	}
-	if err := s.CASetConfig(conf.RaftIndex.CreateIndex, conf); err != nil {
+	if err := s.CASetConfig(conf.CreateIndex, conf); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
@@ -56,7 +56,7 @@ func testConsulCAConfig() *structs.CAConfiguration {
 		ClusterID: connect.TestClusterID,
 		Provider:  "miso",
 		Config: map[string]interface{}{
-			// Tests duration parsing after msgpack type mangling during raft apply.
+			// Test the duration parse after msgpack changes the types during raft apply.
 			"LeafCertTTL":         []byte("72h"),
 			"IntermediateCertTTL": []byte("288h"),
 			"RootCertTTL":         []byte("87600h"),
@@ -90,21 +90,21 @@ func TestConsulCAProvider_Bootstrap(t *testing.T) {
 	root, err := provider.GenerateCAChain()
 	require.NoError(t, err)
 
-	// Intermediate should be the same cert.
+	// The intermediate must be the same cert.
 	inter, err := provider.ActiveLeafSigningCert()
 	require.NoError(t, err)
 	require.Equal(t, root, inter)
 
-	// Should be a valid cert
+	// It must be a valid cert
 	parsed, err := connect.ParseCert(root)
 	require.NoError(t, err)
 	require.Equal(t, parsed.URIs[0].String(), fmt.Sprintf("spiffe://%s.miso", conf.ClusterID))
 	requireNotEncoded(t, parsed.SubjectKeyId)
 	requireNotEncoded(t, parsed.AuthorityKeyId)
 
-	// test that the root cert ttl is the same as the expected value
-	// notice that we allow a margin of "error" of 10 minutes between the
-	// generateCA() creation and this check
+	// test that the root cert ttl is the expected value.
+	// The test accepts a margin of "error" of 10 minutes between the
+	// generateCA() call and this check.
 	defaultRootCertTTL, err := time.ParseDuration(structs.DefaultRootCertTTL)
 	require.NoError(t, err)
 	expectedNotAfter := time.Now().Add(defaultRootCertTTL).UTC()
@@ -130,7 +130,7 @@ func TestConsulCAProvider_Bootstrap_WithCert(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, root, rootCA.RootCert)
 
-	// Should be a valid cert
+	// It must be a valid cert
 	parsed, err := connect.ParseCert(root)
 	require.NoError(t, err)
 
@@ -138,8 +138,8 @@ func TestConsulCAProvider_Bootstrap_WithCert(t *testing.T) {
 	defaultRootCertTTL, err := time.ParseDuration(structs.DefaultRootCertTTL)
 	require.NoError(t, err)
 	defaultNotAfter := time.Now().Add(defaultRootCertTTL).UTC()
-	// we can't compare given the "delta" between the time the cert is generated
-	// and when we start the test; so just look at the years for now, given different years
+	// we cannot compare, because of the "delta" between the time the CA makes the
+	// cert and the start of the test. So look only at the years for now.
 	require.NotEqualf(t, defaultNotAfter.Year(), parsed.NotAfter.Year(), "parsed cert ttl expected to be different from default root cert ttl")
 }
 
@@ -150,8 +150,7 @@ func TestConsulCAProvider_SignLeaf(t *testing.T) {
 
 	t.Parallel()
 
-	for _, tc := range KeyTestCases {
-		tc := tc
+	for _, tc := range KeyTestCases() {
 		t.Run(tc.Desc, func(t *testing.T) {
 			conf := testConsulCAConfig()
 			conf.Config["LeafCertTTL"] = "1h"
@@ -192,14 +191,14 @@ func TestConsulCAProvider_SignLeaf(t *testing.T) {
 				requireNotEncoded(t, parsed.SubjectKeyId)
 				requireNotEncoded(t, parsed.AuthorityKeyId)
 
-				// Ensure the cert is valid now and expires within the correct limit.
+				// Make sure that the cert is valid now and expires in the correct limit.
 				now := time.Now()
 				require.True(t, parsed.NotAfter.Sub(now) < time.Hour)
 				require.True(t, parsed.NotBefore.Before(now))
 			}
 
-			// Generate a new cert for another service and make sure
-			// the serial number is incremented.
+			// Make a new cert for another service and make sure
+			// that the serial number increases.
 			spiffeService.Service = "bar"
 			{
 				raw, _ := connect.TestCSR(t, spiffeService)
@@ -218,7 +217,7 @@ func TestConsulCAProvider_SignLeaf(t *testing.T) {
 				requireNotEncoded(t, parsed.SubjectKeyId)
 				requireNotEncoded(t, parsed.AuthorityKeyId)
 
-				// Ensure the cert is valid now and expires within the correct limit.
+				// Make sure that the cert is valid now and expires in the correct limit.
 				require.True(t, time.Until(parsed.NotAfter) < 3*24*time.Hour)
 				require.True(t, parsed.NotBefore.Before(time.Now()))
 			}
@@ -246,7 +245,7 @@ func TestConsulCAProvider_SignLeaf(t *testing.T) {
 				requireNotEncoded(t, parsed.SubjectKeyId)
 				requireNotEncoded(t, parsed.AuthorityKeyId)
 
-				// Ensure the cert is valid now and expires within the correct limit.
+				// Make sure that the cert is valid now and expires in the correct limit.
 				now := time.Now()
 				require.True(t, parsed.NotAfter.Sub(now) < time.Hour)
 				require.True(t, parsed.NotBefore.Before(now))
@@ -262,10 +261,9 @@ func TestConsulCAProvider_CrossSignCA(t *testing.T) {
 
 	t.Parallel()
 
-	tests := CASigningKeyTypeCases()
+	tests := SigningKeyTypeCases()
 
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Desc, func(t *testing.T) {
 			conf1 := testConsulCAConfig()
 			delegate1 := newMockDelegate(t, conf1)
@@ -324,7 +322,7 @@ func testCrossSignProviders(t *testing.T, provider1, provider2 Provider) {
 	requireNotEncoded(t, oldRoot.SubjectKeyId)
 	requireNotEncoded(t, oldRoot.AuthorityKeyId)
 
-	// AuthorityKeyID should now be the signing root's, SubjectKeyId should be kept.
+	// AuthorityKeyID must now be that of the signing root. SubjectKeyId must not change.
 	require.Equal(t, oldRoot.SubjectKeyId, xc.AuthorityKeyId,
 		"newSKID=%x\nnewAKID=%x\noldSKID=%x\noldAKID=%x\nxcSKID=%x\nxcAKID=%x",
 		newRoot.SubjectKeyId, newRoot.AuthorityKeyId,
@@ -332,10 +330,10 @@ func testCrossSignProviders(t *testing.T, provider1, provider2 Provider) {
 		xc.SubjectKeyId, xc.AuthorityKeyId)
 	require.Equal(t, newRoot.SubjectKeyId, xc.SubjectKeyId)
 
-	// Subject name should not have changed.
+	// The subject name must not change.
 	require.Equal(t, oldSubject, xc.Subject.CommonName)
 
-	// Issuer should be the signing root.
+	// The issuer must be the signing root.
 	require.Equal(t, oldRoot.Issuer.CommonName, xc.Issuer.CommonName)
 
 	// Get a leaf cert so we can verify against the cross-signed cert.
@@ -358,8 +356,8 @@ func testCrossSignProviders(t *testing.T, provider1, provider2 Provider) {
 	requireNotEncoded(t, cert.SubjectKeyId)
 	requireNotEncoded(t, cert.AuthorityKeyId)
 
-	// Check that the leaf signed by the new cert can be verified by either root
-	// certificate by using the new intermediate + cross-signed cert.
+	// Check that the two root certificates can verify the leaf that the new cert
+	// signed, with the new intermediate + cross-signed cert.
 	intermediatePool := x509.NewCertPool()
 	intermediatePool.AddCert(newIntermediate)
 	intermediatePool.AddCert(xc)
@@ -407,10 +405,9 @@ func TestConsulProvider_SignIntermediate(t *testing.T) {
 
 	t.Parallel()
 
-	tests := CASigningKeyTypeCases()
+	tests := SigningKeyTypeCases()
 
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Desc, func(t *testing.T) {
 			conf1 := testConsulCAConfig()
 			delegate1 := newMockDelegate(t, conf1)
@@ -474,8 +471,8 @@ func testSignIntermediateCrossDC(t *testing.T, provider1, provider2 Provider) {
 	requireNotEncoded(t, cert.SubjectKeyId)
 	requireNotEncoded(t, cert.AuthorityKeyId)
 
-	// Check that the leaf signed by the new cert can be verified using the
-	// returned cert chain (signed intermediate + remote root).
+	// Check that the returned cert chain (signed intermediate + remote root) can
+	// verify the leaf that the new cert signed.
 	intermediatePool := x509.NewCertPool()
 	intermediatePool.AppendCertsFromPEM([]byte(intermediatePEM))
 	rootPool := x509.NewCertPool()
@@ -525,7 +522,7 @@ func TestConsulCAProvider_MigrateOldID(t *testing.T) {
 			_, err = provider.GenerateCAChain()
 			require.NoError(t, err)
 
-			// After running Configure, the old ID entry should be gone.
+			// After Configure, the old ID entry must not exist.
 			_, providerState, err = delegate.state.CAProviderState(tc.oldID)
 			require.NoError(t, err)
 			require.Nil(t, providerState)
