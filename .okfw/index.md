@@ -13,6 +13,7 @@ title: "OpenMiso"
 
 * [architecture/](architecture/)
 * [bugs/](bugs/)
+* [daily/](daily/)
 * [decisions/](decisions/)
 * [guides/](guides/)
 * [metrics/](metrics/)
