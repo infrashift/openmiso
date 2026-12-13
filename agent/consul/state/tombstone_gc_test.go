@@ -64,9 +64,9 @@ func TestTombstoneGC(t *testing.T) {
 	gc.Hint(125)
 
 	// Check that we only have a single bin (this cross-checks #3670).
-	gc.Lock()
+	gc.mu.Lock()
 	bins := len(gc.expires)
-	gc.Unlock()
+	gc.mu.Unlock()
 	if got, want := bins, 1; got != want {
 		t.Fatalf("got %d want %d", got, want)
 	}

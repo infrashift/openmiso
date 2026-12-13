@@ -13,6 +13,8 @@ import (
 
 const tableFederationStates = "federation-states"
 
+// federationStateTableSchema gives the table schema of the federation
+// states.
 func federationStateTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableFederationStates,
@@ -30,7 +32,7 @@ func federationStateTableSchema() *memdb.TableSchema {
 	}
 }
 
-// FederationStates is used to pull all the federation states for the snapshot.
+// FederationStates gives the federation states of the snapshot.
 func (s *Snapshot) FederationStates() ([]*structs.FederationState, error) {
 	configs, err := s.tx.Get(tableFederationStates, "id")
 	if err != nil {
@@ -39,25 +41,26 @@ func (s *Snapshot) FederationStates() ([]*structs.FederationState, error) {
 
 	var ret []*structs.FederationState
 	for wrapped := configs.Next(); wrapped != nil; wrapped = configs.Next() {
-		ret = append(ret, wrapped.(*structs.FederationState))
+		ret = append(ret, asType[*structs.FederationState](wrapped))
 	}
 
 	return ret, nil
 }
 
-// FederationState is used when restoring from a snapshot.
+// FederationState adds a federation state from a snapshot.
 func (s *Restore) FederationState(g *structs.FederationState) error {
-	// Insert
 	if err := s.tx.Insert(tableFederationStates, g); err != nil {
-		return fmt.Errorf("failed restoring federation state object: %s", err)
+		return fmt.Errorf("failed restoring federation state object: %w", err)
 	}
 	if err := indexUpdateMaxTxn(s.tx, g.ModifyIndex, tableFederationStates); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	return nil
 }
 
+// FederationStateBatchSet adds or replaces a batch of federation states in
+// one transaction.
 func (s *Store) FederationStateBatchSet(idx uint64, configs structs.FederationStates) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -71,7 +74,7 @@ func (s *Store) FederationStateBatchSet(idx uint64, configs structs.FederationSt
 	return tx.Commit()
 }
 
-// FederationStateSet is called to do an upsert of a given federation state.
+// FederationStateSet adds or replaces a federation state.
 func (s *Store) FederationStateSet(idx uint64, config *structs.FederationState) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -83,104 +86,96 @@ func (s *Store) FederationStateSet(idx uint64, config *structs.FederationState) 
 	return tx.Commit()
 }
 
-// federationStateSetTxn upserts a federation state inside of a transaction.
+// federationStateSetTxn adds or replaces a federation state in the
+// transaction tx. The state must have a datacenter.
 func federationStateSetTxn(tx WriteTxn, idx uint64, config *structs.FederationState) error {
 	if config.Datacenter == "" {
 		return fmt.Errorf("missing datacenter on federation state")
 	}
 
-	// Check for existing.
-	var existing *structs.FederationState
-	existingRaw, err := tx.First(tableFederationStates, "id", config.Datacenter)
+	currentRaw, err := tx.First(tableFederationStates, "id", config.Datacenter)
 	if err != nil {
-		return fmt.Errorf("failed federation state lookup: %s", err)
+		return fmt.Errorf("failed federation state lookup: %w", err)
 	}
 
-	if existingRaw != nil {
-		existing = existingRaw.(*structs.FederationState)
+	config.CreateIndex = idx
+	if currentRaw != nil {
+		config.CreateIndex = asType[*structs.FederationState](currentRaw).CreateIndex
 	}
+	config.ModifyIndex = idx
 
-	// Set the indexes
-	if existing != nil {
-		config.CreateIndex = existing.CreateIndex
-		config.ModifyIndex = idx
-	} else {
-		config.CreateIndex = idx
-		config.ModifyIndex = idx
-	}
-
+	// Replication sets PrimaryModifyIndex. A zero value means a write to the
+	// federation state of the primary datacenter, so use the new index.
 	if config.PrimaryModifyIndex == 0 {
-		// Since replication ordinarily would set this value for us, we can
-		// assume this is a write to the primary datacenter's federation state
-		// so we can just duplicate the new modify index.
 		config.PrimaryModifyIndex = idx
 	}
 
-	// Insert the federation state and update the index
 	if err := tx.Insert(tableFederationStates, config); err != nil {
-		return fmt.Errorf("failed inserting federation state: %s", err)
+		return fmt.Errorf("failed inserting federation state: %w", err)
 	}
 	if err := tx.Insert(tableIndex, &IndexEntry{tableFederationStates, idx}); err != nil {
-		return fmt.Errorf("failed updating index: %v", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	return nil
 }
 
-// FederationStateGet is called to get a federation state.
+// FederationStateGet gives the federation state of a datacenter.
 func (s *Store) FederationStateGet(ws memdb.WatchSet, datacenter string) (uint64, *structs.FederationState, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 	return federationStateGetTxn(tx, ws, datacenter)
 }
 
+// federationStateGetTxn gives the federation state of a datacenter in the
+// transaction tx.
 func federationStateGetTxn(tx ReadTxn, ws memdb.WatchSet, datacenter string) (uint64, *structs.FederationState, error) {
-	// Get the index
 	idx := maxIndexTxn(tx, tableFederationStates)
 
-	// Get the existing contents.
-	watchCh, existing, err := tx.FirstWatch(tableFederationStates, "id", datacenter)
+	watchCh, current, err := tx.FirstWatch(tableFederationStates, "id", datacenter)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed federation state lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed federation state lookup: %w", err)
 	}
 	ws.Add(watchCh)
 
-	if existing == nil {
+	if current == nil {
 		return idx, nil, nil
 	}
 
-	config, ok := existing.(*structs.FederationState)
+	config, ok := current.(*structs.FederationState)
 	if !ok {
-		return 0, nil, fmt.Errorf("federation state %q is an invalid type: %T", datacenter, config)
+		return 0, nil, fmt.Errorf("federation state %q is an invalid type: %T", datacenter, current)
 	}
 
 	return idx, config, nil
 }
 
-// FederationStateList is called to get all federation state objects.
+// FederationStateList gives all the federation states.
 func (s *Store) FederationStateList(ws memdb.WatchSet) (uint64, []*structs.FederationState, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 	return federationStateListTxn(tx, ws)
 }
 
+// federationStateListTxn gives all the federation states in the
+// transaction tx.
 func federationStateListTxn(tx ReadTxn, ws memdb.WatchSet) (uint64, []*structs.FederationState, error) {
-	// Get the index
 	idx := maxIndexTxn(tx, tableFederationStates)
 
 	iter, err := tx.Get(tableFederationStates, "id")
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed federation state lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed federation state lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
 
 	var results []*structs.FederationState
 	for v := iter.Next(); v != nil; v = iter.Next() {
-		results = append(results, v.(*structs.FederationState))
+		results = append(results, asType[*structs.FederationState](v))
 	}
 	return idx, results, nil
 }
 
+// FederationStateDelete deletes the federation state of a datacenter.
 func (s *Store) FederationStateDelete(idx uint64, datacenter string) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -192,6 +187,8 @@ func (s *Store) FederationStateDelete(idx uint64, datacenter string) error {
 	return tx.Commit()
 }
 
+// FederationStateBatchDelete deletes the federation states of the
+// datacenters in one transaction.
 func (s *Store) FederationStateBatchDelete(idx uint64, datacenters []string) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -205,22 +202,22 @@ func (s *Store) FederationStateBatchDelete(idx uint64, datacenters []string) err
 	return tx.Commit()
 }
 
+// federationStateDeleteTxn deletes the federation state of a datacenter in
+// the transaction tx. When the state does not exist, it does nothing.
 func federationStateDeleteTxn(tx WriteTxn, idx uint64, datacenter string) error {
-	// Try to retrieve the existing federation state.
-	existing, err := tx.First(tableFederationStates, "id", datacenter)
+	current, err := tx.First(tableFederationStates, "id", datacenter)
 	if err != nil {
-		return fmt.Errorf("failed federation state lookup: %s", err)
+		return fmt.Errorf("failed federation state lookup: %w", err)
 	}
-	if existing == nil {
+	if current == nil {
 		return nil
 	}
 
-	// Delete the federation state from the DB and update the index.
-	if err := tx.Delete(tableFederationStates, existing); err != nil {
-		return fmt.Errorf("failed removing federation state: %s", err)
+	if err := tx.Delete(tableFederationStates, current); err != nil {
+		return fmt.Errorf("failed removing federation state: %w", err)
 	}
 	if err := tx.Insert(tableIndex, &IndexEntry{tableFederationStates, idx}); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 	return nil
 }

@@ -31,7 +31,7 @@ func nodeIndexName(name string, _ *acl.EnterpriseMeta, peerName string) string {
 func catalogUpdateNodesIndexes(tx WriteTxn, idx uint64, _ *acl.EnterpriseMeta, peerName string) error {
 	// overall nodes index for snapshot and ListNodes RPC
 	if err := indexUpdateMaxTxn(tx, idx, tableNodes); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	// peered index
@@ -52,8 +52,8 @@ func catalogUpdateNodeIndexes(tx WriteTxn, idx uint64, nodeName string, _ *acl.E
 	return nil
 }
 
-// catalogUpdateServicesIndexes upserts the max index for the entire services table with varying levels
-// of granularity (no-op if `idx` is lower than what exists for that index key):
+// catalogUpdateServicesIndexes sets the services indexes to idx when idx is
+// higher. It sets these indexes:
 //   - all services
 //   - all services in a specified peer (including internal)
 func catalogUpdateServicesIndexes(tx WriteTxn, idx uint64, _ *acl.EnterpriseMeta, peerName string) error {
@@ -70,8 +70,8 @@ func catalogUpdateServicesIndexes(tx WriteTxn, idx uint64, _ *acl.EnterpriseMeta
 	return nil
 }
 
-// catalogUpdateServiceKindIndexes upserts the max index for the ServiceKind with varying levels
-// of granularity (no-op if `idx` is lower than what exists for that index key):
+// catalogUpdateServiceKindIndexes sets the indexes of a ServiceKind to idx
+// when idx is higher. It sets these indexes:
 //   - all services of ServiceKind
 //   - all services of ServiceKind in a specified peer (including internal)
 func catalogUpdateServiceKindIndexes(tx WriteTxn, idx uint64, kind structs.ServiceKind, _ *acl.EnterpriseMeta, peerName string) error {
@@ -91,7 +91,7 @@ func catalogUpdateServiceKindIndexes(tx WriteTxn, idx uint64, kind structs.Servi
 func catalogUpdateServiceIndexes(tx WriteTxn, idx uint64, serviceName string, _ *acl.EnterpriseMeta, peerName string) error {
 	// per-service index
 	if err := indexUpdateMaxTxn(tx, idx, serviceIndexName(serviceName, nil, peerName)); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	return nil
@@ -112,12 +112,12 @@ func catalogUpdateNodeExtinctionIndex(tx WriteTxn, idx uint64, _ *acl.Enterprise
 }
 
 func catalogInsertNode(tx WriteTxn, node *structs.Node) error {
-	// ensure that the Partition is always clear within the state store in CE
+	// The store keeps no partition. TODO(ADR-0013): Phase 7 adds partitions.
 	node.Partition = ""
 
 	// Insert the node and update the index.
 	if err := tx.Insert(tableNodes, node); err != nil {
-		return fmt.Errorf("failed inserting node: %s", err)
+		return fmt.Errorf("failed inserting node: %w", err)
 	}
 
 	if err := catalogUpdateNodesIndexes(tx, node.ModifyIndex, node.GetEnterpriseMeta(), node.PeerName); err != nil {
@@ -127,11 +127,10 @@ func catalogInsertNode(tx WriteTxn, node *structs.Node) error {
 		return fmt.Errorf("failed updating node indexes: %w", err)
 	}
 
-	// Update the node's service indexes as the node information is included
-	// in health queries and we would otherwise miss node updates in some cases
-	// for those queries.
+	// Health queries include the node data, so set the service indexes of
+	// the node. Else a health query can miss a node update.
 	if err := updateAllServiceIndexesOfNode(tx, node.ModifyIndex, node.Node, node.GetEnterpriseMeta(), node.PeerName); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	return nil
@@ -140,7 +139,7 @@ func catalogInsertNode(tx WriteTxn, node *structs.Node) error {
 func catalogInsertService(tx WriteTxn, svc *structs.ServiceNode) error {
 	// Insert the service and update the index
 	if err := tx.Insert(tableServices, svc); err != nil {
-		return fmt.Errorf("failed inserting service: %s", err)
+		return fmt.Errorf("failed inserting service: %w", err)
 	}
 
 	if err := catalogUpdateServicesIndexes(tx, svc.ModifyIndex, &svc.EnterpriseMeta, svc.PeerName); err != nil {
@@ -155,7 +154,8 @@ func catalogInsertService(tx WriteTxn, svc *structs.ServiceNode) error {
 		return fmt.Errorf("failed updating service-kind indexes: %w", err)
 	}
 
-	// Update the node indexes as the service information is included in node catalog queries.
+	// Node catalog queries include the service data, so set the node
+	// indexes.
 	if err := catalogUpdateNodesIndexes(tx, svc.ModifyIndex, &svc.EnterpriseMeta, svc.PeerName); err != nil {
 		return fmt.Errorf("failed updating nodes indexes: %w", err)
 	}
@@ -182,7 +182,8 @@ func catalogServicesMaxIndex(tx ReadTxn, _ *acl.EnterpriseMeta, peerName string)
 	return maxIndexTxn(tx, peeredIndexEntryName(tableServices, peerName))
 }
 
-func catalogServiceMaxIndex(tx ReadTxn, serviceName string, _ *acl.EnterpriseMeta, peerName string) (<-chan struct{}, interface{}, error) {
+// catalogServiceMaxIndex gives the index entry of a service.
+func catalogServiceMaxIndex(tx ReadTxn, serviceName string, _ *acl.EnterpriseMeta, peerName string) (watchCh <-chan struct{}, raw interface{}, err error) {
 	return tx.FirstWatch(tableIndex, indexID, serviceIndexName(serviceName, nil, peerName))
 }
 
@@ -236,11 +237,11 @@ func catalogMaxIndexWatch(tx ReadTxn, ws memdb.WatchSet, _ *acl.EnterpriseMeta, 
 func catalogUpdateCheckIndexes(tx WriteTxn, idx uint64, _ *acl.EnterpriseMeta, peerName string) error {
 	// update the overall index entry for snapshot
 	if err := indexUpdateMaxTxn(tx, idx, tableChecks); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 
 	if err := indexUpdateMaxTxn(tx, idx, peeredIndexEntryName(tableChecks, peerName)); err != nil {
-		return fmt.Errorf("failed updating index: %s", err)
+		return fmt.Errorf("failed updating index: %w", err)
 	}
 	return nil
 }
@@ -256,7 +257,7 @@ func catalogListChecksByNode(tx ReadTxn, q Query) (memdb.ResultIterator, error) 
 func catalogInsertCheck(tx WriteTxn, chk *structs.HealthCheck, idx uint64) error {
 	// Insert the check
 	if err := tx.Insert(tableChecks, chk); err != nil {
-		return fmt.Errorf("failed inserting check: %s", err)
+		return fmt.Errorf("failed inserting check: %w", err)
 	}
 
 	if err := catalogUpdateCheckIndexes(tx, idx, &chk.EnterpriseMeta, chk.PeerName); err != nil {
@@ -270,6 +271,8 @@ func validateRegisterRequestTxn(_ ReadTxn, _ *structs.RegisterRequest, _ bool) (
 	return nil, nil
 }
 
+// ValidateRegisterRequest checks the enterprise data of a register request.
+// TODO(ADR-0013): Phase 7 adds the checks.
 func (s *Store) ValidateRegisterRequest(_ *structs.RegisterRequest) (*acl.EnterpriseMeta, error) {
 	return nil, nil
 }
@@ -293,9 +296,10 @@ func indexFromKindServiceName(arg interface{}) ([]byte, error) {
 	}
 }
 
-func updateKindServiceNamesIndex(tx WriteTxn, idx uint64, kind structs.ServiceKind, entMeta acl.EnterpriseMeta) error {
+// updateKindServiceNamesIndex sets the index of the service names of a kind.
+func updateKindServiceNamesIndex(tx WriteTxn, idx uint64, kind structs.ServiceKind, _ acl.EnterpriseMeta) error {
 	if err := indexUpdateMaxTxn(tx, idx, kindServiceNameIndexName(kind.Normalized())); err != nil {
-		return fmt.Errorf("failed updating %s table index: %v", tableKindServiceNames, err)
+		return fmt.Errorf("failed updating %s table index: %w", tableKindServiceNames, err)
 	}
 	return nil
 }

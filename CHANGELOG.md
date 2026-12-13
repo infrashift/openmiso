@@ -278,6 +278,7 @@ change it.
 
 ### Fixed
 
+- A federation state with the wrong type in the state store gives an error that names the type of the stored value.
 - `sdk/testutil.TestServer` stops its `miso agent` process at the cleanup of
   the test and when the test binary stops. Before, the agent could continue
   after a failed test. A second call to `Stop` returns the result of the first.

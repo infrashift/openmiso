@@ -13,206 +13,238 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// updateTableIndexEntries sets the index of a table to modifyIndex, when it is
+// higher.
 func updateTableIndexEntries(tx WriteTxn, tableName string, modifyIndex uint64, _ *acl.EnterpriseMeta) error {
 	if err := indexUpdateMaxTxn(tx, modifyIndex, tableName); err != nil {
-		return fmt.Errorf("failed updating %s index: %v", tableName, err)
+		return fmt.Errorf("failed updating %s index: %w", tableName, err)
 	}
 	return nil
 }
 
-func aclPolicyGetByID(tx ReadTxn, id string, _ *acl.EnterpriseMeta) (<-chan struct{}, interface{}, error) {
+// aclPolicyGetByID gives the policy with the ID.
+func aclPolicyGetByID(tx ReadTxn, id string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
 	return tx.FirstWatch(tableACLPolicies, indexID, id)
 }
 
+// aclPolicyDeleteWithPolicy deletes a policy and sets the policies index.
 func aclPolicyDeleteWithPolicy(tx WriteTxn, policy *structs.ACLPolicy, idx uint64) error {
-	// remove the policy
 	if err := tx.Delete(tableACLPolicies, policy); err != nil {
-		return fmt.Errorf("failed deleting acl policy: %v", err)
+		return fmt.Errorf("failed deleting acl policy: %w", err)
 	}
 
-	// update the overall acl-policies index
 	if err := indexUpdateMaxTxn(tx, idx, tableACLPolicies); err != nil {
-		return fmt.Errorf("failed updating acl policies index: %v", err)
+		return fmt.Errorf("failed updating acl policies index: %w", err)
 	}
 	return nil
 }
 
+// aclPolicyMaxIndex gives the index of the policies table.
 func aclPolicyMaxIndex(tx ReadTxn, _ *structs.ACLPolicy, _ *acl.EnterpriseMeta) uint64 {
 	return maxIndexTxn(tx, tableACLPolicies)
 }
 
-func aclPolicyUpsertValidateEnterprise(ReadTxn, *structs.ACLPolicy, *structs.ACLPolicy) error {
+// aclPolicyUpsertValidateEnterprise checks the enterprise data of a policy.
+// TODO(ADR-0013): Phase 7 adds the checks.
+func aclPolicyUpsertValidateEnterprise(_ ReadTxn, _, _ *structs.ACLPolicy) error {
 	return nil
 }
 
-func (s *Store) ACLPolicyUpsertValidateEnterprise(*structs.ACLPolicy, *structs.ACLPolicy) error {
+// ACLPolicyUpsertValidateEnterprise checks the enterprise data of a policy.
+// TODO(ADR-0013): Phase 7 adds the checks.
+func (s *Store) ACLPolicyUpsertValidateEnterprise(_, _ *structs.ACLPolicy) error {
 	return nil
 }
 
-///////////////////////////////////////////////////////////////////////////////
-/////                        ACL Token Functions                          /////
-///////////////////////////////////////////////////////////////////////////////
+// ACL Token Functions
 
-func aclTokenGetFromIndex(tx ReadTxn, id string, index string, entMeta *acl.EnterpriseMeta) (<-chan struct{}, interface{}, error) {
+// aclTokenGetFromIndex gives the token with the ID in the index.
+func aclTokenGetFromIndex(tx ReadTxn, id, index string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
 	return tx.FirstWatch(tableACLTokens, index, id)
 }
 
+// aclTokenListAll gives all the tokens.
 func aclTokenListAll(tx ReadTxn, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
 	return tx.Get(tableACLTokens, indexID)
 }
 
+// aclTokenListByPolicy gives the tokens that link to the policy.
 func aclTokenListByPolicy(tx ReadTxn, policy string, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
 	return tx.Get(tableACLTokens, indexPolicies, Query{Value: policy})
 }
 
+// aclTokenListByRole gives the tokens that link to the role.
 func aclTokenListByRole(tx ReadTxn, role string, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
 	return tx.Get(tableACLTokens, indexRoles, Query{Value: role})
 }
 
+// aclTokenListByAuthMethod gives the tokens of the auth method.
 func aclTokenListByAuthMethod(tx ReadTxn, authMethod string, _, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
 	return tx.Get(tableACLTokens, indexAuthMethod, AuthMethodQuery{Value: authMethod})
 }
 
-func aclTokenListByServiceName(tx ReadTxn, serviceName string, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+// aclTokenListByServiceName gives the tokens with a service identity of the
+// service.
+func aclTokenListByServiceName(tx ReadTxn, serviceName string, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
 	return tx.Get(tableACLTokens, indexServiceName, Query{Value: serviceName})
 }
 
+// aclTokenDeleteWithToken deletes a token and sets the tokens index.
 func aclTokenDeleteWithToken(tx WriteTxn, token *structs.ACLToken, idx uint64) error {
-	// remove the token
 	if err := tx.Delete(tableACLTokens, token); err != nil {
-		return fmt.Errorf("failed deleting acl token: %v", err)
+		return fmt.Errorf("failed deleting acl token: %w", err)
 	}
 
-	// update the overall acl-tokens index
 	if err := indexUpdateMaxTxn(tx, idx, tableACLTokens); err != nil {
-		return fmt.Errorf("failed updating acl tokens index: %v", err)
+		return fmt.Errorf("failed updating acl tokens index: %w", err)
 	}
 	return nil
 }
 
-func aclTokenMaxIndex(tx ReadTxn, _ *structs.ACLToken, entMeta *acl.EnterpriseMeta) uint64 {
+// aclTokenMaxIndex gives the index of the tokens table.
+func aclTokenMaxIndex(tx ReadTxn, _ *structs.ACLToken, _ *acl.EnterpriseMeta) uint64 {
 	return maxIndexTxn(tx, tableACLTokens)
 }
 
-func aclTokenUpsertValidateEnterprise(tx WriteTxn, token *structs.ACLToken, existing *structs.ACLToken) error {
+// aclTokenUpsertValidateEnterprise checks the enterprise data of a token.
+// TODO(ADR-0013): Phase 7 adds the checks.
+func aclTokenUpsertValidateEnterprise(_ WriteTxn, _, _ *structs.ACLToken) error {
 	return nil
 }
 
-func (s *Store) ACLTokenUpsertValidateEnterprise(token *structs.ACLToken, existing *structs.ACLToken) error {
+// ACLTokenUpsertValidateEnterprise checks the enterprise data of a token.
+// TODO(ADR-0013): Phase 7 adds the checks.
+func (s *Store) ACLTokenUpsertValidateEnterprise(_, _ *structs.ACLToken) error {
 	return nil
 }
 
-///////////////////////////////////////////////////////////////////////////////
-/////                         ACL Role Functions                          /////
-///////////////////////////////////////////////////////////////////////////////
+// ACL Role Functions
 
-func aclRoleGetByID(tx ReadTxn, id string, _ *acl.EnterpriseMeta) (<-chan struct{}, interface{}, error) {
+// aclRoleGetByID gives the role with the ID.
+func aclRoleGetByID(tx ReadTxn, id string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
 	return tx.FirstWatch(tableACLRoles, indexID, id)
 }
 
+// aclRoleDeleteWithRole deletes a role and sets the roles index.
 func aclRoleDeleteWithRole(tx WriteTxn, role *structs.ACLRole, idx uint64) error {
-	// remove the role
 	if err := tx.Delete(tableACLRoles, role); err != nil {
-		return fmt.Errorf("failed deleting acl role: %v", err)
+		return fmt.Errorf("failed deleting acl role: %w", err)
 	}
 
-	// update the overall acl-roles index
 	if err := indexUpdateMaxTxn(tx, idx, tableACLRoles); err != nil {
-		return fmt.Errorf("failed updating acl policies index: %v", err)
+		return fmt.Errorf("failed updating acl roles index: %w", err)
 	}
 	return nil
 }
 
+// aclRoleMaxIndex gives the index of the roles table.
 func aclRoleMaxIndex(tx ReadTxn, _ *structs.ACLRole, _ *acl.EnterpriseMeta) uint64 {
 	return maxIndexTxn(tx, tableACLRoles)
 }
 
-func aclRoleUpsertValidateEnterprise(tx WriteTxn, role *structs.ACLRole, existing *structs.ACLRole) error {
+// aclRoleUpsertValidateEnterprise checks the enterprise data of a role.
+// TODO(ADR-0013): Phase 7 adds the checks.
+func aclRoleUpsertValidateEnterprise(_ WriteTxn, _, _ *structs.ACLRole) error {
 	return nil
 }
 
-func (s *Store) ACLRoleUpsertValidateEnterprise(role *structs.ACLRole, existing *structs.ACLRole) error {
+// ACLRoleUpsertValidateEnterprise checks the enterprise data of a role.
+// TODO(ADR-0013): Phase 7 adds the checks.
+func (s *Store) ACLRoleUpsertValidateEnterprise(_, _ *structs.ACLRole) error {
 	return nil
 }
 
-///////////////////////////////////////////////////////////////////////////////
-/////                     ACL Binding Rule Functions                      /////
-///////////////////////////////////////////////////////////////////////////////
+// ACL Binding Rule Functions
 
-func aclBindingRuleGetByID(tx ReadTxn, id string, _ *acl.EnterpriseMeta) (<-chan struct{}, interface{}, error) {
+// aclBindingRuleGetByID gives the binding rule with the ID.
+func aclBindingRuleGetByID(tx ReadTxn, id string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
 	return tx.FirstWatch(tableACLBindingRules, indexID, id)
 }
 
+// aclBindingRuleList gives all the binding rules.
 func aclBindingRuleList(tx ReadTxn, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
 	return tx.Get(tableACLBindingRules, indexID)
 }
 
+// aclBindingRuleListByAuthMethod gives the binding rules of the auth method.
 func aclBindingRuleListByAuthMethod(tx ReadTxn, method string, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
 	return tx.Get(tableACLBindingRules, indexAuthMethod, Query{Value: method})
 }
 
+// aclBindingRuleDeleteWithRule deletes a binding rule and sets the binding
+// rules index.
 func aclBindingRuleDeleteWithRule(tx WriteTxn, rule *structs.ACLBindingRule, idx uint64) error {
-	// remove the acl-binding-rule
 	if err := tx.Delete(tableACLBindingRules, rule); err != nil {
-		return fmt.Errorf("failed deleting acl binding rule: %v", err)
+		return fmt.Errorf("failed deleting acl binding rule: %w", err)
 	}
 
-	// update the overall acl-binding-rules index
 	if err := indexUpdateMaxTxn(tx, idx, tableACLBindingRules); err != nil {
-		return fmt.Errorf("failed updating acl binding rules index: %v", err)
+		return fmt.Errorf("failed updating acl binding rules index: %w", err)
 	}
 	return nil
 }
 
-func aclBindingRuleMaxIndex(tx ReadTxn, _ *structs.ACLBindingRule, entMeta *acl.EnterpriseMeta) uint64 {
+// aclBindingRuleMaxIndex gives the index of the binding rules table.
+func aclBindingRuleMaxIndex(tx ReadTxn, _ *structs.ACLBindingRule, _ *acl.EnterpriseMeta) uint64 {
 	return maxIndexTxn(tx, tableACLBindingRules)
 }
 
-func aclBindingRuleUpsertValidateEnterprise(tx ReadTxn, rule *structs.ACLBindingRule, existing *structs.ACLBindingRule) error {
+// aclBindingRuleUpsertValidateEnterprise checks the enterprise data of a
+// binding rule. TODO(ADR-0013): Phase 7 adds the checks.
+func aclBindingRuleUpsertValidateEnterprise(_ ReadTxn, _, _ *structs.ACLBindingRule) error {
 	return nil
 }
 
-func (s *Store) ACLBindingRuleUpsertValidateEnterprise(rule *structs.ACLBindingRule, existing *structs.ACLBindingRule) error {
+// ACLBindingRuleUpsertValidateEnterprise checks the enterprise data of a
+// binding rule. TODO(ADR-0013): Phase 7 adds the checks.
+func (s *Store) ACLBindingRuleUpsertValidateEnterprise(_, _ *structs.ACLBindingRule) error {
 	return nil
 }
 
-///////////////////////////////////////////////////////////////////////////////
-/////                     ACL Auth Method Functions                       /////
-///////////////////////////////////////////////////////////////////////////////
+// ACL Auth Method Functions
 
-func aclAuthMethodGetByName(tx ReadTxn, method string, _ *acl.EnterpriseMeta) (<-chan struct{}, interface{}, error) {
+// aclAuthMethodGetByName gives the auth method with the name.
+func aclAuthMethodGetByName(tx ReadTxn, method string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
 	return tx.FirstWatch(tableACLAuthMethods, indexID, Query{Value: method})
 }
 
-func aclAuthMethodList(tx ReadTxn, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+// aclAuthMethodList gives all the auth methods.
+func aclAuthMethodList(tx ReadTxn, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
 	return tx.Get(tableACLAuthMethods, indexID)
 }
 
+// aclAuthMethodDeleteWithMethod deletes an auth method and sets the auth
+// methods index.
 func aclAuthMethodDeleteWithMethod(tx WriteTxn, method *structs.ACLAuthMethod, idx uint64) error {
-	// remove the method
 	if err := tx.Delete(tableACLAuthMethods, method); err != nil {
-		return fmt.Errorf("failed deleting acl auth method: %v", err)
+		return fmt.Errorf("failed deleting acl auth method: %w", err)
 	}
 
-	// update the overall acl-auth-methods index
 	if err := indexUpdateMaxTxn(tx, idx, tableACLAuthMethods); err != nil {
-		return fmt.Errorf("failed updating acl auth methods index: %v", err)
+		return fmt.Errorf("failed updating acl auth methods index: %w", err)
 	}
 	return nil
 }
 
-func aclAuthMethodMaxIndex(tx ReadTxn, _ *structs.ACLAuthMethod, entMeta *acl.EnterpriseMeta) uint64 {
+// aclAuthMethodMaxIndex gives the index of the auth methods table.
+func aclAuthMethodMaxIndex(tx ReadTxn, _ *structs.ACLAuthMethod, _ *acl.EnterpriseMeta) uint64 {
 	return maxIndexTxn(tx, tableACLAuthMethods)
 }
 
-func aclAuthMethodUpsertValidateEnterprise(_ ReadTxn, method *structs.ACLAuthMethod, existing *structs.ACLAuthMethod) error {
+// aclAuthMethodUpsertValidateEnterprise checks the enterprise data of an auth
+// method. TODO(ADR-0013): Phase 7 adds the checks.
+func aclAuthMethodUpsertValidateEnterprise(_ ReadTxn, _, _ *structs.ACLAuthMethod) error {
 	return nil
 }
 
-func (s *Store) ACLAuthMethodUpsertValidateEnterprise(method *structs.ACLAuthMethod, existing *structs.ACLAuthMethod) error {
+// ACLAuthMethodUpsertValidateEnterprise checks the enterprise data of an auth
+// method. TODO(ADR-0013): Phase 7 adds the checks.
+func (s *Store) ACLAuthMethodUpsertValidateEnterprise(_, _ *structs.ACLAuthMethod) error {
 	return nil
 }
 
+// indexAuthMethodFromACLToken gives the index key of the auth method of a
+// token.
 func indexAuthMethodFromACLToken(t *structs.ACLToken) ([]byte, error) {
 	if t.AuthMethod == "" {
 		return nil, errMissingValueForIndex

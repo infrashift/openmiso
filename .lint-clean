@@ -61,3 +61,7 @@ agent/consul/state/acl_events_test.go
 agent/consul/state/config_entry_ce.go
 agent/consul/state/coordinate_test.go
 agent/consul/state/connect_ca_test.go
+agent/consul/state/catalog_ce.go
+agent/consul/state/federation_state.go
+agent/consul/state/acl_ce.go
+agent/consul/state/tombstone_gc.go

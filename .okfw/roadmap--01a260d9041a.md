@@ -84,6 +84,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 2: 12 files. The topic map of the config entry events is a function. The subscribe endpoint no longer reads the deprecated top-level fields of a request (ADR-0002).
    - Batch 3: 8 files. The unused config entry kind index and its interface are gone. CoordinateBatchUpdate writes each coordinate with a helper.
    - Batch 4: 17 files. 13 of them had no findings. The tests may use math/rand (gosec G404) for test data.
+   - Batch 5: 4 files. TombstoneGC no longer embeds its mutex. A federation state type error names the value that the store holds.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.
