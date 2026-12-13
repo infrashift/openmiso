@@ -73,7 +73,7 @@ func TestACLChangeUnsubscribeEvent(t *testing.T) {
 			Setup: newACLPolicyWithSingleToken,
 			Mutate: func(tx *txn) error {
 				policy := newACLPolicy(1)
-				return aclPolicyDeleteTxn(tx, tx.Index, policy.ID, aclPolicyGetByID, nil)
+				return aclPolicyDeleteTxn(tx, tx.Index, policy.ID, lookupByID, nil)
 			},
 			expected: stream.NewCloseSubscriptionEvent(newSecretIDs(1)),
 		},
@@ -102,7 +102,7 @@ func TestACLChangeUnsubscribeEvent(t *testing.T) {
 			Setup: newACLRoleWithSingleToken,
 			Mutate: func(tx *txn) error {
 				role := newACLRole(1, newACLRolePolicyLink(1))
-				return aclRoleDeleteTxn(tx, tx.Index, role.ID, aclRoleGetByID, nil)
+				return aclRoleDeleteTxn(tx, tx.Index, role.ID, lookupByID, nil)
 			},
 			expected: stream.NewCloseSubscriptionEvent(newSecretIDs(1)),
 		},

@@ -681,7 +681,7 @@ func (a *ACL) TokenList(args *structs.ACLTokenListRequest, reply *structs.ACLTok
 
 	return a.srv.blockingQuery(&args.QueryOptions, &reply.QueryMeta,
 		func(ws memdb.WatchSet, s *state.Store) error {
-			index, tokens, err := s.ACLTokenListWithParameters(ws, state.ACLTokenListParameters{
+			index, tokens, err := s.ACLTokenListWithParameters(ws, &state.ACLTokenListParameters{
 				Local:          args.IncludeLocal,
 				Global:         args.IncludeGlobal,
 				Policy:         args.Policy,

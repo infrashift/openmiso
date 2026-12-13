@@ -57,6 +57,7 @@ change it.
 
 ### Changed
 
+- The ACL errors of the state store start with a lowercase letter, for example `no such policy with ID: <id>` and `a role with name "web" already exists`.
 - The jwt-provider errors of a service-intentions write start with a lowercase letter, for example `referenced JWT provider does not exist. Provider name: okta`.
 - The peering write errors start with a lowercase letter, for example `missing peering ID` and `a peering already exists with the name`.
 - The state store errors that tell of an absent registration, ID or name start with a lowercase letter.
