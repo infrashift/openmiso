@@ -173,3 +173,5 @@ agent/xds/jwt_authn_test.go
 agent/xds/listeners_apigateway.go
 agent/xds/listeners_apigateway_tls_test.go
 agent/xds/listeners_ingress.go
+agent/xds/endpoints.go
+agent/xds/endpoints_test.go

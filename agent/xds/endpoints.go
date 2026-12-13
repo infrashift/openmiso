@@ -20,11 +20,10 @@ import (
 	"github.com/infrashift/openmiso/api"
 )
 
-const (
-	UnnamedSubset = ""
-)
+// UnnamedSubset is the name of the default subset of a service.
+const UnnamedSubset = ""
 
-// endpointsFromSnapshot returns the xDS API representation of the "endpoints"
+// endpointsFromSnapshot returns the xDS API form of the "endpoints" of the snapshot.
 func (s *ResourceGenerator) endpointsFromSnapshot(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	if cfgSnap == nil {
 		return nil, errors.New("nil config given")
@@ -42,12 +41,12 @@ func (s *ResourceGenerator) endpointsFromSnapshot(cfgSnap *proxycfg.ConfigSnapsh
 	case structs.ServiceKindAPIGateway:
 		return s.endpointsFromSnapshotAPIGateway(cfgSnap)
 	default:
-		return nil, fmt.Errorf("Invalid service kind: %v", cfgSnap.Kind)
+		return nil, fmt.Errorf("invalid service kind: %v", cfgSnap.Kind)
 	}
 }
 
-// endpointsFromSnapshotConnectProxy returns the xDS API representation of the "endpoints"
-// (upstream instances) in the snapshot.
+// endpointsFromSnapshotConnectProxy returns the xDS API form of the "endpoints"
+// (upstream instances) of the snapshot.
 func (s *ResourceGenerator) endpointsFromSnapshotConnectProxy(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	// TODO: this estimate is wrong
 	resources := make([]proto.Message, 0,
@@ -55,12 +54,33 @@ func (s *ResourceGenerator) endpointsFromSnapshotConnectProxy(cfgSnap *proxycfg.
 			cfgSnap.ConnectProxy.PeerUpstreamEndpoints.Len()+
 			len(cfgSnap.ConnectProxy.WatchedUpstreamEndpoints))
 
-	// NOTE: Any time we skip a chain below we MUST also skip that discovery chain in clusters.go
-	// so that the sets of endpoints generated matches the sets of clusters.
+	chainResources, err := s.connectProxyChainEndpoints(cfgSnap)
+	if err != nil {
+		return nil, err
+	}
+	resources = append(resources, chainResources...)
+
+	peerResources, err := s.connectProxyPeerEndpoints(cfgSnap)
+	if err != nil {
+		return nil, err
+	}
+	resources = append(resources, peerResources...)
+
+	resources = append(resources, connectProxyPreparedQueryEndpoints(cfgSnap)...)
+	resources = append(resources, connectProxyDestinationEndpoints(cfgSnap)...)
+	return resources, nil
+}
+
+// connectProxyChainEndpoints returns the endpoints of the discovery chains of
+// a connect proxy.
+func (s *ResourceGenerator) connectProxyChainEndpoints(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
+	var resources []proto.Message
+	// NOTE: When this loop skips a chain, clusters.go MUST also skip that discovery
+	// chain. So the set of endpoints agrees with the set of clusters.
 	for uid, chain := range cfgSnap.ConnectProxy.DiscoveryChain {
 		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
 		if skip {
-			// Discovery chain is not associated with a known explicit or implicit upstream so it is skipped.
+			// Skip the discovery chain. It has no known explicit or implicit upstream.
 			continue
 		}
 
@@ -84,21 +104,26 @@ func (s *ResourceGenerator) endpointsFromSnapshotConnectProxy(cfgSnap *proxycfg.
 		}
 		resources = append(resources, es...)
 	}
+	return resources, nil
+}
 
-	// NOTE: Any time we skip an upstream below we MUST also skip that same
-	// upstream in clusters.go so that the sets of endpoints generated matches
-	// the sets of clusters.
+// connectProxyPeerEndpoints returns the endpoints of the peered upstreams of
+// a connect proxy.
+func (s *ResourceGenerator) connectProxyPeerEndpoints(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
+	var resources []proto.Message
+	// NOTE: When this loop skips an upstream, clusters.go MUST also skip that
+	// upstream. So the set of endpoints agrees with the set of clusters.
 	for _, uid := range cfgSnap.ConnectProxy.PeeredUpstreamIDs() {
 		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
 		if skip {
-			// Discovery chain is not associated with a known explicit or implicit upstream so it is skipped.
+			// Skip the discovery chain. It has no known explicit or implicit upstream.
 			continue
 		}
 
 		tbs, ok := cfgSnap.ConnectProxy.UpstreamPeerTrustBundles.Get(uid.Peer)
 		if !ok {
-			// this should never happen since we loop through upstreams with
-			// set trust bundles
+			// This cannot occur: the loop reads only the upstreams that have a
+			// trust bundle.
 			return nil, fmt.Errorf("trust bundle not ready for peer %s", uid.Peer)
 		}
 
@@ -117,60 +142,73 @@ func (s *ResourceGenerator) endpointsFromSnapshotConnectProxy(cfgSnap *proxycfg.
 			resources = append(resources, loadAssignment)
 		}
 	}
+	return resources, nil
+}
 
-	// Looping over explicit upstreams is only needed for prepared queries because they do not have discovery chains
-	for _, u := range cfgSnap.Proxy.Upstreams {
+// connectProxyPreparedQueryEndpoints returns the endpoints of the prepared
+// query upstreams of a connect proxy.
+func connectProxyPreparedQueryEndpoints(cfgSnap *proxycfg.ConfigSnapshot) []proto.Message {
+	var resources []proto.Message
+	// Only prepared queries need this loop on the explicit upstreams. They have no discovery chains.
+	for i := range cfgSnap.Proxy.Upstreams {
+		u := &cfgSnap.Proxy.Upstreams[i]
 		if u.DestinationType != structs.UpstreamDestTypePreparedQuery {
 			continue
 		}
-		uid := proxycfg.NewUpstreamID(&u)
+		uid := proxycfg.NewUpstreamID(u)
+
+		endpoints, ok := cfgSnap.ConnectProxy.PreparedQueryEndpoints[uid]
+		if !ok {
+			continue
+		}
 
 		dc := u.Datacenter
 		if dc == "" {
 			dc = cfgSnap.Datacenter
 		}
-		clusterName := connect.UpstreamSNI(&u, "", dc, cfgSnap.Roots.TrustDomain)
-
-		endpoints, ok := cfgSnap.ConnectProxy.PreparedQueryEndpoints[uid]
-		if ok {
-			la := makeLoadAssignment(
-				clusterName,
-				[]loadAssignmentEndpointGroup{
-					{Endpoints: endpoints},
-				},
-				cfgSnap.Locality,
-			)
-			resources = append(resources, la)
-		}
+		clusterName := connect.UpstreamSNI(u, "", dc, cfgSnap.Roots.TrustDomain)
+		la := makeLoadAssignment(
+			clusterName,
+			[]loadAssignmentEndpointGroup{
+				{Endpoints: endpoints},
+			},
+			cfgSnap.Locality,
+		)
+		resources = append(resources, la)
 	}
+	return resources
+}
 
-	// Loop over potential destinations in the mesh, then grab the gateway nodes associated with each
+// connectProxyDestinationEndpoints returns the gateway endpoints of the
+// possible destinations in the mesh.
+func connectProxyDestinationEndpoints(cfgSnap *proxycfg.ConfigSnapshot) []proto.Message {
+	var resources []proto.Message
 	cfgSnap.ConnectProxy.DestinationsUpstream.ForEachKey(func(uid proxycfg.UpstreamID) bool {
 		svcConfig, ok := cfgSnap.ConnectProxy.DestinationsUpstream.Get(uid)
 		if !ok || svcConfig.Destination == nil {
 			return true
 		}
 
+		endpoints, ok := cfgSnap.ConnectProxy.DestinationGateways.Get(uid)
+		if !ok {
+			return true
+		}
+
 		for _, address := range svcConfig.Destination.Addresses {
 			name := clusterNameForDestination(cfgSnap, uid.Name, address, uid.NamespaceOrDefault(), uid.PartitionOrDefault())
-
-			endpoints, ok := cfgSnap.ConnectProxy.DestinationGateways.Get(uid)
-			if ok {
-				la := makeLoadAssignment(
-					name,
-					[]loadAssignmentEndpointGroup{
-						{Endpoints: endpoints},
-					},
-					proxycfg.GatewayKey{ /*empty so it never matches*/ },
-				)
-				resources = append(resources, la)
-			}
+			la := makeLoadAssignment(
+				name,
+				[]loadAssignmentEndpointGroup{
+					{Endpoints: endpoints},
+				},
+				proxycfg.GatewayKey{ /*empty so it never matches*/ },
+			)
+			resources = append(resources, la)
 		}
 
 		return true
 	})
-
-	return resources, nil
+	return resources
 }
 
 func (s *ResourceGenerator) filterSubsetEndpoints(subset *structs.ServiceResolverSubset, endpoints structs.CheckServiceNodes) (structs.CheckServiceNodes, error) {
@@ -185,7 +223,11 @@ func (s *ResourceGenerator) filterSubsetEndpoints(subset *structs.ServiceResolve
 		if err != nil {
 			return nil, err
 		}
-		return raw.(structs.CheckServiceNodes), nil
+		nodes, ok := raw.(structs.CheckServiceNodes)
+		if !ok {
+			return nil, fmt.Errorf("subset filter returned %T, not CheckServiceNodes", raw)
+		}
+		return nodes, nil
 	}
 	return endpoints, nil
 }
@@ -197,141 +239,25 @@ func (s *ResourceGenerator) endpointsFromSnapshotTerminatingGateway(cfgSnap *pro
 func (s *ResourceGenerator) endpointsFromSnapshotMeshGateway(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	keys := cfgSnap.MeshGateway.GatewayKeys()
 
-	// Allocation count (this is a lower bound - all subset specific clusters will be appended):
-	// 1 cluster per remote dc/partition
-	// 1 cluster per local service
-	// 1 cluster per unique peer server (control plane traffic)
+	// The count to allocate. This is the minimum. The code also adds the clusters of each subset.
+	// 1 cluster for each remote datacenter or partition
+	// 1 cluster for each local service
+	// 1 cluster for each unique peer server (control plane traffic)
 	resources := make([]proto.Message, 0, len(keys)+len(cfgSnap.MeshGateway.ServiceGroups)+len(cfgSnap.MeshGateway.PeerServers))
 
-	for _, key := range keys {
-		if key.Matches(cfgSnap.Datacenter, cfgSnap.ProxyID.PartitionOrDefault()) {
-			continue // skip local
-		}
-		// Also skip gateways with a hostname as their address. EDS cannot resolve hostnames,
-		// so we provide them through CDS instead.
-		if len(cfgSnap.MeshGateway.HostnameDatacenters[key.String()]) > 0 {
-			continue
-		}
+	resources = append(resources, s.meshGatewayRemoteEndpoints(cfgSnap, keys)...)
 
-		endpoints := cfgSnap.GetMeshGatewayEndpoints(key)
-		if len(endpoints) == 0 {
-			s.Logger.Error("skipping mesh gateway endpoints because no definition found", "datacenter", key)
-			continue
-		}
-
-		{ // standard connect
-			clusterName := connect.GatewaySNI(key.Datacenter, key.Partition, cfgSnap.Roots.TrustDomain)
-
-			la := makeLoadAssignment(
-				clusterName,
-				[]loadAssignmentEndpointGroup{
-					{Endpoints: endpoints},
-				},
-				cfgSnap.Locality,
-			)
-			resources = append(resources, la)
-		}
-
-		if cfgSnap.ProxyID.InDefaultPartition() &&
-			cfgSnap.ServiceMeta[structs.MetaWANFederationKey] == "1" &&
-			cfgSnap.ServerSNIFn != nil {
-
-			clusterName := cfgSnap.ServerSNIFn(key.Datacenter, "")
-			la := makeLoadAssignment(
-				clusterName,
-				[]loadAssignmentEndpointGroup{
-					{Endpoints: endpoints},
-				},
-				cfgSnap.Locality,
-			)
-			resources = append(resources, la)
-		}
+	// Make the endpoints of the local servers when WAN federation is on.
+	if meshGatewayWANFederation(cfgSnap) {
+		resources = append(resources, meshGatewayWANServerEndpoints(cfgSnap)...)
 	}
 
-	// generate endpoints for our servers if WAN federation is enabled
-	if cfgSnap.ProxyID.InDefaultPartition() &&
-		cfgSnap.ServiceMeta[structs.MetaWANFederationKey] == "1" &&
-		cfgSnap.ServerSNIFn != nil {
-		var allServersLbEndpoints []*envoy_endpoint_v3.LbEndpoint
-
-		servers, _ := cfgSnap.MeshGateway.WatchedLocalServers.Get(structs.ConsulServiceName)
-		for _, srv := range servers {
-			clusterName := cfgSnap.ServerSNIFn(cfgSnap.Datacenter, srv.Node.Node)
-
-			_, addr, port := srv.BestAddress(false /*wan*/)
-
-			lbEndpoint := &envoy_endpoint_v3.LbEndpoint{
-				HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
-					Endpoint: &envoy_endpoint_v3.Endpoint{
-						Address: makeAddress(addr, port),
-					},
-				},
-				HealthStatus: envoy_core_v3.HealthStatus_UNKNOWN,
-			}
-
-			cla := &envoy_endpoint_v3.ClusterLoadAssignment{
-				ClusterName: clusterName,
-				Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{{
-					LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{lbEndpoint},
-				}},
-			}
-			allServersLbEndpoints = append(allServersLbEndpoints, lbEndpoint)
-
-			resources = append(resources, cla)
-		}
-
-		// And add one catch all so that remote datacenters can dial ANY server
-		// in this datacenter without knowing its name.
-		resources = append(resources, &envoy_endpoint_v3.ClusterLoadAssignment{
-			ClusterName: cfgSnap.ServerSNIFn(cfgSnap.Datacenter, ""),
-			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{{
-				LbEndpoints: allServersLbEndpoints,
-			}},
-		})
-	}
-
-	// Create endpoints for the cluster where local servers will be dialed by peers.
-	// When peering through gateways we load balance across the local servers. They cannot be addressed individually.
+	// Make the endpoints of the cluster that peers use to connect to the local servers.
+	// With peering through gateways, the load balancer sends traffic to all the local servers.
+	// A peer cannot address one server.
 	if cfg := cfgSnap.MeshConfig(); cfg.PeerThroughMeshGateways() {
-		var serverEndpoints []*envoy_endpoint_v3.LbEndpoint
-
-		servers, _ := cfgSnap.MeshGateway.WatchedLocalServers.Get(structs.ConsulServiceName)
-		for _, srv := range servers {
-			if isReplica := srv.Service.Meta["read_replica"]; isReplica == "true" {
-				// Peering control-plane traffic can only ever be handled by the local leader.
-				// We avoid routing to read replicas since they will never be Raft voters.
-				continue
-			}
-
-			_, addr, _ := srv.BestAddress(false)
-			portStr, ok := srv.Service.Meta["grpc_tls_port"]
-			if !ok {
-				s.Logger.Warn("peering is enabled but local server %q does not have the required gRPC TLS port configured",
-					"server", srv.Node.Node)
-				continue
-			}
-			port, err := parsePort(portStr)
-			if err != nil {
-				s.Logger.Error("peering is enabled but local server has invalid gRPC TLS port",
-					"server", srv.Node.Node, "port", portStr, "error", err)
-				continue
-			}
-
-			serverEndpoints = append(serverEndpoints, &envoy_endpoint_v3.LbEndpoint{
-				HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
-					Endpoint: &envoy_endpoint_v3.Endpoint{
-						Address: makeAddress(addr, port),
-					},
-				},
-			})
-		}
-		if len(serverEndpoints) > 0 {
-			resources = append(resources, &envoy_endpoint_v3.ClusterLoadAssignment{
-				ClusterName: connect.PeeringServerSAN(cfgSnap.Datacenter, cfgSnap.Roots.TrustDomain),
-				Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{{
-					LbEndpoints: serverEndpoints,
-				}},
-			})
+		if la := s.meshGatewayPeeringServerEndpoints(cfgSnap); la != nil {
+			resources = append(resources, la)
 		}
 	}
 
@@ -349,7 +275,7 @@ func (s *ResourceGenerator) endpointsFromSnapshotMeshGateway(cfgSnap *proxycfg.C
 	}
 	resources = append(resources, e...)
 
-	// generate the outgoing endpoints for imported peer services.
+	// Make the endpoints to the imported peer services.
 	e, err = s.makeEndpointsForOutgoingPeeredServices(cfgSnap)
 	if err != nil {
 		return nil, err
@@ -357,13 +283,152 @@ func (s *ResourceGenerator) endpointsFromSnapshotMeshGateway(cfgSnap *proxycfg.C
 	resources = append(resources, e...)
 
 	// Generate the endpoints for peer server control planes.
-	e, err = s.makePeerServerEndpointsForMeshGateway(cfgSnap)
-	if err != nil {
-		return nil, err
-	}
-	resources = append(resources, e...)
+	resources = append(resources, makePeerServerEndpointsForMeshGateway(cfgSnap)...)
 
 	return resources, nil
+}
+
+// meshGatewayWANFederation tells if the mesh gateway serves the WAN
+// federation of the servers.
+func meshGatewayWANFederation(cfgSnap *proxycfg.ConfigSnapshot) bool {
+	return cfgSnap.ProxyID.InDefaultPartition() &&
+		cfgSnap.ServiceMeta[structs.MetaWANFederationKey] == "1" &&
+		cfgSnap.ServerSNIFn != nil
+}
+
+// meshGatewayLocalServers returns the local Consul servers that the mesh
+// gateway watches. It returns nil when the watch has no data yet.
+func meshGatewayLocalServers(cfgSnap *proxycfg.ConfigSnapshot) structs.CheckServiceNodes {
+	servers, ok := cfgSnap.MeshGateway.WatchedLocalServers.Get(structs.ConsulServiceName)
+	if !ok {
+		return nil
+	}
+	return servers
+}
+
+// meshGatewayRemoteEndpoints returns the endpoints of the remote datacenters
+// and partitions of a mesh gateway.
+func (s *ResourceGenerator) meshGatewayRemoteEndpoints(cfgSnap *proxycfg.ConfigSnapshot, keys []proxycfg.GatewayKey) []proto.Message {
+	var resources []proto.Message
+	wanFederation := meshGatewayWANFederation(cfgSnap)
+	for _, key := range keys {
+		if key.Matches(cfgSnap.Datacenter, cfgSnap.ProxyID.PartitionOrDefault()) {
+			continue // skip local
+		}
+		// Also skip the gateways that have a host name as their address. EDS cannot
+		// resolve host names, so CDS gives them.
+		if len(cfgSnap.MeshGateway.HostnameDatacenters[key.String()]) > 0 {
+			continue
+		}
+
+		endpoints := cfgSnap.GetMeshGatewayEndpoints(key)
+		if len(endpoints) == 0 {
+			s.Logger.Error("skipping mesh gateway endpoints because no definition found", "datacenter", key)
+			continue
+		}
+
+		groups := []loadAssignmentEndpointGroup{{Endpoints: endpoints}}
+
+		// standard connect
+		clusterName := connect.GatewaySNI(key.Datacenter, key.Partition, cfgSnap.Roots.TrustDomain)
+		resources = append(resources, makeLoadAssignment(clusterName, groups, cfgSnap.Locality))
+
+		if wanFederation {
+			clusterName := cfgSnap.ServerSNIFn(key.Datacenter, "")
+			resources = append(resources, makeLoadAssignment(clusterName, groups, cfgSnap.Locality))
+		}
+	}
+	return resources
+}
+
+// meshGatewayWANServerEndpoints returns an endpoint for each local server,
+// and one endpoint for all the local servers.
+func meshGatewayWANServerEndpoints(cfgSnap *proxycfg.ConfigSnapshot) []proto.Message {
+	servers := meshGatewayLocalServers(cfgSnap)
+	resources := make([]proto.Message, 0, len(servers)+1)
+	allServersLbEndpoints := make([]*envoy_endpoint_v3.LbEndpoint, 0, len(servers))
+
+	for _, srv := range servers {
+		clusterName := cfgSnap.ServerSNIFn(cfgSnap.Datacenter, srv.Node.Node)
+
+		_, addr, port := srv.BestAddress(false /*wan*/)
+
+		lbEndpoint := &envoy_endpoint_v3.LbEndpoint{
+			HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
+				Endpoint: &envoy_endpoint_v3.Endpoint{
+					Address: makeAddress(addr, port),
+				},
+			},
+			HealthStatus: envoy_core_v3.HealthStatus_UNKNOWN,
+		}
+
+		cla := &envoy_endpoint_v3.ClusterLoadAssignment{
+			ClusterName: clusterName,
+			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{{
+				LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{lbEndpoint},
+			}},
+		}
+		allServersLbEndpoints = append(allServersLbEndpoints, lbEndpoint)
+
+		resources = append(resources, cla)
+	}
+
+	// Add one endpoint for all the servers. So remote datacenters can connect
+	// to ANY server in this datacenter without its name.
+	resources = append(resources, &envoy_endpoint_v3.ClusterLoadAssignment{
+		ClusterName: cfgSnap.ServerSNIFn(cfgSnap.Datacenter, ""),
+		Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{{
+			LbEndpoints: allServersLbEndpoints,
+		}},
+	})
+	return resources
+}
+
+// meshGatewayPeeringServerEndpoints returns the endpoints of the local servers
+// for the peering control plane traffic. It returns nil when no server has
+// a gRPC TLS port.
+func (s *ResourceGenerator) meshGatewayPeeringServerEndpoints(cfgSnap *proxycfg.ConfigSnapshot) *envoy_endpoint_v3.ClusterLoadAssignment {
+	var serverEndpoints []*envoy_endpoint_v3.LbEndpoint
+
+	for _, srv := range meshGatewayLocalServers(cfgSnap) {
+		if isReplica := srv.Service.Meta["read_replica"]; isReplica == "true" {
+			// Only the local leader can process peering control plane traffic. Do not
+			// send traffic to read replicas. They are never Raft voters.
+			continue
+		}
+
+		// semscope: allow(NASA-P10-07) the port comes from the grpc_tls_port meta, not from the address
+		_, addr, _ := srv.BestAddress(false)
+		portStr, ok := srv.Service.Meta["grpc_tls_port"]
+		if !ok {
+			s.Logger.Warn("peering is enabled but local server does not have the required gRPC TLS port configured",
+				"server", srv.Node.Node)
+			continue
+		}
+		port, err := parsePort(portStr)
+		if err != nil {
+			s.Logger.Error("peering is enabled but local server has invalid gRPC TLS port",
+				"server", srv.Node.Node, "port", portStr, "error", err)
+			continue
+		}
+
+		serverEndpoints = append(serverEndpoints, &envoy_endpoint_v3.LbEndpoint{
+			HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
+				Endpoint: &envoy_endpoint_v3.Endpoint{
+					Address: makeAddress(addr, port),
+				},
+			},
+		})
+	}
+	if len(serverEndpoints) == 0 {
+		return nil
+	}
+	return &envoy_endpoint_v3.ClusterLoadAssignment{
+		ClusterName: connect.PeeringServerSAN(cfgSnap.Datacenter, cfgSnap.Roots.TrustDomain),
+		Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{{
+			LbEndpoints: serverEndpoints,
+		}},
+	}
 }
 
 func (s *ResourceGenerator) endpointsFromServicesAndResolvers(
@@ -375,33 +440,15 @@ func (s *ResourceGenerator) endpointsFromServicesAndResolvers(
 
 	// generate the endpoints for the linked service groups
 	for svc, endpoints := range services {
-		// Skip creating endpoints for services that have hostnames as addresses
-		// EDS cannot resolve hostnames so we provide them through CDS instead
+		// Make no endpoints for services that have host names as addresses.
+		// EDS cannot resolve host names, so CDS gives them.
 		if cfgSnap.Kind == structs.ServiceKindTerminatingGateway && len(cfgSnap.TerminatingGateway.HostnameServices[svc]) > 0 {
 			continue
 		}
 
-		clusterEndpoints := make(map[string][]loadAssignmentEndpointGroup)
-		clusterEndpoints[UnnamedSubset] = []loadAssignmentEndpointGroup{{Endpoints: endpoints, OnlyPassing: false}}
-
-		// Collect all of the loadAssignmentEndpointGroups for the various subsets. We do this before generating
-		// the endpoints for the default/unnamed subset so that we can take into account the DefaultSubset on the
-		// service-resolver which may prevent the default/unnamed cluster from creating endpoints for all service
-		// instances.
-		if resolver, hasResolver := resolvers[svc]; hasResolver {
-			for subsetName, subset := range resolver.Subsets {
-				subsetEndpoints, err := s.filterSubsetEndpoints(&subset, endpoints)
-				if err != nil {
-					return nil, err
-				}
-				groups := []loadAssignmentEndpointGroup{{Endpoints: subsetEndpoints, OnlyPassing: subset.OnlyPassing}}
-				clusterEndpoints[subsetName] = groups
-
-				// if this subset is the default then override the unnamed subset with this configuration
-				if subsetName == resolver.DefaultSubset {
-					clusterEndpoints[UnnamedSubset] = groups
-				}
-			}
+		clusterEndpoints, err := s.subsetEndpointGroups(endpoints, resolvers[svc])
+		if err != nil {
+			return nil, err
 		}
 
 		// now generate the load assignment for all subsets
@@ -417,6 +464,37 @@ func (s *ResourceGenerator) endpointsFromServicesAndResolvers(
 	}
 
 	return resources, nil
+}
+
+// subsetEndpointGroups returns the endpoint groups of each subset of a
+// service. The key of the map is the subset name. The resolver can be nil.
+func (s *ResourceGenerator) subsetEndpointGroups(
+	endpoints structs.CheckServiceNodes,
+	resolver *structs.ServiceResolverConfigEntry,
+) (map[string][]loadAssignmentEndpointGroup, error) {
+	clusterEndpoints := make(map[string][]loadAssignmentEndpointGroup)
+	clusterEndpoints[UnnamedSubset] = []loadAssignmentEndpointGroup{{Endpoints: endpoints, OnlyPassing: false}}
+	if resolver == nil {
+		return clusterEndpoints, nil
+	}
+
+	// Collect the loadAssignmentEndpointGroups of all the subsets. Do this before the endpoints of the
+	// default (unnamed) subset. The DefaultSubset of the service-resolver can change the endpoints of the
+	// default cluster, so that it does not have all the service instances.
+	for subsetName, subset := range resolver.Subsets {
+		subsetEndpoints, err := s.filterSubsetEndpoints(&subset, endpoints)
+		if err != nil {
+			return nil, err
+		}
+		groups := []loadAssignmentEndpointGroup{{Endpoints: subsetEndpoints, OnlyPassing: subset.OnlyPassing}}
+		clusterEndpoints[subsetName] = groups
+
+		// if this subset is the default then override the unnamed subset with this configuration
+		if subsetName == resolver.DefaultSubset {
+			clusterEndpoints[UnnamedSubset] = groups
+		}
+	}
+	return clusterEndpoints, nil
 }
 
 func (s *ResourceGenerator) makeEndpointsForOutgoingPeeredServices(
@@ -435,9 +513,9 @@ func (s *ResourceGenerator) makeEndpointsForOutgoingPeeredServices(
 			if node.Service == nil {
 				return nil, fmt.Errorf("couldn't get SNI for peered service %s", sn.String())
 			}
-			// This uses the SNI in the accepting cluster peer so the remote mesh
-			// gateway can distinguish between an exported service as opposed to the
-			// usual mesh gateway route for a service.
+			// Use the SNI of the cluster peer that accepts. So the remote mesh gateway
+			// can tell an exported service from the usual mesh gateway route of a
+			// service.
 			clusterName := node.Service.Connect.PeerMeta.PrimarySNI()
 
 			groups := []loadAssignmentEndpointGroup{{Endpoints: serviceGroup.Nodes, OnlyPassing: false}}
@@ -445,8 +523,8 @@ func (s *ResourceGenerator) makeEndpointsForOutgoingPeeredServices(
 			la := makeLoadAssignment(
 				clusterName,
 				groups,
-				// Use an empty key here so that it never matches. This will force the mesh gateway to always
-				// reference the remote mesh gateway's wan addr.
+				// Use an empty key, so that it never matches. So the mesh gateway always
+				// uses the WAN address of the remote mesh gateway.
 				proxycfg.GatewayKey{},
 			)
 			resources = append(resources, la)
@@ -456,10 +534,10 @@ func (s *ResourceGenerator) makeEndpointsForOutgoingPeeredServices(
 	return resources, nil
 }
 
-func (s *ResourceGenerator) makePeerServerEndpointsForMeshGateway(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
+func makePeerServerEndpointsForMeshGateway(cfgSnap *proxycfg.ConfigSnapshot) []proto.Message {
 	resources := make([]proto.Message, 0, len(cfgSnap.MeshGateway.PeerServers))
 
-	// Peer server names are assumed to already be formatted in SNI notation:
+	// The peer server names are already in SNI notation:
 	// server.<datacenter>.peering.<trust-domain>
 	for name, servers := range cfgSnap.MeshGateway.PeerServers {
 		if servers.UseCDS || len(servers.Addresses) == 0 {
@@ -484,15 +562,16 @@ func (s *ResourceGenerator) makePeerServerEndpointsForMeshGateway(cfgSnap *proxy
 		resources = append(resources, cla)
 	}
 
-	return resources, nil
+	return resources
 }
 
 func (s *ResourceGenerator) endpointsFromSnapshotIngressGateway(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	var resources []proto.Message
 	createdClusters := make(map[proxycfg.UpstreamID]bool)
 	for _, upstreams := range cfgSnap.IngressGateway.Upstreams {
-		for _, u := range upstreams {
-			uid := proxycfg.NewUpstreamID(&u)
+		for i := range upstreams {
+			u := &upstreams[i]
+			uid := proxycfg.NewUpstreamID(u)
 
 			// If we've already created endpoints for this upstream, skip it. Multiple listeners may
 			// reference the same upstream, so we don't need to create duplicate endpoints in that case.
@@ -527,8 +606,9 @@ func (s *ResourceGenerator) endpointsFromSnapshotAPIGateway(cfgSnap *proxycfg.Co
 	readyListeners := getReadyListeners(cfgSnap)
 
 	for _, readyListener := range readyListeners {
-		for _, u := range readyListener.upstreams {
-			uid := proxycfg.NewUpstreamID(&u)
+		for i := range readyListener.upstreams {
+			u := &readyListener.upstreams[i]
+			uid := proxycfg.NewUpstreamID(u)
 
 			// If we've already created endpoints for this upstream, skip it. Multiple listeners may
 			// reference the same upstream, so we don't need to create duplicate endpoints in that case.
@@ -611,8 +691,8 @@ func (s *ResourceGenerator) makeUpstreamLoadAssignmentForPeerService(
 		s.Logger.Warn(fmt.Sprintf("invalid mesh gateway mode 'none', defaulting to 'remote' for %q", uid))
 	}
 
-	// If an upstream is configured with local mesh gw mode, we make a load assignment
-	// from the gateway endpoints instead of those of the upstreams.
+	// When the upstream has the local mesh gateway mode, make the load assignment
+	// from the gateway endpoints, not from the endpoints of the upstream.
 	if upstreamGatewayMode == structs.MeshGatewayModeLocal {
 		// Use the upstreams of this proxy kind. An API gateway or an ingress
 		// gateway has its own local mesh gateway watch.
@@ -631,8 +711,8 @@ func (s *ResourceGenerator) makeUpstreamLoadAssignmentForPeerService(
 		return la, nil
 	}
 
-	// Also skip peer instances with a hostname as their address. EDS
-	// cannot resolve hostnames, so we provide them through CDS instead.
+	// Also skip the peer instances that have a host name as their address.
+	// EDS cannot resolve host names, so CDS gives them.
 	if _, ok := upstreamsSnapshot.PeerUpstreamEndpointsUseHostnames[uid]; ok {
 		return la, nil
 	}
@@ -672,40 +752,25 @@ func (s *ResourceGenerator) endpointsFromDiscoveryChain(
 		upstreamConfigMap = make(map[string]interface{}) // TODO:needed?
 	}
 
-	var resources []proto.Message
-
-	var escapeHatchCluster *envoy_cluster_v3.Cluster
+	in := &chainEndpointsInput{
+		uid:               uid,
+		chain:             chain,
+		cfgSnap:           cfgSnap,
+		gatewayKey:        gatewayKey,
+		upstreamEndpoints: upstreamEndpoints,
+		gatewayEndpoints:  gatewayEndpoints,
+		forMeshGateway:    forMeshGateway,
+		mgwMode:           connectProxyUpstreamGatewayMode(cfgSnap, uid),
+	}
 	if !forMeshGateway {
-
-		cfg, err := structs.ParseUpstreamConfigNoDefaults(upstreamConfigMap)
+		escapeHatch, err := s.endpointsEscapeHatchCluster(uid, chain, upstreamConfigMap)
 		if err != nil {
-			// Don't hard fail on a config typo, just warn. The parse func returns
-			// default config if there is an error so it's safe to continue.
-			s.Logger.Warn("failed to parse", "upstream", uid,
-				"error", err)
+			return nil, nil //nolint:nilerr // clusters.go returns this error. Here, the chain gets no endpoints.
 		}
-
-		if cfg.EnvoyClusterJSON != "" {
-			if chain.Default {
-				// If you haven't done anything to setup the discovery chain, then
-				// you can use the envoy_cluster_json escape hatch.
-				escapeHatchCluster, err = makeClusterFromUserConfig(cfg.EnvoyClusterJSON)
-				if err != nil {
-					return resources, nil
-				}
-			} else {
-				s.Logger.Warn("ignoring escape hatch setting, because a discovery chain is configued for",
-					"discovery chain", chain.ServiceName, "upstream", uid,
-					"envoy_cluster_json", chain.ServiceName)
-			}
-		}
+		in.escapeHatchCluster = escapeHatch
 	}
 
-	mgwMode := structs.MeshGatewayModeDefault
-	if upstream, _ := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta); upstream != nil {
-		mgwMode = upstream.MeshGateway.Mode
-	}
-
+	var resources []proto.Message
 	// Find all resolver nodes.
 	for _, node := range chain.Nodes {
 		switch {
@@ -716,125 +781,172 @@ func (s *ResourceGenerator) endpointsFromDiscoveryChain(
 		case node.Resolver == nil:
 			return nil, fmt.Errorf("impossible to process a non-resolver node")
 		}
-		rawUpstreamConfig, err := structs.ParseUpstreamConfigNoDefaults(upstreamConfigMap)
+		es, err := s.resolverNodeEndpoints(in, node, upstreamConfigMap)
 		if err != nil {
 			return nil, err
 		}
-		upstreamConfig := finalizeUpstreamConfig(rawUpstreamConfig, chain, node.Resolver.ConnectTimeout)
-
-		mappedTargets, err := s.mapDiscoChainTargets(cfgSnap, chain, node, upstreamConfig.Protocol, forMeshGateway)
-		if err != nil {
-			return nil, err
-		}
-
-		targetGroups, err := mappedTargets.groupedTargets()
-		if err != nil {
-			return nil, err
-		}
-
-		for _, groupedTarget := range targetGroups {
-			clusterName := groupedTarget.ClusterName
-			if escapeHatchCluster != nil {
-				clusterName = escapeHatchCluster.Name
-			}
-			switch len(groupedTarget.Targets) {
-			case 0:
-				s.Logger.Trace("skipping endpoint generation for zero-length target group", "cluster", clusterName)
-				continue
-			case 1:
-				// We expect one target so this passes through to continue setting the load assignment up.
-			default:
-				return nil, fmt.Errorf("cannot have more than one target")
-			}
-			ti := groupedTarget.Targets[0]
-			s.Logger.Trace("generating endpoints for", "cluster", clusterName, "targetID", ti.TargetID, "gatewayKey", gatewayKey)
-			targetUID := proxycfg.NewUpstreamIDFromTargetID(ti.TargetID)
-			if targetUID.Peer != "" {
-				mode := peerTargetGatewayMode(cfgSnap.Kind, mgwMode, chain.Targets[ti.TargetID])
-				loadAssignment, err := s.makeUpstreamLoadAssignmentForPeerService(cfgSnap, clusterName, targetUID, mode)
-				if err != nil {
-					return nil, err
-				}
-				if loadAssignment != nil {
-					resources = append(resources, loadAssignment)
-				}
-				continue
-			}
-
-			if !forMeshGateway && escapeHatchCluster == nil &&
-				len(remoteGatewayHostnameEndpoints(chain.Targets[ti.TargetID], gatewayKey, gatewayEndpoints)) > 0 {
-				// The cluster uses DNS discovery for the host names of the
-				// remote gateways. See remoteGatewayHostnameEndpoints.
-				continue
-			}
-
-			endpointGroup, valid := makeLoadAssignmentEndpointGroup(
-				chain.Targets,
-				upstreamEndpoints,
-				gatewayEndpoints,
-				ti.TargetID,
-				gatewayKey,
-				forMeshGateway,
-			)
-			if !valid {
-				s.Logger.Trace("skipping endpoint generation for invalid target group", "cluster", clusterName)
-				continue // skip the cluster if we're still populating the snapshot
-			}
-
-			la := makeLoadAssignment(
-				clusterName,
-				[]loadAssignmentEndpointGroup{endpointGroup},
-				gatewayKey,
-			)
-			resources = append(resources, la)
-		}
+		resources = append(resources, es...)
 	}
 
 	return resources, nil
 }
 
+// chainEndpointsInput is the input of the endpoints of one discovery chain.
+type chainEndpointsInput struct {
+	uid                proxycfg.UpstreamID
+	chain              *structs.CompiledDiscoveryChain
+	cfgSnap            *proxycfg.ConfigSnapshot
+	gatewayKey         proxycfg.GatewayKey
+	upstreamEndpoints  map[string]structs.CheckServiceNodes
+	gatewayEndpoints   map[string]structs.CheckServiceNodes
+	forMeshGateway     bool
+	escapeHatchCluster *envoy_cluster_v3.Cluster
+	mgwMode            structs.MeshGatewayMode
+}
+
+// connectProxyUpstreamGatewayMode returns the mesh gateway mode of the
+// upstream config of a connect proxy. It returns the default mode when there
+// is no upstream config.
+func connectProxyUpstreamGatewayMode(cfgSnap *proxycfg.ConfigSnapshot, uid proxycfg.UpstreamID) structs.MeshGatewayMode {
+	// semscope: allow(NASA-P10-07) the mode applies also to an upstream that the proxy skips
+	upstream, _ := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
+	if upstream == nil {
+		return structs.MeshGatewayModeDefault
+	}
+	return upstream.MeshGateway.Mode
+}
+
+// endpointsEscapeHatchCluster returns the cluster of the envoy_cluster_json
+// escape hatch of the upstream. It returns nil when the upstream has no
+// escape hatch, or when the discovery chain is not the default chain.
+func (s *ResourceGenerator) endpointsEscapeHatchCluster(
+	uid proxycfg.UpstreamID,
+	chain *structs.CompiledDiscoveryChain,
+	upstreamConfigMap map[string]interface{},
+) (*envoy_cluster_v3.Cluster, error) {
+	cfg, err := structs.ParseUpstreamConfigNoDefaults(upstreamConfigMap)
+	if err != nil {
+		// Do not fail on a config typo. Only log a warning. When there is an error,
+		// the parse function returns the default config, so the code can continue.
+		s.Logger.Warn("failed to parse", "upstream", uid,
+			"error", err)
+	}
+
+	if cfg.EnvoyClusterJSON == "" {
+		return nil, nil //nolint:nilnil // No escape hatch is not an error.
+	}
+	if !chain.Default {
+		s.Logger.Warn("ignoring escape hatch setting, because a discovery chain is configured for",
+			"discovery chain", chain.ServiceName, "upstream", uid,
+			"envoy_cluster_json", chain.ServiceName)
+		return nil, nil //nolint:nilnil // No escape hatch is not an error.
+	}
+	// If you haven't done anything to setup the discovery chain, then
+	// you can use the envoy_cluster_json escape hatch.
+	return makeClusterFromUserConfig(cfg.EnvoyClusterJSON)
+}
+
+// resolverNodeEndpoints returns the endpoints of the targets of one resolver
+// node of a discovery chain.
+func (s *ResourceGenerator) resolverNodeEndpoints(
+	in *chainEndpointsInput,
+	node *structs.DiscoveryGraphNode,
+	upstreamConfigMap map[string]interface{},
+) ([]proto.Message, error) {
+	rawUpstreamConfig, err := structs.ParseUpstreamConfigNoDefaults(upstreamConfigMap)
+	if err != nil {
+		return nil, err
+	}
+	upstreamConfig := finalizeUpstreamConfig(rawUpstreamConfig, in.chain, node.Resolver.ConnectTimeout)
+
+	mappedTargets, err := s.mapDiscoChainTargets(in.cfgSnap, in.chain, node, upstreamConfig.Protocol, in.forMeshGateway)
+	if err != nil {
+		return nil, err
+	}
+
+	targetGroups, err := mappedTargets.groupedTargets()
+	if err != nil {
+		return nil, err
+	}
+
+	var resources []proto.Message
+	for i := range targetGroups {
+		la, err := s.targetGroupEndpoints(in, &targetGroups[i])
+		if err != nil {
+			return nil, err
+		}
+		if la != nil {
+			resources = append(resources, la)
+		}
+	}
+	return resources, nil
+}
+
+// targetGroupEndpoints returns the load assignment of one target group. It
+// returns nil and no error when the group gets no load assignment.
+func (s *ResourceGenerator) targetGroupEndpoints(
+	in *chainEndpointsInput,
+	groupedTarget *discoChainTargetGroup,
+) (*envoy_endpoint_v3.ClusterLoadAssignment, error) {
+	clusterName := groupedTarget.ClusterName
+	if in.escapeHatchCluster != nil {
+		clusterName = in.escapeHatchCluster.Name
+	}
+	switch len(groupedTarget.Targets) {
+	case 0:
+		s.Logger.Trace("skipping endpoint generation for zero-length target group", "cluster", clusterName)
+		return nil, nil
+	case 1:
+		// We expect one target so this passes through to continue setting the load assignment up.
+	default:
+		return nil, fmt.Errorf("cannot have more than one target")
+	}
+	ti := groupedTarget.Targets[0]
+	s.Logger.Trace("generating endpoints for", "cluster", clusterName, "targetID", ti.TargetID, "gatewayKey", in.gatewayKey)
+	targetUID := proxycfg.NewUpstreamIDFromTargetID(ti.TargetID)
+	if targetUID.Peer != "" {
+		mode := peerTargetGatewayMode(in.cfgSnap.Kind, in.mgwMode, in.chain.Targets[ti.TargetID])
+		return s.makeUpstreamLoadAssignmentForPeerService(in.cfgSnap, clusterName, targetUID, mode)
+	}
+
+	if !in.forMeshGateway && in.escapeHatchCluster == nil &&
+		len(remoteGatewayHostnameEndpoints(in.chain.Targets[ti.TargetID], in.gatewayKey, in.gatewayEndpoints)) > 0 {
+		// The cluster uses DNS discovery for the host names of the
+		// remote gateways. See remoteGatewayHostnameEndpoints.
+		return nil, nil
+	}
+
+	endpointGroup, valid := makeLoadAssignmentEndpointGroup(
+		in.chain.Targets,
+		in.upstreamEndpoints,
+		in.gatewayEndpoints,
+		ti.TargetID,
+		in.gatewayKey,
+		in.forMeshGateway,
+	)
+	if !valid {
+		s.Logger.Trace("skipping endpoint generation for invalid target group", "cluster", clusterName)
+		return nil, nil // Skip the cluster while the snapshot is not complete.
+	}
+
+	return makeLoadAssignment(
+		clusterName,
+		[]loadAssignmentEndpointGroup{endpointGroup},
+		in.gatewayKey,
+	), nil
+}
+
 func (s *ResourceGenerator) makeExportedUpstreamEndpointsForMeshGateway(cfgSnap *proxycfg.ConfigSnapshot) ([]proto.Message, error) {
 	var resources []proto.Message
 
-	populatedExportedClusters := make(map[string]struct{}) // key=clusterName
+	// The key is the cluster name.
+	populatedExportedClusters := make(map[string]struct{})
 	for _, svc := range cfgSnap.MeshGatewayValidExportedServices() {
 		chain := cfgSnap.MeshGateway.DiscoveryChain[svc]
 
-		chainEndpoints := make(map[string]structs.CheckServiceNodes)
-		for _, target := range chain.Targets {
-			if !cfgSnap.Locality.Matches(target.Datacenter, target.Partition) || target.Peer != "" {
-				s.Logger.Warn("ignoring discovery chain target that crosses a datacenter, peer, or partition boundary in a mesh gateway",
-					"target", target,
-					"gatewayLocality", cfgSnap.Locality,
-				)
-				continue
-			}
-
-			targetSvc := target.ServiceName()
-
-			endpoints, ok := cfgSnap.MeshGateway.ServiceGroups[targetSvc]
-			if !ok {
-				continue // ignore; not ready
-			}
-
-			if target.ServiceSubset == "" {
-				chainEndpoints[target.ID] = endpoints
-			} else {
-				resolver, ok := cfgSnap.MeshGateway.ServiceResolvers[targetSvc]
-				if !ok {
-					continue // ignore; not ready
-				}
-				subset, ok := resolver.Subsets[target.ServiceSubset]
-				if !ok {
-					continue // ignore; not ready
-				}
-
-				subsetEndpoints, err := s.filterSubsetEndpoints(&subset, endpoints)
-				if err != nil {
-					return nil, err
-				}
-				chainEndpoints[target.ID] = subsetEndpoints
-			}
+		chainEndpoints, err := s.exportedChainEndpoints(cfgSnap, chain)
+		if err != nil {
+			return nil, err
 		}
 
 		clusterEndpoints, err := s.endpointsFromDiscoveryChain(
@@ -862,6 +974,66 @@ func (s *ResourceGenerator) makeExportedUpstreamEndpointsForMeshGateway(cfgSnap 
 	return resources, nil
 }
 
+// exportedChainEndpoints returns the endpoints of each local target of an
+// exported discovery chain. The key of the map is the target ID.
+func (s *ResourceGenerator) exportedChainEndpoints(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	chain *structs.CompiledDiscoveryChain,
+) (map[string]structs.CheckServiceNodes, error) {
+	chainEndpoints := make(map[string]structs.CheckServiceNodes)
+	for _, target := range chain.Targets {
+		if !cfgSnap.Locality.Matches(target.Datacenter, target.Partition) || target.Peer != "" {
+			s.Logger.Warn("ignoring discovery chain target that crosses a datacenter, peer, or partition boundary in a mesh gateway",
+				"target", target,
+				"gatewayLocality", cfgSnap.Locality,
+			)
+			continue
+		}
+
+		endpoints, ok, err := s.exportedTargetEndpoints(cfgSnap, target)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			chainEndpoints[target.ID] = endpoints
+		}
+	}
+	return chainEndpoints, nil
+}
+
+// exportedTargetEndpoints returns the endpoints of a local target of an
+// exported discovery chain. The bool is false when the snapshot does not
+// have the data of the target yet.
+func (s *ResourceGenerator) exportedTargetEndpoints(
+	cfgSnap *proxycfg.ConfigSnapshot,
+	target *structs.DiscoveryTarget,
+) (structs.CheckServiceNodes, bool, error) {
+	targetSvc := target.ServiceName()
+
+	endpoints, ok := cfgSnap.MeshGateway.ServiceGroups[targetSvc]
+	if !ok {
+		return nil, false, nil // ignore; not ready
+	}
+	if target.ServiceSubset == "" {
+		return endpoints, true, nil
+	}
+
+	resolver, ok := cfgSnap.MeshGateway.ServiceResolvers[targetSvc]
+	if !ok {
+		return nil, false, nil // ignore; not ready
+	}
+	subset, ok := resolver.Subsets[target.ServiceSubset]
+	if !ok {
+		return nil, false, nil // ignore; not ready
+	}
+
+	subsetEndpoints, err := s.filterSubsetEndpoints(&subset, endpoints)
+	if err != nil {
+		return nil, false, err
+	}
+	return subsetEndpoints, true, nil
+}
+
 type loadAssignmentEndpointGroup struct {
 	Endpoints      structs.CheckServiceNodes
 	OnlyPassing    bool
@@ -876,8 +1048,8 @@ func makeLoadAssignment(clusterName string, endpointGroups []loadAssignmentEndpo
 
 	if len(endpointGroups) > 1 {
 		cla.Policy = &envoy_endpoint_v3.ClusterLoadAssignment_Policy{
-			// We choose such a large value here that the failover math should
-			// in effect not happen until zero instances are healthy.
+			// This value is large. So the failover starts only when no
+			// instance is healthy.
 			OverprovisioningFactor: makeUint32Value(100000),
 		}
 	}
@@ -887,7 +1059,7 @@ func makeLoadAssignment(clusterName string, endpointGroups []loadAssignmentEndpo
 		es := make([]*envoy_endpoint_v3.LbEndpoint, 0, len(endpoints))
 
 		for _, ep := range endpoints {
-			// TODO (mesh-gateway) - should we respect the translate_wan_addrs configuration here or just always use the wan for cross-dc?
+			// TODO (mesh-gateway): use the translate_wan_addrs config here, or always use the WAN address across datacenters?
 			_, addr, port := ep.BestAddress(!localKey.Matches(ep.Node.Datacenter, ep.Node.PartitionOrDefault()))
 			healthStatus, weight := calculateEndpointHealthAndWeight(ep, endpointGroup.OnlyPassing)
 
@@ -926,7 +1098,7 @@ func makeLoadAssignmentEndpointGroup(
 ) (loadAssignmentEndpointGroup, bool) {
 	realEndpoints, ok := targetHealth[targetID]
 	if !ok {
-		// skip the cluster if we're still populating the snapshot
+		// Skip the cluster while the snapshot is not complete.
 		return loadAssignmentEndpointGroup{}, false
 	}
 	target := targets[targetID]
@@ -939,6 +1111,8 @@ func makeLoadAssignmentEndpointGroup(
 		gatewayKey.Partition = target.Partition
 	case structs.MeshGatewayModeLocal:
 		gatewayKey = localKey
+	case structs.MeshGatewayModeDefault, structs.MeshGatewayModeNone:
+		// No gateway. The gateway key stays empty.
 	}
 
 	if forMeshGateway || gatewayKey.IsEmpty() || localKey.Matches(target.Datacenter, target.Partition) {
@@ -949,16 +1123,17 @@ func makeLoadAssignmentEndpointGroup(
 		}, true
 	}
 
-	// If using a mesh gateway we need to pull those endpoints instead.
+	// With a mesh gateway, use the endpoints of the gateway.
 	gatewayEndpoints, ok := gatewayHealth[gatewayKey.String()]
 	if !ok {
-		// skip the cluster if we're still populating the snapshot
+		// Skip the cluster while the snapshot is not complete.
 		return loadAssignmentEndpointGroup{}, false
 	}
 
-	// But we will use the health from the actual backend service.
+	// But use the health of the real backend service.
 	overallHealth := envoy_core_v3.HealthStatus_UNHEALTHY
 	for _, ep := range realEndpoints {
+		// semscope: allow(NASA-P10-07) only the health status is necessary here, not the weight
 		health, _ := calculateEndpointHealthAndWeight(ep, target.Subset.OnlyPassing)
 		if health == envoy_core_v3.HealthStatus_HEALTHY {
 			overallHealth = envoy_core_v3.HealthStatus_HEALTHY
@@ -975,9 +1150,9 @@ func makeLoadAssignmentEndpointGroup(
 func calculateEndpointHealthAndWeight(
 	ep structs.CheckServiceNode,
 	onlyPassing bool,
-) (envoy_core_v3.HealthStatus, int) {
-	healthStatus := envoy_core_v3.HealthStatus_HEALTHY
-	weight := 1
+) (healthStatus envoy_core_v3.HealthStatus, weight int) {
+	healthStatus = envoy_core_v3.HealthStatus_HEALTHY
+	weight = 1
 	if ep.Service.Weights != nil {
 		weight = ep.Service.Weights.Passing
 	}
@@ -993,9 +1168,9 @@ func calculateEndpointHealthAndWeight(
 			weight = ep.Service.Weights.Warning
 		}
 	}
-	// Make weights fit Envoy's limits. A zero weight means that either Warning
-	// (likely) or Passing (weirdly) weight has been set to 0 effectively making
-	// this instance unhealthy and should not be sent traffic.
+	// Keep the weights in the limits of Envoy. A zero weight means that the
+	// Warning weight (usually) or the `Passing` weight (not usual) is 0. Then the
+	// instance is unhealthy and gets no traffic.
 	if weight < 1 {
 		healthStatus = envoy_core_v3.HealthStatus_UNHEALTHY
 		weight = 1

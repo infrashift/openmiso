@@ -23,7 +23,6 @@ import (
 )
 
 func Test_makeLoadAssignment(t *testing.T) {
-
 	testCheckServiceNodes := structs.CheckServiceNodes{
 		structs.CheckServiceNode{
 			Node: &structs.Node{
@@ -79,7 +78,8 @@ func Test_makeLoadAssignment(t *testing.T) {
 
 	testWeightedCheckServiceNodesRaw, err := copystructure.Copy(testCheckServiceNodes)
 	require.NoError(t, err)
-	testWeightedCheckServiceNodes := testWeightedCheckServiceNodesRaw.(structs.CheckServiceNodes)
+	testWeightedCheckServiceNodes, ok := testWeightedCheckServiceNodesRaw.(structs.CheckServiceNodes)
+	require.True(t, ok)
 
 	testWeightedCheckServiceNodes[0].Service.Weights = &structs.Weights{
 		Passing: 10,
@@ -92,12 +92,13 @@ func Test_makeLoadAssignment(t *testing.T) {
 
 	testWarningCheckServiceNodesRaw, err := copystructure.Copy(testWeightedCheckServiceNodes)
 	require.NoError(t, err)
-	testWarningCheckServiceNodes := testWarningCheckServiceNodesRaw.(structs.CheckServiceNodes)
+	testWarningCheckServiceNodes, ok := testWarningCheckServiceNodesRaw.(structs.CheckServiceNodes)
+	require.True(t, ok)
 
 	testWarningCheckServiceNodes[0].Checks[0].Status = "warning"
 	testWarningCheckServiceNodes[1].Checks[0].Status = "warning"
 
-	// TODO(rb): test onlypassing
+	// TODO(rb): test OnlyPassing.
 	tests := []struct {
 		name        string
 		clusterName string
@@ -131,7 +132,8 @@ func Test_makeLoadAssignment(t *testing.T) {
 							HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
 								Endpoint: &envoy_endpoint_v3.Endpoint{
 									Address: makeAddress("10.10.10.10", 1234),
-								}},
+								},
+							},
 							HealthStatus:        envoy_core_v3.HealthStatus_HEALTHY,
 							LoadBalancingWeight: makeUint32Value(1),
 						},
@@ -139,7 +141,8 @@ func Test_makeLoadAssignment(t *testing.T) {
 							HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
 								Endpoint: &envoy_endpoint_v3.Endpoint{
 									Address: makeAddress("10.10.10.20", 1234),
-								}},
+								},
+							},
 							HealthStatus:        envoy_core_v3.HealthStatus_HEALTHY,
 							LoadBalancingWeight: makeUint32Value(1),
 						},
@@ -161,7 +164,8 @@ func Test_makeLoadAssignment(t *testing.T) {
 							HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
 								Endpoint: &envoy_endpoint_v3.Endpoint{
 									Address: makeAddress("10.10.10.10", 1234),
-								}},
+								},
+							},
 							HealthStatus:        envoy_core_v3.HealthStatus_HEALTHY,
 							LoadBalancingWeight: makeUint32Value(10),
 						},
@@ -169,7 +173,8 @@ func Test_makeLoadAssignment(t *testing.T) {
 							HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
 								Endpoint: &envoy_endpoint_v3.Endpoint{
 									Address: makeAddress("10.10.10.20", 1234),
-								}},
+								},
+							},
 							HealthStatus:        envoy_core_v3.HealthStatus_HEALTHY,
 							LoadBalancingWeight: makeUint32Value(5),
 						},
@@ -191,7 +196,8 @@ func Test_makeLoadAssignment(t *testing.T) {
 							HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
 								Endpoint: &envoy_endpoint_v3.Endpoint{
 									Address: makeAddress("10.10.10.10", 1234),
-								}},
+								},
+							},
 							HealthStatus:        envoy_core_v3.HealthStatus_HEALTHY,
 							LoadBalancingWeight: makeUint32Value(1),
 						},
@@ -199,7 +205,8 @@ func Test_makeLoadAssignment(t *testing.T) {
 							HostIdentifier: &envoy_endpoint_v3.LbEndpoint_Endpoint{
 								Endpoint: &envoy_endpoint_v3.Endpoint{
 									Address: makeAddress("10.10.10.20", 1234),
-								}},
+								},
+							},
 							HealthStatus:        envoy_core_v3.HealthStatus_UNHEALTHY,
 							LoadBalancingWeight: makeUint32Value(1),
 						},
@@ -304,10 +311,9 @@ func makeEndpointDiscoChainTests(enterprise bool) []endpointTestCase {
 			name: "connect-proxy-with-default-chain-and-custom-cluster",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshotDiscoveryChain(t, "default", enterprise, func(ns *structs.NodeService) {
-					ns.Proxy.Upstreams[0].Config["envoy_cluster_json"] =
-						customAppClusterJSON(t, customClusterJSONOptions{
-							Name: "myservice",
-						})
+					ns.Proxy.Upstreams[0].Config["envoy_cluster_json"] = customAppClusterJSON(t, customClusterJSONOptions{
+						Name: "myservice",
+					})
 				}, nil)
 			},
 		},
@@ -321,14 +327,14 @@ func makeEndpointDiscoChainTests(enterprise bool) []endpointTestCase {
 }
 
 func TestEndpointsFromSnapshot(t *testing.T) {
-	// TODO: we should move all of these to TestAllResourcesFromSnapshot
-	// eventually to test all of the xDS types at once with the same input,
-	// just as it would be triggered by our xDS server.
+	// TODO: move all of these tests to TestAllResourcesFromSnapshot. That
+	// test does all the xDS types at the same time with the same input, as the
+	// xDS server does.
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
 	}
 
-	tests := []endpointTestCase{
+	tests := append([]endpointTestCase{
 		{
 			name: "mesh-gateway",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
@@ -379,10 +385,8 @@ func TestEndpointsFromSnapshot(t *testing.T) {
 			},
 		},
 		{
-			name: "ingress-gateway-nil-config-entry",
-			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				return proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry(t)
-			},
+			name:   "ingress-gateway-nil-config-entry",
+			create: proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry,
 		},
 		{
 			name: "ingress-gateway-no-services",
@@ -506,9 +510,7 @@ func TestEndpointsFromSnapshot(t *testing.T) {
 			name:   "ingress-multiple-listeners-duplicate-service",
 			create: proxycfg.TestConfigSnapshotIngress_MultipleListenersDuplicateService,
 		},
-	}
-
-	tests = append(tests, makeEndpointDiscoChainTests(false)...)
+	}, makeEndpointDiscoChainTests(false)...)
 
 	latestEnvoyVersion := xdscommon.EnvoyVersions()[0]
 	for _, envoyVersion := range xdscommon.EnvoyVersions() {
@@ -525,7 +527,7 @@ func TestEndpointsFromSnapshot(t *testing.T) {
 					// golden files for every test case and so not be any use!
 					testcommon.SetupTLSRootsAndLeaf(t, snap)
 
-					// Need server just for logger dependency
+					// The generator is necessary only for the logger.
 					g := NewResourceGenerator(testutil.Logger(t), nil, false)
 					g.ProxyFeatures = sf
 
@@ -533,7 +535,7 @@ func TestEndpointsFromSnapshot(t *testing.T) {
 					require.NoError(t, err)
 
 					sort.Slice(endpoints, func(i, j int) bool {
-						return endpoints[i].(*envoy_endpoint_v3.ClusterLoadAssignment).ClusterName < endpoints[j].(*envoy_endpoint_v3.ClusterLoadAssignment).ClusterName
+						return resourceSortName(t, endpoints[i]) < resourceSortName(t, endpoints[j])
 					})
 					r, err := createResponse(xdscommon.EndpointType, endpoints)
 					require.NoError(t, err)
