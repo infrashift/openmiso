@@ -51,24 +51,6 @@ func (s *Intention) checkIntentionID(id string) (bool, error) {
 	return true, nil
 }
 
-var ErrIntentionsNotUpgradedYet = errors.New("Intentions are read only while being upgraded to config entries")
-
-// legacyUpgradeCheck fast fails a write request using the legacy intention
-// RPCs if the system is known to be mid-upgrade. This is purely a perf
-// optimization and the actual real enforcement happens in the FSM. It would be
-// wasteful to round trip all the way through raft to have it fail for
-// known-up-front reasons, hence why we check it twice.
-func (s *Intention) legacyUpgradeCheck() error {
-	usingConfigEntries, err := s.srv.fsm.State().AreIntentionsInConfigEntries()
-	if err != nil {
-		return fmt.Errorf("system metadata lookup failed: %v", err)
-	}
-	if !usingConfigEntries {
-		return ErrIntentionsNotUpgradedYet
-	}
-	return nil
-}
-
 // Apply creates or updates an intention in the data store.
 func (s *Intention) Apply(args *structs.IntentionRequest, reply *string) error {
 	// Exit early if Connect hasn't been enabled.
@@ -88,10 +70,6 @@ func (s *Intention) Apply(args *structs.IntentionRequest, reply *string) error {
 		return err
 	}
 	defer metrics.MeasureSince([]string{"intention", "apply"}, time.Now())
-
-	if err := s.legacyUpgradeCheck(); err != nil {
-		return err
-	}
 
 	if args.Mutation != nil {
 		return fmt.Errorf("Mutation field is internal only and must not be set via RPC")
@@ -132,10 +110,6 @@ func (s *Intention) Apply(args *structs.IntentionRequest, reply *string) error {
 			legacyWrite = true
 			mut, err = s.computeApplyChangesLegacyDelete(accessorID, authz, &entMeta, args)
 		}
-	case structs.IntentionOpDeleteAll:
-		// This is an internal operation initiated by the leader and is not
-		// exposed for general RPC use.
-		return fmt.Errorf("Invalid Intention operation: %v", args.Op)
 	default:
 		return fmt.Errorf("Invalid Intention operation: %v", args.Op)
 	}
@@ -521,16 +495,11 @@ func (s *Intention) List(args *structs.IntentionListRequest, reply *structs.Inde
 		&args.QueryOptions, &reply.QueryMeta,
 		func(ws memdb.WatchSet, state *state.Store) error {
 			var (
-				index      uint64
-				ixns       structs.Intentions
-				fromConfig bool
-				err        error
+				index uint64
+				ixns  structs.Intentions
+				err   error
 			)
-			if args.Legacy {
-				index, ixns, err = state.LegacyIntentions(ws, &args.EnterpriseMeta)
-			} else {
-				index, ixns, fromConfig, err = state.Intentions(ws, &args.EnterpriseMeta)
-			}
+			index, ixns, err = state.Intentions(ws, &args.EnterpriseMeta)
 			if err != nil {
 				return err
 			}
@@ -540,11 +509,6 @@ func (s *Intention) List(args *structs.IntentionListRequest, reply *structs.Inde
 				reply.Intentions = make(structs.Intentions, 0)
 			}
 
-			if fromConfig {
-				reply.DataOrigin = structs.IntentionDataOriginConfigEntries
-			} else {
-				reply.DataOrigin = structs.IntentionDataOriginLegacy
-			}
 			raw, err := filter.Execute(reply.Intentions)
 			if err != nil {
 				return err

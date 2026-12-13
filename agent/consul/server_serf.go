@@ -141,9 +141,6 @@ func (s *Server) setupSerfConfig(opts setupSerfOptions) (*serf.Config, error) {
 	// feature flag: advertise support for federation states
 	conf.Tags["ft_fs"] = "1"
 
-	// feature flag: advertise support for service-intentions
-	conf.Tags["ft_si"] = "1"
-
 	var subLoggerName string
 	if opts.WAN {
 		subLoggerName = logging.WAN

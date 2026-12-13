@@ -220,6 +220,9 @@ change it.
 
 ### Removed
 
+- The legacy intention table and the code that moved its intentions to service-intentions config entries. The server keeps intentions only in service-intentions config entries. A snapshot with legacy intentions does not restore, and servers no longer send the `ft_si` serf tag (ADR-0002).
+- The `Intention` operation of a transaction. The server sees a request with this operation as an empty operation and rejects it.
+
 - The subscribe gRPC endpoint no longer reads the deprecated top-level `Key`, `Partition`, `Namespace` and `PeerName` fields of a request. Give them in `NamedSubject` (ADR-0002).
 - The `miso validate` command. Use `miso agent -config <path> -validate-only`.
 - The agent does not read the `MISO_INTRO_TOKEN` environment variable. Use `auto_config.intro_token_file`.
@@ -279,6 +282,9 @@ change it.
   `CHANGELOG-HASHICORP-CONSUL-1.16.3.md`.
 
 ### Fixed
+
+- The error for a service-intentions config entry from `config_entries.bootstrap` when Connect is off starts with a lowercase letter.
+- A new server no longer refuses a service-intentions config entry while the leader starts. Before, the write failed until the leader had moved the legacy intentions.
 
 - A node CAS or a check CAS in a transaction (`/v1/txn`) now gives the error of a failed write. Before, a failed node CAS reported success, and a failed check CAS gave no result and no error.
 - When the state store holds a federation state or a service-intentions config entry of the wrong type, the error names the stored type.

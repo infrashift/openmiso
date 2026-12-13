@@ -445,21 +445,6 @@ func (x *Intention) String() string {
 	)
 }
 
-// LegacyEstimateSize returns an estimate (in bytes) of the size of this structure when encoded.
-//
-// Deprecated: only exists for legacy intention replication during migration to 1.9.0+ cluster.
-func (x *Intention) LegacyEstimateSize() int {
-	// 56 = 36 (uuid) + 16 (RaftIndex) + 4 (Precedence)
-	size := 56 + len(x.Description) + len(x.SourceNS) + len(x.SourceName) + len(x.DestinationNS) +
-		len(x.DestinationName) + len(x.SourceType) + len(x.Action)
-
-	for k, v := range x.Meta {
-		size += len(k) + len(v)
-	}
-
-	return size
-}
-
 func (x *Intention) SourceServiceName() ServiceName {
 	return NewServiceName(x.SourceName, x.SourceEnterpriseMeta())
 }
@@ -537,18 +522,8 @@ type Intentions []*Intention
 type IndexedIntentions struct {
 	Intentions Intentions
 
-	// DataOrigin is used to indicate if this query was satisfied against the
-	// old legacy intentions ("legacy") memdb table or via config entries
-	// ("config"). This is really only of value for the legacy intention
-	// replication routine to correctly detect that it should exit.
-	DataOrigin string `json:"-"`
 	QueryMeta
 }
-
-const (
-	IntentionDataOriginLegacy        = "legacy"
-	IntentionDataOriginConfigEntries = "config"
-)
 
 // IndexedIntentionMatches represents the list of matches for a match query.
 type IndexedIntentionMatches struct {
@@ -559,12 +534,12 @@ type IndexedIntentionMatches struct {
 // IntentionOp is the operation for a request related to intentions.
 type IntentionOp string
 
+// The intention operations. Upsert is only for config entries.
 const (
-	IntentionOpCreate    IntentionOp = "create"
-	IntentionOpUpdate    IntentionOp = "update"
-	IntentionOpDelete    IntentionOp = "delete"
-	IntentionOpDeleteAll IntentionOp = "delete-all" // NOTE: this is only accepted when it comes from the leader, RPCs will reject this
-	IntentionOpUpsert    IntentionOp = "upsert"     // config-entry only
+	IntentionOpCreate IntentionOp = "create"
+	IntentionOpUpdate IntentionOp = "update"
+	IntentionOpDelete IntentionOp = "delete"
+	IntentionOpUpsert IntentionOp = "upsert" // config-entry only
 )
 
 // IntentionRequest is used to create, update, and delete intentions.
@@ -771,7 +746,6 @@ func (q *IntentionQueryExact) Validate() error {
 // TODO(peering): add support for listing peer
 type IntentionListRequest struct {
 	Datacenter         string
-	Legacy             bool `json:"-"`
 	acl.EnterpriseMeta `mapstructure:",squash"`
 	QueryOptions
 }

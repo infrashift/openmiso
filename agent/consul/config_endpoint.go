@@ -576,14 +576,6 @@ func (c *ConfigEntry) preflightCheck(kind string) error {
 		if !c.srv.config.ConnectEnabled {
 			return ErrConnectNotEnabled
 		}
-
-		usingConfigEntries, err := c.srv.fsm.State().AreIntentionsInConfigEntries()
-		if err != nil {
-			return fmt.Errorf("system metadata lookup failed: %v", err)
-		}
-		if !usingConfigEntries {
-			return ErrIntentionsNotUpgradedYet
-		}
 	}
 
 	return nil

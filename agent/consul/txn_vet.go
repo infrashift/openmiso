@@ -29,7 +29,6 @@ func txnOpFieldCount(op *structs.TxnOp) int {
 		op.Service != nil,
 		op.Check != nil,
 		op.Session != nil,
-		op.Intention != nil,
 	}
 	count := 0
 	for _, set := range fields {
@@ -43,15 +42,10 @@ func txnOpFieldCount(op *structs.TxnOp) int {
 
 // vetTxnOpShape rejects an operation from a client that the state store must
 // not apply. A client must set exactly one of KV, Node, Service, Check or
-// Session. The Intention field is for the server only. The state store applied
-// a client Intention operation without an ACL check, and a nil intention
-// stopped each server (CVE-2026-135265).
+// Session (CVE-2026-135265).
 func vetTxnOpShape(op *structs.TxnOp) error {
 	if op == nil {
 		return errors.New("no operation specified")
-	}
-	if op.Intention != nil {
-		return errors.New("intention operations are internal to the server")
 	}
 	switch txnOpFieldCount(op) {
 	case 0:

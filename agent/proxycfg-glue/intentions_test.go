@@ -31,10 +31,6 @@ func TestServerIntentions(t *testing.T) {
 		serviceName = "web"
 		index       = 1
 	)
-	require.NoError(t, store.SystemMetadataSet(1, &structs.SystemMetadataEntry{
-		Key:   structs.SystemMetadataIntentionFormatKey,
-		Value: structs.SystemMetadataIntentionFormatConfigValue,
-	}))
 	require.NoError(t, store.EnsureConfigEntry(nextIndex(), &structs.ServiceIntentionsConfigEntry{
 		Name: serviceName,
 		Sources: []*structs.SourceIntention{
@@ -117,10 +113,6 @@ func TestServerIntentions_ACLDeny(t *testing.T) {
 		serviceName = "web"
 		index       = 1
 	)
-	require.NoError(t, store.SystemMetadataSet(1, &structs.SystemMetadataEntry{
-		Key:   structs.SystemMetadataIntentionFormatKey,
-		Value: structs.SystemMetadataIntentionFormatConfigValue,
-	}))
 	require.NoError(t, store.EnsureConfigEntry(nextIndex(), &structs.ServiceIntentionsConfigEntry{
 		Name: serviceName,
 		Sources: []*structs.SourceIntention{

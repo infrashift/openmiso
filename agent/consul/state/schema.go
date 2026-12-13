@@ -29,7 +29,6 @@ func newDBSchema() *memdb.DBSchema {
 		freeVirtualIPTableSchema(),
 		gatewayServicesTableSchema(),
 		indexTableSchema(),
-		intentionsTableSchema(),
 		kindServiceNameTableSchema(),
 		kvsTableSchema(),
 		meshTopologyTableSchema(),

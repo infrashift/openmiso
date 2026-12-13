@@ -22,8 +22,6 @@ func TestVetTxnOpShape(t *testing.T) {
 
 	kv := &structs.TxnKVOp{Verb: api.KVGet, DirEnt: structs.DirEntry{Key: "k"}}
 	session := &structs.TxnSessionOp{Verb: api.SessionDelete}
-	//nolint:staticcheck // The test sends the deprecated operation to check that the server rejects it.
-	intention := &structs.TxnIntentionOp{Op: structs.IntentionOpDelete}
 
 	cases := []struct {
 		name    string
@@ -34,7 +32,6 @@ func TestVetTxnOpShape(t *testing.T) {
 		{name: "empty operation", op: &structs.TxnOp{}, wantErr: "no operation specified"},
 		{name: "one field", op: &structs.TxnOp{KV: kv}},
 		{name: "two fields", op: &structs.TxnOp{KV: kv, Session: session}, wantErr: "exactly one"},
-		{name: "intention from a client", op: &structs.TxnOp{Intention: intention}, wantErr: "internal to the server"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,13 +118,11 @@ func TestTxn_Apply_VetOperations(t *testing.T) {
 	})
 
 	t.Run("intention operation from a client", func(t *testing.T) {
-		// CVE-2026-135265. A nil intention stopped each server.
-		out := apply(t, "root", structs.TxnOps{{
-			//nolint:staticcheck // The test sends the deprecated operation to check that the server rejects it.
-			Intention: &structs.TxnIntentionOp{Op: structs.IntentionOpDelete},
-		}})
+		// CVE-2026-135265. A nil intention stopped each server. The
+		// operation type is gone, so the server sees an empty operation.
+		out := apply(t, "root", decodeTxnOpsWithIntention(t))
 		require.Len(t, out.Errors, 1)
-		require.Contains(t, out.Errors[0].What, "internal to the server")
+		require.Contains(t, out.Errors[0].What, "no operation specified")
 		require.True(t, s1.IsLeader())
 	})
 
@@ -174,4 +169,20 @@ func TestTxn_Apply_VetOperations(t *testing.T) {
 		require.Empty(t, out.Errors)
 		require.False(t, sessionExists(t))
 	})
+}
+
+// decodeTxnOpsWithIntention decodes a request that has the removed Intention
+// operation, as an old client sends it.
+func decodeTxnOpsWithIntention(t *testing.T) structs.TxnOps {
+	t.Helper()
+	raw := map[string]any{
+		"Ops": []any{map[string]any{"Intention": map[string]any{"Op": "delete"}}},
+	}
+	buf, err := structs.Encode(structs.TxnRequestType, raw)
+	require.NoError(t, err)
+	var req structs.TxnRequest
+	require.NoError(t, structs.Decode(buf[1:], &req))
+	require.Len(t, req.Ops, 1)
+	require.Equal(t, structs.TxnOp{}, *req.Ops[0])
+	return req.Ops
 }

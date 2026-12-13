@@ -30,4 +30,5 @@ Consul 1.16.3 keeps code for old data formats, old configuration keys, legacy AC
 ## Consequences
 
 - Phase 2 can remove the deprecated configuration keys, the legacy intentions, the old ACL token names and the protobuf compatibility code.
+- Phase 2 did not remove the legacy intentions. Phase 6 removed them before it cleaned `agent/consul/state/intention.go`. The removed parts are the `connect-intentions` table, the snapshot records and the transaction operation. Also removed are the leader routines that moved the intentions, the `ft_si` serf tag and the system metadata key `intention-format`.
 - Each phase that removes code records its commit in this wiki.

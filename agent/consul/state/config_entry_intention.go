@@ -261,13 +261,13 @@ func (s *ServiceIntentionSourceIndex) FromArgs(args ...interface{}) ([]byte, err
 // configIntentionsListTxn gives the intentions of all the service-intentions
 // config entries, in the order of precedence.
 func configIntentionsListTxn(tx ReadTxn, ws memdb.WatchSet, entMeta *acl.EnterpriseMeta) (
-	idx uint64, results structs.Intentions, ok bool, err error,
+	idx uint64, results structs.Intentions, err error,
 ) {
 	idx = maxIndexTxn(tx, tableConfigEntries)
 
 	iter, err := getAllConfigEntriesByKindWithTxn(tx, structs.ServiceIntentions)
 	if err != nil {
-		return 0, nil, false, fmt.Errorf("failed config entry lookup: %w", err)
+		return 0, nil, fmt.Errorf("failed config entry lookup: %w", err)
 	}
 
 	ws.Add(iter.WatchCh())
@@ -276,7 +276,7 @@ func configIntentionsListTxn(tx ReadTxn, ws memdb.WatchSet, entMeta *acl.Enterpr
 
 	sort.Sort(structs.IntentionPrecedenceSorter(results))
 
-	return idx, results, true, nil
+	return idx, results, nil
 }
 
 // configIntentionGetTxn gives the intention with the legacy ID, and its

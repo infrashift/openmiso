@@ -93,6 +93,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 11: connect_ca.go and usage.go. CALeafSetIndex commits its transaction, and ConfigEntryUsage examines the lookup error before it reads the entry.
    - Batch 12: kvs.go. The lock function uses a switch on the session of the current entry.
    - Batch 13: catalog_events.go and store_integration_test.go. A healthChanges type holds the marked nodes, services and gateway links, and ServiceHealthEventsFromChanges calls one function for each kind of event. A nodeChecks type replaces the serviceChecksFunc function type.
+   - Legacy intentions: removed before batch 14, as ADR-0002 permits. The `connect-intentions` table, its snapshot records, the transaction operation, the leader routines that moved the intentions and the `ft_si` serf tag are gone.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

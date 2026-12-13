@@ -25,30 +25,15 @@ var (
 	testTimeC = time.Date(2015, 10, 21, 16, 29, 0, 0, testLocation)
 )
 
-func testBothIntentionFormats(t *testing.T, f func(t *testing.T, s *Store, legacy bool)) {
+// testIntentionStore runs f with a store that keeps intentions in
+// service-intentions config entries.
+func testIntentionStore(t *testing.T, f func(t *testing.T, s *Store)) {
 	t.Helper()
-
-	// Within the body of the callback, only use Legacy CRUD functions to edit
-	// data (pivoting on the legacy flag), and exclusively use the generic
-	// functions that flip-flop between tables to read it.
-
-	t.Run("legacy", func(t *testing.T) {
-		// NOTE: This one tests that the old state machine functions still do
-		// what we expect. No newly initiated user edits should go through
-		// these paths, just lingering raft log entries from before the upgrade
-		// to 1.9.0.
-		s := testStateStore(t)
-		f(t, s, true)
-	})
-
-	t.Run("config-entries", func(t *testing.T) {
-		s := testConfigStateStore(t)
-		f(t, s, false)
-	})
+	f(t, testConfigStateStore(t))
 }
 
 func TestStore_IntentionGet_none(t *testing.T) {
-	testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
+	testIntentionStore(t, func(t *testing.T, s *Store) {
 
 		// Querying with no results returns nil.
 		ws := memdb.NewWatchSet()
@@ -60,7 +45,7 @@ func TestStore_IntentionGet_none(t *testing.T) {
 }
 
 func TestStore_IntentionSetGet_basic(t *testing.T) {
-	testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
+	testIntentionStore(t, func(t *testing.T, s *Store) {
 		lastIndex := uint64(1)
 
 		// Call Get to populate the watch set
@@ -70,96 +55,56 @@ func TestStore_IntentionSetGet_basic(t *testing.T) {
 
 		// Build a valid intention
 		var (
-			legacyIxn   *structs.Intention
 			configEntry *structs.ServiceIntentionsConfigEntry
 
 			expected *structs.Intention
 		)
-		if legacy {
-			legacyIxn = &structs.Intention{
-				ID:              testUUID(),
-				SourceNS:        "default",
-				SourceName:      "*",
-				DestinationNS:   "default",
-				DestinationName: "web",
-				Meta:            map[string]string{},
-				CreatedAt:       testTimeA,
-				UpdatedAt:       testTimeA,
-			}
-
-			// Inserting a with empty ID is disallowed.
-			lastIndex++
-			require.NoError(t, s.LegacyIntentionSet(lastIndex, legacyIxn))
-
-			// Make sure the right index got updated.
-			require.Equal(t, lastIndex, s.maxIndex(tableConnectIntentions))
-			require.Equal(t, uint64(0), s.maxIndex(tableConfigEntries))
-
-			expected = &structs.Intention{
-				ID:              legacyIxn.ID,
-				SourceNS:        "default",
-				SourceName:      "*",
-				DestinationNS:   "default",
-				DestinationName: "web",
-				Meta:            map[string]string{},
-				CreatedAt:       testTimeA,
-				UpdatedAt:       testTimeA,
-				RaftIndex: structs.RaftIndex{
-					CreateIndex: lastIndex,
-					ModifyIndex: lastIndex,
+		srcID := testUUID()
+		configEntry = &structs.ServiceIntentionsConfigEntry{
+			Kind: structs.ServiceIntentions,
+			Name: "web",
+			Sources: []*structs.SourceIntention{
+				{
+					LegacyID:         srcID,
+					Name:             "*",
+					Action:           structs.IntentionActionAllow,
+					LegacyMeta:       map[string]string{},
+					LegacyCreateTime: &testTimeA,
+					LegacyUpdateTime: &testTimeA,
 				},
-			}
-			//nolint:staticcheck
-			expected.UpdatePrecedence()
-		} else {
-			srcID := testUUID()
-			configEntry = &structs.ServiceIntentionsConfigEntry{
-				Kind: structs.ServiceIntentions,
-				Name: "web",
-				Sources: []*structs.SourceIntention{
-					{
-						LegacyID:         srcID,
-						Name:             "*",
-						Action:           structs.IntentionActionAllow,
-						LegacyMeta:       map[string]string{},
-						LegacyCreateTime: &testTimeA,
-						LegacyUpdateTime: &testTimeA,
-					},
-				},
-			}
-
-			lastIndex++
-			require.NoError(t, configEntry.LegacyNormalize())
-			require.NoError(t, configEntry.LegacyValidate())
-			require.NoError(t, s.EnsureConfigEntry(lastIndex, configEntry.Clone()))
-
-			// Make sure the config entry index got updated instead of the old intentions one
-			require.Equal(t, lastIndex, s.maxIndex(tableConfigEntries))
-			require.Equal(t, uint64(0), s.maxIndex(tableConnectIntentions))
-
-			expected = &structs.Intention{
-				ID:              srcID,
-				SourceNS:        "default",
-				SourceName:      "*",
-				SourceType:      structs.IntentionSourceConsul,
-				DestinationNS:   "default",
-				DestinationName: "web",
-				Meta:            map[string]string{},
-				Action:          structs.IntentionActionAllow,
-				RaftIndex: structs.RaftIndex{
-					CreateIndex: lastIndex,
-					ModifyIndex: lastIndex,
-				},
-				CreatedAt: *configEntry.Sources[0].LegacyCreateTime,
-				UpdatedAt: *configEntry.Sources[0].LegacyUpdateTime,
-			}
-			//nolint:staticcheck
-			expected.UpdatePrecedence()
-			//nolint:staticcheck
-			expected.SetHash()
-
-			expected.FillPartitionAndNamespace(nil, true)
+			},
 		}
+
+		lastIndex++
+		require.NoError(t, configEntry.LegacyNormalize())
+		require.NoError(t, configEntry.LegacyValidate())
+		require.NoError(t, s.EnsureConfigEntry(lastIndex, configEntry.Clone()))
+
+		// Make sure the config entry index got updated instead of the old intentions one
+		require.Equal(t, lastIndex, s.maxIndex(tableConfigEntries))
+
+		expected = &structs.Intention{
+			ID:              srcID,
+			SourceNS:        "default",
+			SourceName:      "*",
+			SourceType:      structs.IntentionSourceConsul,
+			DestinationNS:   "default",
+			DestinationName: "web",
+			Meta:            map[string]string{},
+			Action:          structs.IntentionActionAllow,
+			RaftIndex: structs.RaftIndex{
+				CreateIndex: lastIndex,
+				ModifyIndex: lastIndex,
+			},
+			CreatedAt: *configEntry.Sources[0].LegacyCreateTime,
+			UpdatedAt: *configEntry.Sources[0].LegacyUpdateTime,
+		}
+		//nolint:staticcheck // the store calls the deprecated method, so the test does too
+		expected.UpdatePrecedence()
+		//nolint:staticcheck // the store calls the deprecated method, so the test does too
+		expected.SetHash()
+
+		expected.FillPartitionAndNamespace(nil, true)
 		require.True(t, watchFired(ws), "watch fired")
 
 		// Read it back out and verify it.
@@ -169,55 +114,32 @@ func TestStore_IntentionSetGet_basic(t *testing.T) {
 		require.Equal(t, expected.CreateIndex, idx)
 		require.Equal(t, expected, actual)
 
-		if legacy {
-			// Change a value and test updating
-			legacyIxn.SourceNS = "foo"
-			lastIndex++
-			require.NoError(t, s.LegacyIntentionSet(lastIndex, legacyIxn))
+		// Change a value and test the update.
+		configEntry.Sources[0].Description = "test-desc1"
+		lastIndex++
+		require.NoError(t, configEntry.LegacyNormalize())
+		require.NoError(t, configEntry.LegacyValidate())
+		require.NoError(t, s.EnsureConfigEntry(lastIndex, configEntry.Clone()))
 
-			// Change a value that isn't in the unique 4 tuple and check we don't
-			// incorrectly consider this a duplicate when updating.
-			legacyIxn.Action = structs.IntentionActionDeny
-			lastIndex++
-			require.NoError(t, s.LegacyIntentionSet(lastIndex, legacyIxn))
+		// Change a value that is not in the unique 4 tuple. Make sure that the
+		// update is not a duplicate.
+		configEntry.Sources[0].Action = structs.IntentionActionDeny
+		lastIndex++
+		require.NoError(t, configEntry.LegacyNormalize())
+		require.NoError(t, configEntry.LegacyValidate())
+		require.NoError(t, s.EnsureConfigEntry(lastIndex, configEntry.Clone()))
 
-			// Make sure the index got updated.
-			require.Equal(t, lastIndex, s.maxIndex(tableConnectIntentions))
-			require.Equal(t, uint64(0), s.maxIndex(tableConfigEntries))
+		// Make sure the config entry index got updated instead of the old intentions one
+		require.Equal(t, lastIndex, s.maxIndex(tableConfigEntries))
 
-			expected.SourceNS = legacyIxn.SourceNS
-			expected.Action = structs.IntentionActionDeny
-			expected.ModifyIndex = lastIndex
-
-		} else {
-			// Change a value and test updating
-			configEntry.Sources[0].Description = "test-desc1"
-			lastIndex++
-			require.NoError(t, configEntry.LegacyNormalize())
-			require.NoError(t, configEntry.LegacyValidate())
-			require.NoError(t, s.EnsureConfigEntry(lastIndex, configEntry.Clone()))
-
-			// Change a value that isn't in the unique 4 tuple and check we don't
-			// incorrectly consider this a duplicate when updating.
-			configEntry.Sources[0].Action = structs.IntentionActionDeny
-			lastIndex++
-			require.NoError(t, configEntry.LegacyNormalize())
-			require.NoError(t, configEntry.LegacyValidate())
-			require.NoError(t, s.EnsureConfigEntry(lastIndex, configEntry.Clone()))
-
-			// Make sure the config entry index got updated instead of the old intentions one
-			require.Equal(t, lastIndex, s.maxIndex(tableConfigEntries))
-			require.Equal(t, uint64(0), s.maxIndex(tableConnectIntentions))
-
-			expected.Description = configEntry.Sources[0].Description
-			expected.Action = structs.IntentionActionDeny
-			expected.UpdatedAt = *configEntry.Sources[0].LegacyUpdateTime
-			expected.ModifyIndex = lastIndex
-			//nolint:staticcheck
-			expected.UpdatePrecedence()
-			//nolint:staticcheck
-			expected.SetHash()
-		}
+		expected.Description = configEntry.Sources[0].Description
+		expected.Action = structs.IntentionActionDeny
+		expected.UpdatedAt = *configEntry.Sources[0].LegacyUpdateTime
+		expected.ModifyIndex = lastIndex
+		//nolint:staticcheck // the store calls the deprecated method, so the test does too
+		expected.UpdatePrecedence()
+		//nolint:staticcheck // the store calls the deprecated method, so the test does too
+		expected.SetHash()
 		require.True(t, watchFired(ws), "watch fired")
 
 		// Read it back and verify the data was updated
@@ -227,65 +149,12 @@ func TestStore_IntentionSetGet_basic(t *testing.T) {
 		require.Equal(t, expected.ModifyIndex, idx)
 		require.Equal(t, expected, actual)
 
-		if legacy {
-			// Attempt to insert another intention with duplicate 4-tuple
-			legacyIxn = &structs.Intention{
-				ID:              testUUID(),
-				SourceNS:        "default",
-				SourceName:      "*",
-				DestinationNS:   "default",
-				DestinationName: "web",
-				Meta:            map[string]string{},
-			}
-
-			// Duplicate 4-tuple should cause an error
-			ws = memdb.NewWatchSet()
-			lastIndex++
-			require.Error(t, s.LegacyIntentionSet(lastIndex, legacyIxn))
-
-			// Make sure the index did NOT get updated.
-			require.Equal(t, lastIndex-1, s.maxIndex(tableConnectIntentions))
-			require.Equal(t, uint64(0), s.maxIndex(tableConfigEntries))
-			require.False(t, watchFired(ws), "watch not fired")
-		}
 	})
 }
 
-func TestStore_LegacyIntentionSet_failsAfterUpgrade(t *testing.T) {
-	// note: special case test doesn't need variants
-	s := testConfigStateStore(t)
-
-	ixn := structs.Intention{
-		ID:              testUUID(),
-		SourceNS:        "default",
-		SourceName:      "*",
-		DestinationNS:   "default",
-		DestinationName: "web",
-		Action:          structs.IntentionActionAllow,
-		Meta:            map[string]string{},
-	}
-
-	err := s.LegacyIntentionSet(1, &ixn)
-	testutil.RequireErrorContains(t, err, ErrLegacyIntentionsAreDisabled.Error())
-}
-
-func TestStore_LegacyIntentionDelete_failsAfterUpgrade(t *testing.T) {
-	// note: special case test doesn't need variants
-	s := testConfigStateStore(t)
-
-	err := s.LegacyIntentionDelete(1, testUUID())
-	testutil.RequireErrorContains(t, err, ErrLegacyIntentionsAreDisabled.Error())
-}
-
 func TestStore_IntentionMutation(t *testing.T) {
-	testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
-		if legacy {
-			mut := &structs.IntentionMutation{}
-			err := s.IntentionMutation(1, structs.IntentionOpCreate, mut)
-			testutil.RequireErrorContains(t, err, "state: IntentionMutation() is not allowed when intentions are not stored in config entries")
-		} else {
-			testStore_IntentionMutation(t, s)
-		}
+	testIntentionStore(t, func(t *testing.T, s *Store) {
+		testStore_IntentionMutation(t, s)
 	})
 }
 
@@ -805,75 +674,31 @@ func testStore_IntentionMutation(t *testing.T, s *Store) {
 	}
 }
 
-func TestStore_LegacyIntentionSet_emptyId(t *testing.T) {
-	// note: irrelevant test for config entries variant
-	s := testStateStore(t)
-
-	ws := memdb.NewWatchSet()
-	_, _, _, err := s.IntentionGet(ws, testUUID())
-	require.NoError(t, err)
-
-	// Inserting a with empty ID is disallowed.
-	err = s.LegacyIntentionSet(1, &structs.Intention{})
-	require.Error(t, err)
-	require.Contains(t, err.Error(), ErrMissingIntentionID.Error())
-
-	// Index is not updated if nothing is saved.
-	require.Equal(t, s.maxIndex(tableConnectIntentions), uint64(0))
-	require.Equal(t, uint64(0), s.maxIndex(tableConfigEntries))
-
-	require.False(t, watchFired(ws), "watch fired")
-}
-
 func TestStore_IntentionSet_updateCreatedAt(t *testing.T) {
-	testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
+	testIntentionStore(t, func(t *testing.T, s *Store) {
 		// Build a valid intention
 		var (
 			id = testUUID()
 		)
 
-		if legacy {
-			ixn := structs.Intention{
-				ID:              id,
-				SourceNS:        "default",
-				SourceName:      "*",
-				DestinationNS:   "default",
-				DestinationName: "web",
-				Action:          structs.IntentionActionAllow,
-				CreatedAt:       testTimeA,
-				UpdatedAt:       testTimeA,
-			}
-
-			// Insert
-			require.NoError(t, s.LegacyIntentionSet(1, &ixn))
-
-			// Change a value and test updating
-			ixnUpdate := ixn
-			ixnUpdate.CreatedAt = testTimeB
-			require.NoError(t, s.LegacyIntentionSet(2, &ixnUpdate))
-
-			id = ixn.ID
-
-		} else {
-			conf := &structs.ServiceIntentionsConfigEntry{
-				Kind: structs.ServiceIntentions,
-				Name: "web",
-				Sources: []*structs.SourceIntention{
-					{
-						LegacyID:         id,
-						Name:             "*",
-						Action:           structs.IntentionActionAllow,
-						LegacyMeta:       map[string]string{},
-						LegacyCreateTime: &testTimeA,
-						LegacyUpdateTime: &testTimeA,
-					},
+		conf := &structs.ServiceIntentionsConfigEntry{
+			Kind: structs.ServiceIntentions,
+			Name: "web",
+			Sources: []*structs.SourceIntention{
+				{
+					LegacyID:         id,
+					Name:             "*",
+					Action:           structs.IntentionActionAllow,
+					LegacyMeta:       map[string]string{},
+					LegacyCreateTime: &testTimeA,
+					LegacyUpdateTime: &testTimeA,
 				},
-			}
-
-			require.NoError(t, conf.LegacyNormalize())
-			require.NoError(t, conf.LegacyValidate())
-			require.NoError(t, s.EnsureConfigEntry(1, conf.Clone()))
+			},
 		}
+
+		require.NoError(t, conf.LegacyNormalize())
+		require.NoError(t, conf.LegacyValidate())
+		require.NoError(t, s.EnsureConfigEntry(1, conf.Clone()))
 
 		// Read it back and verify
 		_, _, actual, err := s.IntentionGet(nil, id)
@@ -884,44 +709,27 @@ func TestStore_IntentionSet_updateCreatedAt(t *testing.T) {
 }
 
 func TestStore_IntentionSet_metaNil(t *testing.T) {
-	testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
+	testIntentionStore(t, func(t *testing.T, s *Store) {
 		id := testUUID()
-		if legacy {
-			// Build a valid intention
-			ixn := &structs.Intention{
-				ID:              id,
-				SourceNS:        "default",
-				SourceName:      "*",
-				DestinationNS:   "default",
-				DestinationName: "web",
-				Action:          structs.IntentionActionAllow,
-				CreatedAt:       testTimeA,
-				UpdatedAt:       testTimeA,
-			}
-
-			// Insert
-			require.NoError(t, s.LegacyIntentionSet(1, ixn))
-		} else {
-			// Build a valid intention
-			conf := &structs.ServiceIntentionsConfigEntry{
-				Kind: structs.ServiceIntentions,
-				Name: "web",
-				Sources: []*structs.SourceIntention{
-					{
-						LegacyID:         id,
-						Name:             "*",
-						Action:           structs.IntentionActionAllow,
-						LegacyCreateTime: &testTimeA,
-						LegacyUpdateTime: &testTimeA,
-					},
+		// Build a valid intention
+		conf := &structs.ServiceIntentionsConfigEntry{
+			Kind: structs.ServiceIntentions,
+			Name: "web",
+			Sources: []*structs.SourceIntention{
+				{
+					LegacyID:         id,
+					Name:             "*",
+					Action:           structs.IntentionActionAllow,
+					LegacyCreateTime: &testTimeA,
+					LegacyUpdateTime: &testTimeA,
 				},
-			}
-
-			// Insert
-			require.NoError(t, conf.LegacyNormalize())
-			require.NoError(t, conf.LegacyValidate())
-			require.NoError(t, s.EnsureConfigEntry(1, conf.Clone()))
+			},
 		}
+
+		// Insert
+		require.NoError(t, conf.LegacyNormalize())
+		require.NoError(t, conf.LegacyValidate())
+		require.NoError(t, s.EnsureConfigEntry(1, conf.Clone()))
 
 		// Read it back and verify
 		_, _, actual, err := s.IntentionGet(nil, id)
@@ -931,50 +739,31 @@ func TestStore_IntentionSet_metaNil(t *testing.T) {
 }
 
 func TestStore_IntentionSet_metaSet(t *testing.T) {
-	testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
+	testIntentionStore(t, func(t *testing.T, s *Store) {
 		var (
 			id         = testUUID()
 			expectMeta = map[string]string{"foo": "bar"}
 		)
-		if legacy {
-			// Build a valid intention
-			ixn := structs.Intention{
-				ID:              id,
-				SourceNS:        "default",
-				SourceName:      "*",
-				DestinationNS:   "default",
-				DestinationName: "web",
-				Action:          structs.IntentionActionAllow,
-				CreatedAt:       testTimeA,
-				UpdatedAt:       testTimeA,
-				Meta:            expectMeta,
-			}
-
-			// Insert
-			require.NoError(t, s.LegacyIntentionSet(1, &ixn))
-
-		} else {
-			// Build a valid intention
-			conf := &structs.ServiceIntentionsConfigEntry{
-				Kind: structs.ServiceIntentions,
-				Name: "web",
-				Sources: []*structs.SourceIntention{
-					{
-						LegacyID:         id,
-						Name:             "*",
-						Action:           structs.IntentionActionAllow,
-						LegacyCreateTime: &testTimeA,
-						LegacyUpdateTime: &testTimeA,
-						LegacyMeta:       expectMeta,
-					},
+		// Build a valid intention
+		conf := &structs.ServiceIntentionsConfigEntry{
+			Kind: structs.ServiceIntentions,
+			Name: "web",
+			Sources: []*structs.SourceIntention{
+				{
+					LegacyID:         id,
+					Name:             "*",
+					Action:           structs.IntentionActionAllow,
+					LegacyCreateTime: &testTimeA,
+					LegacyUpdateTime: &testTimeA,
+					LegacyMeta:       expectMeta,
 				},
-			}
-
-			// Insert
-			require.NoError(t, conf.LegacyNormalize())
-			require.NoError(t, conf.LegacyValidate())
-			require.NoError(t, s.EnsureConfigEntry(1, conf.Clone()))
+			},
 		}
+
+		// Insert
+		require.NoError(t, conf.LegacyNormalize())
+		require.NoError(t, conf.LegacyValidate())
+		require.NoError(t, s.EnsureConfigEntry(1, conf.Clone()))
 
 		// Read it back and verify
 		_, _, actual, err := s.IntentionGet(nil, id)
@@ -984,7 +773,7 @@ func TestStore_IntentionSet_metaSet(t *testing.T) {
 }
 
 func TestStore_IntentionDelete(t *testing.T) {
-	testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
+	testIntentionStore(t, func(t *testing.T, s *Store) {
 		lastIndex := uint64(1)
 
 		// Call Get to populate the watch set
@@ -994,47 +783,27 @@ func TestStore_IntentionDelete(t *testing.T) {
 
 		id := testUUID()
 		// Create
-		if legacy {
-			ixn := &structs.Intention{
-				ID:              id,
-				SourceNS:        "default",
-				SourceName:      "*",
-				DestinationNS:   "default",
-				DestinationName: "web",
-				Action:          structs.IntentionActionAllow,
-				CreatedAt:       testTimeA,
-				UpdatedAt:       testTimeA,
-			}
-			lastIndex++
-			require.NoError(t, s.LegacyIntentionSet(lastIndex, ixn))
-
-			// Make sure the index got updated.
-			require.Equal(t, s.maxIndex(tableConnectIntentions), lastIndex)
-			require.Equal(t, uint64(0), s.maxIndex(tableConfigEntries))
-		} else {
-			conf := &structs.ServiceIntentionsConfigEntry{
-				Kind: structs.ServiceIntentions,
-				Name: "web",
-				Sources: []*structs.SourceIntention{
-					{
-						LegacyID:         id,
-						Name:             "*",
-						Action:           structs.IntentionActionAllow,
-						LegacyCreateTime: &testTimeA,
-						LegacyUpdateTime: &testTimeA,
-					},
+		conf := &structs.ServiceIntentionsConfigEntry{
+			Kind: structs.ServiceIntentions,
+			Name: "web",
+			Sources: []*structs.SourceIntention{
+				{
+					LegacyID:         id,
+					Name:             "*",
+					Action:           structs.IntentionActionAllow,
+					LegacyCreateTime: &testTimeA,
+					LegacyUpdateTime: &testTimeA,
 				},
-			}
-
-			// Insert
-			require.NoError(t, conf.LegacyNormalize())
-			require.NoError(t, conf.LegacyValidate())
-			require.NoError(t, s.EnsureConfigEntry(1, conf.Clone()))
-
-			// Make sure the index got updated.
-			require.Equal(t, s.maxIndex(tableConfigEntries), lastIndex)
-			require.Equal(t, uint64(0), s.maxIndex(tableConnectIntentions))
+			},
 		}
+
+		// Insert
+		require.NoError(t, conf.LegacyNormalize())
+		require.NoError(t, conf.LegacyValidate())
+		require.NoError(t, s.EnsureConfigEntry(1, conf.Clone()))
+
+		// Make sure the index got updated.
+		require.Equal(t, s.maxIndex(tableConfigEntries), lastIndex)
 		require.True(t, watchFired(ws), "watch fired")
 
 		// Sanity check to make sure it's there.
@@ -1044,21 +813,11 @@ func TestStore_IntentionDelete(t *testing.T) {
 		require.NotNil(t, actual)
 
 		// Delete
-		if legacy {
-			lastIndex++
-			require.NoError(t, s.LegacyIntentionDelete(lastIndex, id))
+		lastIndex++
+		require.NoError(t, s.DeleteConfigEntry(lastIndex, structs.ServiceIntentions, "web", nil))
 
-			// Make sure the index got updated.
-			require.Equal(t, s.maxIndex(tableConnectIntentions), lastIndex)
-			require.Equal(t, uint64(0), s.maxIndex(tableConfigEntries))
-		} else {
-			lastIndex++
-			require.NoError(t, s.DeleteConfigEntry(lastIndex, structs.ServiceIntentions, "web", nil))
-
-			// Make sure the index got updated.
-			require.Equal(t, s.maxIndex(tableConfigEntries), lastIndex)
-			require.Equal(t, uint64(0), s.maxIndex(tableConnectIntentions))
-		}
+		// Make sure the index got updated.
+		require.Equal(t, s.maxIndex(tableConfigEntries), lastIndex)
 		require.True(t, watchFired(ws), "watch fired")
 
 		// Sanity check to make sure it's not there.
@@ -1070,19 +829,15 @@ func TestStore_IntentionDelete(t *testing.T) {
 }
 
 func TestStore_IntentionsList(t *testing.T) {
-	testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
+	testIntentionStore(t, func(t *testing.T, s *Store) {
 		lastIndex := uint64(0)
-		if legacy {
-			lastIndex = 1 // minor state machine implementation difference
-		}
 
 		entMeta := structs.WildcardEnterpriseMetaInDefaultPartition()
 
 		// Querying with no results returns nil.
 		ws := memdb.NewWatchSet()
-		idx, res, fromConfig, err := s.Intentions(ws, entMeta)
+		idx, res, err := s.Intentions(ws, entMeta)
 		require.NoError(t, err)
-		require.Equal(t, !legacy, fromConfig)
 		require.Nil(t, res)
 		require.Equal(t, lastIndex, idx)
 
@@ -1099,9 +854,7 @@ func TestStore_IntentionsList(t *testing.T) {
 				CreatedAt:       testTimeA,
 				UpdatedAt:       testTimeA,
 			}
-			if !legacy {
-				ret.FillPartitionAndNamespace(nil, true)
-			}
+			ret.FillPartitionAndNamespace(nil, true)
 			return ret
 		}
 
@@ -1148,39 +901,23 @@ func TestStore_IntentionsList(t *testing.T) {
 		)
 
 		// Create some intentions
-		if legacy {
-			ixns := structs.Intentions{
-				testIntention("foo", "bar"),
-				testIntention("*", "bar"),
-				testIntention("foo", "*"),
-				testIntention("*", "*"),
-			}
+		confs := []*structs.ServiceIntentionsConfigEntry{
+			testConfigEntry("bar", "foo", "*"),
+			testConfigEntry("*", "foo", "*"),
+		}
 
-			for _, ixn := range ixns {
-				expectIDs = append(expectIDs, ixn.ID)
-				lastIndex++
-				require.NoError(t, s.LegacyIntentionSet(lastIndex, ixn))
-			}
+		for _, conf := range confs {
+			require.NoError(t, conf.LegacyNormalize())
+			require.NoError(t, conf.LegacyValidate())
+			lastIndex++
+			require.NoError(t, s.EnsureConfigEntry(lastIndex, conf))
+		}
 
-		} else {
-			confs := []*structs.ServiceIntentionsConfigEntry{
-				testConfigEntry("bar", "foo", "*"),
-				testConfigEntry("*", "foo", "*"),
-			}
-
-			for _, conf := range confs {
-				require.NoError(t, conf.LegacyNormalize())
-				require.NoError(t, conf.LegacyValidate())
-				lastIndex++
-				require.NoError(t, s.EnsureConfigEntry(lastIndex, conf))
-			}
-
-			expectIDs = []string{
-				confs[0].Sources[0].LegacyID, // foo->bar
-				confs[0].Sources[1].LegacyID, // *->bar
-				confs[1].Sources[0].LegacyID, // foo->*
-				confs[1].Sources[1].LegacyID, // *->*
-			}
+		expectIDs = []string{
+			confs[0].Sources[0].LegacyID, // foo->bar
+			confs[0].Sources[1].LegacyID, // *->bar
+			confs[1].Sources[0].LegacyID, // foo->*
+			confs[1].Sources[1].LegacyID, // *->*
 		}
 		require.True(t, watchFired(ws), "watch fired")
 
@@ -1192,9 +929,8 @@ func TestStore_IntentionsList(t *testing.T) {
 			cmpIntention(testIntention("*", "*"), expectIDs[3]),
 		}
 
-		idx, actual, fromConfig, err := s.Intentions(nil, entMeta)
+		idx, actual, err := s.Intentions(nil, entMeta)
 		require.NoError(t, err)
-		require.Equal(t, !legacy, fromConfig)
 		require.Equal(t, lastIndex, idx)
 
 		clearIrrelevantFields(actual...)
@@ -1472,11 +1208,8 @@ func TestStore_IntentionMatch_table(t *testing.T) {
 	// testRunner implements the test for a single case, but can be
 	// parameterized to run for both source and destination so we can
 	// test both cases.
-	testRunner := func(t *testing.T, s *Store, legacy bool, tc testCase, typ structs.IntentionMatchType) {
+	testRunner := func(t *testing.T, s *Store, tc testCase, typ structs.IntentionMatchType) {
 		lastIndex := uint64(0)
-		if legacy {
-			lastIndex = 1 // minor state machine implementation difference
-		}
 
 		// Insert the set
 		var ixns []*structs.Intention
@@ -1505,19 +1238,12 @@ func TestStore_IntentionMatch_table(t *testing.T) {
 			ixns = append(ixns, ixn)
 		}
 
-		if legacy {
-			for _, ixn := range ixns {
-				lastIndex++
-				require.NoError(t, s.LegacyIntentionSet(lastIndex, ixn))
-			}
-		} else {
-			entries := structs.MigrateIntentions(ixns)
-			for _, conf := range entries {
-				require.NoError(t, conf.LegacyNormalize())
-				require.NoError(t, conf.LegacyValidate())
-				lastIndex++
-				require.NoError(t, s.EnsureConfigEntry(lastIndex, conf))
-			}
+		entries := structs.MigrateIntentions(ixns)
+		for _, conf := range entries {
+			require.NoError(t, conf.LegacyNormalize())
+			require.NoError(t, conf.LegacyValidate())
+			lastIndex++
+			require.NoError(t, s.EnsureConfigEntry(lastIndex, conf))
 		}
 
 		// Build the arguments
@@ -1570,14 +1296,14 @@ func TestStore_IntentionMatch_table(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.Name+" (destination)", func(t *testing.T) {
-			testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
-				testRunner(t, s, legacy, tc, structs.IntentionMatchDestination)
+			testIntentionStore(t, func(t *testing.T, s *Store) {
+				testRunner(t, s, tc, structs.IntentionMatchDestination)
 			})
 		})
 
 		t.Run(tc.Name+" (source)", func(t *testing.T) {
-			testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
-				testRunner(t, s, legacy, tc, structs.IntentionMatchSource)
+			testIntentionStore(t, func(t *testing.T, s *Store) {
+				testRunner(t, s, tc, structs.IntentionMatchSource)
 			})
 		})
 	}
@@ -1661,11 +1387,8 @@ func TestStore_IntentionMatchOne_table(t *testing.T) {
 		},
 	}
 
-	testRunner := func(t *testing.T, s *Store, legacy bool, tc testCase, typ structs.IntentionMatchType) {
+	testRunner := func(t *testing.T, s *Store, tc testCase, typ structs.IntentionMatchType) {
 		lastIndex := uint64(0)
-		if legacy {
-			lastIndex = 1 // minor state machine implementation difference
-		}
 
 		// Insert the set
 		var ixns []*structs.Intention
@@ -1694,19 +1417,12 @@ func TestStore_IntentionMatchOne_table(t *testing.T) {
 			ixns = append(ixns, ixn)
 		}
 
-		if legacy {
-			for _, ixn := range ixns {
-				lastIndex++
-				require.NoError(t, s.LegacyIntentionSet(lastIndex, ixn))
-			}
-		} else {
-			entries := structs.MigrateIntentions(ixns)
-			for _, conf := range entries {
-				require.NoError(t, conf.LegacyNormalize())
-				require.NoError(t, conf.LegacyValidate())
-				lastIndex++
-				require.NoError(t, s.EnsureConfigEntry(lastIndex, conf))
-			}
+		entries := structs.MigrateIntentions(ixns)
+		for _, conf := range entries {
+			require.NoError(t, conf.LegacyNormalize())
+			require.NoError(t, conf.LegacyValidate())
+			lastIndex++
+			require.NoError(t, s.EnsureConfigEntry(lastIndex, conf))
 		}
 
 		if len(tc.Expected) != len(tc.Query) {
@@ -1753,152 +1469,19 @@ func TestStore_IntentionMatchOne_table(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.Name+" (destination)", func(t *testing.T) {
-			testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
-				testRunner(t, s, legacy, tc, structs.IntentionMatchDestination)
+			testIntentionStore(t, func(t *testing.T, s *Store) {
+				testRunner(t, s, tc, structs.IntentionMatchDestination)
 			})
 		})
 
 		t.Run(tc.Name+" (source)", func(t *testing.T) {
-			testBothIntentionFormats(t, func(t *testing.T, s *Store, legacy bool) {
-				testRunner(t, s, legacy, tc, structs.IntentionMatchSource)
+			testIntentionStore(t, func(t *testing.T, s *Store) {
+				testRunner(t, s, tc, structs.IntentionMatchSource)
 			})
 		})
 	}
 }
 
-func TestStore_IntentionMatch_WatchesDuringUpgrade(t *testing.T) {
-	s := testStateStore(t)
-
-	args := structs.IntentionQueryMatch{
-		Type: structs.IntentionMatchDestination,
-		Entries: []structs.IntentionMatchEntry{
-			{Namespace: "default", Name: "api"},
-		},
-	}
-
-	// Start with an empty, un-upgraded database and do a watch.
-
-	ws := memdb.NewWatchSet()
-	_, matches, err := s.IntentionMatch(ws, &args)
-	require.NoError(t, err)
-	require.Len(t, matches, 1)    // one request gets one response
-	require.Len(t, matches[0], 0) // but no intentions
-
-	disableLegacyIntentions(s)
-	conf := &structs.ServiceIntentionsConfigEntry{
-		Kind: structs.ServiceIntentions,
-		Name: "api",
-		Sources: []*structs.SourceIntention{
-			{Name: "web", Action: structs.IntentionActionAllow},
-		},
-	}
-	require.NoError(t, s.EnsureConfigEntry(1, conf))
-
-	require.True(t, watchFired(ws))
-}
-
-func TestStore_LegacyIntention_Snapshot_Restore(t *testing.T) {
-	// note: irrelevant test for config entries variant
-	s := testStateStore(t)
-
-	// Create some intentions.
-	ixns := structs.Intentions{
-		&structs.Intention{
-			DestinationName: "foo",
-		},
-		&structs.Intention{
-			DestinationName: "bar",
-		},
-		&structs.Intention{
-			DestinationName: "baz",
-		},
-	}
-
-	// Force the sort order of the UUIDs before we create them so the
-	// order is deterministic.
-	id := testUUID()
-	ixns[0].ID = "a" + id[1:]
-	ixns[1].ID = "b" + id[1:]
-	ixns[2].ID = "c" + id[1:]
-
-	// Now create
-	for i, ixn := range ixns {
-		require.NoError(t, s.LegacyIntentionSet(uint64(4+i), ixn))
-	}
-
-	// Snapshot the queries.
-	snap := s.Snapshot()
-	defer snap.Close()
-
-	// Alter the real state store.
-	require.NoError(t, s.LegacyIntentionDelete(7, ixns[0].ID))
-
-	// Verify the snapshot.
-	require.Equal(t, snap.LastIndex(), uint64(6))
-
-	// Expect them sorted in insertion order
-	expected := structs.Intentions{
-		&structs.Intention{
-			ID:              ixns[0].ID,
-			DestinationName: "foo",
-			Meta:            map[string]string{},
-			RaftIndex: structs.RaftIndex{
-				CreateIndex: 4,
-				ModifyIndex: 4,
-			},
-		},
-		&structs.Intention{
-			ID:              ixns[1].ID,
-			DestinationName: "bar",
-			Meta:            map[string]string{},
-			RaftIndex: structs.RaftIndex{
-				CreateIndex: 5,
-				ModifyIndex: 5,
-			},
-		},
-		&structs.Intention{
-			ID:              ixns[2].ID,
-			DestinationName: "baz",
-			Meta:            map[string]string{},
-			RaftIndex: structs.RaftIndex{
-				CreateIndex: 6,
-				ModifyIndex: 6,
-			},
-		},
-	}
-	for i := range expected {
-		//nolint:staticcheck
-		expected[i].UpdatePrecedence() // to match what is returned...
-	}
-	dump, err := snap.LegacyIntentions()
-	require.NoError(t, err)
-	require.Equal(t, expected, dump)
-
-	// Restore the values into a new state store.
-	func() {
-		s := testStateStore(t)
-		restore := s.Restore()
-		for _, ixn := range dump {
-			require.NoError(t, restore.LegacyIntention(ixn))
-		}
-		restore.Commit()
-
-		// Read the restored values back out and verify that they match. Note that
-		// Intentions are returned precedence sorted unlike the snapshot so we need
-		// to rearrange the expected slice some.
-		expected[0], expected[1], expected[2] = expected[1], expected[2], expected[0]
-		entMeta := structs.WildcardEnterpriseMetaInDefaultPartition()
-		idx, actual, fromConfig, err := s.Intentions(nil, entMeta)
-		require.NoError(t, err)
-		require.Equal(t, idx, uint64(6))
-		require.False(t, fromConfig)
-		require.Equal(t, expected, actual)
-	}()
-}
-
-// Note: This test does not have an equivalent with legacy intentions as an input.
-// That's because the config vs legacy split is handled by store.IntentionMatch
-// which has its own tests
 func TestStore_IntentionDecision(t *testing.T) {
 	// web to redis allowed and with permissions
 	// api to redis denied and without perms (so redis has multiple matches as destination)
@@ -2088,17 +1671,9 @@ func TestStore_IntentionDecision(t *testing.T) {
 	}
 }
 
-func disableLegacyIntentions(s *Store) error {
-	return s.SystemMetadataSet(1, &structs.SystemMetadataEntry{
-		Key:   structs.SystemMetadataIntentionFormatKey,
-		Value: structs.SystemMetadataIntentionFormatConfigValue,
-	})
-}
-
 func testConfigStateStore(t *testing.T) *Store {
 	s := testStateStore(t)
 	s.SystemMetadataSet(5, &structs.SystemMetadataEntry{Key: structs.SystemMetadataVirtualIPsEnabled, Value: "true"})
-	disableLegacyIntentions(s)
 	return s
 }
 

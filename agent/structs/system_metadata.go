@@ -28,9 +28,6 @@ type SystemMetadataRequest struct {
 }
 
 const (
-	SystemMetadataIntentionFormatKey           = "intention-format"
-	SystemMetadataIntentionFormatConfigValue   = "config-entry"
-	SystemMetadataIntentionFormatLegacyValue   = "legacy"
 	SystemMetadataVirtualIPsEnabled            = "virtual-ips"
 	SystemMetadataTermGatewayVirtualIPsEnabled = "virtual-ips-term-gateway"
 )

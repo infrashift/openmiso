@@ -199,16 +199,6 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	}
 	require.NoError(t, fsm.state.AutopilotSetConfig(15, autopilotConf))
 
-	// Legacy Intentions
-	ixn := structs.TestIntention(t)
-	ixn.ID = generateUUID()
-	ixn.RaftIndex = structs.RaftIndex{
-		CreateIndex: 14,
-		ModifyIndex: 14,
-	}
-	//nolint:staticcheck
-	require.NoError(t, fsm.state.LegacyIntentionSet(14, ixn))
-
 	// CA Roots
 	roots := []*structs.CARoot{
 		connect.TestCA(t, nil),
@@ -759,12 +749,6 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	_, restoredConf, err := fsm2.state.AutopilotConfig()
 	require.NoError(t, err)
 	require.Equal(t, autopilotConf, restoredConf)
-
-	// Verify legacy intentions are restored.
-	_, ixns, err := fsm2.state.LegacyIntentions(nil, structs.WildcardEnterpriseMetaInDefaultPartition())
-	require.NoError(t, err)
-	require.Len(t, ixns, 1)
-	require.Equal(t, ixn, ixns[0])
 
 	// Verify CA roots are restored.
 	_, roots, err = fsm2.state.CARoots(nil)

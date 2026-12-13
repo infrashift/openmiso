@@ -28,7 +28,6 @@ func TestServerIntentionUpstreams(t *testing.T) {
 	t.Cleanup(cancel)
 
 	store := state.NewStateStore(nil)
-	disableLegacyIntentions(t, store)
 
 	// Register api and db services.
 	for _, service := range []string{"api", "db"} {
@@ -82,15 +81,6 @@ func TestServerIntentionUpstreams(t *testing.T) {
 	result = getEventResult[*structs.IndexedServiceList](t, ch)
 	require.Len(t, result.Services, 1)
 	require.Equal(t, "db", result.Services[0].Name)
-}
-
-func disableLegacyIntentions(t *testing.T, store *state.Store) {
-	t.Helper()
-
-	require.NoError(t, store.SystemMetadataSet(0, &structs.SystemMetadataEntry{
-		Key:   structs.SystemMetadataIntentionFormatKey,
-		Value: structs.SystemMetadataIntentionFormatConfigValue,
-	}))
 }
 
 func policyAuthorizer(t *testing.T, policyHCL string) acl.Authorizer {

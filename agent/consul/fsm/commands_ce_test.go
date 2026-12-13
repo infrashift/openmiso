@@ -1105,71 +1105,67 @@ func TestFSM_Autopilot(t *testing.T) {
 func TestFSM_Intention_CRUD(t *testing.T) {
 	t.Parallel()
 
-	logger := testutil.Logger(t)
-	fsm, err := New(nil, logger)
-	assert.Nil(t, err)
+	fsm, err := New(nil, testutil.Logger(t))
+	require.NoError(t, err)
 
-	// Create a new intention.
-	ixn := structs.IntentionRequest{
+	apply := func(op structs.IntentionOp, mut *structs.IntentionMutation) {
+		t.Helper()
+		req := structs.IntentionRequest{Datacenter: "dc1", Op: op, Mutation: mut}
+		buf, encErr := structs.Encode(structs.IntentionRequestType, req)
+		require.NoError(t, encErr)
+		require.Nil(t, fsm.Apply(makeLog(buf)))
+	}
+	list := func() structs.Intentions {
+		t.Helper()
+		_, ixns, listErr := fsm.state.Intentions(nil, structs.WildcardEnterpriseMetaInDefaultPartition())
+		require.NoError(t, listErr)
+		return ixns
+	}
+
+	dest := structs.NewServiceName("db", nil)
+	src := structs.NewServiceName("web", nil)
+	upsert := func(action structs.IntentionAction) {
+		t.Helper()
+		apply(structs.IntentionOpUpsert, &structs.IntentionMutation{
+			Destination: dest,
+			Source:      src,
+			Value:       &structs.SourceIntention{Name: src.Name, Action: action},
+		})
+	}
+
+	// Create the intention.
+	upsert(structs.IntentionActionAllow)
+	ixns := list()
+	require.Len(t, ixns, 1)
+	require.Equal(t, "web", ixns[0].SourceName)
+	require.Equal(t, "db", ixns[0].DestinationName)
+	require.Equal(t, structs.IntentionActionAllow, ixns[0].Action)
+
+	// Change the intention.
+	upsert(structs.IntentionActionDeny)
+	ixns = list()
+	require.Len(t, ixns, 1)
+	require.Equal(t, structs.IntentionActionDeny, ixns[0].Action)
+
+	// Delete the intention.
+	apply(structs.IntentionOpDelete, &structs.IntentionMutation{Destination: dest, Source: src})
+	require.Empty(t, list())
+
+	// The FSM rejects an operation that does not give the change to an
+	// entry. Only the removed legacy intention table used that form
+	// (ADR-0002).
+	old := structs.IntentionRequest{
 		Datacenter: "dc1",
 		Op:         structs.IntentionOpCreate,
 		Intention:  structs.TestIntention(t),
 	}
-	ixn.Intention.ID = generateUUID()
-	//nolint:staticcheck
-	ixn.Intention.UpdatePrecedence()
-
-	{
-		buf, err := structs.Encode(structs.IntentionRequestType, ixn)
-		assert.Nil(t, err)
-		assert.Nil(t, fsm.Apply(makeLog(buf)))
-	}
-
-	// Verify it's in the state store.
-	{
-		_, _, actual, err := fsm.state.IntentionGet(nil, ixn.Intention.ID)
-		assert.Nil(t, err)
-
-		actual.CreateIndex, actual.ModifyIndex = 0, 0
-		actual.CreatedAt = ixn.Intention.CreatedAt
-		actual.UpdatedAt = ixn.Intention.UpdatedAt
-		assert.Equal(t, ixn.Intention, actual)
-	}
-
-	// Make an update
-	ixn.Op = structs.IntentionOpUpdate
-	ixn.Intention.SourceName = "api"
-	{
-		buf, err := structs.Encode(structs.IntentionRequestType, ixn)
-		assert.Nil(t, err)
-		assert.Nil(t, fsm.Apply(makeLog(buf)))
-	}
-
-	// Verify the update.
-	{
-		_, _, actual, err := fsm.state.IntentionGet(nil, ixn.Intention.ID)
-		assert.Nil(t, err)
-
-		actual.CreateIndex, actual.ModifyIndex = 0, 0
-		actual.CreatedAt = ixn.Intention.CreatedAt
-		actual.UpdatedAt = ixn.Intention.UpdatedAt
-		assert.Equal(t, ixn.Intention, actual)
-	}
-
-	// Delete
-	ixn.Op = structs.IntentionOpDelete
-	{
-		buf, err := structs.Encode(structs.IntentionRequestType, ixn)
-		assert.Nil(t, err)
-		assert.Nil(t, fsm.Apply(makeLog(buf)))
-	}
-
-	// Make sure it's gone.
-	{
-		_, _, actual, err := fsm.state.IntentionGet(nil, ixn.Intention.ID)
-		assert.Nil(t, err)
-		assert.Nil(t, actual)
-	}
+	buf, err := structs.Encode(structs.IntentionRequestType, old)
+	require.NoError(t, err)
+	resp := fsm.Apply(makeLog(buf))
+	respErr, ok := resp.(error)
+	require.True(t, ok, "the response must be an error")
+	require.ErrorContains(t, respErr, "has no mutation")
+	require.Empty(t, list())
 }
 
 func TestFSM_CAConfig(t *testing.T) {

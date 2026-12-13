@@ -347,25 +347,13 @@ func (c *FSM) applyIntentionOperation(buf []byte, index uint64) interface{} {
 	defer metrics.MeasureSinceWithLabels([]string{"fsm", "intention"}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: string(req.Op)}})
 
-	if req.Mutation != nil {
-		return c.state.IntentionMutation(index, req.Op, req.Mutation)
+	// The server stores intentions only in service-intentions config
+	// entries, so each intention operation must give the change to an entry.
+	if req.Mutation == nil {
+		c.logger.Warn("intention operation has no mutation", "operation", req.Op)
+		return fmt.Errorf("intention operation %q has no mutation", req.Op)
 	}
-
-	switch req.Op {
-	case structs.IntentionOpCreate, structs.IntentionOpUpdate:
-		//nolint:staticcheck
-		return c.state.LegacyIntentionSet(index, req.Intention)
-	case structs.IntentionOpDelete:
-		//nolint:staticcheck
-		return c.state.LegacyIntentionDelete(index, req.Intention.ID)
-	case structs.IntentionOpDeleteAll:
-		return c.state.LegacyIntentionDeleteAll(index)
-	case structs.IntentionOpUpsert:
-		fallthrough // unsupported
-	default:
-		c.logger.Warn("Invalid Intention operation", "operation", req.Op)
-		return fmt.Errorf("Invalid Intention operation '%s'", req.Op)
-	}
+	return c.state.IntentionMutation(index, req.Op, req.Mutation)
 }
 
 // applyConnectCAOperation applies the given CA operation to the state store.

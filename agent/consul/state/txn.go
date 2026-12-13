@@ -148,27 +148,6 @@ func txnSession(tx WriteTxn, idx uint64, op *structs.TxnSessionOp) error {
 	return nil
 }
 
-// txnLegacyIntention runs one intention operation of a transaction.
-//
-// Deprecated: see TxnOp.Intention description
-func txnLegacyIntention(tx WriteTxn, idx uint64, op *structs.TxnIntentionOp) error {
-	// A Raft entry with a nil intention must not stop the server
-	// (CVE-2026-135265).
-	if op.Intention == nil {
-		return fmt.Errorf("intention operation %q has no intention", op.Op)
-	}
-	switch op.Op {
-	case structs.IntentionOpCreate, structs.IntentionOpUpdate:
-		return legacyIntentionSetTxn(tx, idx, op.Intention)
-	case structs.IntentionOpDelete:
-		return legacyIntentionDeleteTxn(tx, idx, op.Intention.ID)
-	default:
-		// IntentionOpDeleteAll and IntentionOpUpsert are not available
-		// through this API.
-		return fmt.Errorf("unknown Intention op %q", op.Op)
-	}
-}
-
 // txnNode runs one node operation of a transaction.
 func (s *Store) txnNode(tx WriteTxn, idx uint64, op *structs.TxnNodeOp) (structs.TxnResults, error) {
 	entry, err := s.txnNodeEntry(tx, idx, op)
@@ -352,9 +331,6 @@ func (s *Store) txnDispatch(tx WriteTxn, idx uint64, ops structs.TxnOps) (struct
 			ret, err = s.txnCheck(tx, idx, op.Check)
 		case op.Session != nil:
 			err = txnSession(tx, idx, op.Session)
-		case op.Intention != nil:
-			// TODO(ADR-0002): remove the legacy intention operation.
-			err = txnLegacyIntention(tx, idx, op.Intention)
 		default:
 			err = fmt.Errorf("no operation specified")
 		}
