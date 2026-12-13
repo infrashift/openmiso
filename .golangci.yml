@@ -123,11 +123,11 @@ linters:
           - gochecknoglobals
           - forcetypeassert
       # Tests use fake tokens and keys. whac is the gate for secrets, with
-      # its own allowlist.
+      # its own allowlist. Tests also use math/rand for test data.
       - path: _test\.go
         linters:
           - gosec
-        text: "G101"
+        text: "G101|G404"
       - path: (^|/)assert/assert\.go$
         linters:
           - forbidigo

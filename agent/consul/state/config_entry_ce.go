@@ -50,10 +50,12 @@ func getConfigEntryKindsWithTxn(tx ReadTxn, kind string, _ *acl.EnterpriseMeta) 
 	return tx.Get(tableConfigEntries, indexID+"_prefix", ConfigEntryKindQuery{Kind: kind})
 }
 
+// configIntentionsConvertToList gives the intentions of the
+// service-intentions config entries of the iterator.
 func configIntentionsConvertToList(iter memdb.ResultIterator, _ *acl.EnterpriseMeta) structs.Intentions {
 	var results structs.Intentions
 	for v := iter.Next(); v != nil; v = iter.Next() {
-		entry := v.(*structs.ServiceIntentionsConfigEntry)
+		entry := asType[*structs.ServiceIntentionsConfigEntry](v)
 		for _, src := range entry.Sources {
 			results = append(results, entry.ToIntention(src))
 		}
@@ -61,26 +63,16 @@ func configIntentionsConvertToList(iter memdb.ResultIterator, _ *acl.EnterpriseM
 	return results
 }
 
-// getExportedServicesMatchServicesNames returns a list of service names that are considered matches when
-// found in a list of exported-services config entries. For CE, namespace is not considered, so a match is one of:
-//   - the service name matches
-//   - the service name is a wildcard
-//
-// This value can be used to filter exported-services config entries for a given service name.
-func getExportedServicesMatchServiceNames(serviceName string, entMeta *acl.EnterpriseMeta) []structs.ServiceName {
-	return []structs.ServiceName{
-		structs.NewServiceName(serviceName, entMeta),
-		structs.NewServiceName(structs.WildcardSpecifier, entMeta),
-	}
-}
-
+// readSourceSamenessIntentionsFromConfigEntriesForServiceTxn adds the
+// intentions with a sameness group source. It adds none.
+// TODO(ADR-0013): Phase 7 adds the sameness groups.
 func readSourceSamenessIntentionsFromConfigEntriesForServiceTxn(
-	tx ReadTxn,
-	ws memdb.WatchSet,
-	serviceName string,
-	sourceEntMeta *acl.EnterpriseMeta,
+	_ ReadTxn,
+	_ memdb.WatchSet,
+	_ string,
+	_ *acl.EnterpriseMeta,
 	results structs.Intentions,
-	targetType structs.IntentionTargetType,
+	_ structs.IntentionTargetType,
 ) (structs.Intentions, error) {
 	return results, nil
 }

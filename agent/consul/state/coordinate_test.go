@@ -19,10 +19,9 @@ import (
 
 // TODO(partitions): test partitioned nodes here
 
-// generateRandomCoordinate creates a random coordinate. This mucks with the
-// underlying structure directly, so it's not really useful for any particular
-// position in the network, but it's a good payload to send through to make
-// sure things come out the other side or get stored correctly.
+// generateRandomCoordinate gives a random coordinate. It sets the fields
+// directly, so it is not a real position in the network. It is good test
+// data for the store and the snapshot.
 func generateRandomCoordinate() *coordinate.Coordinate {
 	config := coordinate.DefaultConfig()
 	coord := coordinate.NewCoordinate(config)
@@ -69,8 +68,8 @@ func TestStateStore_Coordinate_Updates(t *testing.T) {
 	require.NoError(t, s.CoordinateBatchUpdate(1, updates))
 	require.False(t, watchFired(ws) || watchFired(coordinateWs))
 
-	// Should still be empty, though applying an empty batch does NOT bump
-	// the table index.
+	// The store is still empty. An empty batch does not change the table
+	// index.
 	ws = memdb.NewWatchSet()
 	idx, all, err = s.Coordinates(ws, nil)
 	require.NoError(t, err)
@@ -90,7 +89,7 @@ func TestStateStore_Coordinate_Updates(t *testing.T) {
 		t.Fatalf("bad")
 	}
 
-	// Should go through now.
+	// Now the update goes through.
 	ws = memdb.NewWatchSet()
 	idx, all, err = s.Coordinates(ws, nil)
 	require.NoError(t, err)
@@ -101,9 +100,9 @@ func TestStateStore_Coordinate_Updates(t *testing.T) {
 	nodeWs := make([]memdb.WatchSet, len(updates))
 	for i, update := range updates {
 		nodeWs[i] = memdb.NewWatchSet()
-		idx, coords, err := s.Coordinate(nodeWs[i], update.Node, nil)
-		require.NoError(t, err)
-		require.Equal(t, uint64(3), idx, "bad index")
+		nodeIdx, coords, nodeErr := s.Coordinate(nodeWs[i], update.Node, nil)
+		require.NoError(t, nodeErr)
+		require.Equal(t, uint64(3), nodeIdx, "bad index")
 		expected := lib.CoordinateSet{
 			"": update.Coord,
 		}
@@ -130,9 +129,9 @@ func TestStateStore_Coordinate_Updates(t *testing.T) {
 
 	// And check the per-node coordinate version of the same thing.
 	for _, update := range updates {
-		idx, coords, err := s.Coordinate(nil, update.Node, nil)
-		require.NoError(t, err)
-		require.Equal(t, uint64(4), idx, "bad index")
+		nodeIdx, coords, nodeErr := s.Coordinate(nil, update.Node, nil)
+		require.NoError(t, nodeErr)
+		require.Equal(t, uint64(4), nodeIdx, "bad index")
 		expected := lib.CoordinateSet{
 			"": update.Coord,
 		}
@@ -205,7 +204,9 @@ func TestStateStore_Coordinate_Snapshot_Restore(t *testing.T) {
 	// Register two nodes and update their coordinates.
 	testRegisterNode(t, s, 1, "node1")
 	testRegisterNode(t, s, 2, "node2")
-	updates := structs.Coordinates{
+	// The capacity of 3 leaves space for the bad update below.
+	updates := make(structs.Coordinates, 0, 3)
+	updates = append(updates,
 		&structs.Coordinate{
 			Node:  "node1",
 			Coord: generateRandomCoordinate(),
@@ -214,7 +215,7 @@ func TestStateStore_Coordinate_Snapshot_Restore(t *testing.T) {
 			Node:  "node2",
 			Coord: generateRandomCoordinate(),
 		},
-	}
+	)
 	require.NoError(t, s.CoordinateBatchUpdate(3, updates))
 
 	// Manually put a bad coordinate in for node3.
@@ -231,7 +232,7 @@ func TestStateStore_Coordinate_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	trash := structs.Coordinates{
 		&structs.Coordinate{
 			Node:  "node1",
@@ -251,18 +252,18 @@ func TestStateStore_Coordinate_Snapshot_Restore(t *testing.T) {
 
 	var dump structs.Coordinates
 	for coord := iter.Next(); coord != nil; coord = iter.Next() {
-		dump = append(dump, coord.(*structs.Coordinate))
+		dump = append(dump, asType[*structs.Coordinate](coord))
 	}
 
-	// The snapshot will have the bad update in it, since we don't filter on
-	// the read side.
+	// The snapshot has the bad update, because the read side does not
+	// filter.
 	require.Equal(t, append(updates, badUpdate), dump)
 
 	testutil.RunStep(t, "restore the values into a new state store", func(t *testing.T) {
 		s := testStateStore(t)
 		restore := s.Restore()
 		require.NoError(t, restore.Coordinates(6, dump))
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// Read the restored coordinates back out and verify that they match.
 		idx, res, err := s.Coordinates(nil, nil)
@@ -270,8 +271,7 @@ func TestStateStore_Coordinate_Snapshot_Restore(t *testing.T) {
 		require.Equal(t, uint64(6), idx, "bad index")
 		require.Equal(t, updates, res)
 
-		// Check that the index was updated (note that it got passed
-		// in during the restore).
+		// The restore sets the index that the test gives it.
 		require.Equal(t, uint64(6), s.maxIndex("coordinates"), "bad index")
 	})
 }

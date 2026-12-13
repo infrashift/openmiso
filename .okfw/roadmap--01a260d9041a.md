@@ -83,6 +83,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - The tests skip G101 of gosec. whac checks the fake tokens of the tests.
    - Batch 2: 12 files. The topic map of the config entry events is a function. The subscribe endpoint no longer reads the deprecated top-level fields of a request (ADR-0002).
    - Batch 3: 8 files. The unused config entry kind index and its interface are gone. CoordinateBatchUpdate writes each coordinate with a helper.
+   - Batch 4: 17 files. 13 of them had no findings. The tests may use math/rand (gosec G404) for test data.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

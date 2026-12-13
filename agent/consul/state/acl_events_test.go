@@ -23,19 +23,19 @@ func TestACLChangeUnsubscribeEvent(t *testing.T) {
 		{
 			Name: "token create",
 			Mutate: func(tx *txn) error {
-				return aclTokenSetTxn(tx, tx.Index, newACLToken(1), ACLTokenSetOptions{})
+				return aclTokenSetTxn(tx, tx.Index, newACLToken(), ACLTokenSetOptions{})
 			},
 			expected: stream.NewCloseSubscriptionEvent(newSecretIDs(1)),
 		},
 		{
 			Name: "token update",
 			Setup: func(tx *txn) error {
-				return aclTokenSetTxn(tx, tx.Index, newACLToken(1), ACLTokenSetOptions{})
+				return aclTokenSetTxn(tx, tx.Index, newACLToken(), ACLTokenSetOptions{})
 			},
 			Mutate: func(tx *txn) error {
 				// Add a policy to the token (never mind it doesn't exist for now) we
 				// allow it in the set command below.
-				token := newACLToken(1)
+				token := newACLToken()
 				token.Policies = []structs.ACLTokenPolicyLink{{ID: "33333333-1111-1111-1111-111111111111"}}
 				return aclTokenSetTxn(tx, tx.Index, token, ACLTokenSetOptions{AllowMissingPolicyAndRoleIDs: true})
 			},
@@ -44,10 +44,10 @@ func TestACLChangeUnsubscribeEvent(t *testing.T) {
 		{
 			Name: "token delete",
 			Setup: func(tx *txn) error {
-				return aclTokenSetTxn(tx, tx.Index, newACLToken(1), ACLTokenSetOptions{})
+				return aclTokenSetTxn(tx, tx.Index, newACLToken(), ACLTokenSetOptions{})
 			},
 			Mutate: func(tx *txn) error {
-				token := newACLToken(1)
+				token := newACLToken()
 				return aclTokenDeleteTxn(tx, tx.Index, token.AccessorID, "id", nil)
 			},
 			expected: stream.NewCloseSubscriptionEvent(newSecretIDs(1)),
@@ -109,19 +109,16 @@ func TestACLChangeUnsubscribeEvent(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			s := testStateStore(t)
 
 			if tc.Setup != nil {
-				// Bypass the publish mechanism for this test or we get into odd
-				// recursive stuff...
+				// Do not use the publisher for the setup data.
 				setupTx := s.db.WriteTxn(10)
 				require.NoError(t, tc.Setup(setupTx))
-				// Commit the underlying transaction without using wrapped Commit so we
-				// avoid the whole event publishing system for setup here. It _should_
-				// work but it makes debugging test hard as it will call the function
-				// under test for the setup data...
+				// Commit the memdb transaction, not the wrapper. The wrapper
+				// publishes events, so it runs the function under test on the
+				// setup data. That makes a failure hard to find.
 				setupTx.Txn.Commit()
 			}
 
@@ -145,7 +142,7 @@ func newACLRoleWithSingleToken(tx *txn) error {
 	if err := aclRoleSetTxn(tx, tx.Index, role, true); err != nil {
 		return err
 	}
-	token := newACLToken(1)
+	token := newACLToken()
 	token.Roles = append(token.Roles, structs.ACLTokenRoleLink{ID: role.ID})
 	return aclTokenSetTxn(tx, tx.Index, token, ACLTokenSetOptions{})
 }
@@ -155,7 +152,7 @@ func newACLPolicyWithSingleToken(tx *txn) error {
 	if err := aclPolicySetTxn(tx, tx.Index, policy); err != nil {
 		return err
 	}
-	token := newACLToken(1)
+	token := newACLToken()
 	token.Policies = append(token.Policies, structs.ACLTokenPolicyLink{ID: policy.ID})
 	return aclTokenSetTxn(tx, tx.Index, token, ACLTokenSetOptions{})
 }
@@ -169,8 +166,8 @@ func newSecretIDs(ids ...int) []string {
 	return result
 }
 
-func newACLToken(n int) *structs.ACLToken {
-	uuid := strings.ReplaceAll("11111111-????-????-????-????????????", "?", strconv.Itoa(n))
+func newACLToken() *structs.ACLToken {
+	uuid := strings.ReplaceAll("11111111-????-????-????-????????????", "?", "1")
 	return &structs.ACLToken{
 		AccessorID: uuid,
 		SecretID:   uuid,

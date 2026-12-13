@@ -69,8 +69,7 @@ func TestStore_CAConfigCAS(t *testing.T) {
 	require.False(t, ok)
 	testutil.RequireErrorContains(t, err, "ModifyIndex did not match existing")
 
-	// Check that the index is untouched and the entry
-	// has not been updated.
+	// The index and the entry did not change.
 	idx, config, err := s.CAConfig(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +89,7 @@ func TestStore_CAConfigCAS(t *testing.T) {
 		t.Fatalf("expected (true, nil), got: (%v, %#v)", ok, err)
 	}
 
-	// Make sure the config was updated
+	// The config has the new values.
 	idx, config, err = s.CAConfig(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -135,10 +134,10 @@ func TestStore_CAConfig_Snapshot_Restore(t *testing.T) {
 
 	s2 := testStateStore(t)
 	restore := s2.Restore()
-	if err := restore.CAConfig(snapped); err != nil {
-		t.Fatalf("err: %s", err)
+	if restoreErr := restore.CAConfig(snapped); restoreErr != nil {
+		t.Fatalf("err: %s", restoreErr)
 	}
-	restore.Commit()
+	require.NoError(t, restore.Commit())
 
 	idx, res, err := s2.CAConfig(nil)
 	if err != nil {
@@ -170,10 +169,10 @@ func TestStore_CAConfig_Snapshot_Restore_BlankConfig(t *testing.T) {
 
 	s2 := testStateStore(t)
 	restore := s2.Restore()
-	if err := restore.CAConfig(snapped); err != nil {
-		t.Fatalf("err: %s", err)
+	if restoreErr := restore.CAConfig(snapped); restoreErr != nil {
+		t.Fatalf("err: %s", restoreErr)
 	}
-	restore.Commit()
+	require.NoError(t, restore.Commit())
 
 	idx, result, err := s2.CAConfig(nil)
 	if err != nil {
@@ -314,11 +313,12 @@ func TestStore_CARootActive_valid(t *testing.T) {
 	assert.Equal(t, ca2.ID, res.ID)
 }
 
-// Test that querying the active CA returns the correct value.
+// TestStore_CARootActive_none checks that a store with no CA gives no
+// active root.
 func TestStore_CARootActive_none(t *testing.T) {
 	s := testStateStore(t)
 
-	// Querying with no results returns nil.
+	// A query with no results gives nil.
 	ws := memdb.NewWatchSet()
 	idx, res, err := s.CARootActive(ws)
 	assert.Equal(t, idx, uint64(0))
@@ -355,7 +355,7 @@ func TestStore_CARoot_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	ok, err = s.CARootSetCAS(2, 1, roots[:1])
 	assert.Nil(t, err)
 	assert.True(t, ok)
@@ -373,7 +373,7 @@ func TestStore_CARoot_Snapshot_Restore(t *testing.T) {
 		for _, r := range dump {
 			assert.Nil(t, restore.CARoot(r))
 		}
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// Read the restored values back out and verify that they match.
 		idx, actual, err := s.CARoots(nil)
@@ -421,9 +421,9 @@ func TestStore_CABuiltinProvider(t *testing.T) {
 	}
 
 	{
-		// Since we've already written to the builtin provider table the serial
-		// numbers will initialize from the max index of the provider table.
-		// That's why this first serial is 2 and not 1.
+		// The test wrote to the provider table before, so the serial numbers
+		// start at the highest index of that table. So the first serial is
+		// 2, not 1.
 		sn, err := s.CAIncrementProviderSerialNumber(10)
 		assert.NoError(t, err)
 		assert.Equal(t, uint64(2), sn)
@@ -465,7 +465,7 @@ func TestStore_CABuiltinProvider_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Modify the state store.
+	// Change the state store.
 	after := &structs.CAConsulProviderState{
 		ID:         "foo",
 		PrivateKey: "c",
@@ -485,7 +485,7 @@ func TestStore_CABuiltinProvider_Snapshot_Restore(t *testing.T) {
 	for _, entry := range snapped {
 		assert.NoError(t, restore.CAProviderState(entry))
 	}
-	restore.Commit()
+	require.NoError(t, restore.Commit())
 
 	// Verify the restored values match those from before the snapshot.
 	for _, state := range before {
