@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package catalog registers the proxy services of the catalog with the
+// proxycfg Manager when the xDS server asks for them.
 package catalog
 
 import (
@@ -22,8 +24,8 @@ import (
 
 const source proxycfg.ProxySource = "catalog"
 
-// ConfigSource wraps a proxycfg.Manager to register services with it, from the
-// catalog, when they are requested by the xDS server.
+// ConfigSource wraps a proxycfg.Manager. When the xDS server asks for a
+// service, ConfigSource registers the service of the catalog with it.
 type ConfigSource struct {
 	Config
 
@@ -39,19 +41,19 @@ type watch struct {
 }
 
 // NewConfigSource creates a ConfigSource with the given configuration.
-func NewConfigSource(cfg Config) *ConfigSource {
+func NewConfigSource(cfg *Config) *ConfigSource {
 	return &ConfigSource{
-		Config:     cfg,
+		Config:     *cfg,
 		watches:    make(map[proxycfg.ProxyID]*watch),
 		shutdownCh: make(chan struct{}),
 	}
 }
 
-// Watch wraps the underlying proxycfg.Manager and dynamically registers
-// services from the catalog with it when requested by the xDS server.
-func (m *ConfigSource) Watch(serviceID structs.ServiceID, nodeName string, token string) (<-chan *proxycfg.ConfigSnapshot, limiter.SessionTerminatedChan, proxycfg.CancelFunc, error) {
-	// If the service is registered to the local agent, use the LocalConfigSource
-	// rather than trying to configure it from the catalog.
+// Watch wraps the proxycfg.Manager. When the xDS server asks for a service, it
+// registers the service of the catalog with the manager.
+func (m *ConfigSource) Watch(serviceID structs.ServiceID, nodeName, token string) (<-chan *proxycfg.ConfigSnapshot, limiter.SessionTerminatedChan, proxycfg.CancelFunc, error) {
+	// For a service of the local agent, use the LocalConfigSource, not the
+	// catalog.
 	if nodeName == m.NodeName && m.LocalState.ServiceExists(serviceID) {
 		return m.LocalConfigSource.Watch(serviceID, nodeName, token)
 	}
@@ -76,7 +78,7 @@ func (m *ConfigSource) Watch(serviceID structs.ServiceID, nodeName string, token
 	// Start the watch on the real proxycfg Manager.
 	snapCh, cancelWatch := m.Manager.Watch(proxyID)
 
-	// Wrap the cancelWatch function with our bookkeeping. m.mu must be held when calling.
+	// Wrap cancelWatch with the cleanup of the watch record. The caller must hold m.mu.
 	var cancelOnce sync.Once
 	cancel := func() {
 		cancelOnce.Do(func() {
@@ -107,140 +109,158 @@ func (m *ConfigSource) Watch(serviceID structs.ServiceID, nodeName string, token
 	return snapCh, session.Terminated(), cancel, nil
 }
 
+// Shutdown stops all the sync goroutines of the config source.
 func (m *ConfigSource) Shutdown() {
 	close(m.shutdownCh)
 }
 
-// startSync fetches a service from the state store's catalog tables and
-// registers it with the proxycfg Manager. It spawns a goroutine to watch
-// and re-register the service whenever it changes - this goroutine will
-// run until a signal is sent on closeCh (at which point the service will
-// be deregistered).
-//
-// If the first attempt to fetch and register the service fails, startSync
-// will return an error (and no goroutine will be started).
 // syncRetryDelay is the time between two fetches of a proxy service after a
 // fetch error.
 const syncRetryDelay = 5 * time.Second
 
+// startSync reads a service from the catalog tables of the state store and
+// registers it with the proxycfg Manager. Then a goroutine watches the
+// service and registers it again after each change. The goroutine runs until
+// a signal comes on closeCh. Then it deregisters the service.
+//
+// When the first fetch or register fails, startSync returns the error and
+// starts no goroutine.
 func (m *ConfigSource) startSync(closeCh <-chan chan struct{}, proxyID proxycfg.ProxyID) error {
-	logger := m.Logger.With(
-		"proxy_service_id", proxyID.ServiceID.String(),
-		"node", proxyID.NodeName,
-	)
-
-	logger.Trace("syncing catalog service")
-
-	fetchAndRegister := func() (memdb.WatchSet, error) {
-		store := m.GetStore()
-		ws := memdb.NewWatchSet()
-
-		// Add the store's AbandonCh to the WatchSet so that if the store is abandoned
-		// during a snapshot restore we'll unblock and re-register the service.
-		ws.Add(store.AbandonCh())
-
-		_, ns, err := store.NodeService(ws, proxyID.NodeName, proxyID.ID, &proxyID.EnterpriseMeta, structs.DefaultPeerKeyword)
-		switch {
-		case err != nil:
-			logger.Error("failed to read service from state store", "error", err.Error())
-			return nil, err
-		case ns == nil:
-			m.Manager.Deregister(proxyID, source)
-			logger.Trace("service does not exist in catalog, de-registering it with proxycfg manager")
-			return ws, nil
-		case !ns.Kind.IsProxy():
-			err := errors.New("service must be a sidecar proxy or gateway")
-			logger.Error(err.Error())
-			return nil, err
-		}
-
-		_, ns, err = configentry.MergeNodeServiceWithCentralConfig(ws, store, ns, logger)
-		if err != nil {
-			logger.Error("failed to merge with central config", "error", err.Error())
-			return nil, err
-		}
-
-		if err = m.Manager.Register(proxyID, ns, source, proxyID.Token, false); err != nil {
-			logger.Error("failed to register service", "error", err.Error())
-			return nil, err
-		}
-
-		return ws, nil
+	s := &syncer{
+		m:       m,
+		proxyID: proxyID,
+		closeCh: closeCh,
+		logger: m.Logger.With(
+			"proxy_service_id", proxyID.String(),
+			"node", proxyID.NodeName,
+		),
 	}
+	s.logger.Trace("syncing catalog service")
 
-	syncLoop := func(ws memdb.WatchSet) {
-		// Cancel the context on return to clean up the goroutine started by WatchCh.
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-
-		// A failed fetch sets retryCh. Then ws is nil, and the loop fetches
-		// again when the timer fires. A nil channel blocks.
-		var retryCh <-chan time.Time
-		// semscope: allow(NASA-P10-02) the loop runs until all watchers go away or the source shuts down
-		for {
-			var watchCh <-chan error
-			if ws != nil {
-				watchCh = ws.WatchCh(ctx)
-			}
-			select {
-			case err := <-watchCh:
-				// The error comes only when ctx ends, which happens only on return.
-				if err != nil {
-					logger.Trace("watch set stopped", "error", err)
-				}
-				// Something changed, unblock and re-run the query.
-				//
-				// It is expected that all other branches of this select will return and
-				// cancel the context given to WatchCh (to clean up its goroutine).
-			case <-retryCh:
-				// Fetch again after an error.
-			case doneCh := <-closeCh:
-				// All watchers of this service (xDS streams) have gone away, so it's time
-				// to free its resources.
-				//
-				// TODO(agentless): we should probably wait for a short grace period before
-				// de-registering the service to allow clients to reconnect after a network
-				// blip.
-				logger.Trace("de-registering service with proxycfg manager because all watchers have gone away")
-				m.Manager.Deregister(proxyID, source)
-				close(doneCh)
-				return
-			case <-m.shutdownCh:
-				// Manager is shutting down, stop the goroutine.
-				return
-			}
-
-			var err error
-			ws, err = fetchAndRegister()
-			retryCh = nil
-			if err != nil {
-				// Do not return. cleanup sends on closeCh while it holds m.mu,
-				// so this goroutine must receive it. Before, a return here
-				// blocked cleanup and each later Watch.
-				ws = nil
-				retryCh = time.After(syncRetryDelay)
-			}
-		}
-	}
-
-	ws, err := fetchAndRegister()
+	ws, err := s.fetchAndRegister()
 	if err != nil {
-		// Currently, only the first attempt's error is returned to the xDS server,
-		// which terminates the stream immediately.
-		//
-		// We don't (yet) have a way to surface subsequent errors to the xDS server.
-		//
-		// We could wrap ConfigSnapshot in a sum type (i.e. a struct that contains
-		// either a snapshot or an error) but given the relative unlikelihood of a
-		// query that succeeds once failing in the future, it doesn't seem worth it.
-		//
-		// Instead, we log the error and leave any watchers hanging. Perhaps another
-		// solution would be to close any watch channels when de-registering a service?
+		// Only the error of the first fetch goes to the xDS server, which ends
+		// the stream immediately. There is no way to give the later errors to
+		// the xDS server. A sum type of a snapshot or an error can do it, but a
+		// query that succeeds one time rarely fails later. So the later errors
+		// go only to the log, and the watchers keep their last snapshot.
 		return err
 	}
-	go syncLoop(ws)
-
+	go s.loop(ws)
 	return nil
+}
+
+// syncer keeps one proxy service of the catalog registered with the proxycfg
+// Manager.
+type syncer struct {
+	m       *ConfigSource
+	proxyID proxycfg.ProxyID
+	closeCh <-chan chan struct{}
+	logger  hclog.Logger
+}
+
+// fetchAndRegister reads the proxy service, merges it with the central
+// config and registers it. It returns the watch set of the reads. When the
+// catalog does not have the service, it deregisters the service.
+func (s *syncer) fetchAndRegister() (memdb.WatchSet, error) {
+	store := s.m.GetStore()
+	ws := memdb.NewWatchSet()
+
+	// When a snapshot restore abandons the store, the watch fires, and the
+	// loop registers the service again.
+	ws.Add(store.AbandonCh())
+
+	proxyID := s.proxyID
+	_, ns, err := store.NodeService(ws, proxyID.NodeName, proxyID.ID, &proxyID.EnterpriseMeta, structs.DefaultPeerKeyword)
+	switch {
+	case err != nil:
+		s.logger.Error("failed to read service from state store", "error", err.Error())
+		return nil, err
+	case ns == nil:
+		s.m.Manager.Deregister(proxyID, source)
+		s.logger.Trace("service does not exist in catalog, de-registering it with proxycfg manager")
+		return ws, nil
+	case !ns.Kind.IsProxy():
+		kindErr := errors.New("service must be a sidecar proxy or gateway")
+		s.logger.Error(kindErr.Error())
+		return nil, kindErr
+	}
+
+	_, ns, err = configentry.MergeNodeServiceWithCentralConfig(ws, store, ns, s.logger)
+	if err != nil {
+		s.logger.Error("failed to merge with central config", "error", err.Error())
+		return nil, err
+	}
+
+	if err = s.m.Manager.Register(proxyID, ns, source, proxyID.Token, false); err != nil {
+		s.logger.Error("failed to register service", "error", err.Error())
+		return nil, err
+	}
+	return ws, nil
+}
+
+// loop registers the service again after each change of ws. A failed fetch
+// sets retryCh. Then ws is nil, and the loop fetches again when the timer
+// fires. A nil channel blocks.
+func (s *syncer) loop(ws memdb.WatchSet) {
+	// The cancel on return stops the goroutine that WatchCh starts.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var retryCh <-chan time.Time
+	// semscope: allow(NASA-P10-02) the loop runs until all watchers go away or the source shuts down
+	for {
+		if !s.wait(ctx, ws, retryCh) {
+			return
+		}
+		var err error
+		ws, err = s.fetchAndRegister()
+		retryCh = nil
+		if err != nil {
+			// Do not return. cleanup sends on closeCh while it holds m.mu,
+			// so this goroutine must receive it. Before, a return here
+			// blocked cleanup and each later Watch.
+			ws = nil
+			retryCh = time.After(syncRetryDelay)
+		}
+	}
+}
+
+// wait blocks until ws changes or retryCh fires, and then returns true. It
+// returns false when the loop must stop: all the watchers went away or the
+// source shuts down.
+func (s *syncer) wait(ctx context.Context, ws memdb.WatchSet, retryCh <-chan time.Time) bool {
+	var watchCh <-chan error
+	if ws != nil {
+		watchCh = ws.WatchCh(ctx)
+	}
+	select {
+	case err := <-watchCh:
+		// The error comes only when ctx ends, which occurs only on return.
+		if err != nil {
+			s.logger.Trace("watch set stopped", "error", err)
+		}
+		// A change occurred, so run the query again. Each other case returns
+		// false, and the loop cancels the context of WatchCh.
+		return true
+	case <-retryCh:
+		// Fetch again after an error.
+		return true
+	case doneCh := <-s.closeCh:
+		// All the watchers (xDS streams) of this service went away, so free
+		// its resources.
+		//
+		// TODO(agentless): wait for a short grace period before the
+		// deregister, so that the clients can connect again after a network
+		// fault.
+		s.logger.Trace("de-registering service with proxycfg manager because all watchers have gone away")
+		s.m.Manager.Deregister(s.proxyID, source)
+		close(doneCh)
+		return false
+	case <-s.m.shutdownCh:
+		// The manager shuts down, so stop the goroutine.
+		return false
+	}
 }
 
 // cleanup decrements the watchers counter for the given proxy, and if it has
@@ -253,51 +273,53 @@ func (m *ConfigSource) cleanup(id proxycfg.ProxyID) {
 	h.numWatchers--
 
 	if h.numWatchers == 0 {
-		// We wait for doneCh to be closed by the sync goroutine, so that the lock is
-		// held until after the service is de-registered - this prevents a potential
-		// race where another sync goroutine is started for the service and we undo
-		// its call to register the service.
+		// Wait until the sync goroutine closes doneCh. Then this function holds
+		// the lock until after the deregister. This stops a race: another sync
+		// goroutine can start for the service, and the deregister can undo its
+		// register.
 		//
-		// This cannot deadlock because closeCh is unbuffered. Sending will only
-		// succeed if the sync goroutine is ready to receive (which always closes
-		// doneCh).
+		// This cannot deadlock, because closeCh has no buffer. The send
+		// succeeds only when the sync goroutine can receive, and that goroutine
+		// always closes doneCh.
 		doneCh := make(chan struct{})
 		select {
 		case h.closeCh <- doneCh:
 			<-doneCh
 		case <-m.shutdownCh:
-			// ConfigSource is shutting down, so the goroutine will be stopped anyway.
+			// ConfigSource shuts down, so the goroutine stops also.
 		}
 
 		delete(m.watches, id)
 	}
 }
 
+// Config holds the dependencies of a ConfigSource.
 type Config struct {
 	// NodeName is the name of the local agent node.
 	NodeName string
 
-	// Manager is the proxycfg Manager with which proxy services will be registered.
+	// Manager is the proxycfg Manager that gets the proxy services.
 	Manager ConfigManager
 
-	// State is the agent's local state that will be used to check if a proxy is
-	// registered locally.
+	// LocalState is the local state of the agent. It tells if a proxy is a
+	// local service.
 	LocalState *local.State
 
-	// LocalConfigSource is used to configure proxies registered in the agent's
-	// local state.
+	// LocalConfigSource configures the proxies of the local state of the agent.
 	LocalConfigSource Watcher
 
-	// GetStore is used to access the server's state store.
-	GetStore func() Store
+	// GetStore gives the state store of the server.
+	GetStore func() Store // semscope: allow(NASA-P10-09) the agent and the tests give the store function.
 
-	// Logger will be used to write log messages.
+	// Logger writes the log messages.
 	Logger hclog.Logger
 
-	// SessionLimiter is used to enforce xDS concurrency limits.
+	// SessionLimiter applies the limits of concurrent xDS sessions.
 	SessionLimiter SessionLimiter
 }
 
+// ConfigManager is the part of proxycfg.Manager that ConfigSource uses.
+//
 //go:generate mockery --name ConfigManager --inpackage
 type ConfigManager interface {
 	Watch(req proxycfg.ProxyID) (<-chan *proxycfg.ConfigSnapshot, proxycfg.CancelFunc)
@@ -305,17 +327,22 @@ type ConfigManager interface {
 	Deregister(proxyID proxycfg.ProxyID, source proxycfg.ProxySource)
 }
 
+// Store is the part of the state store that ConfigSource reads.
 type Store interface {
 	NodeService(ws memdb.WatchSet, nodeName string, serviceID string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, *structs.NodeService, error)
 	ReadResolvedServiceConfigEntries(ws memdb.WatchSet, serviceName string, entMeta *acl.EnterpriseMeta, upstreamIDs []structs.ServiceID, proxyMode structs.ProxyMode) (uint64, *configentry.ResolvedServiceConfigSet, error)
 	AbandonCh() <-chan struct{}
 }
 
+// Watcher watches the config snapshots of a proxy service.
+//
 //go:generate mockery --name Watcher --inpackage
 type Watcher interface {
-	Watch(proxyID structs.ServiceID, nodeName string, token string) (<-chan *proxycfg.ConfigSnapshot, limiter.SessionTerminatedChan, proxycfg.CancelFunc, error)
+	Watch(proxyID structs.ServiceID, nodeName, token string) (<-chan *proxycfg.ConfigSnapshot, limiter.SessionTerminatedChan, proxycfg.CancelFunc, error)
 }
 
+// SessionLimiter limits the number of concurrent xDS sessions.
+//
 //go:generate mockery --name SessionLimiter --inpackage
 type SessionLimiter interface {
 	BeginSession() (limiter.Session, error)

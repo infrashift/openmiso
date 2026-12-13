@@ -912,7 +912,7 @@ func (a *Agent) listenAndServeGRPC() error {
 	// should add a method to the Delegate interface to build a ConfigSource.
 	var cfg xds.ProxyConfigSource = localproxycfg.NewConfigSource(a.proxyConfig)
 	if server, ok := a.delegate.(*consul.Server); ok {
-		catalogCfg := catalogproxycfg.NewConfigSource(catalogproxycfg.Config{
+		catalogCfg := catalogproxycfg.NewConfigSource(&catalogproxycfg.Config{
 			NodeName:          a.config.NodeName,
 			LocalState:        a.State,
 			LocalConfigSource: cfg,

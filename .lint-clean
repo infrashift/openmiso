@@ -237,3 +237,10 @@ agent/proxycfg-glue/service_list.go
 agent/proxycfg-glue/service_list_test.go
 agent/proxycfg-glue/trust_bundle.go
 agent/proxycfg-glue/trust_bundle_test.go
+agent/proxycfg-sources/catalog/config_source_fetch_error_test.go
+agent/proxycfg-sources/catalog/config_source.go
+agent/proxycfg-sources/catalog/config_source_test.go
+agent/proxycfg-sources/local/config_source.go
+agent/proxycfg-sources/local/local.go
+agent/proxycfg-sources/local/sync.go
+agent/proxycfg-sources/local/sync_test.go

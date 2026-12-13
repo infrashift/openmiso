@@ -15,26 +15,23 @@ import (
 	"github.com/infrashift/openmiso/agent/token"
 )
 
-const resyncFrequency = 30 * time.Second
-
 const source proxycfg.ProxySource = "local"
 
 // SyncConfig contains the dependencies required by Sync.
 type SyncConfig struct {
-	// Manager is the proxycfg Manager with which proxy services will be registered.
+	// Manager is the proxycfg Manager that gets the proxy services.
 	Manager ConfigManager
 
-	// State is the agent's local state that will be watched for proxy registrations.
+	// State is the local state of the agent. Sync watches it for proxy services.
 	State *local.State
 
-	// Tokens is used to retrieve a fallback ACL token if a service is registered
-	// without one.
+	// Tokens gives the fallback ACL token for a service that has no token.
 	Tokens *token.Store
 
 	// NodeName is the name of the local agent node.
 	NodeName string
 
-	// Logger will be used to write log messages.
+	// Logger writes the log messages.
 	Logger hclog.Logger
 
 	// ResyncFrequency is how often to do a resync and recreate any terminated
@@ -42,25 +39,24 @@ type SyncConfig struct {
 	ResyncFrequency time.Duration
 }
 
-// Sync watches the agent's local state and registers/deregisters services with
-// the proxycfg Manager ahead-of-time so they're ready immediately when a proxy
-// begins an xDS stream.
+// Sync watches the local state of the agent. It registers and deregisters the
+// services with the proxycfg Manager before a proxy starts an xDS stream. So
+// the services are ready immediately.
 //
-// It runs until the given context is canceled, so should be called it its own
-// goroutine.
+// It runs until the context ends, so call it in its own goroutine.
 //
-// Note: proxy service definitions from the agent's local state will always
-// overwrite definitions of the same service from other sources (e.g. the
-// catalog).
+// Note: a proxy service of the local state always replaces the same service
+// from other sources (for example the catalog).
 func Sync(ctx context.Context, cfg SyncConfig) {
-	// Single item buffer is enough since there is no data transferred so this is
-	// "level triggering" and we can't miss actual data.
+	// A buffer of one item is enough. The channel carries no data, so it is
+	// "level triggered", and no data can get lost.
 	stateCh := make(chan struct{}, 1)
 
 	cfg.State.Notify(stateCh)
 	defer cfg.State.StopNotify(stateCh)
 
 	var resyncCh <-chan time.Time
+	// semscope: allow(NASA-P10-02) the loop runs until ctx ends
 	for {
 		sync(cfg)
 
@@ -84,39 +80,36 @@ func sync(cfg SyncConfig) {
 
 	services := cfg.State.AllServices()
 
-	// Traverse the local state and ensure all proxy services are registered
+	// Register all the proxy services of the local state.
 	for sid, svc := range services {
 		if !svc.Kind.IsProxy() {
 			continue
 		}
 
-		// Retrieve the token used to register the service, or fallback to the
-		// default user token. This token is expected to match the token used in
-		// the xDS request for this data.
-		token := cfg.State.ServiceToken(sid)
-		if token == "" {
-			token = cfg.Tokens.UserToken()
+		// Use the token of the service register, else the default user token.
+		// This token must match the token of the xDS request for this data.
+		tok := cfg.State.ServiceToken(sid)
+		if tok == "" {
+			tok = cfg.Tokens.UserToken()
 		}
 
 		id := proxycfg.ProxyID{
 			ServiceID: sid,
 			NodeName:  cfg.NodeName,
 
-			// Note: we *intentionally* don't set Token here. All watches on local
-			// services use the same ACL token, regardless of whatever token is
-			// presented in the xDS stream (the token presented to the xDS server
-			// is checked before the watch is created).
+			// Note: this code does not set Token *on purpose*. All the watches
+			// of local services use the same ACL token, whatever the token of the
+			// xDS stream. The xDS server checks its token before the watch starts.
 			Token: "",
 		}
 
-		// TODO(banks): need to work out when to default some stuff. For example
-		// Proxy.LocalServicePort is practically necessary for any sidecar and can
-		// default to the port of the sidecar service, but only if it's already
-		// registered and once we get past here, we don't have enough context to
-		// know that so we'd need to set it here if not during registration of the
-		// proxy service. Sidecar Service in the interim can do that, but we should
-		// validate more generally that that is always true.
-		err := cfg.Manager.Register(id, svc, source, token, true)
+		// TODO(banks): decide when to set the defaults. For example, almost each
+		// sidecar needs Proxy.LocalServicePort. Its default is the port of the
+		// sidecar service, but only when that service is already registered.
+		// After this point, the code does not have enough context to know that.
+		// So set it here, or during the register of the proxy service. The
+		// Sidecar Service does it for now. Verify that this is always true.
+		err := cfg.Manager.Register(id, svc, source, tok, true)
 		if err != nil {
 			cfg.Logger.Error("failed to watch proxy service",
 				"service", sid.String(),
@@ -125,7 +118,7 @@ func sync(cfg SyncConfig) {
 		}
 	}
 
-	// Now see if any proxies were removed
+	// Deregister the proxies that are not in the local state.
 	for _, proxyID := range cfg.Manager.RegisteredProxies(source) {
 		if _, ok := services[proxyID.ServiceID]; !ok {
 			cfg.Manager.Deregister(proxyID, source)
@@ -133,6 +126,9 @@ func sync(cfg SyncConfig) {
 	}
 }
 
+// ConfigManager is the part of proxycfg.Manager that Sync and ConfigSource
+// use.
+//
 //go:generate mockery --name ConfigManager --inpackage
 type ConfigManager interface {
 	Watch(id proxycfg.ProxyID) (<-chan *proxycfg.ConfigSnapshot, proxycfg.CancelFunc)

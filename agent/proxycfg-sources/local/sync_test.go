@@ -32,10 +32,10 @@ func TestSync(t *testing.T) {
 	state := local.NewState(local.Config{}, hclog.NewNullLogger(), tokens)
 	state.TriggerSyncChanges = func() {}
 
-	state.AddServiceWithChecks(&structs.NodeService{
+	require.NoError(t, state.AddServiceWithChecks(&structs.NodeService{
 		ID:   serviceID,
 		Kind: structs.ServiceKindConnectProxy,
-	}, nil, serviceToken, false)
+	}, nil, serviceToken, false))
 
 	cfgMgr := NewMockConfigManager(t)
 
@@ -47,17 +47,21 @@ func TestSync(t *testing.T) {
 	registerCh := make(chan registration)
 	cfgMgr.On("Register", mock.Anything, mock.Anything, source, mock.Anything, true).
 		Run(func(args mock.Arguments) {
-			id := args.Get(0).(proxycfg.ProxyID)
-			service := args.Get(1).(*structs.NodeService)
-			token := args.Get(3).(string)
-			registerCh <- registration{id, service, token}
+			id, ok := args.Get(0).(proxycfg.ProxyID)
+			require.True(t, ok)
+			service, ok := args.Get(1).(*structs.NodeService)
+			require.True(t, ok)
+			tok, ok := args.Get(3).(string)
+			require.True(t, ok)
+			registerCh <- registration{id, service, tok}
 		}).
 		Return(nil)
 
 	deregisterCh := make(chan proxycfg.ProxyID)
 	cfgMgr.On("Deregister", mock.Anything, source).
 		Run(func(args mock.Arguments) {
-			id := args.Get(0).(proxycfg.ProxyID)
+			id, ok := args.Get(0).(proxycfg.ProxyID)
+			require.True(t, ok)
 			deregisterCh <- id
 		}).
 		Return()
@@ -76,7 +80,7 @@ func TestSync(t *testing.T) {
 		Logger:  hclog.NewNullLogger(),
 	})
 
-	// Expect the service in the local state to be registered.
+	// Expect a register of the service of the local state.
 	select {
 	case reg := <-registerCh:
 		require.Equal(t, serviceID, reg.service.ID)
@@ -99,10 +103,10 @@ func TestSync(t *testing.T) {
 		Return([]proxycfg.ProxyID{}).
 		Maybe()
 
-	state.AddServiceWithChecks(&structs.NodeService{
+	require.NoError(t, state.AddServiceWithChecks(&structs.NodeService{
 		ID:   serviceID,
 		Kind: structs.ServiceKindConnectProxy,
-	}, nil, "", false)
+	}, nil, "", false))
 
 	select {
 	case reg := <-registerCh:

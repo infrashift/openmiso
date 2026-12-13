@@ -42,7 +42,7 @@ func TestConfigSource_LaterFetchError(t *testing.T) {
 	lim := NewMockSessionLimiter(t)
 	lim.On("BeginSession").Return(session, nil)
 
-	mgr := NewConfigSource(Config{
+	mgr := NewConfigSource(&Config{
 		Manager:        testConfigManager(t, serviceID, nodeName, token),
 		LocalState:     testLocalState(t),
 		Logger:         hclog.NewNullLogger(),

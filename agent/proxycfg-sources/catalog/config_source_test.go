@@ -24,7 +24,7 @@ import (
 func TestConfigSource_Success(t *testing.T) {
 	serviceID := structs.NewServiceID("web-sidecar-proxy-1", nil)
 	nodeName := "node-name"
-	token := "token"
+	tok := "token"
 
 	store := testStateStore(t)
 
@@ -44,12 +44,12 @@ func TestConfigSource_Success(t *testing.T) {
 		},
 	}))
 
-	// testConfigManager builds a ConfigManager that emits a ConfigSnapshot whenever
-	// Register is called, and closes the watch channel when Deregister is called.
+	// testConfigManager makes a ConfigManager that sends a ConfigSnapshot after
+	// each Register call. A Deregister call closes the watch channel.
 	//
-	// Though a little odd, this allows us to make assertions on the sync goroutine's
-	// behavior without sleeping which leads to slow/racy tests.
-	cfgMgr := testConfigManager(t, serviceID, nodeName, token)
+	// With this, the test can check the behavior of the sync goroutine without
+	// sleep calls, which make tests slow and racy.
+	cfgMgr := testConfigManager(t, serviceID, nodeName, tok)
 
 	lim := NewMockSessionLimiter(t)
 
@@ -66,7 +66,7 @@ func TestConfigSource_Success(t *testing.T) {
 	lim.On("BeginSession").Return(session1, nil).Once()
 	lim.On("BeginSession").Return(session2, nil).Once()
 
-	mgr := NewConfigSource(Config{
+	mgr := NewConfigSource(&Config{
 		Manager:        cfgMgr,
 		LocalState:     testLocalState(t),
 		Logger:         hclog.NewNullLogger(),
@@ -75,15 +75,15 @@ func TestConfigSource_Success(t *testing.T) {
 	})
 	t.Cleanup(mgr.Shutdown)
 
-	snapCh, termCh, cancelWatch1, err := mgr.Watch(serviceID, nodeName, token)
+	snapCh, termCh, cancelWatch1, err := mgr.Watch(serviceID, nodeName, tok)
 	require.NoError(t, err)
 	require.Equal(t, session1TermCh, termCh)
 
-	// Expect Register to have been called with the proxy's inital port.
+	// Expect a Register call with the first port of the proxy.
 	select {
 	case snap := <-snapCh:
 		require.Equal(t, 9999, snap.Port)
-		require.Equal(t, token, snap.ProxyID.Token)
+		require.Equal(t, tok, snap.ProxyID.Token)
 	case <-time.After(100 * time.Millisecond):
 		t.Fatal("timeout waiting for snapshot")
 	}
@@ -104,7 +104,7 @@ func TestConfigSource_Success(t *testing.T) {
 		},
 	}))
 
-	// Expect Register to have been called again with the proxy's new port.
+	// Expect a second Register call with the new port of the proxy.
 	select {
 	case snap := <-snapCh:
 		require.Equal(t, 8888, snap.Port)
@@ -120,7 +120,7 @@ func TestConfigSource_Success(t *testing.T) {
 		},
 	}))
 
-	// Expect Register to have been called again with the new merged config.
+	// Expect a Register call with the new merged config.
 	select {
 	case snap := <-snapCh:
 		require.Equal(t, map[string]any{
@@ -132,7 +132,7 @@ func TestConfigSource_Success(t *testing.T) {
 	}
 
 	// Start another watch.
-	_, termCh2, cancelWatch2, err := mgr.Watch(serviceID, nodeName, token)
+	_, termCh2, cancelWatch2, err := mgr.Watch(serviceID, nodeName, tok)
 	require.NoError(t, err)
 	require.Equal(t, session2TermCh, termCh2)
 
@@ -143,7 +143,7 @@ func TestConfigSource_Success(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	// Expect cancelling the first watch to *not* de-register the service.
+	// Expect that a cancel of the first watch does *not* deregister the service.
 	cancelWatch1()
 	select {
 	case <-snapCh:
@@ -151,7 +151,7 @@ func TestConfigSource_Success(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	// Expect cancelling the other watch to de-register the service.
+	// Expect that a cancel of the other watch deregisters the service.
 	cancelWatch2()
 	select {
 	case _, ok := <-snapCh:
@@ -167,33 +167,36 @@ func TestConfigSource_Success(t *testing.T) {
 func TestConfigSource_LocallyManagedService(t *testing.T) {
 	serviceID := structs.NewServiceID("web-sidecar-proxy-1", nil)
 	nodeName := "node-1"
-	token := "token"
+	tok := "token"
 
 	localState := testLocalState(t)
-	localState.AddServiceWithChecks(&structs.NodeService{ID: serviceID.ID}, nil, "", false)
+	require.NoError(t, localState.AddServiceWithChecks(&structs.NodeService{ID: serviceID.ID}, nil, "", false))
 
 	localWatcher := NewMockWatcher(t)
-	localWatcher.On("Watch", serviceID, nodeName, token).
+	localWatcher.On("Watch", serviceID, nodeName, tok).
 		Return(make(<-chan *proxycfg.ConfigSnapshot), nil, proxycfg.CancelFunc(func() {}), nil)
 
-	mgr := NewConfigSource(Config{
+	mgr := NewConfigSource(&Config{
 		NodeName:          nodeName,
 		LocalState:        localState,
 		LocalConfigSource: localWatcher,
 		Logger:            hclog.NewNullLogger(),
-		GetStore:          func() Store { panic("state store shouldn't have been used") },
-		SessionLimiter:    nullSessionLimiter{},
+		GetStore: func() Store {
+			t.Error("the test must not use the state store")
+			return nil
+		},
+		SessionLimiter: nullSessionLimiter{},
 	})
 	t.Cleanup(mgr.Shutdown)
 
-	_, _, _, err := mgr.Watch(serviceID, nodeName, token)
+	_, _, _, err := mgr.Watch(serviceID, nodeName, tok)
 	require.NoError(t, err)
 }
 
 func TestConfigSource_ErrorRegisteringService(t *testing.T) {
 	serviceID := structs.NewServiceID("web-sidecar-proxy-1", nil)
 	nodeName := "node-name"
-	token := "token"
+	tok := "token"
 
 	store := testStateStore(t)
 
@@ -224,7 +227,7 @@ func TestConfigSource_ErrorRegisteringService(t *testing.T) {
 	lim := NewMockSessionLimiter(t)
 	lim.On("BeginSession").Return(session, nil)
 
-	mgr := NewConfigSource(Config{
+	mgr := NewConfigSource(&Config{
 		Manager:        cfgMgr,
 		LocalState:     testLocalState(t),
 		Logger:         hclog.NewNullLogger(),
@@ -233,7 +236,7 @@ func TestConfigSource_ErrorRegisteringService(t *testing.T) {
 	})
 	t.Cleanup(mgr.Shutdown)
 
-	_, _, _, err := mgr.Watch(serviceID, nodeName, token)
+	_, _, _, err := mgr.Watch(serviceID, nodeName, tok)
 	require.Error(t, err)
 	require.True(t, canceledWatch, "watch should've been canceled")
 
@@ -243,7 +246,7 @@ func TestConfigSource_ErrorRegisteringService(t *testing.T) {
 func TestConfigSource_NotProxyService(t *testing.T) {
 	serviceID := structs.NewServiceID("web", nil)
 	nodeName := "node-name"
-	token := "token"
+	tok := "token"
 
 	store := testStateStore(t)
 
@@ -265,7 +268,7 @@ func TestConfigSource_NotProxyService(t *testing.T) {
 	cfgMgr.On("Watch", mock.Anything).
 		Return(make(<-chan *proxycfg.ConfigSnapshot), cancel)
 
-	mgr := NewConfigSource(Config{
+	mgr := NewConfigSource(&Config{
 		Manager:        cfgMgr,
 		LocalState:     testLocalState(t),
 		Logger:         hclog.NewNullLogger(),
@@ -274,7 +277,7 @@ func TestConfigSource_NotProxyService(t *testing.T) {
 	})
 	t.Cleanup(mgr.Shutdown)
 
-	_, _, _, err := mgr.Watch(serviceID, nodeName, token)
+	_, _, _, err := mgr.Watch(serviceID, nodeName, tok)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "must be a sidecar proxy or gateway")
 	require.True(t, canceledWatch, "watch should've been canceled")
@@ -284,7 +287,7 @@ func TestConfigSource_SessionLimiterError(t *testing.T) {
 	lim := NewMockSessionLimiter(t)
 	lim.On("BeginSession").Return(nil, limiter.ErrCapacityReached)
 
-	src := NewConfigSource(Config{
+	src := NewConfigSource(&Config{
 		LocalState:     testLocalState(t),
 		SessionLimiter: lim,
 	})
@@ -298,7 +301,7 @@ func TestConfigSource_SessionLimiterError(t *testing.T) {
 	require.Equal(t, limiter.ErrCapacityReached, err)
 }
 
-func testConfigManager(t *testing.T, serviceID structs.ServiceID, nodeName string, token string) ConfigManager {
+func testConfigManager(t *testing.T, serviceID structs.ServiceID, nodeName, tok string) ConfigManager {
 	t.Helper()
 
 	cfgMgr := NewMockConfigManager(t)
@@ -306,17 +309,20 @@ func testConfigManager(t *testing.T, serviceID structs.ServiceID, nodeName strin
 	proxyID := proxycfg.ProxyID{
 		ServiceID: serviceID,
 		NodeName:  nodeName,
-		Token:     token,
+		Token:     tok,
 	}
 
 	snapCh := make(chan *proxycfg.ConfigSnapshot, 1)
+	var readCh <-chan *proxycfg.ConfigSnapshot = snapCh
 	cfgMgr.On("Watch", proxyID).
-		Return((<-chan *proxycfg.ConfigSnapshot)(snapCh), proxycfg.CancelFunc(func() {}), nil)
+		Return(readCh, proxycfg.CancelFunc(func() {}), nil)
 
-	cfgMgr.On("Register", mock.Anything, mock.Anything, source, token, false).
+	cfgMgr.On("Register", mock.Anything, mock.Anything, source, tok, false).
 		Run(func(args mock.Arguments) {
-			id := args.Get(0).(proxycfg.ProxyID)
-			ns := args.Get(1).(*structs.NodeService)
+			id, ok := args.Get(0).(proxycfg.ProxyID)
+			require.True(t, ok)
+			ns, ok := args.Get(1).(*structs.NodeService)
+			require.True(t, ok)
 
 			snapCh <- &proxycfg.ConfigSnapshot{
 				ProxyID: id,
@@ -367,7 +373,7 @@ type mockSession struct {
 
 func newMockSession(t *testing.T) *mockSession {
 	m := &mockSession{}
-	m.Mock.Test(t)
+	m.Test(t)
 
 	t.Cleanup(func() { m.AssertExpectations(t) })
 
@@ -377,5 +383,9 @@ func newMockSession(t *testing.T) *mockSession {
 func (m *mockSession) End() { m.Called() }
 
 func (m *mockSession) Terminated() limiter.SessionTerminatedChan {
-	return m.Called().Get(0).(limiter.SessionTerminatedChan)
+	ch, ok := m.Called().Get(0).(limiter.SessionTerminatedChan)
+	if !ok {
+		return nil
+	}
+	return ch
 }
