@@ -586,7 +586,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 		},
 		{
 			name:   "api-gateway-nil-config-entry",
-			create: proxycfg.TestConfigSnapshotAPIGateway_NilConfigEntry,
+			create: proxycfg.TestConfigSnapshotAPIGatewayNilConfigEntry,
 		},
 		{
 			name: "api-gateway-tcp-listener",

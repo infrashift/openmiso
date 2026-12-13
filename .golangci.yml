@@ -122,6 +122,13 @@ linters:
           - goconst
           - gochecknoglobals
           - forcetypeassert
+      # The testing*.go files of agent/proxycfg are test fixtures. They take
+      # a testing.T and build long tables of test data, as the _test.go files
+      # do, but other packages import them.
+      - path: agent/proxycfg/testing[_a-z]*\.go$
+        linters:
+          - funlen
+          - goconst
       # Tests use fake tokens and keys. whac is the gate for secrets, with
       # its own allowlist. Tests also use math/rand for test data.
       - path: _test\.go

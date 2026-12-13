@@ -80,114 +80,132 @@ func (s *handlerIngressGateway) initialize(ctx context.Context) (ConfigSnapshot,
 
 func (s *handlerIngressGateway) handleUpdate(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
 	if u.Err != nil {
-		return fmt.Errorf("error filling agent cache: %v", u.Err)
+		return fmt.Errorf("error filling agent cache: %w", u.Err)
 	}
 
-	switch {
-	case u.CorrelationID == rootsWatchID:
+	switch u.CorrelationID {
+	case rootsWatchID:
 		roots, ok := u.Result.(*structs.IndexedCARoots)
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
 		snap.Roots = roots
-	case u.CorrelationID == gatewayConfigWatchID:
-		resp, ok := u.Result.(*structs.ConfigEntryResponse)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-
-		// We set this even if the response is empty so that we know the watch is set,
-		// but we don't block if the ingress config entry is unset for this gateway
-		snap.IngressGateway.GatewayConfigLoaded = true
-
-		if resp.Entry == nil {
-			return nil
-		}
-		gatewayConf, ok := resp.Entry.(*structs.IngressGatewayConfigEntry)
-		if !ok {
-			return fmt.Errorf("invalid type for config entry: %T", resp.Entry)
-		}
-
-		snap.IngressGateway.TLSConfig = gatewayConf.TLS
-		if gatewayConf.Defaults != nil {
-			snap.IngressGateway.Defaults = *gatewayConf.Defaults
-		}
-
-		// Load each listener's config from the config entry so we don't have to
-		// pass listener config through "upstreams" types as that grows.
-		for _, l := range gatewayConf.Listeners {
-			key := IngressListenerKeyFromListener(l)
-			snap.IngressGateway.Listeners[key] = l
-		}
-
-		if err := s.watchIngressLeafCert(ctx, snap); err != nil {
-			return err
-		}
-
-	case u.CorrelationID == gatewayServicesWatchID:
-		services, ok := u.Result.(*structs.IndexedGatewayServices)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-
-		// Update our upstreams and watches.
-		var hosts []string
-		watchedSvcs := make(map[UpstreamID]struct{})
-		upstreamsMap := make(map[IngressListenerKey]structs.Upstreams)
-		for _, service := range services.Services {
-			u := makeUpstream(service)
-
-			uid := NewUpstreamID(&u)
-
-			// TODO(peering): pipe destination_peer here
-			watchOpts := discoveryChainWatchOpts{
-				id:         uid,
-				name:       u.DestinationName,
-				namespace:  u.DestinationNamespace,
-				partition:  u.DestinationPartition,
-				datacenter: s.source.Datacenter,
-			}
-			up := &handlerUpstreams{handlerState: s.handlerState}
-			err := up.watchDiscoveryChain(ctx, snap, watchOpts)
-			if err != nil {
-				return fmt.Errorf("failed to watch discovery chain for %s: %v", uid, err)
-			}
-			watchedSvcs[uid] = struct{}{}
-
-			hosts = append(hosts, service.Hosts...)
-
-			id := IngressListenerKeyFromGWService(*service)
-			upstreamsMap[id] = append(upstreamsMap[id], u)
-		}
-
-		snap.IngressGateway.Upstreams = upstreamsMap
-		snap.IngressGateway.UpstreamsSet = watchedSvcs
-		snap.IngressGateway.Hosts = hosts
-		snap.IngressGateway.HostsSet = true
-
-		for uid, cancelFn := range snap.IngressGateway.WatchedDiscoveryChains {
-			if _, ok := watchedSvcs[uid]; !ok {
-				for targetID, cancelUpstreamFn := range snap.IngressGateway.WatchedUpstreams[uid] {
-					delete(snap.IngressGateway.WatchedUpstreams[uid], targetID)
-					delete(snap.IngressGateway.WatchedUpstreamEndpoints[uid], targetID)
-					cancelUpstreamFn()
-					snap.IngressGateway.stopPeerTargetWatch(targetID)
-				}
-
-				cancelFn()
-				delete(snap.IngressGateway.WatchedDiscoveryChains, uid)
-			}
-		}
-
-		if err := s.watchIngressLeafCert(ctx, snap); err != nil {
-			return err
-		}
-
+		return nil
+	case gatewayConfigWatchID:
+		return s.handleGatewayConfig(ctx, u, snap)
+	case gatewayServicesWatchID:
+		return s.handleGatewayServices(ctx, u, snap)
 	default:
 		return (*handlerUpstreams)(s).handleUpdateUpstreams(ctx, u, snap)
 	}
+}
 
-	return nil
+// handleGatewayConfig reads the config entry of the ingress gateway.
+func (s *handlerIngressGateway) handleGatewayConfig(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.ConfigEntryResponse)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	// Set this also for an empty response. Then the snapshot knows that the
+	// watch exists, and it does not wait for a config entry that is not there.
+	snap.IngressGateway.GatewayConfigLoaded = true
+
+	if resp.Entry == nil {
+		return nil
+	}
+	gatewayConf, ok := resp.Entry.(*structs.IngressGatewayConfigEntry)
+	if !ok {
+		return fmt.Errorf("invalid type for config entry: %T", resp.Entry)
+	}
+
+	snap.IngressGateway.TLSConfig = gatewayConf.TLS
+	if gatewayConf.Defaults != nil {
+		snap.IngressGateway.Defaults = *gatewayConf.Defaults
+	}
+
+	// Keep the config of each listener from the config entry. Then the
+	// "upstreams" types do not have to carry the listener config.
+	for _, l := range gatewayConf.Listeners {
+		key := IngressListenerKeyFromListener(l)
+		snap.IngressGateway.Listeners[key] = l
+	}
+
+	return s.watchIngressLeafCert(ctx, snap)
+}
+
+// handleGatewayServices reads the upstreams of the ingress gateway. It starts
+// a watch for each upstream and stops the watches of the old upstreams.
+func (s *handlerIngressGateway) handleGatewayServices(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	services, ok := u.Result.(*structs.IndexedGatewayServices)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	var hosts []string
+	watchedSvcs := make(map[UpstreamID]struct{})
+	upstreamsMap := make(map[IngressListenerKey]structs.Upstreams)
+	for _, service := range services.Services {
+		up := makeUpstream(service)
+		uid, err := s.watchUpstreamChain(ctx, snap, &up)
+		if err != nil {
+			return err
+		}
+		watchedSvcs[uid] = struct{}{}
+
+		hosts = append(hosts, service.Hosts...)
+
+		id := IngressListenerKeyFromGWService(*service)
+		upstreamsMap[id] = append(upstreamsMap[id], up)
+	}
+
+	snap.IngressGateway.Upstreams = upstreamsMap
+	snap.IngressGateway.UpstreamsSet = watchedSvcs
+	snap.IngressGateway.Hosts = hosts
+	snap.IngressGateway.HostsSet = true
+
+	cancelOldIngressChains(snap, watchedSvcs)
+
+	return s.watchIngressLeafCert(ctx, snap)
+}
+
+// watchUpstreamChain starts the watch of the discovery chain of the upstream
+// u. It returns the ID of the upstream.
+func (s *handlerIngressGateway) watchUpstreamChain(ctx context.Context, snap *ConfigSnapshot, u *structs.Upstream) (UpstreamID, error) {
+	uid := NewUpstreamID(u)
+
+	// TODO(peering): give destination_peer here.
+	watchOpts := discoveryChainWatchOpts{
+		id:         uid,
+		name:       u.DestinationName,
+		namespace:  u.DestinationNamespace,
+		partition:  u.DestinationPartition,
+		datacenter: s.source.Datacenter,
+	}
+	hu := &handlerUpstreams{handlerState: s.handlerState}
+	if err := hu.watchDiscoveryChain(ctx, snap, watchOpts); err != nil {
+		return uid, fmt.Errorf("failed to watch discovery chain for %s: %w", uid, err)
+	}
+	return uid, nil
+}
+
+// cancelOldIngressChains stops the watches of the discovery chains and the
+// targets of each upstream that is not in watchedSvcs.
+func cancelOldIngressChains(snap *ConfigSnapshot, watchedSvcs map[UpstreamID]struct{}) {
+	for uid, cancelFn := range snap.IngressGateway.WatchedDiscoveryChains {
+		if _, ok := watchedSvcs[uid]; ok {
+			continue
+		}
+		for targetID, cancelUpstreamFn := range snap.IngressGateway.WatchedUpstreams[uid] {
+			delete(snap.IngressGateway.WatchedUpstreams[uid], targetID)
+			delete(snap.IngressGateway.WatchedUpstreamEndpoints[uid], targetID)
+			cancelUpstreamFn()
+			snap.IngressGateway.stopPeerTargetWatch(targetID)
+		}
+
+		cancelFn()
+		delete(snap.IngressGateway.WatchedDiscoveryChains, uid)
+	}
 }
 
 // Note: Ingress gateways are always bound to ports and never unix sockets.
@@ -199,10 +217,10 @@ func makeUpstream(g *structs.GatewayService) structs.Upstream {
 		DestinationPartition: g.Service.PartitionOrDefault(),
 		LocalBindPort:        g.Port,
 		IngressHosts:         g.Hosts,
-		// Pass the protocol that was configured on the ingress listener in order
-		// to force that protocol on the Envoy listener.
+		// Give the protocol of the ingress listener config. Then the Envoy
+		// listener must use that protocol.
 		Config: map[string]interface{}{
-			"protocol": g.Protocol,
+			protocolConfigKey: g.Protocol,
 		},
 	}
 
@@ -237,8 +255,8 @@ func (s *handlerIngressGateway) watchIngressLeafCert(ctx context.Context, snap *
 	return nil
 }
 
-// connectTLSServingEnabled returns true if Connect TLS is enabled at either
-// gateway level or for at least one of the specific listeners.
+// connectTLSServingEnabled returns true if the gateway or at least one of its
+// listeners enables Connect TLS.
 func connectTLSServingEnabled(snap *ConfigSnapshot) bool {
 	if snap.IngressGateway.TLSConfig.Enabled {
 		return true
@@ -253,14 +271,12 @@ func connectTLSServingEnabled(snap *ConfigSnapshot) bool {
 }
 
 func (s *handlerIngressGateway) generateIngressDNSSANs(snap *ConfigSnapshot) []string {
-	// Update our leaf cert watch with wildcard entries for our DNS domains as
-	// well as any configured custom hostnames from the service. Note that in the
-	// case that only a subset of listeners are TLS-enabled, we still load DNS
-	// SANs for all upstreams. We could limit it to only those that are reachable
-	// from the enabled listeners but that adds a lot of complication and they are
-	// already wildcards anyway. It's simpler to have one certificate for the
-	// whole proxy that works for any possible upstream we might need than try to
-	// be more selective when we are already using wildcard DNS names!
+	// Update the leaf cert watch with wildcard entries for the DNS domains and
+	// the custom hostnames of the service. When only some listeners enable TLS,
+	// the code still loads the DNS SANs of all the upstreams. A limit to the
+	// upstreams of the TLS listeners makes the code more complex. The names
+	// are wildcards also. So one certificate for the whole proxy, for each
+	// upstream, is simpler.
 	if !connectTLSServingEnabled(snap) {
 		return nil
 	}
@@ -268,26 +284,28 @@ func (s *handlerIngressGateway) generateIngressDNSSANs(snap *ConfigSnapshot) []s
 	var dnsNames []string
 	namespaces := make(map[string]struct{})
 	for _, upstreams := range snap.IngressGateway.Upstreams {
-		for _, u := range upstreams {
-			namespaces[u.DestinationNamespace] = struct{}{}
+		for i := range upstreams {
+			namespaces[upstreams[i].DestinationNamespace] = struct{}{}
 		}
 	}
 
-	// TODO(partitions): How should these be updated for partitions?
+	// TODO(partitions): find how to update these for partitions.
 	for ns := range namespaces {
-		// The default namespace is special cased in DNS resolution, so special
-		// case it here.
+		// DNS resolves the default namespace in a special way, so this code
+		// also does.
 		if ns == structs.IntentionDefaultNamespace {
 			ns = ""
 		} else {
-			ns = ns + "."
+			ns += "."
 		}
 
-		dnsNames = append(dnsNames, fmt.Sprintf("*.ingress.%s%s", ns, s.dnsConfig.Domain))
-		dnsNames = append(dnsNames, fmt.Sprintf("*.ingress.%s%s.%s", ns, s.source.Datacenter, s.dnsConfig.Domain))
+		dnsNames = append(dnsNames,
+			fmt.Sprintf("*.ingress.%s%s", ns, s.dnsConfig.Domain),
+			fmt.Sprintf("*.ingress.%s%s.%s", ns, s.source.Datacenter, s.dnsConfig.Domain))
 		if s.dnsConfig.AltDomain != "" {
-			dnsNames = append(dnsNames, fmt.Sprintf("*.ingress.%s%s", ns, s.dnsConfig.AltDomain))
-			dnsNames = append(dnsNames, fmt.Sprintf("*.ingress.%s%s.%s", ns, s.source.Datacenter, s.dnsConfig.AltDomain))
+			dnsNames = append(dnsNames,
+				fmt.Sprintf("*.ingress.%s%s", ns, s.dnsConfig.AltDomain),
+				fmt.Sprintf("*.ingress.%s%s.%s", ns, s.source.Datacenter, s.dnsConfig.AltDomain))
 		}
 	}
 

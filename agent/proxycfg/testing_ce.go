@@ -3,6 +3,8 @@
 
 package proxycfg
 
+// TestDataSourcesEnterprise holds the test data sources of Enterprise. CE has
+// none.
 type TestDataSourcesEnterprise struct{}
 
 func (*TestDataSources) buildEnterpriseSources() {}

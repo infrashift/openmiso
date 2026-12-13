@@ -3,4 +3,5 @@
 
 package proxycfg
 
+// DataSourcesEnterprise holds the data sources of Enterprise. CE has none.
 type DataSourcesEnterprise struct{}

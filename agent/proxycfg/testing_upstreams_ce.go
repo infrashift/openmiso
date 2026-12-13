@@ -11,12 +11,14 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
-func extraDiscoChainConfig(t testing.T, variation string, entMeta acl.EnterpriseMeta) ([]structs.ConfigEntry, []*pbpeering.Peering) {
+//nolint:unparam // CE has no extra variations, so the results are always nil.
+func extraDiscoChainConfig(t testing.T, variation string, _ acl.EnterpriseMeta) ([]structs.ConfigEntry, []*pbpeering.Peering) {
 	t.Fatalf("unexpected variation: %q", variation)
 	return nil, nil
 }
 
-func extraUpdateEvents(t testing.T, variation string, dbUID UpstreamID) []UpdateEvent {
+//nolint:unparam // CE has no extra variations, so the results are always nil.
+func extraUpdateEvents(t testing.T, variation string, _ UpstreamID) []UpdateEvent {
 	t.Fatalf("unexpected variation: %q", variation)
 	return nil
 }

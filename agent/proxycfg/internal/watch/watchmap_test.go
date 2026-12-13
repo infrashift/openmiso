@@ -14,12 +14,10 @@ func TestMap(t *testing.T) {
 	m := NewMap[string, testVal]()
 
 	// Set without init is a no-op
-	{
-		m.Set("hello", "world")
-		require.Equal(t, 0, m.Len())
-	}
+	m.Set("hello", "world")
+	require.Equal(t, 0, m.Len())
 
-	// Getting from empty map
+	// Get from an empty map
 	{
 		got, ok := m.Get("hello")
 		require.False(t, ok)
@@ -32,10 +30,8 @@ func TestMap(t *testing.T) {
 	}
 
 	// InitWatch successful
-	{
-		m.InitWatch("hello", cancelMock)
-		require.Equal(t, 1, m.Len())
-	}
+	m.InitWatch("hello", cancelMock)
+	require.Equal(t, 1, m.Len())
 
 	// Get still returns false
 	{
@@ -45,10 +41,8 @@ func TestMap(t *testing.T) {
 	}
 
 	// Set successful
-	{
-		require.True(t, m.Set("hello", "world"))
-		require.Equal(t, 1, m.Len())
-	}
+	require.True(t, m.Set("hello", "world"))
+	require.Equal(t, 1, m.Len())
 
 	// Get successful
 	{
@@ -58,11 +52,9 @@ func TestMap(t *testing.T) {
 	}
 
 	// CancelWatch successful
-	{
-		m.CancelWatch("hello")
-		require.Equal(t, 0, m.Len())
-		require.True(t, called)
-	}
+	m.CancelWatch("hello")
+	require.Equal(t, 0, m.Len())
+	require.True(t, called)
 
 	// Get no-op
 	{
@@ -72,10 +64,8 @@ func TestMap(t *testing.T) {
 	}
 
 	// Set no-op
-	{
-		require.False(t, m.Set("hello", "world"))
-		require.Equal(t, 0, m.Len())
-	}
+	require.False(t, m.Set("hello", "world"))
+	require.Equal(t, 0, m.Len())
 }
 
 func TestMap_ForEach(t *testing.T) {
@@ -91,20 +81,20 @@ func TestMap_ForEach(t *testing.T) {
 	}
 	require.Equal(t, 3, m.Len())
 
-	// returning true continues iteration
+	// A return of true continues the loop
 	{
 		var count int
-		m.ForEachKey(func(k string) bool {
+		m.ForEachKey(func(_ string) bool {
 			count++
 			return true
 		})
 		require.Equal(t, 3, count)
 	}
 
-	// returning false exits loop
+	// A return of false stops the loop
 	{
 		var count int
-		m.ForEachKey(func(k string) bool {
+		m.ForEachKey(func(_ string) bool {
 			count++
 			return false
 		})
@@ -125,21 +115,21 @@ func TestMap_ForEachE(t *testing.T) {
 	}
 	require.Equal(t, 3, m.Len())
 
-	// returning nil error continues iteration
+	// A return of a nil error continues the loop
 	{
 		var count int
-		err := m.ForEachKeyE(func(k string) error {
+		err := m.ForEachKeyE(func(_ string) error {
 			count++
 			return nil
 		})
 		require.Equal(t, 3, count)
-		require.Nil(t, err)
+		require.NoError(t, err)
 	}
 
-	// returning an error should exit immediately
+	// A return of an error stops the loop immediately
 	{
 		var count int
-		err := m.ForEachKeyE(func(k string) error {
+		err := m.ForEachKeyE(func(_ string) error {
 			count++
 			return errors.New("boooo")
 		})

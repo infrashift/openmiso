@@ -15,20 +15,20 @@ import (
 )
 
 func TestConfigSnapshot_Clone(t *testing.T) {
-	// ConfigSnapshot is a complex struct that (directly or indirectly) has a copy
-	// of most of the structs in the agent/structs package. It'd be easy to break
-	// the Clone method accidentally by changing one of those distant structs, so
-	// we test it by using a fuzzer to traverse the graph and fill every field and
-	// then compare the original to the copy.
+	// ConfigSnapshot is a complex struct. Directly or indirectly, it has a copy
+	// of most of the structs in the agent/structs package. A change to one of
+	// those distant structs can break the Clone method by accident. So a fuzzer
+	// fills each field of the graph, and the test compares the original to the
+	// copy.
 	f := fuzz.New()
 	f.NilChance(0)
 	f.NumElements(1, 3)
 	f.SkipFieldsWithPattern(regexp.MustCompile("^ServerSNIFn$"))
 
 	f.Funcs(
-		// Populate map[string]interface{} since gofuzz panics on these. We force them
-		// to be any rather than concrete types otherwise they won't compare equal when
-		// coming back out the other side.
+		// Fill map[string]interface{} here, because gofuzz panics on these. The
+		// values are of type any, not of concrete types. Else they are not equal
+		// after the copy.
 		func(m map[string]any, c fuzz.Continue) {
 			m[c.RandString()] = any(float64(c.RandUint64()))
 			m[c.RandString()] = any(c.RandString())

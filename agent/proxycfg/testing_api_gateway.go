@@ -15,11 +15,13 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// TestConfigSnapshotAPIGateway returns a config snapshot of an API gateway.
+// nsFn changes the gateway service and configFn changes the config entries.
 func TestConfigSnapshotAPIGateway(
 	t testing.T,
 	variation string,
-	nsFn func(ns *structs.NodeService),
-	configFn func(entry *structs.APIGatewayConfigEntry, boundEntry *structs.BoundAPIGatewayConfigEntry),
+	nsFn func(ns *structs.NodeService), // semscope: allow(NASA-P10-09) each test gives its change to the service.
+	configFn func(entry *structs.APIGatewayConfigEntry, boundEntry *structs.BoundAPIGatewayConfigEntry), // semscope: allow(NASA-P10-09) each test gives its change to the config entries.
 	routes []structs.BoundRoute,
 	certificates []structs.InlineCertificateConfigEntry,
 	extraUpdates []UpdateEvent,
@@ -128,12 +130,13 @@ func TestConfigSnapshotAPIGateway(
 	}, nsFn, nil, testSpliceEvents(baseEvents, extraUpdates))
 }
 
-// TestConfigSnapshotAPIGateway_NilConfigEntry is used to test when
-// the update event for the config entry returns nil
-// since this always happens on the first watch if it doesn't exist.
-func TestConfigSnapshotAPIGateway_NilConfigEntry(
+// TestConfigSnapshotAPIGatewayNilConfigEntry tests an update event that
+// returns a nil config entry. The first watch of a config entry that does not
+// exist always returns nil.
+func TestConfigSnapshotAPIGatewayNilConfigEntry(
 	t testing.T,
 ) *ConfigSnapshot {
+	// semscope: allow(NASA-P10-07) this snapshot has no config entry, so it needs no leaf certificate.
 	roots, _ := TestCerts(t)
 
 	baseEvents := []UpdateEvent{
@@ -144,13 +147,13 @@ func TestConfigSnapshotAPIGateway_NilConfigEntry(
 		{
 			CorrelationID: apiGatewayConfigWatchID,
 			Result: &structs.ConfigEntryResponse{
-				Entry: nil, // The first watch on a config entry will return nil if the config entry doesn't exist.
+				Entry: nil, // The first watch of a config entry that does not exist returns nil.
 			},
 		},
 		{
 			CorrelationID: boundGatewayConfigWatchID,
 			Result: &structs.ConfigEntryResponse{
-				Entry: nil, // The first watch on a config entry will return nil if the config entry doesn't exist.
+				Entry: nil, // The first watch of a config entry that does not exist returns nil.
 			},
 		},
 	}

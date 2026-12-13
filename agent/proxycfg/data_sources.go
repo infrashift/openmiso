@@ -12,27 +12,26 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// UpdateEvent contains new data for a resource we are subscribed to (e.g. an
-// agent cache entry).
+// UpdateEvent contains new data for a resource that a watch follows (for
+// example an agent cache entry).
 type UpdateEvent struct {
 	CorrelationID string
 	Result        interface{}
 	Err           error
 }
 
-// TerminalError wraps the given error to indicate that the data source is in
-// an irrecoverably broken state (e.g. because the given ACL token has been
-// deleted).
+// TerminalError wraps the given error to show that the data source has a
+// fault and cannot recover. For example, an operator deleted the ACL token.
 //
-// Setting UpdateEvent.Err to a TerminalError causes all watches to be canceled
-// which, in turn, terminates the xDS streams.
+// When UpdateEvent.Err is a TerminalError, the manager cancels all the watches.
+// This also ends the xDS streams.
 func TerminalError(err error) error {
 	return terminalError{err}
 }
 
-// IsTerminalError returns whether the given error indicates that the data
-// source is in an irrecoverably broken state so watches should be torn down
-// and retried at a higher level.
+// IsTerminalError returns true when the error shows that the data source has
+// a fault and cannot recover. Then a higher level must stop the watches and
+// try again.
 func IsTerminalError(err error) bool {
 	return errors.As(err, &terminalError{})
 }
@@ -45,24 +44,21 @@ func (e terminalError) Unwrap() error { return e.err }
 // DataSources contains the dependencies used to consume data used to configure
 // proxies.
 type DataSources struct {
-	// CARoots provides updates about the CA root certificates on a notification
-	// channel.
+	// CARoots provides updates about the CA root certificates on a channel.
 	CARoots CARoots
 
 	// CompiledDiscoveryChain provides updates about a service's discovery chain
-	// on a notification channel.
+	// on a channel.
 	CompiledDiscoveryChain CompiledDiscoveryChain
 
-	// ConfigEntry provides updates about a single config entry on a notification
-	// channel.
+	// ConfigEntry provides updates about a single config entry on a channel.
 	ConfigEntry ConfigEntry
 
 	// ConfigEntryList provides updates about a list of config entries on a
-	// notification channel.
+	// channel.
 	ConfigEntryList ConfigEntryList
 
-	// Datacenters provides updates about federated datacenters on a notification
-	// channel.
+	// Datacenters provides updates about federated datacenters on a channel.
 	Datacenters Datacenters
 
 	// FederationStateListMeshGateways is the interface used to consume updates
@@ -70,44 +66,44 @@ type DataSources struct {
 	FederationStateListMeshGateways FederationStateListMeshGateways
 
 	// GatewayServices provides updates about a gateway's upstream services on a
-	// notification channel.
+	// channel.
 	GatewayServices GatewayServices
 
 	// ServiceGateways provides updates about a gateway's upstream services on a
-	// notification channel.
+	// channel.
 	ServiceGateways ServiceGateways
 
-	// Health provides service health updates on a notification channel.
+	// Health provides service health updates on a channel.
 	Health Health
 
 	// HTTPChecks provides updates about a service's HTTP and gRPC checks on a
-	// notification channel.
+	// channel.
 	HTTPChecks HTTPChecks
 
-	// Intentions provides intention updates on a notification channel.
+	// Intentions provides intention updates on a channel.
 	Intentions Intentions
 
 	// IntentionUpstreams provides intention-inferred upstream updates on a
-	// notification channel.
+	// channel.
 	IntentionUpstreams IntentionUpstreams
 
 	// IntentionUpstreamsDestination provides intention-inferred upstream updates on a
-	// notification channel.
+	// channel.
 	IntentionUpstreamsDestination IntentionUpstreams
 
 	// InternalServiceDump provides updates about services of a given kind (e.g.
-	// mesh gateways) on a notification channel.
+	// mesh gateways) on a channel.
 	InternalServiceDump InternalServiceDump
 
 	// LeafCertificate provides updates about the service's leaf certificate on a
-	// notification channel.
+	// channel.
 	LeafCertificate LeafCertificate
 
 	// PeeredUpstreams provides imported-service upstream updates on a
-	// notification channel.
+	// channel.
 	PeeredUpstreams PeeredUpstreams
 
-	// PeeringList provides peering updates on a notification channel.
+	// PeeringList provides peering updates on a channel.
 	PeeringList PeeringList
 
 	// PreparedQuery provides updates about the results of a prepared query.
@@ -117,18 +113,18 @@ type DataSources struct {
 	ResolvedServiceConfig ResolvedServiceConfig
 
 	// ServiceList provides updates about the list of all services in a datacenter
-	// on a notification channel.
+	// on a channel.
 	ServiceList ServiceList
 
 	// TrustBundle provides updates about the trust bundle for a single peer.
 	TrustBundle TrustBundle
 
 	// TrustBundleList provides updates about the list of trust bundles for
-	// peered clusters that the given proxy is exported to.
+	// the peer clusters that get the exported proxy.
 	TrustBundleList TrustBundleList
 
 	// ExportedPeeredServices provides updates about the list of all exported
-	// services in a datacenter on a notification channel.
+	// services in a datacenter on a channel.
 	ExportedPeeredServices ExportedPeeredServices
 
 	DataSourcesEnterprise
@@ -186,9 +182,8 @@ type Health interface {
 	Notify(ctx context.Context, req *structs.ServiceSpecificRequest, correlationID string, ch chan<- UpdateEvent) error
 }
 
-// HTTPChecks is the interface used to consume updates about a service's HTTP
-// and gRPC-based checks (in order to determine which paths to expose through
-// the proxy).
+// HTTPChecks is the interface that gives updates about the HTTP and gRPC
+// checks of a service. The proxy uses them to find the paths to expose.
 type HTTPChecks interface {
 	Notify(ctx context.Context, req *cachetype.ServiceHTTPChecksRequest, correlationID string, ch chan<- UpdateEvent) error
 }
@@ -251,8 +246,8 @@ type TrustBundle interface {
 	Notify(ctx context.Context, req *cachetype.TrustBundleReadRequest, correlationID string, ch chan<- UpdateEvent) error
 }
 
-// TrustBundleList is the interface used to consume updates about trust bundles
-// for peered clusters that the given proxy is exported to.
+// TrustBundleList is the interface that gives updates about the trust bundles
+// of the peer clusters that get the exported proxy.
 type TrustBundleList interface {
 	Notify(ctx context.Context, req *cachetype.TrustBundleListRequest, correlationID string, ch chan<- UpdateEvent) error
 }

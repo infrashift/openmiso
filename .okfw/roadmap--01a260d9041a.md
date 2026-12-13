@@ -132,6 +132,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 22n: `delta_test.go` is in `.lint-clean`. The test reads the stream gauge, the endpoints and the extension resources with checked type assertions. All files of `agent/xds` are now in `.lint-clean`, except the generated `z_xds_packages.go` and its test. The next work is `agent/proxycfg`.
    - Batch 23a: the 34 files of `agent/proxycfg-glue` are in `.lint-clean`. A `healthQuery` type splits the long `Notify` of the health query that blocks. The ACL checks do not shadow `err`, and the code checks each type assertion. The unused CE helper `buildSubjects` is gone. Next: `agent/proxycfg-sources`.
    - Batch 23b: the 7 files of `agent/proxycfg-sources` are in `.lint-clean`. The generated mocks stay out. A `syncer` type splits the long `startSync` of the catalog source. The unused constant `resyncFrequency` is gone. Next: the small files of `agent/proxycfg`.
+   - Batch 23c: `agent/proxycfg/internal/watch` and the 18 small files of `agent/proxycfg` are in `.lint-clean`. Four methods split the long `handleUpdate` of the ingress gateway. `NewUpstreamIDFromTargetID` asserts that a target ID has at least four parts. A narrow `.golangci.yml` rule removes `funlen` and `goconst` from the test fixtures `agent/proxycfg/testing*.go`, as the `_test.go` rule does. Next: the large files of `agent/proxycfg`.
 5. `agent/dns`.
 6. `api`, then `command`.
 

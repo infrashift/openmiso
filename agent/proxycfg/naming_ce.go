@@ -8,6 +8,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// UpstreamIDString encodes the parts of an upstream ID into a string.
 func UpstreamIDString(typ, dc, name string, _ *acl.EnterpriseMeta, peerName string) string {
 	ret := name
 

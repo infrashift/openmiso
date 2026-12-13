@@ -1,19 +1,18 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
-// Package proxycfg contains components for sourcing the data required to
-// configure Connect proxies. The Manager provides an API with which proxy
-// services can be registered, and coordinates the fetching (and refreshing)
-// of intentions, upstreams, discovery chain, certificates etc. Consumers
-// such as the xDS server can then subscribe to receive snapshots of this
-// data whenever it changes.
+// Package proxycfg contains the parts that get the data to configure Connect
+// proxies. The Manager has an API to register proxy services. It controls the
+// fetch and the refresh of the intentions, upstreams, discovery chain,
+// certificates and other data. Consumers such as the xDS server can subscribe
+// to get snapshots of this data after each change.
 //
 // Consul client agents support the configuration of proxies locally
 // registered to them, whereas Consul servers support both this and proxies
 // in the catalog.
 //
-// The following diagram depicts the component relationships on a server, as
-// this is the more complex mode of operation:
+// This diagram shows the relations of the parts on a server, because that is
+// the more complex mode:
 //
 //		               +-------+       1.       +------------+
 //		               | Local | ◀------------▶ | Local      |
@@ -54,3 +53,7 @@
 //		  7a. See: 2a.
 //	8. xDS server receives snapshots of configuration data whenever it changes.
 package proxycfg
+
+// protocolConfigKey is the key of the protocol in the opaque config map of a
+// proxy or an upstream.
+const protocolConfigKey = "protocol"

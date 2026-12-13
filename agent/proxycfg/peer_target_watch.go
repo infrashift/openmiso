@@ -3,6 +3,8 @@
 
 package proxycfg
 
+import "github.com/infrashift/openmiso/lib/assert"
+
 // stopPeerTargetWatch stops the peer endpoint watch and the trust bundle
 // watch of a peered discovery chain target, but only when no other upstream
 // uses them. Two upstreams can have the same peered target, and all upstreams
@@ -11,7 +13,9 @@ package proxycfg
 //
 // The caller must first remove the target from WatchedUpstreams.
 func (u *ConfigSnapshotUpstreams) stopPeerTargetWatch(targetID string) {
+	assert.That(targetID != "", "a chain target has an ID")
 	targetUID := NewUpstreamIDFromTargetID(targetID)
+	assert.That(targetUID.Name != "", "a chain target names a service")
 	if targetUID.Peer == "" {
 		return
 	}
@@ -28,6 +32,7 @@ func (u *ConfigSnapshotUpstreams) stopPeerTargetWatch(targetID string) {
 // peerTargetInUse tells if a chain target or an upstream still uses the peer
 // endpoints of targetUID. It also tells if one uses the trust bundle of the peer.
 func (u *ConfigSnapshotUpstreams) peerTargetInUse(targetUID UpstreamID) (targetUsed, peerUsed bool) {
+	assert.That(targetUID.Peer != "", "the caller gives only a peer target")
 	use := func(uid UpstreamID) {
 		if uid.Peer != targetUID.Peer {
 			return
@@ -48,5 +53,6 @@ func (u *ConfigSnapshotUpstreams) peerTargetInUse(targetUID UpstreamID) (targetU
 	for uid := range u.PeeredUpstreams {
 		use(uid)
 	}
+	assert.That(peerUsed || !targetUsed, "a target in use also uses its peer")
 	return targetUsed, peerUsed
 }
