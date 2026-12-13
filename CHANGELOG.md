@@ -57,6 +57,7 @@ change it.
 
 ### Changed
 
+- The peering write errors start with a lowercase letter, for example `missing peering ID` and `a peering already exists with the name`.
 - The state store errors that tell of an absent registration, ID or name start with a lowercase letter.
 - The error for a session behavior that is not valid starts with a lowercase letter.
 - The state store errors for a session check, a UUID length and a UUID with too many hyphens start with a lowercase letter.
@@ -283,6 +284,7 @@ change it.
 
 ### Fixed
 
+- A peering write with a new name and the ID of another peering gives an error. Before, the server stopped. A peering write without a peering also gives an error.
 - When the server cannot read the intentions for the service topology, the error gives the cause.
 - The error for a service-intentions config entry from `config_entries.bootstrap` when Connect is off starts with a lowercase letter.
 - A new server no longer refuses a service-intentions config entry while the leader starts. Before, the write failed until the leader had moved the legacy intentions.

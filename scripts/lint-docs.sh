@@ -24,6 +24,7 @@ terms=(
   datacenter Datacenter federation peering autopilot snapshot management
   distribution transaction normalization terminating decision enforcement
   authorization usage Usage expiration destination precedence deregistration
+  dialing pending establishment deletion
 )
 
 args=(--fail-on warning)

@@ -1234,7 +1234,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 				},
 			},
 			expect: expectations{
-				err: `A peering already exists with the name "baz" and a different ID`,
+				err: `a peering already exists with the name "baz" and a different ID`,
 			},
 		},
 		{
@@ -1250,7 +1250,7 @@ func TestStore_PeeringWrite(t *testing.T) {
 				},
 			},
 			expect: expectations{
-				err: "Cannot switch peering dialing mode from true to false",
+				err: "cannot switch peering dialing mode from true to false",
 			},
 		},
 		{
@@ -2999,4 +2999,30 @@ func TestStateStore_Peering_Snapshot_Restore(t *testing.T) {
 			partitionedIndexEntryName(tablePeeringSecretUUIDs, "default"),
 		))
 	})
+}
+
+// TestStore_PeeringWrite_IDInUse writes a new name with the ID of another
+// peering. The store read a nil peering for the error text before, so the
+// FSM stopped the server.
+func TestStore_PeeringWrite_IDInUse(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.PeeringWrite(10, &pbpeering.PeeringWriteRequest{
+		Peering: &pbpeering.Peering{ID: testFooPeerID, Name: "foo"},
+	}))
+
+	err := s.PeeringWrite(11, &pbpeering.PeeringWriteRequest{
+		Peering: &pbpeering.Peering{ID: testFooPeerID, Name: "bar"},
+	})
+	require.ErrorContains(t, err, `a peering already exists with the ID "`+testFooPeerID+`" and a different name "foo"`)
+
+	_, p, err := s.PeeringRead(nil, Query{Value: "bar"})
+	require.NoError(t, err)
+	require.Nil(t, p)
+}
+
+// TestStore_PeeringWrite_NoPeering writes a request without a peering. It
+// must give an error and not stop the server.
+func TestStore_PeeringWrite_NoPeering(t *testing.T) {
+	s := testStateStore(t)
+	require.ErrorContains(t, s.PeeringWrite(10, &pbpeering.PeeringWriteRequest{}), "missing peering")
 }

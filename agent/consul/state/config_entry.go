@@ -988,7 +988,7 @@ func validateProposedConfigEntryInServiceGraph(
 
 		entry := newEntry.(*structs.ExportedServicesConfigEntry)
 
-		_, serviceList, err := listServicesExportedToAnyPeerByConfigEntry(nil, tx, entry.EnterpriseMeta, map[configentry.KindName]structs.ConfigEntry{
+		serviceList, err := listServicesExportedToAnyPeerByConfigEntry(nil, tx, entry.EnterpriseMeta, map[configentry.KindName]structs.ConfigEntry{
 			configentry.NewKindNameForEntry(entry): entry,
 		})
 		if err != nil {
@@ -1232,7 +1232,7 @@ func validateProposedConfigEntryInServiceGraph(
 		exportedServices, ok := exportedServicesByPartition[partition]
 		if !ok {
 			entMeta := structs.NodeEnterpriseMetaInPartition(partition)
-			_, exportedServices, err = listAllExportedServices(nil, tx, overrides, *entMeta)
+			exportedServices, err = listAllExportedServices(nil, tx, overrides, *entMeta)
 			if err != nil {
 				return err
 			}

@@ -312,7 +312,7 @@ func (s *Server) GenerateToken(
 			// generate an ID and try to insert and only one wins. This detects the
 			// collision and forces the loser to discard its generated ID and use
 			// the one from the other server.
-			if strings.Contains(err.Error(), "A peering already exists with the name") {
+			if strings.Contains(err.Error(), state.PeeringNameInUseText) {
 				// retry to fetch existing peering
 				continue
 			}

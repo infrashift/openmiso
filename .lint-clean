@@ -85,3 +85,5 @@ agent/consul/state/catalog_events.go
 agent/consul/state/store_integration_test.go
 agent/consul/state/intention.go
 agent/consul/state/intention_ce.go
+agent/consul/state/peering.go
+agent/consul/state/peering_ce.go
