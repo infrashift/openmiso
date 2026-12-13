@@ -18,14 +18,14 @@ import (
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 )
 
-// CacheInternalServiceDump satisfies the proxycfg.InternalServiceDump
-// interface by sourcing data from the agent cache.
+// CacheInternalServiceDump implements the proxycfg.InternalServiceDump
+// interface. It reads the data from the agent cache.
 func CacheInternalServiceDump(c *cache.Cache) proxycfg.InternalServiceDump {
 	return &cacheInternalServiceDump{c}
 }
 
-// cacheInternalServiceDump wraps the underlying cache-type to return a simpler
-// subset of the response (as this is all we use in proxycfg).
+// cacheInternalServiceDump wraps the cache type. It returns only the part of
+// the response that proxycfg uses.
 type cacheInternalServiceDump struct {
 	c *cache.Cache
 }
@@ -35,7 +35,7 @@ func (c *cacheInternalServiceDump) Notify(ctx context.Context, req *structs.Serv
 
 	return c.c.NotifyCallback(ctx, cachetype.InternalServiceDumpName, req, correlationID,
 		func(ctx context.Context, event cache.UpdateEvent) {
-			if r, _ := event.Result.(*structs.IndexedNodesWithGateways); r != nil {
+			if r, ok := event.Result.(*structs.IndexedNodesWithGateways); ok && r != nil {
 				event.Result = &structs.IndexedCheckServiceNodes{
 					Nodes:     r.Nodes,
 					QueryMeta: r.QueryMeta,
@@ -45,9 +45,9 @@ func (c *cacheInternalServiceDump) Notify(ctx context.Context, req *structs.Serv
 		})
 }
 
-// ServerInternalServiceDump satisfies the proxycfg.InternalServiceDump
-// interface by sourcing data from a blocking query against the server's
-// state store.
+// ServerInternalServiceDump implements the proxycfg.InternalServiceDump
+// interface. It reads the data from the state store of the server, with a
+// query that blocks until the data changes.
 func ServerInternalServiceDump(deps ServerDataSourceDeps, remoteSource proxycfg.InternalServiceDump) proxycfg.InternalServiceDump {
 	return &serverInternalServiceDump{deps, remoteSource}
 }
@@ -67,8 +67,8 @@ func (s *serverInternalServiceDump) Notify(ctx context.Context, req *structs.Ser
 		return err
 	}
 
-	// This is just the small subset of the Internal.ServiceDump RPC handler used
-	// by proxycfg.
+	// This is only the small part of the Internal.ServiceDump RPC handler that
+	// proxycfg uses.
 	return watch.ServerLocalNotify(ctx, correlationID, s.deps.GetStore,
 		func(ws memdb.WatchSet, store Store) (uint64, *structs.IndexedCheckServiceNodes, error) {
 			authz, err := s.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, &req.EnterpriseMeta, nil)
@@ -85,7 +85,11 @@ func (s *serverInternalServiceDump) Notify(ctx context.Context, req *structs.Ser
 			if err != nil {
 				return 0, nil, fmt.Errorf("could not filter local service dump: %w", err)
 			}
-			nodes = raw.(structs.CheckServiceNodes)
+			filtered, ok := raw.(structs.CheckServiceNodes)
+			if !ok {
+				return 0, nil, fmt.Errorf("unexpected type of the filtered service dump: %T", raw)
+			}
+			nodes = filtered
 
 			aclfilter.New(authz, s.deps.Logger).Filter(&nodes)
 

@@ -127,12 +127,12 @@ func TestServerInternalServiceDump(t *testing.T) {
 }
 
 func newMockInternalServiceDump(t *testing.T) *mockInternalServiceDump {
-	mock := &mockInternalServiceDump{}
-	mock.Mock.Test(t)
+	m := &mockInternalServiceDump{}
+	m.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() { m.AssertExpectations(t) })
 
-	return mock
+	return m
 }
 
 type mockInternalServiceDump struct {

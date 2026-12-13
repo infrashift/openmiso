@@ -17,14 +17,15 @@ import (
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 )
 
-// CacheGatewayServices satisfies the proxycfg.GatewayServices interface by
-// sourcing data from the agent cache.
+// CacheGatewayServices implements the proxycfg.GatewayServices interface. It
+// reads the data from the agent cache.
 func CacheGatewayServices(c *cache.Cache) proxycfg.GatewayServices {
 	return &cacheProxyDataSource[*structs.ServiceSpecificRequest]{c, cachetype.GatewayServicesName}
 }
 
-// ServerGatewayServices satisfies the proxycfg.GatewayServices interface by
-// sourcing data from a blocking query against the server's state store.
+// ServerGatewayServices implements the proxycfg.GatewayServices interface. It
+// reads the data from the state store of the server, with a query that blocks
+// until the data changes.
 func ServerGatewayServices(deps ServerDataSourceDeps) proxycfg.GatewayServices {
 	return &serverGatewayServices{deps}
 }
@@ -41,8 +42,8 @@ func (s *serverGatewayServices) Notify(ctx context.Context, req *structs.Service
 			if err != nil {
 				return 0, nil, err
 			}
-			if err := authz.ToAllowAuthorizer().ServiceReadAllowed(req.ServiceName, &authzContext); err != nil {
-				return 0, nil, err
+			if denyErr := authz.ToAllowAuthorizer().ServiceReadAllowed(req.ServiceName, &authzContext); denyErr != nil {
+				return 0, nil, denyErr
 			}
 
 			index, services, err := store.GatewayServices(ws, req.ServiceName, &req.EnterpriseMeta)

@@ -102,12 +102,12 @@ func TestServerResolvedServiceConfig(t *testing.T) {
 }
 
 func newMockResolvedServiceConfig(t *testing.T) *mockResolvedServiceConfig {
-	mock := &mockResolvedServiceConfig{}
-	mock.Mock.Test(t)
+	m := &mockResolvedServiceConfig{}
+	m.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() { m.AssertExpectations(t) })
 
-	return mock
+	return m
 }
 
 type mockResolvedServiceConfig struct {

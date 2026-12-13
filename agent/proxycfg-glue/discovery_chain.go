@@ -17,18 +17,18 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// CacheCompiledDiscoveryChain satisfies the proxycfg.CompiledDiscoveryChain
-// interface by sourcing data from the agent cache.
+// CacheCompiledDiscoveryChain implements the proxycfg.CompiledDiscoveryChain
+// interface. It reads the data from the agent cache.
 func CacheCompiledDiscoveryChain(c *cache.Cache) proxycfg.CompiledDiscoveryChain {
 	return &cacheProxyDataSource[*structs.DiscoveryChainRequest]{c, cachetype.CompiledDiscoveryChainName}
 }
 
-// ServerCompiledDiscoveryChain satisfies the proxycfg.CompiledDiscoveryChain
-// interface by sourcing data from a blocking query against the server's state
-// store.
+// ServerCompiledDiscoveryChain implements the proxycfg.CompiledDiscoveryChain
+// interface. It reads the data from the state store of the server, with a
+// query that blocks until the data changes.
 //
-// Requests for services in remote datacenters will be delegated to the given
-// remoteSource (i.e. CacheCompiledDiscoveryChain).
+// For a service in a remote datacenter, it uses remoteSource (for example
+// CacheCompiledDiscoveryChain).
 func ServerCompiledDiscoveryChain(deps ServerDataSourceDeps, remoteSource proxycfg.CompiledDiscoveryChain) proxycfg.CompiledDiscoveryChain {
 	return &serverCompiledDiscoveryChain{deps, remoteSource}
 }
@@ -38,7 +38,7 @@ type serverCompiledDiscoveryChain struct {
 	remoteSource proxycfg.CompiledDiscoveryChain
 }
 
-func (s serverCompiledDiscoveryChain) Notify(ctx context.Context, req *structs.DiscoveryChainRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
+func (s *serverCompiledDiscoveryChain) Notify(ctx context.Context, req *structs.DiscoveryChainRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
 	if req.Datacenter != s.deps.Datacenter {
 		return s.remoteSource.Notify(ctx, req, correlationID, ch)
 	}
@@ -67,11 +67,11 @@ func (s serverCompiledDiscoveryChain) Notify(ctx context.Context, req *structs.D
 			if err != nil {
 				return 0, nil, err
 			}
-			if err := authz.ToAllowAuthorizer().ServiceReadAllowed(req.Name, &authzContext); err != nil {
-				// TODO(agentless): the agent cache handles acl.IsErrNotFound specially to
-				// prevent endlessly retrying if an ACL token is deleted. We should probably
-				// do this in watch.ServerLocalNotify too.
-				return 0, nil, err
+			if denyErr := authz.ToAllowAuthorizer().ServiceReadAllowed(req.Name, &authzContext); denyErr != nil {
+				// TODO(agentless): the agent cache has a special case for
+				// acl.IsErrNotFound. Then it stops the retries after a user deletes an
+				// ACL token. Do this in watch.ServerLocalNotify too.
+				return 0, nil, denyErr
 			}
 
 			index, chain, entries, err := store.ServiceDiscoveryChain(ws, req.Name, entMeta, &compileReq)

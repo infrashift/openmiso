@@ -55,9 +55,9 @@ func TestServerServiceList(t *testing.T) {
 		go store.Run(ctx)
 
 		publisher := stream.NewEventPublisher(10 * time.Second)
-		publisher.RegisterHandler(pbsubscribe.Topic_ServiceList,
+		require.NoError(t, publisher.RegisterHandler(pbsubscribe.Topic_ServiceList,
 			func(stream.SubscribeRequest, stream.SnapshotAppender) (uint64, error) { return index, nil },
-			true)
+			true))
 		go publisher.Run(ctx)
 
 		dataSource := ServerServiceList(ServerDataSourceDeps{
@@ -99,7 +99,7 @@ func TestServerServiceList(t *testing.T) {
 			result := getEventResult[*structs.IndexedServiceList](t, eventCh)
 			require.Len(t, result.Services, 2)
 
-			var names []string
+			names := make([]string, 0, len(result.Services))
 			for _, service := range result.Services {
 				names = append(names, service.Name)
 			}
@@ -126,12 +126,12 @@ func TestServerServiceList(t *testing.T) {
 }
 
 func newMockServiceList(t *testing.T) *mockServiceList {
-	mock := &mockServiceList{}
-	mock.Mock.Test(t)
+	m := &mockServiceList{}
+	m.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() { m.AssertExpectations(t) })
 
-	return mock
+	return m
 }
 
 type mockServiceList struct {

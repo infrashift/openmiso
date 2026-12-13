@@ -33,7 +33,9 @@ func getEventResult[ResultType any](t *testing.T, eventCh <-chan proxycfg.Update
 		t.Fatal("timeout waiting for event")
 	}
 
-	panic("this should never be reached")
+	// t.Fatal stops the test, so the function never gets here.
+	var zero ResultType
+	return zero
 }
 
 func expectNoEvent(t *testing.T, eventCh <-chan proxycfg.UpdateEvent) {
@@ -55,5 +57,6 @@ func getEventError(t *testing.T, eventCh <-chan proxycfg.UpdateEvent) error {
 		t.Fatal("timeout waiting for event")
 	}
 
-	panic("this should never be reached")
+	// t.Fatal stops the test, so the function never gets here.
+	return nil
 }

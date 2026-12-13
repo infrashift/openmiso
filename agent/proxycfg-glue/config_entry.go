@@ -16,26 +16,27 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
-// CacheConfigEntry satisfies the proxycfg.ConfigEntry interface by sourcing
+// CacheConfigEntry implements the proxycfg.ConfigEntry interface. It reads the
 // data from the agent cache.
 func CacheConfigEntry(c *cache.Cache) proxycfg.ConfigEntry {
 	return &cacheProxyDataSource[*structs.ConfigEntryQuery]{c, cachetype.ConfigEntryName}
 }
 
-// CacheConfigEntryList satisfies the proxycfg.ConfigEntryList interface by
-// sourcing data from the agent cache.
+// CacheConfigEntryList implements the proxycfg.ConfigEntryList interface. It
+// reads the data from the agent cache.
 func CacheConfigEntryList(c *cache.Cache) proxycfg.ConfigEntryList {
 	return &cacheProxyDataSource[*structs.ConfigEntryQuery]{c, cachetype.ConfigEntryListName}
 }
 
-// ServerConfigEntry satisfies the proxycfg.ConfigEntry interface by sourcing
-// data from a local materialized view (backed by an EventPublisher subscription).
+// ServerConfigEntry implements the proxycfg.ConfigEntry interface. It reads
+// the data from a local materialized view. The EventPublisher fills the view.
 func ServerConfigEntry(deps ServerDataSourceDeps) proxycfg.ConfigEntry {
 	return serverConfigEntry{deps}
 }
 
-// ServerConfigEntryList satisfies the proxycfg.ConfigEntry interface by sourcing
-// data from a local materialized view (backed by an EventPublisher subscription).
+// ServerConfigEntryList implements the proxycfg.ConfigEntry interface. It
+// reads the data from a local materialized view. The EventPublisher fills the
+// view.
 func ServerConfigEntryList(deps ServerDataSourceDeps) proxycfg.ConfigEntryList {
 	return serverConfigEntry{deps}
 }
@@ -121,7 +122,7 @@ func (r *configEntryRequest) Request(index uint64) *pbsubscribe.SubscribeRequest
 		Topic:      r.topic,
 		Index:      index,
 		Datacenter: r.req.Datacenter,
-		Token:      r.req.QueryOptions.Token,
+		Token:      r.req.Token,
 	}
 
 	if name := r.req.Name; name == "" {

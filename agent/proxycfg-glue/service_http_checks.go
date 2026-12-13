@@ -13,17 +13,17 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// CacheHTTPChecks satisifies the proxycfg.HTTPChecks interface by sourcing
+// CacheHTTPChecks implements the proxycfg.HTTPChecks interface. It reads the
 // data from the agent cache.
 func CacheHTTPChecks(c *cache.Cache) proxycfg.HTTPChecks {
 	return &cacheProxyDataSource[*cachetype.ServiceHTTPChecksRequest]{c, cachetype.ServiceHTTPChecksName}
 }
 
-// ServerHTTPChecks satisifies the proxycfg.HTTPChecks interface.
-// It sources data from the server agent cache if the service exists in the local state, else
-// it is a no-op since the checks can only be performed by local agents.
+// ServerHTTPChecks implements the proxycfg.HTTPChecks interface. When the
+// local state has the service, it reads the data from the agent cache of the
+// server. Else it does nothing, because only the local agents run the checks.
 func ServerHTTPChecks(deps ServerDataSourceDeps, nodeName string, cacheSource proxycfg.HTTPChecks, localState *local.State) proxycfg.HTTPChecks {
-	return serverHTTPChecks{deps, nodeName, cacheSource, localState}
+	return &serverHTTPChecks{deps, nodeName, cacheSource, localState}
 }
 
 type serverHTTPChecks struct {
@@ -33,7 +33,7 @@ type serverHTTPChecks struct {
 	localState  *local.State
 }
 
-func (c serverHTTPChecks) Notify(ctx context.Context, req *cachetype.ServiceHTTPChecksRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
+func (c *serverHTTPChecks) Notify(ctx context.Context, req *cachetype.ServiceHTTPChecksRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
 	// if the service exists in the current server agent local state, delegate to the cache data source
 	if req.NodeName == c.nodeName && c.localState.ServiceExists(structs.ServiceID{ID: req.ServiceID, EnterpriseMeta: req.EnterpriseMeta}) {
 		return c.cacheSource.Notify(ctx, req, correlationID, ch)

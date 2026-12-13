@@ -94,18 +94,18 @@ func TestServerCompiledDiscoveryChain(t *testing.T) {
 			MaxInboundConnections: 1,
 		}))
 
-		// Should no longer receive events for this service.
+		// The data source sends no more events for this service.
 		expectNoEvent(t, eventCh)
 	})
 }
 
 func newMockCompiledDiscoveryChain(t *testing.T) *mockCompiledDiscoveryChain {
-	mock := &mockCompiledDiscoveryChain{}
-	mock.Mock.Test(t)
+	m := &mockCompiledDiscoveryChain{}
+	m.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() { m.AssertExpectations(t) })
 
-	return mock
+	return m
 }
 
 type mockCompiledDiscoveryChain struct {

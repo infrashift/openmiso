@@ -136,7 +136,7 @@ func TestServerHealthBlocking(t *testing.T) {
 				service_prefix: web: policy: "read"
 			`)
 
-			// Start a stream where insufficient permissions are denied
+			// Start a stream without enough permissions. The ACLs deny it.
 			aclDenyCh := make(chan proxycfg.UpdateEvent)
 			aclResolver.SwapAuthorizer(authzDeny)
 			require.NoError(t, dataSource.Notify(ctx, &structs.ServiceSpecificRequest{
@@ -146,14 +146,14 @@ func TestServerHealthBlocking(t *testing.T) {
 			}, "", aclDenyCh))
 			require.ErrorContains(t, getEventError(t, aclDenyCh), "Permission denied")
 
-			// Adding ACL permissions will send valid data
+			// After the test adds ACL permissions, the stream sends valid data.
 			aclResolver.SwapAuthorizer(authzAllow)
 			time.Sleep(dataSource.watchTimeout)
 			result := getEventResult[*structs.IndexedCheckServiceNodes](t, aclDenyCh)
 			require.Len(t, result.Nodes, 1)
 			require.Equal(t, "web-sidecar-proxy", result.Nodes[0].Service.Service)
 
-			// Start a stream where sufficient permissions are allowed
+			// Start a stream with enough permissions. The ACLs allow it.
 			aclAllowCh := make(chan proxycfg.UpdateEvent)
 			aclResolver.SwapAuthorizer(authzAllow)
 			require.NoError(t, dataSource.Notify(ctx, &structs.ServiceSpecificRequest{
@@ -165,13 +165,13 @@ func TestServerHealthBlocking(t *testing.T) {
 			require.Len(t, result.Nodes, 1)
 			require.Equal(t, "web-sidecar-proxy", result.Nodes[0].Service.Service)
 
-			// Removing ACL permissions will send empty data
+			// After the test removes ACL permissions, the stream sends empty data.
 			aclResolver.SwapAuthorizer(authzDeny)
 			time.Sleep(dataSource.watchTimeout)
 			result = getEventResult[*structs.IndexedCheckServiceNodes](t, aclAllowCh)
 			require.Len(t, result.Nodes, 0)
 
-			// Adding ACL permissions will send valid data
+			// After the test adds ACL permissions, the stream sends valid data.
 			aclResolver.SwapAuthorizer(authzAllow)
 			time.Sleep(dataSource.watchTimeout)
 			result = getEventResult[*structs.IndexedCheckServiceNodes](t, aclAllowCh)

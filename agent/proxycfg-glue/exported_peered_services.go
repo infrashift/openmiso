@@ -16,15 +16,15 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// CacheExportedPeeredServices satisfies the proxycfg.ExportedPeeredServices
-// interface by sourcing data from the agent cache.
+// CacheExportedPeeredServices implements the proxycfg.ExportedPeeredServices
+// interface. It reads the data from the agent cache.
 func CacheExportedPeeredServices(c *cache.Cache) proxycfg.ExportedPeeredServices {
 	return &cacheProxyDataSource[*structs.DCSpecificRequest]{c, cachetype.ExportedPeeredServicesName}
 }
 
-// ServerExportedPeeredServices satisifies the proxycfg.ExportedPeeredServices
-// interface by sourcing data from a blocking query against the server's state
-// store.
+// ServerExportedPeeredServices implements the proxycfg.ExportedPeeredServices
+// interface. It reads the data from the state store of the server, with a
+// query that blocks until the data changes.
 func ServerExportedPeeredServices(deps ServerDataSourceDeps) proxycfg.ExportedPeeredServices {
 	return &serverExportedPeeredServices{deps}
 }

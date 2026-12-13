@@ -18,26 +18,25 @@ import (
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 )
 
-// ServerHealthBlocking exists due to a bug with the streaming backend and its interaction with ACLs.
-// Whenever an exported-services config entry is modified, this is effectively an ACL change.
-// Assume the following situation:
-//   - no services are exported
-//   - an upstream watch to service X is spawned
-//   - the streaming backend filters out data for service X (because it's not exported yet)
-//   - service X is finally exported
+// ServerHealthBlocking is a workaround for a bug of the stream backend with
+// ACLs. Each change of an exported-services config entry is an ACL change.
+// For example:
+//   - No service has an export.
+//   - A proxy starts an upstream watch of service X.
+//   - The stream backend removes the data of service X, because X has no export.
+//   - Then service X gets an export.
 //
-// In this situation, the streaming backend does not trigger a refresh of its data.
-// This means that any events that were supposed to have been received prior to the export are NOT backfilled,
-// and the watches never see service X spawning.
+// Then the stream backend does not refresh its data. It does not send the
+// events from before the export again. So the watches never see service X.
 //
-// We currently have decided to not trigger a stream refresh in this situation due to the potential for a
-// thundering herd effect (touching exports would cause a re-fetch of all watches for that partition, potentially).
-// Therefore, this local blocking-query approach exists for agentless.
+// A refresh of the stream can cause a large burst of fetches. A change of the
+// exports can make all the watches of the partition fetch again. So OpenMiso
+// does not refresh the stream. Agentless proxies use this local query that
+// blocks.
 //
-// It's also worth noting that the streaming subscription is currently bypassed most of the time with agentful,
-// because proxycfg has a `req.Source.Node != ""` which prevents the `streamingEnabled` check from passing.
-// This means that while agents should technically have this same issue, they don't experience it with mesh health
-// watches.
+// With an agent, proxycfg sets `req.Source.Node`, so the `streamingEnabled`
+// check fails and the stream is not used. So the agents have the same bug in
+// theory, but their mesh health watches do not show it.
 func ServerHealthBlocking(deps ServerDataSourceDeps, remoteSource proxycfg.Health) *serverHealthBlocking {
 	return &serverHealthBlocking{deps, remoteSource, 5 * time.Minute}
 }
@@ -48,30 +47,18 @@ type serverHealthBlocking struct {
 	watchTimeout time.Duration
 }
 
-// Notify is mostly a copy of the function in `agent/consul/health_endpoint.go` with a few minor tweaks.
-// Most notably, some query features unnecessary for mesh have been stripped out.
+// `Notify` is almost a copy of the function in `agent/consul/health_endpoint.go`.
+// It has no query features that the mesh does not use.
 func (h *serverHealthBlocking) Notify(ctx context.Context, args *structs.ServiceSpecificRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
 	if args.Datacenter != h.deps.Datacenter {
 		return h.remoteSource.Notify(ctx, remoteHealthRequest(args), correlationID, ch)
 	}
 
-	// Verify the arguments
 	if args.ServiceName == "" {
-		return fmt.Errorf("Must provide service name")
+		return fmt.Errorf("must provide service name")
 	}
-	if args.EnterpriseMeta.PartitionOrDefault() == acl.WildcardName {
-		return fmt.Errorf("Wildcards are not allowed in the partition field")
-	}
-
-	// Determine the function we'll call
-	var f func(memdb.WatchSet, Store, *structs.ServiceSpecificRequest) (uint64, structs.CheckServiceNodes, error)
-	switch {
-	case args.Connect:
-		f = serviceNodesConnect
-	case args.Ingress:
-		f = serviceNodesIngress
-	default:
-		f = serviceNodesDefault
+	if args.PartitionOrDefault() == acl.WildcardName {
+		return fmt.Errorf("wildcards are not allowed in the partition field")
 	}
 
 	filter, err := bexpr.CreateFilter(args.Filter, nil, structs.CheckServiceNode{})
@@ -79,76 +66,106 @@ func (h *serverHealthBlocking) Notify(ctx context.Context, args *structs.Service
 		return err
 	}
 
-	var hadResults bool = false
-	return watch.ServerLocalNotify(ctx, correlationID, h.deps.GetStore,
-		func(ws memdb.WatchSet, store Store) (uint64, *structs.IndexedCheckServiceNodes, error) {
-			// This is necessary so that service export changes are eventually picked up, since
-			// they won't trigger the watch themselves.
-			timeoutCh := make(chan struct{})
-			time.AfterFunc(h.watchTimeout, func() {
-				close(timeoutCh)
-			})
-			ws.Add(timeoutCh)
+	q := &healthQuery{h: h, args: args, filter: filter, correlationID: correlationID}
+	return watch.ServerLocalNotify(ctx, correlationID, h.deps.GetStore, q.run,
+		dispatchBlockingQueryUpdate[*structs.IndexedCheckServiceNodes](ch))
+}
 
-			authzContext := acl.AuthorizerContext{
-				Peer: args.PeerName,
-			}
-			authz, err := h.deps.ACLResolver.ResolveTokenAndDefaultMeta(args.Token, &args.EnterpriseMeta, &authzContext)
-			if err != nil {
-				return 0, nil, err
-			}
-			// If we're doing a connect or ingress query, we need read access to the service
-			// we're trying to find proxies for, so check that.
-			if args.Connect || args.Ingress {
-				if authz.ServiceRead(args.ServiceName, &authzContext) != acl.Allow {
-					// If access was somehow revoked (via token deletion or unexporting), then we clear the
-					// last-known results before triggering an error. This way, the proxies will actually update
-					// their data, rather than holding onto the last-known list of healthy nodes indefinitely.
-					if hadResults {
-						hadResults = false
-						h.deps.Logger.Debug("serverHealthBlocking emitting zero check-service-nodes due to insufficient ACL privileges",
-							"serviceName", structs.NewServiceName(args.ServiceName, &args.EnterpriseMeta),
-							"correlationID", correlationID,
-							"connect", args.Connect,
-							"ingress", args.Ingress,
-						)
-						return 0, &structs.IndexedCheckServiceNodes{}, watch.ErrorACLResetData
-					}
-					return 0, nil, acl.ErrPermissionDenied
-				}
-			}
+// healthQuery is one health query of serverHealthBlocking that blocks.
+type healthQuery struct {
+	h             *serverHealthBlocking
+	args          *structs.ServiceSpecificRequest
+	filter        *bexpr.Filter
+	correlationID string
+	// hadResults tells if the last run sent results. Only the goroutine of
+	// the watch reads and writes it.
+	hadResults bool
+}
 
-			var thisReply structs.IndexedCheckServiceNodes
-			thisReply.Index, thisReply.Nodes, err = f(ws, store, args)
-			if err != nil {
-				return 0, nil, err
-			}
+// run does one run of the query on the state store.
+func (q *healthQuery) run(ws memdb.WatchSet, store Store) (uint64, *structs.IndexedCheckServiceNodes, error) {
+	// A change of the service exports does not fire the watch. The timeout
+	// makes the query run again, so that it sees the change.
+	timeoutCh := make(chan struct{})
+	time.AfterFunc(q.h.watchTimeout, func() {
+		close(timeoutCh)
+	})
+	ws.Add(timeoutCh)
 
-			raw, err := filter.Execute(thisReply.Nodes)
-			if err != nil {
-				return 0, nil, err
-			}
-			thisReply.Nodes = raw.(structs.CheckServiceNodes)
+	args := q.args
+	aclCtx := acl.AuthorizerContext{Peer: args.PeerName}
+	authz, err := q.h.deps.ACLResolver.ResolveTokenAndDefaultMeta(args.Token, &args.EnterpriseMeta, &aclCtx)
+	if err != nil {
+		return 0, nil, err
+	}
+	// A connect or ingress query needs read access to the service of the
+	// proxies.
+	if (args.Connect || args.Ingress) && authz.ServiceRead(args.ServiceName, &aclCtx) != acl.Allow {
+		return q.denied()
+	}
 
-			// Note: we filter the results with ACLs *after* applying the user-supplied
-			// bexpr filter, to ensure QueryMeta.ResultsFilteredByACLs does not include
-			// results that would be filtered out even if the user did have permission.
-			if err := h.filterACL(&authzContext, args.Token, &thisReply); err != nil {
-				return 0, nil, err
-			}
+	reply := structs.IndexedCheckServiceNodes{}
+	reply.Index, reply.Nodes, err = serviceNodesFor(ws, store, args)
+	if err != nil {
+		return 0, nil, err
+	}
+	raw, err := q.filter.Execute(reply.Nodes)
+	if err != nil {
+		return 0, nil, err
+	}
+	nodes, ok := raw.(structs.CheckServiceNodes)
+	if !ok {
+		return 0, nil, fmt.Errorf("unexpected type of the filtered nodes: %T", raw)
+	}
+	reply.Nodes = nodes
 
-			hadResults = true
-			h.deps.Logger.Trace("serverHealthBlocking emitting check-service-nodes",
-				"serviceName", structs.NewServiceName(args.ServiceName, &args.EnterpriseMeta),
-				"correlationID", correlationID,
-				"connect", args.Connect,
-				"ingress", args.Ingress,
-				"nodes", len(thisReply.Nodes),
-			)
-			return thisReply.Index, &thisReply, nil
-		},
-		dispatchBlockingQueryUpdate[*structs.IndexedCheckServiceNodes](ch),
+	// The ACL filter comes after the bexpr filter of the user. Then
+	// QueryMeta.ResultsFilteredByACLs does not count the results that the
+	// bexpr filter removes.
+	if filterErr := q.h.filterACL(&aclCtx, args.Token, &reply); filterErr != nil {
+		return 0, nil, filterErr
+	}
+
+	q.hadResults = true
+	q.h.deps.Logger.Trace("serverHealthBlocking emitting check-service-nodes",
+		"serviceName", structs.NewServiceName(args.ServiceName, &args.EnterpriseMeta),
+		"correlationID", q.correlationID,
+		"connect", args.Connect,
+		"ingress", args.Ingress,
+		"nodes", len(reply.Nodes),
 	)
+	return reply.Index, &reply, nil
+}
+
+// denied returns the result of a query that the ACLs deny. When the last run
+// sent results, a user deleted the token or removed the service export. Then
+// the query sends an empty result first. So the proxies clear the old healthy
+// nodes, and do not keep them forever.
+func (q *healthQuery) denied() (uint64, *structs.IndexedCheckServiceNodes, error) {
+	if !q.hadResults {
+		return 0, nil, acl.ErrPermissionDenied
+	}
+	q.hadResults = false
+	q.h.deps.Logger.Debug("serverHealthBlocking emitting zero check-service-nodes due to insufficient ACL privileges",
+		"serviceName", structs.NewServiceName(q.args.ServiceName, &q.args.EnterpriseMeta),
+		"correlationID", q.correlationID,
+		"connect", q.args.Connect,
+		"ingress", q.args.Ingress,
+	)
+	return 0, &structs.IndexedCheckServiceNodes{}, watch.ErrorACLResetData
+}
+
+// serviceNodesFor returns the service nodes of a connect, an ingress or a
+// default health query.
+func serviceNodesFor(ws memdb.WatchSet, store Store, args *structs.ServiceSpecificRequest) (uint64, structs.CheckServiceNodes, error) {
+	switch {
+	case args.Connect:
+		return serviceNodesConnect(ws, store, args)
+	case args.Ingress:
+		return serviceNodesIngress(ws, store, args)
+	default:
+		return serviceNodesDefault(ws, store, args)
+	}
 }
 
 func (h *serverHealthBlocking) filterACL(authz *acl.AuthorizerContext, token string, subj *structs.IndexedCheckServiceNodes) error {

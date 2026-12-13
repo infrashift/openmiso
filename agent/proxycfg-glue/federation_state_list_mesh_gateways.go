@@ -16,15 +16,17 @@ import (
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 )
 
-// CacheFederationStateListMeshGateways satisfies the proxycfg.FederationStateListMeshGateways
-// interface by sourcing data from the agent cache.
+// CacheFederationStateListMeshGateways implements the
+// proxycfg.FederationStateListMeshGateways interface. It reads the data from
+// the agent cache.
 func CacheFederationStateListMeshGateways(c *cache.Cache) proxycfg.FederationStateListMeshGateways {
 	return &cacheProxyDataSource[*structs.DCSpecificRequest]{c, cachetype.FederationStateListMeshGatewaysName}
 }
 
-// ServerFederationStateListMeshGateways satisfies the proxycfg.FederationStateListMeshGateways
-// interface by sourcing data from a blocking query against the server's state
-// store.
+// ServerFederationStateListMeshGateways implements the
+// proxycfg.FederationStateListMeshGateways interface. It reads the data from
+// the state store of the server, with a query that blocks until the data
+// changes.
 func ServerFederationStateListMeshGateways(deps ServerDataSourceDeps) proxycfg.FederationStateListMeshGateways {
 	return &serverFederationStateListMeshGateways{deps}
 }
@@ -49,7 +51,7 @@ func (s *serverFederationStateListMeshGateways) Notify(ctx context.Context, req 
 			results := make(map[string]structs.CheckServiceNodes)
 			for _, fs := range fedStates {
 				if gws := fs.MeshGateways; len(gws) != 0 {
-					// Shallow clone to prevent ACL filtering manipulating the slice in memdb.
+					// Make a shallow clone. Then the ACL filter cannot change the slice in memdb.
 					results[fs.Datacenter] = gws.ShallowClone()
 				}
 			}

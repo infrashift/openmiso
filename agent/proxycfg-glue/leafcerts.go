@@ -10,8 +10,8 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 )
 
-// LocalLeafCerts satisfies the proxycfg.LeafCertificate interface by sourcing data from
-// the given leafcert.Manager.
+// LocalLeafCerts implements the proxycfg.LeafCertificate interface. It reads
+// the data from the leafcert.Manager.
 func LocalLeafCerts(m *leafcert.Manager) proxycfg.LeafCertificate {
 	return &localLeafCerts{m}
 }

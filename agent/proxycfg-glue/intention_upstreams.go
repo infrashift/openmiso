@@ -16,32 +16,33 @@ import (
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 )
 
-// CacheIntentionUpstreams satisfies the proxycfg.IntentionUpstreams interface
-// by sourcing upstreams for the given service, inferred from intentions, from
-// the agent cache.
+// CacheIntentionUpstreams implements the proxycfg.IntentionUpstreams
+// interface. It gives the upstreams of the service, from the intentions. It
+// reads them from the agent cache.
 func CacheIntentionUpstreams(c *cache.Cache) proxycfg.IntentionUpstreams {
 	return &cacheProxyDataSource[*structs.ServiceSpecificRequest]{c, cachetype.IntentionUpstreamsName}
 }
 
-// CacheIntentionUpstreamsDestination satisfies the proxycfg.IntentionUpstreams
-// interface by sourcing upstreams for the given destination, inferred from
-// intentions, from the agent cache.
+// CacheIntentionUpstreamsDestination implements the
+// proxycfg.IntentionUpstreams interface. It gives the upstreams of the
+// destination, from the intentions. It reads them from the agent cache.
 func CacheIntentionUpstreamsDestination(c *cache.Cache) proxycfg.IntentionUpstreams {
 	return &cacheProxyDataSource[*structs.ServiceSpecificRequest]{c, cachetype.IntentionUpstreamsDestinationName}
 }
 
-// ServerIntentionUpstreams satisfies the proxycfg.IntentionUpstreams interface
-// by sourcing upstreams for the given service, inferred from intentions, from
-// the server's state store.
+// ServerIntentionUpstreams implements the proxycfg.IntentionUpstreams
+// interface. It gives the upstreams of the service, from the intentions. It
+// reads them from the state store of the server.
 func ServerIntentionUpstreams(deps ServerDataSourceDeps) proxycfg.IntentionUpstreams {
-	return serverIntentionUpstreams{deps, structs.IntentionTargetService}
+	return &serverIntentionUpstreams{deps, structs.IntentionTargetService}
 }
 
-// ServerIntentionUpstreamsDestination satisfies the proxycfg.IntentionUpstreams
-// interface by sourcing upstreams for the given destination, inferred from
-// intentions, from the server's state store.
+// ServerIntentionUpstreamsDestination implements the
+// proxycfg.IntentionUpstreams interface. It gives the upstreams of the
+// destination, from the intentions. It reads them from the state store of the
+// server.
 func ServerIntentionUpstreamsDestination(deps ServerDataSourceDeps) proxycfg.IntentionUpstreams {
-	return serverIntentionUpstreams{deps, structs.IntentionTargetDestination}
+	return &serverIntentionUpstreams{deps, structs.IntentionTargetDestination}
 }
 
 type serverIntentionUpstreams struct {
@@ -49,7 +50,7 @@ type serverIntentionUpstreams struct {
 	target structs.IntentionTargetType
 }
 
-func (s serverIntentionUpstreams) Notify(ctx context.Context, req *structs.ServiceSpecificRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
+func (s *serverIntentionUpstreams) Notify(ctx context.Context, req *structs.ServiceSpecificRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
 	target := structs.NewServiceName(req.ServiceName, &req.EnterpriseMeta)
 
 	return watch.ServerLocalNotify(ctx, correlationID, s.deps.GetStore,

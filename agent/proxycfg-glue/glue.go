@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package proxycfgglue connects the proxycfg data sources to the agent cache
+// and to the server state.
 package proxycfgglue
 
 import (
@@ -24,15 +26,15 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
-// ServerDataSourceDeps contains the dependencies needed for sourcing data from
-// server-local sources (e.g. materialized views).
+// ServerDataSourceDeps holds the dependencies of the data sources that read
+// from the local server (for example from materialized views).
 type ServerDataSourceDeps struct {
 	Datacenter     string
 	ViewStore      *submatview.Store
 	EventPublisher *stream.EventPublisher
 	Logger         hclog.Logger
 	ACLResolver    submatview.ACLResolver
-	GetStore       func() Store
+	GetStore       func() Store // semscope: allow(NASA-P10-09) watch.ServerLocalNotify takes this function.
 }
 
 // Store is the state store interface required for server-local data sources.
@@ -57,50 +59,50 @@ type Store interface {
 	CheckServiceNodes(ws memdb.WatchSet, serviceName string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.CheckServiceNodes, error)
 }
 
-// CacheCARoots satisfies the proxycfg.CARoots interface by sourcing data from
-// the agent cache.
+// CacheCARoots implements the proxycfg.CARoots interface. It reads the data
+// from the agent cache.
 //
-// Note: there isn't a server-local equivalent of this data source because
-// "agentless" proxies obtain certificates via SDS served by consul-dataplane.
-// If SDS is not supported on consul-dataplane, data is sourced from the server agent cache
-// even for "agentless" proxies.
+// Note: this data source has no server version, because "agentless" proxies
+// get their certificates from the SDS of consul-dataplane. When
+// consul-dataplane does not support SDS, the data comes from the agent cache
+// of the server, also for "agentless" proxies.
 func CacheCARoots(c *cache.Cache) proxycfg.CARoots {
 	return &cacheProxyDataSource[*structs.DCSpecificRequest]{c, cachetype.ConnectCARootName}
 }
 
-// CacheDatacenters satisfies the proxycfg.Datacenters interface by sourcing
+// CacheDatacenters implements the proxycfg.Datacenters interface. It reads the
 // data from the agent cache.
 //
-// Note: there isn't a server-local equivalent of this data source because it
-// relies on polling (so a more efficient method isn't available).
+// Note: this data source has no server version, because it polls. So no
+// better method is available.
 func CacheDatacenters(c *cache.Cache) proxycfg.Datacenters {
 	return &cacheProxyDataSource[*structs.DatacentersRequest]{c, cachetype.CatalogDatacentersName}
 }
 
-// CacheServiceGateways satisfies the proxycfg.ServiceGateways interface by
-// sourcing data from the agent cache.
+// CacheServiceGateways implements the proxycfg.ServiceGateways interface. It
+// reads the data from the agent cache.
 func CacheServiceGateways(c *cache.Cache) proxycfg.GatewayServices {
 	return &cacheProxyDataSource[*structs.ServiceSpecificRequest]{c, cachetype.ServiceGatewaysName}
 }
 
-// CachePrepraredQuery satisfies the proxycfg.PreparedQuery interface by
-// sourcing data from the agent cache.
+// CachePrepraredQuery implements the proxycfg.PreparedQuery interface. It
+// reads the data from the agent cache.
 //
-// Note: there isn't a server-local equivalent of this data source because it
-// relies on polling (so a more efficient method isn't available).
+// Note: this data source has no server version, because it polls. So no
+// better method is available.
 func CachePrepraredQuery(c *cache.Cache) proxycfg.PreparedQuery {
 	return &cacheProxyDataSource[*structs.PreparedQueryExecuteRequest]{c, cachetype.PreparedQueryName}
 }
 
-// cacheProxyDataSource implements a generic wrapper around the agent cache to
-// provide data to the proxycfg.Manager.
+// cacheProxyDataSource is a generic wrapper of the agent cache. It gives data
+// to the proxycfg.Manager.
 type cacheProxyDataSource[ReqType cache.Request] struct {
 	c *cache.Cache
 	t string
 }
 
-// Notify satisfies the interfaces used by proxycfg.Manager to source data by
-// subscribing to notifications from the agent cache.
+// `Notify` implements the data source interfaces of proxycfg.Manager. It gets
+// the data from the notifications of the agent cache.
 func (c *cacheProxyDataSource[ReqType]) Notify(
 	ctx context.Context,
 	req ReqType,
@@ -119,6 +121,9 @@ func dispatchCacheUpdate(ch chan<- proxycfg.UpdateEvent) cache.Callback {
 	}
 }
 
+// dispatchBlockingQueryUpdate returns the callback that sends each result of
+// a query that blocks to ch.
+// semscope: allow(NASA-P10-09) watch.ServerLocalNotify takes this callback.
 func dispatchBlockingQueryUpdate[ResultType any](ch chan<- proxycfg.UpdateEvent) func(context.Context, string, ResultType, error) {
 	return func(ctx context.Context, correlationID string, result ResultType, err error) {
 		select {
@@ -133,9 +138,8 @@ func newUpdateEvent(correlationID string, result any, err error) proxycfg.Update
 	if acl.IsErrNotFound(err) {
 		err = proxycfg.TerminalError(err)
 	}
-	// these are also errors where we should mark them
-	// as terminal for the sake of proxycfg, since they require
-	// a resubscribe.
+	// proxycfg must also see these errors as terminal, because they need a new
+	// subscribe.
 	if errors.Is(err, stream.ErrSubForceClosed) || errors.Is(err, stream.ErrShuttingDown) {
 		err = proxycfg.TerminalError(err)
 	}

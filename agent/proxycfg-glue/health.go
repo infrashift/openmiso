@@ -13,8 +13,8 @@ import (
 	"github.com/infrashift/openmiso/agent/submatview"
 )
 
-// ClientHealth satisfies the proxycfg.Health interface by sourcing data from
-// the given health.Client.
+// ClientHealth implements the proxycfg.Health interface. It reads the data
+// from the health.Client.
 func ClientHealth(client *health.Client) proxycfg.Health {
 	return &clientHealth{client}
 }
@@ -44,11 +44,11 @@ func remoteHealthRequest(req *structs.ServiceSpecificRequest) *structs.ServiceSp
 	return &out
 }
 
-// ServerHealth satisfies the proxycfg.Health interface by sourcing data from
-// a local materialized view (backed by an EventPublisher subscription).
+// ServerHealth implements the proxycfg.Health interface. It reads the data
+// from a local materialized view. The EventPublisher fills the view.
 //
-// Requests for services in remote datacenters will be delegated to the given
-// remoteSource (i.e. ClientHealth).
+// For a service in a remote datacenter, it uses remoteSource (for example
+// ClientHealth).
 func ServerHealth(deps ServerDataSourceDeps, remoteSource proxycfg.Health) proxycfg.Health {
 	return &serverHealth{deps, remoteSource}
 }

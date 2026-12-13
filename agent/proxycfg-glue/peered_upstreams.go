@@ -16,14 +16,15 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// CachePeeredUpstreams satisfies the proxycfg.PeeredUpstreams interface
-// by sourcing data from the agent cache.
+// CachePeeredUpstreams implements the proxycfg.PeeredUpstreams interface. It
+// reads the data from the agent cache.
 func CachePeeredUpstreams(c *cache.Cache) proxycfg.PeeredUpstreams {
 	return &cacheProxyDataSource[*structs.PartitionSpecificRequest]{c, cachetype.PeeredUpstreamsName}
 }
 
-// ServerPeeredUpstreams satisfies the proxycfg.PeeredUpstreams interface by
-// sourcing data from a blocking query against the server's state store.
+// ServerPeeredUpstreams implements the proxycfg.PeeredUpstreams interface. It
+// reads the data from the state store of the server, with a query that blocks
+// until the data changes.
 func ServerPeeredUpstreams(deps ServerDataSourceDeps) proxycfg.PeeredUpstreams {
 	return &serverPeeredUpstreams{deps}
 }
@@ -40,8 +41,8 @@ func (s *serverPeeredUpstreams) Notify(ctx context.Context, req *structs.Partiti
 			if err != nil {
 				return 0, nil, err
 			}
-			if err := authz.ToAllowAuthorizer().ServiceWriteAnyAllowed(&authzCtx); err != nil {
-				return 0, nil, err
+			if denyErr := authz.ToAllowAuthorizer().ServiceWriteAnyAllowed(&authzCtx); denyErr != nil {
+				return 0, nil, denyErr
 			}
 
 			index, vips, err := store.VirtualIPsForAllImportedServices(ws, req.EnterpriseMeta)

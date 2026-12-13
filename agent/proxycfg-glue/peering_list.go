@@ -17,14 +17,15 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
-// CachePeeringList satisfies the proxycfg.PeeringList interface by sourcing
+// CachePeeringList implements the proxycfg.PeeringList interface. It reads the
 // data from the agent cache.
 func CachePeeringList(c *cache.Cache) proxycfg.PeeringList {
 	return &cacheProxyDataSource[*cachetype.PeeringListRequest]{c, cachetype.PeeringListName}
 }
 
-// ServerPeeringList satisfies the proxycfg.PeeringList interface by sourcing
-// data from a blocking query against the server's state store.
+// ServerPeeringList implements the proxycfg.PeeringList interface. It reads
+// the data from the state store of the server, with a query that blocks until
+// the data changes.
 func ServerPeeringList(deps ServerDataSourceDeps) proxycfg.PeeringList {
 	return &serverPeeringList{deps}
 }
@@ -43,8 +44,8 @@ func (s *serverPeeringList) Notify(ctx context.Context, req *cachetype.PeeringLi
 			if err != nil {
 				return 0, nil, err
 			}
-			if err := authz.ToAllowAuthorizer().PeeringReadAllowed(&authzCtx); err != nil {
-				return 0, nil, err
+			if denyErr := authz.ToAllowAuthorizer().PeeringReadAllowed(&authzCtx); denyErr != nil {
+				return 0, nil, denyErr
 			}
 
 			index, peerings, err := store.PeeringList(ws, *entMeta)

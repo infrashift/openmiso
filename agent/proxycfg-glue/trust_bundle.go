@@ -19,14 +19,15 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
-// CacheTrustBundle satisfies the proxycfg.TrustBundle interface by sourcing
+// CacheTrustBundle implements the proxycfg.TrustBundle interface. It reads the
 // data from the agent cache.
 func CacheTrustBundle(c *cache.Cache) proxycfg.TrustBundle {
 	return &cacheProxyDataSource[*cachetype.TrustBundleReadRequest]{c, cachetype.TrustBundleReadName}
 }
 
-// ServerTrustBundle satisfies the proxycfg.TrustBundle interface by sourcing
-// data from a blocking query against the server's state store.
+// ServerTrustBundle implements the proxycfg.TrustBundle interface. It reads
+// the data from the state store of the server, with a query that blocks until
+// the data changes.
 func ServerTrustBundle(deps ServerDataSourceDeps) proxycfg.TrustBundle {
 	return &serverTrustBundle{deps}
 }
@@ -36,8 +37,8 @@ type serverTrustBundle struct {
 }
 
 func (s *serverTrustBundle) Notify(ctx context.Context, req *cachetype.TrustBundleReadRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
-	// Having the ability to write a service in ANY (at least one) namespace should be
-	// sufficient for reading the trust bundle, which is why we use a wildcard.
+	// Write access to a service in ANY namespace (one or more) is enough to
+	// read the trust bundle. So the check uses a wildcard.
 	entMeta := acl.NewEnterpriseMetaWithPartition(req.Request.Partition, acl.WildcardName)
 
 	return watch.ServerLocalNotify(ctx, correlationID, s.deps.GetStore,
@@ -47,8 +48,8 @@ func (s *serverTrustBundle) Notify(ctx context.Context, req *cachetype.TrustBund
 			if err != nil {
 				return 0, nil, err
 			}
-			if err := authz.ToAllowAuthorizer().ServiceWriteAnyAllowed(&authzCtx); err != nil {
-				return 0, nil, err
+			if denyErr := authz.ToAllowAuthorizer().ServiceWriteAnyAllowed(&authzCtx); denyErr != nil {
+				return 0, nil, denyErr
 			}
 
 			index, bundle, err := store.PeeringTrustBundleRead(ws, state.Query{
@@ -67,14 +68,15 @@ func (s *serverTrustBundle) Notify(ctx context.Context, req *cachetype.TrustBund
 	)
 }
 
-// CacheTrustBundleList satisfies the proxycfg.TrustBundleList interface by sourcing
-// data from the agent cache.
+// CacheTrustBundleList implements the proxycfg.TrustBundleList interface. It
+// reads the data from the agent cache.
 func CacheTrustBundleList(c *cache.Cache) proxycfg.TrustBundleList {
 	return &cacheProxyDataSource[*cachetype.TrustBundleListRequest]{c, cachetype.TrustBundleListName}
 }
 
-// ServerTrustBundleList satisfies the proxycfg.TrustBundle interface by
-// sourcing data from a blocking query against the server's state store.
+// ServerTrustBundleList implements the proxycfg.TrustBundle interface. It
+// reads the data from the state store of the server, with a query that blocks
+// until the data changes.
 func ServerTrustBundleList(deps ServerDataSourceDeps) proxycfg.TrustBundleList {
 	return &serverTrustBundleList{deps}
 }
@@ -93,8 +95,8 @@ func (s *serverTrustBundleList) Notify(ctx context.Context, req *cachetype.Trust
 			if err != nil {
 				return 0, nil, err
 			}
-			if err := authz.ToAllowAuthorizer().ServiceWriteAllowed(req.Request.ServiceName, &authzCtx); err != nil {
-				return 0, nil, err
+			if denyErr := authz.ToAllowAuthorizer().ServiceWriteAllowed(req.Request.ServiceName, &authzCtx); denyErr != nil {
+				return 0, nil, denyErr
 			}
 
 			var (

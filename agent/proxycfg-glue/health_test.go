@@ -41,8 +41,8 @@ func TestServerHealth(t *testing.T) {
 	})
 
 	t.Run("local queries are served from a materialized view", func(t *testing.T) {
-		// Note: the view is tested more thoroughly in the agent/rpcclient/health
-		// package, so this is more of a high-level integration test with the local
+		// Note: the tests of the agent/rpcclient/health package test the view
+		// more. So this test is a high-level integration test with the local
 		// materializer.
 		const (
 			index       uint64 = 123
@@ -59,9 +59,9 @@ func TestServerHealth(t *testing.T) {
 		go store.Run(ctx)
 
 		publisher := stream.NewEventPublisher(10 * time.Second)
-		publisher.RegisterHandler(pbsubscribe.Topic_ServiceHealth,
+		require.NoError(t, publisher.RegisterHandler(pbsubscribe.Topic_ServiceHealth,
 			func(stream.SubscribeRequest, stream.SnapshotAppender) (uint64, error) { return index, nil },
-			true)
+			true))
 		go publisher.Run(ctx)
 
 		dataSource := ServerHealth(ServerDataSourceDeps{
@@ -135,12 +135,12 @@ func TestServerHealth(t *testing.T) {
 }
 
 func newMockHealth(t *testing.T) *mockHealth {
-	mock := &mockHealth{}
-	mock.Mock.Test(t)
+	m := &mockHealth{}
+	m.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() { m.AssertExpectations(t) })
 
-	return mock
+	return m
 }
 
 type mockHealth struct {

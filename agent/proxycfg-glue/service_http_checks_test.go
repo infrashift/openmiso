@@ -80,16 +80,15 @@ func TestServerHTTPChecks(t *testing.T) {
 			run(t, tc)
 		})
 	}
-
 }
 
 func newMockServiceHTTPChecks(t *testing.T) *mockServiceHTTPChecks {
-	mock := &mockServiceHTTPChecks{}
-	mock.Mock.Test(t)
+	m := &mockServiceHTTPChecks{}
+	m.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() { m.AssertExpectations(t) })
 
-	return mock
+	return m
 }
 
 type mockServiceHTTPChecks struct {

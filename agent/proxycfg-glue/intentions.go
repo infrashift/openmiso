@@ -17,8 +17,8 @@ import (
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 )
 
-// CacheIntentions satisfies the proxycfg.Intentions interface by sourcing data
-// from the agent cache.
+// CacheIntentions implements the proxycfg.Intentions interface. It reads the
+// data from the agent cache.
 func CacheIntentions(c *cache.Cache) proxycfg.Intentions {
 	return cacheIntentions{c}
 }
@@ -41,7 +41,7 @@ func (c cacheIntentions) Notify(ctx context.Context, req *structs.ServiceSpecifi
 			Type:    structs.IntentionMatchDestination,
 			Entries: []structs.IntentionMatchEntry{toIntentionMatchEntry(req)},
 		},
-		QueryOptions: structs.QueryOptions{Token: req.QueryOptions.Token},
+		QueryOptions: structs.QueryOptions{Token: req.Token},
 	}
 	return c.c.NotifyCallback(ctx, cachetype.IntentionMatchName, query, correlationID, func(ctx context.Context, event cache.UpdateEvent) {
 		var result any
@@ -65,8 +65,8 @@ func (c cacheIntentions) Notify(ctx context.Context, req *structs.ServiceSpecifi
 	})
 }
 
-// ServerIntentions satisfies the proxycfg.Intentions interface by sourcing
-// data from local materialized views (backed by EventPublisher subscriptions).
+// ServerIntentions implements the proxycfg.Intentions interface. It reads the
+// data from local materialized views. The EventPublisher fills the views.
 func ServerIntentions(deps ServerDataSourceDeps) proxycfg.Intentions {
 	return &serverIntentions{deps}
 }

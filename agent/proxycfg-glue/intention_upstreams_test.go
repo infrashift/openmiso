@@ -56,8 +56,8 @@ func TestServerIntentionUpstreams(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// Create an allow intention for the api service. This should be filtered out
-	// because the ACL token doesn't have read access on it.
+	// Make an allow intention for the api service. The ACL token cannot read
+	// it, so the filter removes it.
 	createIntention("api")
 
 	authz := policyAuthorizer(t, `service: db: policy: "read"`)
@@ -74,8 +74,8 @@ func TestServerIntentionUpstreams(t *testing.T) {
 	result := getEventResult[*structs.IndexedServiceList](t, ch)
 	require.Len(t, result.Services, 0)
 
-	// Create an allow intention for the db service. This should *not* be filtered
-	// out because the ACL token *does* have read access on it.
+	// Make an allow intention for the db service. The ACL token *can* read it,
+	// so the filter does *not* remove it.
 	createIntention("db")
 
 	result = getEventResult[*structs.IndexedServiceList](t, ch)

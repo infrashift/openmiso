@@ -17,15 +17,15 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// CacheResolvedServiceConfig satisfies the proxycfg.ResolvedServiceConfig
-// interface by sourcing data from the agent cache.
+// CacheResolvedServiceConfig implements the proxycfg.ResolvedServiceConfig
+// interface. It reads the data from the agent cache.
 func CacheResolvedServiceConfig(c *cache.Cache) proxycfg.ResolvedServiceConfig {
 	return &cacheProxyDataSource[*structs.ServiceConfigRequest]{c, cachetype.ResolvedServiceConfigName}
 }
 
-// ServerResolvedServiceConfig satisfies the proxycfg.ResolvedServiceConfig
-// interface by sourcing data from a blocking query against the server's state
-// store.
+// ServerResolvedServiceConfig implements the proxycfg.ResolvedServiceConfig
+// interface. It reads the data from the state store of the server, with a
+// query that blocks until the data changes.
 func ServerResolvedServiceConfig(deps ServerDataSourceDeps, remoteSource proxycfg.ResolvedServiceConfig) proxycfg.ResolvedServiceConfig {
 	return &serverResolvedServiceConfig{deps, remoteSource}
 }
@@ -48,8 +48,8 @@ func (s *serverResolvedServiceConfig) Notify(ctx context.Context, req *structs.S
 				return 0, nil, err
 			}
 
-			if err := authz.ToAllowAuthorizer().ServiceReadAllowed(req.Name, &authzContext); err != nil {
-				return 0, nil, err
+			if denyErr := authz.ToAllowAuthorizer().ServiceReadAllowed(req.Name, &authzContext); denyErr != nil {
+				return 0, nil, denyErr
 			}
 
 			idx, entries, err := store.ReadResolvedServiceConfigEntries(ws, req.Name, &req.EnterpriseMeta, req.GetLocalUpstreamIDs(), req.Mode)

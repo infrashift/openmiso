@@ -17,12 +17,15 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
-// CacheServiceList satisfies the proxycfg.ServiceList interface by sourcing
+// CacheServiceList implements the proxycfg.ServiceList interface. It reads the
 // data from the agent cache.
 func CacheServiceList(c *cache.Cache) proxycfg.ServiceList {
 	return &cacheProxyDataSource[*structs.DCSpecificRequest]{c, cachetype.CatalogServiceListName}
 }
 
+// ServerServiceList returns a proxycfg.ServiceList that reads the local
+// datacenter from the server state. For a remote datacenter, it uses
+// remoteSource.
 func ServerServiceList(deps ServerDataSourceDeps, remoteSource proxycfg.ServiceList) proxycfg.ServiceList {
 	return &serverServiceList{deps, remoteSource}
 }
@@ -55,7 +58,7 @@ func (r *serviceListRequest) Request(index uint64) *pbsubscribe.SubscribeRequest
 		Subject:    &pbsubscribe.SubscribeRequest_WildcardSubject{WildcardSubject: true},
 		Index:      index,
 		Datacenter: r.req.Datacenter,
-		Token:      r.req.QueryOptions.Token,
+		Token:      r.req.Token,
 	}
 }
 
@@ -126,10 +129,9 @@ func (v *serviceListView) Result(index uint64) any {
 	}
 }
 
-// filterByEnterpriseMeta filters the given set of events to remove those that
-// don't match the request's enterprise meta - this is necessary because when
-// subscribing to a topic with SubjectWildcard we'll get events for resources
-// in all partitions and namespaces.
+// filterByEnterpriseMeta removes the events that do not match the enterprise
+// meta of the request. A subscribe to a topic with SubjectWildcard gets the
+// events of all the partitions and namespaces, so this filter is necessary.
 func filterByEnterpriseMeta(events []*pbsubscribe.Event, entMeta acl.EnterpriseMeta) []*pbsubscribe.Event {
 	partition := entMeta.PartitionOrDefault()
 	namespace := entMeta.NamespaceOrDefault()

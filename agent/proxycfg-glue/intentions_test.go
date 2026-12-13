@@ -151,9 +151,9 @@ type staticResolver struct {
 }
 
 func newStaticResolver(authz acl.Authorizer) *staticResolver {
-	resolver := new(staticResolver)
-	resolver.SwapAuthorizer(authz)
-	return resolver
+	r := new(staticResolver)
+	r.SwapAuthorizer(authz)
+	return r
 }
 
 func (r *staticResolver) SwapAuthorizer(authz acl.Authorizer) {
