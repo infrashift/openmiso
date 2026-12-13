@@ -4,6 +4,7 @@
 package state
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/hashicorp/go-memdb"
 
@@ -36,9 +38,9 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Registering without a session ID is disallowed
+	// A session without an ID gives an error.
 	err = s.SessionCreate(1, &structs.Session{})
-	if err != ErrMissingSessionID {
+	if !errors.Is(err, ErrMissingSessionID) {
 		t.Fatalf("expected %#v, got: %#v", ErrMissingSessionID, err)
 	}
 
@@ -52,15 +54,15 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		t.Fatalf("expected session behavior error, got: %#v", err)
 	}
 
-	// Registering with an unknown node is disallowed
+	// A session on an unknown node gives an error.
 	sess = &structs.Session{ID: testUUID()}
-	if err := s.SessionCreate(1, sess); err != ErrMissingNode {
+	if err = s.SessionCreate(1, sess); !errors.Is(err, ErrMissingNode) {
 		t.Fatalf("expected %#v, got: %#v", ErrMissingNode, err)
 	}
 
 	// None of the errored operations modified the index
-	if idx := s.maxIndex("sessions"); idx != 0 {
-		t.Fatalf("bad index: %d", idx)
+	if maxIdx := s.maxIndex("sessions"); maxIdx != 0 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if watchFired(ws) {
 		t.Fatalf("bad")
@@ -72,11 +74,11 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		ID:   testUUID(),
 		Node: "node1",
 	}
-	if err := s.SessionCreate(2, sess); err != nil {
+	if err = s.SessionCreate(2, sess); err != nil {
 		t.Fatalf("err: %s", err)
 	}
-	if idx := s.maxIndex(partitionedAndNamespacedIndexEntryName(tableSessions, &sess.EnterpriseMeta)); idx != 2 {
-		t.Fatalf("bad index: %s", err)
+	if maxIdx := s.maxIndex(partitionedAndNamespacedIndexEntryName(tableSessions, &sess.EnterpriseMeta)); maxIdx != 2 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -92,8 +94,8 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Ensure the session looks correct and was assigned the
-	// proper default value for session behavior.
+	// Verify the session. The store gives the default behavior to a
+	// session without a behavior.
 	expect := &structs.Session{
 		ID:       sess.ID,
 		Behavior: structs.SessionKeysRelease,
@@ -109,7 +111,7 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		t.Fatalf("bad session Behavior: expected %s, got %s", expect.Behavior, session.Behavior)
 	}
 
-	// Registering with a non-existent check is disallowed
+	// A session with an unknown check gives an error.
 	sess = &structs.Session{
 		ID:     testUUID(),
 		Node:   "node1",
@@ -120,7 +122,7 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		t.Fatalf("expected missing check error, got: %#v", err)
 	}
 
-	// Registering with a critical check is disallowed
+	// A session with a critical check gives an error.
 	testRegisterCheck(t, s, 3, "node1", "", "check1", api.HealthCritical)
 	err = s.SessionCreate(4, sess)
 	if err == nil || !strings.Contains(err.Error(), api.HealthCritical) {
@@ -130,10 +132,10 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		t.Fatalf("bad")
 	}
 
-	// Registering with a healthy check succeeds (doesn't hit the watch since
-	// we are looking at the old session).
+	// A session with a healthy check succeeds. The watch does not fire,
+	// because it watches the old session.
 	testRegisterCheck(t, s, 4, "node1", "", "check1", api.HealthPassing)
-	if err := s.SessionCreate(5, sess); err != nil {
+	if err = s.SessionCreate(5, sess); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if watchFired(ws) {
@@ -143,12 +145,12 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 
-	// Check mappings were inserted
+	// Verify the session check rows.
 	{
 
-		check, err := tx.First(tableSessionChecks, indexSession, Query{Value: sess.ID})
-		if err != nil {
-			t.Fatalf("err: %s", err)
+		check, checkErr := tx.First(tableSessionChecks, indexSession, Query{Value: sess.ID})
+		if checkErr != nil {
+			t.Fatalf("err: %s", checkErr)
 		}
 		if check == nil {
 			t.Fatalf("missing session check")
@@ -159,7 +161,7 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 			Session: sess.ID,
 		}
 
-		actual := check.(*sessionCheck)
+		actual := asType[*sessionCheck](check)
 		expectCheck.CheckID.EnterpriseMeta = actual.CheckID.EnterpriseMeta
 		expectCheck.EnterpriseMeta = actual.EnterpriseMeta
 
@@ -173,29 +175,36 @@ func TestStateStore_SessionCreate_SessionGet(t *testing.T) {
 		Node:   "node1",
 		Checks: []types.CheckID{"check1", "check2"},
 	}
-	if err := s.SessionCreate(6, sess2); err != nil {
+	if err = s.SessionCreate(6, sess2); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	checks, err := tx.Get(tableSessionChecks, indexSession, Query{Value: sess2.ID})
+	// The transaction above does not see the write at index 6. Read a new
+	// transaction.
+	tx2 := s.db.Txn(false)
+	defer tx2.Abort()
+	checks, err := tx2.Get(tableSessionChecks, indexSession, Query{Value: sess2.ID})
 	if err != nil {
 		t.Fatalf("err: %s", err)
 	}
+	found := 0
 	for i, check := 0, checks.Next(); check != nil; i, check = i+1, checks.Next() {
+		found++
 		expectCheck := &sessionCheck{
 			Node:    "node1",
 			CheckID: structs.CheckID{ID: types.CheckID(fmt.Sprintf("check%d", i+1))},
 			Session: sess2.ID,
 		}
 
-		actual := check.(*sessionCheck)
+		actual := asType[*sessionCheck](check)
 		expectCheck.CheckID.EnterpriseMeta = actual.CheckID.EnterpriseMeta
 		expectCheck.EnterpriseMeta = actual.EnterpriseMeta
 
 		assert.Equal(t, expectCheck, actual)
 	}
+	require.Equal(t, 2, found)
 
-	// Pulling a nonexistent session gives the table index.
+	// A get of an unknown session gives the table index.
 	idx, session, err = s.SessionGet(nil, testUUID(), nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -242,7 +251,7 @@ func TestStateStore_SessionList(t *testing.T) {
 		},
 	}
 	for i, session := range sessions {
-		if err := s.SessionCreate(uint64(4+i), session); err != nil {
+		if err = s.SessionCreate(uint64(4+i), session); err != nil {
 			t.Fatalf("err: %s", err)
 		}
 	}
@@ -304,7 +313,7 @@ func TestStateStore_NodeSessions(t *testing.T) {
 		},
 	}
 	for i, sess := range append(sessions1, sessions2...) {
-		if err := s.SessionCreate(uint64(3+i), sess); err != nil {
+		if err = s.SessionCreate(uint64(3+i), sess); err != nil {
 			t.Fatalf("err: %s", err)
 		}
 	}
@@ -338,7 +347,7 @@ func TestStateStore_NodeSessions(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Destroying a session on node1 should not affect node2's watch.
+	// A destroy of a session on node1 does not fire the watch of node2.
 	if err := s.SessionDestroy(100, sessions1[0].ID, nil); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -359,7 +368,7 @@ func TestStateStore_SessionDestroy(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Ensure the index was not updated if nothing was destroyed.
+	// The index does not change when no session goes away.
 	if idx := s.maxIndex("sessions"); idx != 0 {
 		t.Fatalf("bad index: %d", idx)
 	}
@@ -381,12 +390,12 @@ func TestStateStore_SessionDestroy(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Check that the index was updated
+	// Verify the new index.
 	if idx := s.maxIndex(partitionedAndNamespacedIndexEntryName(tableSessions, &sess.EnterpriseMeta)); idx != 3 {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Make sure the session is really gone.
+	// Verify that the session does not exist.
 	tx := s.db.Txn(false)
 	sessions, err := tx.Get(tableSessions, indexID)
 	if err != nil || sessions.Next() != nil {
@@ -436,7 +445,7 @@ func TestStateStore_Session_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the state store after the snapshot.
 	if err := s.SessionDestroy(8, session1, nil); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -451,7 +460,7 @@ func TestStateStore_Session_Snapshot_Restore(t *testing.T) {
 	}
 	var dump structs.Sessions
 	for session := iter.Next(); session != nil; session = iter.Next() {
-		sess := session.(*structs.Session)
+		sess := asType[*structs.Session](session)
 		dump = append(dump, sess)
 
 		found := false
@@ -477,7 +486,7 @@ func TestStateStore_Session_Snapshot_Restore(t *testing.T) {
 				t.Fatalf("err: %s", err)
 			}
 		}
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// Read the restored sessions back out and verify that they
 		// match.
@@ -503,7 +512,7 @@ func TestStateStore_Session_Snapshot_Restore(t *testing.T) {
 			}
 		}
 
-		// Check that the index was updated.
+		// Verify the new index.
 		if idx := s.maxIndex("sessions"); idx != 7 {
 			t.Fatalf("bad index: %d", idx)
 		}
@@ -525,7 +534,7 @@ func TestStateStore_Session_Snapshot_Restore(t *testing.T) {
 			Session: session1,
 		}
 
-		actual := check.(*sessionCheck)
+		actual := asType[*sessionCheck](check)
 		expectCheck.CheckID.EnterpriseMeta = actual.CheckID.EnterpriseMeta
 		expectCheck.EnterpriseMeta = actual.EnterpriseMeta
 
@@ -556,14 +565,14 @@ func TestStateStore_Session_Invalidate_DeleteNode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.DeleteNode(15, "foo", nil, ""); err != nil {
+	if err = s.DeleteNode(15, "foo", nil, ""); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Lookup by ID, should be nil.
+	// A lookup by ID gives nil.
 	idx, s2, err := s.SessionGet(nil, session.ID, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -611,14 +620,14 @@ func TestStateStore_Session_Invalidate_DeleteService(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.DeleteService(15, "foo", "api", nil, ""); err != nil {
+	if err = s.DeleteService(15, "foo", "api", nil, ""); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Lookup by ID, should be nil.
+	// A lookup by ID gives nil.
 	idx, s2, err := s.SessionGet(nil, session.ID, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -662,14 +671,14 @@ func TestStateStore_Session_Invalidate_Critical_Check(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 	check.Status = api.HealthCritical
-	if err := s.EnsureCheck(15, check); err != nil {
+	if err = s.EnsureCheck(15, check); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Lookup by ID, should be nil.
+	// A lookup by ID gives nil.
 	idx, s2, err := s.SessionGet(nil, session.ID, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -712,14 +721,14 @@ func TestStateStore_Session_Invalidate_DeleteCheck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.DeleteCheck(15, "foo", "bar", nil, ""); err != nil {
+	if err = s.DeleteCheck(15, "foo", "bar", nil, ""); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Lookup by ID, should be nil.
+	// A lookup by ID gives nil.
 	idx, s2, err := s.SessionGet(nil, session.ID, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -780,14 +789,14 @@ func TestStateStore_Session_Invalidate_Key_Unlock_Behavior(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.DeleteNode(6, "foo", nil, ""); err != nil {
+	if err = s.DeleteNode(6, "foo", nil, ""); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Lookup by ID, should be nil.
+	// A lookup by ID gives nil.
 	idx, s2, err := s.SessionGet(nil, session.ID, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -799,7 +808,7 @@ func TestStateStore_Session_Invalidate_Key_Unlock_Behavior(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Key should be unlocked.
+	// Verify that the key has no lock.
 	idx, d2, err := s.KVSGet(nil, "/foo", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -817,7 +826,7 @@ func TestStateStore_Session_Invalidate_Key_Unlock_Behavior(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Key should have a lock delay.
+	// Verify the lock delay of the key.
 	expires := s.KVSLockDelay("/foo", nil)
 	if expires.Before(time.Now().Add(30 * time.Millisecond)) {
 		t.Fatalf("Bad: %v", expires)
@@ -862,14 +871,14 @@ func TestStateStore_Session_Invalidate_Key_Delete_Behavior(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.DeleteNode(6, "foo", nil, ""); err != nil {
+	if err = s.DeleteNode(6, "foo", nil, ""); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Lookup by ID, should be nil.
+	// A lookup by ID gives nil.
 	idx, s2, err := s.SessionGet(nil, session.ID, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -881,7 +890,7 @@ func TestStateStore_Session_Invalidate_Key_Delete_Behavior(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Key should be deleted.
+	// Verify that the key does not exist.
 	idx, d2, err := s.KVSGet(nil, "/bar", nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -893,7 +902,7 @@ func TestStateStore_Session_Invalidate_Key_Delete_Behavior(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Key should have a lock delay.
+	// Verify the lock delay of the key.
 	expires := s.KVSLockDelay("/bar", nil)
 	if expires.Before(time.Now().Add(30 * time.Millisecond)) {
 		t.Fatalf("Bad: %v", expires)
@@ -930,7 +939,7 @@ func TestStateStore_Session_Invalidate_PreparedQuery_Delete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.SessionDestroy(5, session.ID, nil); err != nil {
+	if err = s.SessionDestroy(5, session.ID, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !watchFired(ws) {
@@ -949,7 +958,7 @@ func TestStateStore_Session_Invalidate_PreparedQuery_Delete(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Make sure the query is gone and the index is updated.
+	// Verify that the query does not exist, and verify the new index.
 	idx, q2, err := s.PreparedQueryGet(nil, query.ID)
 	if err != nil {
 		t.Fatalf("err: %s", err)

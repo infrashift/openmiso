@@ -92,3 +92,5 @@ agent/consul/state/config_entry_ce.go
 agent/consul/state/acl.go
 agent/consul/state/catalog.go
 agent/consul/state/catalog_ce.go
+agent/consul/state/session_test.go
+agent/consul/state/prepared_query_test.go

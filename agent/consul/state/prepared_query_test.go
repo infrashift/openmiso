@@ -4,9 +4,12 @@
 package state
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/hashicorp/go-memdb"
 
@@ -24,8 +27,8 @@ func TestStateStore_PreparedQuery_isUUID(t *testing.T) {
 		"f004177f-2c28-x3b7-4229-eacc25fe55d1":  false, // Bad hex
 		"f004177f-2c28-83b7-x229-eacc25fe55d1":  false, // Bad hex
 		"f004177f-2c28-83b7-4229-xacc25fe55d1":  false, // Bad hex
-		" f004177f-2c28-83b7-4229-eacc25fe55d1": false, // Leading whitespace
-		"f004177f-2c28-83b7-4229-eacc25fe55d1 ": false, // Trailing whitespace
+		" f004177f-2c28-83b7-4229-eacc25fe55d1": false, // A space before the ID
+		"f004177f-2c28-83b7-4229-eacc25fe55d1 ": false, // A space after the ID
 		"f004177f2-c28-83b7-4229-eacc25fe55d1":  false, // "-" in the wrong place
 		"f004177f-2c28-83b7-4229-eacc25fe55d-":  false, // "-" in place of a digit
 		"f004177f-2c28-83b7-4229-eacc25fe55dg":  false, // Bad hex at the end
@@ -48,27 +51,27 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 
 	s := testStateStore(t)
 
-	// Querying with no results returns nil.
+	// A query with no results gives nil.
 	ws := memdb.NewWatchSet()
 	idx, res, err := s.PreparedQueryGet(ws, testUUID())
 	if idx != 0 || res != nil || err != nil {
 		t.Fatalf("expected (0, nil, nil), got: (%d, %#v, %#v)", idx, res, err)
 	}
 
-	// Inserting a query with empty ID is disallowed.
-	if err := s.PreparedQuerySet(1, &structs.PreparedQuery{}); err == nil {
+	// A query with an empty ID gives an error.
+	if err = s.PreparedQuerySet(1, &structs.PreparedQuery{}); err == nil {
 		t.Fatalf("expected %#v, got: %#v", ErrMissingQueryID, err)
 	}
 
-	// Index is not updated if nothing is saved.
-	if idx := s.maxIndex("prepared-queries"); idx != 0 {
-		t.Fatalf("bad index: %d", idx)
+	// The index does not change when the store saves nothing.
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 0 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Build a legit-looking query with the most basic options.
+	// Make a valid query with the basic options.
 	query := &structs.PreparedQuery{
 		ID:      testUUID(),
 		Session: "nope",
@@ -77,15 +80,15 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 		},
 	}
 
-	// The set will still fail because the session is bogus.
+	// The set fails, because the session is not valid.
 	err = s.PreparedQuerySet(1, query)
 	if err == nil || !strings.Contains(err.Error(), "invalid session") {
 		t.Fatalf("bad: %v", err)
 	}
 
-	// Index is not updated if nothing is saved.
-	if idx := s.maxIndex("prepared-queries"); idx != 0 {
-		t.Fatalf("bad index: %d", idx)
+	// The index does not change when the store saves nothing.
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 0 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if watchFired(ws) {
 		t.Fatalf("bad")
@@ -96,14 +99,14 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 	testRegisterService(t, s, 2, "foo", "redis")
 	query.Session = ""
 
-	// This should go through.
-	if err := s.PreparedQuerySet(3, query); err != nil {
+	// This set succeeds.
+	if err = s.PreparedQuerySet(3, query); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
 	// Make sure the index got updated.
-	if idx := s.maxIndex("prepared-queries"); idx != 3 {
-		t.Fatalf("bad index: %d", idx)
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 3 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -134,19 +137,19 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 
 	// Give it a name and set it again.
 	query.Name = "test-query"
-	if err := s.PreparedQuerySet(4, query); err != nil {
+	if err = s.PreparedQuerySet(4, query); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
 	// Make sure the index got updated.
-	if idx := s.maxIndex("prepared-queries"); idx != 4 {
-		t.Fatalf("bad index: %d", idx)
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 4 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Read it back and verify the data was updated as well as the index.
+	// Read the query again, and verify its data and the index.
 	expected.Name = "test-query"
 	expected.ModifyIndex = 4
 	ws = memdb.NewWatchSet()
@@ -168,9 +171,9 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 		t.Fatalf("bad: %v", err)
 	}
 
-	// Index is not updated if nothing is saved.
-	if idx := s.maxIndex("prepared-queries"); idx != 4 {
-		t.Fatalf("bad index: %d", idx)
+	// The index does not change when the store saves nothing.
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 4 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if watchFired(ws) {
 		t.Fatalf("bad")
@@ -181,22 +184,22 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 		ID:   query.Session,
 		Node: "foo",
 	}
-	if err := s.SessionCreate(5, session); err != nil {
+	if err = s.SessionCreate(5, session); err != nil {
 		t.Fatalf("err: %s", err)
 	}
-	if err := s.PreparedQuerySet(6, query); err != nil {
+	if err = s.PreparedQuerySet(6, query); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
 	// Make sure the index got updated.
-	if idx := s.maxIndex("prepared-queries"); idx != 6 {
-		t.Fatalf("bad index: %d", idx)
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 6 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Read it back and verify the data was updated as well as the index.
+	// Read the query again, and verify its data and the index.
 	expected.Session = query.Session
 	expected.ModifyIndex = 6
 	ws = memdb.NewWatchSet()
@@ -220,26 +223,26 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 				Service: "redis",
 			},
 		}
-		err := s.PreparedQuerySet(7, evil)
+		err = s.PreparedQuerySet(7, evil)
 		if err == nil || !strings.Contains(err.Error(), "aliases an existing query name") {
 			t.Fatalf("bad: %v", err)
 		}
 
-		// Sanity check to make sure it's not there.
-		idx, actual, err := s.PreparedQueryGet(nil, evil.ID)
+		// Verify that the query does not exist.
+		idx, res, err = s.PreparedQueryGet(nil, evil.ID)
 		if err != nil {
 			t.Fatalf("err: %s", err)
 		}
 		if idx != 6 {
 			t.Fatalf("bad index: %d", idx)
 		}
-		if actual != nil {
-			t.Fatalf("bad: %v", actual)
+		if res != nil {
+			t.Fatalf("bad: %v", res)
 		}
 	}
 
-	// Try to abuse the system by trying to register a query whose name
-	// aliases a real query ID.
+	// Try to register a query with a name that is the ID of a real
+	// query.
 	{
 		evil := &structs.PreparedQuery{
 			ID:   testUUID(),
@@ -248,25 +251,25 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 				Service: "redis",
 			},
 		}
-		err := s.PreparedQuerySet(8, evil)
+		err = s.PreparedQuerySet(8, evil)
 		if err == nil || !strings.Contains(err.Error(), "aliases an existing query ID") {
 			t.Fatalf("bad: %v", err)
 		}
 
-		// Sanity check to make sure it's not there.
-		idx, actual, err := s.PreparedQueryGet(nil, evil.ID)
+		// Verify that the query does not exist.
+		idx, res, err = s.PreparedQueryGet(nil, evil.ID)
 		if err != nil {
 			t.Fatalf("err: %s", err)
 		}
 		if idx != 6 {
 			t.Fatalf("bad index: %d", idx)
 		}
-		if actual != nil {
-			t.Fatalf("bad: %v", actual)
+		if res != nil {
+			t.Fatalf("bad: %v", res)
 		}
 	}
 
-	// Try to register a template that squats on the existing query's name.
+	// Try to register a template with the name of a query that exists.
 	{
 		evil := &structs.PreparedQuery{
 			ID:   testUUID(),
@@ -278,27 +281,27 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 				Service: "redis",
 			},
 		}
-		err := s.PreparedQuerySet(8, evil)
+		err = s.PreparedQuerySet(8, evil)
 		if err == nil || !strings.Contains(err.Error(), "aliases an existing query name") {
 			t.Fatalf("bad: %v", err)
 		}
 
-		// Sanity check to make sure it's not there.
-		idx, actual, err := s.PreparedQueryGet(nil, evil.ID)
+		// Verify that the query does not exist.
+		idx, res, err = s.PreparedQueryGet(nil, evil.ID)
 		if err != nil {
 			t.Fatalf("err: %s", err)
 		}
 		if idx != 6 {
 			t.Fatalf("bad index: %d", idx)
 		}
-		if actual != nil {
-			t.Fatalf("bad: %v", actual)
+		if res != nil {
+			t.Fatalf("bad: %v", res)
 		}
 	}
 
-	// Index is not updated if nothing is saved.
-	if idx := s.maxIndex("prepared-queries"); idx != 6 {
-		t.Fatalf("bad index: %d", idx)
+	// The index does not change when the store saves nothing.
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 6 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if watchFired(ws) {
 		t.Fatalf("bad")
@@ -309,19 +312,19 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 	query.Template = structs.QueryTemplateOptions{
 		Type: structs.QueryTemplateTypeNamePrefixMatch,
 	}
-	if err := s.PreparedQuerySet(9, query); err != nil {
+	if err = s.PreparedQuerySet(9, query); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
 	// Make sure the index got updated.
-	if idx := s.maxIndex("prepared-queries"); idx != 9 {
-		t.Fatalf("bad index: %d", idx)
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 9 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Read it back and verify the data was updated as well as the index.
+	// Read the query again, and verify its data and the index.
 	expected.Name = ""
 	expected.Template = structs.QueryTemplateOptions{
 		Type: structs.QueryTemplateTypeNamePrefixMatch,
@@ -351,39 +354,39 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 				Service: "redis",
 			},
 		}
-		err := s.PreparedQuerySet(10, evil)
+		err = s.PreparedQuerySet(10, evil)
 		if err == nil || !strings.Contains(err.Error(), "query template with an empty name already exists") {
 			t.Fatalf("bad: %v", err)
 		}
 
-		// Sanity check to make sure it's not there.
-		idx, actual, err := s.PreparedQueryGet(nil, evil.ID)
+		// Verify that the query does not exist.
+		idx, res, err = s.PreparedQueryGet(nil, evil.ID)
 		if err != nil {
 			t.Fatalf("err: %s", err)
 		}
 		if idx != 9 {
 			t.Fatalf("bad index: %d", idx)
 		}
-		if actual != nil {
-			t.Fatalf("bad: %v", actual)
+		if res != nil {
+			t.Fatalf("bad: %v", res)
 		}
 	}
 
 	// Give the query template a name.
 	query.Name = "prefix"
-	if err := s.PreparedQuerySet(11, query); err != nil {
+	if err = s.PreparedQuerySet(11, query); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
 	// Make sure the index got updated.
-	if idx := s.maxIndex("prepared-queries"); idx != 11 {
-		t.Fatalf("bad index: %d", idx)
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 11 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Read it back and verify the data was updated as well as the index.
+	// Read the query again, and verify its data and the index.
 	expected.Name = "prefix"
 	expected.ModifyIndex = 11
 	ws = memdb.NewWatchSet()
@@ -415,16 +418,16 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 			t.Fatalf("bad: %v", err)
 		}
 
-		// Sanity check to make sure it's not there.
-		idx, actual, err := s.PreparedQueryGet(nil, evil.ID)
+		// Verify that the query does not exist.
+		idx, res, err = s.PreparedQueryGet(nil, evil.ID)
 		if err != nil {
 			t.Fatalf("err: %s", err)
 		}
 		if idx != 11 {
 			t.Fatalf("bad index: %d", idx)
 		}
-		if actual != nil {
-			t.Fatalf("bad: %v", actual)
+		if res != nil {
+			t.Fatalf("bad: %v", res)
 		}
 	}
 
@@ -445,16 +448,16 @@ func TestStateStore_PreparedQuerySet_PreparedQueryGet(t *testing.T) {
 			t.Fatalf("bad: %v", err)
 		}
 
-		// Sanity check to make sure it's not there.
-		idx, actual, err := s.PreparedQueryGet(nil, evil.ID)
+		// Verify that the query does not exist.
+		idx, res, err = s.PreparedQueryGet(nil, evil.ID)
 		if err != nil {
 			t.Fatalf("err: %s", err)
 		}
 		if idx != 11 {
 			t.Fatalf("bad index: %d", idx)
 		}
-		if actual != nil {
-			t.Fatalf("bad: %v", actual)
+		if res != nil {
+			t.Fatalf("bad: %v", res)
 		}
 	}
 
@@ -478,14 +481,14 @@ func TestStateStore_PreparedQueryDelete(t *testing.T) {
 		},
 	}
 
-	// Deleting a query that doesn't exist should be a no-op.
+	// A delete of an unknown query does nothing.
 	if err := s.PreparedQueryDelete(3, query.ID); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Index is not updated if nothing is saved.
-	if idx := s.maxIndex("prepared-queries"); idx != 0 {
-		t.Fatalf("bad index: %d", idx)
+	// The index does not change when the store saves nothing.
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 0 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 
 	// Now add the query to the data store.
@@ -494,8 +497,8 @@ func TestStateStore_PreparedQueryDelete(t *testing.T) {
 	}
 
 	// Make sure the index got updated.
-	if idx := s.maxIndex("prepared-queries"); idx != 3 {
-		t.Fatalf("bad index: %d", idx)
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 3 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 
 	// Read it back out and verify it.
@@ -522,13 +525,13 @@ func TestStateStore_PreparedQueryDelete(t *testing.T) {
 	}
 
 	// Now delete it.
-	if err := s.PreparedQueryDelete(4, query.ID); err != nil {
+	if err = s.PreparedQueryDelete(4, query.ID); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
 	// Make sure the index got updated.
-	if idx := s.maxIndex("prepared-queries"); idx != 4 {
-		t.Fatalf("bad index: %d", idx)
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 4 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -563,7 +566,7 @@ func TestStateStore_PreparedQueryResolve(t *testing.T) {
 		},
 	}
 
-	// Try to lookup a query that's not there using something that looks
+	// Try to find a query that does not exist, with a value that looks
 	// like a real ID.
 	idx, actual, err := s.PreparedQueryResolve(query.ID, &structs.QuerySource{})
 	if err != nil {
@@ -576,7 +579,7 @@ func TestStateStore_PreparedQueryResolve(t *testing.T) {
 		t.Fatalf("bad: %v", actual)
 	}
 
-	// Try to lookup a query that's not there using something that looks
+	// Try to find a query that does not exist, with a value that looks
 	// like a name
 	idx, actual, err = s.PreparedQueryResolve(query.Name, &structs.QuerySource{})
 	if err != nil {
@@ -590,16 +593,16 @@ func TestStateStore_PreparedQueryResolve(t *testing.T) {
 	}
 
 	// Now actually insert the query.
-	if err := s.PreparedQuerySet(3, query); err != nil {
+	if err = s.PreparedQuerySet(3, query); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
 	// Make sure the index got updated.
-	if idx := s.maxIndex("prepared-queries"); idx != 3 {
-		t.Fatalf("bad index: %d", idx)
+	if maxIdx := s.maxIndex("prepared-queries"); maxIdx != 3 {
+		t.Fatalf("bad index: %d", maxIdx)
 	}
 
-	// Read it back out using the ID and verify it.
+	// Read the query with its ID, and verify it.
 	expected := &structs.PreparedQuery{
 		ID:   query.ID,
 		Name: "my-test-query",
@@ -622,7 +625,7 @@ func TestStateStore_PreparedQueryResolve(t *testing.T) {
 		t.Fatalf("bad: %v", actual)
 	}
 
-	// Read it back using the name and verify it again.
+	// Read the query with its name, and verify it again.
 	idx, actual, err = s.PreparedQueryResolve(query.Name, &structs.QuerySource{})
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -637,7 +640,7 @@ func TestStateStore_PreparedQueryResolve(t *testing.T) {
 	// Make sure an empty lookup is well-behaved if there are actual queries
 	// in the state store.
 	idx, actual, err = s.PreparedQueryResolve("", &structs.QuerySource{})
-	if err != ErrMissingQueryID {
+	if !errors.Is(err, ErrMissingQueryID) {
 		t.Fatalf("bad: %v ", err)
 	}
 	if idx != 0 {
@@ -659,7 +662,7 @@ func TestStateStore_PreparedQueryResolve(t *testing.T) {
 			Service: "${name.suffix}",
 		},
 	}
-	if err := s.PreparedQuerySet(4, tmpl1); err != nil {
+	if err = s.PreparedQuerySet(4, tmpl1); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	tmpl2 := &structs.PreparedQuery{
@@ -673,7 +676,7 @@ func TestStateStore_PreparedQueryResolve(t *testing.T) {
 			Service: "${match(1)}-primary",
 		},
 	}
-	if err := s.PreparedQuerySet(5, tmpl2); err != nil {
+	if err = s.PreparedQuerySet(5, tmpl2); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
@@ -768,7 +771,7 @@ func TestStateStore_PreparedQueryResolve(t *testing.T) {
 func TestStateStore_PreparedQueryList(t *testing.T) {
 	s := testStateStore(t)
 
-	// Make sure nothing is returned for an empty query
+	// An empty store gives no queries.
 	ws := memdb.NewWatchSet()
 	idx, actual, err := s.PreparedQueryList(ws)
 	if err != nil {
@@ -811,7 +814,7 @@ func TestStateStore_PreparedQueryList(t *testing.T) {
 
 	// Now create the queries.
 	for i, query := range queries {
-		if err := s.PreparedQuerySet(uint64(4+i), query); err != nil {
+		if err = s.PreparedQuerySet(uint64(4+i), query); err != nil {
 			t.Fatalf("err: %s", err)
 		}
 	}
@@ -901,7 +904,7 @@ func TestStateStore_PreparedQuery_Snapshot_Restore(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the state store after the snapshot.
 	if err := s.PreparedQueryDelete(6, queries[0].ID); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -954,7 +957,7 @@ func TestStateStore_PreparedQuery_Snapshot_Restore(t *testing.T) {
 				t.Fatalf("err: %s", err)
 			}
 		}
-		restore.Commit()
+		require.NoError(t, restore.Commit())
 
 		// Read the restored queries back out and verify that they
 		// match.
@@ -969,8 +972,8 @@ func TestStateStore_PreparedQuery_Snapshot_Restore(t *testing.T) {
 			t.Fatalf("bad: %v", actual)
 		}
 
-		// Make sure the second query, which is a template, was compiled
-		// and can be resolved.
+		// The store compiles the second query, which is a template. Verify
+		// that a resolve finds it.
 		_, query, err := s.PreparedQueryResolve("bob-backwards-is-bob", &structs.QuerySource{})
 		if err != nil {
 			t.Fatalf("err: %s", err)
