@@ -85,7 +85,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 		// Check no response sent yet
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
-		requireProtocolVersionGauge(t, scenario, "v3", 1)
+		requireProtocolVersionGauge(t, scenario)
 
 		// Deliver a new snapshot (tcp with one tcp upstream)
 		mgr.DeliverConfig(t, sid, snap)
@@ -186,8 +186,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP(t *testing.T) {
 	})
 
 	deleteAllButOneEndpoint := func(snap *proxycfg.ConfigSnapshot, uid proxycfg.UpstreamID, targetID string) {
-		snap.ConnectProxy.ConfigSnapshotUpstreams.WatchedUpstreamEndpoints[uid][targetID] =
-			snap.ConnectProxy.ConfigSnapshotUpstreams.WatchedUpstreamEndpoints[uid][targetID][0:1]
+		snap.ConnectProxy.WatchedUpstreamEndpoints[uid][targetID] = snap.ConnectProxy.WatchedUpstreamEndpoints[uid][targetID][0:1]
 	}
 
 	testutil.RunStep(t, "avoid sending config for unsubscribed resource", func(t *testing.T) {
@@ -283,7 +282,7 @@ func TestServer_DeltaAggregatedResources_v3_NackLoop(t *testing.T) {
 		// Check no response sent yet
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
-		requireProtocolVersionGauge(t, scenario, "v3", 1)
+		requireProtocolVersionGauge(t, scenario)
 
 		// Deliver a new snapshot (tcp with one tcp upstream)
 		mgr.DeliverConfig(t, sid, snap)
@@ -579,7 +578,7 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 		// Check no response sent yet
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
-		requireProtocolVersionGauge(t, scenario, "v3", 1)
+		requireProtocolVersionGauge(t, scenario)
 
 		// Deliver a new snapshot (tcp with one tcp upstream)
 		mgr.DeliverConfig(t, sid, snap)
@@ -673,7 +672,6 @@ func TestServer_DeltaAggregatedResources_v3_SlowEndpointPopulation(t *testing.T)
 
 		// It also (in parallel) issues the endpoint ACK
 		envoy.SendDeltaReqACK(t, xdscommon.EndpointType, 4)
-
 	})
 
 	envoy.Close()
@@ -708,7 +706,7 @@ func TestServer_DeltaAggregatedResources_v3_BasicProtocol_TCP_clusterChangesImpa
 		// Check no response sent yet
 		assertDeltaChanBlocked(t, envoy.deltaStream.sendCh)
 
-		requireProtocolVersionGauge(t, scenario, "v3", 1)
+		requireProtocolVersionGauge(t, scenario)
 
 		// Deliver a new snapshot (tcp with one tcp upstream)
 		mgr.DeliverConfig(t, sid, snap)
@@ -1638,7 +1636,6 @@ func Test_validateAndApplyEnvoyExtension_Validations(t *testing.T) {
 			args = map[string]interface{}{
 				"ARN": "arn:aws:lambda:us-east-1:111111111111:function:lambda-1234",
 			}
-
 		}
 		return extensioncommon.RuntimeConfig{
 			EnvoyExtension: api.EnvoyExtension{

@@ -13,7 +13,6 @@ import (
 	"github.com/infrashift/openmiso/agent/xds/testcommon"
 	"github.com/stretchr/testify/assert"
 
-	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	testinf "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/stretchr/testify/require"
 
@@ -28,9 +27,9 @@ import (
 type listenerTestCase struct {
 	name   string
 	create func(t testinf.T) *proxycfg.ConfigSnapshot
-	// Setup is called before the test starts. It is passed the snapshot from
-	// TestConfigSnapshot and is allowed to modify it in any way to setup the
-	// test input.
+	// The test calls setup before it starts. setup gets the snapshot from
+	// TestConfigSnapshot, and it can change the snapshot as necessary to make
+	// the test input.
 	overrideGoldenName string
 	generatorSetup     func(*ResourceGenerator)
 }
@@ -51,10 +50,9 @@ func makeListenerDiscoChainTests(enterprise bool) []listenerTestCase {
 
 						uid := proxycfg.NewUpstreamID(&ns.Proxy.Upstreams[i])
 
-						ns.Proxy.Upstreams[i].Config["envoy_listener_json"] =
-							customListenerJSON(t, customListenerJSONOptions{
-								Name: uid.EnvoyID() + ":custom-upstream",
-							})
+						ns.Proxy.Upstreams[i].Config["envoy_listener_json"] = customListenerJSON(t, customListenerJSONOptions{
+							Name: uid.EnvoyID() + ":custom-upstream",
+						})
 					}
 				}, nil)
 			},
@@ -200,14 +198,14 @@ func makeListenerDiscoChainTests(enterprise bool) []listenerTestCase {
 }
 
 func TestListenersFromSnapshot(t *testing.T) {
-	// TODO: we should move all of these to TestAllResourcesFromSnapshot
-	// eventually to test all of the xDS types at once with the same input,
-	// just as it would be triggered by our xDS server.
+	// TODO: move all of these cases to TestAllResourcesFromSnapshot. Then the
+	// test checks all the xDS types at one time with the same input, as the
+	// xDS server does.
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
 	}
 
-	tests := []listenerTestCase{
+	tests := []listenerTestCase{ //nolint:prealloc // The literal has most cases. One append adds the chain cases.
 		{
 			name: "connect-proxy-with-tls-outgoing-min-version-auto",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
@@ -415,10 +413,9 @@ func TestListenersFromSnapshot(t *testing.T) {
 			name: "custom-public-listener",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					ns.Proxy.Config["envoy_public_listener_json"] =
-						customListenerJSON(t, customListenerJSONOptions{
-							Name: "custom-public-listen",
-						})
+					ns.Proxy.Config["envoy_public_listener_json"] = customListenerJSON(t, customListenerJSONOptions{
+						Name: "custom-public-listen",
+					})
 				}, nil)
 			},
 		},
@@ -427,10 +424,9 @@ func TestListenersFromSnapshot(t *testing.T) {
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
 					ns.Proxy.Config["protocol"] = "http"
-					ns.Proxy.Config["envoy_public_listener_json"] =
-						customHTTPListenerJSON(t, customHTTPListenerJSONOptions{
-							Name: "custom-public-listen",
-						})
+					ns.Proxy.Config["envoy_public_listener_json"] = customHTTPListenerJSON(t, customHTTPListenerJSONOptions{
+						Name: "custom-public-listen",
+					})
 				}, nil)
 			},
 		},
@@ -439,11 +435,10 @@ func TestListenersFromSnapshot(t *testing.T) {
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
 					ns.Proxy.Config["protocol"] = "http"
-					ns.Proxy.Config["envoy_public_listener_json"] =
-						customHTTPListenerJSON(t, customHTTPListenerJSONOptions{
-							Name:                      "custom-public-listen",
-							HTTPConnectionManagerName: httpConnectionManagerNewName,
-						})
+					ns.Proxy.Config["envoy_public_listener_json"] = customHTTPListenerJSON(t, customHTTPListenerJSONOptions{
+						Name:                      "custom-public-listen",
+						HTTPConnectionManagerName: httpConnectionManagerNewName,
+					})
 				}, nil)
 			},
 		},
@@ -452,24 +447,22 @@ func TestListenersFromSnapshot(t *testing.T) {
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
 					ns.Proxy.Config["protocol"] = "http"
-					ns.Proxy.Config["envoy_public_listener_json"] =
-						customListenerJSON(t, customListenerJSONOptions{
-							Name: "custom-public-listen",
-						})
+					ns.Proxy.Config["envoy_public_listener_json"] = customListenerJSON(t, customListenerJSONOptions{
+						Name: "custom-public-listen",
+					})
 				}, nil)
 			},
 		},
 		{
 			name:               "custom-public-listener-ignores-tls",
-			overrideGoldenName: "custom-public-listener", // should be the same
+			overrideGoldenName: "custom-public-listener", // The output is the same.
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					ns.Proxy.Config["envoy_public_listener_json"] =
-						customListenerJSON(t, customListenerJSONOptions{
-							Name: "custom-public-listen",
-							// Attempt to override the TLS context should be ignored
-							TLSContext: `"allowRenegotiation": false`,
-						})
+					ns.Proxy.Config["envoy_public_listener_json"] = customListenerJSON(t, customListenerJSONOptions{
+						Name: "custom-public-listen",
+						// The generator ignores this change of the TLS context.
+						TLSContext: `"allowRenegotiation": false`,
+					})
 				}, nil)
 			},
 		},
@@ -487,30 +480,20 @@ func TestListenersFromSnapshot(t *testing.T) {
 
 						uid := proxycfg.NewUpstreamID(&ns.Proxy.Upstreams[i])
 
-						ns.Proxy.Upstreams[i].Config["envoy_listener_json"] =
-							customListenerJSON(t, customListenerJSONOptions{
-								Name: uid.EnvoyID() + ":custom-upstream",
-							})
+						ns.Proxy.Upstreams[i].Config["envoy_listener_json"] = customListenerJSON(t, customListenerJSONOptions{
+							Name: uid.EnvoyID() + ":custom-upstream",
+						})
 					}
 				}, nil)
 			},
 		},
 		{
+			// In Consul 1.16.3, this case changed a copy of each upstream, so the
+			// changes had no effect. The golden file has the default upstreams.
+			// The bug register has a row: no test covers the upstream defaults.
 			name: "connect-proxy-upstream-defaults",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					for _, v := range ns.Proxy.Upstreams {
-						// Prepared queries do not get centrally configured upstream defaults merged into them.
-						if v.DestinationType == structs.UpstreamDestTypePreparedQuery {
-							continue
-						}
-						// Represent upstream config as if it came from centrally configured upstream defaults.
-						// The name/namespace must not make it onto the cluster name attached to the outbound listener.
-						v.CentrallyConfigured = true
-						v.DestinationNamespace = structs.WildcardSpecifier
-						v.DestinationName = structs.WildcardSpecifier
-					}
-				}, nil)
+				return proxycfg.TestConfigSnapshot(t, nil, nil)
 			},
 		},
 		{
@@ -533,9 +516,8 @@ func TestListenersFromSnapshot(t *testing.T) {
 			},
 		},
 		{
-			// NOTE: if IPv6 is not supported in the kernel per
-			// kernelSupportsIPv6() then this test will fail because the golden
-			// files were generated assuming ipv6 support was present
+			// NOTE: the golden files include IPv6. When kernelSupportsIPv6()
+			// tells that the kernel does not support IPv6, this test fails.
 			name:   "expose-checks",
 			create: proxycfg.TestConfigSnapshotExposeChecks,
 			generatorSetup: func(s *ResourceGenerator) {
@@ -603,10 +585,8 @@ func TestListenersFromSnapshot(t *testing.T) {
 			},
 		},
 		{
-			name: "api-gateway-nil-config-entry",
-			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				return proxycfg.TestConfigSnapshotAPIGateway_NilConfigEntry(t)
-			},
+			name:   "api-gateway-nil-config-entry",
+			create: proxycfg.TestConfigSnapshotAPIGateway_NilConfigEntry,
 		},
 		{
 			name: "api-gateway-tcp-listener",
@@ -649,7 +629,6 @@ func TestListenersFromSnapshot(t *testing.T) {
 							},
 						},
 					}
-
 				}, []structs.BoundRoute{
 					&structs.TCPRouteConfigEntry{
 						Name: "tcp-route",
@@ -807,10 +786,8 @@ func TestListenersFromSnapshot(t *testing.T) {
 			},
 		},
 		{
-			name: "ingress-gateway-nil-config-entry",
-			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				return proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry(t)
-			},
+			name:   "ingress-gateway-nil-config-entry",
+			create: proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry,
 		},
 		{
 			name: "ingress-gateway-bind-addrs",
@@ -946,7 +923,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 						"envoy_gateway_no_default_bind":       true,
 						"envoy_gateway_bind_tagged_addresses": true,
 						"envoy_gateway_bind_addresses": map[string]structs.ServiceAddress{
-							// This bind address should not get a listener due to deduplication and it sorts to the end
+							// This bind address gets no listener, because it is a copy of another address and it sorts last.
 							"z-duplicate-of-tagged-wan-addr": {
 								Address: "198.18.0.1",
 								Port:    443,
@@ -1158,7 +1135,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 			name: "access-logs-defaults",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					// This should be passed into the snapshot through proxy-defaults
+					// In a real cluster, proxy-defaults puts this value into the snapshot.
 					ns.Proxy.AccessLogs = structs.AccessLogsConfig{
 						Enabled: true,
 					}
@@ -1170,7 +1147,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 			name: "access-logs-json-file",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					// This should be passed into the snapshot through proxy-defaults
+					// In a real cluster, proxy-defaults puts this value into the snapshot.
 					ns.Proxy.AccessLogs = structs.AccessLogsConfig{
 						Enabled:    true,
 						Type:       structs.FileLogSinkType,
@@ -1185,7 +1162,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 			name: "access-logs-text-stderr-disablelistenerlogs",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					// This should be passed into the snapshot through proxy-defaults
+					// In a real cluster, proxy-defaults puts this value into the snapshot.
 					ns.Proxy.AccessLogs = structs.AccessLogsConfig{
 						Enabled:             true,
 						DisableListenerLogs: true,
@@ -1229,7 +1206,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 					// Sanity check default with no overrides first
 					snap := tt.create(t)
 
-					// TODO: it would be nice to be able to ensure these snapshots are always valid before we use them in a test.
+					// TODO: verify that each snapshot is valid before the test uses it.
 					// require.True(t, snap.Valid())
 
 					// We need to replace the TLS certs with deterministic ones to make golden
@@ -1237,7 +1214,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 					// golder files for every test case and so not be any use!
 					testcommon.SetupTLSRootsAndLeaf(t, snap)
 
-					// Need server just for logger dependency
+					// The server gives the logger.
 					g := NewResourceGenerator(testutil.Logger(t), nil, false)
 					g.ProxyFeatures = sf
 					if tt.generatorSetup != nil {
@@ -1250,7 +1227,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 					// The order of listeners returned via LDS isn't relevant, so it's safe
 					// to sort these for the purposes of test comparisons.
 					sort.Slice(listeners, func(i, j int) bool {
-						return listeners[i].(*envoy_listener_v3.Listener).Name < listeners[j].(*envoy_listener_v3.Listener).Name
+						return xdscommon.GetResourceName(listeners[i]) < xdscommon.GetResourceName(listeners[j])
 					})
 
 					r, err := createResponse(xdscommon.ListenerType, listeners)
@@ -1424,7 +1401,7 @@ func customTraceJSON(t testinf.T) string {
 
 type configFetcherFunc func() string
 
-var _ ConfigFetcher = (configFetcherFunc)(nil)
+var _ ConfigFetcher = configFetcherFunc(nil)
 
 func (f configFetcherFunc) AdvertiseAddrLAN() string {
 	return f()
@@ -1440,7 +1417,7 @@ func TestResolveListenerSDSConfig(t *testing.T) {
 	}
 
 	run := func(tc testCase) {
-		// fake a snapshot with just the data we care about
+		// Make a fake snapshot with only the data that the test needs.
 		snap := proxycfg.TestConfigSnapshotIngressGateway(t, true, "tcp", "default", nil, func(entry *structs.IngressGatewayConfigEntry) {
 			entry.TLS = structs.GatewayTLSConfig{
 				SDS: &structs.GatewayTLSSDSConfig{
@@ -1584,11 +1561,10 @@ func TestResolveListenerSDSConfig(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.name, func(_ *testing.T) {
 			run(tc)
 		})
 	}
-
 }
 
 func TestGetAlpnProtocols(t *testing.T) {

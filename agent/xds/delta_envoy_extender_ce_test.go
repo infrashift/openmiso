@@ -8,10 +8,6 @@ import (
 	"sort"
 	"testing"
 
-	envoy_cluster_v3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
-	envoy_endpoint_v3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
-	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
-	envoy_route_v3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
 	"github.com/hashicorp/go-hclog"
 	goversion "github.com/hashicorp/go-version"
 	testinf "github.com/infrashift/openmiso/lib/testinf"
@@ -32,17 +28,15 @@ import (
 )
 
 func TestEnvoyExtenderWithSnapshot(t *testing.T) {
-	consulVersion, _ := goversion.NewVersion(version.Version)
+	consulVersion, err := goversion.NewVersion(version.Version)
+	require.NoError(t, err)
 
-	// If opposite is true, the returned service defaults config entry will have
-	// payload-passthrough=true and invocation-mode=asynchronous.
-	// Otherwise payload-passthrough=false and invocation-mode=synchronous.
-	// This is used to test all the permutations.
+	// When opposite is true, the service defaults config entry has
+	// `payload-passthrough=false` and `invocation-mode=asynchronous`. Else it has
+	// `payload-passthrough=true` and `invocation-mode=synchronous`. The test uses
+	// this to try all the combinations.
 	makeLambdaServiceDefaults := func(opposite bool) *structs.ServiceConfigEntry {
-		payloadPassthrough := true
-		if opposite {
-			payloadPassthrough = false
-		}
+		payloadPassthrough := !opposite
 
 		invocationMode := "synchronous"
 		if opposite {
@@ -66,7 +60,7 @@ func TestEnvoyExtenderWithSnapshot(t *testing.T) {
 		}
 	}
 
-	// Apply Lua extension to the local service and ensure http is used so the extension can be applied.
+	// Apply the Lua extension to the local service. The service uses http, so that the extension applies.
 	makeLuaNsFunc := func(inbound bool, envoyVersion, misoVersion string) func(ns *structs.NodeService) {
 		listener := "inbound"
 		if !inbound {
@@ -93,7 +87,7 @@ end`,
 		}
 	}
 
-	// Apply Prop Override extension to the local service and ensure http is used so the extension can be applied.
+	// Apply the Prop Override extension to the local service. The service uses http, so that the extension applies.
 	makePropOverrideNsFunc := func(args map[string]interface{}) func(ns *structs.NodeService) {
 		return func(ns *structs.NodeService) {
 			ns.Proxy.Config["protocol"] = "http"
@@ -471,7 +465,7 @@ end`,
 		{
 			name: "lua-outbound-doesnt-apply-to-local-upstreams-with-envoy-constraint-violation",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				// upstreams need to be http in order for lua to be applied to listeners.
+				// Lua applies to the listeners only when the upstreams use http.
 				return proxycfg.TestConfigSnapshotDiscoveryChain(t, "default", false, makeLuaNsFunc(false, "< 1.0.0", ">= 0.1.0"), nil, &structs.ServiceConfigEntry{
 					Kind:     structs.ServiceDefaults,
 					Name:     "db",
@@ -486,7 +480,7 @@ end`,
 		{
 			name: "lua-outbound-doesnt-apply-to-local-upstreams-with-consul-constraint-violation",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				// upstreams need to be http in order for lua to be applied to listeners.
+				// Lua applies to the listeners only when the upstreams use http.
 				return proxycfg.TestConfigSnapshotDiscoveryChain(t, "default", false, makeLuaNsFunc(false, ">= 1.0.0", "< 0.1.0"), nil, &structs.ServiceConfigEntry{
 					Kind:     structs.ServiceDefaults,
 					Name:     "db",
@@ -501,7 +495,7 @@ end`,
 		{
 			name: "lua-outbound-applies-to-local-upstreams",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				// upstreams need to be http in order for lua to be applied to listeners.
+				// Lua applies to the listeners only when the upstreams use http.
 				return proxycfg.TestConfigSnapshotDiscoveryChain(t, "default", false, makeLuaNsFunc(false, ">= 1.0.0", ">= 0.1.0"), nil, &structs.ServiceConfigEntry{
 					Kind:     structs.ServiceDefaults,
 					Name:     "db",
@@ -514,13 +508,13 @@ end`,
 			},
 		},
 		{
-			// We expect an inbound public listener lua filter here because the extension targets inbound.
-			// The only difference between goldens for this and lua-inbound-applies-to-inbound
-			// should be that db has HTTP filters rather than TCP.
+			// The inbound public listener has a lua filter, because the extension targets inbound.
+			// The only difference from the golden files of lua-inbound-applies-to-inbound
+			// is that db has HTTP filters, not TCP.
 			name: "lua-inbound-doesnt-apply-to-local-upstreams",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				// db is made an HTTP upstream so that the extension _could_ apply, but does not because
-				// the direction for the extension is inbound.
+				// db is an HTTP upstream, so that the extension _can_ apply. It does not apply,
+				// because the direction of the extension is inbound.
 				return proxycfg.TestConfigSnapshotDiscoveryChain(t, "default", false, makeLuaNsFunc(true, "", ""), nil, &structs.ServiceConfigEntry{
 					Kind:     structs.ServiceDefaults,
 					Name:     "db",
@@ -535,8 +529,8 @@ end`,
 			},
 		},
 		{
-			// We expect _no_ lua filters here, because the extension targets outbound, but there are
-			// no upstream HTTP services. We also should not see public listener, which is HTTP, patched.
+			// There are _no_ lua filters, because the extension targets outbound and there are
+			// no upstream HTTP services. The public listener uses HTTP, but it gets no patch.
 			name: "lua-outbound-doesnt-apply-to-inbound",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshotDiscoveryChain(t, "default", false, makeLuaNsFunc(false, "", ""), nil)
@@ -545,7 +539,7 @@ end`,
 		{
 			name: "lua-outbound-applies-to-local-upstreams-tproxy",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				// upstreams need to be http in order for lua to be applied to listeners.
+				// Lua applies to the listeners only when the upstreams use http.
 				return proxycfg.TestConfigSnapshotTransparentProxyDestinationHTTP(t, makeLuaNsFunc(false, "", ""))
 			},
 		},
@@ -660,7 +654,7 @@ end`,
 			},
 		},
 		{
-			// Insert an ext_authz HTTP filter before the router filter, specifying all gRPC config options.
+			// Insert an ext_authz HTTP filter before the router filter. Set all the gRPC config options.
 			name: "ext-authz-http-upstream-grpc-service",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
@@ -676,7 +670,7 @@ end`,
 			},
 		},
 		{
-			// Insert an ext_authz HTTP filter after intentions, specifying all HTTP config options.
+			// Insert an ext_authz HTTP filter after intentions. Set all the HTTP config options.
 			name: "ext-authz-http-upstream-http-service",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
@@ -702,7 +696,7 @@ end`,
 			},
 		},
 		{
-			// Insert an ext_authz TCP filter after intentions, specifying all gRPC config options.
+			// Insert an ext_authz TCP filter after intentions. Set all the gRPC config options.
 			name: "ext-authz-tcp-upstream-grpc-service",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
@@ -721,7 +715,8 @@ end`,
 
 	latestEnvoyVersion := xdscommon.EnvoyVersions()[0]
 	for _, envoyVersion := range xdscommon.EnvoyVersions() {
-		parsedEnvoyVersion, _ := goversion.NewVersion(envoyVersion)
+		parsedEnvoyVersion, err := goversion.NewVersion(envoyVersion)
+		require.NoError(t, err)
 		sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(envoyVersion)
 		require.NoError(t, err)
 		t.Run("envoy-"+envoyVersion, func(t *testing.T) {
@@ -761,7 +756,7 @@ end`,
 							key:  xdscommon.ClusterType,
 							sorter: func(msgs []proto.Message) func(int, int) bool {
 								return func(i, j int) bool {
-									return msgs[i].(*envoy_cluster_v3.Cluster).Name < msgs[j].(*envoy_cluster_v3.Cluster).Name
+									return xdscommon.GetResourceName(msgs[i]) < xdscommon.GetResourceName(msgs[j])
 								}
 							},
 						},
@@ -770,7 +765,7 @@ end`,
 							key:  xdscommon.ListenerType,
 							sorter: func(msgs []proto.Message) func(int, int) bool {
 								return func(i, j int) bool {
-									return msgs[i].(*envoy_listener_v3.Listener).Name < msgs[j].(*envoy_listener_v3.Listener).Name
+									return xdscommon.GetResourceName(msgs[i]) < xdscommon.GetResourceName(msgs[j])
 								}
 							},
 						},
@@ -779,7 +774,7 @@ end`,
 							key:  xdscommon.RouteType,
 							sorter: func(msgs []proto.Message) func(int, int) bool {
 								return func(i, j int) bool {
-									return msgs[i].(*envoy_route_v3.RouteConfiguration).Name < msgs[j].(*envoy_route_v3.RouteConfiguration).Name
+									return xdscommon.GetResourceName(msgs[i]) < xdscommon.GetResourceName(msgs[j])
 								}
 							},
 						},
@@ -788,7 +783,7 @@ end`,
 							key:  xdscommon.EndpointType,
 							sorter: func(msgs []proto.Message) func(int, int) bool {
 								return func(i, j int) bool {
-									return msgs[i].(*envoy_endpoint_v3.ClusterLoadAssignment).ClusterName < msgs[j].(*envoy_endpoint_v3.ClusterLoadAssignment).ClusterName
+									return xdscommon.GetResourceName(msgs[i]) < xdscommon.GetResourceName(msgs[j])
 								}
 							},
 						},

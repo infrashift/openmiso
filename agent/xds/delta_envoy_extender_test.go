@@ -66,18 +66,18 @@ func makeExtAuthzEnvoyExtension(svc string, opts ...string) []structs.EnvoyExten
 							"PathPrefix": "/ext_authz",
 							"Authority":  "test-authority",
 							"AuthorizationRequest": map[string]any{
-								"AllowedHeaders": makeStringMatcherSlice("Exact", "allow-header", 2),
+								"AllowedHeaders": makeStringMatcherSlice("Exact", "allow-header"),
 								"HeadersToAdd": []map[string]any{
 									{"Key": "add-header-1", "Value": "foo"},
 									{"Key": "add-header-2", "Value": "bar"},
 								},
 							},
 							"AuthorizationResponse": map[string]any{
-								"AllowedUpstreamHeaders":         makeStringMatcherSlice("Contains", "upstream-header", 2),
-								"AllowedUpstreamHeadersToAppend": makeStringMatcherSlice("Exact", "add-upstream", 2),
-								"AllowedClientHeaders":           makeStringMatcherSlice("Prefix", "client-header", 2),
-								"AllowedClientHeadersOnSuccess":  makeStringMatcherSlice("SafeRegex", "client-ok-header", 2),
-								"DynamicMetadataFromHeaders":     makeStringMatcherSlice("Suffix", "dynamic-header", 2),
+								"AllowedUpstreamHeaders":         makeStringMatcherSlice("Contains", "upstream-header"),
+								"AllowedUpstreamHeadersToAppend": makeStringMatcherSlice("Exact", "add-upstream"),
+								"AllowedClientHeaders":           makeStringMatcherSlice("Prefix", "client-header"),
+								"AllowedClientHeadersOnSuccess":  makeStringMatcherSlice("SafeRegex", "client-ok-header"),
+								"DynamicMetadataFromHeaders":     makeStringMatcherSlice("Suffix", "dynamic-header"),
 							},
 							"InitialMetadata": []map[string]any{
 								{"Key": "init-metadata-1", "Value": "value 1"},
@@ -112,8 +112,11 @@ func makeExtAuthzEnvoyExtension(svc string, opts ...string) []structs.EnvoyExten
 	}
 }
 
-func makeStringMatcherSlice(match, name string, count int) []map[string]any {
-	var s []map[string]any
+// makeStringMatcherSlice returns two string matchers. Only the second one
+// ignores the case, but a SafeRegex matcher never does.
+func makeStringMatcherSlice(match, name string) []map[string]any {
+	const count = 2
+	s := make([]map[string]any, 0, count)
 	for i := 0; i < count; i++ {
 		s = append(s, map[string]any{
 			match:        fmt.Sprintf("%s-%d", name, i+1),

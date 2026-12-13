@@ -1,13 +1,13 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
-// Package xds provides an implementation of a gRPC service that exports Envoy's
-// xDS API for config discovery. Specifically we support the Aggregated
-// Discovery Service (ADS) only as we control all config.
+// Package xds has a gRPC service that serves the xDS API of Envoy for config
+// discovery. The service supports only the Aggregated Discovery Service
+// (ADS), because OpenMiso controls all the config.
 //
-// A full description of the XDS protocol can be found at
+// For a full description of the xDS protocol, refer to
 // https://www.envoyproxy.io/docs/envoy/latest/api-docs/xds_protocol
 //
-// xds.Server also support ext_authz network filter API to authorize incoming
-// connections to Envoy.
+// xds.Server also supports the ext_authz network filter API, to authorize the
+// connections that come in to Envoy.
 package xds

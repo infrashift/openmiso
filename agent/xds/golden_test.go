@@ -18,11 +18,11 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// update allows golden files to be updated based on the current output.
+// update lets the tests write the current output to the golden files.
 var update = flag.Bool("update", false, "update golden files")
 
-// goldenSimple is just for read/write access to a golden file that is not
-// envoy specific.
+// goldenSimple reads or writes a golden file that is the same for all the
+// Envoy versions.
 func goldenSimple(t *testing.T, name, got string) string {
 	return golden(t, name, "", "", got)
 }
@@ -34,10 +34,9 @@ func goldenEnvoy(t *testing.T, name, envoyVersion, latestEnvoyVersion, got strin
 
 	require.NotEmpty(t, envoyVersion)
 
-	// We'll need both the name of this golden file for the requested version
-	// of envoy AND the latest version of envoy due to how the golden file
-	// coalescing works below when there is no xDS generated skew across envoy
-	// versions.
+	// The function needs the name of the golden file for the requested Envoy
+	// version and for the latest Envoy version. When the xDS output is the
+	// same for the two versions, only the latest golden file stays.
 	subname := goldenEnvoyVersionName(t, envoyVersion)
 
 	latestSubname := "latest"
@@ -53,31 +52,29 @@ func goldenEnvoyVersionName(t *testing.T, envoyVersion string) string {
 
 	require.NotEmpty(t, envoyVersion)
 
-	// We do version sniffing on the complete version, but only generate
-	// golden files ignoring the patch portion
-	version := version.Must(version.NewVersion(envoyVersion))
-	segments := version.Segments()
+	// The version checks use the complete version. The golden file names do
+	// not include the patch part.
+	ver := version.Must(version.NewVersion(envoyVersion))
+	segments := ver.Segments()
 	require.Len(t, segments, 3)
 
 	return fmt.Sprintf("envoy-%d-%d-x", segments[0], segments[1])
 }
 
-// golden reads and optionally writes the expected data to the golden file,
-// returning the contents as a string.
+// golden reads the expected data from the golden file, and returns it as a
+// string. In update mode, it also writes the golden file.
 //
-// The golden file is named with two components the "name" and the "subname".
-// In the common case of xDS tests the "name" component is the logical name of
-// the test itself, and the "subname" is derived from the envoy major version.
+// The name of the golden file has two parts, "name" and "subname". For the
+// xDS tests, "name" is the name of the test. The Envoy major version gives
+// "subname".
 //
-// If latestSubname is specified we use that as a fallback source of comparison
-// if the specific golden file referred to by subname is absent.
+// When the golden file of subname is absent, the function compares with the
+// golden file of latestSubname, if the caller gives one.
 //
-// If the -update flag is passed when executing the tests then the contents of
-// the "got" argument are written to the golden file on disk. If the
-// latestSubname argument is specified in this mode and the generated content
-// matches that of the latest generated content then the specific golden file
-// referred to by 'subname' is deleted to avoid unnecessary duplication in the
-// testdata directory.
+// With the -update flag, the function writes the "got" argument to the golden
+// file. When "got" is the same as the latest golden file, the function
+// deletes the golden file of subname. Then the testdata directory has no
+// copies.
 func golden(t *testing.T, name, subname, latestSubname, got string) string {
 	t.Helper()
 
@@ -97,7 +94,7 @@ func golden(t *testing.T, name, subname, latestSubname, got string) string {
 		latestGoldenPath = filepath.Join("testdata", fmt.Sprintf("%s.%s.golden", name, latestSubname))
 	}
 
-	if raw, err := os.ReadFile(latestGoldenPath); err == nil {
+	if raw, err := os.ReadFile(latestGoldenPath); err == nil { //nolint:gosec // G304: the test makes the path from its own name.
 		latestExpected = string(raw)
 	}
 
@@ -109,14 +106,15 @@ func golden(t *testing.T, name, subname, latestSubname, got string) string {
 
 	if *update && got != "" {
 		var gotInterface, latestExpectedInterface interface{}
-		json.Unmarshal([]byte(got), &gotInterface)
-		json.Unmarshal([]byte(latestExpected), &latestExpectedInterface)
+		require.NoError(t, json.Unmarshal([]byte(got), &gotInterface))
+		if latestExpected != "" {
+			require.NoError(t, json.Unmarshal([]byte(latestExpected), &latestExpectedInterface))
+		}
 
 		// Remove non-latest golden files if they are the same as the latest one.
 		if !isLatest && assert.ObjectsAreEqualValues(gotInterface, latestExpectedInterface) {
-			// In update mode we erase a golden file if it is identical to
-			// the golden file corresponding to the latest version of
-			// envoy.
+			// In update mode, delete a golden file that is the same as the
+			// golden file of the latest Envoy version.
 			err := os.Remove(golden)
 			if err != nil && !os.IsNotExist(err) {
 				require.NoError(t, err)
@@ -124,16 +122,16 @@ func golden(t *testing.T, name, subname, latestSubname, got string) string {
 			return got
 		}
 
-		// We use require.JSONEq to compare values and ObjectsAreEqualValues is used
-		// internally by that function to compare the string JSON values. This only
-		// writes updates the golden file when they actually change.
+		// The tests compare with require.JSONEq, and that function uses
+		// ObjectsAreEqualValues. So write the golden file only when the JSON
+		// values change.
 		if !assert.ObjectsAreEqualValues(gotInterface, latestExpectedInterface) {
-			require.NoError(t, os.WriteFile(golden, []byte(got), 0644))
+			require.NoError(t, os.WriteFile(golden, []byte(got), 0o600))
 		}
 		return got
 	}
 
-	expected, err := os.ReadFile(golden)
+	expected, err := os.ReadFile(golden) //nolint:gosec // G304: the test makes the path from its own name.
 	if latestExpected != "" && os.IsNotExist(err) {
 		// In readonly mode if a specific golden file isn't found, we fallback
 		// on the latest one.

@@ -33,10 +33,10 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 		ixn.SourcePeer = opts.peer
 		ixn.Action = opts.action
 
-		// Destination is hardcoded, since RBAC rules are generated for a single destination
+		// The destination is always "api", because the RBAC rules are for one destination.
 		ixn.DestinationName = "api"
 
-		//nolint:staticcheck
+		//nolint:staticcheck // SA1019: the test sets the precedence as the old code did.
 		ixn.UpdatePrecedence()
 		return ixn
 	}
@@ -51,7 +51,7 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 	}
 	sorted := func(ixns ...*structs.Intention) structs.SimplifiedIntentions {
 		sort.SliceStable(ixns, func(i, j int) bool {
-			return ixns[j].Precedence < ixns[i].Precedence
+			return ixns[i].Precedence > ixns[j].Precedence
 		})
 		return structs.SimplifiedIntentions(ixns)
 	}
@@ -65,14 +65,22 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 	testTrustDomain := "test.miso"
 
 	var (
-		nameWild = rbacService{ServiceName: structs.NewServiceName("*", nil),
-			TrustDomain: testTrustDomain}
-		nameWeb = rbacService{ServiceName: structs.NewServiceName("web", nil),
-			TrustDomain: testTrustDomain}
-		nameWildPeered = rbacService{ServiceName: structs.NewServiceName("*", nil),
-			Peer: "peer1", TrustDomain: "peer1.domain", ExportedPartition: "part1"}
-		nameWebPeered = rbacService{ServiceName: structs.NewServiceName("web", nil),
-			Peer: "peer1", TrustDomain: "peer1.domain", ExportedPartition: "part1"}
+		nameWild = rbacService{
+			ServiceName: structs.NewServiceName("*", nil),
+			TrustDomain: testTrustDomain,
+		}
+		nameWeb = rbacService{
+			ServiceName: structs.NewServiceName("web", nil),
+			TrustDomain: testTrustDomain,
+		}
+		nameWildPeered = rbacService{
+			ServiceName: structs.NewServiceName("*", nil),
+			Peer:        "peer1", TrustDomain: "peer1.domain", ExportedPartition: "part1",
+		}
+		nameWebPeered = rbacService{
+			ServiceName: structs.NewServiceName("web", nil),
+			Peer:        "peer1", TrustDomain: "peer1.domain", ExportedPartition: "part1",
+		}
 		permSlashPrefix = &structs.IntentionPermission{
 			Action: structs.IntentionActionAllow,
 			HTTP: &structs.IntentionHTTPPermission{
@@ -100,9 +108,8 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 		}
 	)
 
-	// NOTE: these default=(allow|deny) wild=(allow|deny) path=(allow|deny)
-	// tests below are meant to verify some of the behaviors work as expected
-	// when the default acl mode changes for the system
+	// NOTE: the default=(allow|deny) wild=(allow|deny) path=(allow|deny) cases
+	// verify the behavior when the default ACL mode of the system changes.
 	tests := map[string]struct {
 		intentionDefaultAllow bool
 		http                  bool
@@ -115,7 +122,7 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 			intentions: sorted(
 				testSourcePermIntention("web", permSlashPrefix),
 			),
-			expect: []*rbacIntention{}, // EMPTY, just use the defaults
+			expect: []*rbacIntention{}, // EMPTY: use the defaults.
 		},
 		"default-deny-path-allow": {
 			intentionDefaultAllow: false,
@@ -468,7 +475,7 @@ func TestMakeRBACNetworkAndHTTPFilters(t *testing.T) {
 		ixn.SourceName = src
 		ixn.DestinationName = dst
 		ixn.Action = action
-		//nolint:staticcheck
+		//nolint:staticcheck // SA1019: the test sets the precedence as the old code did.
 		ixn.UpdatePrecedence()
 		return ixn
 	}
@@ -506,7 +513,7 @@ func TestMakeRBACNetworkAndHTTPFilters(t *testing.T) {
 	testTrustDomain := "test.miso"
 	sorted := func(ixns ...*structs.Intention) structs.SimplifiedIntentions {
 		sort.SliceStable(ixns, func(i, j int) bool {
-			return ixns[j].Precedence < ixns[i].Precedence
+			return ixns[i].Precedence > ixns[j].Precedence
 		})
 		return structs.SimplifiedIntentions(ixns)
 	}
@@ -914,7 +921,6 @@ func TestMakeRBACNetworkAndHTTPFilters(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			t.Run("network filter", func(t *testing.T) {
 				filter, err := makeRBACNetworkFilter(tt.intentions, tt.intentionDefaultAllow, testLocalInfo, testPeerTrustBundle)
@@ -946,7 +952,7 @@ func TestRemoveSameSourceIntentions(t *testing.T) {
 		ixn := structs.TestIntention(t)
 		ixn.SourceName = src
 		ixn.DestinationName = dst
-		//nolint:staticcheck
+		//nolint:staticcheck // SA1019: the test sets the precedence as the old code did.
 		ixn.UpdatePrecedence()
 		return ixn
 	}
@@ -956,13 +962,13 @@ func TestRemoveSameSourceIntentions(t *testing.T) {
 		ixn.SourceName = src
 		ixn.SourcePeer = peer
 		ixn.DestinationName = dst
-		//nolint:staticcheck
+		//nolint:staticcheck // SA1019: the test sets the precedence as the old code did.
 		ixn.UpdatePrecedence()
 		return ixn
 	}
 	sorted := func(ixns ...*structs.Intention) structs.SimplifiedIntentions {
 		sort.SliceStable(ixns, func(i, j int) bool {
-			return ixns[j].Precedence < ixns[i].Precedence
+			return ixns[i].Precedence > ixns[j].Precedence
 		})
 		return structs.SimplifiedIntentions(ixns)
 	}
@@ -1024,7 +1030,6 @@ func TestRemoveSameSourceIntentions(t *testing.T) {
 	}
 
 	for name, tc := range tests {
-		tc := tc
 		t.Run(name, func(t *testing.T) {
 			got := removeSameSourceIntentions(tc.in)
 			require.Equal(t, tc.expect, got)
@@ -1057,7 +1062,6 @@ func TestSimplifyNotSourceSlice(t *testing.T) {
 	}
 
 	for name, tc := range tests {
-		tc := tc
 		t.Run(name, func(t *testing.T) {
 			got := simplifyNotSourceSlice(makeServiceNameSlice(tc.in))
 			require.Equal(t, makeServiceNameSlice(tc.expect), got)
@@ -1199,7 +1203,6 @@ func TestPathToSegments(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			segments := pathToSegments(tt.paths, tt.key)
 			require.ElementsMatch(t, segments, tt.expected)
@@ -1220,6 +1223,7 @@ func TestJWTClaimsToPrincipals(t *testing.T) {
 		payloadKey     = "dummy-key"
 		firstPrincipal = envoy_rbac_v3.Principal{
 			Identifier: &envoy_rbac_v3.Principal_Metadata{
+				//nolint:staticcheck // SA1019: rbac.go makes this field, so the test expects it.
 				Metadata: &envoy_matcher_v3.MetadataMatcher{
 					Filter: jwtEnvoyFilter,
 					Path:   pathToSegments(firstClaim.Path, payloadKey),
@@ -1237,6 +1241,7 @@ func TestJWTClaimsToPrincipals(t *testing.T) {
 		}
 		secondPrincipal = envoy_rbac_v3.Principal{
 			Identifier: &envoy_rbac_v3.Principal_Metadata{
+				//nolint:staticcheck // SA1019: rbac.go makes this field, so the test expects it.
 				Metadata: &envoy_matcher_v3.MetadataMatcher{
 					Filter: jwtEnvoyFilter,
 					Path:   pathToSegments(secondClaim.Path, payloadKey),
@@ -1277,7 +1282,6 @@ func TestJWTClaimsToPrincipals(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			principal := jwtClaimsToPrincipals(tt.claims, tt.metadataPayloadKey)
 			require.Equal(t, principal, tt.expected)

@@ -41,7 +41,7 @@ import (
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
-// NOTE: this file is a collection of test helper functions for testing xDS
+// NOTE: this file has the test helper functions for the tests of the xDS
 // protocols.
 
 func newTestSnapshot(
@@ -60,15 +60,15 @@ func newTestSnapshot(
 		snap.ConnectProxy.Leaf = prevSnap.ConnectProxy.Leaf
 	}
 	if dbServiceProtocol != "" {
-		// Simulate ServiceManager injection of protocol
+		// Set the protocol, as ServiceManager does.
 		snap.Proxy.Upstreams[0].Config["protocol"] = dbServiceProtocol
-		snap.ConnectProxy.ConfigSnapshotUpstreams.UpstreamConfig = proxycfg.UpstreamsToMap(snap.Proxy.Upstreams)
+		snap.ConnectProxy.UpstreamConfig = proxycfg.UpstreamsToMap(snap.Proxy.Upstreams)
 	}
 	return snap
 }
 
-// testManager is a mock of proxycfg.Manager that's simpler to control for
-// testing. It also implements ConnectAuthz to allow control over authorization.
+// testManager is a mock of proxycfg.Manager that a test can control.
+// It also implements ConnectAuthz, so that a test can control authorization.
 type testManager struct {
 	sync.Mutex
 	stateChans map[structs.ServiceID]chan *proxycfg.ConfigSnapshot
@@ -76,7 +76,7 @@ type testManager struct {
 	cancels    chan structs.ServiceID
 }
 
-func newTestManager(t *testing.T) *testManager {
+func newTestManager(_ *testing.T) *testManager {
 	return &testManager{
 		stateChans: map[structs.ServiceID]chan *proxycfg.ConfigSnapshot{},
 		drainChans: map[structs.ServiceID]chan struct{}{},
@@ -85,7 +85,7 @@ func newTestManager(t *testing.T) *testManager {
 }
 
 // RegisterProxy simulates a proxy registration
-func (m *testManager) RegisterProxy(t *testing.T, proxyID structs.ServiceID) {
+func (m *testManager) RegisterProxy(_ *testing.T, proxyID structs.ServiceID) {
 	m.Lock()
 	defer m.Unlock()
 	m.stateChans[proxyID] = make(chan *proxycfg.ConfigSnapshot, 1)
@@ -104,9 +104,9 @@ func (m *testManager) DeliverConfig(t *testing.T, proxyID structs.ServiceID, cfg
 	}
 }
 
-// DrainStreams drains any open streams for the given proxyID. If there aren't
-// any open streams, it'll create a marker so that future attempts to watch the
-// given proxyID will return limiter.ErrCapacityReached.
+// DrainStreams drains the open streams of the proxyID. When there are no open
+// streams, it makes a marker. Then each later watch of the proxyID returns
+// limiter.ErrCapacityReached.
 func (m *testManager) DrainStreams(proxyID structs.ServiceID) {
 	m.Lock()
 	defer m.Unlock()
@@ -120,11 +120,11 @@ func (m *testManager) DrainStreams(proxyID structs.ServiceID) {
 }
 
 // Watch implements ConfigManager
-func (m *testManager) Watch(proxyID structs.ServiceID, _ string, _ string) (<-chan *proxycfg.ConfigSnapshot, limiter.SessionTerminatedChan, proxycfg.CancelFunc, error) {
+func (m *testManager) Watch(proxyID structs.ServiceID, _, _ string) (<-chan *proxycfg.ConfigSnapshot, limiter.SessionTerminatedChan, proxycfg.CancelFunc, error) {
 	m.Lock()
 	defer m.Unlock()
 
-	// If the drain chan has already been closed, return limiter.ErrCapacityReached.
+	// After DrainStreams closes the drain chan, return limiter.ErrCapacityReached.
 	drainCh := m.drainChans[proxyID]
 	select {
 	case <-drainCh:
@@ -132,17 +132,16 @@ func (m *testManager) Watch(proxyID structs.ServiceID, _ string, _ string) (<-ch
 	default:
 	}
 
-	// ch might be nil but then it will just block forever
+	// ch can be nil. Then the read blocks forever.
 	return m.stateChans[proxyID], drainCh, func() {
 		m.cancels <- proxyID
 	}, nil
 }
 
-// AssertWatchCancelled checks that the most recent call to a Watch cancel func
-// was from the specified proxyID and that one is made in a short time. This
-// probably won't work if you are running multiple Watches in parallel on
-// multiple proxyIDS due to timing/ordering issues but I don't think we need to
-// do that.
+// AssertWatchCancelled checks that the last call to a Watch cancel func is
+// for the proxyID, and that the call occurs in a short time. Do not use it
+// with parallel Watches on many proxyIDs, because the order of the calls is
+// not known.
 func (m *testManager) AssertWatchCancelled(t *testing.T, proxyID structs.ServiceID) {
 	t.Helper()
 	select {
@@ -175,12 +174,13 @@ func newTestServerDeltaScenario(
 	cfg := metrics.DefaultConfig("consul.xds.test")
 	cfg.EnableHostname = false
 	cfg.EnableRuntimeMetrics = false
-	metrics.NewGlobal(cfg, sink)
+	_, err := metrics.NewGlobal(cfg, sink)
+	require.NoError(t, err)
 
 	t.Cleanup(func() {
-		envoy.Close()
-		sink := &metrics.BlackholeSink{}
-		metrics.NewGlobal(cfg, sink)
+		require.NoError(t, envoy.Close())
+		_, err := metrics.NewGlobal(cfg, &metrics.BlackholeSink{})
+		require.NoError(t, err)
 	})
 
 	s := NewServer(
@@ -211,10 +211,10 @@ func newTestServerDeltaScenario(
 func protoToSortedJSON(t *testing.T, pb proto.Message) string {
 	dup, err := copystructure.Copy(pb)
 	require.NoError(t, err)
-	pb = dup.(proto.Message)
+	pb, ok := dup.(proto.Message)
+	require.True(t, ok)
 
-	switch x := pb.(type) {
-	case *envoy_discovery_v3.DeltaDiscoveryResponse:
+	if x, ok := pb.(*envoy_discovery_v3.DeltaDiscoveryResponse); ok {
 		sort.Slice(x.Resources, func(i, j int) bool {
 			return x.Resources[i].Name < x.Resources[j].Name
 		})
@@ -234,10 +234,12 @@ func xdsNewEndpoint(ip string, port int) *envoy_endpoint_v3.LbEndpoint {
 	}
 }
 
-func xdsNewEndpointWithHealth(ip string, port int, health envoy_core_v3.HealthStatus, weight int) *envoy_endpoint_v3.LbEndpoint {
-	ep := xdsNewEndpoint(ip, port)
-	ep.HealthStatus = health
-	ep.LoadBalancingWeight = makeUint32Value(weight)
+// xdsNewHealthyEndpoint returns a healthy endpoint on port 8080, with a
+// weight of 1.
+func xdsNewHealthyEndpoint(ip string) *envoy_endpoint_v3.LbEndpoint {
+	ep := xdsNewEndpoint(ip, 8080)
+	ep.HealthStatus = envoy_core_v3.HealthStatus_HEALTHY
+	ep.LoadBalancingWeight = makeUint32Value(1)
 	return ep
 }
 
@@ -274,7 +276,7 @@ func xdsNewTransportSocket(
 	sni string,
 	spiffeID ...string,
 ) *envoy_core_v3.TransportSocket {
-	// Assume just one root for now, can get fancier later if needed.
+	// Use only one root.
 	caPEM := snap.Roots.Roots[0].RootCert
 
 	commonTLSContext := &envoy_tls_v3.CommonTlsContext{
@@ -311,13 +313,13 @@ func xdsNewTransportSocket(
 		}
 	}
 
-	any, err := anypb.New(tlsContext)
+	typed, err := anypb.New(tlsContext)
 	require.NoError(t, err)
 
 	return &envoy_core_v3.TransportSocket{
 		Name: "tls",
 		ConfigType: &envoy_core_v3.TransportSocket_TypedConfig{
-			TypedConfig: any,
+			TypedConfig: typed,
 		},
 	}
 }
@@ -336,13 +338,7 @@ func xdsNewFilter(t *testing.T, name string, cfg proto.Message) *envoy_listener_
 	return f
 }
 
-func xdsNewListenerFilter(t *testing.T, name string, cfg proto.Message) *envoy_listener_v3.ListenerFilter {
-	f, err := makeEnvoyListenerFilter(name, cfg)
-	require.NoError(t, err)
-	return f
-}
-
-func xdsNewHttpFilter(t *testing.T, name string, cfg proto.Message) *envoy_http_v3.HttpFilter {
+func xdsNewHTTPFilter(t *testing.T, name string, cfg proto.Message) *envoy_http_v3.HttpFilter {
 	f, err := makeEnvoyHTTPFilter(name, cfg)
 	require.NoError(t, err)
 	return f
@@ -355,7 +351,7 @@ func mustHashResource(t *testing.T, res proto.Message) string {
 }
 
 func makeTestResources(t *testing.T, resources ...interface{}) []*envoy_discovery_v3.Resource {
-	var ret []*envoy_discovery_v3.Resource
+	ret := make([]*envoy_discovery_v3.Resource, 0, len(resources))
 	for _, res := range resources {
 		ret = append(ret, makeTestResource(t, res))
 	}
@@ -369,14 +365,13 @@ func makeTestResource(t *testing.T, raw interface{}) *envoy_discovery_v3.Resourc
 			Name: res,
 		}
 	case proto.Message:
-
-		any, err := anypb.New(res)
+		typed, err := anypb.New(res)
 		require.NoError(t, err)
 
 		return &envoy_discovery_v3.Resource{
 			Name:     xdscommon.GetResourceName(res),
 			Version:  mustHashResource(t, res),
-			Resource: any,
+			Resource: typed,
 		}
 	default:
 		t.Fatalf("unexpected type: %T", res)
@@ -544,8 +539,8 @@ func makeTestEndpoints(t *testing.T, _ *proxycfg.ConfigSnapshot, fixtureName str
 			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{
 				{
 					LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{
-						xdsNewEndpointWithHealth("10.10.1.1", 8080, envoy_core_v3.HealthStatus_HEALTHY, 1),
-						xdsNewEndpointWithHealth("10.10.1.2", 8080, envoy_core_v3.HealthStatus_HEALTHY, 1),
+						xdsNewHealthyEndpoint("10.10.1.1"),
+						xdsNewHealthyEndpoint("10.10.1.2"),
 					},
 				},
 			},
@@ -556,7 +551,7 @@ func makeTestEndpoints(t *testing.T, _ *proxycfg.ConfigSnapshot, fixtureName str
 			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{
 				{
 					LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{
-						xdsNewEndpointWithHealth("10.10.1.1", 8080, envoy_core_v3.HealthStatus_HEALTHY, 1),
+						xdsNewHealthyEndpoint("10.10.1.1"),
 					},
 				},
 			},
@@ -567,8 +562,8 @@ func makeTestEndpoints(t *testing.T, _ *proxycfg.ConfigSnapshot, fixtureName str
 			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{
 				{
 					LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{
-						xdsNewEndpointWithHealth("10.10.1.1", 8080, envoy_core_v3.HealthStatus_HEALTHY, 1),
-						xdsNewEndpointWithHealth("10.10.1.2", 8080, envoy_core_v3.HealthStatus_HEALTHY, 1),
+						xdsNewHealthyEndpoint("10.10.1.1"),
+						xdsNewHealthyEndpoint("10.10.1.2"),
 					},
 				},
 			},
@@ -579,8 +574,8 @@ func makeTestEndpoints(t *testing.T, _ *proxycfg.ConfigSnapshot, fixtureName str
 			Endpoints: []*envoy_endpoint_v3.LocalityLbEndpoints{
 				{
 					LbEndpoints: []*envoy_endpoint_v3.LbEndpoint{
-						xdsNewEndpointWithHealth("10.10.1.1", 8080, envoy_core_v3.HealthStatus_HEALTHY, 1),
-						xdsNewEndpointWithHealth("10.20.1.2", 8080, envoy_core_v3.HealthStatus_HEALTHY, 1),
+						xdsNewHealthyEndpoint("10.10.1.1"),
+						xdsNewHealthyEndpoint("10.20.1.2"),
 					},
 				},
 			},
@@ -668,7 +663,7 @@ func makeTestListener(t *testing.T, snap *proxycfg.ConfigSnapshot, fixtureName s
 					Filters: []*envoy_listener_v3.Filter{
 						xdsNewFilter(t, "envoy.filters.network.http_connection_manager", &envoy_http_v3.HttpConnectionManager{
 							HttpFilters: []*envoy_http_v3.HttpFilter{
-								xdsNewHttpFilter(t, "envoy.filters.http.router", &envoy_http_router_v3.Router{}),
+								xdsNewHTTPFilter(t, "envoy.filters.http.router", &envoy_http_router_v3.Router{}),
 							},
 							RouteSpecifier: &envoy_http_v3.HttpConnectionManager_RouteConfig{
 								RouteConfig: makeTestRoute(t, "http2:db:inline"),
@@ -696,7 +691,7 @@ func makeTestListener(t *testing.T, snap *proxycfg.ConfigSnapshot, fixtureName s
 					Filters: []*envoy_listener_v3.Filter{
 						xdsNewFilter(t, "envoy.filters.network.http_connection_manager", &envoy_http_v3.HttpConnectionManager{
 							HttpFilters: []*envoy_http_v3.HttpFilter{
-								xdsNewHttpFilter(t, "envoy.filters.http.router", &envoy_http_router_v3.Router{}),
+								xdsNewHTTPFilter(t, "envoy.filters.http.router", &envoy_http_router_v3.Router{}),
 							},
 							RouteSpecifier: &envoy_http_v3.HttpConnectionManager_Rds{
 								Rds: &envoy_http_v3.Rds{
@@ -727,7 +722,7 @@ func makeTestListener(t *testing.T, snap *proxycfg.ConfigSnapshot, fixtureName s
 					Filters: []*envoy_listener_v3.Filter{
 						xdsNewFilter(t, "envoy.filters.network.http_connection_manager", &envoy_http_v3.HttpConnectionManager{
 							HttpFilters: []*envoy_http_v3.HttpFilter{
-								xdsNewHttpFilter(t, "envoy.filters.http.router", &envoy_http_router_v3.Router{}),
+								xdsNewHTTPFilter(t, "envoy.filters.http.router", &envoy_http_router_v3.Router{}),
 							},
 							RouteSpecifier: &envoy_http_v3.HttpConnectionManager_Rds{
 								Rds: &envoy_http_v3.Rds{
@@ -836,19 +831,18 @@ func makeTestRoute(t *testing.T, fixtureName string) *envoy_route_v3.RouteConfig
 func requireProtocolVersionGauge(
 	t *testing.T,
 	scenario *testServerScenario,
-	xdsVersion string,
-	expected int,
 ) {
+	t.Helper()
 	data := scenario.sink.Data()
 	require.Len(t, data, 1)
 
 	item := data[0]
 	require.Len(t, item.Gauges, 2)
 
-	val, ok := item.Gauges["consul.xds.test.xds.server.streams;version="+xdsVersion]
+	val, ok := item.Gauges["consul.xds.test.xds.server.streams;version=v3"]
 	require.True(t, ok)
 
 	require.Equal(t, "consul.xds.test.xds.server.streams", val.Name)
-	require.Equal(t, expected, int(val.Value))
-	require.Equal(t, []metrics.Label{{Name: "version", Value: xdsVersion}}, val.Labels)
+	require.Equal(t, 1, int(val.Value))
+	require.Equal(t, []metrics.Label{{Name: "version", Value: "v3"}}, val.Labels)
 }

@@ -38,10 +38,9 @@ func makeClusterDiscoChainTests(enterprise bool) []clusterTestCase {
 			name: "custom-upstream-default-chain",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshotDiscoveryChain(t, "default", enterprise, func(ns *structs.NodeService) {
-					ns.Proxy.Upstreams[0].Config["envoy_cluster_json"] =
-						customAppClusterJSON(t, customClusterJSONOptions{
-							Name: "myservice",
-						})
+					ns.Proxy.Upstreams[0].Config["envoy_cluster_json"] = customAppClusterJSON(t, customClusterJSONOptions{
+						Name: "myservice",
+					})
 				}, nil)
 			},
 		},
@@ -133,14 +132,14 @@ func makeClusterDiscoChainTests(enterprise bool) []clusterTestCase {
 }
 
 func TestClustersFromSnapshot(t *testing.T) {
-	// TODO: we should move all of these to TestAllResourcesFromSnapshot
-	// eventually to test all of the xDS types at once with the same input,
-	// just as it would be triggered by our xDS server.
+	// TODO: move all of these cases to TestAllResourcesFromSnapshot. Then the
+	// test checks all the xDS types at one time with the same input, as the
+	// xDS server does.
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
 	}
 
-	tests := []clusterTestCase{
+	tests := []clusterTestCase{ //nolint:prealloc // The literal has most cases. One append adds the chain cases.
 		{
 			name: "connect-proxy-with-tls-outgoing-min-version-auto",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
@@ -281,10 +280,9 @@ func TestClustersFromSnapshot(t *testing.T) {
 			name: "custom-local-app",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					ns.Proxy.Config["envoy_local_cluster_json"] =
-						customAppClusterJSON(t, customClusterJSONOptions{
-							Name: "mylocal",
-						})
+					ns.Proxy.Config["envoy_local_cluster_json"] = customAppClusterJSON(t, customClusterJSONOptions{
+						Name: "mylocal",
+					})
 				}, nil)
 			},
 		},
@@ -292,24 +290,22 @@ func TestClustersFromSnapshot(t *testing.T) {
 			name: "custom-upstream",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					ns.Proxy.Upstreams[0].Config["envoy_cluster_json"] =
-						customAppClusterJSON(t, customClusterJSONOptions{
-							Name: "myservice",
-						})
+					ns.Proxy.Upstreams[0].Config["envoy_cluster_json"] = customAppClusterJSON(t, customClusterJSONOptions{
+						Name: "myservice",
+					})
 				}, nil)
 			},
 		},
 		{
 			name:               "custom-upstream-ignores-tls",
-			overrideGoldenName: "custom-upstream", // should be the same
+			overrideGoldenName: "custom-upstream", // The output is the same.
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
-					ns.Proxy.Upstreams[0].Config["envoy_cluster_json"] =
-						customAppClusterJSON(t, customClusterJSONOptions{
-							Name: "myservice",
-							// Attempt to override the TLS context should be ignored
-							TLSContext: `"allowRenegotiation": false`,
-						})
+					ns.Proxy.Upstreams[0].Config["envoy_cluster_json"] = customAppClusterJSON(t, customClusterJSONOptions{
+						Name: "myservice",
+						// The generator ignores this change of the TLS context.
+						TLSContext: `"allowRenegotiation": false`,
+					})
 				}, nil)
 			},
 		},
@@ -349,10 +345,9 @@ func TestClustersFromSnapshot(t *testing.T) {
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
 				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
 					for i := range ns.Proxy.Upstreams {
-						// We check if Config is nil because the prepared_query upstream is
-						// initialized without a Config map. Use Upstreams[i] syntax to
-						// modify the actual ConfigSnapshot instead of copying the Upstream
-						// in the range.
+						// The prepared_query upstream starts without a Config map, so
+						// make one when it is nil. Use Upstreams[i] to change the
+						// ConfigSnapshot, not a copy of the Upstream.
 						if ns.Proxy.Upstreams[i].Config == nil {
 							ns.Proxy.Upstreams[i].Config = map[string]interface{}{}
 						}
@@ -502,10 +497,8 @@ func TestClustersFromSnapshot(t *testing.T) {
 			},
 		},
 		{
-			name: "ingress-gateway-nil-config-entry",
-			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				return proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry(t)
-			},
+			name:   "ingress-gateway-nil-config-entry",
+			create: proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry,
 		},
 		{
 			name: "ingress-gateway-with-tls-outgoing-min-version",
@@ -855,7 +848,7 @@ func TestClustersFromSnapshot(t *testing.T) {
 					// golder files for every test case and so not be any use!
 					testcommon.SetupTLSRootsAndLeaf(t, snap)
 
-					// Need server just for logger dependency
+					// The server gives the logger.
 					g := NewResourceGenerator(testutil.Logger(t), nil, false)
 					g.ProxyFeatures = sf
 
@@ -863,7 +856,7 @@ func TestClustersFromSnapshot(t *testing.T) {
 					require.NoError(t, err)
 
 					sort.Slice(clusters, func(i, j int) bool {
-						return clusters[i].(*envoy_cluster_v3.Cluster).Name < clusters[j].(*envoy_cluster_v3.Cluster).Name
+						return xdscommon.GetResourceName(clusters[i]) < xdscommon.GetResourceName(clusters[j])
 					})
 
 					r, err := createResponse(xdscommon.ClusterType, clusters)
@@ -935,7 +928,7 @@ func customAppClusterJSON(t testinf.T, opts customClusterJSONOptions) string {
 }
 
 func TestEnvoyLBConfig_InjectToCluster(t *testing.T) {
-	var tests = []struct {
+	tests := []struct {
 		name     string
 		lb       *structs.LoadBalancer
 		expected *envoy_cluster_v3.Cluster
@@ -1070,7 +1063,6 @@ func TestMakeJWTProviderCluster(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			cluster, err := makeJWTProviderCluster(tt.provider)
 			if tt.expectedError != "" {
@@ -1080,7 +1072,6 @@ func TestMakeJWTProviderCluster(t *testing.T) {
 				gotJSON := protoToJSON(t, cluster)
 				require.JSONEq(t, goldenSimple(t, filepath.Join("jwt_authn_clusters", name), gotJSON), gotJSON)
 			}
-
 		})
 	}
 }
@@ -1188,7 +1179,6 @@ func TestMakeJWKSDiscoveryClusterType(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			clusterType := makeJWKSDiscoveryClusterType(tt.remoteJWKS)
 
@@ -1278,7 +1268,6 @@ func TestParseJWTRemoteURL(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			host, scheme, port, err := parseJWTRemoteURL(tt.uri)
 			if tt.expectError {
@@ -1293,7 +1282,7 @@ func TestParseJWTRemoteURL(t *testing.T) {
 	}
 }
 
-// UID is just a convenience function to aid in writing tests less verbosely.
+// UID returns the upstream ID of a service name. It makes the tests shorter.
 func UID(input string) proxycfg.UpstreamID {
 	return proxycfg.UpstreamIDFromString(input)
 }
@@ -1389,7 +1378,6 @@ func TestMakeJWTCertValidationContext(t *testing.T) {
 		},
 	}
 	for name, tt := range tests {
-		tt := tt
 		t.Run(name, func(t *testing.T) {
 			vc := makeJWTCertValidationContext(tt.jwksCluster)
 
