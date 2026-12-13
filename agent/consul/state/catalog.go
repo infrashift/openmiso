@@ -2156,11 +2156,10 @@ func (s *Store) ensureCheckCASTxn(tx WriteTxn, idx uint64, hc *structs.HealthChe
 	return true, nil
 }
 
-// ensureCheckTxn is used as the inner method to handle inserting
-// a health check into the state store. It ensures safety against inserting
-// checks with no matching node or service.
+// ensureCheckTxn writes a health check in tx. The node of the check must
+// exist, and the service of a service check must exist. A critical check
+// deletes the sessions that use it.
 func (s *Store) ensureCheckTxn(tx WriteTxn, idx uint64, preserveIndexes bool, hc *structs.HealthCheck) error {
-	// Check if we have an existing health check
 	existing, err := tx.First(tableChecks, indexID, NodeCheckQuery{
 		EnterpriseMeta: hc.EnterpriseMeta,
 		Node:           hc.Node,
@@ -2168,93 +2167,38 @@ func (s *Store) ensureCheckTxn(tx WriteTxn, idx uint64, preserveIndexes bool, hc
 		PeerName:       hc.PeerName,
 	})
 	if err != nil {
-		return fmt.Errorf("failed health check lookup: %s", err)
+		return fmt.Errorf("failed health check lookup: %w", err)
 	}
-
-	// Set the indexes
+	var stored *structs.HealthCheck
 	if existing != nil {
-		existingCheck := existing.(*structs.HealthCheck)
-		hc.CreateIndex = existingCheck.CreateIndex
-		hc.ModifyIndex = existingCheck.ModifyIndex
+		stored = asType[*structs.HealthCheck](existing)
+		hc.CreateIndex = stored.CreateIndex
+		hc.ModifyIndex = stored.ModifyIndex
 	} else if !preserveIndexes {
 		hc.CreateIndex = idx
 	}
-
-	// Use the default check status if none was provided
 	if hc.Status == "" {
 		hc.Status = api.HealthCritical
 	}
 
-	// Get the node
 	node, err := tx.First(tableNodes, indexID, Query{
 		Value:          hc.Node,
 		EnterpriseMeta: hc.EnterpriseMeta,
 		PeerName:       hc.PeerName,
 	})
 	if err != nil {
-		return fmt.Errorf("failed node lookup: %s", err)
+		return fmt.Errorf("failed node lookup: %w", err)
 	}
 	if node == nil {
 		return ErrMissingNode
 	}
-
-	modified := true
-	// If the check is associated with a service, check that we have
-	// a registration for the service.
-	if hc.ServiceID != "" {
-		service, err := tx.First(tableServices, indexID, NodeServiceQuery{
-			EnterpriseMeta: hc.EnterpriseMeta,
-			Node:           hc.Node,
-			Service:        hc.ServiceID,
-			PeerName:       hc.PeerName,
-		})
-		if err != nil {
-			return fmt.Errorf("failed service lookup: %s", err)
-		}
-		if service == nil {
-			return ErrMissingService
-		}
-
-		// Copy in the service name and tags
-		svc := service.(*structs.ServiceNode)
-		hc.ServiceName = svc.ServiceName
-		hc.ServiceTags = svc.ServiceTags
-		if existing != nil && existing.(*structs.HealthCheck).IsSame(hc) {
-			modified = false
-		} else {
-			if err = catalogUpdateServiceIndexes(tx, idx, svc.ServiceName, &svc.EnterpriseMeta, svc.PeerName); err != nil {
-				return err
-			}
-			if err := catalogUpdateServiceKindIndexes(tx, idx, svc.ServiceKind, &svc.EnterpriseMeta, svc.PeerName); err != nil {
-				return err
-			}
-		}
-	} else {
-		if existing != nil && existing.(*structs.HealthCheck).IsSame(hc) {
-			modified = false
-		} else {
-			// Since the check has been modified, it impacts all services of node
-			// Update the status for all the services associated with this node
-			err = updateAllServiceIndexesOfNode(tx, idx, hc.Node, &hc.EnterpriseMeta, hc.PeerName)
-			if err != nil {
-				return err
-			}
-		}
+	modified, err := updateCheckTargetIndexesTxn(tx, idx, hc, stored)
+	if err != nil {
+		return err
 	}
-
-	// Delete any sessions for this check if the health is critical.
 	if hc.Status == api.HealthCritical && hc.PeerName == "" {
-		sessions, err := checkSessionsTxn(tx, hc)
-		if err != nil {
-			return err
-		}
-
-		// Delete the session in a separate loop so we don't trash the
-		// iterator.
-		for _, sess := range sessions {
-			if err := s.deleteSessionTxn(tx, idx, sess.Session, &sess.EnterpriseMeta); err != nil {
-				return fmt.Errorf("failed deleting session: %s", err)
-			}
+		if sessErr := s.deleteCheckSessionsTxn(tx, idx, hc); sessErr != nil {
+			return sessErr
 		}
 	}
 	if !modified {
@@ -2263,31 +2207,77 @@ func (s *Store) ensureCheckTxn(tx WriteTxn, idx uint64, preserveIndexes bool, hc
 	if !preserveIndexes {
 		hc.ModifyIndex = idx
 	}
-
 	return catalogInsertCheck(tx, hc, idx)
 }
 
-// NodeCheck is used to retrieve a specific check associated with the given
-// node.
+// updateCheckTargetIndexesTxn copies the service name and tags to a service
+// check, and tells if the check changes. For a changed check, it sets the
+// indexes of the service of the check. A node check changes each service of
+// the node.
+func updateCheckTargetIndexesTxn(tx WriteTxn, idx uint64, hc, stored *structs.HealthCheck) (bool, error) {
+	if hc.ServiceID == "" {
+		if stored != nil && stored.IsSame(hc) {
+			return false, nil
+		}
+		return true, updateAllServiceIndexesOfNode(tx, idx, hc.Node, &hc.EnterpriseMeta, hc.PeerName)
+	}
+
+	service, err := tx.First(tableServices, indexID, NodeServiceQuery{
+		EnterpriseMeta: hc.EnterpriseMeta,
+		Node:           hc.Node,
+		Service:        hc.ServiceID,
+		PeerName:       hc.PeerName,
+	})
+	if err != nil {
+		return false, fmt.Errorf("failed service lookup: %w", err)
+	}
+	if service == nil {
+		return false, ErrMissingService
+	}
+	svc := asType[*structs.ServiceNode](service)
+	hc.ServiceName = svc.ServiceName
+	hc.ServiceTags = svc.ServiceTags
+	if stored != nil && stored.IsSame(hc) {
+		return false, nil
+	}
+	if err := catalogUpdateServiceIndexes(tx, idx, svc.ServiceName, &svc.EnterpriseMeta, svc.PeerName); err != nil {
+		return false, err
+	}
+	if err := catalogUpdateServiceKindIndexes(tx, idx, svc.ServiceKind, &svc.EnterpriseMeta, svc.PeerName); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// deleteCheckSessionsTxn deletes each session that uses a check.
+func (s *Store) deleteCheckSessionsTxn(tx WriteTxn, idx uint64, hc *structs.HealthCheck) error {
+	sessions, err := checkSessionsTxn(tx, hc)
+	if err != nil {
+		return err
+	}
+	for _, sess := range sessions {
+		if err := s.deleteSessionTxn(tx, idx, sess.Session, &sess.EnterpriseMeta); err != nil {
+			return fmt.Errorf("failed deleting session: %w", err)
+		}
+	}
+	return nil
+}
+
+// NodeCheck gives a health check of a node.
 func (s *Store) NodeCheck(nodeName string, checkID types.CheckID, entMeta *acl.EnterpriseMeta, peerName string) (uint64, *structs.HealthCheck, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
 	return getNodeCheckTxn(tx, nodeName, checkID, entMeta, peerName)
 }
 
-// nodeCheckTxn is used as the inner method to handle reading a health check
-// from the state store.
+// getNodeCheckTxn gives a health check of a node, or nil, with the index of
+// the checks.
 func getNodeCheckTxn(tx ReadTxn, nodeName string, checkID types.CheckID, entMeta *acl.EnterpriseMeta, peerName string) (uint64, *structs.HealthCheck, error) {
-	// Get the table index.
 	idx := catalogChecksMaxIndex(tx, entMeta, peerName)
-
-	// TODO: accept non-pointer value
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-
-	// Return the check.
 	check, err := tx.First(tableChecks, indexID,
 		NodeCheckQuery{
 			EnterpriseMeta: *entMeta,
@@ -2296,56 +2286,50 @@ func getNodeCheckTxn(tx ReadTxn, nodeName string, checkID types.CheckID, entMeta
 			PeerName:       peerName,
 		})
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed check lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed check lookup: %w", err)
 	}
-
-	if check != nil {
-		return idx, check.(*structs.HealthCheck), nil
+	if check == nil {
+		return idx, nil, nil
 	}
-	return idx, nil, nil
+	return idx, asType[*structs.HealthCheck](check), nil
 }
 
-// NodeChecks is used to retrieve checks associated with the
-// given node from the state store.
+// NodeChecks gives the health checks of a node.
 func (s *Store) NodeChecks(ws memdb.WatchSet, nodeName string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.HealthChecks, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-
-	// Get the table index.
 	idx := catalogChecksMaxIndex(tx, entMeta, peerName)
-
-	// Return the checks.
 	iter, err := catalogListChecksByNode(tx, Query{
 		Value:          nodeName,
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	})
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed check lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed check lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
-
-	var results structs.HealthChecks
-	for check := iter.Next(); check != nil; check = iter.Next() {
-		results = append(results, check.(*structs.HealthCheck))
-	}
-	return idx, results, nil
+	return idx, collectChecks(iter), nil
 }
 
-// ServiceChecks is used to get all checks associated with a
-// given service ID. The query is performed against a service
-// _name_ instead of a service ID.
+// collectChecks gives each health check of iter.
+func collectChecks(iter memdb.ResultIterator) structs.HealthChecks {
+	var results structs.HealthChecks
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		results = append(results, asType[*structs.HealthCheck](raw))
+	}
+	return results
+}
+
+// ServiceChecks gives the health checks of each instance of a service name.
 func (s *Store) ServiceChecks(ws memdb.WatchSet, serviceName string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.HealthChecks, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// Get the table index.
 	idx := catalogChecksMaxIndex(tx, entMeta, peerName)
-
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
@@ -2356,27 +2340,19 @@ func (s *Store) ServiceChecks(ws memdb.WatchSet, serviceName string, entMeta *ac
 	}
 	iter, err := tx.Get(tableChecks, indexService, q)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed check lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed check lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
-
-	var results structs.HealthChecks
-	for check := iter.Next(); check != nil; check = iter.Next() {
-		results = append(results, check.(*structs.HealthCheck))
-	}
-	return idx, results, nil
+	return idx, collectChecks(iter), nil
 }
 
-// ServiceChecksByNodeMeta is used to get all checks associated with a
-// given service ID, filtered by the given node metadata values. The query
-// is performed against a service _name_ instead of a service ID.
+// ServiceChecksByNodeMeta gives the health checks of each instance of a
+// service name on a node with all of the metadata pairs of filters.
 func (s *Store) ServiceChecksByNodeMeta(ws memdb.WatchSet, serviceName string, filters map[string]string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.HealthChecks, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	// Get the table index.
 	idx := maxIndexForService(tx, serviceName, true, true, entMeta, peerName)
-
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
@@ -2387,80 +2363,64 @@ func (s *Store) ServiceChecksByNodeMeta(ws memdb.WatchSet, serviceName string, f
 	}
 	iter, err := tx.Get(tableChecks, indexService, q)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed check lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed check lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
-
 	return parseChecksByNodeMeta(tx, ws, idx, iter, filters, entMeta, peerName)
 }
 
-// ChecksInState is used to query the state store for all checks
-// which are in the provided state.
+// ChecksInState gives the health checks with a status. The status
+// api.HealthAny gives all checks.
 func (s *Store) ChecksInState(ws memdb.WatchSet, state string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.HealthChecks, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
 	idx, iter, err := checksInStateTxn(tx, ws, state, entMeta, peerName)
 	if err != nil {
 		return 0, nil, err
 	}
-
-	var results structs.HealthChecks
-	for check := iter.Next(); check != nil; check = iter.Next() {
-		results = append(results, check.(*structs.HealthCheck))
-	}
-	return idx, results, nil
+	return idx, collectChecks(iter), nil
 }
 
-// ChecksInStateByNodeMeta is used to query the state store for all checks
-// which are in the provided state, filtered by the given node metadata values.
+// ChecksInStateByNodeMeta gives the health checks with a status on a node
+// with all of the metadata pairs of filters.
 func (s *Store) ChecksInStateByNodeMeta(ws memdb.WatchSet, state string, filters map[string]string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, structs.HealthChecks, error) {
-	tx := s.db.Txn(false)
+	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
 	idx, iter, err := checksInStateTxn(tx, ws, state, entMeta, peerName)
 	if err != nil {
 		return 0, nil, err
 	}
-
 	return parseChecksByNodeMeta(tx, ws, idx, iter, filters, entMeta, peerName)
 }
 
+// checksInStateTxn gives an iterator over the health checks with a status.
+// The status api.HealthAny gives all checks.
 func checksInStateTxn(tx ReadTxn, ws memdb.WatchSet, state string, entMeta *acl.EnterpriseMeta, peerName string) (uint64, memdb.ResultIterator, error) {
-	// Get the table index.
 	idx := catalogChecksMaxIndex(tx, entMeta, peerName)
-
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-
-	// Query all checks if HealthAny is passed, otherwise use the index.
-	var iter memdb.ResultIterator
-	var err error
-	if state == api.HealthAny {
-		q := Query{
-			EnterpriseMeta: *entMeta,
-			PeerName:       peerName,
-		}
-		iter, err = tx.Get(tableChecks, indexID+"_prefix", q)
-	} else {
-		q := Query{
-			Value:          state,
-			EnterpriseMeta: *entMeta,
-			PeerName:       peerName,
-		}
-		iter, err = tx.Get(tableChecks, indexStatus, q)
+	q := Query{
+		EnterpriseMeta: *entMeta,
+		PeerName:       peerName,
 	}
+	index := indexID + "_prefix"
+	if state != api.HealthAny {
+		q.Value = state
+		index = indexStatus
+	}
+	iter, err := tx.Get(tableChecks, index, q)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed check lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed check lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
-
-	return idx, iter, err
+	return idx, iter, nil
 }
 
-// parseChecksByNodeMeta is a helper function used to deduplicate some
-// repetitive code for returning health checks filtered by node metadata fields.
+// parseChecksByNodeMeta gives the health checks of iter on a node with all
+// of the metadata pairs of filters.
 func parseChecksByNodeMeta(
 	tx ReadTxn,
 	ws memdb.WatchSet,
@@ -2473,61 +2433,55 @@ func parseChecksByNodeMeta(
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-
-	// We don't want to track an unlimited number of nodes, so we pull a
-	// top-level watch to use as a fallback.
+	// The watch set has a limit. The watch on all nodes replaces the
+	// watches above the limit.
 	q := Query{
 		EnterpriseMeta: *entMeta,
 		PeerName:       peerName,
 	}
 	allNodes, err := tx.Get(tableNodes, indexID+"_prefix", q)
 	if err != nil {
-		return 0, nil, fmt.Errorf("failed nodes lookup: %s", err)
+		return 0, nil, fmt.Errorf("failed nodes lookup: %w", err)
 	}
 	allNodesCh := allNodes.WatchCh()
 
-	// Only take results for nodes that satisfy the node metadata filters.
 	var results structs.HealthChecks
-	for check := iter.Next(); check != nil; check = iter.Next() {
-		healthCheck := check.(*structs.HealthCheck)
-		watchCh, node, err := tx.FirstWatch(tableNodes, indexID, Query{
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		healthCheck := asType[*structs.HealthCheck](raw)
+		watchCh, node, nodeErr := tx.FirstWatch(tableNodes, indexID, Query{
 			Value:          healthCheck.Node,
 			EnterpriseMeta: healthCheck.EnterpriseMeta,
 			PeerName:       healthCheck.PeerName,
 		})
-		if err != nil {
-			return 0, nil, fmt.Errorf("failed node lookup: %s", err)
+		if nodeErr != nil {
+			return 0, nil, fmt.Errorf("failed node lookup: %w", nodeErr)
 		}
 		if node == nil {
 			return 0, nil, ErrMissingNode
 		}
-
-		// Add even the filtered nodes so we wake up if the node metadata
-		// changes.
+		// Watch the nodes that the filters remove too. Then a change of
+		// their metadata wakes the query.
 		ws.AddWithLimit(watchLimit, watchCh, allNodesCh)
-		if structs.SatisfiesMetaFilters(node.(*structs.Node).Meta, filters) {
+		if structs.SatisfiesMetaFilters(asType[*structs.Node](node).Meta, filters) {
 			results = append(results, healthCheck)
 		}
 	}
 	return idx, results, nil
 }
 
-// DeleteCheck is used to delete a health check registration.
+// DeleteCheck deletes a health check.
 func (s *Store) DeleteCheck(idx uint64, node string, checkID types.CheckID, entMeta *acl.EnterpriseMeta, peerName string) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
-	// Call the check deletion
 	if err := s.deleteCheckTxn(tx, idx, node, checkID, entMeta, peerName); err != nil {
 		return err
 	}
-
 	return tx.Commit()
 }
 
-// deleteCheckCASTxn is used to try doing a check delete operation with a given
-// raft index. If the CAS index specified is not equal to the last observed index for
-// the given check, then the call is a noop, otherwise a normal check delete is invoked.
+// deleteCheckCASTxn deletes a health check only when its last write index
+// is cidx. It tells if the delete occurred.
 func (s *Store) deleteCheckCASTxn(
 	tx WriteTxn,
 	idx, cidx uint64,
@@ -2536,31 +2490,21 @@ func (s *Store) deleteCheckCASTxn(
 	entMeta *acl.EnterpriseMeta,
 	peerName string,
 ) (bool, error) {
-	// Try to retrieve the existing health check.
 	_, hc, err := getNodeCheckTxn(tx, node, checkID, entMeta, peerName)
 	if err != nil {
-		return false, fmt.Errorf("check lookup failed: %s", err)
+		return false, fmt.Errorf("check lookup failed: %w", err)
 	}
-	if hc == nil {
+	if hc == nil || hc.ModifyIndex != cidx {
 		return false, nil
 	}
-
-	// If the existing index does not match the provided CAS
-	// index arg, then we shouldn't update anything and can safely
-	// return early here.
-	if hc.ModifyIndex != cidx {
-		return false, nil
-	}
-
-	// Call the actual deletion if the above passed.
 	if err := s.deleteCheckTxn(tx, idx, node, checkID, entMeta, peerName); err != nil {
 		return false, err
 	}
-
 	return true, nil
 }
 
-// NodeServiceQuery is a type used to query the checks table.
+// NodeServiceQuery is a query for the node and service index of the checks
+// table.
 type NodeServiceQuery struct {
 	Node     string
 	Service  string
@@ -2568,30 +2512,30 @@ type NodeServiceQuery struct {
 	acl.EnterpriseMeta
 }
 
+// PeerOrEmpty gives the peer name of the query.
 func (q NodeServiceQuery) PeerOrEmpty() string {
 	return q.PeerName
 }
 
-// NamespaceOrDefault exists because structs.EnterpriseMeta uses a pointer
-// receiver for this method. Remove once that is fixed.
+// NamespaceOrDefault gives the namespace of the query. The method exists
+// because the method of acl.EnterpriseMeta has a pointer receiver.
 func (q NodeServiceQuery) NamespaceOrDefault() string {
 	return q.EnterpriseMeta.NamespaceOrDefault()
 }
 
-// PartitionOrDefault exists because structs.EnterpriseMeta uses a pointer
-// receiver for this method. Remove once that is fixed.
+// PartitionOrDefault gives the partition of the query. The method exists
+// because the method of acl.EnterpriseMeta has a pointer receiver.
 func (q NodeServiceQuery) PartitionOrDefault() string {
 	return q.EnterpriseMeta.PartitionOrDefault()
 }
 
-// deleteCheckTxn is the inner method used to call a health
-// check deletion within an existing transaction.
+// deleteCheckTxn deletes a health check in tx, with the sessions that use
+// it. It sets the indexes of the service of the check. A node check changes
+// each service of the node.
 func (s *Store) deleteCheckTxn(tx WriteTxn, idx uint64, node string, checkID types.CheckID, entMeta *acl.EnterpriseMeta, peerName string) error {
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-
-	// Try to retrieve the existing health check.
 	hc, err := tx.First(tableChecks, indexID,
 		NodeCheckQuery{
 			EnterpriseMeta: *entMeta,
@@ -2600,68 +2544,54 @@ func (s *Store) deleteCheckTxn(tx WriteTxn, idx uint64, node string, checkID typ
 			PeerName:       peerName,
 		})
 	if err != nil {
-		return fmt.Errorf("check lookup failed: %s", err)
+		return fmt.Errorf("check lookup failed: %w", err)
 	}
 	if hc == nil {
 		return nil
 	}
-	existing := hc.(*structs.HealthCheck)
-	if existing != nil {
-		// When no service is linked to this service, update all services of node
-		if existing.ServiceID != "" {
-			if err := catalogUpdateServiceIndexes(tx, idx, existing.ServiceName, &existing.EnterpriseMeta, existing.PeerName); err != nil {
-				return err
-			}
-			svcRaw, err := tx.First(tableServices, indexID,
-				NodeServiceQuery{
-					EnterpriseMeta: existing.EnterpriseMeta,
-					Node:           existing.Node,
-					Service:        existing.ServiceID,
-					PeerName:       existing.PeerName,
-				})
-			if err != nil {
-				return fmt.Errorf("failed retrieving service from state store: %v", err)
-			}
-
-			svc := svcRaw.(*structs.ServiceNode)
-			if err := catalogUpdateServiceKindIndexes(tx, idx, svc.ServiceKind, &svc.EnterpriseMeta, svc.PeerName); err != nil {
-				return err
-			}
-		} else {
-			if err := updateAllServiceIndexesOfNode(tx, idx, existing.Node, &existing.EnterpriseMeta, existing.PeerName); err != nil {
-				return fmt.Errorf("Failed to update services linked to deleted healthcheck: %s", err)
-			}
-			if err := catalogUpdateServicesIndexes(tx, idx, entMeta, existing.PeerName); err != nil {
-				return err
-			}
-		}
+	existing := asType[*structs.HealthCheck](hc)
+	if err := updateDeletedCheckIndexesTxn(tx, idx, existing, entMeta); err != nil {
+		return err
 	}
-
-	// Delete the check from the DB and update the index.
 	if err := tx.Delete(tableChecks, hc); err != nil {
-		return fmt.Errorf("failed removing check: %s", err)
+		return fmt.Errorf("failed removing check: %w", err)
 	}
-
 	if err := catalogUpdateCheckIndexes(tx, idx, entMeta, peerName); err != nil {
 		return err
 	}
-
-	if peerName == "" {
-		// Delete any sessions for this check.
-		sessions, err := checkSessionsTxn(tx, existing)
-		if err != nil {
-			return err
-		}
-
-		// Do the delete in a separate loop so we don't trash the iterator.
-		for _, sess := range sessions {
-			if err := s.deleteSessionTxn(tx, idx, sess.Session, &sess.EnterpriseMeta); err != nil {
-				return fmt.Errorf("failed deleting session: %s", err)
-			}
-		}
+	if peerName != "" {
+		return nil
 	}
+	return s.deleteCheckSessionsTxn(tx, idx, existing)
+}
 
-	return nil
+// updateDeletedCheckIndexesTxn sets the indexes of the services that a
+// deleted check changes. A service check changes its service. A node check
+// changes each service of the node.
+func updateDeletedCheckIndexesTxn(tx WriteTxn, idx uint64, existing *structs.HealthCheck, entMeta *acl.EnterpriseMeta) error {
+	if existing.ServiceID == "" {
+		if err := updateAllServiceIndexesOfNode(tx, idx, existing.Node, &existing.EnterpriseMeta, existing.PeerName); err != nil {
+			return fmt.Errorf("failed to update services linked to deleted healthcheck: %w", err)
+		}
+		return catalogUpdateServicesIndexes(tx, idx, entMeta, existing.PeerName)
+	}
+	if err := catalogUpdateServiceIndexes(tx, idx, existing.ServiceName, &existing.EnterpriseMeta, existing.PeerName); err != nil {
+		return err
+	}
+	svcRaw, err := tx.First(tableServices, indexID,
+		NodeServiceQuery{
+			EnterpriseMeta: existing.EnterpriseMeta,
+			Node:           existing.Node,
+			Service:        existing.ServiceID,
+			PeerName:       existing.PeerName,
+		})
+	if err != nil {
+		return fmt.Errorf("failed retrieving service from state store: %w", err)
+	}
+	// The service of a check exists, because a service delete deletes its
+	// checks first.
+	svc := asType[*structs.ServiceNode](svcRaw)
+	return catalogUpdateServiceKindIndexes(tx, idx, svc.ServiceKind, &svc.EnterpriseMeta, svc.PeerName)
 }
 
 // CombinedCheckServiceNodes is used to query all nodes and checks for both typical and Connect endpoints of a service
