@@ -1,11 +1,15 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package tlsutil makes the TLS configurations of the agent and wraps the
+// connections in TLS.
 package tlsutil
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -18,137 +22,147 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-multierror"
 
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbconfig"
 	"github.com/infrashift/openmiso/types"
 )
 
-// ALPNWrapper is a function that is used to wrap a non-TLS connection and
-// returns an appropriate TLS connection or error. This taks a datacenter and
-// node name as argument to configure the desired SNI value and the desired
-// next proto for configuring ALPN.
+// ALPNWrapper puts a non-TLS connection in a TLS connection, or returns an
+// error. It takes a datacenter and a node name. It uses them to set the SNI
+// value and the next proto for ALPN.
+//
+// semscope: allow(NASA-P10-09) the RPC pool gets the wrapper of the configurator.
 type ALPNWrapper func(dc, nodeName, alpnProto string, conn net.Conn) (net.Conn, error)
 
-// DCWrapper is a function that is used to wrap a non-TLS connection
-// and returns an appropriate TLS connection or error. This takes
-// a datacenter as an argument.
+// DCWrapper puts a non-TLS connection in a TLS connection, or returns
+// an error. It takes a datacenter as an argument.
+//
+// semscope: allow(NASA-P10-09) the RPC pool gets the wrapper of the configurator.
 type DCWrapper func(dc string, conn net.Conn) (net.Conn, error)
 
-// Wrapper is a variant of DCWrapper, where the DC is provided as
-// a constant value. This is usually done by currying DCWrapper.
+// Wrapper is a variant of DCWrapper with a constant DC. Usually
+// SpecificDC makes it from a DCWrapper.
+//
+// semscope: allow(NASA-P10-09) the RPC pool gets the wrapper of the configurator.
 type Wrapper func(conn net.Conn) (net.Conn, error)
 
-// goTLSVersions maps types.TLSVersion to the Go internal value
-var goTLSVersions = map[types.TLSVersion]uint16{
-	types.TLSVersionAuto: tls.VersionTLS12,
-	types.TLSv1_0:        tls.VersionTLS10,
-	types.TLSv1_1:        tls.VersionTLS11,
-	types.TLSv1_2:        tls.VersionTLS12,
-	types.TLSv1_3:        tls.VersionTLS13,
+// goTLSVersion returns the Go internal value of a types.TLSVersion. It
+// returns 0 for a version that it does not know.
+func goTLSVersion(v types.TLSVersion) uint16 {
+	switch v {
+	case types.TLSVersionAuto, types.TLSv1_2:
+		return tls.VersionTLS12
+	case types.TLSv1_0:
+		return tls.VersionTLS10
+	case types.TLSv1_1:
+		return tls.VersionTLS11
+	case types.TLSv1_3:
+		return tls.VersionTLS13
+	default:
+		return 0
+	}
 }
 
 // ProtocolConfig contains configuration for a given protocol.
 type ProtocolConfig struct {
-	// VerifyIncoming is used to verify the authenticity of incoming
-	// connections.  This means that TCP requests are forbidden, only
-	// allowing for TLS. TLS connections must match a provided certificate
-	// authority. This can be used to force client auth.
+	// VerifyIncoming verifies the authenticity of each connection that
+	// comes in. The agent then accepts only TLS, not plain TCP. A TLS
+	// connection must match a given certificate authority. Set it to make
+	// the clients authenticate.
 	VerifyIncoming bool
 
-	// CAFile is a path to a certificate authority file. This is used with
-	// VerifyIncoming or VerifyOutgoing to verify the TLS connection.
+	// CAFile is a path to a certificate authority file. VerifyIncoming and
+	// VerifyOutgoing use it to verify the TLS connection.
 	CAFile string
 
-	// CAPath is a path to a directory containing certificate authority
-	// files. This is used with VerifyIncoming or VerifyOutgoing to verify
-	// the TLS connection.
+	// CAPath is a path to a directory of certificate authority files.
+	// VerifyIncoming and VerifyOutgoing use it to verify the TLS
+	// connection.
 	CAPath string
 
-	// CertFile is used to provide a TLS certificate that is used for
-	// serving TLS connections.  Must be provided to serve TLS connections.
+	// CertFile gives the TLS certificate of the TLS connections that the
+	// agent serves. The agent needs it to serve TLS connections.
 	CertFile string
 
-	// KeyFile is used to provide a TLS key that is used for serving TLS
-	// connections.  Must be provided to serve TLS connections.
+	// KeyFile gives the TLS key of the TLS connections that the agent
+	// serves. The agent needs it to serve TLS connections.
 	KeyFile string
 
-	// TLSMinVersion is the minimum accepted TLS version that can be used.
+	// TLSMinVersion is the minimum TLS version that the agent accepts.
 
 	TLSMinVersion types.TLSVersion
 
 	// CipherSuites is the list of TLS cipher suites to use.
 	//
-	// We don't support the raw 0xNNNN values from
-	// https://golang.org/pkg/crypto/tls/#pkg-constants
-	// even though they are standardized by IANA because it would increase
-	// the likelihood of an operator inadvertently setting an insecure configuration
+	// We do not accept the raw 0xNNNN values from
+	// https://golang.org/pkg/crypto/tls/#pkg-constants,
+	// although IANA standardizes them. With them, the risk is higher that
+	// an operator sets an insecure configuration by mistake.
 	CipherSuites []types.TLSCipherSuite
 
-	// VerifyOutgoing is used to verify the authenticity of outgoing
-	// connections.  This means that TLS requests are used, and TCP
-	// requests are not made. TLS connections must match a provided
-	// certificate authority. This is used to verify authenticity of server
-	// nodes.
+	// VerifyOutgoing verifies the authenticity of each connection that
+	// goes out. The agent then sends only TLS requests, not plain TCP
+	// requests. A TLS connection must match a given certificate
+	// authority. With it, the agent verifies the authenticity of the
+	// server nodes.
 	//
-	// Note: this setting doesn't apply to the external gRPC configuration, as Consul
-	// makes no outgoing connections using this protocol.
+	// Note: this setting does not apply to the external gRPC configuration,
+	// because the agent makes no connections out with that protocol.
 	VerifyOutgoing bool
 
-	// VerifyServerHostname is used to enable hostname verification of
-	// servers. This ensures that the certificate presented is valid for
-	// server.<datacenter>.<domain>.  This prevents a compromised client
-	// from being restarted as a server, and then intercepting request
-	// traffic as well as being added as a raft peer. This should be
-	// enabled by default with VerifyOutgoing, but for legacy reasons we
-	// cannot break existing clients.
+	// VerifyServerHostname makes the agent verify the hostname of the
+	// servers. The certificate of the server must be valid for
+	// server.<datacenter>.<domain>. So an attacker cannot restart a
+	// client that it controls as a server, and then read the request
+	// traffic or join the raft peers. The ideal default is on with
+	// VerifyOutgoing, but the old clients must continue to operate.
 	//
-	// Note: this setting only applies to the Internal RPC configuration.
+	// Note: this setting applies only to the Internal RPC configuration.
 	VerifyServerHostname bool
 
-	// UseAutoCert is used to enable usage of auto_encrypt/auto_config generated
-	// certificate & key material on external gRPC listener.
+	// UseAutoCert lets the external gRPC listener use the certificate and the
+	// key from auto_encrypt or auto_config.
 	UseAutoCert bool
 }
 
 // Config configures the Configurator.
 type Config struct {
-	// ServerMode indicates whether the configurator is attached to a server
-	// or client agent.
+	// ServerMode tells if the configurator is part of a server agent or of a
+	// client agent.
 	ServerMode bool
 
-	// InternalRPC is used to configure the internal multiplexed RPC protocol.
+	// InternalRPC configures the internal multiplexed RPC protocol.
 	InternalRPC ProtocolConfig
 
-	// GRPC is used to configure the external (e.g. xDS) gRPC protocol.
+	// GRPC configures the external (e.g. xDS) gRPC protocol.
 	GRPC ProtocolConfig
 
-	// HTTPS is used to configure the external HTTPS protocol.
+	// HTTPS configures the external HTTPS protocol.
 	HTTPS ProtocolConfig
 
 	// Node name is the name we use to advertise. Defaults to hostname.
 	NodeName string
 
-	// ServerName is used with the TLS certificate to ensure the name we
-	// provide matches the certificate
+	// ServerName is the name that the TLS certificate must match.
 	ServerName string
 
 	// Domain is the DNS domain of the cluster. The default is "miso."
 	Domain string
 
-	// EnableAgentTLSForChecks is used to apply the agent's TLS settings in
-	// order to configure the HTTP client used for health checks. Enabling
-	// this allows HTTP checks to present a client certificate and verify
-	// the server using the same TLS configuration as the agent (CA, cert,
-	// and key).
+	// EnableAgentTLSForChecks applies the TLS settings of the agent to the
+	// HTTP client of the health checks. Then an HTTP check can show a client
+	// certificate. It also verifies the server with the TLS configuration of
+	// the agent (CA, cert, and key).
 	EnableAgentTLSForChecks bool
 
-	// AutoTLS opts the agent into provisioning agent
-	// TLS certificates.
+	// AutoTLS makes the agent get its TLS certificates
+	// automatically.
 	AutoTLS bool
 }
 
-// SpecificDC is used to invoke a static datacenter
-// and turns a DCWrapper into a Wrapper type.
+// SpecificDC sets a static datacenter and turns a
+// DCWrapper into a Wrapper type.
 func SpecificDC(dc string, tlsWrap DCWrapper) Wrapper {
 	if tlsWrap == nil {
 		return nil
@@ -169,18 +183,22 @@ type protocolConfig struct {
 	// the ca_file/ca_path options in the configuration file.
 	manualCAPEMs []string
 
-	// manualCAPool is a pool containing only manualCAPEM, for cases where it is
-	// not appropriate to trust the Connect CA (e.g. when verifying server identity
-	// in AuthorizeServerConn).
+	// manualCAPool is a pool that has only manualCAPEM. Use it when the agent
+	// must not trust the Connect CA (e.g. when AuthorizeServerConn verifies the
+	// identity of a server).
 	manualCAPool *x509.CertPool
 
-	// combinedCAPool is a pool containing both manualCAPEMs and the certificates
-	// received from auto-config/auto-encrypt.
+	// combinedCAPool is a pool that has the manualCAPEMs and the certificates
+	// from auto-config/auto-encrypt.
 	combinedCAPool *x509.CertPool
 
-	// useAutoCert indicates wether we should use auto-encrypt/config data
-	// for TLS server/listener. NOTE: Only applies to external GRPC Server.
+	// useAutoCert tells if the TLS server or listener uses the auto-encrypt or
+	// auto-config data. NOTE: It applies only to the external GRPC Server.
 	useAutoCert bool
+
+	// cipherSuites are the Go internal values of the cipher suites of the
+	// configuration.
+	cipherSuites []uint16
 }
 
 // Configurator provides tls.Config and net.Dial wrappers to enable TLS for
@@ -189,23 +207,23 @@ type protocolConfig struct {
 // Configurator receives an initial TLS configuration from agent configuration,
 // and receives updates from config reloads, auto-encrypt, and auto-config.
 type Configurator struct {
-	// version is increased each time the Configurator is updated. Must be accessed
-	// using sync/atomic. Also MUST be the first field in this struct to ensure
-	// 64-bit alignment. See https://golang.org/pkg/sync/atomic/#pkg-note-BUG.
+	// version increases each time the Configurator changes. Use only sync/atomic
+	// to read or write it. It MUST be the first field in this struct, so that it
+	// has 64-bit align. See https://golang.org/pkg/sync/atomic/#pkg-note-BUG.
 	version uint64
 
 	// lock synchronizes access to all fields on this struct except for logger and version.
 	lock sync.RWMutex
 	base *Config
-	// peerDatacenterUseTLS is a map of DC name to a bool indicating if the DC
-	// uses TLS for RPC requests.
+	// peerDatacenterUseTLS is a map of DC name to a bool. The bool tells if the
+	// DC uses TLS for RPC requests.
 	peerDatacenterUseTLS map[string]bool
 
 	grpc        protocolConfig
 	https       protocolConfig
 	internalRPC protocolConfig
 
-	// autoTLS stores configuration that is received from:
+	// autoTLS stores the configuration that comes from:
 	// - The auto-encrypt or auto-config features for client agents
 	// - The servercert.CertManager for server agents.
 	autoTLS struct {
@@ -216,14 +234,14 @@ type Configurator struct {
 		peeringServerName    string
 	}
 
-	// logger is not protected by a lock. It must never be changed after
-	// Configurator is created.
+	// No lock protects logger. Do not change it after the Configurator
+	// starts.
 	logger hclog.Logger
 }
 
 // NewConfigurator creates a new Configurator and sets the provided
 // configuration.
-func NewConfigurator(config Config, logger hclog.Logger) (*Configurator, error) {
+func NewConfigurator(config *Config, logger hclog.Logger) (*Configurator, error) {
 	if logger == nil {
 		logger = hclog.New(&hclog.LoggerOptions{
 			Level: hclog.Debug,
@@ -241,8 +259,8 @@ func NewConfigurator(config Config, logger hclog.Logger) (*Configurator, error) 
 	return c, nil
 }
 
-// ManualCAPems returns the currently loaded CAs for the internal RPC protocol
-// in PEM format. It is used in the auto-config/auto-encrypt endpoints.
+// ManualCAPems returns the current CAs of the internal RPC protocol in PEM
+// format. The auto-config/auto-encrypt endpoints use it.
 func (c *Configurator) ManualCAPems() []string {
 	c.lock.RLock()
 	defer c.lock.RUnlock()
@@ -256,29 +274,34 @@ func (c *Configurator) GRPCManualCAPems() []string {
 	return c.grpc.manualCAPEMs
 }
 
-// Update updates the internal configuration which is used to generate
+// Update changes the internal configuration that makes each
 // *tls.Config.
-// This function acquires a write lock because it writes the new config.
-func (c *Configurator) Update(config Config) error {
+// This function gets a write lock because it writes the new config.
+func (c *Configurator) Update(config *Config) error {
+	assert.That(config != nil, "the caller gives a TLS configuration")
+	// Keep a copy, so that a later change of the caller does not change the
+	// configurator.
+	base := *config
+
 	c.lock.Lock()
 	defer c.lock.Unlock()
 
-	grpc, err := c.loadProtocolConfig(config, config.GRPC)
+	grpc, err := c.loadProtocolConfig(base.AutoTLS, &base.GRPC)
 	if err != nil {
 		return err
 	}
 
-	https, err := c.loadProtocolConfig(config, config.HTTPS)
+	https, err := c.loadProtocolConfig(base.AutoTLS, &base.HTTPS)
 	if err != nil {
 		return err
 	}
 
-	internalRPC, err := c.loadProtocolConfig(config, config.InternalRPC)
+	internalRPC, err := c.loadProtocolConfig(base.AutoTLS, &base.InternalRPC)
 	if err != nil {
 		return err
 	}
 
-	c.base = &config
+	c.base = &base
 	c.grpc = *grpc
 	c.https = *https
 	c.internalRPC = *internalRPC
@@ -289,8 +312,8 @@ func (c *Configurator) Update(config Config) error {
 }
 
 // loadProtocolConfig loads the certificates etc. for a given ProtocolConfig
-// and performs validation.
-func (c *Configurator) loadProtocolConfig(base Config, pc ProtocolConfig) (*protocolConfig, error) {
+// and validates them.
+func (c *Configurator) loadProtocolConfig(autoTLS bool, pc *ProtocolConfig) (*protocolConfig, error) {
 	cert, err := loadKeyPair(pc.CertFile, pc.KeyFile)
 	if err != nil {
 		return nil, err
@@ -309,29 +332,32 @@ func (c *Configurator) loadProtocolConfig(base Config, pc ProtocolConfig) (*prot
 	}
 
 	if pc.VerifyIncoming {
-		// Both auto-config and auto-encrypt require verifying the connection from the
-		// client to the server for secure operation. In order to be able to verify the
-		// server's certificate we must have some CA certs already provided. Therefore,
-		// even though both of those features can push down extra CA certificates which
-		// could be used to verify incoming connections, we still must consider it an
-		// error if none are provided in the initial configuration as those features
-		// cannot be successfully enabled without providing CA certificates to use those
-		// features.
+		// For a secure operation, auto-config and auto-encrypt must verify the
+		// connection from the client to the server. To verify the certificate of the
+		// server, the client must already have CA certs. The two features can send
+		// more CA certificates to verify the connections that come in. But without
+		// CA certificates in the initial configuration, the two features cannot
+		// start. So no CA certificates is an error.
 		if combinedPool == nil {
 			return nil, fmt.Errorf("VerifyIncoming set but no CA certificates were provided")
 		}
 
-		// We will use the auto_encrypt/auto_config cert for TLS in the incoming APIs
-		// when available. Therefore the check here will ensure that either we enabled
-		// one of those two features or a certificate and key were provided manually
-		if cert == nil && !base.AutoTLS {
+		// The APIs that accept connections use the auto_encrypt/auto_config cert for
+		// TLS if it is available. So the check here makes sure that one of those two
+		// features is on, or that the configuration gives a certificate and a key.
+		if cert == nil && !autoTLS {
 			return nil, fmt.Errorf("VerifyIncoming requires either a Cert and Key pair in the configuration file, or auto_encrypt/auto_config be enabled")
 		}
 	}
 
-	// Ensure we have a CA if VerifyOutgoing is set.
+	// Make sure that we have a CA if VerifyOutgoing is on.
 	if pc.VerifyOutgoing && combinedPool == nil {
 		return nil, fmt.Errorf("VerifyOutgoing set but no CA certificates were provided")
+	}
+
+	cipherSuites, err := cipherSuiteLookup(pc.CipherSuites)
+	if err != nil {
+		return nil, err
 	}
 
 	return &protocolConfig{
@@ -340,13 +366,13 @@ func (c *Configurator) loadProtocolConfig(base Config, pc ProtocolConfig) (*prot
 		manualCAPool:   manualPool,
 		combinedCAPool: combinedPool,
 		useAutoCert:    pc.UseAutoCert,
+		cipherSuites:   cipherSuites,
 	}, nil
 }
 
-// UpdateAutoTLSCA updates the autoEncrypt.caPems. This is supposed to be called
-// from the server in order to be able to accept TLS connections with TLS
-// certificates.
-// Or it is being called on the client side when CA changes are detected.
+// UpdateAutoTLSCA updates the autoEncrypt.caPems. The server calls it, so that
+// it can accept TLS connections with TLS certificates.
+// A client calls it when it finds that the CA changed.
 func (c *Configurator) UpdateAutoTLSCA(connectCAPems []string) error {
 	c.lock.Lock()
 	defer c.lock.Unlock()
@@ -355,8 +381,8 @@ func (c *Configurator) UpdateAutoTLSCA(connectCAPems []string) error {
 		return newX509CertPool(l.manualCAPEMs, c.autoTLS.extraCAPems, connectCAPems)
 	}
 
-	// Make all of the pools up-front (before assigning anything) so that if any of
-	// them fails, we aren't left in a half-applied state.
+	// Make all of the pools first, before we set a field. Then, if one of them
+	// fails, no change is half applied.
 	internalRPCPool, err := makePool(c.internalRPC)
 	if err != nil {
 		return err
@@ -384,7 +410,7 @@ func (c *Configurator) UpdateAutoTLSCA(connectCAPems []string) error {
 func (c *Configurator) UpdateAutoTLSCert(pub, priv string) error {
 	cert, err := tls.X509KeyPair([]byte(pub), []byte(priv))
 	if err != nil {
-		return fmt.Errorf("Failed to load cert/key pair: %v", err)
+		return fmt.Errorf("failed to load cert/key pair: %w", err)
 	}
 
 	c.lock.Lock()
@@ -406,12 +432,12 @@ func (c *Configurator) UpdateAutoTLSPeeringServerName(name string) {
 	c.log("UpdateAutoTLSPeeringServerName")
 }
 
-// UpdateAutoTLS receives updates from Auto-Config, only expected to be called on
-// client agents.
+// UpdateAutoTLS receives updates from Auto-Config. Only the client agents call
+// it.
 func (c *Configurator) UpdateAutoTLS(manualCAPems, connectCAPems []string, pub, priv string, verifyServerHostname bool) error {
 	cert, err := tls.X509KeyPair([]byte(pub), []byte(priv))
 	if err != nil {
-		return fmt.Errorf("Failed to load cert/key pair: %v", err)
+		return fmt.Errorf("failed to load cert/key pair: %w", err)
 	}
 
 	c.lock.Lock()
@@ -421,8 +447,8 @@ func (c *Configurator) UpdateAutoTLS(manualCAPems, connectCAPems []string, pub, 
 		return newX509CertPool(l.manualCAPEMs, manualCAPems, connectCAPems)
 	}
 
-	// Make all of the pools up-front (before assigning anything) so that if any of
-	// them fails, we aren't left in a half-applied state.
+	// Make all of the pools first, before we set a field. Then, if one of them
+	// fails, no change is half applied.
 	internalRPCPool, err := makePool(c.internalRPC)
 	if err != nil {
 		return err
@@ -449,6 +475,8 @@ func (c *Configurator) UpdateAutoTLS(manualCAPems, connectCAPems []string, pub, 
 	return nil
 }
 
+// UpdateAreaPeerDatacenterUseTLS records if a peer datacenter of a network
+// area uses TLS.
 func (c *Configurator) UpdateAreaPeerDatacenterUseTLS(peerDatacenter string, useTLS bool) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
@@ -466,6 +494,7 @@ func (c *Configurator) getAreaForPeerDatacenterUseTLS(peerDatacenter string) boo
 	return true
 }
 
+// Base returns a copy of the current configuration.
 func (c *Configurator) Base() Config {
 	c.lock.RLock()
 	defer c.lock.RUnlock()
@@ -475,11 +504,10 @@ func (c *Configurator) Base() Config {
 // newX509CertPool loads all the groups of PEM encoded certificates into a
 // single x509.CertPool.
 //
-// The groups argument is a varargs of slices so that callers do not need to
-// append slices together. In some cases append can modify the backing array
-// of the first slice passed to append, which will often result in hard to
-// find bugs. By accepting a varargs of slices we remove the need for the
-// caller to append the groups, which should prevent any such bugs.
+// The groups argument is a varargs of slices, so that callers do not append
+// slices together. Sometimes append changes the array under the first slice
+// that it gets. Such bugs are hard to find. The varargs of slices prevent
+// them.
 func newX509CertPool(groups ...[]string) (*x509.CertPool, error) {
 	var haveCerts bool
 	pool := x509.NewCertPool()
@@ -488,7 +516,7 @@ func newX509CertPool(groups ...[]string) (*x509.CertPool, error) {
 			if !pool.AppendCertsFromPEM([]byte(pem)) {
 				return nil, fmt.Errorf("failed to parse PEM %s", pem)
 			}
-			if len(pem) > 0 {
+			if pem != "" {
 				haveCerts = true
 			}
 		}
@@ -505,55 +533,58 @@ func loadKeyPair(certFile, keyFile string) (*tls.Certificate, error) {
 	}
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to load cert/key pair: %v", err)
+		return nil, fmt.Errorf("failed to load cert/key pair: %w", err)
 	}
 	return &cert, nil
 }
 
+// LoadCAs reads the PEM CA certificates from caFile or, if caFile is empty,
+// from each file under caPath. It returns nil if both are empty.
 func LoadCAs(caFile, caPath string) ([]string, error) {
-	if caFile == "" && caPath == "" {
+	switch {
+	case caFile != "":
+		pem, err := readCAFile(caFile)
+		if err != nil {
+			return []string{}, err
+		}
+		return []string{pem}, nil
+	case caPath != "":
+		return loadCAPath(caPath)
+	default:
 		return nil, nil
 	}
+}
 
+// loadCAPath reads the PEM CA certificates from each file under caPath.
+func loadCAPath(caPath string) ([]string, error) {
 	pems := []string{}
-
-	readFn := func(path string) error {
-		pem, err := os.ReadFile(path)
-		if err != nil {
-			return fmt.Errorf("Error loading from %s: %s", path, err)
-		}
-		pems = append(pems, string(pem))
-		return nil
-	}
-
-	walkFn := func(path string, info os.FileInfo, err error) error {
-		if err != nil {
+	err := filepath.Walk(caPath, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
 			return err
 		}
-
-		if !info.IsDir() {
-			if err := readFn(path); err != nil {
-				return err
-			}
+		pem, readErr := readCAFile(path)
+		if readErr != nil {
+			return readErr
 		}
+		pems = append(pems, pem)
 		return nil
+	})
+	if err != nil {
+		return pems, err
 	}
-
-	if caFile != "" {
-		err := readFn(caFile)
-		if err != nil {
-			return pems, err
-		}
-	} else if caPath != "" {
-		err := filepath.Walk(caPath, walkFn)
-		if err != nil {
-			return pems, err
-		}
-		if len(pems) == 0 {
-			return pems, fmt.Errorf("Error loading from CAPath: no CAs found")
-		}
+	if len(pems) == 0 {
+		return pems, fmt.Errorf("error loading from CAPath: no CAs found")
 	}
 	return pems, nil
+}
+
+// readCAFile reads one PEM CA file.
+func readCAFile(path string) (string, error) {
+	pem, err := os.ReadFile(path) //nolint:gosec // G304: the operator gives the CA path in the configuration.
+	if err != nil {
+		return "", fmt.Errorf("error loading from %s: %w", path, err)
+	}
+	return string(pem), nil
 }
 
 // internalRPCTLSConfig generates a *tls.Config for the internal RPC protocol.
@@ -564,34 +595,34 @@ func (c *Configurator) internalRPCTLSConfig(verifyIncoming bool) *tls.Config {
 	defer c.lock.RUnlock()
 
 	config := c.commonTLSConfig(
-		c.internalRPC,
-		c.base.InternalRPC,
+		&c.internalRPC,
+		&c.base.InternalRPC,
 		verifyIncoming,
 	)
-	config.InsecureSkipVerify = !c.base.InternalRPC.VerifyServerHostname
+	// wrapTLSClient verifies the CA chain itself when the hostname check is off.
+	config.InsecureSkipVerify = !c.base.InternalRPC.VerifyServerHostname //nolint:gosec // G402: see the comment above.
 
 	return config
 }
 
-// commonTLSConfig generates a *tls.Config from the base configuration the
-// Configurator has. It accepts an additional flag in case a config is needed
-// for incoming TLS connections.
-func (c *Configurator) commonTLSConfig(state protocolConfig, cfg ProtocolConfig, verifyIncoming bool) *tls.Config {
+// commonTLSConfig makes a *tls.Config from the base configuration of the
+// Configurator. An additional flag tells if the config is for TLS
+// connections that come in.
+func (c *Configurator) commonTLSConfig(current *protocolConfig, cfg *ProtocolConfig, verifyIncoming bool) *tls.Config {
+	// The closures below keep a copy. Update can change the fields of the
+	// configurator later.
+	state := *current
 	var tlsConfig tls.Config
 
-	// Set the cipher suites
-	if len(cfg.CipherSuites) != 0 {
-		// TLS cipher suites are validated on input in agent config builder,
-		// so it's safe to ignore the error case here.
-
-		cipherSuites, _ := cipherSuiteLookup(cfg.CipherSuites)
-		tlsConfig.CipherSuites = cipherSuites
+	// Set the cipher suites. loadProtocolConfig validated them.
+	if len(state.cipherSuites) != 0 {
+		tlsConfig.CipherSuites = state.cipherSuites
 	}
 
-	// GetCertificate is used when acting as a server and responding to
-	// client requests. Default to the manually configured cert, but allow
-	// autoEncrypt cert too so that a client can encrypt incoming
-	// connections without having a manual cert configured.
+	// The agent calls GetCertificate when it is the server of a client
+	// request. Use the cert of the configuration first. Also accept the
+	// autoEncrypt cert, so that a client without a cert in its
+	// configuration can encrypt the connections that come in.
 	tlsConfig.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 		if state.cert != nil {
 			return state.cert, nil
@@ -599,9 +630,9 @@ func (c *Configurator) commonTLSConfig(state protocolConfig, cfg ProtocolConfig,
 		return c.autoTLS.cert, nil
 	}
 
-	// GetClientCertificate is used when acting as a client and responding
-	// to a server requesting a certificate. Return the autoEncrypt certificate
-	// if possible, otherwise default to the manually provisioned one.
+	// The agent calls GetClientCertificate when it is a client and a
+	// server asks for a certificate. Return the autoEncrypt certificate if
+	// there is one. If not, return the cert of the configuration.
 	tlsConfig.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
 		cert := state.cert
 
@@ -612,8 +643,8 @@ func (c *Configurator) commonTLSConfig(state protocolConfig, cfg ProtocolConfig,
 		}
 
 		if cert == nil {
-			// the return value MUST not be nil but an empty certificate will be
-			// treated the same as having no client certificate
+			// The return value MUST not be nil. TLS reads an empty certificate as
+			// no client certificate.
 			cert = &tls.Certificate{}
 		}
 
@@ -623,11 +654,10 @@ func (c *Configurator) commonTLSConfig(state protocolConfig, cfg ProtocolConfig,
 	tlsConfig.ClientCAs = state.combinedCAPool
 	tlsConfig.RootCAs = state.combinedCAPool
 
-	// Error handling is not needed here because agent config builder handles ""
-	// or a nil value as TLSVersionAuto with goTLSVersions mapping TLSVersionAuto
-	// to TLS 1.2 and because the initial check makes sure a specified version is
-	// not invalid.
-	tlsConfig.MinVersion = goTLSVersions[cfg.TLSMinVersion]
+	// No error check is necessary here. The agent config builder reads "" or a
+	// nil value as TLSVersionAuto, and goTLSVersion maps TLSVersionAuto to TLS
+	// 1.2. Also, the initial check makes sure that a given version is valid.
+	tlsConfig.MinVersion = goTLSVersion(cfg.TLSMinVersion)
 
 	// Set ClientAuth if necessary
 	if verifyIncoming {
@@ -650,19 +680,19 @@ func (c *Configurator) Cert() *tls.Certificate {
 	return cert
 }
 
-// GRPCServerUseTLS returns whether there's a TLS certificate configured for
-// (external) gRPC (either manually or by auto-config/auto-encrypt), and use
-// of TLS for gRPC has not been explicitly disabled at auto-encrypt.
+// GRPCServerUseTLS tells if (external) gRPC has a TLS certificate, from the
+// configuration or from auto-config/auto-encrypt, and auto-encrypt does not
+// turn off TLS for gRPC.
 //
-// This function acquires a read lock because it reads from the config.
+// This function gets a read lock because it reads from the config.
 func (c *Configurator) GRPCServerUseTLS() bool {
 	c.lock.RLock()
 	defer c.lock.RUnlock()
 	return c.grpc.cert != nil || (c.grpc.useAutoCert && c.autoTLS.cert != nil)
 }
 
-// VerifyIncomingRPC returns true if we should verify incoming connnections to
-// the internal RPC protocol.
+// VerifyIncomingRPC returns true if we must verify the connections that come
+// in to the internal RPC protocol.
 func (c *Configurator) VerifyIncomingRPC() bool {
 	c.lock.RLock()
 	defer c.lock.RUnlock()
@@ -674,7 +704,7 @@ func (c *Configurator) outgoingRPCTLSEnabled() bool {
 	c.lock.RLock()
 	defer c.lock.RUnlock()
 
-	// use TLS if AutoEncrypt or VerifyOutgoing are enabled.
+	// use TLS if AutoEncrypt or VerifyOutgoing is on.
 	return c.base.AutoTLS || c.base.InternalRPC.VerifyOutgoing
 }
 
@@ -691,8 +721,8 @@ func (c *Configurator) verifyOutgoing() bool {
 	c.lock.RLock()
 	defer c.lock.RUnlock()
 
-	// If AutoEncryptTLS is enabled and there is a CA, then verify
-	// outgoing.
+	// If AutoEncryptTLS is on and there is a CA, then verify the
+	// connections that go out.
 	if c.base.AutoTLS && c.internalRPC.combinedCAPool != nil {
 		return true
 	}
@@ -700,9 +730,11 @@ func (c *Configurator) verifyOutgoing() bool {
 	return c.base.InternalRPC.VerifyOutgoing
 }
 
-// This function acquires a read lock because it reads from the config.
+// ServerSNI returns the SNI name of a server node in a datacenter.
+//
+// This function gets a read lock because it reads from the config.
 func (c *Configurator) ServerSNI(dc, nodeName string) string {
-	// Strip the trailing '.' from the domain if any
+	// Remove the '.' at the end of the domain, if there is one.
 	domain := strings.TrimSuffix(c.domain(), ".")
 
 	if nodeName == "" || nodeName == "*" {
@@ -729,15 +761,18 @@ func (c *Configurator) serverNameOrNodeName() string {
 	return c.base.NodeName
 }
 
-// This function acquires a read lock because it reads from the config.
+// VerifyServerHostname tells if the agent verifies the hostname of the
+// servers.
+//
+// This function gets a read lock because it reads from the config.
 func (c *Configurator) VerifyServerHostname() bool {
 	c.lock.RLock()
 	defer c.lock.RUnlock()
 	return c.base.InternalRPC.VerifyServerHostname || c.autoTLS.verifyServerHostname
 }
 
-// AutoConfigTLSSettings constructs the pbconfig.TLS that will be returned by
-// servers in the auto-config endpoint.
+// AutoConfigTLSSettings makes the pbconfig.TLS that the servers return in the
+// auto-config endpoint.
 func (c *Configurator) AutoConfigTLSSettings() (*pbconfig.TLS, error) {
 	c.lock.RLock()
 	defer c.lock.RUnlock()
@@ -757,10 +792,12 @@ func (c *Configurator) AutoConfigTLSSettings() (*pbconfig.TLS, error) {
 	}, nil
 }
 
-// IncomingGRPCConfig generates a *tls.Config for incoming external (e.g. xDS)
-// GRPC connections.
+// IncomingGRPCConfig makes a *tls.Config for the external (e.g. xDS) GRPC
+// connections that come in.
 //
-// This function acquires a read lock because it reads from the config.
+// This function gets a read lock because it reads from the config.
+//
+// semscope: allow(NASA-P10-01) GetConfigForClient calls this method again at each handshake, so that a new TLS configuration applies at once.
 func (c *Configurator) IncomingGRPCConfig() *tls.Config {
 	c.log("IncomingGRPConfig")
 
@@ -768,16 +805,16 @@ func (c *Configurator) IncomingGRPCConfig() *tls.Config {
 	defer c.lock.RUnlock()
 
 	config := c.commonTLSConfig(
-		c.grpc,
-		c.base.GRPC,
+		&c.grpc,
+		&c.base.GRPC,
 		c.base.GRPC.VerifyIncoming,
 	)
 	config.GetConfigForClient = func(info *tls.ClientHelloInfo) (*tls.Config, error) {
 		conf := c.IncomingGRPCConfig()
-		// Do not enforce mutualTLS for peering SNI entries. This is necessary, because
-		// there is no way to specify an mTLS cert when establishing a peering connection.
-		// This bypass is only safe because the `grpc-middleware.AuthInterceptor` explicitly
-		// restricts the list of endpoints that can be called when peering SNI is present.
+		// Do not make mutualTLS necessary for the peering SNI entries. A peering
+		// connection cannot give an mTLS cert when it starts. This bypass is safe only
+		// because the `grpc-middleware.AuthInterceptor` limits the endpoints that a
+		// client can call when the peering SNI is present.
 		if c.autoTLS.peeringServerName != "" && info.ServerName == c.autoTLS.peeringServerName {
 			conf.ClientAuth = tls.NoClientCert
 		}
@@ -785,8 +822,8 @@ func (c *Configurator) IncomingGRPCConfig() *tls.Config {
 	}
 	config.GetCertificate = func(info *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		if c.autoTLS.peeringServerName != "" && info.ServerName == c.autoTLS.peeringServerName {
-			// For peering control plane traffic we exclusively use the internally managed certificate.
-			// For all other traffic it is only a fallback if no manual certificate is provisioned.
+			// For peering control plane traffic, use only the internal certificate.
+			// For all other traffic, it is a fallback if the configuration gives no certificate.
 			return c.autoTLS.cert, nil
 		}
 
@@ -798,7 +835,9 @@ func (c *Configurator) IncomingGRPCConfig() *tls.Config {
 	return config
 }
 
-// IncomingRPCConfig generates a *tls.Config for incoming RPC connections.
+// IncomingRPCConfig makes a *tls.Config for the RPC connections that come in.
+//
+// semscope: allow(NASA-P10-01) GetConfigForClient calls this method again at each handshake, so that a new TLS configuration applies at once.
 func (c *Configurator) IncomingRPCConfig() *tls.Config {
 	c.log("IncomingRPCConfig")
 	config := c.internalRPCTLSConfig(c.base.InternalRPC.VerifyIncoming)
@@ -808,12 +847,14 @@ func (c *Configurator) IncomingRPCConfig() *tls.Config {
 	return config
 }
 
-// IncomingALPNRPCConfig generates a *tls.Config for incoming RPC connections
-// directly using TLS with ALPN instead of the older byte-prefixed protocol.
+// IncomingALPNRPCConfig makes a *tls.Config for the RPC connections that
+// come in with TLS and ALPN, not with the older byte-prefixed protocol.
+//
+// semscope: allow(NASA-P10-01) GetConfigForClient calls this method again at each handshake, so that a new TLS configuration applies at once.
 func (c *Configurator) IncomingALPNRPCConfig(alpnProtos []string) *tls.Config {
 	c.log("IncomingALPNRPCConfig")
-	// Since the ALPN-RPC variation is indirectly exposed to the internet via
-	// mesh gateways we force mTLS and full server name verification.
+	// Mesh gateways can indirectly show ALPN-RPC to the internet, so we make
+	// mTLS and a full check of the server name necessary.
 	config := c.internalRPCTLSConfig(true)
 	config.InsecureSkipVerify = false
 
@@ -824,11 +865,12 @@ func (c *Configurator) IncomingALPNRPCConfig(alpnProtos []string) *tls.Config {
 	return config
 }
 
-// IncomingInsecureRPCConfig means that it doesn't verify incoming even thought
-// it might have been configured. This is only supposed to be used by the
-// servers for the insecure RPC server. At the time of writing only the
-// AutoEncrypt.Sign call is supported on that server. And it might be the only
-// usecase ever.
+// IncomingInsecureRPCConfig does not verify the connections that come in, also
+// if the configuration tells it to. Only the insecure RPC server of the servers
+// uses it. Now that server accepts only the AutoEncrypt.Sign call. That can be
+// the only use case.
+//
+// semscope: allow(NASA-P10-01) GetConfigForClient calls this method again at each handshake, so that a new TLS configuration applies at once.
 func (c *Configurator) IncomingInsecureRPCConfig() *tls.Config {
 	c.log("IncomingInsecureRPCConfig")
 	config := c.internalRPCTLSConfig(false)
@@ -838,7 +880,9 @@ func (c *Configurator) IncomingInsecureRPCConfig() *tls.Config {
 	return config
 }
 
-// IncomingHTTPSConfig generates a *tls.Config for incoming HTTPS connections.
+// IncomingHTTPSConfig makes a *tls.Config for the HTTPS connections that come in.
+//
+// semscope: allow(NASA-P10-01) GetConfigForClient calls this method again at each handshake, so that a new TLS configuration applies at once.
 func (c *Configurator) IncomingHTTPSConfig() *tls.Config {
 	c.log("IncomingHTTPSConfig")
 
@@ -846,8 +890,8 @@ func (c *Configurator) IncomingHTTPSConfig() *tls.Config {
 	defer c.lock.RUnlock()
 
 	config := c.commonTLSConfig(
-		c.https,
-		c.base.HTTPS,
+		&c.https,
+		&c.base.HTTPS,
 		c.base.HTTPS.VerifyIncoming,
 	)
 	config.NextProtos = []string{"h2", "http/1.1"}
@@ -857,10 +901,9 @@ func (c *Configurator) IncomingHTTPSConfig() *tls.Config {
 	return config
 }
 
-// OutgoingTLSConfigForCheck generates a *tls.Config for outgoing TLS connections
-// for checks. This function is separated because there is an extra flag to
-// consider for checks. EnableAgentTLSForChecks and InsecureSkipVerify has to
-// be checked for checks.
+// OutgoingTLSConfigForCheck makes a *tls.Config for the TLS connections of the
+// checks. It is a separate function, because the checks have extra flags:
+// EnableAgentTLSForChecks and InsecureSkipVerify.
 func (c *Configurator) OutgoingTLSConfigForCheck(skipVerify bool, serverName string) *tls.Config {
 	c.log("OutgoingTLSConfigForCheck")
 
@@ -870,7 +913,7 @@ func (c *Configurator) OutgoingTLSConfigForCheck(skipVerify bool, serverName str
 
 	if !useAgentTLS {
 		return &tls.Config{
-			InsecureSkipVerify: skipVerify,
+			InsecureSkipVerify: skipVerify, //nolint:gosec // G402: the check configuration selects it.
 			ServerName:         serverName,
 		}
 	}
@@ -878,15 +921,15 @@ func (c *Configurator) OutgoingTLSConfigForCheck(skipVerify bool, serverName str
 	// An empty server name is correct. Then net/http, tls.Dial and gRPC use
 	// the host of the check, and not the node name of the agent.
 	config := c.internalRPCTLSConfig(false)
-	config.InsecureSkipVerify = skipVerify
+	config.InsecureSkipVerify = skipVerify //nolint:gosec // G402: the check configuration selects it.
 	config.ServerName = serverName
 
 	return config
 }
 
-// OutgoingRPCConfig generates a *tls.Config for outgoing internal RPC
-// connections. If there is a CA or VerifyOutgoing is set, a *tls.Config
-// will be provided, otherwise we assume that no TLS should be used.
+// OutgoingRPCConfig makes a *tls.Config for the internal RPC connections
+// that go out. If there is a CA or VerifyOutgoing is on, it returns a
+// *tls.Config. If not, it returns nil, and the agent does not use TLS.
 func (c *Configurator) OutgoingRPCConfig() *tls.Config {
 	c.log("OutgoingRPCConfig")
 	if !c.outgoingRPCTLSEnabled() {
@@ -895,26 +938,25 @@ func (c *Configurator) OutgoingRPCConfig() *tls.Config {
 	return c.internalRPCTLSConfig(false)
 }
 
-// outgoingALPNRPCConfig generates a *tls.Config for outgoing RPC connections
-// directly using TLS with ALPN instead of the older byte-prefixed protocol.
-// If there is a CA or VerifyOutgoing is set, a *tls.Config will be provided,
-// otherwise we assume that no TLS should be used which completely disables the
-// ALPN variation.
+// outgoingALPNRPCConfig makes a *tls.Config for the RPC connections that go
+// out with TLS and ALPN, not with the older byte-prefixed protocol. If there
+// is a CA or VerifyOutgoing is on, it returns a *tls.Config. If not, it
+// returns nil, and the agent does not use ALPN-RPC.
 func (c *Configurator) outgoingALPNRPCConfig() *tls.Config {
 	c.log("outgoingALPNRPCConfig")
 	if !c.MutualTLSCapable() {
-		return nil // ultimately this will hard-fail as TLS is required
+		return nil // Later the call fails, because ALPN-RPC needs TLS.
 	}
 
-	// Since the ALPN-RPC variation is indirectly exposed to the internet via
-	// mesh gateways we force mTLS and full server name verification.
+	// Mesh gateways can indirectly show ALPN-RPC to the internet, so we make
+	// mTLS and a full check of the server name necessary.
 	config := c.internalRPCTLSConfig(true)
 	config.InsecureSkipVerify = false
 	return config
 }
 
-// OutgoingRPCWrapper wraps the result of OutgoingRPCConfig in a DCWrapper. It
-// decides if verify server hostname should be used.
+// OutgoingRPCWrapper puts the result of OutgoingRPCConfig in a DCWrapper. It
+// selects if the wrapper verifies the server hostname.
 func (c *Configurator) OutgoingRPCWrapper() DCWrapper {
 	c.log("OutgoingRPCWrapper")
 
@@ -927,14 +969,14 @@ func (c *Configurator) OutgoingRPCWrapper() DCWrapper {
 	}
 }
 
-// UseTLS returns true if the outgoing RPC requests have been explicitly configured
-// to use TLS (via VerifyOutgoing or AutoTLS, and the target DC supports TLS.
+// UseTLS returns true if the RPC requests that go out must use TLS (from
+// VerifyOutgoing or AutoTLS), and the target DC supports TLS.
 func (c *Configurator) UseTLS(dc string) bool {
 	return c.outgoingRPCTLSEnabled() && c.getAreaForPeerDatacenterUseTLS(dc)
 }
 
-// OutgoingALPNRPCWrapper wraps the result of outgoingALPNRPCConfig in an
-// ALPNWrapper. It configures all of the negotiation plumbing.
+// OutgoingALPNRPCWrapper puts the result of outgoingALPNRPCConfig in an
+// ALPNWrapper. It sets all of the ALPN parts.
 func (c *Configurator) OutgoingALPNRPCWrapper() ALPNWrapper {
 	c.log("OutgoingALPNRPCWrapper")
 	if !c.MutualTLSCapable() {
@@ -959,6 +1001,7 @@ func (c *Configurator) AutoEncryptCert() *x509.Certificate {
 	return cert
 }
 
+// PeeringServerName returns the server name of the peering control plane.
 func (c *Configurator) PeeringServerName() string {
 	c.lock.RLock()
 	defer c.lock.RUnlock()
@@ -971,16 +1014,14 @@ func (c *Configurator) log(name string) {
 	}
 }
 
-// Wrap a net.Conn into a client tls connection, performing any
-// additional verification as needed.
+// wrapTLSClient puts a net.Conn in a client tls connection, and does
+// the additional checks that are necessary.
 //
-// As of go 1.3, crypto/tls only supports either doing no certificate
-// verification, or doing full verification including of the peer's
-// DNS name. For consul, we want to validate that the certificate is
-// signed by a known CA, but because consul doesn't use DNS names for
-// node names, we don't verify the certificate DNS names. Since go 1.3
-// no longer supports this mode of operation, we have to do it
-// manually.
+// Since go 1.3, crypto/tls does no certificate check, or a full check
+// that includes the DNS name of the peer. We want to make sure that a
+// known CA signed the certificate. But the node names are not DNS names,
+// so we do not verify the certificate DNS names. Go 1.3 does not
+// support this mode now, so we do it here.
 func (c *Configurator) wrapTLSClient(dc string, conn net.Conn) (net.Conn, error) {
 	config := c.OutgoingRPCConfig()
 	verifyServerHostname := c.VerifyServerHostname()
@@ -988,30 +1029,29 @@ func (c *Configurator) wrapTLSClient(dc string, conn net.Conn) (net.Conn, error)
 	domain := c.domain()
 
 	if verifyServerHostname {
-		// Strip the trailing '.' from the domain if any
+		// Remove the '.' at the end of the domain, if there is one.
 		domain = strings.TrimSuffix(domain, ".")
 		config.ServerName = "server." + dc + "." + domain
 	}
 	tlsConn := tls.Client(conn, config)
 
-	// If crypto/tls is doing verification, there's no need to do
-	// our own.
+	// If crypto/tls does the check, we do not do our own
+	// check.
 	if !config.InsecureSkipVerify {
 		return tlsConn, nil
 	}
 
-	// If verification is not turned on, don't do it.
+	// If the check is off, do not do it.
 	if !verifyOutgoing {
 		return tlsConn, nil
 	}
 
-	err := tlsConn.Handshake()
+	err := tlsConn.HandshakeContext(context.Background())
 	if err != nil {
-		tlsConn.Close()
-		return nil, err
+		return nil, closeAfterError(tlsConn, err)
 	}
 
-	// The following is lightly-modified from the doFullHandshake
+	// This code is a small change of the doFullHandshake
 	// method in crypto/tls's handshake_client.go.
 	opts := x509.VerifyOptions{
 		Roots:         config.RootCAs,
@@ -1026,21 +1066,21 @@ func (c *Configurator) wrapTLSClient(dc string, conn net.Conn) (net.Conn, error)
 	}
 	_, err = cs.PeerCertificates[0].Verify(opts)
 	if err != nil {
-		tlsConn.Close()
-		return nil, err
+		return nil, closeAfterError(tlsConn, err)
 	}
 
 	return tlsConn, err
 }
 
-// Wrap a net.Conn into a client tls connection suitable for secure ALPN-RPC,
-// performing any additional verification as needed.
+// wrapALPNTLSClient puts a net.Conn in a client tls connection for secure
+// ALPN-RPC, and does the additional checks that are necessary.
 func (c *Configurator) wrapALPNTLSClient(dc, nodeName, alpnProto string, conn net.Conn) (net.Conn, error) {
-	if dc == "" {
+	switch {
+	case dc == "":
 		return nil, fmt.Errorf("cannot dial using ALPN-RPC without a target datacenter")
-	} else if nodeName == "" {
+	case nodeName == "":
 		return nil, fmt.Errorf("cannot dial using ALPN-RPC without a target node")
-	} else if alpnProto == "" {
+	case alpnProto == "":
 		return nil, fmt.Errorf("cannot dial using ALPN-RPC without a target alpn protocol")
 	}
 
@@ -1049,40 +1089,40 @@ func (c *Configurator) wrapALPNTLSClient(dc, nodeName, alpnProto string, conn ne
 		return nil, fmt.Errorf("cannot dial via a mesh gateway when outgoing TLS is disabled")
 	}
 
-	// Since the ALPN-RPC variation is indirectly exposed to the internet via
-	// mesh gateways we force mTLS and full hostname validation (forcing
-	// verify_server_hostname and verify_outgoing to be effectively true).
+	// Mesh gateways can indirectly show ALPN-RPC to the internet, so we make
+	// mTLS and a full check of the hostname necessary. This sets
+	// verify_server_hostname and verify_outgoing to true.
 
 	config.ServerName = c.ServerSNI(dc, nodeName)
 	config.NextProtos = []string{alpnProto}
 
 	tlsConn := tls.Client(conn, config)
 
-	// NOTE: For this handshake to succeed the server must have key material
-	// for either "<nodename>.server.<datacenter>.<domain>" or
-	// "*.server.<datacenter>.<domain>" in addition to the
-	// "server.<datacenter>.<domain>" required for standard TLS'd RPC.
-	if err := tlsConn.Handshake(); err != nil {
-		tlsConn.Close()
-		return nil, err
+	// NOTE: For a good handshake, the server must have a key and a cert
+	// for "<nodename>.server.<datacenter>.<domain>" or
+	// "*.server.<datacenter>.<domain>". It must also have the
+	// "server.<datacenter>.<domain>" cert that standard TLS RPC needs.
+	if err := tlsConn.HandshakeContext(context.Background()); err != nil {
+		return nil, closeAfterError(tlsConn, err)
 	}
 
 	return tlsConn, nil
 }
 
+// TLSConn is a connection that has a TLS connection state.
 type TLSConn interface {
 	ConnectionState() tls.ConnectionState
 }
 
-// AuthorizeServerConn is used to validate that the connection is being established
-// by a Consul server in the same datacenter.
+// AuthorizeServerConn makes sure that a server in the same datacenter starts
+// the connection.
 //
-// The identity of the connection is checked by verifying that the certificate
-// presented is signed by the Agent TLS CA, and has a DNSName that matches the
-// local ServerSNI name.
+// To check the identity of the connection, it verifies two things. The Agent
+// TLS CA signed the certificate of the peer. The certificate has a DNSName
+// that matches the local ServerSNI name.
 //
-// Note this check is only performed if VerifyServerHostname and VerifyIncomingRPC
-// are both enabled, otherwise it does no authorization.
+// Note: it does this check only if VerifyServerHostname and VerifyIncomingRPC
+// are both on. If not, it does no authorization.
 func (c *Configurator) AuthorizeServerConn(dc string, conn TLSConn) error {
 	if !c.VerifyIncomingRPC() || !c.VerifyServerHostname() {
 		return nil
@@ -1118,24 +1158,39 @@ func (c *Configurator) AuthorizeServerConn(dc string, conn TLSConn) error {
 		errs = fmt.Errorf("no verified chains")
 	}
 	return fmt.Errorf("AuthorizeServerConn failed certificate validation for certificate with a SAN.DNSName of %v: %w", expected, errs)
-
 }
 
-// NOTE: any new cipher suites will also need to be added in types/tls.go
-// TODO: should this be moved into types/tls.go? Would importing Go's tls
-// package in there be acceptable?
-var goTLSCipherSuites = map[types.TLSCipherSuite]uint16{
-	types.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256: tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
-	types.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA:          tls.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA,
-	types.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256:       tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
-	types.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA:          tls.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA,
-	types.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:       tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
-
-	types.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256: tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
-	types.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA:          tls.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA,
-	types.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256:       tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
-	types.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA:          tls.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,
-	types.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384:       tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+// NOTE: also add each new cipher suite in types/tls.go.
+// TODO: can this go into types/tls.go? Can types/tls.go import the Go tls
+// package?
+//
+// goTLSCipherSuite returns the Go internal value of a cipher suite, and
+// false for a cipher suite that it does not know.
+func goTLSCipherSuite(c types.TLSCipherSuite) (uint16, bool) {
+	switch c {
+	case types.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256:
+		return tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, true
+	case types.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA:
+		return tls.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, true
+	case types.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256:
+		return tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, true
+	case types.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA:
+		return tls.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, true
+	case types.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:
+		return tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, true
+	case types.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256:
+		return tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, true
+	case types.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA:
+		return tls.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, true
+	case types.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256:
+		return tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, true
+	case types.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA:
+		return tls.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, true
+	case types.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384:
+		return tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, true
+	default:
+		return 0, false
+	}
 }
 
 func cipherSuiteLookup(ciphers []types.TLSCipherSuite) ([]uint16, error) {
@@ -1146,7 +1201,7 @@ func cipherSuiteLookup(ciphers []types.TLSCipherSuite) ([]uint16, error) {
 	}
 
 	for _, cipher := range ciphers {
-		if v, ok := goTLSCipherSuites[cipher]; ok {
+		if v, ok := goTLSCipherSuite(cipher); ok {
 			suites = append(suites, v)
 		} else {
 			return suites, fmt.Errorf("unsupported cipher %q", cipher)
@@ -1169,4 +1224,14 @@ func CipherString(ciphers []types.TLSCipherSuite) (string, error) {
 	}
 
 	return strings.Join(cipherStrings, ","), nil
+}
+
+// closeAfterError closes a connection after an error and returns the error.
+// It joins the close error only if there is one, so that the caller can
+// still check the type of err.
+func closeAfterError(conn net.Conn, err error) error {
+	if closeErr := conn.Close(); closeErr != nil {
+		return errors.Join(err, closeErr)
+	}
+	return err
 }

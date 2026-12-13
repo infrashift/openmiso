@@ -76,7 +76,8 @@ func TestPeeringService_GenerateToken(t *testing.T) {
 	dir := testutil.TempDir(t, "consul")
 
 	signer, _, _ := tlsutil.GeneratePrivateKey()
-	ca, _, _ := tlsutil.GenerateCA(tlsutil.CAOpts{Signer: signer})
+	ca, _, caErr := tlsutil.GenerateCA(&tlsutil.CAOpts{Signer: signer})
+	require.NoError(t, caErr)
 	cafile := path.Join(dir, "cacert.pem")
 	require.NoError(t, os.WriteFile(cafile, []byte(ca), 0600))
 
@@ -188,7 +189,8 @@ func TestPeeringService_GenerateTokenExternalAddress(t *testing.T) {
 	dir := testutil.TempDir(t, "consul")
 
 	signer, _, _ := tlsutil.GeneratePrivateKey()
-	ca, _, _ := tlsutil.GenerateCA(tlsutil.CAOpts{Signer: signer})
+	ca, _, caErr := tlsutil.GenerateCA(&tlsutil.CAOpts{Signer: signer})
+	require.NoError(t, caErr)
 	cafile := path.Join(dir, "cacert.pem")
 	require.NoError(t, os.WriteFile(cafile, []byte(ca), 0600))
 
@@ -1910,7 +1912,7 @@ func newDefaultDeps(t *testing.T, c *consul.Config) consul.Deps {
 		Output: testutil.NewLogBuffer(t),
 	})
 
-	tls, err := tlsutil.NewConfigurator(c.TLSConfig, logger)
+	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logger)
 	require.NoError(t, err, "failed to create tls configuration")
 
 	r := router.NewRouter(logger, c.Datacenter, fmt.Sprintf("%s.%s", c.NodeName, c.Datacenter), nil)

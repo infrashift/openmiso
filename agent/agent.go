@@ -600,8 +600,8 @@ func (a *Agent) Start(ctx context.Context) error {
 
 	a.enableDebug.Store(c.EnableDebug)
 
-	if err := a.tlsConfigurator.Update(a.config.TLS); err != nil {
-		return fmt.Errorf("Failed to load TLS configurations after applying auto-config settings: %w", err)
+	if tlsErr := a.tlsConfigurator.Update(&a.config.TLS); tlsErr != nil {
+		return fmt.Errorf("Failed to load TLS configurations after applying auto-config settings: %w", tlsErr)
 	}
 
 	if err := a.startLicenseManager(ctx); err != nil {
@@ -4221,7 +4221,7 @@ func (a *Agent) reloadConfigInternal(newCfg *config.RuntimeConfig) error {
 	// the checks and service registrations.
 	a.tokens.Load(newCfg.ACLTokens, a.logger)
 
-	if err := a.tlsConfigurator.Update(newCfg.TLS); err != nil {
+	if err := a.tlsConfigurator.Update(&newCfg.TLS); err != nil {
 		return fmt.Errorf("Failed reloading tls configuration: %s", err)
 	}
 

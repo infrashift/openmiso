@@ -230,7 +230,7 @@ func TestSubscribeBackend_IntegrationWithServer_TLSReload(t *testing.T) {
 	newConf := server.config.TLSConfig
 	newConf.InternalRPC.CertFile = "../../test/key/ourdomain.cer"
 	newConf.InternalRPC.KeyFile = "../../test/key/ourdomain.key"
-	require.NoError(t, server.tlsConfigurator.Update(newConf))
+	require.NoError(t, server.tlsConfigurator.Update(&newConf))
 
 	// Try the subscribe call again
 	retryFailedConn(t, conn)

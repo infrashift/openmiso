@@ -110,3 +110,7 @@ agent/consul/fsm/snapshot_ce.go
 agent/consul/fsm/snapshot_ce_test.go
 agent/consul/fsm/snapshot.go
 agent/consul/fsm/snapshot_test.go
+tlsutil/config.go
+tlsutil/config_test.go
+tlsutil/generate.go
+tlsutil/generate_test.go

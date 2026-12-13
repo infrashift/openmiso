@@ -336,7 +336,7 @@ func TestHTTPHandlers_AgentMetrics_TLSCertExpiry_Prometheus(t *testing.T) {
 	// This test cannot use t.Parallel() since we modify global state, ie the global metrics instance
 
 	dir := testutil.TempDir(t, "ca")
-	caPEM, caPK, err := tlsutil.GenerateCA(tlsutil.CAOpts{Days: 20, Domain: "miso"})
+	caPEM, caPK, err := tlsutil.GenerateCA(&tlsutil.CAOpts{Days: 20, Domain: "miso"})
 	require.NoError(t, err)
 
 	caPath := filepath.Join(dir, "ca.pem")
@@ -346,7 +346,7 @@ func TestHTTPHandlers_AgentMetrics_TLSCertExpiry_Prometheus(t *testing.T) {
 	signer, err := tlsutil.ParseSigner(caPK)
 	require.NoError(t, err)
 
-	pem, key, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	pem, key, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          caPEM,
 		Name:        "server.dc1.miso",

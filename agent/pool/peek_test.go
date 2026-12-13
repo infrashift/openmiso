@@ -202,12 +202,12 @@ func generateTestCert(serverName string) (cert tls.Certificate, caPEM []byte, er
 		return tls.Certificate{}, nil, err
 	}
 
-	ca, _, err := tlsutil.GenerateCA(tlsutil.CAOpts{Signer: signer})
+	ca, _, err := tlsutil.GenerateCA(&tlsutil.CAOpts{Signer: signer})
 	if err != nil {
 		return tls.Certificate{}, nil, err
 	}
 
-	certificate, privateKey, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	certificate, privateKey, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",

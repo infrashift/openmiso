@@ -524,7 +524,7 @@ func newDefaultDeps(t *testing.T, c *Config) Deps {
 		Output: testutil.NewLogBuffer(t),
 	})
 
-	tls, err := tlsutil.NewConfigurator(c.TLSConfig, logger)
+	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logger)
 	require.NoError(t, err, "failed to create tls configuration")
 
 	resolverBuilder := resolver.NewServerResolverBuilder(newTestResolverConfig(t, c.NodeName+"-"+c.Datacenter, c.Datacenter, "server"))

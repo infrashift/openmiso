@@ -56,7 +56,7 @@ func TestConnPool_SameNodeAndAddressInTwoDatacenters(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, ln.Close()) })
 	serveMux(t, ln)
 
-	tlsConf, err := tlsutil.NewConfigurator(tlsutil.Config{}, hclog.NewNullLogger())
+	tlsConf, err := tlsutil.NewConfigurator(&tlsutil.Config{}, hclog.NewNullLogger())
 	require.NoError(t, err)
 	p := &ConnPool{
 		Logger:          log.New(io.Discard, "", 0),

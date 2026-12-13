@@ -179,7 +179,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	pub, priv, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	pub, priv, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer: signer, CA: string(cert), Name: name, Days: c.days,
 		DNSNames: DNSNames, IPAddresses: IPAddresses, ExtKeyUsage: extKeyUsage,
 	})

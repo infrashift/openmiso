@@ -44,7 +44,7 @@ func rpcClientNoClose(s *Server) (rpc.ClientCodec, error) {
 
 func insecureRPCClient(s *Server, c tlsutil.Config) (rpc.ClientCodec, error) {
 	addr := s.config.RPCAdvertise
-	configurator, err := tlsutil.NewConfigurator(c, s.logger)
+	configurator, err := tlsutil.NewConfigurator(&c, s.logger)
 	if err != nil {
 		return nil, err
 	}

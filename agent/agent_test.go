@@ -308,7 +308,7 @@ func TestAgent_HTTPMaxHeaderBytes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			caConfig := tlsutil.Config{}
-			tlsConf, err := tlsutil.NewConfigurator(caConfig, hclog.New(nil))
+			tlsConf, err := tlsutil.NewConfigurator(&caConfig, hclog.New(nil))
 			require.NoError(t, err)
 
 			bd := BaseDeps{
@@ -5542,7 +5542,7 @@ func TestAgent_ListenHTTP_MultipleAddresses(t *testing.T) {
 
 	ports := freeport.GetN(t, 2)
 	caConfig := tlsutil.Config{}
-	tlsConf, err := tlsutil.NewConfigurator(caConfig, hclog.New(nil))
+	tlsConf, err := tlsutil.NewConfigurator(&caConfig, hclog.New(nil))
 	require.NoError(t, err)
 	bd := BaseDeps{
 		Deps: consul.Deps{
@@ -5628,10 +5628,10 @@ func TestAgent_AutoReloadDoReload_WhenCertAndKeyUpdated(t *testing.T) {
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
-	ca, _, err := tlsutil.GenerateCA(tlsutil.CAOpts{Signer: signer})
+	ca, _, err := tlsutil.GenerateCA(&tlsutil.CAOpts{Signer: signer})
 	require.NoError(t, err)
 
-	cert, privateKey, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	cert, privateKey, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",
@@ -5683,7 +5683,7 @@ func TestAgent_AutoReloadDoReload_WhenCertAndKeyUpdated(t *testing.T) {
 	aeCert := srv.tlsConfigurator.Cert()
 	require.NotNil(t, aeCert)
 
-	cert2, privateKey2, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	cert2, privateKey2, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",
@@ -5714,10 +5714,10 @@ func TestAgent_AutoReloadDoNotReload_WhenCaUpdated(t *testing.T) {
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
-	ca, _, err := tlsutil.GenerateCA(tlsutil.CAOpts{Signer: signer})
+	ca, _, err := tlsutil.GenerateCA(&tlsutil.CAOpts{Signer: signer})
 	require.NoError(t, err)
 
-	cert, privateKey, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	cert, privateKey, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",
@@ -5769,7 +5769,7 @@ func TestAgent_AutoReloadDoNotReload_WhenCaUpdated(t *testing.T) {
 	aeCA := srv.tlsConfigurator.ManualCAPems()
 	require.NotNil(t, aeCA)
 
-	ca2, _, err := tlsutil.GenerateCA(tlsutil.CAOpts{Signer: signer})
+	ca2, _, err := tlsutil.GenerateCA(&tlsutil.CAOpts{Signer: signer})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(caFile, []byte(ca2), 0600))
 
@@ -5793,10 +5793,10 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
-	ca, _, err := tlsutil.GenerateCA(tlsutil.CAOpts{Signer: signer})
+	ca, _, err := tlsutil.GenerateCA(&tlsutil.CAOpts{Signer: signer})
 	require.NoError(t, err)
 
-	cert, privateKey, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	cert, privateKey, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",
@@ -5851,7 +5851,7 @@ func TestAgent_AutoReloadDoReload_WhenCertThenKeyUpdated(t *testing.T) {
 	cert1Pub := srv.tlsConfigurator.Cert().Certificate
 	cert1Key := srv.tlsConfigurator.Cert().PrivateKey
 
-	certNew, privateKeyNew, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	certNew, privateKeyNew, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",
@@ -5912,10 +5912,10 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
-	ca, _, err := tlsutil.GenerateCA(tlsutil.CAOpts{Signer: signer})
+	ca, _, err := tlsutil.GenerateCA(&tlsutil.CAOpts{Signer: signer})
 	require.NoError(t, err)
 
-	cert, privateKey, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	cert, privateKey, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",
@@ -5971,7 +5971,7 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 	cert1Pub := srv.tlsConfigurator.Cert().Certificate
 	cert1Key := srv.tlsConfigurator.Cert().PrivateKey
 
-	certNew, privateKeyNew, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	certNew, privateKeyNew, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",
@@ -6022,7 +6022,7 @@ func TestAgent_AutoReloadDoReload_WhenKeyThenCertUpdated(t *testing.T) {
 	cert2Pub := srv.tlsConfigurator.Cert().Certificate
 	cert2Key := srv.tlsConfigurator.Cert().PrivateKey
 
-	certNew2, privateKeyNew2, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	certNew2, privateKeyNew2, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",
@@ -6061,10 +6061,10 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 	signer, _, err := tlsutil.GeneratePrivateKey()
 	require.NoError(t, err)
 
-	ca, _, err := tlsutil.GenerateCA(tlsutil.CAOpts{Signer: signer})
+	ca, _, err := tlsutil.GenerateCA(&tlsutil.CAOpts{Signer: signer})
 	require.NoError(t, err)
 
-	cert, privateKey, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	cert, privateKey, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",
@@ -6123,7 +6123,7 @@ func Test_coalesceTimerTwoPeriods(t *testing.T) {
 	cert1Pub := srv.tlsConfigurator.Cert().Certificate
 	cert1Key := srv.tlsConfigurator.Cert().PrivateKey
 
-	certNew, privateKeyNew, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+	certNew, privateKeyNew, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 		Signer:      signer,
 		CA:          ca,
 		Name:        "Test Cert Name",

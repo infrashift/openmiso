@@ -1402,7 +1402,7 @@ func (r isReadRequest) HasTimedOut(_ time.Time, _, _, _ time.Duration) (bool, er
 }
 
 func TestRPC_AuthorizeRaftRPC(t *testing.T) {
-	caPEM, caPK, err := tlsutil.GenerateCA(tlsutil.CAOpts{Days: 5, Domain: "miso"})
+	caPEM, caPK, err := tlsutil.GenerateCA(&tlsutil.CAOpts{Days: 5, Domain: "miso"})
 	require.NoError(t, err)
 
 	caSigner, err := tlsutil.ParseSigner(caPK)
@@ -1412,7 +1412,7 @@ func TestRPC_AuthorizeRaftRPC(t *testing.T) {
 	err = os.WriteFile(filepath.Join(dir, "ca.pem"), []byte(caPEM), 0600)
 	require.NoError(t, err)
 
-	intermediatePEM, intermediatePK, err := tlsutil.GenerateCert(tlsutil.CertOpts{IsCA: true, CA: caPEM, Signer: caSigner, Days: 5})
+	intermediatePEM, intermediatePK, err := tlsutil.GenerateCert(&tlsutil.CertOpts{IsCA: true, CA: caPEM, Signer: caSigner, Days: 5})
 	require.NoError(t, err)
 
 	err = os.WriteFile(filepath.Join(dir, "intermediate.pem"), []byte(intermediatePEM), 0600)
@@ -1424,7 +1424,7 @@ func TestRPC_AuthorizeRaftRPC(t *testing.T) {
 		signer, err := tlsutil.ParseSigner(pk)
 		require.NoError(t, err)
 
-		pem, key, err := tlsutil.GenerateCert(tlsutil.CertOpts{
+		pem, key, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
 			Signer:      signer,
 			CA:          caPEM,
 			Name:        name,
@@ -1549,7 +1549,7 @@ func TestRPC_AuthorizeRaftRPC(t *testing.T) {
 			},
 			Domain: "miso",
 		}
-		c, err := tlsutil.NewConfigurator(cfg, hclog.New(nil))
+		c, err := tlsutil.NewConfigurator(&cfg, hclog.New(nil))
 		require.NoError(t, err)
 
 		_, err = doRaftRPC(tc.conn(t, c), srv.config.NodeName)

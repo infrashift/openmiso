@@ -13,10 +13,9 @@ import (
 	"encoding/pem"
 	"io"
 	"net"
+	"strings"
 	"testing"
 	"time"
-
-	"strings"
 
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +32,6 @@ func TestSerialNumber(t *testing.T) {
 	require.Nil(t, err)
 	require.NotEqual(t, n1, n3)
 	require.NotEqual(t, n2, n3)
-
 }
 
 func TestGeneratePrivateKey(t *testing.T) {
@@ -60,27 +58,27 @@ func (s *TestSigner) Public() crypto.PublicKey {
 	return s.public
 }
 
-func (s *TestSigner) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+func (s *TestSigner) Sign(_ io.Reader, _ []byte, _ crypto.SignerOpts) ([]byte, error) {
 	return []byte{}, nil
 }
 
 func TestGenerateCA(t *testing.T) {
 	t.Run("no signer", func(t *testing.T) {
-		ca, pk, err := GenerateCA(CAOpts{Signer: &TestSigner{}})
+		ca, pk, err := GenerateCA(&CAOpts{Signer: &TestSigner{}})
 		require.Error(t, err)
 		require.Empty(t, ca)
 		require.Empty(t, pk)
 	})
 
 	t.Run("wrong key", func(t *testing.T) {
-		ca, pk, err := GenerateCA(CAOpts{Signer: &TestSigner{public: &rsa.PublicKey{}}})
+		ca, pk, err := GenerateCA(&CAOpts{Signer: &TestSigner{public: &rsa.PublicKey{}}})
 		require.Error(t, err)
 		require.Empty(t, ca)
 		require.Empty(t, pk)
 	})
 
 	t.Run("valid key", func(t *testing.T) {
-		ca, pk, err := GenerateCA(CAOpts{})
+		ca, pk, err := GenerateCA(&CAOpts{})
 		require.Nil(t, err)
 		require.NotEmpty(t, ca)
 		require.NotEmpty(t, pk)
@@ -98,7 +96,7 @@ func TestGenerateCA(t *testing.T) {
 	})
 
 	t.Run("RSA key", func(t *testing.T) {
-		ca, pk, err := GenerateCA(CAOpts{})
+		ca, pk, err := GenerateCA(&CAOpts{})
 		require.NoError(t, err)
 		require.NotEmpty(t, ca)
 		require.NotEmpty(t, pk)
@@ -120,14 +118,14 @@ func TestGenerateCert(t *testing.T) {
 	t.Parallel()
 	signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.Nil(t, err)
-	ca, _, err := GenerateCA(CAOpts{Signer: signer})
+	ca, _, err := GenerateCA(&CAOpts{Signer: signer})
 	require.Nil(t, err)
 
 	DNSNames := []string{"server.dc1.miso"}
 	IPAddresses := []net.IP{net.ParseIP("123.234.243.213")}
 	extKeyUsage := []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 	name := "Cert Name"
-	certificate, pk, err := GenerateCert(CertOpts{
+	certificate, pk, err := GenerateCert(&CertOpts{
 		Signer: signer, CA: ca, Name: name, Days: 365,
 		DNSNames: DNSNames, IPAddresses: IPAddresses, ExtKeyUsage: extKeyUsage,
 	})

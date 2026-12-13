@@ -16,9 +16,8 @@ import (
 	"fmt"
 	"math/big"
 	"net"
-	"time"
-
 	"net/url"
+	"time"
 
 	"github.com/infrashift/openmiso/agent/connect"
 )
@@ -33,11 +32,15 @@ func GenerateSerialNumber() (*big.Int, error) {
 	return s, nil
 }
 
+// pemTypeCertificate is the PEM block type of a certificate.
+const pemTypeCertificate = "CERTIFICATE"
+
 // GeneratePrivateKey generates a new ecdsa private key
 func GeneratePrivateKey() (crypto.Signer, string, error) {
 	return connect.GeneratePrivateKey()
 }
 
+// CAOpts are the options of GenerateCA.
 type CAOpts struct {
 	Signer              crypto.Signer
 	Serial              *big.Int
@@ -48,6 +51,7 @@ type CAOpts struct {
 	Name                string
 }
 
+// CertOpts are the options of GenerateCert.
 type CertOpts struct {
 	Signer      crypto.Signer
 	CA          string
@@ -60,12 +64,11 @@ type CertOpts struct {
 	IsCA        bool
 }
 
-// GenerateCA generates a new CA for agent TLS (not to be confused with Connect TLS)
-func GenerateCA(opts CAOpts) (string, string, error) {
+// GenerateCA makes a new CA for agent TLS. It is not the Connect TLS CA.
+func GenerateCA(opts *CAOpts) (caPEM, keyPEM string, err error) {
 	signer := opts.Signer
 	var pk string
 	if signer == nil {
-		var err error
 		signer, pk, err = GeneratePrivateKey()
 		if err != nil {
 			return "", "", err
@@ -79,12 +82,27 @@ func GenerateCA(opts CAOpts) (string, string, error) {
 
 	sn := opts.Serial
 	if sn == nil {
-		var err error
 		sn, err = GenerateSerialNumber()
 		if err != nil {
 			return "", "", err
 		}
 	}
+	template := caTemplate(opts, sn, id)
+	bs, err := x509.CreateCertificate(
+		rand.Reader, &template, &template, signer.Public(), signer)
+	if err != nil {
+		return "", "", fmt.Errorf("error generating CA certificate: %w", err)
+	}
+
+	certPEM, err := encodeCert(bs)
+	if err != nil {
+		return "", "", err
+	}
+	return certPEM, pk, nil
+}
+
+// caTemplate returns the certificate template of a new agent CA.
+func caTemplate(opts *CAOpts, sn *big.Int, id []byte) x509.Certificate {
 	name := opts.Name
 	if name == "" {
 		name = fmt.Sprintf("OpenMiso Agent CA %d", sn)
@@ -101,7 +119,6 @@ func GenerateCA(opts CAOpts) (string, string, error) {
 		uris = []*url.URL{spiffeID.URI()}
 	}
 
-	// Create the CA cert
 	template := x509.Certificate{
 		SerialNumber: sn,
 		URIs:         uris,
@@ -127,23 +144,20 @@ func GenerateCA(opts CAOpts) (string, string, error) {
 		template.PermittedDNSDomainsCritical = true
 		template.PermittedDNSDomains = opts.PermittedDNSDomains
 	}
-	bs, err := x509.CreateCertificate(
-		rand.Reader, &template, &template, signer.Public(), signer)
-	if err != nil {
-		return "", "", fmt.Errorf("error generating CA certificate: %s", err)
-	}
-
-	var buf bytes.Buffer
-	err = pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: bs})
-	if err != nil {
-		return "", "", fmt.Errorf("error encoding private key: %s", err)
-	}
-
-	return buf.String(), pk, nil
+	return template
 }
 
-// GenerateCert generates a new certificate for agent TLS (not to be confused with Connect TLS)
-func GenerateCert(opts CertOpts) (string, string, error) {
+// encodeCert encodes a DER certificate as PEM.
+func encodeCert(der []byte) (string, error) {
+	var buf bytes.Buffer
+	if err := pem.Encode(&buf, &pem.Block{Type: pemTypeCertificate, Bytes: der}); err != nil {
+		return "", fmt.Errorf("error encoding certificate: %w", err)
+	}
+	return buf.String(), nil
+}
+
+// GenerateCert makes a new certificate for agent TLS. It is not a Connect TLS certificate.
+func GenerateCert(opts *CertOpts) (certPEM, keyPEM string, err error) {
 	parent, err := parseCert(opts.CA)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to parse CA: %w", err)
@@ -161,7 +175,6 @@ func GenerateCert(opts CertOpts) (string, string, error) {
 
 	sn := opts.Serial
 	if sn == nil {
-		var err error
 		sn, err = GenerateSerialNumber()
 		if err != nil {
 			return "", "", err
@@ -191,16 +204,14 @@ func GenerateCert(opts CertOpts) (string, string, error) {
 		return "", "", fmt.Errorf("failed to create certificate: %w", err)
 	}
 
-	var buf bytes.Buffer
-	err = pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: bs})
+	encoded, err := encodeCert(bs)
 	if err != nil {
-		return "", "", fmt.Errorf("error encoding private key: %s", err)
+		return "", "", err
 	}
-
-	return buf.String(), pk, nil
+	return encoded, pk, nil
 }
 
-// KeyId returns a x509 KeyId from the given signing key.
+// keyID returns a x509 KeyId from the given public key.
 func keyID(raw interface{}) ([]byte, error) {
 	switch raw.(type) {
 	case *ecdsa.PublicKey:
@@ -209,9 +220,9 @@ func keyID(raw interface{}) ([]byte, error) {
 		return nil, fmt.Errorf("invalid key type: %T", raw)
 	}
 
-	// This is not standard; RFC allows any unique identifier as long as they
-	// match in subject/authority chains but suggests specific hashing of DER
-	// bytes of public key including DER tags.
+	// This is not standard. The RFC accepts each unique identifier that matches
+	// in the subject and authority chains. But it recommends a hash of the DER
+	// bytes of the public key, with the DER tags.
 	bs, err := x509.MarshalPKIXPublicKey(raw)
 	if err != nil {
 		return nil, err
@@ -223,13 +234,13 @@ func keyID(raw interface{}) ([]byte, error) {
 }
 
 func parseCert(pemValue string) (*x509.Certificate, error) {
-	// The _ result below is not an error but the remaining PEM bytes.
+	// semscope: allow(NASA-P10-07) the second result is the rest of the PEM bytes, not an error
 	block, _ := pem.Decode([]byte(pemValue))
 	if block == nil {
 		return nil, fmt.Errorf("no PEM-encoded data found")
 	}
 
-	if block.Type != "CERTIFICATE" {
+	if block.Type != pemTypeCertificate {
 		return nil, fmt.Errorf("first PEM-block should be CERTIFICATE type")
 	}
 
@@ -237,11 +248,13 @@ func parseCert(pemValue string) (*x509.Certificate, error) {
 }
 
 // ParseSigner parses a crypto.Signer from a PEM-encoded key. The private key
-// is expected to be the first block in the PEM value.
+// must be the first block in the PEM value.
 func ParseSigner(pemValue string) (crypto.Signer, error) {
 	return connect.ParseSigner(pemValue)
 }
 
+// Verify checks that the CA signed the certificate, and that the certificate
+// is valid for the DNS name.
 func Verify(caString, certString, dns string) error {
 	roots := x509.NewCertPool()
 	ok := roots.AppendCertsFromPEM([]byte(caString))
@@ -255,7 +268,7 @@ func Verify(caString, certString, dns string) error {
 	}
 
 	opts := x509.VerifyOptions{
-		DNSName: fmt.Sprint(dns),
+		DNSName: dns,
 		Roots:   roots,
 	}
 

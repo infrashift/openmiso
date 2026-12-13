@@ -6,6 +6,7 @@
 package tlsutil
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -27,7 +28,7 @@ import (
 )
 
 func TestConfigurator_IncomingConfig_Common(t *testing.T) {
-	// if this test is failing because of expired certificates
+	// if this test fails because the certificates expired,
 	// use the procedure in test/CA-GENERATION.md
 	testCases := map[string]struct {
 		setupFn  func(ProtocolConfig) Config
@@ -57,17 +58,17 @@ func TestConfigurator_IncomingConfig_Common(t *testing.T) {
 				}
 				c := makeConfigurator(t, tc.setupFn(cfg))
 
-				client, errc, _ := startTLSServer(tc.configFn(c))
+				client, errc, _ := startTLSServer(t, tc.configFn(c))
 				if client == nil {
 					t.Fatalf("startTLSServer err: %v", <-errc)
 				}
 
 				tlsClient := tls.Client(client, &tls.Config{
-					InsecureSkipVerify: true,
+					InsecureSkipVerify: true, //nolint:gosec // G402: the test server has a test certificate.
 					MaxVersion:         tls.VersionTLS12,
 				})
 
-				err := tlsClient.Handshake()
+				err := tlsClient.HandshakeContext(context.Background())
 				require.Error(t, err)
 				require.Contains(t, err.Error(), "version not supported")
 			})
@@ -80,16 +81,16 @@ func TestConfigurator_IncomingConfig_Common(t *testing.T) {
 				}
 				c := makeConfigurator(t, tc.setupFn(cfg))
 
-				client, errc, _ := startTLSServer(tc.configFn(c))
+				client, errc, _ := startTLSServer(t, tc.configFn(c))
 				if client == nil {
 					t.Fatalf("startTLSServer err: %v", <-errc)
 				}
 
 				tlsClient := tls.Client(client, &tls.Config{
-					InsecureSkipVerify: true,
+					InsecureSkipVerify: true,             //nolint:gosec // G402: the test server has a test certificate.
 					MaxVersion:         tls.VersionTLS12, // TLS 1.3 cipher suites are not configurable.
 				})
-				require.NoError(t, tlsClient.Handshake())
+				require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 
 				cipherSuite := tlsClient.ConnectionState().CipherSuite
 				require.Equal(t, tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, cipherSuite)
@@ -108,20 +109,20 @@ func TestConfigurator_IncomingConfig_Common(t *testing.T) {
 				bobKey := loadFile(t, "../test/hostname/Bob.key")
 				require.NoError(t, c.UpdateAutoTLSCert(bobCert, bobKey))
 
-				client, errc, _ := startTLSServer(tc.configFn(c))
+				client, errc, _ := startTLSServer(t, tc.configFn(c))
 				if client == nil {
 					t.Fatalf("startTLSServer err: %v", <-errc)
 				}
 
 				// Perform a handshake and check the server presented Alice's certificate.
-				tlsClient := tls.Client(client, &tls.Config{InsecureSkipVerify: true})
-				require.NoError(t, tlsClient.Handshake())
+				tlsClient := tls.Client(client, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // G402: the test server has a test certificate.
+				require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 
 				certificates := tlsClient.ConnectionState().PeerCertificates
 				require.NotEmpty(t, certificates)
 				require.Equal(t, "Alice", certificates[0].Subject.CommonName)
 
-				// Check the server side of the handshake succeded.
+				// Check the server side of the handshake succeeded.
 				require.NoError(t, <-errc)
 			})
 
@@ -134,20 +135,20 @@ func TestConfigurator_IncomingConfig_Common(t *testing.T) {
 				bobKey := loadFile(t, "../test/hostname/Bob.key")
 				require.NoError(t, c.UpdateAutoTLSCert(bobCert, bobKey))
 
-				client, errc, _ := startTLSServer(tc.configFn(c))
+				client, errc, _ := startTLSServer(t, tc.configFn(c))
 				if client == nil {
 					t.Fatalf("startTLSServer err: %v", <-errc)
 				}
 
 				// Perform a handshake and check the server presented Bobs's certificate.
-				tlsClient := tls.Client(client, &tls.Config{InsecureSkipVerify: true})
-				require.NoError(t, tlsClient.Handshake())
+				tlsClient := tls.Client(client, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // G402: the test server has a test certificate.
+				require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 
 				certificates := tlsClient.ConnectionState().PeerCertificates
 				require.NotEmpty(t, certificates)
 				require.Equal(t, "Bob", certificates[0].Subject.CommonName)
 
-				// Check the server side of the handshake succeded.
+				// Check the server side of the handshake succeeded.
 				require.NoError(t, <-errc)
 			})
 
@@ -160,19 +161,19 @@ func TestConfigurator_IncomingConfig_Common(t *testing.T) {
 				}
 				c := makeConfigurator(t, tc.setupFn(cfg))
 
-				client, errc, _ := startTLSServer(tc.configFn(c))
+				client, errc, _ := startTLSServer(t, tc.configFn(c))
 				if client == nil {
 					t.Fatalf("startTLSServer err: %v", <-errc)
 				}
 
 				tlsClient := tls.Client(client, &tls.Config{
-					InsecureSkipVerify: true,
+					InsecureSkipVerify: true, //nolint:gosec // G402: the test server has a test certificate.
 					GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
 						cert, err := tls.LoadX509KeyPair("../test/hostname/Bob.crt", "../test/hostname/Bob.key")
 						return &cert, err
 					},
 				})
-				require.NoError(t, tlsClient.Handshake())
+				require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 				require.NoError(t, <-errc)
 			})
 
@@ -185,13 +186,13 @@ func TestConfigurator_IncomingConfig_Common(t *testing.T) {
 				}
 				c := makeConfigurator(t, tc.setupFn(cfg))
 
-				client, errc, _ := startTLSServer(tc.configFn(c))
+				client, errc, _ := startTLSServer(t, tc.configFn(c))
 				if client == nil {
 					t.Fatalf("startTLSServer err: %v", <-errc)
 				}
 
-				tlsClient := tls.Client(client, &tls.Config{InsecureSkipVerify: true})
-				require.NoError(t, tlsClient.Handshake())
+				tlsClient := tls.Client(client, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // G402: the test server has a test certificate.
+				require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 
 				err := <-errc
 				require.Error(t, err)
@@ -207,19 +208,19 @@ func TestConfigurator_IncomingConfig_Common(t *testing.T) {
 				}
 				c := makeConfigurator(t, tc.setupFn(cfg))
 
-				client, errc, _ := startTLSServer(tc.configFn(c))
+				client, errc, _ := startTLSServer(t, tc.configFn(c))
 				if client == nil {
 					t.Fatalf("startTLSServer err: %v", <-errc)
 				}
 
 				tlsClient := tls.Client(client, &tls.Config{
-					InsecureSkipVerify: true,
+					InsecureSkipVerify: true, //nolint:gosec // G402: the test server has a test certificate.
 					GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
 						cert, err := tls.LoadX509KeyPair("../test/hostname/Bob.crt", "../test/hostname/Bob.key")
 						return &cert, err
 					},
 				})
-				require.NoError(t, tlsClient.Handshake())
+				require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 
 				err := <-errc
 				require.Error(t, err)
@@ -248,50 +249,51 @@ func TestConfigurator_IncomingGRPCConfig_Peering(t *testing.T) {
 	c.UpdateAutoTLSPeeringServerName(peeringServerName)
 
 	testutil.RunStep(t, "with peering name", func(t *testing.T) {
-		client, errc, _ := startTLSServer(c.IncomingGRPCConfig())
+		client, errc, _ := startTLSServer(t, c.IncomingGRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
 		tlsClient := tls.Client(client, &tls.Config{
-			// When the peering server name is provided the server should present
-			// the certificates configured via AutoTLS (Bob).
+			// When the client gives the peering server name, the server must show
+			// the certificates from AutoTLS (Bob).
 			ServerName:         peeringServerName,
-			InsecureSkipVerify: true,
+			InsecureSkipVerify: true, //nolint:gosec // G402: the test server has a test certificate.
 		})
-		require.NoError(t, tlsClient.Handshake())
+		require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 
 		certificates := tlsClient.ConnectionState().PeerCertificates
 		require.NotEmpty(t, certificates)
 		require.Equal(t, "Bob", certificates[0].Subject.CommonName)
 
-		// Check the server side of the handshake succeded.
+		// Check the server side of the handshake succeeded.
 		require.NoError(t, <-errc)
 	})
 
 	testutil.RunStep(t, "without name", func(t *testing.T) {
-		client, errc, _ := startTLSServer(c.IncomingGRPCConfig())
+		client, errc, _ := startTLSServer(t, c.IncomingGRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
 
 		tlsClient := tls.Client(client, &tls.Config{
 			// ServerName:         peeringServerName,
-			InsecureSkipVerify: true,
+			InsecureSkipVerify: true, //nolint:gosec // G402: the test server has a test certificate.
 		})
-		require.NoError(t, tlsClient.Handshake())
+		require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 
 		certificates := tlsClient.ConnectionState().PeerCertificates
 		require.NotEmpty(t, certificates)
 
-		// Should default to presenting the manually configured certificates.
+		// The default is the certificates of the configuration.
 		require.Equal(t, "Alice", certificates[0].Subject.CommonName)
 
-		// Check the server side of the handshake succeded.
+		// Check the server side of the handshake succeeded.
 		require.NoError(t, <-errc)
 	})
 }
+
 func TestConfigurator_IncomingInsecureRPCConfig(t *testing.T) {
-	// if this test is failing because of expired certificates
+	// if this test fails because the certificates expired,
 	// use the procedure in test/CA-GENERATION.md
 	cfg := Config{
 		InternalRPC: ProtocolConfig{
@@ -304,20 +306,20 @@ func TestConfigurator_IncomingInsecureRPCConfig(t *testing.T) {
 
 	c := makeConfigurator(t, cfg)
 
-	client, errc, _ := startTLSServer(c.IncomingInsecureRPCConfig())
+	client, errc, _ := startTLSServer(t, c.IncomingInsecureRPCConfig())
 	if client == nil {
 		t.Fatalf("startTLSServer err: %v", <-errc)
 	}
 
-	tlsClient := tls.Client(client, &tls.Config{InsecureSkipVerify: true})
-	require.NoError(t, tlsClient.Handshake())
+	tlsClient := tls.Client(client, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // G402: the test server has a test certificate.
+	require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 
-	// Check the server side of the handshake succeded.
+	// Check the server side of the handshake succeeded.
 	require.NoError(t, <-errc)
 }
 
 func TestConfigurator_ALPNRPCConfig(t *testing.T) {
-	// if this test is failing because of expired certificates
+	// if this test fails because the certificates expired,
 	// use the procedure in test/CA-GENERATION.md
 	t.Run("successful protocol negotiation", func(t *testing.T) {
 		serverCfg := makeConfigurator(t, Config{
@@ -328,7 +330,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingALPNRPCConfig([]string{"some-protocol"}))
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingALPNRPCConfig([]string{"some-protocol"}))
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -345,13 +347,13 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 
 		tlsClient, err := wrap("dc1", "bob", "some-protocol", client)
 		require.NoError(t, err)
-		defer tlsClient.Close()
+		defer closeConn(t, tlsClient)
 
-		tlsConn := tlsClient.(*tls.Conn)
-		require.NoError(t, tlsConn.Handshake())
+		tlsConn := asTLSConn(t, tlsClient)
+		require.NoError(t, tlsConn.HandshakeContext(context.Background()))
 		require.Equal(t, "some-protocol", tlsConn.ConnectionState().NegotiatedProtocol)
 
-		// Check the server side of the handshake succeded.
+		// Check the server side of the handshake succeeded.
 		require.NoError(t, <-errc)
 	})
 
@@ -364,7 +366,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingALPNRPCConfig([]string{"some-protocol"}))
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingALPNRPCConfig([]string{"some-protocol"}))
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -394,7 +396,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingALPNRPCConfig([]string{"some-protocol"}))
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingALPNRPCConfig([]string{"some-protocol"}))
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -417,7 +419,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 	t.Run("client certificate is always required", func(t *testing.T) {
 		cfg := Config{
 			InternalRPC: ProtocolConfig{
-				VerifyIncoming: false, // this setting is ignored
+				VerifyIncoming: false, // the configurator ignores this setting
 				CAFile:         "../test/hostname/CertAuth.crt",
 				CertFile:       "../test/hostname/Alice.crt",
 				KeyFile:        "../test/hostname/Alice.key",
@@ -425,16 +427,16 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 		}
 		c := makeConfigurator(t, cfg)
 
-		client, errc, _ := startTLSServer(c.IncomingALPNRPCConfig([]string{"some-protocol"}))
+		client, errc, _ := startTLSServer(t, c.IncomingALPNRPCConfig([]string{"some-protocol"}))
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
 
 		tlsClient := tls.Client(client, &tls.Config{
-			InsecureSkipVerify: true,
+			InsecureSkipVerify: true, //nolint:gosec // G402: the test server has a test certificate.
 			NextProtos:         []string{"some-protocol"},
 		})
-		require.NoError(t, tlsClient.Handshake())
+		require.NoError(t, tlsClient.HandshakeContext(context.Background()))
 
 		err := <-errc
 		require.Error(t, err)
@@ -450,7 +452,7 @@ func TestConfigurator_ALPNRPCConfig(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingALPNRPCConfig([]string{"some-protocol"}))
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingALPNRPCConfig([]string{"some-protocol"}))
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -488,7 +490,7 @@ func TestConfigurator_OutgoingRPC_ServerMode(t *testing.T) {
 			ServerMode: true,
 		})
 
-		serverConn, errc, certc := startTLSServer(serverCfg.IncomingRPCConfig())
+		serverConn, errc, certc := startTLSServer(t, serverCfg.IncomingRPCConfig())
 		if serverConn == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -504,9 +506,9 @@ func TestConfigurator_OutgoingRPC_ServerMode(t *testing.T) {
 
 		tlsClient, err := wrap("dc1", serverConn)
 		require.NoError(t, err)
-		defer tlsClient.Close()
+		defer closeConn(t, tlsClient)
 
-		err = tlsClient.(*tls.Conn).Handshake()
+		err = asTLSConn(t, tlsClient).HandshakeContext(context.Background())
 		require.NoError(t, err)
 
 		err = <-errc
@@ -532,7 +534,7 @@ func TestConfigurator_OutgoingRPC_ServerMode(t *testing.T) {
 				},
 				ServerMode: true,
 			},
-			// Even though an AutoTLS cert is configured, the server will prefer the manually configured cert.
+			// The server uses the cert of the configuration, also when there is an AutoTLS cert.
 			expectName: "Bob",
 		},
 		"client with manual cert": {
@@ -564,7 +566,7 @@ func TestConfigurator_OutgoingRPC_ServerMode(t *testing.T) {
 }
 
 func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
-	// if this test is failing because of expired certificates
+	// if this test fails because the certificates expired,
 	// use the procedure in test/CA-GENERATION.md
 	t.Run("AutoTLS", func(t *testing.T) {
 		serverCfg := makeConfigurator(t, Config{
@@ -576,7 +578,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingRPCConfig())
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -593,9 +595,9 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		tlsClient, err := wrap("dc1", client)
 		require.NoError(t, err)
-		defer tlsClient.Close()
+		defer closeConn(t, tlsClient)
 
-		err = tlsClient.(*tls.Conn).Handshake()
+		err = asTLSConn(t, tlsClient).HandshakeContext(context.Background())
 		require.NoError(t, err)
 
 		err = <-errc
@@ -612,7 +614,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingRPCConfig())
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -631,9 +633,9 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		tlsClient, err := wrap("dc1", client)
 		require.NoError(t, err)
-		defer tlsClient.Close()
+		defer closeConn(t, tlsClient)
 
-		err = tlsClient.(*tls.Conn).Handshake()
+		err = asTLSConn(t, tlsClient).HandshakeContext(context.Background())
 		require.NoError(t, err)
 
 		err = <-errc
@@ -650,7 +652,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingRPCConfig())
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -662,7 +664,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		client, err := wrap("dc1", client)
 		require.NoError(t, err)
-		defer client.Close()
+		defer closeConn(t, client)
 
 		_, isTLS := client.(*tls.Conn)
 		require.False(t, isTLS)
@@ -677,7 +679,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingRPCConfig())
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -698,9 +700,9 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		tlsClient, err := wrap("dc1", client)
 		require.NoError(t, err)
-		defer tlsClient.Close()
+		defer closeConn(t, tlsClient)
 
-		err = tlsClient.(*tls.Conn).Handshake()
+		err = asTLSConn(t, tlsClient).HandshakeContext(context.Background())
 		require.Error(t, err)
 		require.Regexp(t, `certificate is valid for ([a-z].+) not server.dc1.miso`, err.Error())
 	})
@@ -714,7 +716,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingRPCConfig())
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -735,9 +737,9 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		tlsClient, err := wrap("dc2", client)
 		require.NoError(t, err)
-		defer tlsClient.Close()
+		defer closeConn(t, tlsClient)
 
-		err = tlsClient.(*tls.Conn).Handshake()
+		err = asTLSConn(t, tlsClient).HandshakeContext(context.Background())
 		require.Error(t, err)
 		require.Regexp(t, `certificate is valid for ([a-z].+) not server.dc2.miso`, err.Error())
 	})
@@ -751,7 +753,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 			},
 		})
 
-		client, errc, _ := startTLSServer(serverCfg.IncomingRPCConfig())
+		client, errc, _ := startTLSServer(t, serverCfg.IncomingRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -772,12 +774,12 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		tlsClient, err := wrap("dc1", client)
 		require.NoError(t, err)
-		defer tlsClient.Close()
+		defer closeConn(t, tlsClient)
 
-		err = tlsClient.(*tls.Conn).Handshake()
+		err = asTLSConn(t, tlsClient).HandshakeContext(context.Background())
 		require.NoError(t, err)
 
-		// Check the server side of the handshake succeded.
+		// Check the server side of the handshake succeeded.
 		require.NoError(t, <-errc)
 	})
 
@@ -791,7 +793,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 			},
 		})
 
-		client, errc, certc := startTLSServer(serverCfg.IncomingRPCConfig())
+		client, errc, certc := startTLSServer(t, serverCfg.IncomingRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -816,9 +818,9 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		tlsClient, err := wrap("dc1", client)
 		require.NoError(t, err)
-		defer tlsClient.Close()
+		defer closeConn(t, tlsClient)
 
-		err = tlsClient.(*tls.Conn).Handshake()
+		err = asTLSConn(t, tlsClient).HandshakeContext(context.Background())
 		require.NoError(t, err)
 
 		err = <-errc
@@ -839,7 +841,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 			},
 		})
 
-		client, errc, certc := startTLSServer(serverCfg.IncomingRPCConfig())
+		client, errc, certc := startTLSServer(t, serverCfg.IncomingRPCConfig())
 		if client == nil {
 			t.Fatalf("startTLSServer err: %v", <-errc)
 		}
@@ -860,9 +862,9 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 
 		tlsClient, err := wrap("dc1", client)
 		require.NoError(t, err)
-		defer tlsClient.Close()
+		defer closeConn(t, tlsClient)
 
-		err = tlsClient.(*tls.Conn).Handshake()
+		err = asTLSConn(t, tlsClient).HandshakeContext(context.Background())
 		require.NoError(t, err)
 
 		err = <-errc
@@ -875,7 +877,7 @@ func TestConfigurator_OutgoingInternalRPCWrapper(t *testing.T) {
 }
 
 func TestConfigurator_outgoingWrapperALPN_serverHasNoNodeNameInSAN(t *testing.T) {
-	// if this test is failing because of expired certificates
+	// if this test fails because the certificates expired,
 	// use the procedure in test/CA-GENERATION.md
 	srvConfig := Config{
 		InternalRPC: ProtocolConfig{
@@ -904,18 +906,18 @@ func TestConfigurator_outgoingWrapperALPN_serverHasNoNodeNameInSAN(t *testing.T)
 		Domain: "miso",
 	}
 
-	c, err := NewConfigurator(config, nil)
+	c, err := NewConfigurator(&config, nil)
 	require.NoError(t, err)
 	wrap := c.OutgoingALPNRPCWrapper()
 	require.NotNil(t, wrap)
 
 	_, err = wrap("dc1", "bob", "foo", client)
 	require.Error(t, err)
-	_, ok := err.(*tls.CertificateVerificationError)
-	require.True(t, ok)
-	client.Close()
+	var verifyErr *tls.CertificateVerificationError
+	require.ErrorAs(t, err, &verifyErr)
+	closeConn(t, client)
 
-	<-errc
+	require.Error(t, <-errc)
 }
 
 func TestLoadKeyPair(t *testing.T) {
@@ -931,8 +933,10 @@ func TestLoadKeyPair(t *testing.T) {
 		{"../test/key/ourdomain.cer", "", false, true},
 		{"", "../test/key/ourdomain.key", false, true},
 		{"bogus", "bogus", true, true},
-		{"../test/key/ourdomain.cer", "../test/key/ourdomain.key",
-			false, false},
+		{
+			"../test/key/ourdomain.cer", "../test/key/ourdomain.key",
+			false, false,
+		},
 	}
 	for i, v := range variants {
 		t.Run(fmt.Sprintf("case %d", i), func(t *testing.T) {
@@ -954,7 +958,7 @@ func TestLoadKeyPair(t *testing.T) {
 
 func TestConfig_SpecifyDC(t *testing.T) {
 	require.Nil(t, SpecificDC("", nil))
-	dcwrap := func(dc string, conn net.Conn) (net.Conn, error) { return nil, nil }
+	dcwrap := func(_ string, _ net.Conn) (net.Conn, error) { return nil, nil }
 	wrap := SpecificDC("", dcwrap)
 	require.NotNil(t, wrap)
 	conn, err := wrap(nil)
@@ -963,7 +967,7 @@ func TestConfig_SpecifyDC(t *testing.T) {
 }
 
 func TestConfigurator_Validation(t *testing.T) {
-	// if this test is failing because of expired certificates
+	// if this test fails because the certificates expired,
 	// use the procedure in test/CA-GENERATION.md
 	const (
 		caFile   = "../test/ca/root.cer"
@@ -973,9 +977,9 @@ func TestConfigurator_Validation(t *testing.T) {
 	)
 
 	t.Run("empty config", func(t *testing.T) {
-		_, err := NewConfigurator(Config{}, nil)
+		_, err := NewConfigurator(&Config{}, nil)
 		require.NoError(t, err)
-		require.NoError(t, new(Configurator).Update(Config{}))
+		require.NoError(t, new(Configurator).Update(&Config{}))
 	})
 
 	t.Run("common fields", func(t *testing.T) {
@@ -1113,8 +1117,8 @@ func TestConfigurator_Validation(t *testing.T) {
 					t.Fatalf("unknown protocol: %s", p)
 				}
 
-				_, err1 := NewConfigurator(cfg, nil)
-				err2 := new(Configurator).Update(cfg)
+				_, err1 := NewConfigurator(&cfg, nil)
+				err2 := new(Configurator).Update(&cfg)
 
 				if tc.isValid {
 					require.NoError(t, err1, info)
@@ -1144,9 +1148,9 @@ func TestConfigurator_Validation(t *testing.T) {
 			AutoTLS: true,
 		}
 
-		_, err := NewConfigurator(cfg, nil)
+		_, err := NewConfigurator(&cfg, nil)
 		require.NoError(t, err)
-		require.NoError(t, new(Configurator).Update(cfg))
+		require.NoError(t, new(Configurator).Update(&cfg))
 	})
 }
 
@@ -1156,15 +1160,21 @@ func TestConfigurator_CommonTLSConfigServerNameNodeName(t *testing.T) {
 		result string
 	}
 	variants := []variant{
-		{config: Config{NodeName: "node", ServerName: "server"},
-			result: "server"},
-		{config: Config{ServerName: "server"},
-			result: "server"},
-		{config: Config{NodeName: "node"},
-			result: "node"},
+		{
+			config: Config{NodeName: "node", ServerName: "server"},
+			result: "server",
+		},
+		{
+			config: Config{ServerName: "server"},
+			result: "server",
+		},
+		{
+			config: Config{NodeName: "node"},
+			result: "node",
+		},
 	}
 	for _, v := range variants {
-		c, err := NewConfigurator(v.config, nil)
+		c, err := NewConfigurator(&v.config, nil)
 		require.NoError(t, err)
 		tlsConf := c.internalRPCTLSConfig(false)
 		require.Empty(t, tlsConf.ServerName)
@@ -1212,13 +1222,13 @@ func TestConfigurator_LoadCAs(t *testing.T) {
 }
 
 func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
-	// if this test is failing because of expired certificates
+	// if this test fails because the certificates expired,
 	// use the procedure in test/CA-GENERATION.md
 	t.Run("no ca", func(t *testing.T) {
 		config := Config{
 			Domain: "miso",
 		}
-		c, err := NewConfigurator(config, nil)
+		c, err := NewConfigurator(&config, nil)
 		require.NoError(t, err)
 
 		require.False(t, c.MutualTLSCapable())
@@ -1231,7 +1241,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 			},
 			Domain: "miso",
 		}
-		c, err := NewConfigurator(config, nil)
+		c, err := NewConfigurator(&config, nil)
 		require.NoError(t, err)
 
 		require.False(t, c.MutualTLSCapable())
@@ -1246,7 +1256,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 			},
 			Domain: "miso",
 		}
-		c, err := NewConfigurator(config, nil)
+		c, err := NewConfigurator(&config, nil)
 		require.NoError(t, err)
 
 		require.True(t, c.MutualTLSCapable())
@@ -1256,7 +1266,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 		config := Config{
 			Domain: "miso",
 		}
-		c, err := NewConfigurator(config, nil)
+		c, err := NewConfigurator(&config, nil)
 		require.NoError(t, err)
 
 		caPEM := loadFile(t, "../test/hostname/CertAuth.crt")
@@ -1269,7 +1279,7 @@ func TestConfigurator_InternalRPCMutualTLSCapable(t *testing.T) {
 		config := Config{
 			Domain: "miso",
 		}
-		c, err := NewConfigurator(config, nil)
+		c, err := NewConfigurator(&config, nil)
 		require.NoError(t, err)
 
 		caPEM := loadFile(t, "../test/hostname/CertAuth.crt")
@@ -1286,7 +1296,7 @@ func TestConfigurator_UpdateAutoTLSCA_DoesNotPanic(t *testing.T) {
 	config := Config{
 		Domain: "miso",
 	}
-	c, err := NewConfigurator(config, hclog.New(nil))
+	c, err := NewConfigurator(&config, hclog.New(nil))
 	require.NoError(t, err)
 
 	err = c.UpdateAutoTLSCA([]string{"invalid pem"})
@@ -1325,14 +1335,14 @@ func TestConfigurator_OutgoingTLSConfigForCheck(t *testing.T) {
 		{
 			name: "default tls",
 			conf: func() (*Configurator, error) {
-				return NewConfigurator(Config{}, nil)
+				return NewConfigurator(&Config{}, nil)
 			},
 			expected: &tls.Config{},
 		},
 		{
 			name: "default tls, skip verify, no server name",
 			conf: func() (*Configurator, error) {
-				return NewConfigurator(Config{
+				return NewConfigurator(&Config{
 					InternalRPC: ProtocolConfig{
 						TLSMinVersion: types.TLSv1_2,
 					},
@@ -1340,12 +1350,12 @@ func TestConfigurator_OutgoingTLSConfigForCheck(t *testing.T) {
 				}, nil)
 			},
 			skipVerify: true,
-			expected:   &tls.Config{InsecureSkipVerify: true},
+			expected:   &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // G402: the test server has a test certificate.
 		},
 		{
 			name: "default tls, skip verify, default server name",
 			conf: func() (*Configurator, error) {
-				return NewConfigurator(Config{
+				return NewConfigurator(&Config{
 					InternalRPC: ProtocolConfig{
 						TLSMinVersion: types.TLSv1_2,
 					},
@@ -1355,12 +1365,12 @@ func TestConfigurator_OutgoingTLSConfigForCheck(t *testing.T) {
 				}, nil)
 			},
 			skipVerify: true,
-			expected:   &tls.Config{InsecureSkipVerify: true},
+			expected:   &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // G402: the test server has a test certificate.
 		},
 		{
 			name: "default tls, skip verify, check server name",
 			conf: func() (*Configurator, error) {
-				return NewConfigurator(Config{
+				return NewConfigurator(&Config{
 					InternalRPC: ProtocolConfig{
 						TLSMinVersion: types.TLSv1_2,
 					},
@@ -1371,7 +1381,7 @@ func TestConfigurator_OutgoingTLSConfigForCheck(t *testing.T) {
 			skipVerify: true,
 			serverName: "check-server-name",
 			expected: &tls.Config{
-				InsecureSkipVerify: true,
+				InsecureSkipVerify: true, //nolint:gosec // G402: the test server has a test certificate.
 				ServerName:         "check-server-name",
 			},
 		},
@@ -1380,7 +1390,7 @@ func TestConfigurator_OutgoingTLSConfigForCheck(t *testing.T) {
 			// name of the agent.
 			name: "agent tls, no check server name",
 			conf: func() (*Configurator, error) {
-				return NewConfigurator(Config{
+				return NewConfigurator(&Config{
 					InternalRPC: ProtocolConfig{
 						TLSMinVersion: types.TLSv1_2,
 					},
@@ -1398,7 +1408,7 @@ func TestConfigurator_OutgoingTLSConfigForCheck(t *testing.T) {
 			// name of the agent.
 			name: "agent tls, skip verify, no check server name",
 			conf: func() (*Configurator, error) {
-				return NewConfigurator(Config{
+				return NewConfigurator(&Config{
 					InternalRPC: ProtocolConfig{
 						TLSMinVersion: types.TLSv1_2,
 					},
@@ -1408,14 +1418,14 @@ func TestConfigurator_OutgoingTLSConfigForCheck(t *testing.T) {
 			},
 			skipVerify: true,
 			expected: &tls.Config{
-				InsecureSkipVerify: true,
+				InsecureSkipVerify: true, //nolint:gosec // G402: the test server has a test certificate.
 				MinVersion:         tls.VersionTLS12,
 			},
 		},
 		{
 			name: "agent tls, skip verify, with server name override",
 			conf: func() (*Configurator, error) {
-				return NewConfigurator(Config{
+				return NewConfigurator(&Config{
 					InternalRPC: ProtocolConfig{
 						TLSMinVersion: types.TLSv1_2,
 					},
@@ -1426,7 +1436,7 @@ func TestConfigurator_OutgoingTLSConfigForCheck(t *testing.T) {
 			skipVerify: true,
 			serverName: "override",
 			expected: &tls.Config{
-				InsecureSkipVerify: true,
+				InsecureSkipVerify: true, //nolint:gosec // G402: the test server has a test certificate.
 				MinVersion:         tls.VersionTLS12,
 				ServerName:         "override",
 			},
@@ -1491,28 +1501,28 @@ func TestConfigurator_AutoEncryptCert(t *testing.T) {
 }
 
 func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
-	caPEM, caPK, err := GenerateCA(CAOpts{Days: 5, Domain: "miso"})
+	caPEM, caPK, err := GenerateCA(&CAOpts{Days: 5, Domain: "miso"})
 	require.NoError(t, err)
 
 	dir := testutil.TempDir(t, "ca")
 	caPath := filepath.Join(dir, "ca.pem")
-	err = os.WriteFile(caPath, []byte(caPEM), 0600)
+	err = os.WriteFile(caPath, []byte(caPEM), 0o600)
 	require.NoError(t, err)
 
-	// Cert and key are not used, but required to get past validation.
+	// The test does not use the cert and the key, but the configuration check needs them.
 	signer, err := ParseSigner(caPK)
 	require.NoError(t, err)
-	pub, pk, err := GenerateCert(CertOpts{
+	pub, pk, err := GenerateCert(&CertOpts{
 		Signer: signer,
 		CA:     caPEM,
 	})
 	require.NoError(t, err)
 	certDir := t.TempDir()
 	certFile := filepath.Join(certDir, "cert.pem")
-	err = os.WriteFile(certFile, []byte(pub), 0600)
+	err = os.WriteFile(certFile, []byte(pub), 0o600)
 	require.NoError(t, err)
 	keyFile := filepath.Join(certDir, "cert.key")
-	err = os.WriteFile(keyFile, []byte(pk), 0600)
+	err = os.WriteFile(keyFile, []byte(pk), 0o600)
 	require.NoError(t, err)
 
 	cfg := Config{
@@ -1531,7 +1541,7 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 		signer, err := ParseSigner(caPK)
 		require.NoError(t, err)
 
-		pem, _, err := GenerateCert(CertOpts{
+		pem, _, err := GenerateCert(&CertOpts{
 			Signer:      signer,
 			CA:          caPEM,
 			Name:        "server.dc1.miso",
@@ -1552,18 +1562,18 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 	})
 
 	t.Run("wrong CA", func(t *testing.T) {
-		otherCAPEM, otherCAPK, err := GenerateCA(CAOpts{Days: 5, Domain: "miso"})
+		otherCAPEM, otherCAPK, err := GenerateCA(&CAOpts{Days: 5, Domain: "miso"})
 		require.NoError(t, err)
 
 		dir := testutil.TempDir(t, "other")
-		caPath := filepath.Join(dir, "ca.pem")
-		err = os.WriteFile(caPath, []byte(otherCAPEM), 0o600)
+		otherCAPath := filepath.Join(dir, "ca.pem")
+		err = os.WriteFile(otherCAPath, []byte(otherCAPEM), 0o600)
 		require.NoError(t, err)
 
 		signer, err := ParseSigner(otherCAPK)
 		require.NoError(t, err)
 
-		pem, _, err := GenerateCert(CertOpts{
+		pem, _, err := GenerateCert(&CertOpts{
 			Signer:      signer,
 			CA:          otherCAPEM,
 			Name:        "server.dc1.miso",
@@ -1587,7 +1597,7 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 		signer, err := ParseSigner(caPK)
 		require.NoError(t, err)
 
-		pem, _, err := GenerateCert(CertOpts{
+		pem, _, err := GenerateCert(&CertOpts{
 			Signer:      signer,
 			CA:          caPEM,
 			Name:        "server.dc1.miso",
@@ -1616,7 +1626,7 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 			},
 			Domain: "miso",
 		}
-		c, err := NewConfigurator(cfg, hclog.New(nil))
+		c, err := NewConfigurator(&cfg, hclog.New(nil))
 		require.NoError(t, err)
 
 		s := fakeTLSConn{}
@@ -1681,7 +1691,7 @@ type fakeTLSConn struct {
 	state tls.ConnectionState
 }
 
-func (f fakeTLSConn) ConnectionState() tls.ConnectionState {
+func (f fakeTLSConn) ConnectionState() tls.ConnectionState { //nolint:gocritic // hugeParam: TLSConn is an interface of values in the tests.
 	return f.state
 }
 
@@ -1698,63 +1708,61 @@ func certChain(t *testing.T, certs ...string) []*x509.Certificate {
 	return result
 }
 
-func startRPCTLSServer(t *testing.T, c *Configurator) (net.Conn, <-chan error) {
-	client, errc, _ := startTLSServer(c.IncomingRPCConfig())
-	return client, errc
-}
-
-func startALPNRPCTLSServer(t *testing.T, config *Config, alpnProtos []string) (net.Conn, <-chan error) {
+func startALPNRPCTLSServer(t *testing.T, config *Config, alpnProtos []string) (client net.Conn, errc <-chan error) {
 	cfg := makeConfigurator(t, *config).IncomingALPNRPCConfig(alpnProtos)
-	client, errc, _ := startTLSServer(cfg)
+	client, errc, _ = startTLSServer(t, cfg)
 	return client, errc
 }
 
-func makeConfigurator(t *testing.T, config Config) *Configurator {
+func makeConfigurator(t *testing.T, config Config) *Configurator { //nolint:gocritic // hugeParam: the tests give literal values.
 	t.Helper()
 
-	c, err := NewConfigurator(config, nil)
+	c, err := NewConfigurator(&config, nil)
 	require.NoError(t, err)
 
 	return c
 }
 
-func startTLSServer(tlsConfigServer *tls.Config) (net.Conn, <-chan error, <-chan []*x509.Certificate) {
-	errc := make(chan error, 1)
-	certc := make(chan []*x509.Certificate, 1)
+func startTLSServer(t *testing.T, tlsConfigServer *tls.Config) (clientConn net.Conn, errc <-chan error, certc <-chan []*x509.Certificate) {
+	t.Helper()
+	errCh := make(chan error, 1)
+	certCh := make(chan []*x509.Certificate, 1)
 
 	client, server := net.Pipe()
 
-	// Use yamux to buffer the reads, otherwise it's easy to deadlock
+	// Use yamux to buffer the reads. If not, a deadlock is easy.
 	muxConf := yamux.DefaultConfig()
-	serverSession, _ := yamux.Server(server, muxConf)
-	clientSession, _ := yamux.Client(client, muxConf)
-	clientConn, _ := clientSession.Open()
-	serverConn, _ := serverSession.Accept()
+	serverSession, err := yamux.Server(server, muxConf)
+	require.NoError(t, err)
+	clientSession, err := yamux.Client(client, muxConf)
+	require.NoError(t, err)
+	clientConn, err = clientSession.Open()
+	require.NoError(t, err)
+	serverConn, err := serverSession.Accept()
+	require.NoError(t, err)
 
 	go func() {
 		tlsServer := tls.Server(serverConn, tlsConfigServer)
-		if err := tlsServer.Handshake(); err != nil {
-			errc <- err
+		if err := tlsServer.HandshakeContext(context.Background()); err != nil {
+			errCh <- err
 		}
-		certc <- tlsServer.ConnectionState().PeerCertificates
-		close(errc)
+		certCh <- tlsServer.ConnectionState().PeerCertificates
+		close(errCh)
 
-		// Because net.Pipe() is unbuffered, if both sides
-		// Close() simultaneously, we will deadlock as they
-		// both send an alert and then block. So we make the
-		// server read any data from the client until error or
-		// EOF, which will allow the client to Close(), and
-		// *then* we Close() the server.
-		io.Copy(io.Discard, tlsServer)
-		tlsServer.Close()
+		// net.Pipe() has no buffer. If the two sides call Close() at the
+		// same time, they both send an alert and then block. So the server
+		// reads all data from the client until an error or EOF. Then the
+		// client can call Close(), and after that the server calls Close().
+		io.Copy(io.Discard, tlsServer) //nolint:errcheck,gosec // The server reads until the client closes. The result has no use.
+		tlsServer.Close()              //nolint:errcheck,gosec // The test is at its end. The result has no use.
 	}()
-	return clientConn, errc, certc
+	return clientConn, errCh, certCh
 }
 
-func loadFile(t *testing.T, path string) string {
+func loadFile(t *testing.T, name string) string {
 	t.Helper()
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(name) //nolint:gosec // G304: the tests read their own files.
 	require.NoError(t, err)
 	return string(data)
 }
@@ -1781,7 +1789,7 @@ func getExpectedCaPoolByDir(t *testing.T) *x509.CertPool {
 	for _, entry := range entries {
 		filename := path.Join("../test/ca_path", entry.Name())
 
-		data, err := os.ReadFile(filename)
+		data, err := os.ReadFile(filename) //nolint:gosec // G304: the tests read their own files.
 		if err != nil {
 			t.Fatalf("could not open test file %s for reading", filename)
 		}
@@ -1794,7 +1802,7 @@ func getExpectedCaPoolByDir(t *testing.T) *x509.CertPool {
 	return pool
 }
 
-// lazyCerts has a func field which can't be compared.
+// lazyCerts has a func field. Go cannot compare it.
 var cmpCertPool = cmp.Options{
 	cmpopts.IgnoreFields(x509.CertPool{}, "lazyCerts"),
 	cmp.AllowUnexported(x509.CertPool{}),
@@ -1805,4 +1813,20 @@ func assertDeepEqual(t *testing.T, x, y interface{}, opts ...cmp.Option) {
 	if diff := cmp.Diff(x, y, opts...); diff != "" {
 		t.Fatalf("assertion failed: values are not equal\n--- expected\n+++ actual\n%v", diff)
 	}
+}
+
+// closeConn closes a test connection and logs a close error.
+func closeConn(t *testing.T, conn net.Conn) {
+	t.Helper()
+	if err := conn.Close(); err != nil {
+		t.Logf("close: %v", err)
+	}
+}
+
+// asTLSConn returns conn as a *tls.Conn.
+func asTLSConn(t *testing.T, conn net.Conn) *tls.Conn {
+	t.Helper()
+	tlsConn, ok := conn.(*tls.Conn)
+	require.True(t, ok, "the connection is a TLS connection")
+	return tlsConn
 }

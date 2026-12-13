@@ -147,7 +147,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler(t *testing.T) {
 	bb := balancer.NewBuilder(res.Authority(), testutil.Logger(t))
 	registerWithGRPC(t, res, bb)
 
-	tlsConf, err := tlsutil.NewConfigurator(tlsutil.Config{
+	tlsConf, err := tlsutil.NewConfigurator(&tlsutil.Config{
 		InternalRPC: tlsutil.ProtocolConfig{
 			VerifyIncoming: true,
 			CAFile:         "../../test/hostname/CertAuth.crt",
@@ -203,7 +203,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler_viaMeshGateway(t *testing.T)
 	bb := balancer.NewBuilder(res.Authority(), testutil.Logger(t))
 	registerWithGRPC(t, res, bb)
 
-	tlsConf, err := tlsutil.NewConfigurator(tlsutil.Config{
+	tlsConf, err := tlsutil.NewConfigurator(&tlsutil.Config{
 		InternalRPC: tlsutil.ProtocolConfig{
 			VerifyIncoming:       true,
 			CAFile:               "../../test/hostname/CertAuth.crt",
@@ -232,7 +232,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler_viaMeshGateway(t *testing.T)
 	res.AddServer(types.AreaWAN, md)
 	t.Cleanup(srv.shutdown)
 
-	clientTLSConf, err := tlsutil.NewConfigurator(tlsutil.Config{
+	clientTLSConf, err := tlsutil.NewConfigurator(&tlsutil.Config{
 		InternalRPC: tlsutil.ProtocolConfig{
 			VerifyIncoming:       true,
 			CAFile:               "../../test/hostname/CertAuth.crt",
