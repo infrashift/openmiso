@@ -13,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
@@ -27,7 +28,7 @@ func TestStore_IntegrationWithEventPublisher_ACLTokenUpdate(t *testing.T) {
 	// Setup token and wait for good state
 	token := createTokenAndWaitForACLEventPublish(t, s)
 
-	// Register the subscription.
+	// Subscribe.
 	subscription := &stream.SubscribeRequest{
 		Topic:   topicService,
 		Subject: stream.StringSubject("nope"),
@@ -46,7 +47,7 @@ func TestStore_IntegrationWithEventPublisher_ACLTokenUpdate(t *testing.T) {
 
 	eventCh := testRunSub(sub)
 
-	// Stream should get EndOfSnapshot
+	// The stream gets EndOfSnapshot.
 	e := assertEvent(t, eventCh)
 	require.True(t, e.IsEndOfSnapshot())
 
@@ -58,7 +59,7 @@ func TestStore_IntegrationWithEventPublisher_ACLTokenUpdate(t *testing.T) {
 	token2.SetHash(false)
 	require.NoError(t, s.ACLTokenSet(3, token2.Clone()))
 
-	// Ensure there's no reset event.
+	// Verify that no reset event arrives.
 	assertNoEvent(t, eventCh)
 
 	// Now update the token used in the subscriber.
@@ -70,11 +71,11 @@ func TestStore_IntegrationWithEventPublisher_ACLTokenUpdate(t *testing.T) {
 	token3.SetHash(false)
 	require.NoError(t, s.ACLTokenSet(4, token3.Clone()))
 
-	// Ensure the reset event was sent.
+	// Verify that the store sent the reset event.
 	err = assertErr(t, eventCh)
 	require.Equal(t, stream.ErrSubForceClosed, err)
 
-	// Register another subscription.
+	// Subscribe again.
 	subscription2 := &stream.SubscribeRequest{
 		Topic:   topicService,
 		Subject: stream.StringSubject("nope"),
@@ -93,13 +94,13 @@ func TestStore_IntegrationWithEventPublisher_ACLTokenUpdate(t *testing.T) {
 	// Delete the unrelated token.
 	require.NoError(t, s.ACLTokenDeleteByAccessor(5, token2.AccessorID, nil))
 
-	// Ensure there's no reset event.
+	// Verify that no reset event arrives.
 	assertNoEvent(t, eventCh2)
 
 	// Delete the token used by the subscriber.
 	require.NoError(t, s.ACLTokenDeleteByAccessor(6, token.AccessorID, nil))
 
-	// Ensure the reset event was sent.
+	// Verify that the store sent the reset event.
 	err = assertErr(t, eventCh2)
 	require.Equal(t, stream.ErrSubForceClosed, err)
 }
@@ -115,7 +116,7 @@ func TestStore_IntegrationWithEventPublisher_ACLPolicyUpdate(t *testing.T) {
 	// Create token and wait for good state
 	token := createTokenAndWaitForACLEventPublish(t, s)
 
-	// Register the subscription.
+	// Subscribe.
 	subscription := &stream.SubscribeRequest{
 		Topic:   topicService,
 		Subject: stream.StringSubject("nope"),
@@ -148,7 +149,7 @@ func TestStore_IntegrationWithEventPublisher_ACLPolicyUpdate(t *testing.T) {
 	policy2.SetHash(false)
 	require.NoError(t, s.ACLPolicySet(3, &policy2))
 
-	// Ensure there's no reset event.
+	// Verify that no reset event arrives.
 	assertNoEvent(t, eventCh)
 
 	// Now update the policy used in the subscriber.
@@ -161,10 +162,10 @@ func TestStore_IntegrationWithEventPublisher_ACLPolicyUpdate(t *testing.T) {
 	policy3.SetHash(false)
 	require.NoError(t, s.ACLPolicySet(4, &policy3))
 
-	// Ensure the reset event was sent.
+	// Verify that the store sent the reset event.
 	assertReset(t, eventCh, true)
 
-	// Register another subscription.
+	// Subscribe again.
 	subscription2 := &stream.SubscribeRequest{
 		Topic:   topicService,
 		Subject: stream.StringSubject("nope"),
@@ -183,17 +184,17 @@ func TestStore_IntegrationWithEventPublisher_ACLPolicyUpdate(t *testing.T) {
 	// Delete the unrelated policy.
 	require.NoError(t, s.ACLPolicyDeleteByID(5, testPolicyID_C, nil))
 
-	// Ensure there's no reload event.
+	// Verify that no reload event arrives.
 	assertNoEvent(t, eventCh)
 
 	// Delete the policy used by the subscriber.
 	require.NoError(t, s.ACLPolicyDeleteByID(6, testPolicyID_A, nil))
 
-	// Ensure the reload event was sent.
+	// Verify that the store sent the reload event.
 	err = assertErr(t, eventCh)
 	require.Equal(t, stream.ErrSubForceClosed, err)
 
-	// Register another subscription.
+	// Subscribe again.
 	subscription3 := &stream.SubscribeRequest{
 		Topic:   topicService,
 		Subject: stream.StringSubject("nope"),
@@ -219,7 +220,7 @@ func TestStore_IntegrationWithEventPublisher_ACLPolicyUpdate(t *testing.T) {
 	policy4.SetHash(false)
 	require.NoError(t, s.ACLPolicySet(7, &policy4))
 
-	// Ensure the reset event was sent.
+	// Verify that the store sent the reset event.
 	assertReset(t, eventCh, true)
 }
 
@@ -234,7 +235,7 @@ func TestStore_IntegrationWithEventPublisher_ACLRoleUpdate(t *testing.T) {
 	// Create token and wait for good state
 	token := createTokenAndWaitForACLEventPublish(t, s)
 
-	// Register the subscription.
+	// Subscribe.
 	subscription := &stream.SubscribeRequest{
 		Topic:   topicService,
 		Subject: stream.StringSubject("nope"),
@@ -252,7 +253,7 @@ func TestStore_IntegrationWithEventPublisher_ACLRoleUpdate(t *testing.T) {
 
 	eventCh := testRunSub(sub)
 
-	// Stream should get EndOfSnapshot
+	// The stream gets EndOfSnapshot.
 	e := assertEvent(t, eventCh)
 	require.True(t, e.IsEndOfSnapshot())
 
@@ -265,7 +266,7 @@ func TestStore_IntegrationWithEventPublisher_ACLRoleUpdate(t *testing.T) {
 	role.SetHash(false)
 	require.NoError(t, s.ACLRoleSet(3, &role))
 
-	// Ensure there's no reload event.
+	// Verify that no reload event arrives.
 	assertNoEvent(t, eventCh)
 
 	// Now update the role used by the token in the subscriber.
@@ -277,10 +278,10 @@ func TestStore_IntegrationWithEventPublisher_ACLRoleUpdate(t *testing.T) {
 	role2.SetHash(false)
 	require.NoError(t, s.ACLRoleSet(4, &role2))
 
-	// Ensure the reload event was sent.
+	// Verify that the store sent the reload event.
 	assertReset(t, eventCh, false)
 
-	// Register another subscription.
+	// Subscribe again.
 	subscription2 := &stream.SubscribeRequest{
 		Topic:   topicService,
 		Subject: stream.StringSubject("nope"),
@@ -298,13 +299,13 @@ func TestStore_IntegrationWithEventPublisher_ACLRoleUpdate(t *testing.T) {
 	// Delete the unrelated policy.
 	require.NoError(t, s.ACLRoleDeleteByID(5, testRoleID_A, nil))
 
-	// Ensure there's no reload event.
+	// Verify that no reload event arrives.
 	assertNoEvent(t, eventCh)
 
 	// Delete the policy used by the subscriber.
 	require.NoError(t, s.ACLRoleDeleteByID(6, testRoleID_B, nil))
 
-	// Ensure the reload event was sent.
+	// Verify that the store sent the reload event.
 	assertReset(t, eventCh, false)
 }
 
@@ -365,11 +366,10 @@ func assertErr(t *testing.T, eventCh <-chan nextResult) error {
 	return nil
 }
 
-// assertReset checks that a ResetStream event is send to the subscription
-// within 100ms. If allowEOS is true it will ignore any intermediate events that
-// come before the reset provided they are EndOfSnapshot events because in many
-// cases it's non-deterministic whether the snapshot will complete before the
-// acl reset is handled.
+// assertReset checks that the subscriber gets a ResetStream event in
+// 100ms. If allowEOS is true, it ignores EndOfSnapshot events before the
+// reset. The snapshot can complete before or after the ACL reset, and a
+// test cannot know which occurs first.
 func assertReset(t *testing.T, eventCh <-chan nextResult, allowEOS bool) {
 	t.Helper()
 	for {
@@ -435,8 +435,10 @@ func (p nodePayload) Subject() stream.Subject {
 	return stream.StringSubject(p.key)
 }
 
-func (e nodePayload) ToSubscriptionEvent(idx uint64) *pbsubscribe.Event {
-	panic("EventPayloadCARoots does not implement ToSubscriptionEvent")
+// ToSubscriptionEvent is not used by these tests.
+func (p nodePayload) ToSubscriptionEvent(_ uint64) *pbsubscribe.Event {
+	assert.That(false, "nodePayload does not implement ToSubscriptionEvent")
+	return nil
 }
 
 func createTokenAndWaitForACLEventPublish(t *testing.T, s *Store) *structs.ACLToken {
@@ -453,15 +455,12 @@ func createTokenAndWaitForACLEventPublish(t *testing.T, s *Store) *structs.ACLTo
 	}
 	token.SetHash(false)
 
-	// If we subscribe immediately after we create a token we race with the
-	// publisher that is publishing the ACL token event for the token we just
-	// created. That means that the subscription we create right after will often
-	// be immediately reset. The most reliable way to avoid that without just
-	// sleeping for some arbitrary time is to pre-subscribe using the token before
-	// it actually exists (which works because the publisher doesn't check tokens
-	// it assumes something lower down did that) and then wait for it to be reset
-	// so we know the initial token write event has been sent out before
-	// continuing...
+	// A subscriber that starts immediately after the token write races
+	// with the publisher of the ACL token event. Often the publisher then
+	// resets the new subscriber. To prevent this without a sleep, subscribe
+	// with the token before it exists. The publisher does not examine the
+	// token: it expects that a lower layer did that. Then wait for the reset,
+	// so that the publisher sent the token event before the test continues.
 	req := &stream.SubscribeRequest{
 		Topic:   topicService,
 		Subject: stream.StringSubject("nope"),
@@ -481,10 +480,10 @@ func createTokenAndWaitForACLEventPublish(t *testing.T, s *Store) *structs.ACLTo
 
 	eventCh := testRunSub(sub)
 
-	// Create the ACL token to be used in the subscription.
+	// Make the ACL token of the subscriber.
 	require.NoError(t, s.ACLTokenSet(2, token.Clone()))
 
-	// Wait for the pre-subscription to be reset
+	// Wait for the reset of the first subscriber.
 	assertReset(t, eventCh, true)
 
 	return token

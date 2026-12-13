@@ -17,8 +17,7 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
-// EventSubjectService is a stream.Subject used to route and receive events for
-// a specific service.
+// EventSubjectService is the stream.Subject of the events of one service.
 type EventSubjectService struct {
 	Key            string
 	EnterpriseMeta acl.EnterpriseMeta
@@ -29,27 +28,28 @@ type EventSubjectService struct {
 	overridePartition string
 }
 
-// EventPayloadCheckServiceNode is used as the Payload for a stream.Event to
-// indicates changes to a CheckServiceNode for service health.
+// EventPayloadCheckServiceNode is the Payload of a stream.Event for a
+// change of a CheckServiceNode of the service health.
 //
-// The stream.Payload methods implemented by EventPayloadCheckServiceNode are
-// do not mutate the payload, making it safe to use in an Event sent to
-// stream.EventPublisher.Publish.
+// Its stream.Payload methods do not change the payload, so an Event that
+// stream.EventPublisher.Publish sends can hold it safely.
 type EventPayloadCheckServiceNode struct {
 	Op    pbsubscribe.CatalogOp
 	Value *structs.CheckServiceNode
-	// key is used to override the key used to filter the payload. It is set for
-	// events in the connect topic to specify the name of the underlying service
-	// when the change event is for a sidecar or gateway.
+	// overrideKey replaces the key that filters the payload. The events of
+	// the Connect topic for a sidecar or a gateway set it to the name of
+	// the related service.
 	overrideKey       string
 	overrideNamespace string
 	overridePartition string
 }
 
+// HasReadPermission reports whether authz can read the service instance.
 func (e EventPayloadCheckServiceNode) HasReadPermission(authz acl.Authorizer) bool {
 	return e.Value.CanRead(authz) == acl.Allow
 }
 
+// Subject gives the subject of the event, with the override values.
 func (e EventPayloadCheckServiceNode) Subject() stream.Subject {
 	return EventSubjectService{
 		Key:            e.Value.Service.Service,
@@ -62,6 +62,7 @@ func (e EventPayloadCheckServiceNode) Subject() stream.Subject {
 	}
 }
 
+// ToSubscriptionEvent gives the payload as a pbsubscribe.Event.
 func (e EventPayloadCheckServiceNode) ToSubscriptionEvent(idx uint64) *pbsubscribe.Event {
 	return &pbsubscribe.Event{
 		Index: idx,
@@ -74,9 +75,10 @@ func (e EventPayloadCheckServiceNode) ToSubscriptionEvent(idx uint64) *pbsubscri
 	}
 }
 
-// EventPayloadServiceListUpdate is used as the Payload for a stream.Event when
-// services (not service instances) are registered/deregistered. These events
-// are used to materialize the list of services in a datacenter.
+// EventPayloadServiceListUpdate is the Payload of a stream.Event for the
+// register or the deregister of a service name (not of a service
+// instance). The subscribers make the list of the services of a datacenter
+// from these events.
 type EventPayloadServiceListUpdate struct {
 	Op pbsubscribe.CatalogOp
 
@@ -85,6 +87,7 @@ type EventPayloadServiceListUpdate struct {
 	PeerName       string
 }
 
+// ToSubscriptionEvent gives the payload as a pbsubscribe.Event.
 func (e *EventPayloadServiceListUpdate) ToSubscriptionEvent(idx uint64) *pbsubscribe.Event {
 	return &pbsubscribe.Event{
 		Index: idx,
@@ -99,16 +102,18 @@ func (e *EventPayloadServiceListUpdate) ToSubscriptionEvent(idx uint64) *pbsubsc
 	}
 }
 
+// Subject gives stream.SubjectNone: the events have no subject.
 func (e *EventPayloadServiceListUpdate) Subject() stream.Subject { return stream.SubjectNone }
 
+// HasReadPermission reports whether authz can read the service name.
 func (e *EventPayloadServiceListUpdate) HasReadPermission(authz acl.Authorizer) bool {
 	var authzContext acl.AuthorizerContext
 	e.EnterpriseMeta.FillAuthzContext(&authzContext)
 	return authz.ServiceRead(e.Name, &authzContext) == acl.Allow
 }
 
-// serviceHealthSnapshot returns a stream.SnapshotFunc that provides a snapshot
-// of stream.Events that describe the current state of a service health query.
+// ServiceHealthSnapshot gives the stream events for the current state of a
+// service health query. It is a stream.SnapshotFunc.
 func (s *Store) ServiceHealthSnapshot(req stream.SubscribeRequest, buf stream.SnapshotAppender) (index uint64, err error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
@@ -137,13 +142,14 @@ func (s *Store) ServiceHealthSnapshot(req stream.SubscribeRequest, buf stream.Sn
 		}
 
 		if !connect {
-			// append each event as a separate item so that they can be serialized
-			// separately, to prevent the encoding of one massive message.
+			// Append each event as a separate item, so that the encoder
+			// does not make one large message.
 			buf.Append([]stream.Event{event})
 			continue
 		}
 
-		events, err := connectEventsByServiceKind(tx, event)
+		var events []stream.Event
+		events, err = connectEventsByServiceKind(tx, event)
 		if err != nil {
 			return idx, err
 		}
@@ -153,7 +159,7 @@ func (s *Store) ServiceHealthSnapshot(req stream.SubscribeRequest, buf stream.Sn
 	return idx, err
 }
 
-// TODO: this could use NodeServiceQuery
+// nodeServiceTuple identifies a service instance on a node.
 type nodeServiceTuple struct {
 	Node      string
 	ServiceID string
@@ -161,6 +167,7 @@ type nodeServiceTuple struct {
 	PeerName  string
 }
 
+// newNodeServiceTupleFromServiceNode gives the tuple of a service instance.
 func newNodeServiceTupleFromServiceNode(sn *structs.ServiceNode) nodeServiceTuple {
 	return nodeServiceTuple{
 		Node:      strings.ToLower(sn.Node),
@@ -170,6 +177,8 @@ func newNodeServiceTupleFromServiceNode(sn *structs.ServiceNode) nodeServiceTupl
 	}
 }
 
+// newNodeServiceTupleFromServiceHealthCheck gives the tuple of the service
+// instance of a check.
 func newNodeServiceTupleFromServiceHealthCheck(hc *structs.HealthCheck) nodeServiceTuple {
 	return nodeServiceTuple{
 		Node:      strings.ToLower(hc.Node),
@@ -179,40 +188,39 @@ func newNodeServiceTupleFromServiceHealthCheck(hc *structs.HealthCheck) nodeServ
 	}
 }
 
+// serviceChange is a change of a service instance, with its memdb change.
 type serviceChange struct {
 	changeType changeType
 	change     memdb.Change
 }
 
+// nodeTuple identifies a node.
 type nodeTuple struct {
 	Node      string
 	Partition string
 	PeerName  string
 }
 
-var serviceChangeIndirect = serviceChange{changeType: changeIndirect}
-
-// ServiceListUpdateEventsFromChanges returns events representing changes to
-// the list of services from the given set of state store changes.
-func ServiceListUpdateEventsFromChanges(tx ReadTxn, changes Changes) ([]stream.Event, error) {
+// ServiceListUpdateEventsFromChanges gives the events for the changes of
+// the list of service names.
+func ServiceListUpdateEventsFromChanges(_ ReadTxn, changes Changes) ([]stream.Event, error) {
 	var events []stream.Event
 	for _, change := range changes.Changes {
 		if change.Table != tableKindServiceNames {
 			continue
 		}
 
-		kindName := changeObject(change).(*KindServiceName)
+		kindName := asType[*KindServiceName](changeObject(change))
 
-		// TODO(peering): make this peer-aware.
+		// The table has no peer names, so the events have none.
 		payload := &EventPayloadServiceListUpdate{
 			Name:           kindName.Service.Name,
 			EnterpriseMeta: kindName.Service.EnterpriseMeta,
 		}
 
+		payload.Op = pbsubscribe.CatalogOp_Register
 		if change.Deleted() {
 			payload.Op = pbsubscribe.CatalogOp_Deregister
-		} else {
-			payload.Op = pbsubscribe.CatalogOp_Register
 		}
 
 		events = append(events, stream.Event{
@@ -224,8 +232,8 @@ func ServiceListUpdateEventsFromChanges(tx ReadTxn, changes Changes) ([]stream.E
 	return events, nil
 }
 
-// ServiceListSnapshot is a stream.SnapshotFunc that returns a snapshot of
-// all service names.
+// ServiceListSnapshot gives the events for all the service names. It is a
+// stream.SnapshotFunc.
 func (s *Store) ServiceListSnapshot(_ stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
 	index, names, err := s.ServiceNamesOfKind(nil, "")
 	if err != nil {
@@ -251,254 +259,140 @@ func (s *Store) ServiceListSnapshot(_ stream.SubscribeRequest, buf stream.Snapsh
 	return index, nil
 }
 
-// ServiceHealthEventsFromChanges returns all the service and Connect health
-// events that should be emitted given a set of changes to the state store.
+// healthChanges holds the nodes, the service instances and the terminating
+// gateway links that the changes of a transaction mark.
+type healthChanges struct {
+	nodes        map[nodeTuple]changeType
+	services     map[nodeServiceTuple]serviceChange
+	termGateways map[structs.ServiceName]map[structs.ServiceName]serviceChange
+}
+
+// newHealthChanges gives an empty healthChanges.
+func newHealthChanges() *healthChanges {
+	return &healthChanges{
+		nodes:        make(map[nodeTuple]changeType),
+		services:     make(map[nodeServiceTuple]serviceChange),
+		termGateways: make(map[structs.ServiceName]map[structs.ServiceName]serviceChange),
+	}
+}
+
+// markNode marks a node. A direct change of the node replaces a mark, but
+// an indirect mark does not replace a direct change.
+func (h *healthChanges) markNode(node nodeTuple, typ changeType) {
+	if h.nodes[node] == changeIndirect {
+		h.nodes[node] = typ
+	}
+}
+
+// markService marks a service instance. A direct change of the instance
+// replaces a mark, but an indirect mark does not replace a direct change.
+func (h *healthChanges) markService(key nodeServiceTuple, svcChange *serviceChange) {
+	if h.services[key].changeType == changeIndirect {
+		h.services[key] = *svcChange
+	}
+}
+
+// add marks the nodes, the service instances and the gateway links of one
+// memdb change.
+func (h *healthChanges) add(change memdb.Change) {
+	switch change.Table {
+	case tableNodes:
+		// Mark the node for each change. For a delete, the mark prevents
+		// events for the node when its node checks mark it later.
+		n := asType[*structs.Node](changeObject(change))
+		h.markNode(newNodeTupleFromNode(n), changeTypeFromChange(change))
+
+	case tableServices:
+		sn := asType[*structs.ServiceNode](changeObject(change))
+		srvChange := serviceChange{changeType: changeTypeFromChange(change), change: change}
+		h.markService(newNodeServiceTupleFromServiceNode(sn), &srvChange)
+
+	case tableChecks:
+		h.addCheck(change)
+
+	case tableGatewayServices:
+		h.addGatewayService(change)
+	}
+}
+
+// addCheck marks the node or the service instance of a check change. A node
+// check changes all the services of the node. A check that changes between
+// node scope and service scope also changes all the services of the node.
+func (h *healthChanges) addCheck(change memdb.Change) {
+	indirect := serviceChange{changeType: changeIndirect}
+	if !change.Updated() {
+		obj := asType[*structs.HealthCheck](changeObject(change))
+		if obj.ServiceID == "" {
+			h.markNode(newNodeTupleFromHealthCheck(obj), changeIndirect)
+			return
+		}
+		h.markService(newNodeServiceTupleFromServiceHealthCheck(obj), &indirect)
+		return
+	}
+
+	before := asType[*structs.HealthCheck](change.Before)
+	after := asType[*structs.HealthCheck](change.After)
+	if after.ServiceID == "" || before.ServiceID == "" {
+		h.markNode(newNodeTupleFromHealthCheck(after), changeIndirect)
+		return
+	}
+	h.markService(newNodeServiceTupleFromServiceHealthCheck(after), &indirect)
+
+	// A check that moved to a different service ID removes a check from
+	// the old service instance, so that instance changes too.
+	if before.ServiceID != after.ServiceID {
+		h.markService(newNodeServiceTupleFromServiceHealthCheck(before), &indirect)
+	}
+}
+
+// addGatewayService records a change of a link between a terminating
+// gateway and a service. An update that does not change the link is not
+// recorded.
+func (h *healthChanges) addGatewayService(change memdb.Change) {
+	gs := asType[*structs.GatewayService](changeObject(change))
+	if gs.GatewayKind != structs.ServiceKindTerminatingGateway {
+		return
+	}
+
+	if _, ok := h.termGateways[gs.Gateway]; !ok {
+		h.termGateways[gs.Gateway] = map[structs.ServiceName]serviceChange{}
+	}
+
+	gsChange := serviceChange{changeType: changeTypeFromChange(change), change: change}
+	if gsChange.changeType == changeUpdate {
+		before := asType[*structs.GatewayService](change.Before)
+		if before.IsSame(asType[*structs.GatewayService](change.After)) {
+			return
+		}
+	}
+	h.termGateways[gs.Gateway][gs.Service] = gsChange
+}
+
+// ServiceHealthEventsFromChanges gives all the service health and Connect
+// health events for the changes of a transaction.
 func ServiceHealthEventsFromChanges(tx ReadTxn, changes Changes) ([]stream.Event, error) {
-	var events []stream.Event
-
-	var nodeChanges map[nodeTuple]changeType
-	var serviceChanges map[nodeServiceTuple]serviceChange
-	var termGatewayChanges map[structs.ServiceName]map[structs.ServiceName]serviceChange
-
-	markNode := func(node nodeTuple, typ changeType) {
-		if nodeChanges == nil {
-			nodeChanges = make(map[nodeTuple]changeType)
-		}
-		// If the caller has an actual node mutation ensure we store it even if the
-		// node is already marked. If the caller is just marking the node dirty
-		// without a node change, don't overwrite any existing node change we know
-		// about.
-		if nodeChanges[node] == changeIndirect {
-			nodeChanges[node] = typ
-		}
-	}
-	markService := func(key nodeServiceTuple, svcChange serviceChange) {
-		if serviceChanges == nil {
-			serviceChanges = make(map[nodeServiceTuple]serviceChange)
-		}
-		// If the caller has an actual service mutation ensure we store it even if
-		// the service is already marked. If the caller is just marking the service
-		// dirty without a service change, don't overwrite any existing service change we
-		// know about.
-		if serviceChanges[key].changeType == changeIndirect {
-			serviceChanges[key] = svcChange
-		}
-	}
-
+	h := newHealthChanges()
 	for _, change := range changes.Changes {
-		switch change.Table {
-		case tableNodes:
-			// Node changed in some way, if it's not a delete, we'll need to
-			// re-deliver CheckServiceNode results for all services on that node but
-			// we mark it anyway because if it _is_ a delete then we need to know that
-			// later to avoid trying to deliver events when node level checks mark the
-			// node as "changed".
-			n := changeObject(change).(*structs.Node)
-			tuple := newNodeTupleFromNode(n)
-			markNode(tuple, changeTypeFromChange(change))
-
-		case tableServices:
-			sn := changeObject(change).(*structs.ServiceNode)
-			srvChange := serviceChange{changeType: changeTypeFromChange(change), change: change}
-			markService(newNodeServiceTupleFromServiceNode(sn), srvChange)
-
-		case tableChecks:
-			// For health we only care about the scope for now to know if it's just
-			// affecting a single service or every service on a node. There is a
-			// subtle edge case where the check with same ID changes from being node
-			// scoped to service scoped or vice versa, in either case we need to treat
-			// it as affecting all services on the node.
-			switch {
-			case change.Updated():
-				before := change.Before.(*structs.HealthCheck)
-				after := change.After.(*structs.HealthCheck)
-				if after.ServiceID == "" || before.ServiceID == "" {
-					// check before and/or after is node-scoped
-					nt := newNodeTupleFromHealthCheck(after)
-					markNode(nt, changeIndirect)
-				} else {
-					// Check changed which means we just need to emit for the linked
-					// service.
-					markService(newNodeServiceTupleFromServiceHealthCheck(after), serviceChangeIndirect)
-
-					// Edge case - if the check with same ID was updated to link to a
-					// different service ID but the old service with old ID still exists,
-					// then the old service instance needs updating too as it has one
-					// fewer checks now.
-					if before.ServiceID != after.ServiceID {
-						markService(newNodeServiceTupleFromServiceHealthCheck(before), serviceChangeIndirect)
-					}
-				}
-
-			case change.Deleted(), change.Created():
-				obj := changeObject(change).(*structs.HealthCheck)
-				if obj.ServiceID == "" {
-					// Node level check
-					nt := newNodeTupleFromHealthCheck(obj)
-					markNode(nt, changeIndirect)
-				} else {
-					markService(newNodeServiceTupleFromServiceHealthCheck(obj), serviceChangeIndirect)
-				}
-			}
-		case tableGatewayServices:
-			gs := changeObject(change).(*structs.GatewayService)
-			if gs.GatewayKind != structs.ServiceKindTerminatingGateway {
-				continue
-			}
-
-			gsChange := serviceChange{changeType: changeTypeFromChange(change), change: change}
-
-			if termGatewayChanges == nil {
-				termGatewayChanges = make(map[structs.ServiceName]map[structs.ServiceName]serviceChange)
-			}
-
-			_, ok := termGatewayChanges[gs.Gateway]
-			if !ok {
-				termGatewayChanges[gs.Gateway] = map[structs.ServiceName]serviceChange{}
-			}
-
-			switch gsChange.changeType {
-			case changeUpdate:
-				after := gsChange.change.After.(*structs.GatewayService)
-				if gsChange.change.Before.(*structs.GatewayService).IsSame(after) {
-					continue
-				}
-				termGatewayChanges[gs.Gateway][gs.Service] = gsChange
-			case changeDelete, changeCreate:
-				termGatewayChanges[gs.Gateway][gs.Service] = gsChange
-			}
-		}
+		h.add(change)
 	}
 
-	// Now act on those marked nodes/services
-	for node, changeType := range nodeChanges {
-		if changeType == changeDelete {
-			// Node deletions are a no-op here since the state store transaction will
-			// have also removed all the service instances which will be handled in
-			// the loop below.
-			continue
-		}
-		// Rebuild events for all services on this node
-		es, err := newServiceHealthEventsForNode(tx, changes.Index, node.Node,
-			structs.WildcardEnterpriseMetaInPartition(node.Partition), node.PeerName)
-		if err != nil {
-			return nil, err
-		}
-		events = append(events, es...)
+	events, err := h.nodeEvents(tx, changes.Index)
+	if err != nil {
+		return nil, err
 	}
-
-	for tuple, srvChange := range serviceChanges {
-		if srvChange.changeType == changeDelete {
-			sn := srvChange.change.Before.(*structs.ServiceNode)
-			e := newServiceHealthEventDeregister(changes.Index, sn)
-			events = append(events, e)
-			continue
-		}
-
-		// Check if this was a service mutation that changed it's name which
-		// requires special handling even if node changed and new events were
-		// already published.
-		if srvChange.changeType == changeUpdate {
-			before := srvChange.change.Before.(*structs.ServiceNode)
-			after := srvChange.change.After.(*structs.ServiceNode)
-
-			if before.ServiceName != after.ServiceName {
-				// Service was renamed, the code below will ensure the new registrations
-				// go out to subscribers to the new service name topic key, but we need
-				// to fix up subscribers that were watching the old name by sending
-				// deregistrations.
-				e := newServiceHealthEventDeregister(changes.Index, before)
-				events = append(events, e)
-			}
-
-			if e, ok := isConnectProxyDestinationServiceChange(changes.Index, before, after); ok {
-				events = append(events, e)
-			}
-		}
-
-		if _, ok := nodeChanges[tuple.nodeTuple()]; ok {
-			// We already rebuilt events for everything on this node, no need to send
-			// a duplicate.
-			continue
-		}
-		// Build service event and append it
-		e, err := newServiceHealthEventForService(tx, changes.Index, tuple)
-		if err != nil {
-			return nil, err
-		}
-		events = append(events, e)
+	serviceEvents, err := h.serviceEvents(tx, changes.Index)
+	if err != nil {
+		return nil, err
 	}
-
-	for gatewayName, svcChanges := range termGatewayChanges {
-		for serviceName, gsChange := range svcChanges {
-			gs := changeObject(gsChange.change).(*structs.GatewayService)
-
-			q := Query{
-				Value:          gs.Gateway.Name,
-				EnterpriseMeta: gatewayName.EnterpriseMeta,
-				PeerName:       structs.TODOPeerKeyword,
-			}
-			_, nodes, err := serviceNodesTxn(tx, nil, indexService, q)
-			if err != nil {
-				return nil, err
-			}
-
-			// Always send deregister events for deletes/updates.
-			if gsChange.changeType != changeCreate {
-				for _, sn := range nodes {
-					e := newServiceHealthEventDeregister(changes.Index, sn)
-
-					e.Topic = EventTopicServiceHealthConnect
-					payload := e.Payload.(EventPayloadCheckServiceNode)
-					payload.overrideKey = serviceName.Name
-					if gatewayName.EnterpriseMeta.NamespaceOrDefault() != serviceName.EnterpriseMeta.NamespaceOrDefault() {
-						payload.overrideNamespace = serviceName.EnterpriseMeta.NamespaceOrDefault()
-					}
-					if gatewayName.EnterpriseMeta.PartitionOrDefault() != serviceName.EnterpriseMeta.PartitionOrDefault() {
-						payload.overridePartition = serviceName.EnterpriseMeta.PartitionOrDefault()
-					}
-					e.Payload = payload
-
-					events = append(events, e)
-				}
-			}
-
-			if gsChange.changeType == changeDelete {
-				continue
-			}
-
-			// Build service events and append them
-			for _, sn := range nodes {
-				tuple := newNodeServiceTupleFromServiceNode(sn)
-
-				// If we're already sending an event for the service, don't send another.
-				if _, ok := serviceChanges[tuple]; ok {
-					continue
-				}
-
-				e, err := newServiceHealthEventForService(tx, changes.Index, tuple)
-				if err != nil {
-					return nil, err
-				}
-
-				e.Topic = EventTopicServiceHealthConnect
-				payload := e.Payload.(EventPayloadCheckServiceNode)
-				payload.overrideKey = serviceName.Name
-				if gatewayName.EnterpriseMeta.NamespaceOrDefault() != serviceName.EnterpriseMeta.NamespaceOrDefault() {
-					payload.overrideNamespace = serviceName.EnterpriseMeta.NamespaceOrDefault()
-				}
-				if gatewayName.EnterpriseMeta.PartitionOrDefault() != serviceName.EnterpriseMeta.PartitionOrDefault() {
-					payload.overridePartition = serviceName.EnterpriseMeta.PartitionOrDefault()
-				}
-				e.Payload = payload
-
-				events = append(events, e)
-			}
-		}
+	events = append(events, serviceEvents...)
+	gatewayEvents, err := h.termGatewayEvents(tx, changes.Index)
+	if err != nil {
+		return nil, err
 	}
+	events = append(events, gatewayEvents...)
 
-	// Duplicate any events that affected connect-enabled instances (proxies or
-	// native apps) to the relevant Connect topic.
+	// Copy the events of Connect instances (proxies and native services)
+	// to the Connect topic.
 	connectEvents, err := serviceHealthToConnectEvents(tx, events...)
 	if err != nil {
 		return nil, err
@@ -508,10 +402,150 @@ func ServiceHealthEventsFromChanges(tx ReadTxn, changes Changes) ([]stream.Event
 	return events, nil
 }
 
-// isConnectProxyDestinationServiceChange handles the case where a Connect proxy changed
-// the service it is proxying. We need to issue a de-registration for the old
-// service on the Connect topic. We don't actually need to deregister this sidecar
-// service though as it still exists and didn't change its name.
+// nodeEvents gives the events for all the services of each marked node.
+// A node delete gives no events here: the transaction also deleted the
+// service instances, and serviceEvents gives their events.
+func (h *healthChanges) nodeEvents(tx ReadTxn, idx uint64) ([]stream.Event, error) {
+	var events []stream.Event
+	for node, typ := range h.nodes {
+		if typ == changeDelete {
+			continue
+		}
+		es, err := newServiceHealthEventsForNode(tx, idx, node.Node,
+			structs.WildcardEnterpriseMetaInPartition(node.Partition), node.PeerName)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, es...)
+	}
+	return events, nil
+}
+
+// serviceEvents gives the events for each marked service instance. It does
+// not give a register event for an instance on a marked node, because
+// nodeEvents gives it.
+func (h *healthChanges) serviceEvents(tx ReadTxn, idx uint64) ([]stream.Event, error) {
+	var events []stream.Event
+	for tuple, srvChange := range h.services {
+		if srvChange.changeType == changeDelete {
+			sn := asType[*structs.ServiceNode](srvChange.change.Before)
+			events = append(events, newServiceHealthEventDeregister(idx, sn))
+			continue
+		}
+
+		if srvChange.changeType == changeUpdate {
+			events = append(events, serviceUpdateEvents(idx, srvChange.change)...)
+		}
+
+		if _, ok := h.nodes[tuple.nodeTuple()]; ok {
+			continue
+		}
+		e, err := newServiceHealthEventForService(tx, idx, tuple)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, e)
+	}
+	return events, nil
+}
+
+// serviceUpdateEvents gives the extra events of a service update. A new
+// service name needs a deregister event for the subscribers of the old
+// name. A proxy with a new destination needs a deregister event on the
+// Connect topic of the old destination.
+func serviceUpdateEvents(idx uint64, change memdb.Change) []stream.Event {
+	before := asType[*structs.ServiceNode](change.Before)
+	after := asType[*structs.ServiceNode](change.After)
+
+	var events []stream.Event
+	if before.ServiceName != after.ServiceName {
+		events = append(events, newServiceHealthEventDeregister(idx, before))
+	}
+	if e, ok := isConnectProxyDestinationServiceChange(idx, before, after); ok {
+		events = append(events, e)
+	}
+	return events
+}
+
+// termGatewayEvents gives the Connect events of the instances of each
+// terminating gateway with a changed link. An update or a delete gives a
+// deregister event for each instance. A create or an update gives a
+// register event for each instance that serviceEvents does not give.
+func (h *healthChanges) termGatewayEvents(tx ReadTxn, idx uint64) ([]stream.Event, error) {
+	var events []stream.Event
+	for gatewayName, svcChanges := range h.termGateways {
+		for serviceName, gsChange := range svcChanges {
+			es, err := h.termGatewayServiceEvents(tx, idx, gatewayName, serviceName, &gsChange)
+			if err != nil {
+				return nil, err
+			}
+			events = append(events, es...)
+		}
+	}
+	return events, nil
+}
+
+// termGatewayServiceEvents gives the Connect events for one changed link
+// between a terminating gateway and a service.
+func (h *healthChanges) termGatewayServiceEvents(
+	tx ReadTxn, idx uint64, gatewayName, serviceName structs.ServiceName, gsChange *serviceChange,
+) ([]stream.Event, error) {
+	gs := asType[*structs.GatewayService](changeObject(gsChange.change))
+	q := Query{
+		Value:          gs.Gateway.Name,
+		EnterpriseMeta: gatewayName.EnterpriseMeta,
+		PeerName:       structs.TODOPeerKeyword,
+	}
+	_, nodes, err := serviceNodesTxn(tx, nil, indexService, q)
+	if err != nil {
+		return nil, err
+	}
+
+	var events []stream.Event
+	if gsChange.changeType != changeCreate {
+		for _, sn := range nodes {
+			e := newServiceHealthEventDeregister(idx, sn)
+			events = append(events, withGatewayServiceSubject(e, &gatewayName, &serviceName))
+		}
+	}
+	if gsChange.changeType == changeDelete {
+		return events, nil
+	}
+
+	for _, sn := range nodes {
+		tuple := newNodeServiceTupleFromServiceNode(sn)
+		if _, ok := h.services[tuple]; ok {
+			continue
+		}
+		e, err := newServiceHealthEventForService(tx, idx, tuple)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, withGatewayServiceSubject(e, &gatewayName, &serviceName))
+	}
+	return events, nil
+}
+
+// withGatewayServiceSubject puts the event of a gateway instance on the
+// Connect topic, with the subject of the linked service.
+func withGatewayServiceSubject(e stream.Event, gatewayName, serviceName *structs.ServiceName) stream.Event {
+	e.Topic = EventTopicServiceHealthConnect
+	payload := asType[EventPayloadCheckServiceNode](e.Payload)
+	payload.overrideKey = serviceName.Name
+	if gatewayName.NamespaceOrDefault() != serviceName.NamespaceOrDefault() {
+		payload.overrideNamespace = serviceName.NamespaceOrDefault()
+	}
+	if gatewayName.PartitionOrDefault() != serviceName.PartitionOrDefault() {
+		payload.overridePartition = serviceName.PartitionOrDefault()
+	}
+	e.Payload = payload
+	return e
+}
+
+// isConnectProxyDestinationServiceChange gives a deregister event on the
+// Connect topic of the old destination, when a Connect proxy changed its
+// destination service. The proxy itself stays registered with the same
+// name, so it needs no deregister event of its own.
 func isConnectProxyDestinationServiceChange(idx uint64, before, after *structs.ServiceNode) (stream.Event, bool) {
 	if before.ServiceKind != structs.ServiceKindConnectProxy ||
 		before.ServiceProxy.DestinationServiceName == after.ServiceProxy.DestinationServiceName {
@@ -520,23 +554,25 @@ func isConnectProxyDestinationServiceChange(idx uint64, before, after *structs.S
 
 	e := newServiceHealthEventDeregister(idx, before)
 	e.Topic = EventTopicServiceHealthConnect
-	payload := e.Payload.(EventPayloadCheckServiceNode)
+	payload := asType[EventPayloadCheckServiceNode](e.Payload)
 	payload.overrideKey = payload.Value.Service.Proxy.DestinationServiceName
 	e.Payload = payload
 	return e, true
 }
 
+// changeType is the kind of a change of an object.
 type changeType uint8
 
 const (
-	// changeIndirect indicates some other object changed which has implications
-	// for the target object.
+	// changeIndirect tells that a different object changed, and the change
+	// has an effect on this object.
 	changeIndirect changeType = iota
 	changeDelete
 	changeCreate
 	changeUpdate
 )
 
+// changeTypeFromChange gives the changeType of a memdb change.
 func changeTypeFromChange(change memdb.Change) changeType {
 	switch {
 	case change.Deleted():
@@ -548,20 +584,16 @@ func changeTypeFromChange(change memdb.Change) changeType {
 	}
 }
 
-// serviceHealthToConnectEvents converts already formatted service health
-// registration events into the ones needed to publish to the Connect topic.
-// This essentially means filtering out any instances that are not Connect
-// enabled and so of no interest to those subscribers but also involves
-// switching connection details to be the proxy instead of the actual instance
-// in case of a sidecar.
-func serviceHealthToConnectEvents(
-	tx ReadTxn,
-	events ...stream.Event,
-) ([]stream.Event, error) {
+// serviceHealthToConnectEvents gives the Connect topic events for the
+// service health register events. It removes the instances that do not use
+// Connect. For a sidecar, the event has the subject of the destination
+// service.
+func serviceHealthToConnectEvents(tx ReadTxn, events ...stream.Event) ([]stream.Event, error) {
 	var result []stream.Event
 	for _, event := range events {
-		if event.Topic != EventTopicServiceHealth { // event.Topic == topicServiceHealthConnect
-			// Skip non-health or any events already emitted to Connect topic
+		// Skip the events of other topics, and the events that are on the
+		// Connect topic already.
+		if event.Topic != EventTopicServiceHealth {
 			continue
 		}
 
@@ -576,13 +608,17 @@ func serviceHealthToConnectEvents(
 	return result, nil
 }
 
+// connectEventsByServiceKind gives the Connect topic events for one service
+// health event. A native service gives the same event. A proxy gives an
+// event for its destination. A terminating gateway gives an event for each
+// linked service. Other kinds give no events.
 func connectEventsByServiceKind(tx ReadTxn, origEvent stream.Event) ([]stream.Event, error) {
 	node := getPayloadCheckServiceNode(origEvent.Payload)
 	if node.Service == nil {
 		return nil, nil
 	}
 
-	event := origEvent // shallow copy the event
+	event := origEvent // A shallow copy of the event.
 	event.Topic = EventTopicServiceHealthConnect
 
 	if node.Service.Connect.Native {
@@ -591,16 +627,13 @@ func connectEventsByServiceKind(tx ReadTxn, origEvent stream.Event) ([]stream.Ev
 
 	switch node.Service.Kind {
 	case structs.ServiceKindConnectProxy:
-		payload := event.Payload.(EventPayloadCheckServiceNode)
+		payload := asType[EventPayloadCheckServiceNode](event.Payload)
 		payload.overrideKey = node.Service.Proxy.DestinationServiceName
 		event.Payload = payload
 		return []stream.Event{event}, nil
 
 	case structs.ServiceKindTerminatingGateway:
-		var result []stream.Event
-
-		// TODO(peering): handle terminating gateways somehow
-
+		// The gateway links have no peer names.
 		sn := structs.ServiceName{
 			Name:           node.Service.Service,
 			EnterpriseMeta: node.Service.EnterpriseMeta,
@@ -610,32 +643,37 @@ func connectEventsByServiceKind(tx ReadTxn, origEvent stream.Event) ([]stream.Ev
 			return nil, err
 		}
 
-		// similar to checkServiceNodesTxn -> serviceGatewayNodes
+		// This is like serviceGatewayNodes of checkServiceNodesTxn.
+		var result []stream.Event
 		for obj := iter.Next(); obj != nil; obj = iter.Next() {
-			result = append(result, copyEventForService(event, obj.(*structs.GatewayService).Service))
+			result = append(result, copyEventForService(event, asType[*structs.GatewayService](obj).Service))
 		}
 		return result, nil
 	default:
-		// All other cases are not relevant to the connect topic
+		// Other kinds have no Connect events.
 	}
 	return nil, nil
 }
 
+// copyEventForService gives a copy of the event on the Connect topic, with
+// the subject of the service.
 func copyEventForService(event stream.Event, service structs.ServiceName) stream.Event {
 	event.Topic = EventTopicServiceHealthConnect
-	payload := event.Payload.(EventPayloadCheckServiceNode)
+	payload := asType[EventPayloadCheckServiceNode](event.Payload)
 	payload.overrideKey = service.Name
-	if payload.Value.Service.EnterpriseMeta.NamespaceOrDefault() != service.EnterpriseMeta.NamespaceOrDefault() {
-		payload.overrideNamespace = service.EnterpriseMeta.NamespaceOrDefault()
+	if payload.Value.Service.NamespaceOrDefault() != service.NamespaceOrDefault() {
+		payload.overrideNamespace = service.NamespaceOrDefault()
 	}
-	if payload.Value.Service.EnterpriseMeta.PartitionOrDefault() != service.EnterpriseMeta.PartitionOrDefault() {
-		payload.overridePartition = service.EnterpriseMeta.PartitionOrDefault()
+	if payload.Value.Service.PartitionOrDefault() != service.PartitionOrDefault() {
+		payload.overridePartition = service.PartitionOrDefault()
 	}
 
 	event.Payload = payload
 	return event
 }
 
+// getPayloadCheckServiceNode gives the CheckServiceNode of a service health
+// payload, or nil for a different payload.
 func getPayloadCheckServiceNode(payload stream.Payload) *structs.CheckServiceNode {
 	ep, ok := payload.(EventPayloadCheckServiceNode)
 	if !ok {
@@ -644,10 +682,9 @@ func getPayloadCheckServiceNode(payload stream.Payload) *structs.CheckServiceNod
 	return ep.Value
 }
 
-// newServiceHealthEventsForNode returns health events for all services on the
-// given node. This mirrors some of the the logic in the oddly-named
-// parseCheckServiceNodes but is more efficient since we know they are all on
-// the same node.
+// newServiceHealthEventsForNode gives the health events of all the services
+// of a node. It is like parseCheckServiceNodes, but faster, because all the
+// services are on one node.
 func newServiceHealthEventsForNode(tx ReadTxn, idx uint64, node string, entMeta *acl.EnterpriseMeta, peerName string) ([]stream.Event, error) {
 	services, err := tx.Get(tableServices, indexNode, Query{
 		Value:          node,
@@ -658,26 +695,43 @@ func newServiceHealthEventsForNode(tx ReadTxn, idx uint64, node string, entMeta 
 		return nil, err
 	}
 
-	n, checksFunc, err := getNodeAndChecks(tx, node, entMeta, peerName)
+	n, checks, err := getNodeAndChecks(tx, node, entMeta, peerName)
 	if err != nil {
 		return nil, err
 	}
 
 	var events []stream.Event
 	for service := services.Next(); service != nil; service = services.Next() {
-		sn := service.(*structs.ServiceNode)
+		sn := asType[*structs.ServiceNode](service)
 
-		event := newServiceHealthEventRegister(idx, n, sn, checksFunc(sn.ServiceID))
+		event := newServiceHealthEventRegister(idx, n, sn, checks.forService(sn.ServiceID))
 		events = append(events, event)
 	}
 
 	return events, nil
 }
 
-// getNodeAndNodeChecks returns a the node structure and a function that returns
-// the full list of checks for a specific service on that node.
-func getNodeAndChecks(tx ReadTxn, node string, entMeta *acl.EnterpriseMeta, peerName string) (*structs.Node, serviceChecksFunc, error) {
-	// Fetch the node
+// nodeChecks holds the checks of a node: the node checks, and the service
+// checks by service ID.
+type nodeChecks struct {
+	node     structs.HealthChecks
+	services map[string]structs.HealthChecks
+}
+
+// forService gives the node checks and the checks of the service, in a new
+// slice.
+func (c *nodeChecks) forService(serviceID string) structs.HealthChecks {
+	svcChecks := c.services[serviceID]
+	// Make a new slice, so that append does not change the array of the
+	// node checks.
+	result := make(structs.HealthChecks, 0, len(c.node)+len(svcChecks))
+	result = append(result, c.node...)
+	result = append(result, svcChecks...)
+	return result
+}
+
+// getNodeAndChecks gives the node and all its checks.
+func getNodeAndChecks(tx ReadTxn, node string, entMeta *acl.EnterpriseMeta, peerName string) (*structs.Node, *nodeChecks, error) {
 	nodeRaw, err := tx.First(tableNodes, indexID, Query{
 		Value:          node,
 		EnterpriseMeta: *entMeta,
@@ -689,7 +743,7 @@ func getNodeAndChecks(tx ReadTxn, node string, entMeta *acl.EnterpriseMeta, peer
 	if nodeRaw == nil {
 		return nil, nil, ErrMissingNode
 	}
-	n := nodeRaw.(*structs.Node)
+	n := asType[*structs.Node](nodeRaw)
 
 	iter, err := tx.Get(tableChecks, indexNode, Query{
 		Value:          node,
@@ -700,36 +754,22 @@ func getNodeAndChecks(tx ReadTxn, node string, entMeta *acl.EnterpriseMeta, peer
 		return nil, nil, err
 	}
 
-	var nodeChecks structs.HealthChecks
-	var svcChecks map[string]structs.HealthChecks
-
-	for check := iter.Next(); check != nil; check = iter.Next() {
-		check := check.(*structs.HealthCheck)
+	checks := &nodeChecks{services: make(map[string]structs.HealthChecks)}
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		check := asType[*structs.HealthCheck](raw)
 		if check.ServiceID == "" {
-			nodeChecks = append(nodeChecks, check)
-		} else {
-			if svcChecks == nil {
-				svcChecks = make(map[string]structs.HealthChecks)
-			}
-			svcChecks[check.ServiceID] = append(svcChecks[check.ServiceID], check)
+			checks.node = append(checks.node, check)
+			continue
 		}
+		checks.services[check.ServiceID] = append(checks.services[check.ServiceID], check)
 	}
-	serviceChecks := func(serviceID string) structs.HealthChecks {
-		// Create a new slice so that append does not modify the array backing nodeChecks.
-		result := make(structs.HealthChecks, 0, len(nodeChecks))
-		result = append(result, nodeChecks...)
-		for _, check := range svcChecks[serviceID] {
-			result = append(result, check)
-		}
-		return result
-	}
-	return n, serviceChecks, nil
+	return n, checks, nil
 }
 
-type serviceChecksFunc func(serviceID string) structs.HealthChecks
-
+// newServiceHealthEventForService gives the register event of one service
+// instance.
 func newServiceHealthEventForService(tx ReadTxn, idx uint64, tuple nodeServiceTuple) (stream.Event, error) {
-	n, checksFunc, err := getNodeAndChecks(tx, tuple.Node, &tuple.EntMeta, tuple.PeerName)
+	n, checks, err := getNodeAndChecks(tx, tuple.Node, &tuple.EntMeta, tuple.PeerName)
 	if err != nil {
 		return stream.Event{}, err
 	}
@@ -749,10 +789,12 @@ func newServiceHealthEventForService(tx ReadTxn, idx uint64, tuple nodeServiceTu
 		return stream.Event{}, ErrMissingService
 	}
 
-	sn := raw.(*structs.ServiceNode)
-	return newServiceHealthEventRegister(idx, n, sn, checksFunc(sn.ServiceID)), nil
+	sn := asType[*structs.ServiceNode](raw)
+	return newServiceHealthEventRegister(idx, n, sn, checks.forService(sn.ServiceID)), nil
 }
 
+// newServiceHealthEventRegister gives a register event of a service
+// instance with its node and checks.
 func newServiceHealthEventRegister(
 	idx uint64,
 	node *structs.Node,
@@ -774,16 +816,14 @@ func newServiceHealthEventRegister(
 	}
 }
 
+// newServiceHealthEventDeregister gives a deregister event of a service
+// instance.
+//
+// The node part has only the node name, because the subscribers use it as
+// a key only. The ServiceNode in memdb has no NodeID or other node fields.
+// The store fills them only in the copies it gives to users. Also, when a
+// node deregisters, the node record does not exist any more.
 func newServiceHealthEventDeregister(idx uint64, sn *structs.ServiceNode) stream.Event {
-	// We actually only need the node name populated in the node part as it's only
-	// used as a key to know which service was deregistered so don't bother looking
-	// up the node in the DB. Note that while the ServiceNode does have NodeID
-	// etc. fields, they are never populated in memdb per the comment on that
-	// struct and only filled in when we return copies of the result to users.
-	// This is also important because if the service was deleted as part of a
-	// whole node deregistering then the node record won't actually exist now
-	// anyway and we'd have to plumb it through from the changeset above.
-
 	entMeta := sn.EnterpriseMeta
 	entMeta.Normalize()
 
