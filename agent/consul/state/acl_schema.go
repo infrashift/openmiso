@@ -5,6 +5,7 @@ package state
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/hashicorp/go-memdb"
@@ -31,90 +32,109 @@ const (
 )
 
 func tokensTableSchema() *memdb.TableSchema {
-	return &memdb.TableSchema{
-		Name: tableACLTokens,
-		Indexes: map[string]*memdb.IndexSchema{
-			indexAccessor: {
-				Name:         indexAccessor,
-				AllowMissing: false,
-				Unique:       true,
-				Indexer: indexerSingle[string, *structs.ACLToken]{
-					readIndex:  indexFromUUIDString,
-					writeIndex: indexAccessorIDFromACLToken,
-				},
+	indexes := tokenIDIndexes()
+	maps.Copy(indexes, tokenLinkIndexes())
+	maps.Copy(indexes, tokenLocalityIndexes())
+	return &memdb.TableSchema{Name: tableACLTokens, Indexes: indexes}
+}
+
+// tokenIDIndexes gives the indexes of the token IDs.
+func tokenIDIndexes() map[string]*memdb.IndexSchema {
+	return map[string]*memdb.IndexSchema{
+		indexAccessor: {
+			Name:         indexAccessor,
+			AllowMissing: false,
+			Unique:       true,
+			Indexer: indexerSingle[string, *structs.ACLToken]{
+				readIndex:  indexFromUUIDString,
+				writeIndex: indexAccessorIDFromACLToken,
 			},
-			indexID: {
-				Name:         indexID,
-				AllowMissing: false,
-				Unique:       true,
-				Indexer: indexerSingle[string, *structs.ACLToken]{
-					readIndex:  indexFromStringCaseSensitive,
-					writeIndex: indexSecretIDFromACLToken,
-				},
+		},
+		indexID: {
+			Name:         indexID,
+			AllowMissing: false,
+			Unique:       true,
+			Indexer: indexerSingle[string, *structs.ACLToken]{
+				readIndex:  indexFromStringCaseSensitive,
+				writeIndex: indexSecretIDFromACLToken,
 			},
-			indexPolicies: {
-				Name: indexPolicies,
-				// Need to allow missing for the anonymous token
-				AllowMissing: true,
-				Unique:       false,
-				Indexer: indexerMulti[Query, *structs.ACLToken]{
-					readIndex:       indexFromUUIDQuery,
-					writeIndexMulti: indexPoliciesFromACLToken,
-				},
+		},
+	}
+}
+
+// tokenLinkIndexes gives the indexes of the policies, roles and auth
+// methods of the tokens.
+func tokenLinkIndexes() map[string]*memdb.IndexSchema {
+	return map[string]*memdb.IndexSchema{
+		indexPolicies: {
+			Name: indexPolicies,
+			// The anonymous token has no policies.
+			AllowMissing: true,
+			Unique:       false,
+			Indexer: indexerMulti[Query, *structs.ACLToken]{
+				readIndex:       indexFromUUIDQuery,
+				writeIndexMulti: indexPoliciesFromACLToken,
 			},
-			indexRoles: {
-				Name:         indexRoles,
-				AllowMissing: true,
-				Unique:       false,
-				Indexer: indexerMulti[Query, *structs.ACLToken]{
-					readIndex:       indexFromUUIDQuery,
-					writeIndexMulti: indexRolesFromACLToken,
-				},
+		},
+		indexRoles: {
+			Name:         indexRoles,
+			AllowMissing: true,
+			Unique:       false,
+			Indexer: indexerMulti[Query, *structs.ACLToken]{
+				readIndex:       indexFromUUIDQuery,
+				writeIndexMulti: indexRolesFromACLToken,
 			},
-			indexAuthMethod: {
-				Name:         indexAuthMethod,
-				AllowMissing: true,
-				Unique:       false,
-				Indexer: indexerSingle[AuthMethodQuery, *structs.ACLToken]{
-					readIndex:  indexFromAuthMethodQuery,
-					writeIndex: indexAuthMethodFromACLToken,
-				},
+		},
+		indexAuthMethod: {
+			Name:         indexAuthMethod,
+			AllowMissing: true,
+			Unique:       false,
+			Indexer: indexerSingle[AuthMethodQuery, *structs.ACLToken]{
+				readIndex:  indexFromAuthMethodQuery,
+				writeIndex: indexAuthMethodFromACLToken,
 			},
-			indexLocality: {
-				Name:         indexLocality,
-				AllowMissing: false,
-				Unique:       false,
-				Indexer: indexerSingle[BoolQuery, *structs.ACLToken]{
-					readIndex:  indexFromBoolQuery,
-					writeIndex: indexLocalFromACLToken,
-				},
+		},
+	}
+}
+
+// tokenLocalityIndexes gives the indexes of the locality, the expiry times
+// and the service names of the tokens.
+func tokenLocalityIndexes() map[string]*memdb.IndexSchema {
+	return map[string]*memdb.IndexSchema{
+		indexLocality: {
+			Name:         indexLocality,
+			AllowMissing: false,
+			Unique:       false,
+			Indexer: indexerSingle[BoolQuery, *structs.ACLToken]{
+				readIndex:  indexFromBoolQuery,
+				writeIndex: indexLocalFromACLToken,
 			},
-			indexExpiresGlobal: {
-				Name:         indexExpiresGlobal,
-				AllowMissing: true,
-				Unique:       false,
-				Indexer: indexerSingle[*TimeQuery, *structs.ACLToken]{
-					readIndex:  indexFromTimeQuery,
-					writeIndex: indexExpiresGlobalFromACLToken,
-				},
+		},
+		indexExpiresGlobal: {
+			Name:         indexExpiresGlobal,
+			AllowMissing: true,
+			Unique:       false,
+			Indexer: indexerSingle[*TimeQuery, *structs.ACLToken]{
+				readIndex:  indexFromTimeQuery,
+				writeIndex: indexExpiresGlobalFromACLToken,
 			},
-			indexExpiresLocal: {
-				Name:         indexExpiresLocal,
-				AllowMissing: true,
-				Unique:       false,
-				Indexer: indexerSingle[*TimeQuery, *structs.ACLToken]{
-					readIndex:  indexFromTimeQuery,
-					writeIndex: indexExpiresLocalFromACLToken,
-				},
+		},
+		indexExpiresLocal: {
+			Name:         indexExpiresLocal,
+			AllowMissing: true,
+			Unique:       false,
+			Indexer: indexerSingle[*TimeQuery, *structs.ACLToken]{
+				readIndex:  indexFromTimeQuery,
+				writeIndex: indexExpiresLocalFromACLToken,
 			},
-			indexServiceName: {
-				Name:         indexServiceName,
-				AllowMissing: true,
-				Unique:       false,
-				Indexer: indexerMulti[Query, *structs.ACLToken]{
-					readIndex:       indexFromQuery,
-					writeIndexMulti: indexServiceNameFromACLToken,
-				},
+		},
+		indexServiceName: {
+			Name:         indexServiceName,
+			AllowMissing: true,
+			Unique:       false,
+			Indexer: indexerMulti[Query, *structs.ACLToken]{
+				readIndex:       indexFromQuery,
+				writeIndexMulti: indexServiceNameFromACLToken,
 			},
 		},
 	}
@@ -180,7 +200,7 @@ func rolesTableSchema() *memdb.TableSchema {
 			},
 			indexPolicies: {
 				Name: indexPolicies,
-				// Need to allow missing for the anonymous token
+				// The anonymous token has no policies.
 				AllowMissing: true,
 				Unique:       false,
 				Indexer: indexerMulti[Query, *structs.ACLRole]{

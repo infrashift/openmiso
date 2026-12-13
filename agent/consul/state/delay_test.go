@@ -15,12 +15,12 @@ func TestDelay(t *testing.T) {
 
 	d := NewDelay()
 
-	// An unknown key should have a time in the past.
+	// An unknown key has a time in the past.
 	if exp := d.GetExpiration("nope", nil); !exp.Before(time.Now()) {
 		t.Fatalf("bad: %v", exp)
 	}
 
-	// Add a key and set a short expiration.
+	// Add a key with a short delay.
 	now := time.Now()
 	delay := 250 * time.Millisecond
 	d.SetExpiration("bye", now, delay, nil)

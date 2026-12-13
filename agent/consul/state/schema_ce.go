@@ -10,7 +10,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-func partitionedIndexEntryName(entry string, _ string) string {
+func partitionedIndexEntryName(entry, _ string) string {
 	return entry
 }
 

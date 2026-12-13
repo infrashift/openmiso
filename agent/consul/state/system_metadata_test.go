@@ -61,7 +61,7 @@ func TestStore_SystemMetadata(t *testing.T) {
 		"key3": "",
 	})
 
-	// Missing results are nil
+	// A key that is not in the store gives nil.
 	_, entry, err := s.SystemMetadataGet(nil, "key4")
 	require.NoError(t, err)
 	require.Nil(t, entry)
@@ -95,5 +95,4 @@ func TestStore_SystemMetadata(t *testing.T) {
 		"key3": "val3",
 		"key4": "val4",
 	})
-
 }

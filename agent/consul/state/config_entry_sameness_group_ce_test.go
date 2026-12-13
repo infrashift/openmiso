@@ -4,9 +4,10 @@
 package state
 
 import (
+	"testing"
+
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestStore_SamenessGroup_checkSamenessGroup(t *testing.T) {

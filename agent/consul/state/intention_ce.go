@@ -15,9 +15,11 @@ func intentionListTxn(tx ReadTxn, _ *acl.EnterpriseMeta) (memdb.ResultIterator, 
 	return tx.Get(tableConnectIntentions, "id")
 }
 
+// getSimplifiedIntentions gives the intentions in the simple form.
+// TODO(ADR-0013): Phase 7 adds the sameness groups.
 func getSimplifiedIntentions(
-	tx ReadTxn,
-	ws memdb.WatchSet,
+	_ ReadTxn,
+	_ memdb.WatchSet,
 	ixns structs.Intentions,
 ) (uint64, structs.Intentions, error) {
 	return 0, ixns, nil

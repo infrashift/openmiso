@@ -63,8 +63,7 @@ func TestStateStore_AutopilotCAS(t *testing.T) {
 		t.Fatalf("expected (false, nil), got: (%v, %#v)", ok, err)
 	}
 
-	// Check that the index is untouched and the entry
-	// has not been updated.
+	// The index and the entry stay the same.
 	idx, config, err := s.AutopilotConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +83,7 @@ func TestStateStore_AutopilotCAS(t *testing.T) {
 		t.Fatalf("expected (true, nil), got: (%v, %#v)", ok, err)
 	}
 
-	// Make sure the config was updated
+	// The store has the new configuration.
 	idx, config, err = s.AutopilotConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -124,10 +123,8 @@ func TestStateStore_Autopilot_Snapshot_Restore(t *testing.T) {
 
 	s2 := testStateStore(t)
 	restore := s2.Restore()
-	if err := restore.Autopilot(snapped); err != nil {
-		t.Fatalf("err: %s", err)
-	}
-	restore.Commit()
+	require.NoError(t, restore.Autopilot(snapped))
+	require.NoError(t, restore.Commit())
 
 	idx, res, err := s2.AutopilotConfig()
 	if err != nil {

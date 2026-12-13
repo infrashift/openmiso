@@ -76,7 +76,11 @@ Phase 5b removes the merge of the user sources and the agent flags ([ADR-0008](/
 Phase 6 makes one package at a time fully clean. A clean package is in `.lint-clean`, and the gates scan all of it: semscope, golangci-lint and lexiscope. The full scan of an inherited package omits rule 05, the assertion density ([ADR-0006](/decisions/adr-0006-assertions-only-for-program-invariants--01a260d90439.md)). Each step ends with `zmake verify` and the test groups.
 
 1. `acl`. Done. The package has no package variables, no unchecked type assertion and no function longer than 60 lines. `Enforce`, `PolicyRules.Check`, `loadRules`, `KeyWritePrefix` and the policy merger are now small functions. The merger uses two generic helpers. The comments are in STE. The ACL errors start with a lowercase letter. `PolicyRules.Validate` is now `Check`, `ACLResourceNotExistError` is now `ResourceNotExistError` and `resolver.DANGER_NO_AUTH` is now `resolver.DangerNoAuth`. The static authorizers (`AllowAll`, `DenyAll`, `ManageAll`) are values, not package variables. Two equal values compare as equal, so the ACL cache still reuses them.
-2. `agent/consul/state`, then `agent/consul/fsm`.
+2. `agent/consul/state`, then `agent/consul/fsm`. In progress.
+   - The state package has 21,616 lines of code and 37,026 lines of tests. Phase 6 cleans it in batches of files, as OpenRonin does.
+   - `.lint-clean` lists each clean file.
+   - Batch 1: 21 small files. `asType` checks the type of a memdb value. `addTableSchemas` asserts that each table name is unique.
+   - The tests skip G101 of gosec. whac checks the fake tokens of the tests.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

@@ -67,8 +67,10 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 					},
 					prefix: []indexValue{
 						{
-							source: Query{Value: "nOdE",
-								PeerName: "Peer1"},
+							source: Query{
+								Value:    "nOdE",
+								PeerName: "Peer1",
+							},
 							expected: []byte("peer1\x00node\x00"),
 						},
 					},
@@ -228,7 +230,7 @@ func testIndexerTableGatewayServices() map[string]indexerTestCase {
 		Port:    50123,
 	}
 	encodedPort := string([]byte{0x80, 0, 0, 0, 0, 0, 0xc3, 0xcb})
-	// On 32-bit systems the int encoding will be different
+	// A 32-bit system encodes the int in fewer bytes.
 	if strconv.IntSize == 32 {
 		encodedPort = string([]byte{0x80, 0, 0xc3, 0xcb})
 	}

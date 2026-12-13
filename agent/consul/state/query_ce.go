@@ -52,20 +52,21 @@ func prefixIndexFromQueryWithPeer(arg any) ([]byte, error) {
 	return nil, fmt.Errorf("unexpected type %T for Query prefix index", arg)
 }
 
-// prefixIndexFromQueryWithPeerWildcardable allows for a wildcard "*" peerName
-// to query for all peers _excluding_ structs.LocalPeerKeyword.
-// Assumes that non-local peers are prefixed with "peer:".
+// prefixIndexFromQueryWithPeerWildcardable gives the index prefix for a
+// query. The peer name "*" matches all the peers, but not the local peer.
+// The index names each peer with the prefix "peer:".
 func prefixIndexFromQueryWithPeerWildcardable(v Query) ([]byte, error) {
 	var b indexBuilder
 
 	peername := v.PeerOrEmpty()
-	if peername == "" {
+	switch peername {
+	case "":
 		b.String(strings.ToLower(structs.LocalPeerKeyword))
-	} else if peername == "*" {
-		// use b.Raw so we don't add null terminator to prefix
+	case "*":
+		// b.Raw does not add the null terminator to the prefix.
 		b.Raw([]byte("peer:"))
 		return b.Bytes(), nil
-	} else {
+	default:
 		b.String(strings.ToLower("peer:" + peername))
 	}
 

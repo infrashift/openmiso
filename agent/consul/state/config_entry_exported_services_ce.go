@@ -24,6 +24,8 @@ func getSimplifiedExportedServices(
 	return idx, &simple, err
 }
 
+// GetSimplifiedExportedServices gives the services that a partition
+// exports, in the simple form.
 func (s *Store) GetSimplifiedExportedServices(ws memdb.WatchSet, entMeta acl.EnterpriseMeta) (uint64, *SimplifiedExportedServices, error) {
 	tx := s.db.Txn(false)
 	defer tx.Abort()

@@ -9,8 +9,18 @@ import (
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/agent/consul/stream"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
+
+// asType gives a value that memdb returns as the type of its table. Each
+// table holds values of one type only, so a different type is a fault of
+// the program.
+func asType[T any](raw interface{}) T {
+	v, ok := raw.(T)
+	assert.That(ok, "a memdb table holds a value of a different type")
+	return v
+}
 
 // ReadTxn is implemented by memdb.Txn to perform read operations.
 type ReadTxn interface {
@@ -121,7 +131,7 @@ func (c *changeTrackerDB) WriteTxnRestore() *txn {
 
 type prePublishFuncType func(tx ReadTxn, changes Changes) ([]stream.Event, error)
 
-//go:generate mockery --name publishFuncType --inpackage
+//go:generate mockery --name publishFuncType --inpackage --testonly
 type publishFuncType func(events []stream.Event)
 
 // txn wraps a memdb.Txn to capture changes and send them to the EventPublisher.

@@ -4,7 +4,6 @@
 package state
 
 import (
-	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
@@ -172,26 +171,6 @@ func testIndexerTableACLBindingRules() map[string]indexerTestCase {
 			write: indexValue{
 				source:   obj,
 				expected: []byte("bindingrule\x00"),
-			},
-		},
-	}
-}
-
-func testIndexerTableACLAuthMethods() map[string]indexerTestCase {
-	obj := &structs.ACLAuthMethod{
-		Name:           "ThEAuthMethod",
-		EnterpriseMeta: acl.EnterpriseMeta{},
-	}
-	encodedName := []byte{0x74, 0x68, 0x65, 0x61, 0x75, 0x74, 0x68, 0x6d, 0x65, 0x74, 0x68, 0x6f, 0x64, 0x0}
-	return map[string]indexerTestCase{
-		indexID: {
-			read: indexValue{
-				source:   obj.Name,
-				expected: encodedName,
-			},
-			write: indexValue{
-				source:   obj,
-				expected: encodedName,
 			},
 		},
 	}

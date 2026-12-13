@@ -272,7 +272,8 @@ func TestMeshConfigSnapshot(t *testing.T) {
 			require.Len(t, buf.events, 1)
 			require.Len(t, buf.events[0], 1)
 
-			payload := buf.events[0][0].Payload.(EventPayloadConfigEntry)
+			payload, ok := buf.events[0][0].Payload.(EventPayloadConfigEntry)
+			require.True(t, ok)
 			require.Equal(t, pbsubscribe.ConfigEntryUpdate_Upsert, payload.Op)
 			require.Equal(t, entry, payload.Value)
 		})

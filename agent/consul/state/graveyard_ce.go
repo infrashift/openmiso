@@ -17,27 +17,27 @@ func (g *Graveyard) insertTombstoneWithTxn(tx WriteTxn, _ string, stone *Tombsto
 
 	if updateMax {
 		if err := indexUpdateMaxTxn(tx, stone.Index, "tombstones"); err != nil {
-			return fmt.Errorf("failed updating tombstone index: %v", err)
+			return fmt.Errorf("failed updating tombstone index: %w", err)
 		}
 	} else {
 		if err := tx.Insert(tableIndex, &IndexEntry{"tombstones", stone.Index}); err != nil {
-			return fmt.Errorf("failed updating tombstone index: %s", err)
+			return fmt.Errorf("failed updating tombstone index: %w", err)
 		}
 	}
 	return nil
 }
 
-// GetMaxIndexTxn returns the highest index tombstone whose key matches the
-// given context, using a prefix match.
+// GetMaxIndexTxn gives the highest index of the tombstones with a key that
+// starts with the prefix.
 func (g *Graveyard) GetMaxIndexTxn(tx ReadTxn, prefix string, _ *acl.EnterpriseMeta) (uint64, error) {
 	var lindex uint64
 	q := Query{Value: prefix, EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition()}
 	stones, err := tx.Get(tableTombstones, indexID+"_prefix", q)
 	if err != nil {
-		return 0, fmt.Errorf("failed querying tombstones: %s", err)
+		return 0, fmt.Errorf("failed querying tombstones: %w", err)
 	}
 	for stone := stones.Next(); stone != nil; stone = stones.Next() {
-		s := stone.(*Tombstone)
+		s := asType[*Tombstone](stone)
 		if s.Index > lindex {
 			lindex = s.Index
 		}

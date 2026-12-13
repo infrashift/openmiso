@@ -4,10 +4,11 @@
 package state
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/hashicorp/go-memdb"
+
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // newDBSchema creates and returns the memdb schema for the Store.
@@ -15,50 +16,50 @@ func newDBSchema() *memdb.DBSchema {
 	db := &memdb.DBSchema{Tables: make(map[string]*memdb.TableSchema)}
 
 	addTableSchemas(db,
-		authMethodsTableSchema,
-		autopilotConfigTableSchema,
-		bindingRulesTableSchema,
-		caBuiltinProviderTableSchema,
-		caConfigTableSchema,
-		caRootTableSchema,
-		checksTableSchema,
-		configTableSchema,
-		coordinatesTableSchema,
-		federationStateTableSchema,
-		freeVirtualIPTableSchema,
-		gatewayServicesTableSchema,
-		indexTableSchema,
-		intentionsTableSchema,
-		kindServiceNameTableSchema,
-		kvsTableSchema,
-		meshTopologyTableSchema,
-		nodesTableSchema,
-		peeringTableSchema,
-		peeringTrustBundlesTableSchema,
-		peeringSecretsTableSchema,
-		peeringSecretUUIDsTableSchema,
-		policiesTableSchema,
-		preparedQueriesTableSchema,
-		rolesTableSchema,
-		servicesTableSchema,
-		serviceVirtualIPTableSchema,
-		sessionChecksTableSchema,
-		sessionsTableSchema,
-		systemMetadataTableSchema,
-		tokensTableSchema,
-		tombstonesTableSchema,
-		usageTableSchema,
+		authMethodsTableSchema(),
+		autopilotConfigTableSchema(),
+		bindingRulesTableSchema(),
+		caBuiltinProviderTableSchema(),
+		caConfigTableSchema(),
+		caRootTableSchema(),
+		checksTableSchema(),
+		configTableSchema(),
+		coordinatesTableSchema(),
+		federationStateTableSchema(),
+		freeVirtualIPTableSchema(),
+		gatewayServicesTableSchema(),
+		indexTableSchema(),
+		intentionsTableSchema(),
+		kindServiceNameTableSchema(),
+		kvsTableSchema(),
+		meshTopologyTableSchema(),
+		nodesTableSchema(),
+		peeringTableSchema(),
+		peeringTrustBundlesTableSchema(),
+		peeringSecretsTableSchema(),
+		peeringSecretUUIDsTableSchema(),
+		policiesTableSchema(),
+		preparedQueriesTableSchema(),
+		rolesTableSchema(),
+		servicesTableSchema(),
+		serviceVirtualIPTableSchema(),
+		sessionChecksTableSchema(),
+		sessionsTableSchema(),
+		systemMetadataTableSchema(),
+		tokensTableSchema(),
+		tombstonesTableSchema(),
+		usageTableSchema(),
 	)
 	withEnterpriseSchema(db)
 	return db
 }
 
-func addTableSchemas(db *memdb.DBSchema, schemas ...func() *memdb.TableSchema) {
-	for _, fn := range schemas {
-		schema := fn()
-		if _, ok := db.Tables[schema.Name]; ok {
-			panic(fmt.Sprintf("duplicate table name: %s", schema.Name))
-		}
+// addTableSchemas adds the table schemas to the database schema. Each table
+// name must be unique.
+func addTableSchemas(db *memdb.DBSchema, schemas ...*memdb.TableSchema) {
+	for _, schema := range schemas {
+		_, found := db.Tables[schema.Name]
+		assert.That(!found, "duplicate table name: "+schema.Name)
 		db.Tables[schema.Name] = schema
 	}
 }
@@ -74,13 +75,13 @@ const (
 	indexDeleted = "deleted"
 )
 
-// indexTableSchema returns a new table schema used for tracking various the
-// latest raft index for a table or entities within a table.
+// indexTableSchema gives the schema of the index table. The table keeps the
+// last Raft index of each table, and of some entities in a table.
 //
-// The index table is necessary for tables that do not use tombstones. If the latest
-// items in the table are deleted, the max index of a table would appear to go
-// backwards. With the index table we can keep track of the latest update to a
-// table, even when that update is a delete of the most recent item.
+// A table without tombstones needs the index table. When a transaction
+// deletes the newest items of such a table, the maximum index of its items
+// goes down. The index table keeps the index of the last change, also when
+// the change is a delete.
 func indexTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableIndex,

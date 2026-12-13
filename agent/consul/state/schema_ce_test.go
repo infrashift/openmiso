@@ -3,5 +3,5 @@
 
 package state
 
-func addEnterpriseIndexerTestCases(testcases map[string]func() map[string]indexerTestCase) {
+func addEnterpriseIndexerTestCases(_ map[string]func() map[string]indexerTestCase) {
 }

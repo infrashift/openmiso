@@ -67,7 +67,8 @@ func TestCARootsSnapshot(t *testing.T) {
 		require.Len(t, buf.events, 1)
 		require.Len(t, buf.events[0], 1)
 
-		payload := buf.events[0][0].Payload.(EventPayloadCARoots)
+		payload, ok := buf.events[0][0].Payload.(EventPayloadCARoots)
+		require.True(t, ok)
 		require.Empty(t, payload.CARoots)
 	})
 

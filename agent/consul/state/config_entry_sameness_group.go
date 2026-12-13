@@ -6,12 +6,13 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// GetSamenessGroup returns a SamenessGroupConfigEntry from the state
-// store using the provided parameters.
+// GetSamenessGroup gives the sameness group config entry with the name in
+// the partition. An entry in overrides replaces the stored entry.
 func (s *Store) GetSamenessGroup(ws memdb.WatchSet,
 	name string,
 	overrides map[configentry.KindName]structs.ConfigEntry,
-	partition string) (uint64, *structs.SamenessGroupConfigEntry, error) {
+	partition string,
+) (uint64, *structs.SamenessGroupConfigEntry, error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
 

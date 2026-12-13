@@ -147,8 +147,8 @@ func TestStore_peersForService(t *testing.T) {
 			idx, peers, err := peersForServiceTxn(tx, nil, queryName, acl.DefaultEnterpriseMeta())
 			require.NoError(t, err)
 
-			// This is a little weird, but when there are no results, the index returned should be the max index for the
-			// config entries table so that the caller can watch for changes to it
+			// With no results, the index is the maximum index of the config
+			// entries table. Then the caller can watch that table.
 			if len(peers) == 0 {
 				require.Equal(t, maxIndexTxn(tx, tableConfigEntries), idx)
 			} else {
