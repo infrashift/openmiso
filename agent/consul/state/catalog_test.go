@@ -2350,7 +2350,6 @@ func TestStateStore_ServicesByNodeMeta(t *testing.T) {
 	})
 
 	t.Run("Uses watchLimit to limit the number of watches", func(t *testing.T) {
-
 		var idx uint64 = 6
 		for i := 0; i < watchLimit+2; i++ {
 			node := fmt.Sprintf("many%d", i)
@@ -7827,4 +7826,69 @@ func TestStateStore_ServiceAddressNodes_Index(t *testing.T) {
 	idx, _, err = s.ServiceAddressNodes(nil, "10.1.2.3", structs.DefaultEnterpriseMetaInDefaultPartition(), "")
 	require.NoError(t, err)
 	require.Equal(t, uint64(3), idx)
+}
+
+// TestStateStore_ServiceDump_PeerIndex checks that a dump of all the services
+// of a peer gives the index of the peer, and watches the services of the peer.
+func TestStateStore_ServiceDump_PeerIndex(t *testing.T) {
+	s := testStateStore(t)
+	testRegisterNode(t, s, 1, "local")
+	testRegisterService(t, s, 2, "local", "db")
+
+	peerReg := func(idx uint64, svc string) {
+		t.Helper()
+		require.NoError(t, s.EnsureRegistration(idx, &structs.RegisterRequest{
+			Node:     "remote",
+			Address:  "10.0.0.2",
+			PeerName: "peer1",
+			Service: &structs.NodeService{
+				ID:       svc,
+				Service:  svc,
+				PeerName: "peer1",
+			},
+		}))
+	}
+	peerReg(3, "web")
+
+	ws := memdb.NewWatchSet()
+	idx, nodes, err := s.ServiceDump(ws, "", false, nil, "peer1")
+	require.NoError(t, err)
+	require.Len(t, nodes, 1)
+	require.Equal(t, uint64(3), idx)
+
+	// A local write does not change the dump of the peer.
+	testRegisterService(t, s, 4, "local", "cache")
+	ws = memdb.NewWatchSet()
+	idx, _, err = s.ServiceDump(ws, "", false, nil, "peer1")
+	require.NoError(t, err)
+	require.Equal(t, uint64(3), idx)
+
+	// A write of the peer wakes the query.
+	peerReg(5, "api")
+	require.True(t, watchFired(ws))
+}
+
+// TestStateStore_NodeDump_DoesNotChangeNodeMeta checks that a node dump does
+// not write the server version into the metadata of the stored node.
+func TestStateStore_NodeDump_DoesNotChangeNodeMeta(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.EnsureRegistration(1, &structs.RegisterRequest{
+		Node:     "server1",
+		Address:  "10.0.0.1",
+		NodeMeta: map[string]string{"rack": "r1"},
+		Service: &structs.NodeService{
+			ID:      structs.ConsulServiceID,
+			Service: structs.ConsulServiceName,
+			Meta:    map[string]string{"version": "0.1.0"},
+		},
+	}))
+
+	_, dump, err := s.NodeDump(nil, nil, "")
+	require.NoError(t, err)
+	require.Len(t, dump, 1)
+	require.Equal(t, "0.1.0", dump[0].Meta[structs.MetaConsulVersion])
+
+	_, node, err := s.GetNode("server1", nil, "")
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"rack": "r1"}, node.Meta)
 }

@@ -290,6 +290,8 @@ change it.
 
 ### Fixed
 
+- A service dump of a peer gave the raft index of the local catalog. A query that waited on the services of a peer did not see a change of the peer.
+- A node dump wrote the server version into the metadata of the stored node. Now the dump writes the version into a copy of the metadata.
 - A catalog query for the instances with a service address gave the raft index 0. A query that waited on the address returned only at its time limit. Now the query gives the index of the services.
 
 - Two or more terminating gateways can name one service. Before, a write or a delete of a destination for that service changed the link of only one gateway. The other gateways then used the wrong kind for the service, and their proxies did not get the destination. Now each gateway link gets the new kind.

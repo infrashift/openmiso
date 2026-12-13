@@ -90,3 +90,5 @@ agent/consul/state/peering_ce.go
 agent/consul/state/config_entry.go
 agent/consul/state/config_entry_ce.go
 agent/consul/state/acl.go
+agent/consul/state/catalog.go
+agent/consul/state/catalog_ce.go

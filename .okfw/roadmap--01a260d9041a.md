@@ -105,6 +105,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 18e: catalog.go, the service read code. Smaller functions replace the node service lookup and the service list by node metadata. ServiceAddressNodes gives the index of the services. ErrNodeIDOrNameRequired replaces a text match in the dataplane service.
    - Batch 18f: catalog.go, the service delete and the virtual IP free. Smaller functions replace deleteServiceTxn and freeServiceVirtualIP.
    - Batch 18g: catalog.go, the check code. Smaller functions replace the check write and the check delete. One function collects the checks of an iterator.
+   - Batch 18h: catalog.go, the health reads and the dumps. A service dump of a peer gives the index of the peer. A node dump does not change the stored node. catalog.go and catalog_ce.go are in `.lint-clean`.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.
