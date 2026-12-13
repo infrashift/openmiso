@@ -6,6 +6,7 @@ package state
 import (
 	"context"
 	crand "crypto/rand"
+	"errors"
 	"fmt"
 	"reflect"
 	"sort"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	libassert "github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/lib/stringslice"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
@@ -73,7 +75,7 @@ func TestStateStore_GetNodeID(t *testing.T) {
 		t.Fatalf("out should not be nil and contain nodeId, but was:=%#v", out)
 	}
 
-	// Case insensitive lookup should work as well
+	// A case-insensitive lookup must also work.
 	_, out, err = s.GetNodeID(types.NodeID("00a916bC-a357-4a19-b886-59419fceeAAA"), nil, "")
 	require.NoError(t, err)
 	if out == nil || out.ID != nodeID {
@@ -109,7 +111,7 @@ func TestStateStore_GetNode(t *testing.T) {
 		// now exists
 		assertExists(t, s, "node1", "", 1)
 
-		// Case insensitive lookup should work as well
+		// A case-insensitive lookup must also work.
 		assertExists(t, s, "NoDe1", "", 1)
 	})
 
@@ -120,7 +122,7 @@ func TestStateStore_GetNode(t *testing.T) {
 		assertNotExist(t, s, "node1", "")
 		assertNotExist(t, s, "node1", "my-peer")
 
-		// Create one with no peer, and one with a peer to test a peer-name crossing issue.
+		// Create one with no peer, and one with a peer, to test a mix-up of peer names.
 		testRegisterNode(t, s, 1, "node1")
 		testRegisterNodeOpts(t, s, 2, "node1", func(n *structs.Node) error {
 			n.PeerName = "my-peer"
@@ -131,7 +133,7 @@ func TestStateStore_GetNode(t *testing.T) {
 		assertExists(t, s, "node1", "", 1)
 		assertExists(t, s, "node1", "my-peer", 2)
 
-		// Case insensitive lookup should work as well
+		// A case-insensitive lookup must also work.
 		assertExists(t, s, "NoDe1", "", 1)
 		assertExists(t, s, "NoDe1", "my-peer", 2)
 	})
@@ -189,7 +191,7 @@ func TestStateStore_ensureNoNodeWithSimilarNameTxn(t *testing.T) {
 	require.NoError(t, ensureNoNodeWithSimilarNameTxn(tx, node, true),
 		"Should not clash with another similar node name without ID")
 
-	// Set node1's Serf health to failing and replace it.
+	// Set node1's Serf health to critical and replace it.
 	newNode := &structs.Node{
 		ID:      makeRandomNodeID(t),
 		Node:    "node1",
@@ -211,7 +213,7 @@ func TestStateStore_EnsureRegistration(t *testing.T) {
 
 	run := func(t *testing.T, peerName string) {
 		s := testStateStore(t)
-		// Start with just a node.
+		// Start with only a node.
 		nodeID := makeRandomNodeID(t)
 
 		makeReq := func(f func(*structs.RegisterRequest)) *structs.RegisterRequest {
@@ -429,8 +431,8 @@ func TestStateStore_EnsureRegistration(t *testing.T) {
 			verifyCheck(t)
 		})
 
-		// Add a service check which should populate the ServiceName
-		// and ServiceTags fields in the response.
+		// Add a service check. The response must then have the ServiceName
+		// and ServiceTags fields.
 		testutil.RunStep(t, "add a service check", func(t *testing.T) {
 			req := makeReq(func(req *structs.RegisterRequest) {
 				req.Service = &structs.NodeService{
@@ -549,7 +551,8 @@ func TestStateStore_EnsureRegistration(t *testing.T) {
 			require.NoError(t, s.EnsureRegistration(7, req))
 
 			select {
-			case <-ws.WatchCh(context.Background()):
+			case watchErr := <-ws.WatchCh(context.Background()):
+				require.NoError(t, watchErr)
 			case <-time.After(100 * time.Millisecond):
 				t.Fatal("WatchSet did not trigger after service registration")
 			}
@@ -670,7 +673,7 @@ func TestStateStore_EnsureRegistration_Restore(t *testing.T) {
 
 		s := testStateStore(t)
 
-		// Start with just a node.
+		// Start with only a node.
 		testutil.RunStep(t, "add a node", func(t *testing.T) {
 			req := makeReq(nil)
 			restore := s.Restore()
@@ -811,7 +814,7 @@ func TestStateStore_EnsureRegistration_Restore(t *testing.T) {
 }
 
 func deprecatedEnsureNodeWithoutIDCanRegister(t *testing.T, s *Store, nodeName string, txIdx uint64) {
-	// All the following is deprecated, and should be removed in future Consul versions
+	// All of this is old behavior. Remove it in a future version.
 	in := &structs.Node{
 		Node:    nodeName,
 		Address: "1.1.1.9",
@@ -841,8 +844,8 @@ func TestStateStore_EnsureNodeDeprecated(t *testing.T) {
 	deprecatedEnsureNodeWithoutIDCanRegister(t, s, firstNodeName, 1)
 
 	newNodeID := types.NodeID("00a916bc-a357-4a19-b886-59419fcee50c")
-	// With this request, we basically add a node ID to existing node
-	// and change its address
+	// With this request, we add a node ID to the node that exists
+	// and change its address.
 	in := &structs.Node{
 		ID:      newNodeID,
 		Node:    firstNodeName,
@@ -865,13 +868,13 @@ func TestStateStore_EnsureNodeDeprecated(t *testing.T) {
 		t.Fatalf("[DEPRECATED] bad CreateIndex/ModifyIndex returned: %#v", out)
 	}
 
-	// Now, lets update IP Address without providing any ID
-	// Only name of node will be used to match
+	// Now update the IP address without an ID.
+	// The store uses only the name of the node to find a match.
 	in = &structs.Node{
 		Node:    firstNodeName,
 		Address: "1.1.7.10",
 	}
-	if err := s.EnsureNode(7, in); err != nil {
+	if err = s.EnsureNode(7, in); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	// Retrieve the node again
@@ -880,7 +883,7 @@ func TestStateStore_EnsureNodeDeprecated(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Node has updated information, its ID has been removed (deprecated, but working)
+	// The node has the new information. The update removed its ID (deprecated, but it works).
 	if idx != 7 || out.Node != firstNodeName || out.ID != "" || out.Address != "1.1.7.10" {
 		t.Fatalf("[DEPRECATED] bad node returned: %#v", out)
 	}
@@ -956,7 +959,7 @@ func TestNodeRenamingNodes(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Renaming node2 into node1 should fail
+	// A rename of node2 to node1 must fail.
 	in2Modify := &structs.Node{
 		ID:      nodeID2,
 		Node:    "node1",
@@ -966,7 +969,7 @@ func TestNodeRenamingNodes(t *testing.T) {
 		t.Fatalf("Renaming node2 into node1 should fail")
 	}
 
-	// Conflict with case insensitive matching as well
+	// A case-insensitive match also causes a conflict.
 	in2Modify = &structs.Node{
 		ID:      nodeID2,
 		Node:    "NoDe1",
@@ -986,7 +989,7 @@ func TestNodeRenamingNodes(t *testing.T) {
 		t.Fatalf("Renaming node2 into node1 should fail")
 	}
 
-	// No conflict, should work
+	// No conflict. This must work.
 	in2Modify = &structs.Node{
 		ID:      nodeID2,
 		Node:    "node2bis",
@@ -1020,7 +1023,7 @@ func TestNodeRenamingNodes(t *testing.T) {
 func TestStateStore_EnsureNode(t *testing.T) {
 	s := testStateStore(t)
 
-	// Fetching a non-existent node returns nil
+	// A get of a node that does not exist returns nil.
 	if _, node, err := s.GetNode("node1", nil, ""); node != nil || err != nil {
 		t.Fatalf("expected (nil, nil), got: (%#v, %#v)", node, err)
 	}
@@ -1032,7 +1035,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		Address: "1.1.1.1",
 	}
 
-	// Ensure the node is registered in the db
+	// Make sure that the db has the node.
 	if err := s.EnsureNode(1, in); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -1043,12 +1046,12 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Correct node was returned
+	// The get returned the correct node.
 	if out.Node != "node1" || out.Address != "1.1.1.1" {
 		t.Fatalf("bad node returned: %#v", out)
 	}
 
-	// Indexes are set properly
+	// The indexes are correct.
 	if out.CreateIndex != 1 || out.ModifyIndex != 1 {
 		t.Fatalf("bad node index: %#v", out)
 	}
@@ -1062,7 +1065,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		Node:    in.Node,
 		Address: "1.1.1.2",
 	}
-	if err := s.EnsureNode(2, in2); err != nil {
+	if err = s.EnsureNode(2, in2); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
@@ -1072,7 +1075,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Node and indexes were updated
+	// The update changed the node and the indexes.
 	if out.CreateIndex != 1 || out.ModifyIndex != 2 || out.Address != "1.1.1.2" {
 		t.Fatalf("bad: %#v", out)
 	}
@@ -1080,8 +1083,8 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Re-inserting data should not modify ModifiedIndex
-	if err := s.EnsureNode(3, in2); err != nil {
+	// A second insert of the same data must not change ModifiedIndex.
+	if err = s.EnsureNode(3, in2); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	_, out, err = s.GetNode("node1", nil, "")
@@ -1098,7 +1101,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		Node:    in.Node,
 		Address: "1.1.1.3",
 	}
-	if err := s.EnsureNode(3, in3); err != nil {
+	if err = s.EnsureNode(3, in3); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	idx, out, err = s.GetNode("node1", nil, "")
@@ -1113,7 +1116,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 	}
 
 	// Update index to 4, no change
-	if err := s.EnsureNode(4, in); err != nil {
+	if err = s.EnsureNode(4, in); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -1123,7 +1126,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		ID:      types.NodeID("cda916bc-a357-4a19-b886-59419fcee50c"),
 		Address: "1.1.1.2",
 	}
-	if err := s.EnsureNode(6, in); err != nil {
+	if err = s.EnsureNode(6, in); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
@@ -1143,7 +1146,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Node and indexes were updated
+	// The update changed the node and the indexes.
 	if out.CreateIndex != 1 || out.ModifyIndex != 6 || out.Address != "1.1.1.2" || out.Node != "node1-renamed" {
 		t.Fatalf("bad: %#v", out)
 	}
@@ -1153,8 +1156,8 @@ func TestStateStore_EnsureNode(t *testing.T) {
 
 	newNodeID := types.NodeID("d0347693-65cc-4d9f-a6e0-5025b2e6513f")
 
-	// Set a Serf check on the new node to inform whether to allow changing ID
-	if err := s.EnsureCheck(8, &structs.HealthCheck{
+	// Set a Serf check on the new node. The check tells the store if it can change the ID.
+	if err = s.EnsureCheck(8, &structs.HealthCheck{
 		Node:    "node1-renamed",
 		CheckID: structs.SerfCheckID,
 		Status:  api.HealthPassing,
@@ -1162,23 +1165,23 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Adding another node with same name should fail
+	// An add of another node with the same name must fail.
 	in = &structs.Node{
 		Node:    "node1-renamed",
 		ID:      newNodeID,
 		Address: "1.1.1.7",
 	}
-	if err := s.EnsureNode(9, in); err == nil {
+	if err = s.EnsureNode(9, in); err == nil {
 		t.Fatalf("There should be an error since node1-renamed already exists")
 	}
 
-	// Adding another node with same name but different case should fail
+	// An add of another node with the same name but a different case must fail.
 	in = &structs.Node{
 		Node:    "Node1-RENAMED",
 		ID:      newNodeID,
 		Address: "1.1.1.7",
 	}
-	if err := s.EnsureNode(9, in); err == nil {
+	if err = s.EnsureNode(9, in); err == nil {
 		t.Fatalf("err: %s", err)
 	}
 
@@ -1188,7 +1191,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		ID:      newNodeID,
 		Address: "1.1.1.7",
 	}
-	if err := s.EnsureNode(10, in); err != nil {
+	if err = s.EnsureNode(10, in); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
@@ -1199,13 +1202,13 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("Node should exist, but was null")
 	}
 
-	// Renaming should fail
+	// The rename must fail.
 	in = &structs.Node{
 		Node:    "Node1bis",
 		ID:      newNodeID,
 		Address: "1.1.1.7",
 	}
-	if err := s.EnsureNode(10, in); err != nil {
+	if err = s.EnsureNode(10, in); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
@@ -1214,7 +1217,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Node and indexes were updated
+	// The update changed the node and the indexes.
 	if out.ID != newNodeID || out.CreateIndex != 10 || out.ModifyIndex != 10 || out.Address != "1.1.1.7" || out.Node != "Node1bis" {
 		t.Fatalf("bad: %#v", out)
 	}
@@ -1222,34 +1225,34 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Renaming to same value as first node should fail as well
-	// Adding another node with same name but different case should fail
+	// A rename to the name of the first node must also fail.
+	// An add of another node with the same name but a different case must fail.
 	in = &structs.Node{
 		Node:    "node1-renamed",
 		ID:      newNodeID,
 		Address: "1.1.1.7",
 	}
-	if err := s.EnsureNode(11, in); err == nil {
+	if err = s.EnsureNode(11, in); err == nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// It should fail also with different case
+	// It must also fail with a different case.
 	in = &structs.Node{
 		Node:    "Node1-Renamed",
 		ID:      newNodeID,
 		Address: "1.1.1.7",
 	}
-	if err := s.EnsureNode(11, in); err == nil {
+	if err = s.EnsureNode(11, in); err == nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// But should work if names are different
+	// But it must work if the names are different.
 	in = &structs.Node{
 		Node:    "Node1-Renamed2",
 		ID:      newNodeID,
 		Address: "1.1.1.7",
 	}
-	if err := s.EnsureNode(12, in); err != nil {
+	if err = s.EnsureNode(12, in); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	idx, out, err = s.GetNode("Node1-Renamed2", nil, "")
@@ -1257,7 +1260,7 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Node and indexes were updated
+	// The update changed the node and the indexes.
 	if out.ID != newNodeID || out.CreateIndex != 10 || out.ModifyIndex != 12 || out.Address != "1.1.1.7" || out.Node != "Node1-Renamed2" {
 		t.Fatalf("bad: %#v", out)
 	}
@@ -1265,21 +1268,21 @@ func TestStateStore_EnsureNode(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// All the remaining tests are deprecated, please remove them on next Consul major release
-	// See https://github.com/hashicorp/consul/pull/3983 for context
+	// All the tests after this point test old behavior. Remove them in the next major release.
+	// See https://github.com/hashicorp/consul/pull/3983 for context.
 
-	// Deprecated behavior is following
+	// The deprecated behavior follows.
 	deprecatedEnsureNodeWithoutIDCanRegister(t, s, "new-node-without-id", 13)
 
-	// Deprecated, but should work as well
+	// Deprecated, but it must also work.
 	deprecatedEnsureNodeWithoutIDCanRegister(t, s, "new-node-without-id", 14)
 
-	// All of this is deprecated as well, should be removed
+	// All of this is also deprecated. Remove it.
 	in = &structs.Node{
 		Node:    "Node1-Renamed2",
 		Address: "1.1.1.66",
 	}
-	if err := s.EnsureNode(15, in); err != nil {
+	if err = s.EnsureNode(15, in); err != nil {
 		t.Fatalf("[DEPRECATED] it should work, err:= %q", err)
 	}
 	_, out, err = s.GetNode("Node1-Renamed2", nil, "")
@@ -1319,12 +1322,12 @@ func TestStateStore_GetNodes(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Highest index was returned.
+	// The call returned the highest index.
 	if idx != 2 {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// All nodes were returned.
+	// The call returned all nodes.
 	if n := len(nodes); n != 3 {
 		t.Fatalf("bad node count: %d", n)
 	}
@@ -1364,7 +1367,9 @@ func BenchmarkGetNodes(b *testing.B) {
 
 	ws := memdb.NewWatchSet()
 	for i := 0; i < b.N; i++ {
-		s.Nodes(ws, nil, "")
+		if _, _, err := s.Nodes(ws, nil, ""); err != nil {
+			b.Fatalf("err: %v", err)
+		}
 	}
 }
 
@@ -1418,9 +1423,9 @@ func TestStateStore_GetNodesByMeta(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		_, result, err := s.NodesByMeta(nil, tc.filters, nil, "")
-		if err != nil {
-			t.Fatalf("bad: %v", err)
+		_, result, metaErr := s.NodesByMeta(nil, tc.filters, nil, "")
+		if metaErr != nil {
+			t.Fatalf("bad: %v", metaErr)
 		}
 
 		if len(result) != len(tc.nodes) {
@@ -1441,7 +1446,7 @@ func TestStateStore_GetNodesByMeta(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Make an unrelated modification and make sure the watch doesn't fire.
+	// Make an unrelated change and make sure that the watch does not fire.
 	testRegisterNodeWithMeta(t, s, 3, "node3", map[string]string{"foo": "bar"})
 	if watchFired(ws) {
 		t.Fatalf("bad")
@@ -1513,7 +1518,7 @@ func TestStateStore_NodeServices(t *testing.T) {
 	})
 
 	t.Run("Bad node", func(t *testing.T) {
-		// Bad node, and not a UUID (should not get a UUID error).
+		// Bad node, and not a UUID (it must not cause a UUID error).
 		_, ns, err := s.NodeServices(nil, "nope", nil, "")
 		require.NoError(t, err)
 		require.Nil(t, ns)
@@ -1540,13 +1545,13 @@ func TestStateStore_DeleteNode(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// The node was removed
+	// The delete removed the node.
 	if idx, n, err := s.GetNode("node1", nil, ""); err != nil || n != nil || idx != 3 {
 		t.Fatalf("bad: %#v %d (err: %#v)", n, idx, err)
 	}
 
-	// Associated service was removed. Need to query this directly out of
-	// the DB to make sure it is actually gone.
+	// The delete removed the related service. Query the DB directly to make
+	// sure that it does not exist.
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 	services, err := tx.Get(tableServices, indexID, NodeServiceQuery{Node: "node1", Service: "service1"})
@@ -1557,7 +1562,7 @@ func TestStateStore_DeleteNode(t *testing.T) {
 		t.Fatalf("bad: %#v", service)
 	}
 
-	// Associated health check was removed.
+	// The delete removed the related health check.
 	checks, err := tx.Get(tableChecks, indexID, NodeCheckQuery{Node: "node1", CheckID: "check1"})
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -1566,13 +1571,13 @@ func TestStateStore_DeleteNode(t *testing.T) {
 		t.Fatalf("bad: %#v", check)
 	}
 
-	// Indexes were updated.
+	// The delete updated the indexes.
 	assert.Equal(t, uint64(3), catalogChecksMaxIndex(tx, nil, ""))
 	assert.Equal(t, uint64(3), catalogServicesMaxIndex(tx, nil, ""))
 	assert.Equal(t, uint64(3), catalogNodesMaxIndex(tx, nil, ""))
 
-	// Deleting a nonexistent node should be idempotent and not return
-	// an error
+	// A delete of a node that does not exist is idempotent and does not
+	// return an error.
 	if err := s.DeleteNode(4, "node1", nil, ""); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -1591,7 +1596,7 @@ func TestStateStore_Node_Snapshot(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	testRegisterNode(t, s, 3, "node3")
 
 	// Verify the snapshot.
@@ -1603,7 +1608,7 @@ func TestStateStore_Node_Snapshot(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 	for i := 0; i < 3; i++ {
-		node := nodes.Next().(*structs.Node)
+		node := asType[*structs.Node](nodes.Next())
 		if node == nil {
 			t.Fatalf("unexpected end of nodes")
 		}
@@ -1627,7 +1632,7 @@ func TestStateStore_EnsureService(t *testing.T) {
 
 	s := testStateStore(t)
 
-	// Fetching services for a node with none returns nil.
+	// A get of the services for a node with no services returns nil.
 	ws := memdb.NewWatchSet()
 	idx, res, err := s.NodeServices(ws, "node1", nil, "")
 	if err != nil || res != nil || idx != 0 {
@@ -1645,8 +1650,8 @@ func TestStateStore_EnsureService(t *testing.T) {
 		EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition(),
 	}
 
-	// Creating a service without a node returns an error.
-	if err := s.EnsureService(1, "node1", ns1); err != ErrMissingNode {
+	// A create of a service without a node returns an error.
+	if err = s.EnsureService(1, "node1", ns1); !errors.Is(err, ErrMissingNode) {
 		t.Fatalf("expected %#v, got: %#v", ErrMissingNode, err)
 	}
 	if watchFired(ws) {
@@ -1677,7 +1682,7 @@ func TestStateStore_EnsureService(t *testing.T) {
 	ns2 := *ns1
 	ns2.ID = "service2"
 	for _, n := range []string{"node1", "node2"} {
-		if err := s.EnsureService(20, n, &ns2); err != nil {
+		if err = s.EnsureService(20, n, &ns2); err != nil {
 			t.Fatalf("err: %s", err)
 		}
 	}
@@ -1690,7 +1695,7 @@ func TestStateStore_EnsureService(t *testing.T) {
 	}
 	ns3 := *ns1
 	ns3.ID = "service3"
-	if err := s.EnsureService(30, "node2", &ns3); err != nil {
+	if err = s.EnsureService(30, "node2", &ns3); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if watchFired(ws) {
@@ -1708,7 +1713,7 @@ func TestStateStore_EnsureService(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Only the services for the requested node are returned.
+	// The call returns only the services for the requested node.
 	if out == nil || len(out.Services) != 2 {
 		t.Fatalf("bad services: %#v", out)
 	}
@@ -1726,19 +1731,19 @@ func TestStateStore_EnsureService(t *testing.T) {
 		t.Fatalf("bad: %#v %#v", ns2, svc)
 	}
 
-	// Index tables were updated.
+	// The write updated the index tables.
 	assert.Equal(t, uint64(30), catalogServicesMaxIndex(s.db.ReadTxn(), nil, ""))
 
 	// Update a service registration.
 	ns1.Address = "1.1.1.2"
-	if err := s.EnsureService(40, "node1", ns1); err != nil {
+	if err = s.EnsureService(40, "node1", ns1); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Retrieve the service again and ensure it matches..
+	// Get the service again and make sure that it matches.
 	idx, out, err = s.NodeServices(nil, "node1", nil, "")
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -1755,7 +1760,7 @@ func TestStateStore_EnsureService(t *testing.T) {
 		t.Fatalf("bad: %#v", svc)
 	}
 
-	// Index tables were updated.
+	// The write updated the index tables.
 	assert.Equal(t, uint64(40), catalogServicesMaxIndex(s.db.ReadTxn(), nil, ""))
 }
 
@@ -1846,7 +1851,7 @@ func TestStateStore_EnsureService_VirtualIPAssign(t *testing.T) {
 	}
 	require.NoError(t, s.EnsureService(11, "node1", ns2))
 
-	// Make sure the virtual IP has been incremented for the redis service.
+	// Make sure that the virtual IP for the redis service increased.
 	vip, err = s.VirtualIPForService(structs.PeeredServiceName{ServiceName: structs.ServiceName{Name: "redis"}})
 	require.NoError(t, err)
 	assert.Equal(t, "240.0.0.2", vip)
@@ -1867,7 +1872,7 @@ func TestStateStore_EnsureService_VirtualIPAssign(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "", vip)
 
-	// Register another instance of redis-proxy and make sure the virtual IP is unchanged.
+	// Register another instance of redis-proxy and make sure that the virtual IP does not change.
 	ns3 := &structs.NodeService{
 		Kind:    structs.ServiceKindConnectProxy,
 		ID:      "redis-proxy2",
@@ -1883,7 +1888,7 @@ func TestStateStore_EnsureService_VirtualIPAssign(t *testing.T) {
 	}
 	require.NoError(t, s.EnsureService(13, "node1", ns3))
 
-	// Make sure the virtual IP is unchanged for the redis service.
+	// Make sure that the virtual IP for the redis service did not change.
 	vip, err = s.VirtualIPForService(structs.PeeredServiceName{ServiceName: structs.ServiceName{Name: "redis"}})
 	require.NoError(t, err)
 	assert.Equal(t, "240.0.0.2", vip)
@@ -1923,8 +1928,8 @@ func TestStateStore_EnsureService_VirtualIPAssign(t *testing.T) {
 	assert.Equal(t, vip, taggedAddress.Address)
 	assert.Equal(t, ns4.Port, taggedAddress.Port)
 
-	// Register a node1 in another peer (technically this node would be imported
-	// and stored through the peering stream handlers).
+	// Register a node1 in another peer. (In a real cluster, the peering stream
+	// handlers import and store this node.)
 	testRegisterNodeOpts(t, s, 15, "node1", func(node *structs.Node) error {
 		node.PeerName = "billing"
 		return nil
@@ -1963,7 +1968,7 @@ func TestStateStore_AssignManualVirtualIPs(t *testing.T) {
 	s := testStateStore(t)
 	setVirtualIPFlags(t, s)
 
-	// Attempt to assign manual virtual IPs to a service that doesn't exist - should be a no-op.
+	// Try to assign manual virtual IPs to a service that does not exist. This must do nothing.
 	psn := structs.PeeredServiceName{ServiceName: structs.ServiceName{Name: "foo", EnterpriseMeta: *acl.DefaultEnterpriseMeta()}}
 	found, svcs, err := s.AssignManualServiceVIPs(0, psn, []string{"7.7.7.7", "8.8.8.8"})
 	require.NoError(t, err)
@@ -1993,13 +1998,13 @@ func TestStateStore_AssignManualVirtualIPs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "240.0.0.1", vip)
 
-	// No manual IP should be set yet.
+	// No manual IP must exist yet.
 	serviceVIP, err = s.ServiceManualVIPs(psn)
 	require.NoError(t, err)
 	require.Equal(t, "0.0.0.1", serviceVIP.IP.String())
 	require.Empty(t, serviceVIP.ManualIPs)
 
-	// Attempt to assign manual virtual IPs again.
+	// Try to assign manual virtual IPs again.
 	found, svcs, err = s.AssignManualServiceVIPs(2, psn, []string{"7.7.7.7", "8.8.8.8"})
 	require.NoError(t, err)
 	require.True(t, found)
@@ -2010,18 +2015,18 @@ func TestStateStore_AssignManualVirtualIPs(t *testing.T) {
 	require.Equal(t, serviceVIP.ManualIPs, []string{"7.7.7.7", "8.8.8.8"})
 
 	// Register another service via config entry.
-	s.EnsureConfigEntry(3, &structs.ServiceResolverConfigEntry{
+	require.NoError(t, s.EnsureConfigEntry(3, &structs.ServiceResolverConfigEntry{
 		Kind: structs.ServiceResolver,
 		Name: "bar",
-	})
+	}))
 
 	psn2 := structs.PeeredServiceName{ServiceName: structs.ServiceName{Name: "bar"}}
 	vip, err = s.VirtualIPForService(psn2)
 	require.NoError(t, err)
 	assert.Equal(t, "240.0.0.2", vip)
 
-	// Attempt to assign manual virtual IPs for bar, with one IP overlapping with foo.
-	// This should cause the ip to be removed from foo's list of manual IPs.
+	// Try to assign manual virtual IPs for bar, with one IP that foo also has.
+	// This must remove the IP from the list of manual IPs of foo.
 	found, svcs, err = s.AssignManualServiceVIPs(4, psn2, []string{"7.7.7.7", "9.9.9.9"})
 	require.NoError(t, err)
 	require.True(t, found)
@@ -2093,7 +2098,7 @@ func TestStateStore_EnsureService_ReassignFreedVIPs(t *testing.T) {
 	}
 	require.NoError(t, s.EnsureService(11, "node1", ns2))
 
-	// Make sure the virtual IP has been incremented for the redis service.
+	// Make sure that the virtual IP for the redis service increased.
 	vip, err = s.VirtualIPForService(structs.PeeredServiceName{ServiceName: structs.ServiceName{Name: "redis"}})
 	require.NoError(t, err)
 	assert.Equal(t, "240.0.0.2", vip)
@@ -2113,7 +2118,7 @@ func TestStateStore_EnsureService_ReassignFreedVIPs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "", vip)
 
-	// Register a new service, should end up with the freed 240.0.0.2 address.
+	// Register a new service. It must get the free 240.0.0.2 address.
 	ns3 := &structs.NodeService{
 		Kind:    structs.ServiceKindTypical,
 		ID:      "backend",
@@ -2142,7 +2147,7 @@ func TestStateStore_EnsureService_ReassignFreedVIPs(t *testing.T) {
 	assert.Equal(t, vip, taggedAddress.Address)
 	assert.Equal(t, ns3.Port, taggedAddress.Port)
 
-	// Create a new service, no more freed VIPs so it should go back to using the counter.
+	// Create a new service. No free VIPs remain, so it must use the counter again.
 	ns4 := &structs.NodeService{
 		Kind:    structs.ServiceKindTypical,
 		ID:      "frontend",
@@ -2158,7 +2163,7 @@ func TestStateStore_EnsureService_ReassignFreedVIPs(t *testing.T) {
 	}
 	require.NoError(t, s.EnsureService(14, "node1", ns4))
 
-	// Make sure the virtual IP has been incremented for the frontend service.
+	// Make sure that the virtual IP for the frontend service increased.
 	vip, err = s.VirtualIPForService(structs.PeeredServiceName{ServiceName: structs.ServiceName{Name: "frontend"}})
 	require.NoError(t, err)
 	assert.Equal(t, "240.0.0.3", vip)
@@ -2198,12 +2203,12 @@ func TestStateStore_Services(t *testing.T) {
 		Address: "1.1.1.1",
 		Port:    1111,
 	}
-	ns1.EnterpriseMeta.Normalize()
-	if err := s.EnsureService(2, "node1", ns1); err != nil {
+	ns1.Normalize()
+	if err = s.EnsureService(2, "node1", ns1); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	ns1Dogs := testRegisterService(t, s, 3, "node1", "dogs")
-	ns1Dogs.EnterpriseMeta.Normalize()
+	ns1Dogs.Normalize()
 
 	testRegisterNode(t, s, 4, "node2")
 	ns2 := &structs.NodeService{
@@ -2213,8 +2218,8 @@ func TestStateStore_Services(t *testing.T) {
 		Address: "1.1.1.1",
 		Port:    1111,
 	}
-	ns2.EnterpriseMeta.Normalize()
-	if err := s.EnsureService(5, "node2", ns2); err != nil {
+	ns2.Normalize()
+	if err = s.EnsureService(5, "node2", ns2); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if !watchFired(ws) {
@@ -2239,7 +2244,7 @@ func TestStateStore_Services(t *testing.T) {
 	}
 	assertDeepEqual(t, expected, services, cmpopts.IgnoreFields(structs.ServiceNode{}, "RaftIndex"))
 
-	// Deleting a node with a service should fire the watch.
+	// A delete of a node with a service must fire the watch.
 	if err := s.DeleteNode(6, "node1", nil, ""); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -2276,7 +2281,7 @@ func TestStateStore_ServicesByNodeMeta(t *testing.T) {
 		Address: "1.1.1.1",
 		Port:    1111,
 	}
-	ns1.EnterpriseMeta.Normalize()
+	ns1.Normalize()
 	if err := s.EnsureService(2, "node0", ns1); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -2287,7 +2292,7 @@ func TestStateStore_ServicesByNodeMeta(t *testing.T) {
 		Address: "1.1.1.1",
 		Port:    1111,
 	}
-	ns2.EnterpriseMeta.Normalize()
+	ns2.Normalize()
 	if err := s.EnsureService(3, "node1", ns2); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -2359,8 +2364,7 @@ func TestStateStore_ServicesByNodeMeta(t *testing.T) {
 			idx++
 		}
 
-		// Now get a fresh watch, which will be forced to watch the whole
-		// service table.
+		// Now get a new watch. It must watch the whole service table.
 		ws := memdb.NewWatchSet()
 		_, _, err := s.ServicesByNodeMeta(ws, map[string]string{"common": "1"}, nil, "")
 		require.NoError(t, err)
@@ -2389,25 +2393,25 @@ func TestStateStore_ServiceNodes(t *testing.T) {
 	}
 
 	// Create some nodes and services.
-	if err := s.EnsureNode(10, &structs.Node{Node: "foo", Address: "127.0.0.1"}); err != nil {
+	if err = s.EnsureNode(10, &structs.Node{Node: "foo", Address: "127.0.0.1"}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureNode(11, &structs.Node{Node: "bar", Address: "127.0.0.2"}); err != nil {
+	if err = s.EnsureNode(11, &structs.Node{Node: "bar", Address: "127.0.0.2"}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureService(12, "foo", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Port: 5000}); err != nil {
+	if err = s.EnsureService(12, "foo", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Port: 5000}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureService(13, "bar", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Port: 5000}); err != nil {
+	if err = s.EnsureService(13, "bar", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Port: 5000}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureService(14, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"primary"}, Address: "", Port: 8000}); err != nil {
+	if err = s.EnsureService(14, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"primary"}, Address: "", Port: 8000}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureService(15, "bar", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"replica"}, Address: "", Port: 8000}); err != nil {
+	if err = s.EnsureService(15, "bar", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"replica"}, Address: "", Port: 8000}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureService(16, "bar", &structs.NodeService{ID: "db2", Service: "db", Tags: []string{"replica"}, Address: "", Port: 8001}); err != nil {
+	if err = s.EnsureService(16, "bar", &structs.NodeService{ID: "db2", Service: "db", Tags: []string{"replica"}, Address: "", Port: 8001}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !watchFired(ws) {
@@ -2472,42 +2476,41 @@ func TestStateStore_ServiceNodes(t *testing.T) {
 		t.Fatalf("bad: %v", nodes)
 	}
 
-	// Registering some unrelated node should not fire the watch.
+	// A registration of an unrelated node must not fire the watch.
 	testRegisterNode(t, s, 17, "nope")
 	if watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// But removing a node with the "db" service should fire the watch.
-	if err := s.DeleteNode(18, "bar", nil, ""); err != nil {
+	// But a delete of a node with the "db" service must fire the watch.
+	if err = s.DeleteNode(18, "bar", nil, ""); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Overwhelm the node tracking.
+	// Overload the node watch limit.
 	idx = 19
 	for i := 0; i < watchLimit+2; i++ {
 		node := fmt.Sprintf("many%d", i)
-		if err := s.EnsureNode(idx, &structs.Node{Node: node, Address: "127.0.0.1"}); err != nil {
+		if err = s.EnsureNode(idx, &structs.Node{Node: node, Address: "127.0.0.1"}); err != nil {
 			t.Fatalf("err: %v", err)
 		}
-		if err := s.EnsureService(idx, node, &structs.NodeService{ID: "db", Service: "db", Port: 8000}); err != nil {
+		if err = s.EnsureService(idx, node, &structs.NodeService{ID: "db", Service: "db", Port: 8000}); err != nil {
 			t.Fatalf("err: %v", err)
 		}
 		idx++
 	}
 
-	// Now get a fresh watch, which will be forced to watch the whole nodes
-	// table.
+	// Now get a new watch. It must watch the whole nodes table.
 	ws = memdb.NewWatchSet()
 	_, _, err = s.ServiceNodes(ws, "db", nil, "")
 	if err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Registering some unrelated node should fire the watch now.
+	// Now a registration of an unrelated node must fire the watch.
 	testRegisterNode(t, s, idx, "more-nope")
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -2531,19 +2534,19 @@ func TestStateStore_ServiceTagNodes(t *testing.T) {
 	}
 
 	// Create some nodes and services.
-	if err := s.EnsureNode(15, &structs.Node{Node: "foo", Address: "127.0.0.1"}); err != nil {
+	if err = s.EnsureNode(15, &structs.Node{Node: "foo", Address: "127.0.0.1"}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureNode(16, &structs.Node{Node: "bar", Address: "127.0.0.2"}); err != nil {
+	if err = s.EnsureNode(16, &structs.Node{Node: "bar", Address: "127.0.0.2"}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureService(17, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"primary"}, Address: "", Port: 8000}); err != nil {
+	if err = s.EnsureService(17, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"primary"}, Address: "", Port: 8000}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureService(18, "foo", &structs.NodeService{ID: "db2", Service: "db", Tags: []string{"replica"}, Address: "", Port: 8001}); err != nil {
+	if err = s.EnsureService(18, "foo", &structs.NodeService{ID: "db2", Service: "db", Tags: []string{"replica"}, Address: "", Port: 8001}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if err := s.EnsureService(19, "bar", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"replica"}, Address: "", Port: 8000}); err != nil {
+	if err = s.EnsureService(19, "bar", &structs.NodeService{ID: "db", Service: "db", Tags: []string{"replica"}, Address: "", Port: 8000}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !watchFired(ws) {
@@ -2575,13 +2578,13 @@ func TestStateStore_ServiceTagNodes(t *testing.T) {
 		t.Fatalf("bad: %v", nodes)
 	}
 
-	// Registering some unrelated node should not fire the watch.
+	// A registration of an unrelated node must not fire the watch.
 	testRegisterNode(t, s, 20, "nope")
 	if watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// But removing a node with the "db:primary" service should fire the watch.
+	// But a delete of a node with the "db:primary" service must fire the watch.
 	if err := s.DeleteNode(21, "foo", nil, ""); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -2615,7 +2618,7 @@ func TestStateStore_ServiceTagNodes_MultipleTags(t *testing.T) {
 
 	idx, nodes, err := s.ServiceTagNodes(nil, "db", []string{"primary"}, nil, "")
 	require.NoError(t, err)
-	require.Equal(t, int(idx), 19)
+	require.Equal(t, uint64(19), idx)
 	require.Len(t, nodes, 1)
 	require.Equal(t, nodes[0].Node, "foo")
 	require.Equal(t, nodes[0].Address, "127.0.0.1")
@@ -2624,13 +2627,13 @@ func TestStateStore_ServiceTagNodes_MultipleTags(t *testing.T) {
 
 	idx, nodes, err = s.ServiceTagNodes(nil, "db", []string{"v2"}, nil, "")
 	require.NoError(t, err)
-	require.Equal(t, int(idx), 19)
+	require.Equal(t, uint64(19), idx)
 	require.Len(t, nodes, 3)
 
-	// Test filtering on multiple tags
+	// Test a filter on more than one tag.
 	idx, nodes, err = s.ServiceTagNodes(nil, "db", []string{"v2", "replica"}, nil, "")
 	require.NoError(t, err)
-	require.Equal(t, int(idx), 19)
+	require.Equal(t, uint64(19), idx)
 	require.Len(t, nodes, 2)
 	require.Contains(t, nodes[0].ServiceTags, "v2")
 	require.Contains(t, nodes[0].ServiceTags, "replica")
@@ -2639,7 +2642,7 @@ func TestStateStore_ServiceTagNodes_MultipleTags(t *testing.T) {
 
 	idx, nodes, err = s.ServiceTagNodes(nil, "db", []string{"dev"}, nil, "")
 	require.NoError(t, err)
-	require.Equal(t, int(idx), 19)
+	require.Equal(t, uint64(19), idx)
 	require.Len(t, nodes, 1)
 	require.Equal(t, nodes[0].Node, "foo")
 	require.Equal(t, nodes[0].Address, "127.0.0.1")
@@ -2679,8 +2682,8 @@ func TestStateStore_DeleteService(t *testing.T) {
 		err = s.DeleteService(6, "node1", "service1", nil, "cluster-01")
 		require.NoError(t, err)
 		require.True(t, watchFired(wsPeer))
-		_, kindServiceNames, err := s.ServiceNamesOfKind(nil, structs.ServiceKindTypical)
-		require.NoError(t, err)
+		_, kindServiceNames, kindErr := s.ServiceNamesOfKind(nil, structs.ServiceKindTypical)
+		require.NoError(t, kindErr)
 		require.Len(t, kindServiceNames, 1)
 		require.Equal(t, "service1", kindServiceNames[0].Service.Name)
 	}
@@ -2690,8 +2693,8 @@ func TestStateStore_DeleteService(t *testing.T) {
 		err = s.DeleteService(6, "node1", "service1", nil, "")
 		require.NoError(t, err)
 		require.True(t, watchFired(ws))
-		_, kindServiceNames, err := s.ServiceNamesOfKind(nil, structs.ServiceKindTypical)
-		require.NoError(t, err)
+		_, kindServiceNames, kindErr := s.ServiceNamesOfKind(nil, structs.ServiceKindTypical)
+		require.NoError(t, kindErr)
 		require.Len(t, kindServiceNames, 0)
 	}
 
@@ -2702,8 +2705,8 @@ func TestStateStore_DeleteService(t *testing.T) {
 		t.Fatalf("bad: %#v (err: %#v)", ns, err)
 	}
 
-	// Check doesn't exist. Check using the raw DB so we can test
-	// that it actually is removed in the state store.
+	// The check does not exist. Read the raw DB, so that we can test that
+	// the state store removed it.
 	tx := s.db.Txn(false)
 	defer tx.Abort()
 	check, err := tx.First(tableChecks, indexID, NodeCheckQuery{Node: "node1", CheckID: "check1"})
@@ -2711,12 +2714,12 @@ func TestStateStore_DeleteService(t *testing.T) {
 		t.Fatalf("bad: %#v (err: %s)", check, err)
 	}
 
-	// Index tables were updated.
+	// The write updated the index tables.
 	assert.Equal(t, uint64(6), catalogChecksMaxIndex(tx, nil, ""))
 	assert.Equal(t, uint64(6), catalogServicesMaxIndex(tx, nil, ""))
 
-	// Deleting a nonexistent service should be idempotent and not return an
-	// error, nor fire a watch.
+	// A delete of a service that does not exist is idempotent. It does not
+	// return an error and does not fire a watch.
 	if err := s.DeleteService(6, "node1", "service1", nil, ""); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -2760,11 +2763,11 @@ func TestStateStore_ConnectServiceNodes(t *testing.T) {
 			"either proxy or connect native")
 	}
 
-	// Registering some unrelated node should not fire the watch.
+	// A registration of an unrelated node must not fire the watch.
 	testRegisterNode(t, s, 17, "nope")
 	assert.False(t, watchFired(ws))
 
-	// But removing a node with the "db" service should fire the watch.
+	// But a delete of a node with the "db" service must fire the watch.
 	assert.Nil(t, s.DeleteNode(18, "bar", nil, ""))
 	assert.True(t, watchFired(ws))
 }
@@ -2793,7 +2796,7 @@ func TestStateStore_ConnectServiceNodes_Gateways(t *testing.T) {
 	assert.Nil(t, s.EnsureService(15, "foo", &structs.NodeService{Kind: structs.ServiceKindConnectProxy, ID: "proxy", Service: "proxy", Proxy: structs.ConnectProxyConfig{DestinationServiceName: "db"}, Port: 8000}))
 	assert.True(t, watchFired(ws))
 
-	// Reset WatchSet to ensure watch fires when associating db with gateway
+	// Reset the WatchSet to make sure that the watch fires when we associate db with the gateway.
 	ws = memdb.NewWatchSet()
 	_, _, err = s.ConnectServiceNodes(ws, "db", nil, "")
 	assert.Nil(t, err)
@@ -2833,16 +2836,16 @@ func TestStateStore_ConnectServiceNodes_Gateways(t *testing.T) {
 	assert.Equal(t, "gateway", nodes[1].ServiceID)
 	assert.Equal(t, 443, nodes[1].ServicePort)
 
-	// Watch should fire when another gateway instance is registered
+	// The watch must fire when we register another gateway instance.
 	assert.Nil(t, s.EnsureService(18, "foo", &structs.NodeService{Kind: structs.ServiceKindTerminatingGateway, ID: "gateway-2", Service: "gateway", Port: 443}))
 	assert.True(t, watchFired(ws))
 
-	// Reset WatchSet to ensure watch fires when deregistering gateway
+	// Reset the WatchSet to make sure that the watch fires when we deregister the gateway.
 	ws = memdb.NewWatchSet()
 	_, _, err = s.ConnectServiceNodes(ws, "db", nil, "")
 	assert.Nil(t, err)
 
-	// Watch should fire when a gateway instance is deregistered
+	// The watch must fire when we deregister a gateway instance.
 	assert.Nil(t, s.DeleteService(19, "bar", "gateway", nil, ""))
 	assert.True(t, watchFired(ws))
 
@@ -2859,7 +2862,7 @@ func TestStateStore_ConnectServiceNodes_Gateways(t *testing.T) {
 	assert.Equal(t, "gateway-2", nodes[1].ServiceID)
 	assert.Equal(t, 443, nodes[1].ServicePort)
 
-	// Index should not slide back after deleting all instances of the gateway
+	// The index must not go back after we delete all instances of the gateway.
 	assert.Nil(t, s.DeleteService(20, "foo", "gateway-2", nil, ""))
 	assert.True(t, watchFired(ws))
 
@@ -2868,7 +2871,7 @@ func TestStateStore_ConnectServiceNodes_Gateways(t *testing.T) {
 	assert.Equal(t, idx, uint64(20))
 	assert.Len(t, nodes, 1)
 
-	// Ensure that remaining node is the proxy and not a gateway
+	// Make sure that the last node is the proxy and not a gateway.
 	assert.Equal(t, structs.ServiceKindConnectProxy, nodes[0].ServiceKind)
 	assert.Equal(t, "foo", nodes[0].Node)
 	assert.Equal(t, "proxy", nodes[0].ServiceName)
@@ -2907,8 +2910,8 @@ func TestStateStore_Service_Snapshot(t *testing.T) {
 		}
 	}
 
-	// Create a second node/service to make sure node filtering works. This
-	// will affect the index but not the dump.
+	// Create a second node/service to make sure that the node filter works.
+	// This changes the index but not the dump.
 	testRegisterNode(t, s, 3, "node2")
 	testRegisterService(t, s, 4, "node2", "service2")
 
@@ -2916,7 +2919,7 @@ func TestStateStore_Service_Snapshot(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	testRegisterService(t, s, 5, "node2", "service3")
 
 	// Verify the snapshot.
@@ -2928,7 +2931,7 @@ func TestStateStore_Service_Snapshot(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 	for i := 0; i < len(ns); i++ {
-		svc := services.Next().(*structs.ServiceNode)
+		svc := asType[*structs.ServiceNode](services.Next())
 		if svc == nil {
 			t.Fatalf("unexpected end of services")
 		}
@@ -2958,23 +2961,23 @@ func TestStateStore_EnsureCheck(t *testing.T) {
 		ServiceName: "redis",
 	}
 
-	// Creating a check without a node returns error
-	if err := s.EnsureCheck(1, check); err != ErrMissingNode {
+	// A create of a check without a node returns an error.
+	if err := s.EnsureCheck(1, check); !errors.Is(err, ErrMissingNode) {
 		t.Fatalf("expected %#v, got: %#v", ErrMissingNode, err)
 	}
 
 	// Register the node
 	testRegisterNode(t, s, 1, "node1")
 
-	// Creating a check with a bad services returns error
-	if err := s.EnsureCheck(1, check); err != ErrMissingService {
+	// A create of a check with a bad service returns an error.
+	if err := s.EnsureCheck(1, check); !errors.Is(err, ErrMissingService) {
 		t.Fatalf("expected: %#v, got: %#v", ErrMissingService, err)
 	}
 
 	// Register the service
 	testRegisterService(t, s, 2, "node1", "service1")
 
-	// Inserting the check with the prerequisites succeeds
+	// An insert of the check with the prerequisites succeeds.
 	if err := s.EnsureCheck(3, check); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -3006,7 +3009,7 @@ func TestStateStore_EnsureCheck(t *testing.T) {
 		require.Equal(t, uint64(3), checks[0].CreateIndex, "bad create index")
 		require.Equal(t, expectedIndexForCheck, checks[0].ModifyIndex, "bad modify index")
 	}
-	// Do not really modify the health check content the health check
+	// Write the health check again, but do not change its content.
 	check = &structs.HealthCheck{
 		Node:        "node1",
 		CheckID:     "check1",
@@ -3020,11 +3023,11 @@ func TestStateStore_EnsureCheck(t *testing.T) {
 	if err := s.EnsureCheck(4, check); err != nil {
 		t.Fatalf("err: %s", err)
 	}
-	// Since there was no change to the check it won't actually have been updated
-	// so the ModifyIndex index should still be 3
+	// The check did not change, so the store did not update it.
+	// The ModifyIndex must still be 3.
 	testCheckOutput(t, 3, 3, check.Output)
 
-	// Do modify the heathcheck
+	// Now change the health check.
 	check = &structs.HealthCheck{
 		Node:        "node1",
 		CheckID:     "check1",
@@ -3040,7 +3043,7 @@ func TestStateStore_EnsureCheck(t *testing.T) {
 	}
 	testCheckOutput(t, 5, 5, "bbbmodified")
 
-	// Index tables were updated
+	// The write updated the index tables.
 	assert.Equal(t, uint64(5), catalogChecksMaxIndex(s.db.ReadTxn(), nil, ""))
 }
 
@@ -3066,7 +3069,7 @@ func TestStateStore_EnsureCheck_defaultStatus(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Check that the status was set to the proper default
+	// Check that the status has the correct default.
 	if len(result) != 1 || result[0].Status != api.HealthCritical {
 		t.Fatalf("bad: %#v", result)
 	}
@@ -3100,7 +3103,7 @@ func TestStateStore_NodeChecks(t *testing.T) {
 		t.Fatalf("bad")
 	}
 
-	// Try querying for all checks associated with node1
+	// Try a query for all checks of node1.
 	ws = memdb.NewWatchSet()
 	idx, checks, err = s.NodeChecks(ws, "node1", nil, "")
 	if err != nil {
@@ -3113,14 +3116,14 @@ func TestStateStore_NodeChecks(t *testing.T) {
 		t.Fatalf("bad checks: %#v", checks)
 	}
 
-	// Creating some unrelated node should not fire the watch.
+	// A create of an unrelated node must not fire the watch.
 	testRegisterNode(t, s, 7, "node3")
 	testRegisterCheck(t, s, 8, "node3", "", "check1", api.HealthPassing)
 	if watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Try querying for all checks associated with node2
+	// Try a query for all checks of node2.
 	ws = memdb.NewWatchSet()
 	idx, checks, err = s.NodeChecks(ws, "node2", nil, "")
 	if err != nil {
@@ -3133,7 +3136,7 @@ func TestStateStore_NodeChecks(t *testing.T) {
 		t.Fatalf("bad checks: %#v", checks)
 	}
 
-	// Changing node2 should fire the watch.
+	// A change to node2 must fire the watch.
 	testRegisterCheck(t, s, 9, "node2", "service2", "check3", api.HealthCritical)
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -3168,7 +3171,7 @@ func TestStateStore_ServiceChecks(t *testing.T) {
 		t.Fatalf("bad")
 	}
 
-	// Try querying for all checks associated with service1.
+	// Try a query for all checks of service1.
 	ws = memdb.NewWatchSet()
 	idx, checks, err = s.ServiceChecks(ws, "service1", nil, "")
 	if err != nil {
@@ -3181,14 +3184,14 @@ func TestStateStore_ServiceChecks(t *testing.T) {
 		t.Fatalf("bad checks: %#v", checks)
 	}
 
-	// Adding some unrelated service + check should not fire the watch.
+	// An add of an unrelated service + check must not fire the watch.
 	testRegisterService(t, s, 7, "node1", "service3")
 	testRegisterCheck(t, s, 8, "node1", "service3", "check3", api.HealthPassing)
 	if watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Updating a related check should fire the watch.
+	// An update of a related check must fire the watch.
 	testRegisterCheck(t, s, 9, "node1", "service1", "check2", api.HealthCritical)
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -3202,7 +3205,7 @@ func TestStateStore_ServiceChecksByNodeMeta(t *testing.T) {
 
 	s := testStateStore(t)
 
-	// Querying with no results returns nil.
+	// A query with no results returns nil.
 	ws := memdb.NewWatchSet()
 	idx, checks, err := s.ServiceChecksByNodeMeta(ws, "service1", nil, nil, "")
 	if err != nil {
@@ -3253,13 +3256,13 @@ func TestStateStore_ServiceChecksByNodeMeta(t *testing.T) {
 		},
 	}
 
-	// Try querying for all checks associated with service1.
+	// Try a query for all checks of service1.
 	idx = 7
 	for _, tc := range cases {
 		ws = memdb.NewWatchSet()
-		_, checks, err := s.ServiceChecksByNodeMeta(ws, "service1", tc.filters, nil, "")
-		if err != nil {
-			t.Fatalf("err: %s", err)
+		_, checks, checksErr := s.ServiceChecksByNodeMeta(ws, "service1", tc.filters, nil, "")
+		if checksErr != nil {
+			t.Fatalf("err: %s", checksErr)
 		}
 		if len(checks) != len(tc.checks) {
 			t.Fatalf("bad checks: %#v", checks)
@@ -3270,7 +3273,7 @@ func TestStateStore_ServiceChecksByNodeMeta(t *testing.T) {
 			}
 		}
 
-		// Registering some unrelated node should not fire the watch.
+		// A registration of an unrelated node must not fire the watch.
 		testRegisterNode(t, s, idx, fmt.Sprintf("nope%d", idx))
 		idx++
 		if watchFired(ws) {
@@ -3278,7 +3281,7 @@ func TestStateStore_ServiceChecksByNodeMeta(t *testing.T) {
 		}
 	}
 
-	// Overwhelm the node tracking.
+	// Overload the node watch limit.
 	for i := 0; i < watchLimit+2; i++ {
 		node := fmt.Sprintf("many%d", idx)
 		testRegisterNodeWithMeta(t, s, idx, node, map[string]string{"common": "1"})
@@ -3289,15 +3292,14 @@ func TestStateStore_ServiceChecksByNodeMeta(t *testing.T) {
 		idx++
 	}
 
-	// Now get a fresh watch, which will be forced to watch the whole
-	// node table.
+	// Now get a new watch. It must watch the whole node table.
 	ws = memdb.NewWatchSet()
 	_, _, err = s.ServiceChecksByNodeMeta(ws, "service1", map[string]string{"common": "1"}, nil, "")
 	if err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Registering some unrelated node should now fire the watch.
+	// Now a registration of an unrelated node must fire the watch.
 	testRegisterNode(t, s, idx, "nope")
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -3311,7 +3313,7 @@ func TestStateStore_ChecksInState(t *testing.T) {
 
 	s := testStateStore(t)
 
-	// Querying with no results returns nil
+	// A query with no results returns nil.
 	ws := memdb.NewWatchSet()
 	idx, res, err := s.ChecksInState(ws, api.HealthPassing, nil, "")
 	if idx != 0 || res != nil || err != nil {
@@ -3327,7 +3329,7 @@ func TestStateStore_ChecksInState(t *testing.T) {
 		t.Fatalf("bad")
 	}
 
-	// Query the state store for passing checks.
+	// Query the state store for the checks that pass.
 	ws = memdb.NewWatchSet()
 	_, checks, err := s.ChecksInState(ws, api.HealthPassing, nil, "")
 	if err != nil {
@@ -3345,13 +3347,13 @@ func TestStateStore_ChecksInState(t *testing.T) {
 		t.Fatalf("bad")
 	}
 
-	// Changing the state of a check should fire the watch.
+	// A change to the state of a check must fire the watch.
 	testRegisterCheck(t, s, 4, "node1", "", "check1", api.HealthCritical)
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// HealthAny just returns everything.
+	// HealthAny returns all checks.
 	ws = memdb.NewWatchSet()
 	_, checks, err = s.ChecksInState(ws, api.HealthAny, nil, "")
 	if err != nil {
@@ -3364,7 +3366,7 @@ func TestStateStore_ChecksInState(t *testing.T) {
 		t.Fatalf("bad")
 	}
 
-	// Adding a new check should fire the watch.
+	// An add of a new check must fire the watch.
 	testRegisterCheck(t, s, 5, "node1", "", "check4", api.HealthCritical)
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -3378,7 +3380,7 @@ func TestStateStore_ChecksInStateByNodeMeta(t *testing.T) {
 
 	s := testStateStore(t)
 
-	// Querying with no results returns nil.
+	// A query with no results returns nil.
 	ws := memdb.NewWatchSet()
 	idx, res, err := s.ChecksInStateByNodeMeta(ws, api.HealthPassing, nil, nil, "")
 	if idx != 0 || res != nil || err != nil {
@@ -3406,7 +3408,7 @@ func TestStateStore_ChecksInStateByNodeMeta(t *testing.T) {
 			state:   api.HealthAny,
 			checks:  []string{"check2", "check1"},
 		},
-		// Basic meta filter, only passing
+		// Basic meta filter, only the checks that pass.
 		{
 			filters: map[string]string{"somekey": "somevalue"},
 			state:   api.HealthPassing,
@@ -3418,7 +3420,7 @@ func TestStateStore_ChecksInStateByNodeMeta(t *testing.T) {
 			state:   api.HealthAny,
 			checks:  []string{"check2", "check1", "check3"},
 		},
-		// Common meta filter, only passing
+		// Common meta filter, only the checks that pass.
 		{
 			filters: map[string]string{"common": "1"},
 			state:   api.HealthPassing,
@@ -3435,7 +3437,7 @@ func TestStateStore_ChecksInStateByNodeMeta(t *testing.T) {
 			state:   api.HealthAny,
 			checks:  []string{"check2", "check1"},
 		},
-		// Multiple filters, only passing
+		// More than one filter, only the checks that pass.
 		{
 			filters: map[string]string{"somekey": "somevalue", "common": "1"},
 			state:   api.HealthPassing,
@@ -3443,13 +3445,13 @@ func TestStateStore_ChecksInStateByNodeMeta(t *testing.T) {
 		},
 	}
 
-	// Try querying for all checks associated with service1.
+	// Try a query for all checks of service1.
 	idx = 5
 	for i, tc := range cases {
 		t.Run(fmt.Sprintf("%d", i), func(t *testing.T) {
 			ws = memdb.NewWatchSet()
-			_, checks, err := s.ChecksInStateByNodeMeta(ws, tc.state, tc.filters, nil, "")
-			require.NoError(t, err)
+			_, checks, checksErr := s.ChecksInStateByNodeMeta(ws, tc.state, tc.filters, nil, "")
+			require.NoError(t, checksErr)
 
 			var foundIDs []string
 			for _, chk := range checks {
@@ -3458,14 +3460,14 @@ func TestStateStore_ChecksInStateByNodeMeta(t *testing.T) {
 
 			require.ElementsMatch(t, tc.checks, foundIDs)
 
-			// Registering some unrelated node should not fire the watch.
+			// A registration of an unrelated node must not fire the watch.
 			testRegisterNode(t, s, idx, fmt.Sprintf("nope%d", idx))
 			idx++
 			require.False(t, watchFired(ws))
 		})
 	}
 
-	// Overwhelm the node tracking.
+	// Overload the node watch limit.
 	for i := 0; i < watchLimit+2; i++ {
 		node := fmt.Sprintf("many%d", idx)
 		testRegisterNodeWithMeta(t, s, idx, node, map[string]string{"common": "1"})
@@ -3476,15 +3478,14 @@ func TestStateStore_ChecksInStateByNodeMeta(t *testing.T) {
 		idx++
 	}
 
-	// Now get a fresh watch, which will be forced to watch the whole
-	// node table.
+	// Now get a new watch. It must watch the whole node table.
 	ws = memdb.NewWatchSet()
 	_, _, err = s.ChecksInStateByNodeMeta(ws, api.HealthPassing, map[string]string{"common": "1"}, nil, "")
 	if err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Registering some unrelated node should now fire the watch.
+	// Now a registration of an unrelated node must fire the watch.
 	testRegisterNode(t, s, idx, "nope")
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -3512,17 +3513,17 @@ func TestStateStore_DeleteCheck(t *testing.T) {
 	ensureServiceVersion(t, s, ws, "service1", 2, 1)
 
 	// Delete the check.
-	if err := s.DeleteCheck(3, "node1", "check1", nil, ""); err != nil {
+	if err = s.DeleteCheck(3, "node1", "check1", nil, ""); err != nil {
 		t.Fatalf("err: %s", err)
 	}
-	if idx, check, err := s.NodeCheck("node1", "check1", nil, ""); idx != 3 || err != nil || check != nil {
-		t.Fatalf("Node check should have been deleted idx=%d, node=%v, err=%s", idx, check, err)
+	if idx, check, checkErr := s.NodeCheck("node1", "check1", nil, ""); idx != 3 || checkErr != nil || check != nil {
+		t.Fatalf("Node check should have been deleted idx=%d, node=%v, err=%s", idx, check, checkErr)
 	}
 	assert.Equal(t, uint64(3), catalogChecksMaxIndex(s.db.ReadTxn(), nil, ""))
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
-	// All services linked to this node should have their index updated
+	// All services of this node must have a new index.
 	ensureServiceVersion(t, s, ws, "service1", 3, 1)
 
 	// Check is gone
@@ -3535,11 +3536,11 @@ func TestStateStore_DeleteCheck(t *testing.T) {
 		t.Fatalf("bad: %#v", checks)
 	}
 
-	// Index tables were updated.
+	// The write updated the index tables.
 	assert.Equal(t, uint64(3), catalogChecksMaxIndex(s.db.ReadTxn(), nil, ""))
 
-	// Deleting a nonexistent check should be idempotent and not return an
-	// error.
+	// A delete of a check that does not exist is idempotent and does not
+	// return an error.
 	if err := s.DeleteCheck(4, "node1", "check1", nil, ""); err != nil {
 		t.Fatalf("err: %s", err)
 	}
@@ -3563,7 +3564,7 @@ func ensureServiceVersion(t *testing.T, s *Store, ws memdb.WatchSet, serviceID s
 	}
 }
 
-// Ensure index exist, if expectedIndex = -1, ensure the index does not exists
+// ensureIndexForService makes sure that the index exists. If expectedIndex = -1, it makes sure that the index does not exist.
 func ensureIndexForService(t *testing.T, s *Store, serviceName string, expectedIndex uint64) {
 	t.Helper()
 	tx := s.db.Txn(false)
@@ -3582,13 +3583,13 @@ func ensureIndexForService(t *testing.T, s *Store, serviceName string, expectedI
 	}
 }
 
-// TestStateStore_IndexIndependence test that changes on a given service does not impact the
-// index of other services. It allows to have huge benefits for watches since
-// watchers are notified ONLY when there are changes in the given service
+// TestStateStore_IndexIndependence tests that a change to one service does not change the
+// index of other services. This is good for watches, because the store tells
+// the watchers ONLY when there are changes in their service.
 func TestStateStore_IndexIndependence(t *testing.T) {
 	s := testStateStore(t)
 
-	// Querying with no matches gives an empty response
+	// A query with no matches gives an empty response.
 	ws := memdb.NewWatchSet()
 	idx, res, err := s.CheckServiceNodes(ws, "service1", nil, "")
 	if idx != 0 || res != nil || err != nil {
@@ -3599,7 +3600,7 @@ func TestStateStore_IndexIndependence(t *testing.T) {
 	testRegisterNode(t, s, 0, "node1")
 	testRegisterNode(t, s, 1, "node2")
 
-	// Register node-level checks. These should be the final result.
+	// Register node-level checks. These must be the final result.
 	testRegisterCheck(t, s, 2, "node1", "", "check1", api.HealthPassing)
 	testRegisterCheck(t, s, 3, "node2", "", "check2", api.HealthPassing)
 
@@ -3611,26 +3612,26 @@ func TestStateStore_IndexIndependence(t *testing.T) {
 	// Register checks against the services.
 	testRegisterCheck(t, s, 6, "node1", "service1", "check3", api.HealthPassing)
 	testRegisterCheck(t, s, 7, "node2", "service2", "check4", api.HealthPassing)
-	// Index must be updated when checks are updated
+	// The index must change when the checks change.
 	ensureServiceVersion(t, s, ws, "service1", 6, 1)
 	ensureServiceVersion(t, s, ws, "service2", 7, 1)
 
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
-	// We ensure the idx for service2 has not been changed
+	// Make sure that the idx for service2 did not change.
 	testRegisterCheck(t, s, 8, "node2", "service2", "check4", api.HealthWarning)
 	ensureServiceVersion(t, s, ws, "service2", 8, 1)
 	testRegisterCheck(t, s, 9, "node2", "service2", "check4", api.HealthPassing)
 	ensureServiceVersion(t, s, ws, "service2", 9, 1)
 
-	// Add a new check on node1, while not on service, it should impact
-	// indexes of all services running on node1, aka service1
+	// Add a new check on node1, not on a service. It must change the
+	// indexes of all services on node1, that is service1.
 	testRegisterCheck(t, s, 10, "node1", "", "check_node", api.HealthPassing)
 
-	// Service2 should not be modified
+	// Service2 must not change.
 	ensureServiceVersion(t, s, ws, "service2", 9, 1)
-	// Service1 should be modified
+	// Service1 must change.
 	ensureServiceVersion(t, s, ws, "service1", 10, 1)
 
 	if !watchFired(ws) {
@@ -3647,22 +3648,22 @@ func TestStateStore_IndexIndependence(t *testing.T) {
 	testRegisterCheck(t, s, 14, "node2", "service_shared", "check_service_shared", api.HealthPassing)
 	ensureServiceVersion(t, s, ws, "service_shared", 14, 2)
 
-	s.DeleteCheck(15, "node2", types.CheckID("check_service_shared"), nil, "")
+	require.NoError(t, s.DeleteCheck(15, "node2", types.CheckID("check_service_shared"), nil, ""))
 	ensureServiceVersion(t, s, ws, "service_shared", 15, 2)
 	ensureIndexForService(t, s, "service_shared", 15)
-	s.DeleteService(16, "node2", "service_shared", nil, "")
+	require.NoError(t, s.DeleteService(16, "node2", "service_shared", nil, ""))
 	ensureServiceVersion(t, s, ws, "service_shared", 16, 1)
 	ensureIndexForService(t, s, "service_shared", 16)
-	s.DeleteService(17, "node1", "service_shared", nil, "")
+	require.NoError(t, s.DeleteService(17, "node1", "service_shared", nil, ""))
 	ensureServiceVersion(t, s, ws, "service_shared", 17, 0)
 
 	testRegisterService(t, s, 18, "node1", "service_new")
 
-	// Since service does not exists anymore, its index should be that of
-	// the last deleted service
+	// The service does not exist now, so its index must be the index of
+	// the last deleted service.
 	ensureServiceVersion(t, s, ws, "service_shared", 17, 0)
 
-	// No index should exist anymore, it must have been garbage collected
+	// No index must exist now. The garbage collector removed it.
 	ensureIndexForService(t, s, "service_shared", 0)
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -3691,7 +3692,7 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			setupFn:          nil,
 			svc:              "test",
 			wantBeforeResLen: 0,
-			// The connect index and gateway-services iterators are watched
+			// The watch includes the connect index and gateway-services iterators.
 			wantBeforeWatchSetSize: 2,
 			updateFn: func(s *Store) {
 				testRegisterService(t, s, 4, "node1", "test")
@@ -3699,7 +3700,7 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      false,
 			wantAfterIndex:  4, // No results falls back to global service index
 			wantAfterResLen: 0,
-			// The connect index and gateway-services iterators are watched
+			// The watch includes the connect index and gateway-services iterators.
 			wantAfterWatchSetSize: 2,
 		},
 		{
@@ -3709,19 +3710,18 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 0,
-			// The connect index and gateway-services iterators are watched
+			// The watch includes the connect index and gateway-services iterators.
 			wantBeforeWatchSetSize: 2,
 			updateFn: func(s *Store) {
 				require.NoError(t, s.DeleteService(5, "node1", "test", nil, ""))
 			},
-			// Note that the old implementation would unblock in this case since it
-			// always watched the target service's index even though some updates
-			// there don't affect Connect result output. This doesn't matter much for
-			// correctness but it causes pointless work.
+			// The old code unblocked in this case. It always watched the index of the
+			// target service, although some updates there do not change the Connect
+			// result. This is not a fault, but it causes unnecessary work.
 			shouldFire:      false,
 			wantAfterIndex:  5, // No results falls back to global service index
 			wantAfterResLen: 0,
-			// The connect index and gateway-services iterators are watched
+			// The watch includes the connect index and gateway-services iterators.
 			wantAfterWatchSetSize: 2,
 		},
 		{
@@ -3729,7 +3729,7 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			setupFn:          nil,
 			svc:              "test",
 			wantBeforeResLen: 0,
-			// The connect index and gateway-services iterators are watched
+			// The watch includes the connect index and gateway-services iterators.
 			wantBeforeWatchSetSize: 2,
 			updateFn: func(s *Store) {
 				testRegisterConnectNativeService(t, s, 4, "node1", "test")
@@ -3737,8 +3737,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      true,
 			wantAfterIndex:  4,
 			wantAfterResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -3748,8 +3748,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				testRegisterConnectNativeService(t, s, 5, "node2", "test")
@@ -3757,8 +3757,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      true,
 			wantAfterIndex:  5,
 			wantAfterResLen: 2,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -3769,8 +3769,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 2,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				require.NoError(t, s.DeleteService(6, "node2", "test", nil, ""))
@@ -3778,8 +3778,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      true,
 			wantAfterIndex:  6,
 			wantAfterResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -3789,8 +3789,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				require.NoError(t, s.DeleteService(6, "node1", "test", nil, ""))
@@ -3798,7 +3798,7 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      true,
 			wantAfterIndex:  6,
 			wantAfterResLen: 0,
-			// The connect index and gateway-services iterators are watched
+			// The watch includes the connect index and gateway-services iterators.
 			wantAfterWatchSetSize: 2,
 		},
 		{
@@ -3806,7 +3806,7 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			setupFn:          nil,
 			svc:              "test",
 			wantBeforeResLen: 0,
-			// The connect index and gateway-services iterators are watched
+			// The watch includes the connect index and gateway-services iterators.
 			wantBeforeWatchSetSize: 2,
 			updateFn: func(s *Store) {
 				testRegisterSidecarProxy(t, s, 4, "node1", "test")
@@ -3814,8 +3814,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      true,
 			wantAfterIndex:  4,
 			wantAfterResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -3825,8 +3825,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				testRegisterSidecarProxy(t, s, 5, "node2", "test")
@@ -3834,8 +3834,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      true,
 			wantAfterIndex:  5,
 			wantAfterResLen: 2,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -3846,8 +3846,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 2,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				require.NoError(t, s.DeleteService(6, "node2", "test-sidecar-proxy", nil, ""))
@@ -3855,8 +3855,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      true,
 			wantAfterIndex:  6,
 			wantAfterResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -3866,8 +3866,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				require.NoError(t, s.DeleteService(6, "node1", "test-sidecar-proxy", nil, ""))
@@ -3875,7 +3875,7 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      true,
 			wantAfterIndex:  6,
 			wantAfterResLen: 0,
-			// The connect index and gateway-services iterators are watched
+			// The watch includes the connect index and gateway-services iterators.
 			wantAfterWatchSetSize: 2,
 		},
 		{
@@ -3886,17 +3886,17 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				testRegisterCheck(t, s, 7, "node1", "test", "check1", "critical")
 			},
 			shouldFire:      true,
 			wantAfterIndex:  7,
-			wantAfterResLen: 1, // critical filtering doesn't happen in the state store method.
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			wantAfterResLen: 1, // The state store method does not filter critical checks.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -3907,17 +3907,17 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				testRegisterCheck(t, s, 7, "node1", "test-sidecar-proxy", "check1", "critical")
 			},
 			shouldFire:      true,
 			wantAfterIndex:  7,
-			wantAfterResLen: 1, // critical filtering doesn't happen in the state store method.
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			wantAfterResLen: 1, // The state store method does not filter critical checks.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -3928,17 +3928,17 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				testRegisterCheck(t, s, 7, "node1", "", "check1", "critical")
 			},
 			shouldFire:      true,
 			wantAfterIndex:  7,
-			wantAfterResLen: 1, // critical filtering doesn't happen in the state store method.
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			wantAfterResLen: 1, // The state store method does not filter critical checks.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -3949,28 +3949,27 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				testRegisterCheck(t, s, 7, "node1", "", "check1", "critical")
 			},
 			shouldFire:      true,
 			wantAfterIndex:  7,
-			wantAfterResLen: 1, // critical filtering doesn't happen in the state store method.
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			wantAfterResLen: 1, // The state store method does not filter critical checks.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
-			// See https://github.com/hashicorp/consul/issues/5506. The issue is cause
-			// if the target service exists and is registered meaning it has a
-			// service-specific index. This index is then used for the connect query
-			// even though it is not updated by changes to the actual proxy or it's
-			// checks. If the target service was never registered then it all appears
-			// to work because the code would not find a service index and so fall
-			// back to using the global service index which does change on any update
-			// to proxies.
+			// See https://github.com/hashicorp/consul/issues/5506. The issue occurs
+			// if the target service exists and has a registration, so it has a
+			// service-specific index. The connect query then uses this index,
+			// but a change to the proxy or its checks does not update it. If the
+			// target service never had a registration, all seems to work. The code
+			// finds no service index, so it uses the global service index. That index
+			// changes on each update to proxies.
 			name: "unblocks on proxy service health check change with target service present",
 			setupFn: func(s *Store) {
 				testRegisterService(t, s, 4, "node1", "test") // normal service
@@ -3979,17 +3978,17 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				testRegisterCheck(t, s, 7, "node1", "test-sidecar-proxy", "check1", "critical")
 			},
 			shouldFire:      true,
 			wantAfterIndex:  7,
-			wantAfterResLen: 1, // critical filtering doesn't happen in the state store method.
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			wantAfterResLen: 1, // The state store method does not filter critical checks.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 3,
 		},
 		{
@@ -4001,8 +4000,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			},
 			svc:              "test",
 			wantBeforeResLen: 1,
-			// Should take the optimized path where we only watch the service index,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service index,
+			// the connect index iterator and the gateway-services iterator.
 			wantBeforeWatchSetSize: 3,
 			updateFn: func(s *Store) {
 				// Register a new result with a different service name could be another
@@ -4012,8 +4011,8 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 			shouldFire:      true,
 			wantAfterIndex:  5,
 			wantAfterResLen: 2,
-			// Should take the optimized path where we only watch the service indexes,
-			// connect index iterator, and gateway-services iterator.
+			// It must use the optimized path, where we watch only the service indexes,
+			// the connect index iterator and the gateway-services iterator.
 			wantAfterWatchSetSize: 4,
 		},
 	}
@@ -4051,7 +4050,7 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 				require.False(t, fired, "WatchSet should not have fired")
 			}
 
-			// Re-query the same result. Should return the desired index and len
+			// Query the same result again. It must return the correct index and length.
 			ws = memdb.NewWatchSet()
 			idx, res, err := s.CheckConnectServiceNodes(ws, tt.svc, nil, "")
 			require.NoError(t, err)
@@ -4065,7 +4064,7 @@ func TestStateStore_ConnectQueryBlocking(t *testing.T) {
 func TestStateStore_CheckServiceNodes(t *testing.T) {
 	s := testStateStore(t)
 
-	// Querying with no matches gives an empty response
+	// A query with no matches gives an empty response.
 	ws := memdb.NewWatchSet()
 	idx, res, err := s.CheckServiceNodes(ws, "service1", nil, "")
 	if idx != 0 || res != nil || err != nil {
@@ -4076,7 +4075,7 @@ func TestStateStore_CheckServiceNodes(t *testing.T) {
 	testRegisterNode(t, s, 0, "node1")
 	testRegisterNode(t, s, 1, "node2")
 
-	// Register node-level checks. These should be the final result.
+	// Register node-level checks. These must be the final result.
 	testRegisterCheck(t, s, 2, "node1", "", "check1", api.HealthPassing)
 	testRegisterCheck(t, s, 3, "node2", "", "check2", api.HealthPassing)
 
@@ -4088,15 +4087,15 @@ func TestStateStore_CheckServiceNodes(t *testing.T) {
 	testRegisterCheck(t, s, 6, "node1", "service1", "check3", api.HealthPassing)
 	testRegisterCheck(t, s, 7, "node2", "service2", "check4", api.HealthPassing)
 
-	// At this point all the changes should have fired the watch.
+	// Now all the changes must have fired the watch.
 	if !watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// We ensure the idx for service2 has not been changed
+	// Make sure that the idx for service2 did not change.
 	ensureServiceVersion(t, s, ws, "service2", 7, 1)
 
-	// Query the state store for nodes and checks which have been registered
+	// Query the state store for the nodes and checks that have a registration
 	// with a specific service.
 	ws = memdb.NewWatchSet()
 	ensureServiceVersion(t, s, ws, "service1", 6, 1)
@@ -4120,7 +4119,7 @@ func TestStateStore_CheckServiceNodes(t *testing.T) {
 		t.Fatalf("bad output: %#v", csn)
 	}
 
-	// Node updates alter the returned index and fire the watch.
+	// Node updates change the returned index and fire the watch.
 	testRegisterNodeWithChange(t, s, 8, "node1")
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -4130,12 +4129,12 @@ func TestStateStore_CheckServiceNodes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %s", err)
 	}
-	// service1 has been updated by node on idx 8
+	// The node update at idx 8 changed service1.
 	if idx != 8 {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Service updates alter the returned index and fire the watch.
+	// Service updates change the returned index and fire the watch.
 
 	testRegisterServiceWithChange(t, s, 9, "node1", "service1", true)
 	if !watchFired(ws) {
@@ -4150,7 +4149,7 @@ func TestStateStore_CheckServiceNodes(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Check updates alter the returned index and fire the watch.
+	// Check updates change the returned index and fire the watch.
 	testRegisterCheck(t, s, 10, "node1", "service1", "check1", api.HealthCritical)
 	if !watchFired(ws) {
 		t.Fatalf("bad")
@@ -4164,18 +4163,17 @@ func TestStateStore_CheckServiceNodes(t *testing.T) {
 		t.Fatalf("bad index: %d", idx)
 	}
 
-	// Registering some unrelated node + service should not fire the watch.
+	// A registration of an unrelated node + service must not fire the watch.
 	testRegisterNode(t, s, 11, "nope")
 	testRegisterService(t, s, 12, "nope", "nope")
 	if watchFired(ws) {
 		t.Fatalf("bad")
 	}
 
-	// Note that we can't overwhelm chan tracking any more since we optimized it
-	// to only need to watch one chan in the happy path. The only path that does
-	// bees to watch more stuff is where there are no service instances which also
-	// means fewer than watchLimit chans too so effectively no way to trigger
-	// Fallback watch any more.
+	// We cannot overload the chan limit now, because the optimized code
+	// watches only one chan in the usual path. The only path that watches
+	// more is when there are no service instances. That path also has fewer
+	// than watchLimit chans, so no test can start the fallback watch now.
 }
 
 func TestStateStore_CheckConnectServiceNodes(t *testing.T) {
@@ -4249,7 +4247,7 @@ func TestStateStore_CheckConnectServiceNodes_Gateways(t *testing.T) {
 	testRegisterCheck(t, s, 17, "foo", "db", "check3", api.HealthPassing)
 	assert.False(t, watchFired(ws))
 
-	// Watch should fire when a gateway is associated with the service, even if the gateway doesn't exist yet
+	// The watch must fire when we associate a gateway with the service, even if the gateway does not exist yet.
 	assert.Nil(t, s.EnsureConfigEntry(18, &structs.TerminatingGatewayConfigEntry{
 		Kind: "terminating-gateway",
 		Name: "gateway",
@@ -4267,15 +4265,15 @@ func TestStateStore_CheckConnectServiceNodes_Gateways(t *testing.T) {
 	assert.Equal(t, idx, uint64(18))
 	assert.Len(t, nodes, 0)
 
-	// Watch should fire when a gateway is added
+	// The watch must fire when we add a gateway.
 	assert.Nil(t, s.EnsureService(19, "bar", &structs.NodeService{Kind: structs.ServiceKindTerminatingGateway, ID: "gateway", Service: "gateway", Port: 443}))
 	assert.True(t, watchFired(ws))
 
-	// Watch should fire when a check is added to the gateway
+	// The watch must fire when we add a check to the gateway.
 	testRegisterCheck(t, s, 20, "bar", "gateway", "check4", api.HealthPassing)
 	assert.True(t, watchFired(ws))
 
-	// Watch should fire when a different connect service is registered for db
+	// The watch must fire when we register a different connect service for db.
 	assert.Nil(t, s.EnsureService(21, "foo", &structs.NodeService{Kind: structs.ServiceKindConnectProxy, ID: "proxy", Service: "proxy", Proxy: structs.ConnectProxyConfig{DestinationServiceName: "db"}, Port: 8000}))
 	assert.True(t, watchFired(ws))
 
@@ -4301,7 +4299,7 @@ func TestStateStore_CheckConnectServiceNodes_Gateways(t *testing.T) {
 	assert.Equal(t, "gateway", nodes[1].Service.ID)
 	assert.Equal(t, 443, nodes[1].Service.Port)
 
-	// Watch should fire when another gateway instance is registered
+	// The watch must fire when we register another gateway instance.
 	assert.Nil(t, s.EnsureService(22, "foo", &structs.NodeService{Kind: structs.ServiceKindTerminatingGateway, ID: "gateway-2", Service: "gateway", Port: 443}))
 	assert.True(t, watchFired(ws))
 
@@ -4311,7 +4309,7 @@ func TestStateStore_CheckConnectServiceNodes_Gateways(t *testing.T) {
 	assert.Equal(t, idx, uint64(22))
 	assert.Len(t, nodes, 3)
 
-	// Watch should fire when a gateway instance is deregistered
+	// The watch must fire when we deregister a gateway instance.
 	assert.Nil(t, s.DeleteService(23, "bar", "gateway", nil, ""))
 	assert.True(t, watchFired(ws))
 
@@ -4328,7 +4326,7 @@ func TestStateStore_CheckConnectServiceNodes_Gateways(t *testing.T) {
 	assert.Equal(t, "gateway-2", nodes[1].Service.ID)
 	assert.Equal(t, 443, nodes[1].Service.Port)
 
-	// Index should not slide back after deleting all instances of the gateway
+	// The index must not go back after we delete all instances of the gateway.
 	assert.Nil(t, s.DeleteService(24, "foo", "gateway-2", nil, ""))
 	assert.True(t, watchFired(ws))
 
@@ -4337,7 +4335,7 @@ func TestStateStore_CheckConnectServiceNodes_Gateways(t *testing.T) {
 	assert.Equal(t, idx, uint64(24))
 	assert.Len(t, nodes, 1)
 
-	// Ensure that remaining node is the proxy and not a gateway
+	// Make sure that the last node is the proxy and not a gateway.
 	assert.Equal(t, structs.ServiceKindConnectProxy, nodes[0].Service.Kind)
 	assert.Equal(t, "foo", nodes[0].Node.Node)
 	assert.Equal(t, "proxy", nodes[0].Service.Service)
@@ -4376,7 +4374,9 @@ func BenchmarkCheckServiceNodes(b *testing.B) {
 
 	ws := memdb.NewWatchSet()
 	for i := 0; i < b.N; i++ {
-		s.CheckServiceNodes(ws, "db", nil, "")
+		if _, _, err := s.CheckServiceNodes(ws, "db", nil, ""); err != nil {
+			b.Fatalf("err: %v", err)
+		}
 	}
 }
 
@@ -4436,7 +4436,7 @@ func TestStateStore_CheckServiceTagNodes(t *testing.T) {
 		t.Fatalf("Bad: %v", nodes[0])
 	}
 
-	// Changing a tag should fire the watch.
+	// A change to a tag must fire the watch.
 	if err := s.EnsureService(4, "foo", &structs.NodeService{ID: "db1", Service: "db", Tags: []string{"nope"}, Address: "", Port: 8000}); err != nil {
 		t.Fatalf("err: %v", err)
 	}
@@ -4472,8 +4472,8 @@ func TestStateStore_Check_Snapshot(t *testing.T) {
 		}
 	}
 
-	// Create a second node/service to make sure node filtering works. This
-	// will affect the index but not the dump.
+	// Create a second node/service to make sure that the node filter works.
+	// This changes the index but not the dump.
 	testRegisterNode(t, s, 3, "node2")
 	testRegisterService(t, s, 4, "node2", "service2")
 	testRegisterCheck(t, s, 5, "node2", "service2", "check3", api.HealthPassing)
@@ -4482,7 +4482,7 @@ func TestStateStore_Check_Snapshot(t *testing.T) {
 	snap := s.Snapshot()
 	defer snap.Close()
 
-	// Alter the real state store.
+	// Change the real state store.
 	testRegisterCheck(t, s, 6, "node2", "service2", "check4", api.HealthPassing)
 
 	// Verify the snapshot.
@@ -4494,7 +4494,7 @@ func TestStateStore_Check_Snapshot(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 	for i := 0; i < len(checks); i++ {
-		check := iter.Next().(*structs.HealthCheck)
+		check := asType[*structs.HealthCheck](iter.Next())
 		if check == nil {
 			t.Fatalf("unexpected end of checks")
 		}
@@ -4552,8 +4552,8 @@ func TestStateStore_ServiceDump(t *testing.T) {
 				testRegisterNode(t, s, 0, "node1")
 				testRegisterNode(t, s, 1, "node2")
 			},
-			allFired:  true, // fires due to "index"
-			kindFired: true, // fires due to "index"
+			allFired:  true, // fires because of "index"
+			kindFired: true, // fires because of "index"
 			checkAll: func(t *testing.T, dump structs.CheckServiceNodes) {
 				require.Len(t, dump, 0)
 			},
@@ -4569,8 +4569,8 @@ func TestStateStore_ServiceDump(t *testing.T) {
 				testRegisterService(t, s, 4, "node2", "service1")
 				testRegisterSidecarProxy(t, s, 5, "node2", "service1")
 			},
-			allFired:  true, // fires due to "index"
-			kindFired: true, // fires due to "index"
+			allFired:  true, // fires because of "index"
+			kindFired: true, // fires because of "index"
 			checkAll: func(t *testing.T, dump structs.CheckServiceNodes) {
 				require.Len(t, dump, 4)
 				require.Equal(t, "node1", dump[0].Node.Node)
@@ -4607,8 +4607,8 @@ func TestStateStore_ServiceDump(t *testing.T) {
 				testRegisterCheck(t, s, 6, "node1", "service1", "check1", api.HealthCritical)
 				testRegisterCheck(t, s, 7, "node2", "service1-sidecar-proxy", "check1", api.HealthCritical)
 			},
-			allFired:  true, // fires due to "index"
-			kindFired: true, // fires due to "index"
+			allFired:  true, // fires because of "index"
+			kindFired: true, // fires because of "index"
 			checkAll: func(t *testing.T, dump structs.CheckServiceNodes) {
 				require.Len(t, dump, 4)
 				require.Equal(t, "node1", dump[0].Node.Node)
@@ -4650,8 +4650,8 @@ func TestStateStore_ServiceDump(t *testing.T) {
 				testRegisterCheck(t, s, 8, "node1", "", "check2", api.HealthPassing)
 				testRegisterCheck(t, s, 9, "node2", "", "check2", api.HealthPassing)
 			},
-			allFired:  true, // fires due to "index"
-			kindFired: true, // fires due to "index"
+			allFired:  true, // fires because of "index"
+			kindFired: true, // fires because of "index"
 			checkAll: func(t *testing.T, dump structs.CheckServiceNodes) {
 				require.Len(t, dump, 4)
 				require.Equal(t, "node1", dump[0].Node.Node)
@@ -4699,8 +4699,8 @@ func TestStateStore_ServiceDump(t *testing.T) {
 				testRegisterCheck(t, s, 10, "node1", "service1", "check1", api.HealthPassing)
 				testRegisterCheck(t, s, 11, "node2", "service1-sidecar-proxy", "check1", api.HealthPassing)
 			},
-			allFired:  true, // fires due to "index"
-			kindFired: true, // fires due to "index"
+			allFired:  true, // fires because of "index"
+			kindFired: true, // fires because of "index"
 			checkAll: func(t *testing.T, dump structs.CheckServiceNodes) {
 				require.Len(t, dump, 4)
 				require.Equal(t, "node1", dump[0].Node.Node)
@@ -4745,10 +4745,10 @@ func TestStateStore_ServiceDump(t *testing.T) {
 		{
 			name: "delete a node",
 			modFn: func(t *testing.T) {
-				s.DeleteNode(12, "node2", nil, "")
+				require.NoError(t, s.DeleteNode(12, "node2", nil, ""))
 			},
-			allFired:  true, // fires due to "index"
-			kindFired: true, // fires due to "index"
+			allFired:  true, // fires because of "index"
+			kindFired: true, // fires because of "index"
 			checkAll: func(t *testing.T, dump structs.CheckServiceNodes) {
 				require.Len(t, dump, 2)
 				require.Equal(t, "node1", dump[0].Node.Node)
@@ -4778,7 +4778,6 @@ func TestStateStore_ServiceDump(t *testing.T) {
 		},
 	}
 	for _, op := range operations {
-		op := op
 		require.True(t, t.Run(op.name, func(t *testing.T) {
 			wsAll := memdb.NewWatchSet()
 			_, _, err := s.ServiceDump(wsAll, "", false, nil, "")
@@ -4809,7 +4808,7 @@ func TestStateStore_ServiceDump(t *testing.T) {
 func TestStateStore_NodeInfo_NodeDump(t *testing.T) {
 	s := testStateStore(t)
 
-	// Generating a node dump that matches nothing returns empty
+	// A node dump that matches nothing returns an empty result.
 	wsInfo := memdb.NewWatchSet()
 	idx, dump, err := s.NodeInfo(wsInfo, "node1", nil, "")
 	if idx != 0 || dump != nil || err != nil {
@@ -4821,10 +4820,10 @@ func TestStateStore_NodeInfo_NodeDump(t *testing.T) {
 		t.Fatalf("expected (0, nil, nil), got: (%d, %#v, %#v)", idx, dump, err)
 	}
 
-	// Register some nodes
-	// node1 is registered withOut any nodemeta, and a consul service with id
-	// 'consul' is added later with meta 'version'. The expected node must have
-	// meta 'consul-version' with same value
+	// Register some nodes.
+	// We register node1 withOut nodemeta. Later we add a consul service with id
+	// 'consul' and meta 'version'. The expected node must have meta
+	// 'consul-version' with the same value.
 	testRegisterNode(t, s, 0, "node1")
 	testRegisterNode(t, s, 1, "node2")
 
@@ -4844,7 +4843,7 @@ func TestStateStore_NodeInfo_NodeDump(t *testing.T) {
 	testRegisterCheck(t, s, 8, "node1", "", "check2", api.HealthPassing)
 	testRegisterCheck(t, s, 9, "node2", "", "check2", api.HealthPassing)
 
-	// Both watches should have fired due to the changes above.
+	// The changes above must fire both watches.
 	if !watchFired(wsInfo) {
 		t.Fatalf("bad")
 	}
@@ -4986,7 +4985,7 @@ func TestStateStore_NodeInfo_NodeDump(t *testing.T) {
 		},
 	}
 
-	// Get a dump of just a single node
+	// Get a dump of only one node.
 	ws := memdb.NewWatchSet()
 	idx, dump, err = s.NodeInfo(ws, "node1", nil, "")
 	if err != nil {
@@ -5010,7 +5009,7 @@ func TestStateStore_NodeInfo_NodeDump(t *testing.T) {
 		t.Fatalf("bad: %#v", dump[0].Services[0])
 	}
 
-	// Registering some unrelated node + service + check should not fire the
+	// A registration of an unrelated node + service + check must not fire the
 	// watch.
 	testRegisterNode(t, s, 10, "nope")
 	testRegisterService(t, s, 11, "nope", "nope")
@@ -5062,13 +5061,13 @@ func TestStateStore_ensureServiceCASTxn(t *testing.T) {
 		},
 	}
 
-	// attempt to update with a 0 index
+	// Try to update with a 0 index.
 	tx := s.db.WriteTxnRestore()
 	err := ensureServiceCASTxn(tx, 3, "node1", &ns)
 	require.Equal(t, err, errCASCompareFailed)
 	require.NoError(t, tx.Commit())
 
-	// ensure no update happened
+	// Make sure that no update occurred.
 	roTxn := s.db.Txn(false)
 	_, nsRead, err := s.NodeService(nil, "node1", "foo", nil, "")
 	require.NoError(t, err)
@@ -5077,13 +5076,13 @@ func TestStateStore_ensureServiceCASTxn(t *testing.T) {
 	roTxn.Commit()
 
 	ns.ModifyIndex = 99
-	// attempt to update with a non-matching index
+	// Try to update with an index that does not match.
 	tx = s.db.WriteTxnRestore()
 	err = ensureServiceCASTxn(tx, 4, "node1", &ns)
 	require.Equal(t, err, errCASCompareFailed)
 	require.NoError(t, tx.Commit())
 
-	// ensure no update happened
+	// Make sure that no update occurred.
 	roTxn = s.db.Txn(false)
 	_, nsRead, err = s.NodeService(nil, "node1", "foo", nil, "")
 	require.NoError(t, err)
@@ -5092,13 +5091,13 @@ func TestStateStore_ensureServiceCASTxn(t *testing.T) {
 	roTxn.Commit()
 
 	ns.ModifyIndex = 2
-	// update with the matching modify index
+	// Update with the ModifyIndex that matches.
 	tx = s.db.WriteTxnRestore()
 	err = ensureServiceCASTxn(tx, 7, "node1", &ns)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit())
 
-	// ensure the update happened
+	// Make sure that the update occurred.
 	roTxn = s.db.Txn(false)
 	_, nsRead, err = s.NodeService(nil, "node1", "foo", nil, "")
 	require.NoError(t, err)
@@ -5128,7 +5127,7 @@ func TestStateStore_GatewayServices_Terminating(t *testing.T) {
 	assert.Nil(t, s.EnsureService(16, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
 	assert.Nil(t, s.EnsureService(17, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
 
-	// Add ingress gateway and a connect proxy, neither should get picked up by terminating gateway
+	// Add an ingress gateway and a connect proxy. The terminating gateway must not get them.
 	ingressNS := &structs.NodeService{
 		Kind:    structs.ServiceKindIngressGateway,
 		ID:      "ingress",
@@ -5410,7 +5409,7 @@ func TestStateStore_GatewayServices_Terminating(t *testing.T) {
 	assert.Equal(t, idx, uint64(25))
 	assert.Len(t, out, 1)
 
-	// previously associated services should not be present
+	// The services that we associated before must not be there.
 	expect = structs.GatewayServices{
 		{
 			Service:     structs.NewServiceName("db", nil),
@@ -5425,7 +5424,7 @@ func TestStateStore_GatewayServices_Terminating(t *testing.T) {
 	}
 	assert.Equal(t, expect, out)
 
-	// Attempt to associate a different gateway with services that include db
+	// Try to associate a different gateway with services that include db.
 	assert.Nil(t, s.EnsureConfigEntry(26, &structs.TerminatingGatewayConfigEntry{
 		Kind: "terminating-gateway",
 		Name: "gateway2",
@@ -5523,7 +5522,7 @@ func TestStateStore_GatewayServices_Terminating(t *testing.T) {
 	assert.Len(t, out, 2)
 	assert.Equal(t, expect, out)
 
-	// Deleting the config entry should remove existing mappings
+	// A delete of the config entry must remove the mappings.
 	assert.Nil(t, s.DeleteConfigEntry(29, "terminating-gateway", "gateway", nil))
 	assert.True(t, watchFired(ws))
 
@@ -5554,7 +5553,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 	assert.Nil(t, s.EnsureService(16, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
 	assert.Nil(t, s.EnsureService(17, "bar", &structs.NodeService{ID: "miso", Service: "miso", Tags: nil}))
 
-	// Add ingress gateway and a connect proxy, neither should get picked up by terminating gateway
+	// Add an ingress gateway and a connect proxy. The terminating gateway must not get them.
 	ingressNS := &structs.NodeService{
 		Kind:    structs.ServiceKindIngressGateway,
 		ID:      "ingress",
@@ -5780,7 +5779,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 	ws = memdb.NewWatchSet()
 	idx, out, err = s.ServiceGateways(ws, "redis", structs.ServiceKindTerminatingGateway, *structs.DefaultEnterpriseMetaInDefaultPartition())
 	assert.Nil(t, err)
-	// TODO: wildcards don't keep the same extinction index
+	// TODO: wildcards do not keep the same index after the delete.
 	assert.Equal(t, uint64(0), idx)
 	assert.Len(t, out, 0)
 
@@ -5802,7 +5801,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 	assert.Equal(t, uint64(25), idx)
 	assert.Len(t, out, 1)
 
-	// previously associated services should not be present
+	// The services that we associated before must not be there.
 	expect = structs.CheckServiceNodes{
 		{
 			Node: &structs.Node{
@@ -5831,7 +5830,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 	}
 	assert.Equal(t, expect, out)
 
-	// Attempt to associate a different gateway with services that include db
+	// Try to associate a different gateway with services that include db.
 	assert.Nil(t, s.EnsureConfigEntry(26, &structs.TerminatingGatewayConfigEntry{
 		Kind: "terminating-gateway",
 		Name: "gateway2",
@@ -5904,7 +5903,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 	}
 	assert.Equal(t, expect, out)
 
-	// Deleting the all gateway's node services should trigger the watch and keep the raft index stable
+	// A delete of all node services of the gateway must fire the watch and keep the raft index the same.
 	assert.Nil(t, s.DeleteService(27, "baz", "gateway", structs.DefaultEnterpriseMetaInDefaultPartition(), structs.DefaultPeerKeyword))
 	assert.True(t, watchFired(ws))
 	assert.Nil(t, s.DeleteService(28, "baz", "gateway2", structs.DefaultEnterpriseMetaInDefaultPartition(), structs.DefaultPeerKeyword))
@@ -5915,14 +5914,14 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 	assert.Equal(t, uint64(28), idx)
 	assert.Len(t, out, 0)
 
-	// Deleting the config entry even with a node service should remove existing mappings
+	// A delete of the config entry, even with a node service, must remove the mappings.
 	assert.Nil(t, s.EnsureService(29, "baz", &structs.NodeService{Kind: structs.ServiceKindTerminatingGateway, ID: "gateway", Service: "gateway", Port: 443}))
 	assert.Nil(t, s.DeleteConfigEntry(30, "terminating-gateway", "gateway", nil))
 	assert.True(t, watchFired(ws))
 
 	idx, out, err = s.ServiceGateways(ws, "api", structs.ServiceKindTerminatingGateway, *structs.DefaultEnterpriseMetaInDefaultPartition())
 	assert.Nil(t, err)
-	// TODO: similar to ingress, the index can backslide if the config is deleted.
+	// TODO: as for ingress, the index can go back if we delete the config.
 	assert.Equal(t, uint64(28), idx)
 	assert.Len(t, out, 0)
 }
@@ -5939,7 +5938,7 @@ func TestStateStore_GatewayServices_ServiceDeletion(t *testing.T) {
 	assert.Nil(t, s.EnsureService(13, "foo", &structs.NodeService{ID: "db", Service: "db", Tags: nil, Address: "", Port: 5000}))
 	assert.Nil(t, s.EnsureService(14, "foo", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Port: 5000}))
 
-	// Connect services (should be ignored by terminating gateway)
+	// Connect services (the terminating gateway must ignore them).
 	assert.Nil(t, s.EnsureService(15, "foo", &structs.NodeService{ID: "web", Service: "web", Tags: nil, Address: "", Connect: structs.ServiceConnect{Native: true}, Port: 5000}))
 	assert.Nil(t, s.EnsureService(16, "bar", &structs.NodeService{ID: "api", Service: "api", Tags: nil, Address: "", Connect: structs.ServiceConnect{Native: true}, Port: 5000}))
 
@@ -6042,11 +6041,11 @@ func TestStateStore_GatewayServices_ServiceDeletion(t *testing.T) {
 	// Delete a service specified directly.
 	assert.Nil(t, s.DeleteService(20, "foo", "db", nil, ""))
 
-	// The watch will fire because we need to update the gateway-services kind
+	// The watch fires because we must update the gateway-services kind.
 	assert.True(t, watchFired(ws))
 	assert.True(t, watchFired(otherWS))
 
-	// db should remain in the original gateway
+	// db must stay in the original gateway.
 	idx, out, err = s.GatewayServices(ws, "gateway", nil)
 	assert.Nil(t, err)
 	assert.Equal(t, idx, uint64(20))
@@ -6066,7 +6065,7 @@ func TestStateStore_GatewayServices_ServiceDeletion(t *testing.T) {
 	}
 	assert.Equal(t, expect, out)
 
-	// db should not have been deleted from the other gateway
+	// db must still be in the other gateway.
 	idx, out, err = s.GatewayServices(ws, "other-gateway", nil)
 	assert.Nil(t, err)
 	assert.Equal(t, idx, uint64(20))
@@ -6089,8 +6088,8 @@ func TestStateStore_GatewayServices_ServiceDeletion(t *testing.T) {
 	// Delete the non-connect instance of api
 	assert.Nil(t, s.DeleteService(21, "foo", "api", nil, ""))
 
-	// Gateway with wildcard entry should have no services left, because the last
-	// non-connect instance of 'api' was deleted.
+	// The gateway with the wildcard entry must have no services left, because we
+	// deleted the last non-connect instance of 'api'.
 	idx, out, err = s.GatewayServices(ws, "other-gateway", nil)
 	assert.Nil(t, err)
 	assert.Equal(t, idx, uint64(21))
@@ -6112,12 +6111,12 @@ func TestStateStore_CheckIngressServiceNodes(t *testing.T) {
 		for _, n := range results {
 			ids[n.Service.ID] = struct{}{}
 		}
-		expectedIds := map[string]struct{}{
+		expectedIDs := map[string]struct{}{
 			"ingress1":        {},
 			"ingress2":        {},
 			"wildcardIngress": {},
 		}
-		require.Equal(t, expectedIds, ids)
+		require.Equal(t, expectedIDs, ids)
 	})
 
 	t.Run("check service2 ingress gateway", func(t *testing.T) {
@@ -6130,16 +6129,16 @@ func TestStateStore_CheckIngressServiceNodes(t *testing.T) {
 		for _, n := range results {
 			ids[n.Service.ID] = struct{}{}
 		}
-		expectedIds := map[string]struct{}{
+		expectedIDs := map[string]struct{}{
 			"ingress1":        {},
 			"wildcardIngress": {},
 		}
-		require.Equal(t, expectedIds, ids)
+		require.Equal(t, expectedIDs, ids)
 	})
 
 	t.Run("check service3 ingress gateway", func(t *testing.T) {
-		ws := memdb.NewWatchSet()
-		idx, results, err := s.CheckIngressServiceNodes(ws, "service3", nil)
+		svcWS := memdb.NewWatchSet()
+		idx, results, err := s.CheckIngressServiceNodes(svcWS, "service3", nil)
 		require.NoError(t, err)
 		require.Equal(t, uint64(18), idx)
 		require.Len(t, results, 1)
@@ -6163,8 +6162,8 @@ func TestStateStore_CheckIngressServiceNodes(t *testing.T) {
 		idx, results, err = s.CheckIngressServiceNodes(ws, "service3", nil)
 		require.NoError(t, err)
 		require.Equal(t, uint64(18), idx)
-		// TODO(ingress): index goes backward when deleting last config entry
-		// require.Equal(t,uint64(11), idx)
+		// TODO(ingress): the index goes back when we delete the last config entry.
+		// The expected index is 11.
 		require.Len(t, results, 0)
 	})
 }
@@ -6505,8 +6504,8 @@ func TestStateStore_GatewayServices_WildcardAssociation(t *testing.T) {
 	})
 
 	t.Run("do not associate connect-proxy services with gateway", func(t *testing.T) {
-		// Should only associate web (the destination service of the proxy), not the
-		// sidecar service name itself.
+		// It must associate only web (the destination service of the proxy), not the
+		// sidecar service name.
 		testRegisterSidecarProxy(t, s, 19, "node1", "web")
 		expected := structs.GatewayServices{
 			{
@@ -6756,7 +6755,7 @@ func TestStateStore_GatewayServices_IngressProtocolFiltering(t *testing.T) {
 }
 
 func setupIngressState(t *testing.T, s *Store) memdb.WatchSet {
-	// Querying with no matches gives an empty response
+	// A query with no matches gives an empty response.
 	ws := memdb.NewWatchSet()
 	idx, res, err := s.GatewayServices(ws, "ingress1", nil)
 	if idx != 0 || res != nil || err != nil {
@@ -6783,7 +6782,7 @@ func setupIngressState(t *testing.T, s *Store) memdb.WatchSet {
 		}
 	})
 
-	// Register some non-connect services - these shouldn't be picked up by a wildcard.
+	// Register some non-connect services. A wildcard must not get them.
 	testRegisterService(t, s, 17, "node1", "service4")
 	testRegisterService(t, s, 18, "node2", "service5")
 
@@ -7208,7 +7207,7 @@ func TestStateStore_DumpGatewayServices(t *testing.T) {
 		assert.Equal(t, idx, uint64(24))
 		assert.Len(t, out, 1)
 
-		// previously associated service (api) should not be present
+		// The service that we associated before (api) must not be there.
 		expect := structs.GatewayServices{
 			{
 				Service:     structs.NewServiceName("db", nil),
@@ -7306,7 +7305,7 @@ func TestStateStore_DumpGatewayServices(t *testing.T) {
 	})
 
 	t.Run("delete-tgw-entry", func(t *testing.T) {
-		// Deleting the config entry should remove existing mappings
+		// A delete of the config entry must remove the mappings.
 		assert.Nil(t, s.DeleteConfigEntry(27, "terminating-gateway", "gateway", nil))
 		assert.True(t, watchFired(ws))
 
@@ -7315,7 +7314,7 @@ func TestStateStore_DumpGatewayServices(t *testing.T) {
 		assert.Equal(t, idx, uint64(27))
 		assert.Len(t, out, 2)
 
-		// Only ingress entries should remain
+		// Only ingress entries must stay.
 		expect := structs.GatewayServices{
 			{
 				Service:     structs.NewServiceName("api", nil),
@@ -7345,7 +7344,7 @@ func TestStateStore_DumpGatewayServices(t *testing.T) {
 	})
 
 	t.Run("delete-ingress-entry", func(t *testing.T) {
-		// Deleting the config entry should remove existing mappings
+		// A delete of the config entry must remove the mappings.
 		assert.Nil(t, s.DeleteConfigEntry(28, "ingress-gateway", "ingress", nil))
 		assert.True(t, watchFired(ws))
 
@@ -7561,7 +7560,7 @@ func TestStateStore_EnsureService_ServiceNames(t *testing.T) {
 		idx++
 		require.NoError(t, s.EnsureService(idx, "node1", &svc))
 
-		// Ensure the service name was stored for all of them under the appropriate kind
+		// Make sure that the store has the service name for all of them under the correct kind.
 		gotIdx, gotNames, err := s.ServiceNamesOfKind(nil, svc.Kind)
 		require.NoError(t, err)
 		require.Equal(t, idx, gotIdx)
@@ -7573,7 +7572,7 @@ func TestStateStore_EnsureService_ServiceNames(t *testing.T) {
 		}
 	}
 
-	// A ConnectEnabled service should exist if a corresponding ConnectProxy or ConnectNative service exists.
+	// A ConnectEnabled service must exist if a related ConnectProxy or ConnectNative service exists.
 	verifyConnectEnabled := func(expectIdx uint64) {
 		gotIdx, gotNames, err := s.ServiceNamesOfKind(nil, structs.ServiceKindConnectEnabled)
 		require.NoError(t, err)
@@ -7591,7 +7590,7 @@ func TestStateStore_EnsureService_ServiceNames(t *testing.T) {
 	}
 	verifyConnectEnabled(connectEnabledIdx)
 
-	// Register another ingress gateway and there should be two names under the kind index
+	// Register another ingress gateway. Then there must be two names under the kind index.
 	newIngress := structs.NodeService{
 		Kind:           structs.ServiceKindIngressGateway,
 		ID:             "new-ingress-gateway",
@@ -7627,7 +7626,7 @@ func TestStateStore_EnsureService_ServiceNames(t *testing.T) {
 	}
 	require.Equal(t, expect, got)
 
-	// Deregister an ingress gateway and the index should not slide back
+	// Deregister an ingress gateway. The index must not go back.
 	idx++
 	require.NoError(t, s.DeleteService(idx, "node1", "new-ingress-gateway", entMeta, ""))
 
@@ -7636,7 +7635,7 @@ func TestStateStore_EnsureService_ServiceNames(t *testing.T) {
 	require.Equal(t, idx, gotIdx)
 	require.Equal(t, expect[:1], got)
 
-	// Registering another instance of a known service should not bump the kind index
+	// A registration of another instance of a known service must not increase the kind index.
 	newMGW := structs.NodeService{
 		Kind:           structs.ServiceKindMeshGateway,
 		ID:             "mesh-gateway-1",
@@ -7652,7 +7651,7 @@ func TestStateStore_EnsureService_ServiceNames(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, uint64(2), gotIdx)
 
-	// Deregister the single typical service and the service name should also be dropped
+	// Deregister the single typical service. The store must also remove the service name.
 	idx++
 	require.NoError(t, s.DeleteService(idx, "node1", "web", entMeta, ""))
 
@@ -7661,7 +7660,7 @@ func TestStateStore_EnsureService_ServiceNames(t *testing.T) {
 	require.Equal(t, idx, gotIdx)
 	require.Empty(t, got)
 
-	// A ConnectEnabled entry should not be removed until all corresponding services are removed.
+	// The store must keep a ConnectEnabled entry until we remove all related services.
 	{
 		verifyConnectEnabled(connectEnabledIdx)
 		// Add a connect-native service.
@@ -7679,8 +7678,8 @@ func TestStateStore_EnsureService_ServiceNames(t *testing.T) {
 		}))
 		verifyConnectEnabled(connectEnabledIdx)
 
-		// Delete the proxy. This should not clean up the entry, because we still have a
-		// connect-native service registered.
+		// Delete the proxy. This must not remove the entry, because a connect-native
+		// service still has a registration.
 		idx++
 		require.NoError(t, s.DeleteService(idx, "node1", "connect-proxy", entMeta, ""))
 		verifyConnectEnabled(connectEnabledIdx)
@@ -7694,54 +7693,17 @@ func TestStateStore_EnsureService_ServiceNames(t *testing.T) {
 	}
 }
 
-func assertMaxIndexes(t *testing.T, tx ReadTxn, expect map[string]uint64, skip ...string) {
-	t.Helper()
-
-	all := dumpMaxIndexes(t, tx)
-
-	for _, index := range skip {
-		if _, ok := all[index]; ok {
-			delete(all, index)
-		} else {
-			t.Logf("index %q isn't even set; probably test assertion isn't relevant anymore", index)
-		}
-	}
-
-	require.Equal(t, expect, all)
-
-	// TODO
-	// for _, index := range indexes {
-	// 	require.Equal(t, expectIndex, maxIndexTxn(tx, index),
-	// 		"index %s has the wrong value", index)
-	// }
-}
-
-func dumpMaxIndexes(t *testing.T, tx ReadTxn) map[string]uint64 {
-	out := make(map[string]uint64)
-
-	iter, err := tx.Get(tableIndex, "id")
-	require.NoError(t, err)
-
-	for entry := iter.Next(); entry != nil; entry = iter.Next() {
-		if idx, ok := entry.(*IndexEntry); ok {
-			out[idx.Key] = idx.Value
-		}
-	}
-	return out
-}
-
-func generateUUID() ([]byte, string) {
-	buf := make([]byte, 16)
-	if _, err := crand.Read(buf); err != nil {
-		panic(fmt.Errorf("failed to read random bytes: %v", err))
-	}
-	uuid := fmt.Sprintf("%08x-%04x-%04x-%04x-%12x",
+func generateUUID() (buf []byte, id string) {
+	buf = make([]byte, 16)
+	_, err := crand.Read(buf)
+	libassert.That(err == nil, "the random source gives bytes")
+	id = fmt.Sprintf("%08x-%04x-%04x-%04x-%12x",
 		buf[0:4],
 		buf[4:6],
 		buf[6:8],
 		buf[8:10],
 		buf[10:16])
-	return buf, uuid
+	return buf, id
 }
 
 func setVirtualIPFlags(t *testing.T, s *Store) {

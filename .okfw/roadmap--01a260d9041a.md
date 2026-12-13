@@ -76,7 +76,7 @@ Phase 5b removes the merge of the user sources and the agent flags ([ADR-0008](/
 Phase 6 makes one package at a time fully clean. A clean package is in `.lint-clean`, and the gates scan all of it: semscope, golangci-lint and lexiscope. The full scan of an inherited package omits rule 05, the assertion density ([ADR-0006](/decisions/adr-0006-assertions-only-for-program-invariants--01a260d90439.md)). Each step ends with `zmake verify` and the test groups.
 
 1. `acl`. Done. The package has no package variables, no unchecked type assertion and no function longer than 60 lines. `Enforce`, `PolicyRules.Check`, `loadRules`, `KeyWritePrefix` and the policy merger are now small functions. The merger uses two generic helpers. The comments are in STE. The ACL errors start with a lowercase letter. `PolicyRules.Validate` is now `Check`, `ACLResourceNotExistError` is now `ResourceNotExistError` and `resolver.DANGER_NO_AUTH` is now `resolver.DangerNoAuth`. The static authorizers (`AllowAll`, `DenyAll`, `ManageAll`) are values, not package variables. Two equal values compare as equal, so the ACL cache still reuses them.
-2. `agent/consul/state`, then `agent/consul/fsm`. In progress.
+2. `agent/consul/state`, then `agent/consul/fsm`. The state package: Done. `agent/consul/fsm`: in progress.
    - The state package has 21,616 lines of code and 37,026 lines of tests. Phase 6 cleans it in batches of files, as OpenRonin does.
    - `.lint-clean` lists each clean file.
    - Batch 1: 21 small files. `asType` checks the type of a memdb value. `addTableSchemas` asserts that each table name is unique.
@@ -108,6 +108,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 18h: catalog.go, the health reads and the dumps. A service dump of a peer gives the index of the peer. A node dump does not change the stored node. catalog.go and catalog_ce.go are in `.lint-clean`.
    - Batch 19a: the state test files `session_test.go` and `prepared_query_test.go` are in `.lint-clean`. Next: `kvs_test.go`, `intention_test.go`, `catalog_events_test.go`, `peering_test.go`, `config_entry_test.go`, `acl_test.go`, `catalog_test.go`.
    - Batch 19b: the state test files `kvs_test.go`, `intention_test.go`, `catalog_events_test.go`, `peering_test.go`, `config_entry_test.go` and `acl_test.go` are in `.lint-clean`. The tests use `asType`, `errors.As` and `require` in place of unchecked type assertions and `panic`. The events tests return an error for a payload of a different type. Next: `catalog_test.go`.
+   - Batch 19c: `catalog_test.go` is in `.lint-clean`. The test helper generateUUID uses `lib/assert` in place of `panic`, and the unused max index helpers are gone. All files of `agent/consul/state` are now in `.lint-clean`. This completes the state step. Next: `agent/consul/fsm`.
 3. `agent/connect/ca`, then `tlsutil`.
 4. `agent/xds`, then `agent/proxycfg`.
 5. `agent/dns`.

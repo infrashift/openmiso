@@ -100,3 +100,4 @@ agent/consul/state/catalog_events_test.go
 agent/consul/state/peering_test.go
 agent/consul/state/config_entry_test.go
 agent/consul/state/acl_test.go
+agent/consul/state/catalog_test.go
