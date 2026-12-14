@@ -36,6 +36,7 @@ Measure at the end of each phase. Add one row to each table.
 | End of Phase 4b | `dd6088f` | 244,510 | 328,329 | 34,729 | 114,580 | 19 | 3,316 |
 | End of Phase 5 | `e80f51a` | 245,629 | 326,167 | 34,729 | 112,351 | 19 | 3,323 |
 | End of Phase 5b | `e6f94e8` | 246,279 | 325,443 | 34,729 | 112,318 | 19 | 3,343 |
+| End of Phase 6 | `f411267` | 246,142 | 323,378 | 34,725 | 113,329 | 16 | 3,341 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 
@@ -69,23 +70,27 @@ Phase 4b added 155 lines of handwritten Go. The GCP login request of the vault C
 
 Phase 5 added 1,119 lines of handwritten Go. The converter `tools/hcl2cue` has 1,148 lines, and the gates run it only in its tests. `internal/cueconfig` (123 lines) and the CUE rules parser of `acl` (148 lines) are new. `lib/decode` lost 87 lines with the HCL hook. Without the converter, handwritten Go went down by 29 lines. Go tests went down by 2,162 lines. Each case of `runtime_test.go` has one CUE form, not an HCL form and a JSON form. Other text went down by 2,229 lines.
 
+Phase 6 cleaned `acl`, `agent/consul/state`, `agent/consul/fsm`, `tlsutil`, `agent/connect/ca`, `agent/xds`, `agent/proxycfg`, `agent/dns`, `api` and `command`. Handwritten Go went down by 137 lines and the tests by 2,065 lines. The new helpers and the split functions add lines, and the removed copies and the dead code take more lines away. Other text went up by 1,011 lines: the wiki and `CHANGELOG.md` grew. The three binary files that went away are the hcdiag archives of the bug register.
+
 Phase 0 added the gate tools (`tools/ratchet`, `tools/missing`, `lib/assert`: +763 lines of handwritten Go). It removed the old `docs/`, `.changelog/` and the HashiCorp workflows (1,019 files).
 
 ## semscope findings (nasa-p10 and the `.semscope` overlay)
 
 Run on commit `1123b47`, with Go 1.27.5.
 
-| Rule | Severity | Start |
-|---|---|---|
-| 01 no goto or recursion | error | 111 |
-| 02 bounded loops | error | 183 |
-| 03 no dynamic allocation | warning | 3,095 |
-| 04 short functions | error | 541 |
-| 05 assertion density | error | 2 assertions in 12,975 functions |
-| 06 smallest scope | error | 1,029 |
-| 07 checked returns | error | 140 |
-| 09 pointer indirection | error | 595 |
-| 10 zero warnings | error | 26 |
+| Rule | Severity | Start | End of Phase 6 (`f411267`) |
+|---|---|---|---|
+| 01 no goto or recursion | error | 111 | 64 |
+| 02 bounded loops | error | 183 | 136 |
+| 03 no dynamic allocation | warning | 3,095 | 2,819 |
+| 04 short functions | error | 541 | 269 |
+| 05 assertion density | error | 2 assertions in 12,975 functions | 1 finding |
+| 06 smallest scope | error | 1,029 | 542 |
+| 07 checked returns | error | 140 | 83 |
+| 09 pointer indirection | error | 595 | 390 |
+| 10 zero warnings | error | 26 | 34 |
+
+The findings at the end of Phase 6 are in the packages that Phase 6 did not clean. The gates scan the clean paths with no error. Rule 10 finds 23 `unsafe` imports, most of them in the generated protobuf code. It also finds 11 `nolint` directives with no reason, outside the clean paths.
 
 ## govulncheck (reachable vulnerabilities)
 
@@ -98,6 +103,7 @@ Run on commit `1123b47`, with Go 1.27.5.
 | End of Phase 4b (`dd6088f`) | 0 | 0 | 0 | — | — | — |
 | End of Phase 5 (`e80f51a`) | 0 | 0 | 0 | — | — | — |
 | End of Phase 5b (`e6f94e8`) | 0 | 0 | 0 | — | — | — |
+| End of Phase 6 (`f411267`) | 0 | 0 | 0 | — | — | — |
 
 The 8 modules of the main module are `coredns/coredns` (14), `golang.org/x/net` (9), `google.golang.org/grpc` (4), `go.opentelemetry.io/otel/sdk` (2), `go-retryablehttp`, `golang.org/x/crypto`, `golang.org/x/text` and `google.golang.org/protobuf` (1 each).
 
@@ -112,6 +118,7 @@ Phase 3 moves `envoyextensions`, `troubleshoot` and `proto-public` into the main
 | End of Phase 4b | 1,131 | 25 | 1,106 |
 | End of Phase 5 | 1,100 | 19 | 1,081 |
 | End of Phase 5b | 1,092 | 19 | 1,073 |
+| End of Phase 6 | 1,028 | 19 | 1,009 |
 
 Most findings are test keys, test tokens and example values in the docs and the website.
 
