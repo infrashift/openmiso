@@ -39,26 +39,25 @@ const (
 
 	pctNodesWithIPv6 = 0.5
 
-	// generateNumNodes is the upper bounds for the number of hosts used
-	// in testing below.  Generate an arbitrarily large number of hosts.
+	// generateNumNodes is the largest number of hosts that the tests below use.
+	// The value is a large number, and the exact value is not important.
 	generateNumNodes = testUDPTruncateLimit * defaultNumUDPResponses * configUDPAnswerLimit
 )
 
-// makeRecursor creates a generic DNS server which always returns
-// the provided reply. This is useful for mocking a DNS recursor with
-// an expected result.
-func makeRecursor(t *testing.T, answer dns.Msg) *dns.Server {
-	a := answer
+// makeRecursor starts a DNS server that always sends answer. A test uses it
+// as a recursor with a known result. The test stops the server when it ends.
+func makeRecursor(t *testing.T, answer *dns.Msg) *dns.Server {
 	mux := dns.NewServeMux()
 	mux.HandleFunc(".", func(resp dns.ResponseWriter, msg *dns.Msg) {
-		// The SetReply function sets the return code of the DNS
-		// query to SUCCESS
-		// We need a way to copy the variables not addressed
-		// in SetReply
-		answer.SetReply(msg)
-		answer.Rcode = a.Rcode
-		if err := resp.WriteMsg(&answer); err != nil {
-			t.Fatalf("err: %s", err)
+		// Each request gets its copy of the answer, because the server can
+		// answer two requests at the same time. SetReply sets the response
+		// code to success, so set the response code of the answer again.
+		reply := answer.Copy()
+		reply.SetReply(msg)
+		reply.Rcode = answer.Rcode
+		if err := resp.WriteMsg(reply); err != nil {
+			// The server goroutine cannot stop the test.
+			t.Errorf("err: %s", err)
 		}
 	})
 	up := make(chan struct{})
@@ -68,21 +67,27 @@ func makeRecursor(t *testing.T, answer dns.Msg) *dns.Server {
 		Handler:           mux,
 		NotifyStartedFunc: func() { close(up) },
 	}
-	go server.ListenAndServe()
-	<-up
+	served := make(chan error, 1)
+	go func() { served <- server.ListenAndServe() }()
+	select {
+	case <-up:
+	case err := <-served:
+		t.Fatalf("the recursor did not start: %v", err)
+	}
+	t.Cleanup(func() { require.NoError(t, server.Shutdown()) })
 	server.Addr = server.PacketConn.LocalAddr().String()
 	return server
 }
 
-// dnsCNAME returns a DNS CNAME record struct
-func dnsCNAME(src, dest string) *dns.CNAME {
+// googleCNAME returns a CNAME record from www.google.com to google.com.
+func googleCNAME() *dns.CNAME {
 	return &dns.CNAME{
 		Hdr: dns.RR_Header{
-			Name:   dns.Fqdn(src),
+			Name:   dns.Fqdn("www.google.com"),
 			Rrtype: dns.TypeCNAME,
 			Class:  dns.ClassINET,
 		},
-		Target: dns.Fqdn(dest),
+		Target: dns.Fqdn("google.com"),
 	}
 }
 
@@ -172,7 +177,6 @@ func TestDNS_Over_TCP(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -209,7 +213,6 @@ func TestDNS_EmptyAltDomain(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
@@ -228,7 +231,6 @@ func TestDNS_NodeLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -307,7 +309,7 @@ func TestDNS_NodeLookup(t *testing.T) {
 	_, ok = in.Answer[1].(*dns.TXT)
 	require.True(t, ok, "Second answer is not a TXT record")
 
-	// lookup a non-existing node, we should receive a SOA
+	// Look up a node that does not exist. The response must have an SOA record.
 	m = new(dns.Msg)
 	m.SetQuestion("nofoo.node.dc1.miso.", dns.TypeANY)
 
@@ -327,7 +329,6 @@ func TestDNS_CaseInsensitiveNodeLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -363,7 +364,6 @@ func TestDNS_NodeLookup_PeriodName(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node with period in name
@@ -407,7 +407,6 @@ func TestDNS_NodeLookup_AAAA(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -454,22 +453,19 @@ func TestDNSCycleRecursorCheck(t *testing.T) {
 
 	t.Parallel()
 	// Start a DNS recursor that returns a SERVFAIL
-	server1 := makeRecursor(t, dns.Msg{
+	server1 := makeRecursor(t, &dns.Msg{
 		MsgHdr: dns.MsgHdr{Rcode: dns.RcodeServerFailure},
 	})
 	// Start a DNS recursor that returns the result
-	defer server1.Shutdown()
-	server2 := makeRecursor(t, dns.Msg{
+	server2 := makeRecursor(t, &dns.Msg{
 		MsgHdr: dns.MsgHdr{Rcode: dns.RcodeSuccess},
 		Answer: []dns.RR{
 			dnsA("www.google.com", "172.21.45.67"),
 		},
 	})
-	defer server2.Shutdown()
 	// Mock the agent startup with the necessary configs
 	agent := NewTestAgent(t,
 		`recursors: ["`+server1.Addr+`", "`+server2.Addr+`"]`)
-	defer agent.Shutdown()
 	// DNS Message init
 	m := new(dns.Msg)
 	m.SetQuestion("google.com.", dns.TypeA)
@@ -485,6 +481,7 @@ func TestDNSCycleRecursorCheck(t *testing.T) {
 	}
 	require.Equal(t, wantAnswer, in.Answer)
 }
+
 func TestDNSCycleRecursorCheckAllFail(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
@@ -492,23 +489,19 @@ func TestDNSCycleRecursorCheckAllFail(t *testing.T) {
 
 	t.Parallel()
 	// Start 3 DNS recursors that returns a REFUSED status
-	server1 := makeRecursor(t, dns.Msg{
+	server1 := makeRecursor(t, &dns.Msg{
 		MsgHdr: dns.MsgHdr{Rcode: dns.RcodeRefused},
 	})
-	defer server1.Shutdown()
-	server2 := makeRecursor(t, dns.Msg{
+	server2 := makeRecursor(t, &dns.Msg{
 		MsgHdr: dns.MsgHdr{Rcode: dns.RcodeRefused},
 	})
-	defer server2.Shutdown()
-	server3 := makeRecursor(t, dns.Msg{
+	server3 := makeRecursor(t, &dns.Msg{
 		MsgHdr: dns.MsgHdr{Rcode: dns.RcodeRefused},
 	})
-	defer server3.Shutdown()
 	// Mock the agent startup with the necessary configs
 	agent := NewTestAgent(t,
 		`recursors: ["`+server1.Addr+`", "`+server2.Addr+`", "`+server3.Addr+`"]`)
-	defer agent.Shutdown()
-	// DNS dummy message initialization
+	// Make the DNS query.
 	m := new(dns.Msg)
 	m.SetQuestion("google.com.", dns.TypeA)
 	// Agent request. The agent asks each recursor, so give it more time than
@@ -519,23 +512,22 @@ func TestDNSCycleRecursorCheckAllFail(t *testing.T) {
 	// Verify if we hit SERVFAIL from the agent
 	require.Equal(t, dns.RcodeServerFailure, in.Rcode)
 }
+
 func TestDNS_NodeLookup_CNAME(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
 	}
 
 	t.Parallel()
-	recursor := makeRecursor(t, dns.Msg{
+	recursor := makeRecursor(t, &dns.Msg{
 		Answer: []dns.RR{
-			dnsCNAME("www.google.com", "google.com"),
+			googleCNAME(),
 			dnsA("google.com", "1.2.3.4"),
 			dnsTXT("google.com", []string{"my_txt_value"}),
 		},
 	})
-	defer recursor.Shutdown()
 
 	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -587,7 +579,6 @@ func TestDNS_NodeLookup_TXT(t *testing.T) {
 	}
 
 	a := NewTestAgent(t, ``)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	args := &structs.RegisterRequest{
@@ -614,7 +605,7 @@ func TestDNS_NodeLookup_TXT(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should have the 1 TXT record reply
+	// The reply must have the one TXT record.
 	if len(in.Answer) != 2 {
 		t.Fatalf("Bad: %#v", in)
 	}
@@ -637,7 +628,6 @@ func TestDNS_NodeLookup_TXT_DontSuppress(t *testing.T) {
 	}
 
 	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: false`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	args := &structs.RegisterRequest{
@@ -664,7 +654,7 @@ func TestDNS_NodeLookup_TXT_DontSuppress(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should have the 1 TXT record reply
+	// The reply must have the one TXT record.
 	if len(in.Answer) != 2 {
 		t.Fatalf("Bad: %#v", in)
 	}
@@ -687,7 +677,6 @@ func TestDNS_NodeLookup_ANY(t *testing.T) {
 	}
 
 	a := NewTestAgent(t, ``)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	args := &structs.RegisterRequest{
@@ -732,7 +721,6 @@ func TestDNS_NodeLookup_ANY_DontSuppressTXT(t *testing.T) {
 	}
 
 	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: false`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	args := &structs.RegisterRequest{
@@ -777,7 +765,6 @@ func TestDNS_NodeLookup_A_SuppressTXT(t *testing.T) {
 	}
 
 	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: false`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	args := &structs.RegisterRequest{
@@ -807,7 +794,7 @@ func TestDNS_NodeLookup_A_SuppressTXT(t *testing.T) {
 	}
 	require.Equal(t, wantAnswer, in.Answer)
 
-	// ensure TXT RR suppression
+	// Make sure that the response has no TXT records.
 	require.Len(t, in.Extra, 0)
 }
 
@@ -818,7 +805,6 @@ func TestDNS_EDNS0(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -862,7 +848,6 @@ func TestDNS_EDNS0_ECS(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -913,7 +898,7 @@ func TestDNS_EDNS0_ECS(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			c := new(dns.Client)
-			// Query the service directly - should have a globally valid scope (0)
+			// Query the service directly. The scope must be global (0).
 			m := new(dns.Msg)
 			edns := new(dns.OPT)
 			edns.Hdr.Name = "."
@@ -957,7 +942,6 @@ func TestDNS_ReverseLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -1003,7 +987,6 @@ func TestDNS_ReverseLookup_CustomDomain(t *testing.T) {
 	a := NewTestAgent(t, `
 		domain: "custom"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -1047,7 +1030,6 @@ func TestDNS_ReverseLookup_IPV6(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -1091,7 +1073,6 @@ func TestDNS_ServiceReverseLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -1143,7 +1124,6 @@ func TestDNS_ServiceReverseLookup_IPV6(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -1197,7 +1177,6 @@ func TestDNS_ServiceReverseLookup_CustomDomain(t *testing.T) {
 	a := NewTestAgent(t, `
 		domain: "custom"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -1248,12 +1227,11 @@ func TestDNS_SOA_Settings(t *testing.T) {
 	}
 
 	t.Parallel()
-	testSoaWithConfig := func(config string, ttl, expire, refresh, retry uint) {
+	testSoaWithConfig := func(config string, ttl, expire, refresh, retry uint32) {
 		a := NewTestAgent(t, config)
-		defer a.Shutdown()
 		testrpc.WaitForLeader(t, a.RPC, "dc1")
 
-		// lookup a non-existing node, we should receive a SOA
+		// Look up a node that does not exist. The response must have an SOA record.
 		m := new(dns.Msg)
 		m.SetQuestion("nofoo.node.dc1.miso.", dns.TypeANY)
 
@@ -1263,11 +1241,11 @@ func TestDNS_SOA_Settings(t *testing.T) {
 		require.Len(t, in.Ns, 1)
 		soaRec, ok := in.Ns[0].(*dns.SOA)
 		require.True(t, ok, "NS RR is not a SOA record")
-		require.Equal(t, uint32(ttl), soaRec.Minttl)
-		require.Equal(t, uint32(expire), soaRec.Expire)
-		require.Equal(t, uint32(refresh), soaRec.Refresh)
-		require.Equal(t, uint32(retry), soaRec.Retry)
-		require.Equal(t, uint32(ttl), soaRec.Hdr.Ttl)
+		require.Equal(t, ttl, soaRec.Minttl)
+		require.Equal(t, expire, soaRec.Expire)
+		require.Equal(t, refresh, soaRec.Refresh)
+		require.Equal(t, retry, soaRec.Retry)
+		require.Equal(t, ttl, soaRec.Hdr.Ttl)
 	}
 	// Default configuration
 	testSoaWithConfig("", 0, 86400, 3600, 600)
@@ -1303,7 +1281,6 @@ func TestDNS_ServiceReverseLookupNodeAddress(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -1355,7 +1332,6 @@ func TestDNS_ServiceLookupNoMultiCNAME(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -1414,7 +1390,6 @@ func TestDNS_ServiceLookupPreferNoCNAME(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -1476,7 +1451,6 @@ func TestDNS_ServiceLookupMultiAddrNoCNAME(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -1554,7 +1528,6 @@ func TestDNS_ServiceLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -1642,7 +1615,8 @@ func TestDNS_ServiceLookup(t *testing.T) {
 		}
 	}
 
-	// Lookup a non-existing service/query, we should receive an SOA.
+	// Look up a service or a query that does not exist. The response must have an
+	// SOA record.
 	questions = []string{
 		"nodb.service.miso.",
 		"nope.query.miso.",
@@ -1681,11 +1655,10 @@ func TestDNS_ServiceLookupWithInternalServiceAddress(t *testing.T) {
 	a := NewTestAgent(t, `
 		node_name: "my.test-node"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
-	// The service is using the consul DNS name as service address
+	// The service address of the service is its DNS name.
 	// which triggers a lookup loop and a subsequent stack overflow
 	// crash.
 	args := &structs.RegisterRequest{
@@ -1704,7 +1677,7 @@ func TestDNS_ServiceLookupWithInternalServiceAddress(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Looking up the service should not trigger a loop
+	// The lookup of the service must not start a loop.
 	m := new(dns.Msg)
 	m.SetQuestion("db.service.miso.", dns.TypeSRV)
 
@@ -1741,7 +1714,6 @@ func TestDNS_ConnectServiceLookup(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register
@@ -1790,14 +1762,15 @@ func TestDNS_VirtualIPLookup(t *testing.T) {
 	t.Parallel()
 
 	a := StartTestAgent(t, TestAgent{CUE: ``, Overrides: `peering: test_allow_peer_registrations: true`})
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	server, ok := a.delegate.(*consul.Server)
 	require.True(t, ok)
 
-	// The proxy service will not receive a virtual IP if the server is not assigning virtual IPs yet.
+	// The proxy service gets no virtual IP until the server starts to assign virtual
+	// IPs.
 	retry.Run(t, func(r *retry.R) {
 		_, entry, err := server.FSM().State().SystemMetadataGet(nil, structs.SystemMetadataVirtualIPsEnabled)
 		require.NoError(r, err)
@@ -1884,7 +1857,6 @@ func TestDNS_IngressServiceLookup(t *testing.T) {
 	t.Parallel()
 
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register ingress-gateway service
@@ -1990,7 +1962,6 @@ func TestDNS_ExternalServiceLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with an external service.
@@ -2050,13 +2021,12 @@ func TestDNS_InifiniteRecursion(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	// This test should not create an infinite recursion
+	// This test must not cause an infinite recursion.
 	t.Parallel()
 	a := NewTestAgent(t, `
 		domain:    "MISO."
 		node_name: "test node"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register the initial node with a service
@@ -2114,7 +2084,6 @@ func TestDNS_ExternalServiceToConsulCNAMELookup(t *testing.T) {
 		domain:    "MISO."
 		node_name: "test node"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register the initial node with a service
@@ -2135,7 +2104,7 @@ func TestDNS_ExternalServiceToConsulCNAMELookup(t *testing.T) {
 		}
 	}
 
-	// Register an external service pointing to the 'web' service
+	// Register an external service that points to the 'web' service.
 	{
 		args := &structs.RegisterRequest{
 			Datacenter: "dc1",
@@ -2217,7 +2186,6 @@ func TestDNS_NSRecords(t *testing.T) {
 		domain:    "MISO."
 		node_name: "server1"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
@@ -2257,7 +2225,6 @@ func TestDNS_AltDomain_NSRecords(t *testing.T) {
 		node_name:  "server1"
 		alt_domain: "test-domain."
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	questions := []struct {
@@ -2295,7 +2262,6 @@ func TestDNS_AltDomain_NSRecords(t *testing.T) {
 
 		require.Equal(t, wantExtra, in.Extra, "extra")
 	}
-
 }
 
 func TestDNS_NSRecords_IPV6(t *testing.T) {
@@ -2309,7 +2275,6 @@ func TestDNS_NSRecords_IPV6(t *testing.T) {
 		node_name:      "server1"
 		advertise_addr: "::1"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
@@ -2336,7 +2301,6 @@ func TestDNS_NSRecords_IPV6(t *testing.T) {
 	}
 
 	require.Equal(t, wantExtra, in.Extra, "extra")
-
 }
 
 func TestDNS_AltDomain_NSRecords_IPV6(t *testing.T) {
@@ -2351,7 +2315,6 @@ func TestDNS_AltDomain_NSRecords_IPV6(t *testing.T) {
 		advertise_addr: "::1"
 		alt_domain:     "test-domain."
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	questions := []struct {
@@ -2389,7 +2352,6 @@ func TestDNS_AltDomain_NSRecords_IPV6(t *testing.T) {
 
 		require.Equal(t, wantExtra, in.Extra, "extra")
 	}
-
 }
 
 func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
@@ -2401,7 +2363,6 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 	a := NewTestAgent(t, `
 		node_name: "test-node"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register the initial node with a service
@@ -2422,7 +2383,7 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 		}
 	}
 
-	// Register an external service pointing to the 'web' service
+	// Register an external service that points to the 'web' service.
 	{
 		args := &structs.RegisterRequest{
 			Datacenter: "dc1",
@@ -2440,7 +2401,7 @@ func TestDNS_ExternalServiceToConsulCNAMENestedLookup(t *testing.T) {
 		}
 	}
 
-	// Register an external service pointing to the 'alias' service
+	// Register an external service that points to the 'alias' service.
 	{
 		args := &structs.RegisterRequest{
 			Datacenter: "dc1",
@@ -2530,7 +2491,6 @@ func TestDNS_ServiceLookup_ServiceAddress_A(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -2629,7 +2589,6 @@ func TestDNS_AltDomain_ServiceLookup_ServiceAddress_A(t *testing.T) {
 	a := NewTestAgent(t, `
 		alt_domain: "test-domain"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -2730,16 +2689,14 @@ func TestDNS_ServiceLookup_ServiceAddress_SRV(t *testing.T) {
 	}
 
 	t.Parallel()
-	recursor := makeRecursor(t, dns.Msg{
+	recursor := makeRecursor(t, &dns.Msg{
 		Answer: []dns.RR{
-			dnsCNAME("www.google.com", "google.com"),
+			googleCNAME(),
 			dnsA("google.com", "1.2.3.4"),
 		},
 	})
-	defer recursor.Shutdown()
 
 	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service whose address isn't an IP.
@@ -2763,7 +2720,7 @@ func TestDNS_ServiceLookup_ServiceAddress_SRV(t *testing.T) {
 	}
 
 	// Register an equivalent prepared query.
-	// Specify prepared query name containing "." to test
+	// Give the prepared query a name with a "." for the test.
 	// since that is technically supported (though atypical).
 	var id string
 	preparedQueryName := "query.name.with.dots"
@@ -2819,7 +2776,7 @@ func TestDNS_ServiceLookup_ServiceAddress_SRV(t *testing.T) {
 			t.Fatalf("Bad: %#v", in.Answer[0])
 		}
 
-		// Should have google CNAME
+		// The response must have the google CNAME record.
 		cnRec, ok := in.Extra[0].(*dns.CNAME)
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Extra[0])
@@ -2846,7 +2803,6 @@ func TestDNS_ServiceLookup_ServiceAddressIPV6(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -2945,7 +2901,6 @@ func TestDNS_AltDomain_ServiceLookup_ServiceAddressIPV6(t *testing.T) {
 	a := NewTestAgent(t, `
 		alt_domain: "test-domain"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -3050,13 +3005,11 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 		datacenter:          "dc1"
 		translate_wan_addrs: true
 	`)
-	defer a1.Shutdown()
 
 	a2 := NewTestAgent(t, `
 		datacenter:          "dc2"
 		translate_wan_addrs: true
 	`)
-	defer a2.Shutdown()
 
 	// Join WAN cluster
 	addr := fmt.Sprintf("127.0.0.1:%d", a1.Config.SerfPortWAN)
@@ -3181,12 +3134,10 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 	}
 
 	for name, tc := range cases {
-		name := name
-		tc := tc
 		t.Run(name, func(t *testing.T) {
-			// Register a remote node with a service. This is in a retry since we
-			// need the datacenter to have a route which takes a little more time
-			// beyond the join, and we don't have direct access to the router here.
+			// Register a remote node with a service. The datacenter needs a route, and
+			// the route can come some time after the join. The test cannot get the
+			// router, so it tries again until the register succeeds.
 			retry.Run(t, func(r *retry.R) {
 				args := &structs.RegisterRequest{
 					Datacenter:      "dc2",
@@ -3257,7 +3208,6 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register an equivalent prepared query.
@@ -3342,8 +3292,6 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 	}
 
 	for name, tc := range cases {
-		name := name
-		tc := tc
 		t.Run(name, func(t *testing.T) {
 			args := &structs.RegisterRequest{
 				Datacenter:      "dc1",
@@ -3466,7 +3414,6 @@ func TestDNS_CaseInsensitiveServiceLookup(t *testing.T) {
 	for _, tst := range tests {
 		t.Run(fmt.Sprintf("A lookup %v", tst.name), func(t *testing.T) {
 			a := NewTestAgent(t, tst.config)
-			defer a.Shutdown()
 			testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 			// Register a node with a service.
@@ -3547,7 +3494,6 @@ func TestDNS_ServiceLookup_TagPeriod(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -3634,7 +3580,6 @@ func TestDNS_PreparedQueryNearIPEDNS(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	added := 0
@@ -3765,7 +3710,6 @@ func TestDNS_PreparedQueryNearIP(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	added := 0
@@ -3874,7 +3818,6 @@ func TestDNS_ServiceLookup_PreparedQueryNamePeriod(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -3957,7 +3900,6 @@ func TestDNS_ServiceLookup_Dedup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a single node with multiple instances of a service.
@@ -4027,8 +3969,8 @@ func TestDNS_ServiceLookup_Dedup(t *testing.T) {
 		}
 	}
 
-	// Look up the service directly and via prepared query, make sure only
-	// one IP is returned.
+	// Look up the service directly and with a prepared query. Make sure that the
+	// response has only one IP.
 	questions := []string{
 		"db.service.miso.",
 		id + ".query.miso.",
@@ -4064,7 +4006,6 @@ func TestDNS_ServiceLookup_Dedup_SRV(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a single node with multiple instances of a service.
@@ -4134,8 +4075,8 @@ func TestDNS_ServiceLookup_Dedup_SRV(t *testing.T) {
 		}
 	}
 
-	// Look up the service directly and via prepared query, make sure only
-	// one IP is returned and two unique ports are returned.
+	// Look up the service directly and with a prepared query. Make sure that the
+	// response has only one IP and two different ports.
 	questions := []string{
 		"db.service.miso.",
 		id + ".query.miso.",
@@ -4172,7 +4113,9 @@ func TestDNS_ServiceLookup_Dedup_SRV(t *testing.T) {
 		if srvRec.Port != 12346 && srvRec.Port != 12345 {
 			t.Fatalf("Bad: %#v", srvRec)
 		}
-		if srvRec.Port == in.Answer[0].(*dns.SRV).Port {
+		firstRec, ok := in.Answer[0].(*dns.SRV)
+		require.True(t, ok, "the first answer is not an SRV record")
+		if srvRec.Port == firstRec.Port {
 			t.Fatalf("should be a different port")
 		}
 		if srvRec.Target != "foo.node.dc1.miso." {
@@ -4198,13 +4141,11 @@ func TestDNS_Recurse(t *testing.T) {
 	}
 
 	t.Parallel()
-	recursor := makeRecursor(t, dns.Msg{
+	recursor := makeRecursor(t, &dns.Msg{
 		Answer: []dns.RR{dnsA("apple.com", "1.2.3.4")},
 	})
-	defer recursor.Shutdown()
 
 	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
@@ -4231,14 +4172,12 @@ func TestDNS_Recurse_Truncation(t *testing.T) {
 
 	t.Parallel()
 
-	recursor := makeRecursor(t, dns.Msg{
+	recursor := makeRecursor(t, &dns.Msg{
 		MsgHdr: dns.MsgHdr{Truncated: true},
 		Answer: []dns.RR{dnsA("apple.com", "1.2.3.4")},
 	})
-	defer recursor.Shutdown()
 
 	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
@@ -4270,27 +4209,23 @@ func TestDNS_RecursorTimeout(t *testing.T) {
 	testClientTimeout := serverClientTimeout + 5*time.Second
 
 	resolverAddr, err := net.ResolveUDPAddr("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Error(err)
-	}
+	require.NoError(t, err)
 
 	resolver, err := net.ListenUDP("udp", resolverAddr)
-	if err != nil {
-		t.Error(err)
-	}
-	defer resolver.Close()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, resolver.Close()) })
 
 	a := NewTestAgent(t, `
 		recursors: ["`+resolver.LocalAddr().String()+`"]
 		dns_config: recursor_timeout: "`+serverClientTimeout.String()+`"
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
 	m.SetQuestion("apple.com.", dns.TypeANY)
 
-	// This client calling the server under test must have a longer timeout than the one we set internally
+	// The timeout of this client must be longer than the recursor timeout of the
+	// agent.
 	c := &dns.Client{Timeout: testClientTimeout}
 
 	start := time.Now()
@@ -4312,7 +4247,6 @@ func TestDNS_RecursorTimeout(t *testing.T) {
 	if duration < serverClientTimeout {
 		t.Fatalf("Expected the call to return after at least %f seconds but lasted only %f", serverClientTimeout.Seconds(), duration.Seconds())
 	}
-
 }
 
 func TestDNS_ServiceLookup_FilterCritical(t *testing.T) {
@@ -4322,7 +4256,6 @@ func TestDNS_ServiceLookup_FilterCritical(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register nodes with health checks in various states.
@@ -4455,14 +4388,15 @@ func TestDNS_ServiceLookup_FilterCritical(t *testing.T) {
 			t.Fatalf("err: %v", err)
 		}
 
-		// Only 4 and 5 are not failing, so we should get 2 answers
+		// Only 4 and 5 are healthy, so the response must have 2 answers.
 		if len(in.Answer) != 2 {
 			t.Fatalf("Bad: %#v", in)
 		}
 
 		ips := make(map[string]bool)
 		for _, resp := range in.Answer {
-			aRec := resp.(*dns.A)
+			aRec, ok := resp.(*dns.A)
+			require.True(t, ok, "the answer is not an A record")
 			ips[aRec.A.String()] = true
 		}
 
@@ -4482,7 +4416,6 @@ func TestDNS_ServiceLookup_OnlyFailing(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register nodes with all health checks in a critical state.
@@ -4581,7 +4514,7 @@ func TestDNS_ServiceLookup_OnlyFailing(t *testing.T) {
 			t.Fatalf("err: %v", err)
 		}
 
-		// All 3 are failing, so we should get 0 answers and an NXDOMAIN response
+		// All 3 fail, so the response must be NXDOMAIN with 0 answers.
 		if len(in.Answer) != 0 {
 			t.Fatalf("Bad: %#v", in)
 		}
@@ -4601,7 +4534,6 @@ func TestDNS_ServiceLookup_OnlyPassing(t *testing.T) {
 	a := NewTestAgent(t, `
 		dns_config: only_passing: true
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register nodes with health checks in various states.
@@ -4705,13 +4637,13 @@ func TestDNS_ServiceLookup_OnlyPassing(t *testing.T) {
 			t.Fatalf("err: %v", err)
 		}
 
-		// Only 1 is passing, so we should only get 1 answer
+		// Only 1 is healthy, so the response must have only 1 answer.
 		if len(in.Answer) != 1 {
 			t.Fatalf("Bad: %#v", in)
 		}
 
-		resp := in.Answer[0]
-		aRec := resp.(*dns.A)
+		aRec, ok := in.Answer[0].(*dns.A)
+		require.True(t, ok, "the answer is not an A record")
 
 		if aRec.A.String() != "127.0.0.1" {
 			t.Fatalf("Bad: %#v", in.Answer[0])
@@ -4723,7 +4655,7 @@ func TestDNS_ServiceLookup_OnlyPassing(t *testing.T) {
 	err := a.reloadConfigInternal(&newCfg)
 	require.NoError(t, err)
 
-	// only_passing is now false. we should now get two nodes
+	// only_passing is now false, so the response must have two nodes.
 	m := new(dns.Msg)
 	m.SetQuestion("db.service.miso.", dns.TypeANY)
 
@@ -4732,7 +4664,12 @@ func TestDNS_ServiceLookup_OnlyPassing(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, 2, len(in.Answer))
-	ips := []string{in.Answer[0].(*dns.A).A.String(), in.Answer[1].(*dns.A).A.String()}
+	ips := make([]string, 0, len(in.Answer))
+	for _, rr := range in.Answer {
+		aRec, ok := rr.(*dns.A)
+		require.True(t, ok, "the answer is not an A record")
+		ips = append(ips, aRec.A.String())
+	}
 	sort.Strings(ips)
 	require.Equal(t, []string{"127.0.0.1", "127.0.0.2"}, ips)
 }
@@ -4744,7 +4681,6 @@ func TestDNS_ServiceLookup_Randomize(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a large number of nodes.
@@ -4783,8 +4719,8 @@ func TestDNS_ServiceLookup_Randomize(t *testing.T) {
 		}
 	}
 
-	// Look up the service directly and via prepared query. Ensure the
-	// response is randomized each time.
+	// Look up the service directly and with a prepared query. Make sure that the
+	// order of the response changes each time.
 	questions := []string{
 		"web.service.miso.",
 		id + ".query.miso.",
@@ -4801,8 +4737,8 @@ func TestDNS_ServiceLookup_Randomize(t *testing.T) {
 				t.Fatalf("err: %v", err)
 			}
 
-			// Response length should be truncated and we should get
-			// an A record for each response.
+			// The agent must truncate the response, and the response must have an A
+			// record for each answer.
 			if len(in.Answer) != defaultNumUDPResponses {
 				t.Fatalf("Bad: %#v", len(in.Answer))
 			}
@@ -4823,9 +4759,8 @@ func TestDNS_ServiceLookup_Randomize(t *testing.T) {
 			uniques[nameS] = struct{}{}
 		}
 
-		// Give some wiggle room. Since the responses are randomized and
-		// there is a finite number of combinations, requiring 0
-		// duplicates every test run eventually gives us failures.
+		// Accept some duplicates. The order is random and the number of
+		// combinations is finite, so a check for 0 duplicates fails sometimes.
 		if len(uniques) < 2 {
 			t.Fatalf("unique response ratio too low: %d/10\n%v", len(uniques), uniques)
 		}
@@ -4882,7 +4817,6 @@ func TestDNS_TCP_and_UDP_Truncate(t *testing.T) {
 	a := NewTestAgent(t, `
 		dns_config: enable_truncate: true
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	services := []string{"normal", "truncated"}
@@ -4928,8 +4862,8 @@ func TestDNS_TCP_and_UDP_Truncate(t *testing.T) {
 			}
 		}
 
-		// Look up the service directly and via prepared query. Ensure the
-		// response is truncated each time.
+		// Look up the service directly and with a prepared query. Make sure that the
+		// agent truncates the response each time.
 		questions := []string{
 			fmt.Sprintf("%s.service.miso.", service),
 			id + ".query.miso.",
@@ -4993,7 +4927,6 @@ func TestDNS_ServiceLookup_Truncate(t *testing.T) {
 	a := NewTestAgent(t, `
 		dns_config: enable_truncate: true
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a large number of nodes.
@@ -5032,8 +4965,8 @@ func TestDNS_ServiceLookup_Truncate(t *testing.T) {
 		}
 	}
 
-	// Look up the service directly and via prepared query. Ensure the
-	// response is truncated each time.
+	// Look up the service directly and with a prepared query. Make sure that the
+	// agent truncates the response each time.
 	questions := []string{
 		"web.service.miso.",
 		id + ".query.miso.",
@@ -5064,7 +4997,6 @@ func TestDNS_ServiceLookup_LargeResponses(t *testing.T) {
 	a := NewTestAgent(t, `
 		dns_config: enable_truncate: true
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	longServiceName := "this-is-a-very-very-very-very-very-long-name-for-a-service"
@@ -5131,7 +5063,7 @@ func TestDNS_ServiceLookup_LargeResponses(t *testing.T) {
 			t.Fatalf("Bad: %d", in.Len())
 		}
 
-		// We should only have two answers now
+		// The response must have only two answers now.
 		if len(in.Answer) != 2 {
 			t.Fatalf("Bad: %d", len(in.Answer))
 		}
@@ -5175,7 +5107,6 @@ func testDNSServiceLookupResponseLimits(t *testing.T, answerLimit int, qType uin
 		node_name: "test-node"
 		dns_config: udp_answer_limit: `+fmt.Sprintf("%d", answerLimit)+`
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	choices := perfectlyRandomChoices(generateNumNodes, pctNodesWithIPv6)
@@ -5196,7 +5127,7 @@ func testDNSServiceLookupResponseLimits(t *testing.T, answerLimit int, qType uin
 
 		var out struct{}
 		if err := a.RPC(context.Background(), "Catalog.Register", args, &out); err != nil {
-			return false, fmt.Errorf("err: %v", err)
+			return false, fmt.Errorf("err: %w", err)
 		}
 	}
 	var id string
@@ -5213,7 +5144,7 @@ func testDNSServiceLookupResponseLimits(t *testing.T, answerLimit int, qType uin
 		}
 
 		if err := a.RPC(context.Background(), "PreparedQuery.Apply", args, &id); err != nil {
-			return false, fmt.Errorf("err: %v", err)
+			return false, fmt.Errorf("err: %w", err)
 		}
 	}
 
@@ -5230,7 +5161,7 @@ func testDNSServiceLookupResponseLimits(t *testing.T, answerLimit int, qType uin
 		c := &dns.Client{Net: "udp", Timeout: dnsHeavyTestTimeout}
 		in, _, err := c.Exchange(m, a.DNSAddr())
 		if err != nil {
-			return false, fmt.Errorf("err: %v", err)
+			return false, fmt.Errorf("err: %w", err)
 		}
 
 		switch idx {
@@ -5250,7 +5181,7 @@ func testDNSServiceLookupResponseLimits(t *testing.T, answerLimit int, qType uin
 				return false, fmt.Errorf("%d/%d answers received for type %v for %s, sz:=%d", len(in.Answer), answerLimit, qType, question, in.Len())
 			}
 		default:
-			panic("abort")
+			return false, fmt.Errorf("unknown question index %d", idx)
 		}
 	}
 
@@ -5316,9 +5247,7 @@ func checkDNSService(
 		id + ".query.miso.",
 	}
 	for _, question := range questions {
-		question := question
 		t.Run("question: "+question, func(t *testing.T) {
-
 			m := new(dns.Msg)
 
 			m.SetQuestion(question, qType)
@@ -5348,60 +5277,58 @@ func TestDNS_ServiceLookup_ARecordLimits(t *testing.T) {
 
 	t.Parallel()
 	tests := []struct {
-		name                   string
-		aRecordLimit           int
-		expectedAResults       int
-		expectedAAAAResults    int
-		expectedANYResults     int
-		expectedSRVResults     int
-		numNodesTotal          int
-		udpSize                uint16
-		_unused_udpAnswerLimit int // NOTE: this field is not used
+		name                string
+		aRecordLimit        int
+		expectedAResults    int
+		expectedAAAAResults int
+		expectedANYResults  int
+		expectedSRVResults  int
+		numNodesTotal       int
+		udpSize             uint16
 	}{
 		// UDP + EDNS
-		{"udp-edns-1", 1, 1, 1, 1, 30, 30, 8192, 3},
-		{"udp-edns-2", 2, 2, 2, 2, 30, 30, 8192, 3},
-		{"udp-edns-3", 3, 3, 3, 3, 30, 30, 8192, 3},
-		{"udp-edns-4", 4, 4, 4, 4, 30, 30, 8192, 3},
-		{"udp-edns-5", 5, 5, 5, 5, 30, 30, 8192, 3},
-		{"udp-edns-6", 6, 6, 6, 6, 30, 30, 8192, 3},
-		{"udp-edns-max", 6, 2, 1, 3, 3, 3, 8192, 3},
-		// All UDP without EDNS have a limit of 2 answers due to udpAnswerLimit
+		{"udp-edns-1", 1, 1, 1, 1, 30, 30, 8192},
+		{"udp-edns-2", 2, 2, 2, 2, 30, 30, 8192},
+		{"udp-edns-3", 3, 3, 3, 3, 30, 30, 8192},
+		{"udp-edns-4", 4, 4, 4, 4, 30, 30, 8192},
+		{"udp-edns-5", 5, 5, 5, 5, 30, 30, 8192},
+		{"udp-edns-6", 6, 6, 6, 6, 30, 30, 8192},
+		{"udp-edns-max", 6, 2, 1, 3, 3, 3, 8192},
+		// Each UDP query without EDNS has a limit of 2 answers, because of
+		// udpAnswerLimit.
 		// Even SRV records are limit to 2 records
-		{"udp-limit-1", 1, 1, 0, 1, 1, 1, 512, 2},
-		{"udp-limit-2", 2, 1, 1, 2, 2, 2, 512, 2},
+		{"udp-limit-1", 1, 1, 0, 1, 1, 1, 512},
+		{"udp-limit-2", 2, 1, 1, 2, 2, 2, 512},
 		// AAAA results limited by size of payload
-		{"udp-limit-3", 3, 1, 1, 2, 2, 2, 512, 2},
-		{"udp-limit-4", 4, 1, 1, 2, 2, 2, 512, 2},
-		{"udp-limit-5", 5, 1, 1, 2, 2, 2, 512, 2},
-		{"udp-limit-6", 6, 1, 1, 2, 2, 2, 512, 2},
-		{"udp-limit-max", 6, 1, 1, 2, 2, 2, 512, 2},
+		{"udp-limit-3", 3, 1, 1, 2, 2, 2, 512},
+		{"udp-limit-4", 4, 1, 1, 2, 2, 2, 512},
+		{"udp-limit-5", 5, 1, 1, 2, 2, 2, 512},
+		{"udp-limit-6", 6, 1, 1, 2, 2, 2, 512},
+		{"udp-limit-max", 6, 1, 1, 2, 2, 2, 512},
 		// All UDP without EDNS and no udpAnswerLimit
-		// Size of records is limited by UDP payload
-		{"udp-1", 1, 1, 0, 1, 1, 1, 512, 0},
-		{"udp-2", 2, 1, 1, 2, 2, 2, 512, 0},
-		{"udp-3", 3, 1, 1, 2, 2, 2, 512, 0},
-		{"udp-4", 4, 1, 1, 2, 2, 2, 512, 0},
-		{"udp-5", 5, 1, 1, 2, 2, 2, 512, 0},
-		{"udp-6", 6, 1, 1, 2, 2, 2, 512, 0},
+		// The UDP payload limits the size of the records.
+		{"udp-1", 1, 1, 0, 1, 1, 1, 512},
+		{"udp-2", 2, 1, 1, 2, 2, 2, 512},
+		{"udp-3", 3, 1, 1, 2, 2, 2, 512},
+		{"udp-4", 4, 1, 1, 2, 2, 2, 512},
+		{"udp-5", 5, 1, 1, 2, 2, 2, 512},
+		{"udp-6", 6, 1, 1, 2, 2, 2, 512},
 		// Only 3 A and 3 SRV records on 512 bytes
-		{"udp-max", 6, 1, 1, 2, 2, 2, 512, 0},
+		{"udp-max", 6, 1, 1, 2, 2, 2, 512},
 
-		{"tcp-1", 1, 1, 1, 1, 30, 30, 0, 0},
-		{"tcp-2", 2, 2, 2, 2, 30, 30, 0, 0},
-		{"tcp-3", 3, 3, 3, 3, 30, 30, 0, 0},
-		{"tcp-4", 4, 4, 4, 4, 30, 30, 0, 0},
-		{"tcp-5", 5, 5, 5, 5, 30, 30, 0, 0},
-		{"tcp-6", 6, 6, 6, 6, 30, 30, 0, 0},
-		{"tcp-max", 6, 1, 1, 2, 2, 2, 0, 0},
+		{"tcp-1", 1, 1, 1, 1, 30, 30, 0},
+		{"tcp-2", 2, 2, 2, 2, 30, 30, 0},
+		{"tcp-3", 3, 3, 3, 3, 30, 30, 0},
+		{"tcp-4", 4, 4, 4, 4, 30, 30, 0},
+		{"tcp-5", 5, 5, 5, 5, 30, 30, 0},
+		{"tcp-6", 6, 6, 6, 6, 30, 30, 0},
+		{"tcp-max", 6, 1, 1, 2, 2, 2, 0},
 	}
 	for _, test := range tests {
-		test := test // capture loop var
-
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			// All those queries should have at max queriesLimited elements
+			// Each of these queries must have a maximum of queriesLimited elements.
 
 			t.Run("A", func(t *testing.T) {
 				t.Parallel()
@@ -5418,7 +5345,7 @@ func TestDNS_ServiceLookup_ARecordLimits(t *testing.T) {
 				checkDNSService(t, test.numNodesTotal, test.aRecordLimit, dns.TypeANY, test.expectedANYResults, test.udpSize)
 			})
 
-			// No limits but the size of records for SRV records, since not subject to randomization issues
+			// SRV records have only the size limit, because their order is not random.
 			t.Run("SRV", func(t *testing.T) {
 				t.Parallel()
 				checkDNSService(t, test.expectedSRVResults, test.aRecordLimit, dns.TypeSRV, test.numNodesTotal, test.udpSize)
@@ -5433,16 +5360,13 @@ func TestDNS_ServiceLookup_AnswerLimits(t *testing.T) {
 	}
 
 	t.Parallel()
-	// Build a matrix of config parameters (udpAnswerLimit), and the
-	// length of the response per query type and question.  Negative
-	// values imply the test must return at least the abs(value) number
-	// of records in the answer section.  This is required because, for
-	// example, on OS-X and Linux, the number of answers returned in a
-	// 512B response is different even though both platforms are x86_64
-	// and using the same version of Go.
+	// Make a matrix of the config parameter udpAnswerLimit and the length of the
+	// response for each query type and question. A negative value tells that the
+	// answer section must have a minimum of abs(value) records. The number of
+	// answers in a 512B response is different on OS-X and on Linux. This occurs
+	// also on x86_64 with the same version of Go.
 	//
-	// TODO(sean@): Why is it not identical everywhere when using the
-	// same compiler?
+	// TODO(sean@): Find why the same compiler gives different results.
 	tests := []struct {
 		name                string
 		udpAnswerLimit      int
@@ -5470,7 +5394,6 @@ func TestDNS_ServiceLookup_AnswerLimits(t *testing.T) {
 		{"30", 30, 8, 8, 6, 8, 8, 5, 8, -5, -5},
 	}
 	for _, test := range tests {
-		test := test // capture loop var
 		t.Run(fmt.Sprintf("A lookup %v", test), func(t *testing.T) {
 			t.Parallel()
 			ok, err := testDNSServiceLookupResponseLimits(t, test.udpAnswerLimit, dns.TypeA, test.expectedAService, test.expectedAQuery, test.expectedAQueryID)
@@ -5503,16 +5426,14 @@ func TestDNS_ServiceLookup_CNAME(t *testing.T) {
 	}
 
 	t.Parallel()
-	recursor := makeRecursor(t, dns.Msg{
+	recursor := makeRecursor(t, &dns.Msg{
 		Answer: []dns.RR{
-			dnsCNAME("www.google.com", "google.com"),
+			googleCNAME(),
 			dnsA("google.com", "1.2.3.4"),
 		},
 	})
-	defer recursor.Shutdown()
 
 	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a name for an address.
@@ -5571,7 +5492,7 @@ func TestDNS_ServiceLookup_CNAME(t *testing.T) {
 			t.Fatalf("Bad: %#v", in)
 		}
 
-		// Should have service CNAME
+		// The response must have the service CNAME record.
 		cnRec, ok := in.Answer[0].(*dns.CNAME)
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Answer[0])
@@ -5580,7 +5501,7 @@ func TestDNS_ServiceLookup_CNAME(t *testing.T) {
 			t.Fatalf("Bad: %#v", in.Answer[0])
 		}
 
-		// Should have google CNAME
+		// The response must have the google CNAME record.
 		cnRec, ok = in.Answer[1].(*dns.CNAME)
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Answer[1])
@@ -5602,16 +5523,14 @@ func TestDNS_ServiceLookup_ServiceAddress_CNAME(t *testing.T) {
 	}
 
 	t.Parallel()
-	recursor := makeRecursor(t, dns.Msg{
+	recursor := makeRecursor(t, &dns.Msg{
 		Answer: []dns.RR{
-			dnsCNAME("www.google.com", "google.com"),
+			googleCNAME(),
 			dnsA("google.com", "1.2.3.4"),
 		},
 	})
-	defer recursor.Shutdown()
 
 	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a name for an address.
@@ -5671,7 +5590,7 @@ func TestDNS_ServiceLookup_ServiceAddress_CNAME(t *testing.T) {
 			t.Fatalf("Bad: %#v", in)
 		}
 
-		// Should have service CNAME
+		// The response must have the service CNAME record.
 		cnRec, ok := in.Answer[0].(*dns.CNAME)
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Answer[0])
@@ -5680,7 +5599,7 @@ func TestDNS_ServiceLookup_ServiceAddress_CNAME(t *testing.T) {
 			t.Fatalf("Bad: %#v", in.Answer[0])
 		}
 
-		// Should have google CNAME
+		// The response must have the google CNAME record.
 		cnRec, ok = in.Answer[1].(*dns.CNAME)
 		if !ok {
 			t.Fatalf("Bad: %#v", in.Answer[1])
@@ -5702,13 +5621,12 @@ func TestDNS_NodeLookup_TTL(t *testing.T) {
 	}
 
 	t.Parallel()
-	recursor := makeRecursor(t, dns.Msg{
+	recursor := makeRecursor(t, &dns.Msg{
 		Answer: []dns.RR{
-			dnsCNAME("www.google.com", "google.com"),
+			googleCNAME(),
 			dnsA("google.com", "1.2.3.4"),
 		},
 	})
-	defer recursor.Shutdown()
 
 	a := NewTestAgent(t, `
 		recursors: ["`+recursor.Addr+`"]
@@ -5718,7 +5636,6 @@ func TestDNS_NodeLookup_TTL(t *testing.T) {
 			max_stale:   "1s"
 		}
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -5763,7 +5680,7 @@ func TestDNS_NodeLookup_TTL(t *testing.T) {
 		Node:       "bar",
 		Address:    "::4242:4242",
 	}
-	if err := a.RPC(context.Background(), "Catalog.Register", args, &out); err != nil {
+	if err = a.RPC(context.Background(), "Catalog.Register", args, &out); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -5797,7 +5714,7 @@ func TestDNS_NodeLookup_TTL(t *testing.T) {
 		Node:       "google",
 		Address:    "www.google.com",
 	}
-	if err := a.RPC(context.Background(), "Catalog.Register", args, &out); err != nil {
+	if err = a.RPC(context.Background(), "Catalog.Register", args, &out); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -5809,7 +5726,7 @@ func TestDNS_NodeLookup_TTL(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should have the CNAME record + a few A records
+	// The response must have the CNAME record and some A records.
 	if len(in.Answer) < 2 {
 		t.Fatalf("Bad: %#v", in)
 	}
@@ -5844,7 +5761,6 @@ func TestDNS_ServiceLookup_TTL(t *testing.T) {
 			max_stale:   "1s"
 		}
 	`)
-	defer a.Shutdown()
 
 	for idx, service := range []string{"db", "dblb", "dk", "api"} {
 		nodeName := fmt.Sprintf("foo%d", idx)
@@ -5898,13 +5814,13 @@ func TestDNS_ServiceLookup_TTL(t *testing.T) {
 			}
 		})
 	}
-	// Should have its exact TTL
+	// The TTL must be the exact TTL of the service.
 	expectResult("db.service.miso.", 10)
-	// Should match db*
+	// The TTL must come from db*.
 	expectResult("dblb.service.miso.", 66)
-	// Should match d*
+	// The TTL must come from d*.
 	expectResult("dk.service.miso.", 42)
-	// Should match *
+	// The TTL must come from *.
 	expectResult("api.service.miso.", 5)
 }
 
@@ -5926,7 +5842,6 @@ func TestDNS_PreparedQuery_TTL(t *testing.T) {
 			max_stale:   "1s"
 		}
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	for idx, service := range []string{"db", "dblb", "dk", "api"} {
@@ -6018,16 +5933,16 @@ func TestDNS_PreparedQuery_TTL(t *testing.T) {
 		})
 	}
 
-	// Should have its exact TTL
+	// The TTL must be the exact TTL of the service.
 	expectResult("db.query.miso.", 10)
 	expectResult("db-ttl.query.miso.", 18)
-	// Should match db*
+	// The TTL must come from db*.
 	expectResult("dblb.query.miso.", 66)
 	expectResult("dblb-ttl.query.miso.", 18)
-	// Should match d*
+	// The TTL must come from d*.
 	expectResult("dk.query.miso.", 42)
 	expectResult("dk-ttl.query.miso.", 18)
-	// Should be the default value
+	// The TTL must be the default value.
 	expectResult("api.query.miso.", 5)
 	expectResult("api-ttl.query.miso.", 18)
 }
@@ -6042,13 +5957,11 @@ func TestDNS_PreparedQuery_Failover(t *testing.T) {
 		datacenter:          "dc1"
 		translate_wan_addrs: true
 	`)
-	defer a1.Shutdown()
 
 	a2 := NewTestAgent(t, `
 		datacenter:          "dc2"
 		translate_wan_addrs: true
 	`)
-	defer a2.Shutdown()
 
 	// Join WAN cluster.
 	addr := fmt.Sprintf("127.0.0.1:%d", a1.Config.SerfPortWAN)
@@ -6064,9 +5977,9 @@ func TestDNS_PreparedQuery_Failover(t *testing.T) {
 		}
 	})
 
-	// Register a remote node with a service. This is in a retry since we
-	// need the datacenter to have a route which takes a little more time
-	// beyond the join, and we don't have direct access to the router here.
+	// Register a remote node with a service. The datacenter needs a route, and
+	// the route can come some time after the join. The test cannot get the
+	// router, so it tries again until the register succeeds.
 	retry.Run(t, func(r *retry.R) {
 		args := &structs.RegisterRequest{
 			Datacenter: "dc2",
@@ -6153,7 +6066,6 @@ func TestDNS_ServiceLookup_SRV_RFC(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -6222,7 +6134,6 @@ func TestDNS_ServiceLookup_SRV_RFC(t *testing.T) {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 	}
-
 }
 
 func TestDNS_ServiceLookup_SRV_RFC_TCP_Default(t *testing.T) {
@@ -6232,7 +6143,6 @@ func TestDNS_ServiceLookup_SRV_RFC_TCP_Default(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node
@@ -6301,7 +6211,6 @@ func TestDNS_ServiceLookup_SRV_RFC_TCP_Default(t *testing.T) {
 			t.Fatalf("Bad: %#v", in.Extra[0])
 		}
 	}
-
 }
 
 func TestDNS_ServiceLookup_FilterACL(t *testing.T) {
@@ -6331,7 +6240,6 @@ func TestDNS_ServiceLookup_FilterACL(t *testing.T) {
 					}
 				}
 			`)
-			defer a.Shutdown()
 			testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 			// Register a service
@@ -6365,13 +6273,13 @@ func TestDNS_ServiceLookup_FilterACL(t *testing.T) {
 		})
 	}
 }
+
 func TestDNS_ServiceLookup_MetaTXT(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
 	}
 
 	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: true`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	args := &structs.RegisterRequest{
@@ -6421,7 +6329,6 @@ func TestDNS_ServiceLookup_SuppressTXT(t *testing.T) {
 	}
 
 	a := NewTestAgent(t, `dns_config: enable_additional_node_meta_txt: false`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -6469,7 +6376,6 @@ func TestDNS_AddressLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Look up the addresses
@@ -6503,7 +6409,6 @@ func TestDNS_AddressLookupANY(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Look up the addresses
@@ -6535,7 +6440,6 @@ func TestDNS_AddressLookupInvalidType(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Look up the addresses
@@ -6563,7 +6467,6 @@ func TestDNS_AddressLookupIPV6(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Look up the addresses
@@ -6608,7 +6511,6 @@ func TestDNS_AddressLookupIPV6InvalidType(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Look up the addresses
@@ -6632,9 +6534,8 @@ func TestDNS_AddressLookupIPV6InvalidType(t *testing.T) {
 	}
 }
 
-// TestDNS_NonExistentDC_Server verifies NXDOMAIN is returned when
-// Consul server agent is queried for a service in a non-existent
-// domain.
+// TestDNS_NonExistentDC_Server makes sure that a server agent sends NXDOMAIN
+// for a service in a domain that does not exist.
 func TestDNS_NonExistentDC_Server(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
@@ -6642,7 +6543,6 @@ func TestDNS_NonExistentDC_Server(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
@@ -6659,9 +6559,9 @@ func TestDNS_NonExistentDC_Server(t *testing.T) {
 	}
 }
 
-// TestDNS_NonExistentDC_RPC verifies NXDOMAIN is returned when
-// Consul server agent is queried over RPC by a non-server agent
-// for a service in a non-existent domain
+// TestDNS_NonExistentDC_RPC makes sure that a server agent sends NXDOMAIN to a
+// client agent. The client asks over RPC for a service in a domain that does
+// not exist.
 func TestDNS_NonExistentDC_RPC(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
@@ -6672,13 +6572,11 @@ func TestDNS_NonExistentDC_RPC(t *testing.T) {
 		node_name: "test-server"
 	`)
 
-	defer s.Shutdown()
 	c := NewTestAgent(t, `
 		node_name: "test-client"
 		bootstrap: false
 		server:    false
 	`)
-	defer c.Shutdown()
 
 	// Join LAN cluster
 	addr := fmt.Sprintf("127.0.0.1:%d", s.Config.SerfPortLAN)
@@ -6707,10 +6605,9 @@ func TestDNS_NonExistingLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
-	// lookup a non-existing node, we should receive a SOA
+	// Look up a node that does not exist. The response must have an SOA record.
 	m := new(dns.Msg)
 	m.SetQuestion("nonexisting.miso.", dns.TypeANY)
 
@@ -6740,7 +6637,6 @@ func TestDNS_NonExistingLookupEmptyAorAAAA(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a v6-only service and a v4-only service.
@@ -6880,7 +6776,6 @@ func TestDNS_AltDomains_Service(t *testing.T) {
 	a := NewTestAgent(t, `
 		alt_domain: "test-domain."
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -6976,12 +6871,11 @@ func TestDNS_AltDomains_SOA(t *testing.T) {
 		node_name:  "test-node"
 		alt_domain: "test-domain."
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	questions := []struct {
-		ask         string
-		want_domain string
+		ask        string
+		wantDomain string
 	}{
 		{"test-node.node.miso.", "miso."},
 		{"test-node.node.test-domain.", "test-domain."},
@@ -7006,10 +6900,10 @@ func TestDNS_AltDomains_SOA(t *testing.T) {
 			t.Fatalf("Bad: %#v", in.Answer[0])
 		}
 
-		if got, want := soaRec.Hdr.Name, question.want_domain; got != want {
+		if got, want := soaRec.Hdr.Name, question.wantDomain; got != want {
 			t.Fatalf("SOA name invalid, got %q want %q", got, want)
 		}
-		if got, want := soaRec.Ns, ("ns." + question.want_domain); got != want {
+		if got, want := soaRec.Ns, ("ns." + question.wantDomain); got != want {
 			t.Fatalf("SOA ns invalid, got %q want %q", got, want)
 		}
 	}
@@ -7020,15 +6914,13 @@ func TestDNS_AltDomains_Overlap(t *testing.T) {
 		t.Skip("too slow for testing.Short")
 	}
 
-	// this tests the domain matching logic in DNSServer when encountering more
-	// than one potential match (i.e. ambiguous match)
-	// it should select the longer matching domain when dispatching
+	// This test examines how DNSServer finds the domain of a query when more than
+	// one domain can match. dispatch must use the longer domain.
 	t.Parallel()
 	a := NewTestAgent(t, `
 		node_name:  "test-node"
 		alt_domain: "test.miso."
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	questions := []string{
@@ -7069,14 +6961,14 @@ func TestDNS_AltDomain_DCName_Overlap(t *testing.T) {
 	}
 
 	// this tests the DC name overlap with the consul domain/alt-domain
-	// we should get response when DC suffix is a prefix of consul alt-domain
+	// The agent must answer when the DC suffix is a prefix of the alternative
+	// domain.
 	t.Parallel()
 	a := NewTestAgent(t, `
 		datacenter: "dc-test"
 		node_name:  "test-node"
 		alt_domain: "test.miso."
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc-test")
 
 	questions := []string{
@@ -7114,11 +7006,10 @@ func TestDNS_PreparedQuery_AllowStale(t *testing.T) {
 			max_stale:   "1s"
 		}
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := MockPreparedQuery{
-		executeFn: func(args *structs.PreparedQueryExecuteRequest, reply *structs.PreparedQueryExecuteResponse) error {
+		executeFn: func(_ *structs.PreparedQueryExecuteRequest, reply *structs.PreparedQueryExecuteResponse) error {
 			// Return a response that's perpetually too stale.
 			reply.LastContact = 2 * time.Second
 			return nil
@@ -7163,10 +7054,10 @@ func TestDNS_InvalidQueries(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
-	// Try invalid forms of queries that should hit the special invalid case
+	// Try query forms that are not valid. Each must go to the special case for
+	// names that are not valid.
 	// of our query parser.
 	questions := []string{
 		"miso.",
@@ -7209,11 +7100,10 @@ func TestDNS_PreparedQuery_AgentSource(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := MockPreparedQuery{
-		executeFn: func(args *structs.PreparedQueryExecuteRequest, reply *structs.PreparedQueryExecuteResponse) error {
+		executeFn: func(args *structs.PreparedQueryExecuteRequest, _ *structs.PreparedQueryExecuteResponse) error {
 			// Check that the agent inserted its self-name and datacenter to
 			// the RPC request body.
 			if args.Agent.Datacenter != a.Config.Datacenter ||
@@ -7248,7 +7138,6 @@ func TestDNS_EDNS_Truncate_AgentSource(t *testing.T) {
 	a := NewTestAgent(t, `
 		dns_config: enable_truncate: true
 	`)
-	defer a.Shutdown()
 	a.DNSDisableCompression(true)
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -7533,8 +7422,8 @@ func TestDNS_trimUDPResponse_TrimSize(t *testing.T) {
 		resp.Extra = append(resp.Extra, a)
 	}
 
-	// We don't know the exact trim, but we know the resulting answer
-	// data should match its extra data.
+	// The exact trim is not known, but the extra records must agree with the
+	// answers that stay.
 	if trimmed := trimUDPResponse(req, resp, cfg.DNSUDPAnswerLimit); !trimmed {
 		t.Fatalf("Bad %#v", *resp)
 	}
@@ -7591,7 +7480,7 @@ func TestDNS_trimUDPResponse_TrimSizeEDNS(t *testing.T) {
 		resp.Extra = append(resp.Extra, a)
 	}
 
-	// Copy over to a new slice since we are trimming both.
+	// Copy to a new slice, because the test trims the two.
 	reqEDNS, respEDNS := &dns.Msg{}, &dns.Msg{}
 	reqEDNS.SetEdns0(2048, true)
 	respEDNS.Answer = append(respEDNS.Answer, resp.Answer...)
@@ -7613,9 +7502,9 @@ func TestDNS_trimUDPResponse_TrimSizeEDNS(t *testing.T) {
 		t.Errorf("bad edns answer length: %#v", resp)
 	}
 
-	// Due to the compression, we can't check exact equality of sizes, but we can
-	// make two requests and ensure that the edns one returns a larger payload
-	// than the non-edns0 one.
+	// The agent compresses the responses, so the test cannot compare the exact
+	// sizes. It sends two requests and makes sure that the EDNS response is
+	// larger than the other response.
 	if len(resp.Answer) >= len(respEDNS.Answer) {
 		t.Errorf("expected edns have larger answer: %#v\n%#v", resp, respEDNS)
 	}
@@ -7623,7 +7512,7 @@ func TestDNS_trimUDPResponse_TrimSizeEDNS(t *testing.T) {
 		t.Errorf("expected edns have larger extra: %#v\n%#v", resp, respEDNS)
 	}
 
-	// Verify that the things point where they should
+	// Make sure that each record points to the correct target.
 	for i := range resp.Answer {
 		srv, ok := resp.Answer[i].(*dns.SRV)
 		if !ok {
@@ -7691,15 +7580,14 @@ func TestDNS_trimUDPResponse_TrimSizeMaxSize(t *testing.T) {
 	if len(respEDNS.Answer) == 0 || len(respEDNS.Answer) != len(respEDNS.Extra) {
 		t.Errorf("bad edns answer length: %#v", resp)
 	}
-
 }
 
 func TestDNS_syncExtra(t *testing.T) {
 	t.Parallel()
 	resp := &dns.Msg{
 		Answer: []dns.RR{
-			// These two are on the same host so the redundant extra
-			// records should get deduplicated.
+			// These two are on the same host, so the agent must remove the duplicate
+			// extra records.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
 					Name:   "redis-cache-redis.service.miso.",
@@ -7718,8 +7606,8 @@ func TestDNS_syncExtra(t *testing.T) {
 				Port:   1002,
 				Target: "ip-10-0-1-185.node.dc1.miso.",
 			},
-			// This one isn't in the Consul domain so it will get a
-			// CNAME and then an A record from the recursor.
+			// This one is not in the Consul domain, so it gets a CNAME and then an A
+			// record from the recursor.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
 					Name:   "redis-cache-redis.service.miso.",
@@ -7729,10 +7617,9 @@ func TestDNS_syncExtra(t *testing.T) {
 				Port:   1003,
 				Target: "demo.consul.io.",
 			},
-			// This one isn't in the Consul domain and it will get
-			// a CNAME and A record from a recursor that alters the
-			// case of the name. This proves we look up in the index
-			// in a case-insensitive way.
+			// This one is not in the Consul domain. It gets a CNAME and an A record from
+			// a recursor that changes the case of the name. This shows that the lookup
+			// in the index ignores the case.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
 					Name:   "redis-cache-redis.service.miso.",
@@ -7742,8 +7629,8 @@ func TestDNS_syncExtra(t *testing.T) {
 				Port:   1001,
 				Target: "insensitive.consul.io.",
 			},
-			// This is also a CNAME, but it'll be set up to loop to
-			// make sure we don't crash.
+			// This is also a CNAME, but its records make a loop. The test makes sure
+			// that the code does not crash.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
 					Name:   "redis-cache-redis.service.miso.",
@@ -7753,7 +7640,7 @@ func TestDNS_syncExtra(t *testing.T) {
 				Port:   1001,
 				Target: "deadly.consul.io.",
 			},
-			// This is also a CNAME, but it won't have another record.
+			// This is also a CNAME, but it has no other record.
 			&dns.SRV{
 				Hdr: dns.RR_Header{
 					Name:   "redis-cache-redis.service.miso.",
@@ -7765,7 +7652,7 @@ func TestDNS_syncExtra(t *testing.T) {
 			},
 		},
 		Extra: []dns.RR{
-			// These should get deduplicated.
+			// The agent must remove these duplicates.
 			&dns.A{
 				Hdr: dns.RR_Header{
 					Name:   "ip-10-0-1-185.node.dc1.miso.",
@@ -7782,9 +7669,8 @@ func TestDNS_syncExtra(t *testing.T) {
 				},
 				A: net.ParseIP("10.0.1.185"),
 			},
-			// This is a normal CNAME followed by an A record but we
-			// have flipped the order. The algorithm should emit them
-			// in the opposite order.
+			// This is a normal CNAME and an A record, in the opposite order. The
+			// function must write them in the correct order.
 			&dns.A{
 				Hdr: dns.RR_Header{
 					Name:   "fakeserver.consul.io.",
@@ -7818,8 +7704,7 @@ func TestDNS_syncExtra(t *testing.T) {
 				},
 				A: net.ParseIP("127.0.0.1"),
 			},
-			// This doesn't appear in the answer, so should get
-			// dropped.
+			// This is not in the answer, so the function must remove it.
 			&dns.A{
 				Hdr: dns.RR_Header{
 					Name:   "ip-10-0-1-186.node.dc1.miso.",
@@ -7828,7 +7713,7 @@ func TestDNS_syncExtra(t *testing.T) {
 				},
 				A: net.ParseIP("10.0.1.186"),
 			},
-			// These two test edge cases with CNAME handling.
+			// These two examine special cases of CNAME records.
 			&dns.CNAME{
 				Hdr: dns.RR_Header{
 					Name:   "deadly.consul.io.",
@@ -7932,8 +7817,8 @@ func TestDNS_Compression_trimUDPResponse(t *testing.T) {
 		t.Fatalf("compression should be off")
 	}
 
-	// The trim function temporarily turns off compression, so we need to
-	// make sure the setting gets restored properly.
+	// The trim function sets Compress to false for some time. Make sure that it
+	// sets the old value again.
 	m.Compress = true
 	trimUDPResponse(&req, &m, cfg.DNSUDPAnswerLimit)
 	if !m.Compress {
@@ -7948,7 +7833,6 @@ func TestDNS_Compression_Query(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register a node with a service.
@@ -8002,9 +7886,9 @@ func TestDNS_Compression_Query(t *testing.T) {
 			t.Fatalf("err: %v", err)
 		}
 
-		// Do a manual exchange with compression on (the default).
+		// Do a manual exchange with Compress set to true (the default).
 		a.DNSDisableCompression(false)
-		if err := conn.WriteMsg(m); err != nil {
+		if err = conn.WriteMsg(m); err != nil {
 			t.Fatalf("err: %v", err)
 		}
 		p := make([]byte, dns.MaxMsgSize)
@@ -8013,9 +7897,9 @@ func TestDNS_Compression_Query(t *testing.T) {
 			t.Fatalf("err: %v", err)
 		}
 
-		// Disable compression and try again.
+		// Set DisableCompression and try again.
 		a.DNSDisableCompression(true)
-		if err := conn.WriteMsg(m); err != nil {
+		if err = conn.WriteMsg(m); err != nil {
 			t.Fatalf("err: %v", err)
 		}
 		unc, err := conn.Read(p)
@@ -8023,9 +7907,9 @@ func TestDNS_Compression_Query(t *testing.T) {
 			t.Fatalf("err: %v", err)
 		}
 
-		// We can't see the compressed status given the DNS API, so we
-		// just make sure the message is smaller to see if it's
-		// respecting the flag.
+		// The DNS API does not show if the agent compressed a message. So make sure that
+		// the compressed message is smaller, which shows that the agent obeys the
+		// flag.
 		if compressed == 0 || unc == 0 || compressed >= unc {
 			t.Fatalf("'%s' doesn't look compressed: %d vs. %d", question, compressed, unc)
 		}
@@ -8039,7 +7923,6 @@ func TestDNS_Compression_ReverseLookup(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Register node.
@@ -8061,8 +7944,8 @@ func TestDNS_Compression_ReverseLookup(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Do a manual exchange with compression on (the default).
-	if err := conn.WriteMsg(m); err != nil {
+	// Do a manual exchange with Compress set to true (the default).
+	if err = conn.WriteMsg(m); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	p := make([]byte, dns.MaxMsgSize)
@@ -8071,9 +7954,9 @@ func TestDNS_Compression_ReverseLookup(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Disable compression and try again.
+	// Set DisableCompression and try again.
 	a.DNSDisableCompression(true)
-	if err := conn.WriteMsg(m); err != nil {
+	if err = conn.WriteMsg(m); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	unc, err := conn.Read(p)
@@ -8081,8 +7964,9 @@ func TestDNS_Compression_ReverseLookup(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// We can't see the compressed status given the DNS API, so we just make
-	// sure the message is smaller to see if it's respecting the flag.
+	// The DNS API does not show if the agent compressed a message. So make sure that
+	// the compressed message is smaller, which shows that the agent obeys the
+	// flag.
 	if compressed == 0 || unc == 0 || compressed >= unc {
 		t.Fatalf("doesn't look compressed: %d vs. %d", compressed, unc)
 	}
@@ -8094,13 +7978,11 @@ func TestDNS_Compression_Recurse(t *testing.T) {
 	}
 
 	t.Parallel()
-	recursor := makeRecursor(t, dns.Msg{
+	recursor := makeRecursor(t, &dns.Msg{
 		Answer: []dns.RR{dnsA("apple.com", "1.2.3.4")},
 	})
-	defer recursor.Shutdown()
 
 	a := NewTestAgent(t, `recursors: ["`+recursor.Addr+`"]`)
-	defer a.Shutdown()
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	m := new(dns.Msg)
@@ -8111,8 +7993,8 @@ func TestDNS_Compression_Recurse(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Do a manual exchange with compression on (the default).
-	if err := conn.WriteMsg(m); err != nil {
+	// Do a manual exchange with Compress set to true (the default).
+	if err = conn.WriteMsg(m); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	p := make([]byte, dns.MaxMsgSize)
@@ -8121,9 +8003,9 @@ func TestDNS_Compression_Recurse(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Disable compression and try again.
+	// Set DisableCompression and try again.
 	a.DNSDisableCompression(true)
-	if err := conn.WriteMsg(m); err != nil {
+	if err = conn.WriteMsg(m); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	unc, err := conn.Read(p)
@@ -8131,8 +8013,9 @@ func TestDNS_Compression_Recurse(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// We can't see the compressed status given the DNS API, so we just make
-	// sure the message is smaller to see if it's respecting the flag.
+	// The DNS API does not show if the agent compressed a message. So make sure that
+	// the compressed message is smaller, which shows that the agent obeys the
+	// flag.
 	if compressed == 0 || unc == 0 || compressed >= unc {
 		t.Fatalf("doesn't look compressed: %d vs. %d", compressed, unc)
 	}
@@ -8157,7 +8040,6 @@ func TestDNSInvalidRegex(t *testing.T) {
 				t.Fatalf("Expected %v to return %v", test.in, want)
 			}
 		})
-
 	}
 }
 
@@ -8193,11 +8075,10 @@ func TestDNS_ConfigReload(t *testing.T) {
 			}
 		}
 	`)
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	for _, s := range a.dnsServers {
-		cfg := s.config.Load().(*dnsConfig)
+		cfg := s.currentConfig()
 		require.Equal(t, []string{"8.8.8.8:53"}, cfg.Recursors)
 		require.Equal(t, agentdns.RecursorStrategy("sequential"), cfg.RecursorStrategy)
 		require.False(t, cfg.AllowStale)
@@ -8244,7 +8125,7 @@ func TestDNS_ConfigReload(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, s := range a.dnsServers {
-		cfg := s.config.Load().(*dnsConfig)
+		cfg := s.currentConfig()
 		require.Equal(t, []string{"1.1.1.1:53"}, cfg.Recursors)
 		require.Equal(t, agentdns.RecursorStrategy("random"), cfg.RecursorStrategy)
 		require.True(t, cfg.AllowStale)
@@ -8278,11 +8159,10 @@ func TestDNS_ReloadConfig_DuringQuery(t *testing.T) {
 
 	t.Parallel()
 	a := NewTestAgent(t, "")
-	defer a.Shutdown()
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	m := MockPreparedQuery{
-		executeFn: func(args *structs.PreparedQueryExecuteRequest, reply *structs.PreparedQueryExecuteResponse) error {
+		executeFn: func(_ *structs.PreparedQueryExecuteRequest, reply *structs.PreparedQueryExecuteResponse) error {
 			time.Sleep(100 * time.Millisecond)
 			reply.Nodes = structs.CheckServiceNodes{
 				{
@@ -8323,14 +8203,16 @@ func TestDNS_ReloadConfig_DuringQuery(t *testing.T) {
 
 		time.Sleep(50 * time.Millisecond)
 
-		// reload the config halfway through, that should not affect the ongoing query
+		// Reload the config during the query. The reload must not change the query.
 		newCfg := *a.Config
 		newCfg.DNSAllowStale = true
-		a.reloadConfigInternal(&newCfg)
+		require.NoError(t, a.reloadConfigInternal(&newCfg))
 
 		select {
 		case in := <-res:
-			require.Equal(t, "127.0.0.1", in.Answer[0].(*dns.A).A.String())
+			aRec, ok := in.Answer[0].(*dns.A)
+			require.True(t, ok, "the answer is not an A record")
+			require.Equal(t, "127.0.0.1", aRec.A.String())
 		case err := <-errs:
 			require.NoError(t, err)
 		case <-timeout.C:
@@ -8355,13 +8237,13 @@ func TestECSNotGlobalError(t *testing.T) {
 	})
 }
 
-// perfectlyRandomChoices assigns exactly the provided fraction of size items a
-// true value, and then presents a random permutation of those boolean values.
+// perfectlyRandomChoices returns size boolean values in a random order. The
+// part frac of the values is true.
 func perfectlyRandomChoices(size int, frac float64) []bool {
 	out := make([]bool, size)
 
-	max := int(float64(size) * frac)
-	for i := 0; i < max; i++ {
+	count := int(float64(size) * frac)
+	for i := 0; i < count; i++ {
 		out[i] = true
 	}
 

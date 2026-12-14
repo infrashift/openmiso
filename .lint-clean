@@ -291,6 +291,7 @@ agent/dns
 agent/dns.go
 agent/dns_ce.go
 agent/dns_ce_test.go
+agent/dns_test.go
 agent/dns_reverse.go
 agent/dns_reverse_test.go
 agent/dns_ptr_test.go
