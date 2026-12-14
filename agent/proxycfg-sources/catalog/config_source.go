@@ -8,10 +8,10 @@ package catalog
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/acl"
@@ -34,6 +34,9 @@ type ConfigSource struct {
 	watches map[proxycfg.ProxyID]*watch
 
 	shutdownCh chan struct{}
+
+	// logCtx is the context of the trace lines of the methods with no context.
+	logCtx context.Context
 }
 
 type watch struct {
@@ -47,6 +50,7 @@ func NewConfigSource(cfg *Config) *ConfigSource {
 		Config:     *cfg,
 		watches:    make(map[proxycfg.ProxyID]*watch),
 		shutdownCh: make(chan struct{}),
+		logCtx:     context.Background(),
 	}
 }
 
@@ -136,9 +140,9 @@ func (m *ConfigSource) startSync(closeCh <-chan chan struct{}, proxyID proxycfg.
 			"node", proxyID.NodeName,
 		),
 	}
-	s.logger.Trace("syncing catalog service")
+	logging.Trace(m.logCtx, s.logger, "syncing catalog service")
 
-	ws, err := s.fetchAndRegister()
+	ws, err := s.fetchAndRegister(m.logCtx)
 	if err != nil {
 		// Only the error of the first fetch goes to the xDS server, which ends
 		// the stream immediately. There is no way to give the later errors to
@@ -157,13 +161,13 @@ type syncer struct {
 	m       *ConfigSource
 	proxyID proxycfg.ProxyID
 	closeCh <-chan chan struct{}
-	logger  hclog.Logger
+	logger  *slog.Logger
 }
 
 // fetchAndRegister reads the proxy service, merges it with the central
 // config and registers it. It returns the watch set of the reads. When the
 // catalog does not have the service, it deregisters the service.
-func (s *syncer) fetchAndRegister() (memdb.WatchSet, error) {
+func (s *syncer) fetchAndRegister(ctx context.Context) (memdb.WatchSet, error) {
 	store := s.m.GetStore()
 	ws := memdb.NewWatchSet()
 
@@ -179,7 +183,7 @@ func (s *syncer) fetchAndRegister() (memdb.WatchSet, error) {
 		return nil, err
 	case ns == nil:
 		s.m.Manager.Deregister(proxyID, source)
-		s.logger.Trace("service does not exist in catalog, de-registering it with proxycfg manager")
+		logging.Trace(ctx, s.logger, "service does not exist in catalog, de-registering it with proxycfg manager")
 		return ws, nil
 	case !ns.Kind.IsProxy():
 		kindErr := errors.New("service must be a sidecar proxy or gateway")
@@ -187,7 +191,7 @@ func (s *syncer) fetchAndRegister() (memdb.WatchSet, error) {
 		return nil, kindErr
 	}
 
-	_, ns, err = configentry.MergeNodeServiceWithCentralConfig(ws, store, ns, logging.ToSlog(s.logger))
+	_, ns, err = configentry.MergeNodeServiceWithCentralConfig(ws, store, ns, s.logger)
 	if err != nil {
 		s.logger.Error("failed to merge with central config", "error", err.Error())
 		return nil, err
@@ -215,7 +219,7 @@ func (s *syncer) loop(ws memdb.WatchSet) {
 			return
 		}
 		var err error
-		ws, err = s.fetchAndRegister()
+		ws, err = s.fetchAndRegister(ctx)
 		retryCh = nil
 		if err != nil {
 			// Do not return. cleanup sends on closeCh while it holds m.mu,
@@ -239,7 +243,7 @@ func (s *syncer) wait(ctx context.Context, ws memdb.WatchSet, retryCh <-chan tim
 	case err := <-watchCh:
 		// The error comes only when ctx ends, which occurs only on return.
 		if err != nil {
-			s.logger.Trace("watch set stopped", "error", err)
+			logging.Trace(ctx, s.logger, "watch set stopped", "error", err)
 		}
 		// A change occurred, so run the query again. Each other case returns
 		// false, and the loop cancels the context of WatchCh.
@@ -254,7 +258,7 @@ func (s *syncer) wait(ctx context.Context, ws memdb.WatchSet, retryCh <-chan tim
 		// TODO(agentless): wait for a short grace period before the
 		// deregister, so that the clients can connect again after a network
 		// fault.
-		s.logger.Trace("de-registering service with proxycfg manager because all watchers have gone away")
+		logging.Trace(ctx, s.logger, "de-registering service with proxycfg manager because all watchers have gone away")
 		s.m.Manager.Deregister(s.proxyID, source)
 		close(doneCh)
 		return false
@@ -313,7 +317,7 @@ type Config struct {
 	GetStore func() Store // semscope: allow(NASA-P10-09) the agent and the tests give the store function.
 
 	// Logger writes the log messages.
-	Logger hclog.Logger
+	Logger *slog.Logger
 
 	// SessionLimiter applies the limits of concurrent xDS sessions.
 	SessionLimiter SessionLimiter

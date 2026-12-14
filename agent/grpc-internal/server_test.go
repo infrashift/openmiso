@@ -7,12 +7,12 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
@@ -21,6 +21,7 @@ import (
 	"github.com/infrashift/openmiso/agent/grpc-middleware/testutil/testservice"
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/agent/pool"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/tlsutil"
 )
 
@@ -44,19 +45,19 @@ func (s testServer) Metadata() *metadata.Server {
 }
 
 func newSimpleTestServer(t *testing.T, name, dc string, tlsConf *tlsutil.Configurator) testServer {
-	return newTestServer(t, hclog.Default(), name, dc, tlsConf, func(server *grpc.Server) {
+	return newTestServer(t, logging.NewStderr(), name, dc, tlsConf, func(server *grpc.Server) {
 		testservice.RegisterSimpleServer(server, &testservice.Simple{Name: name, DC: dc})
 	})
 }
 
-// newPanicTestServer sets up a simple server with handlers that panic.
-func newPanicTestServer(t *testing.T, logger hclog.Logger, name, dc string, tlsConf *tlsutil.Configurator) testServer {
-	return newTestServer(t, logger, name, dc, tlsConf, func(server *grpc.Server) {
+// newPanicTestServer starts a test server with no TLS. Its handlers panic.
+func newPanicTestServer(t *testing.T, logger *slog.Logger, name, dc string) testServer {
+	return newTestServer(t, logger, name, dc, nil, func(server *grpc.Server) {
 		testservice.RegisterSimpleServer(server, &testservice.SimplePanic{Name: name, DC: dc})
 	})
 }
 
-func newTestServer(t *testing.T, logger hclog.Logger, name, dc string, tlsConf *tlsutil.Configurator, register func(server *grpc.Server)) testServer {
+func newTestServer(t *testing.T, logger *slog.Logger, name, dc string, tlsConf *tlsutil.Configurator, register func(server *grpc.Server)) testServer {
 	addr := &net.IPAddr{IP: net.ParseIP("127.0.0.1")}
 	handler := NewHandler(logger, addr, register, nil, rate.NullRequestLimitsHandler())
 

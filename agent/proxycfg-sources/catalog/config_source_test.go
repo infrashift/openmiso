@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -70,7 +69,7 @@ func TestConfigSource_Success(t *testing.T) {
 	mgr := NewConfigSource(&Config{
 		Manager:        cfgMgr,
 		LocalState:     testLocalState(t),
-		Logger:         hclog.NewNullLogger(),
+		Logger:         logging.NewDiscard(),
 		GetStore:       func() Store { return store },
 		SessionLimiter: lim,
 	})
@@ -181,7 +180,7 @@ func TestConfigSource_LocallyManagedService(t *testing.T) {
 		NodeName:          nodeName,
 		LocalState:        localState,
 		LocalConfigSource: localWatcher,
-		Logger:            hclog.NewNullLogger(),
+		Logger:            logging.NewDiscard(),
 		GetStore: func() Store {
 			t.Error("the test must not use the state store")
 			return nil
@@ -231,7 +230,7 @@ func TestConfigSource_ErrorRegisteringService(t *testing.T) {
 	mgr := NewConfigSource(&Config{
 		Manager:        cfgMgr,
 		LocalState:     testLocalState(t),
-		Logger:         hclog.NewNullLogger(),
+		Logger:         logging.NewDiscard(),
 		GetStore:       func() Store { return store },
 		SessionLimiter: lim,
 	})
@@ -272,7 +271,7 @@ func TestConfigSource_NotProxyService(t *testing.T) {
 	mgr := NewConfigSource(&Config{
 		Manager:        cfgMgr,
 		LocalState:     testLocalState(t),
-		Logger:         hclog.NewNullLogger(),
+		Logger:         logging.NewDiscard(),
 		GetStore:       func() Store { return store },
 		SessionLimiter: nullSessionLimiter{},
 	})

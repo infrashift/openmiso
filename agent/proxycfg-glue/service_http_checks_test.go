@@ -8,7 +8,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -50,7 +49,7 @@ func TestServerHTTPChecks(t *testing.T) {
 			mockCacheSource.AssertNotCalled(t, "Notify")
 		}
 
-		dataSource := ServerHTTPChecks(ServerDataSourceDeps{Logger: hclog.NewNullLogger()}, nodeName, mockCacheSource, localState)
+		dataSource := ServerHTTPChecks(ServerDataSourceDeps{Logger: logging.NewDiscard()}, nodeName, mockCacheSource, localState)
 		err := dataSource.Notify(ctx, tc.req, correlationID, ch)
 		require.Equal(t, tc.expectedResult, err)
 	}

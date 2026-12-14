@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/inetaf/tcpproxy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -168,9 +167,9 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler(t *testing.T) {
 	{
 		// Put a duplicate instance of this on the WAN that will
 		// fail if we accidentally use it.
-		srv := newPanicTestServer(t, hclog.Default(), "server-1", "dc1", nil)
-		res.AddServer(types.AreaWAN, srv.Metadata())
-		t.Cleanup(srv.shutdown)
+		wanSrv := newPanicTestServer(t, logging.NewStderr(), "server-1", "dc1")
+		res.AddServer(types.AreaWAN, wanSrv.Metadata())
+		t.Cleanup(wanSrv.shutdown)
 	}
 
 	pool := NewClientConnPool(ClientConnPoolConfig{
@@ -295,7 +294,7 @@ func TestClientConnPool_IntegrationWithGRPCResolver_Failover(t *testing.T) {
 		{
 			// Put a duplicate instance of this on the WAN that will
 			// fail if we accidentally use it.
-			srv := newPanicTestServer(t, hclog.Default(), name, "dc1", nil)
+			srv := newPanicTestServer(t, logging.NewStderr(), name, "dc1")
 			res.AddServer(types.AreaWAN, srv.Metadata())
 			t.Cleanup(srv.shutdown)
 		}
@@ -342,7 +341,7 @@ func TestClientConnPool_ForwardToLeader_Failover(t *testing.T) {
 		{
 			// Put a duplicate instance of this on the WAN that will
 			// fail if we accidentally use it.
-			srv := newPanicTestServer(t, hclog.Default(), name, "dc1", nil)
+			srv := newPanicTestServer(t, logging.NewStderr(), name, "dc1")
 			res.AddServer(types.AreaWAN, srv.Metadata())
 			t.Cleanup(srv.shutdown)
 		}
@@ -404,7 +403,7 @@ func TestClientConnPool_IntegrationWithGRPCResolver_MultiDC(t *testing.T) {
 			res.AddServer(types.AreaLAN, srv.Metadata())
 			// Put a duplicate instance of this on the WAN that will
 			// fail if we accidentally use it.
-			srvBad := newPanicTestServer(t, hclog.Default(), name, dc, nil)
+			srvBad := newPanicTestServer(t, logging.NewStderr(), name, dc)
 			res.AddServer(types.AreaWAN, srvBad.Metadata())
 			t.Cleanup(srvBad.shutdown)
 		} else {

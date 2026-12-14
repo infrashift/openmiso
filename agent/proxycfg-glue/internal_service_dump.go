@@ -91,7 +91,7 @@ func (s *serverInternalServiceDump) Notify(ctx context.Context, req *structs.Ser
 			}
 			nodes = filtered
 
-			aclfilter.New(authz, s.deps.slogLogger()).Filter(&nodes)
+			aclfilter.New(authz, s.deps.Logger).Filter(&nodes)
 
 			return idx, &structs.IndexedCheckServiceNodes{
 				Nodes: nodes,

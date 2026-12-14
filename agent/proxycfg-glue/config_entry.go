@@ -109,7 +109,7 @@ func (r *configEntryRequest) NewMaterializer() (submatview.Materializer, error) 
 		ACLResolver: r.deps.ACLResolver,
 		Deps: submatview.Deps{
 			View:    view,
-			Logger:  r.deps.slogLogger(),
+			Logger:  r.deps.Logger,
 			Request: r.Request,
 		},
 	}), nil

@@ -51,12 +51,12 @@ func TestServerHealth(t *testing.T) {
 			serviceName        = "web"
 		)
 
-		logger := testutil.Logger(t)
+		logger := logging.ToSlog(testutil.Logger(t))
 
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
 
-		store := submatview.NewStore(logging.ToSlog(logger))
+		store := submatview.NewStore(logger)
 		go store.Run(ctx)
 
 		publisher := stream.NewEventPublisher(10 * time.Second)

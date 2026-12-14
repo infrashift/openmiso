@@ -8,7 +8,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/acl"
@@ -16,6 +15,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -45,7 +45,7 @@ func TestServerIntentions(t *testing.T) {
 		service: web: policy: "read"
 	`)
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	intentions := ServerIntentions(ServerDataSourceDeps{
 		ACLResolver: newStaticResolver(authz),
@@ -125,7 +125,7 @@ func TestServerIntentions_ACLDeny(t *testing.T) {
 
 	authz := policyAuthorizer(t, ``)
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	intentions := ServerIntentions(ServerDataSourceDeps{
 		ACLResolver: newStaticResolver(authz),

@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/grpc-external/limiter"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // TestConfigSource_LaterFetchError checks that a fetch error after the first
@@ -45,7 +45,7 @@ func TestConfigSource_LaterFetchError(t *testing.T) {
 	mgr := NewConfigSource(&Config{
 		Manager:        testConfigManager(t, serviceID, nodeName, token),
 		LocalState:     testLocalState(t),
-		Logger:         hclog.NewNullLogger(),
+		Logger:         logging.NewDiscard(),
 		GetStore:       func() Store { return store },
 		SessionLimiter: lim,
 	})

@@ -16,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // ServerHealthBlocking is a workaround for a bug of the stream backend with
@@ -66,7 +67,7 @@ func (h *serverHealthBlocking) Notify(ctx context.Context, args *structs.Service
 		return err
 	}
 
-	q := &healthQuery{h: h, args: args, filter: filter, correlationID: correlationID}
+	q := &healthQuery{h: h, args: args, filter: filter, correlationID: correlationID, logCtx: ctx}
 	return watch.ServerLocalNotify(ctx, correlationID, h.deps.GetStore, q.run,
 		dispatchBlockingQueryUpdate[*structs.IndexedCheckServiceNodes](ch))
 }
@@ -77,6 +78,8 @@ type healthQuery struct {
 	args          *structs.ServiceSpecificRequest
 	filter        *bexpr.Filter
 	correlationID string
+	// logCtx is the context of the watch, for the trace lines of run.
+	logCtx context.Context
 	// hadResults tells if the last run sent results. Only the goroutine of
 	// the watch reads and writes it.
 	hadResults bool
@@ -127,7 +130,7 @@ func (q *healthQuery) run(ws memdb.WatchSet, store Store) (uint64, *structs.Inde
 	}
 
 	q.hadResults = true
-	q.h.deps.Logger.Trace("serverHealthBlocking emitting check-service-nodes",
+	logging.Trace(q.logCtx, q.h.deps.Logger, "serverHealthBlocking emitting check-service-nodes",
 		"serviceName", structs.NewServiceName(args.ServiceName, &args.EnterpriseMeta),
 		"correlationID", q.correlationID,
 		"connect", args.Connect,
@@ -175,7 +178,7 @@ func (h *serverHealthBlocking) filterACL(authz *acl.AuthorizerContext, token str
 	if err != nil {
 		return err
 	}
-	aclfilter.New(authorizer, h.deps.slogLogger()).Filter(subj)
+	aclfilter.New(authorizer, h.deps.Logger).Filter(subj)
 	return nil
 }
 

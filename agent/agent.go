@@ -794,7 +794,7 @@ func (a *Agent) Start(ctx context.Context) error {
 		localproxycfg.SyncConfig{
 			Manager:         a.proxyConfig,
 			State:           a.State,
-			Logger:          a.logger.Named(logging.ProxyConfig).Named("agent-state"),
+			Logger:          logging.ToSlog(a.logger.Named(logging.ProxyConfig).Named("agent-state")),
 			Tokens:          a.baseDeps.Tokens,
 			NodeName:        a.config.NodeName,
 			ResyncFrequency: a.config.LocalProxyConfigResyncInterval,
@@ -918,7 +918,7 @@ func (a *Agent) listenAndServeGRPC() error {
 			LocalConfigSource: cfg,
 			Manager:           a.proxyConfig,
 			GetStore:          func() catalogproxycfg.Store { return server.FSM().State() },
-			Logger:            a.logger.Named(logging.ProxyConfig).Named("server-catalog"),
+			Logger:            logging.ToSlog(a.logger.Named(logging.ProxyConfig).Named("server-catalog")),
 			SessionLimiter:    a.baseDeps.XDSStreamLimiter,
 		})
 		go func() {
@@ -4565,7 +4565,7 @@ func (a *Agent) proxyDataSources() proxycfg.DataSources {
 			Datacenter:     a.config.Datacenter,
 			EventPublisher: a.baseDeps.EventPublisher,
 			ViewStore:      a.baseDeps.ViewStore,
-			Logger:         a.logger.Named("proxycfg.server-data-sources"),
+			Logger:         logging.ToSlog(a.logger.Named("proxycfg.server-data-sources")),
 			ACLResolver:    a.delegate,
 			GetStore:       func() proxycfgglue.Store { return server.FSM().State() },
 		}

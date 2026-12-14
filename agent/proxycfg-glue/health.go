@@ -88,7 +88,7 @@ func (r *healthRequest) NewMaterializer() (submatview.Materializer, error) {
 		ACLResolver: r.deps.ACLResolver,
 		Deps: submatview.Deps{
 			View:    view,
-			Logger:  r.deps.slogLogger(),
+			Logger:  r.deps.Logger,
 			Request: health.NewMaterializerRequest(r.req),
 		},
 	}), nil

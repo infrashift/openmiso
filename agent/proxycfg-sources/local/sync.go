@@ -5,14 +5,14 @@ package local
 
 import (
 	"context"
+	"log/slog"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/local"
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/logging"
 )
 
 const source proxycfg.ProxySource = "local"
@@ -32,7 +32,7 @@ type SyncConfig struct {
 	NodeName string
 
 	// Logger writes the log messages.
-	Logger hclog.Logger
+	Logger *slog.Logger
 
 	// ResyncFrequency is how often to do a resync and recreate any terminated
 	// watches.
@@ -58,7 +58,7 @@ func Sync(ctx context.Context, cfg SyncConfig) {
 	var resyncCh <-chan time.Time
 	// semscope: allow(NASA-P10-02) the loop runs until ctx ends
 	for {
-		sync(cfg)
+		sync(ctx, cfg)
 
 		if resyncCh == nil && cfg.ResyncFrequency > 0 {
 			resyncCh = time.After(cfg.ResyncFrequency)
@@ -75,8 +75,8 @@ func Sync(ctx context.Context, cfg SyncConfig) {
 	}
 }
 
-func sync(cfg SyncConfig) {
-	cfg.Logger.Trace("syncing proxy services from local state")
+func sync(ctx context.Context, cfg SyncConfig) {
+	logging.Trace(ctx, cfg.Logger, "syncing proxy services from local state")
 
 	services := cfg.State.AllServices()
 

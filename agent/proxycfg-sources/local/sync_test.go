@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -78,7 +77,7 @@ func TestSync(t *testing.T) {
 		Manager: cfgMgr,
 		State:   state,
 		Tokens:  tokens,
-		Logger:  hclog.NewNullLogger(),
+		Logger:  logging.NewDiscard(),
 	})
 
 	// Expect a register of the service of the local state.

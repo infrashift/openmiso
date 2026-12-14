@@ -15,11 +15,10 @@ import (
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 
-	"github.com/hashicorp/go-hclog"
-
 	"github.com/infrashift/openmiso/agent/consul/rate"
 	"github.com/infrashift/openmiso/agent/grpc-middleware/testutil"
 	"github.com/infrashift/openmiso/agent/grpc-middleware/testutil/testservice"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/prototest"
 )
 
@@ -29,7 +28,7 @@ func TestHandler_EmitsStats(t *testing.T) {
 	sink, metricsObj := testutil.NewFakeSink(t)
 
 	addr := &net.IPAddr{IP: net.ParseIP("127.0.0.1")}
-	handler := NewHandler(hclog.Default(), addr, noopRegister, metricsObj, rate.NullRequestLimitsHandler())
+	handler := NewHandler(logging.NewStderr(), addr, noopRegister, metricsObj, rate.NullRequestLimitsHandler())
 
 	testservice.RegisterSimpleServer(handler.srv, &testservice.Simple{})
 

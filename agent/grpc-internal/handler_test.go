@@ -6,6 +6,7 @@ package internal
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -28,15 +28,13 @@ func TestHandler_PanicRecoveryInterceptor(t *testing.T) {
 	// so we can check what it writes.
 	var buf bytes.Buffer
 
-	logger := hclog.New(&hclog.LoggerOptions{
-		Output: &buf,
-	})
+	logger := slog.New(logging.NewHandler(&buf, nil))
 
 	res := resolver.NewServerResolverBuilder(newConfig(t, "dc1", "server"))
 	bb := balancer.NewBuilder(res.Authority(), logging.ToSlog(testutil.Logger(t)))
 	registerWithGRPC(t, res, bb)
 
-	srv := newPanicTestServer(t, logger, "server-1", "dc1", nil)
+	srv := newPanicTestServer(t, logger, "server-1", "dc1")
 	res.AddServer(types.AreaLAN, srv.Metadata())
 	t.Cleanup(srv.shutdown)
 
