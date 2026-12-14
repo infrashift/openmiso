@@ -140,7 +140,7 @@ func (k *KV) getInternal(key string, params map[string]string, q *QueryOptions) 
 		return nil, nil, err
 	}
 
-	err = requireHttpCodes(resp, 200, 404)
+	err = requireHTTPCodes(resp, 200, 404)
 	if err != nil {
 		return nil, nil, err
 	}

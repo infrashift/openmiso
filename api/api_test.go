@@ -55,22 +55,6 @@ func makeACLClient(t *testing.T) (*Client, *testutil.TestServer) {
 	})
 }
 
-// Makes a client with Audit enabled, it requires ACLs
-func makeAuditClient(t *testing.T) (*Client, *testutil.TestServer) {
-	return makeClientWithConfig(t, func(clientConfig *Config) {
-		clientConfig.Token = "root"
-	}, func(serverConfig *testutil.TestServerConfig) {
-		serverConfig.PrimaryDatacenter = "dc1"
-		serverConfig.ACL.Tokens.InitialManagement = "root"
-		serverConfig.ACL.Tokens.Agent = "root"
-		serverConfig.ACL.Enabled = true
-		serverConfig.ACL.DefaultPolicy = "deny"
-		serverConfig.Audit = &testutil.TestAuditConfig{
-			Enabled: true,
-		}
-	})
-}
-
 func makeNonBootstrappedACLClient(t *testing.T, defaultPolicy string) (*Client, *testutil.TestServer) {
 	return makeClientWithConfig(t,
 		func(clientConfig *Config) {
@@ -110,8 +94,7 @@ func makeClientWithConfig(
 	cb1 configCallback,
 	cb2 testutil.ServerConfigCallback,
 ) (*Client, *testutil.TestServer) {
-	// Skip test when -short flag provided; any tests that create a test
-	// server will take at least 100ms which is undesirable for -short
+	// A test server takes at least 100 ms, which is too slow for -short.
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
 	}
@@ -172,9 +155,7 @@ func destroySession(t *testing.T, session *Session, id string) {
 
 func testKey() string {
 	buf := make([]byte, 16)
-	if _, err := crand.Read(buf); err != nil {
-		panic(fmt.Errorf("Failed to read random bytes: %v", err))
-	}
+	_, _ = crand.Read(buf) // crypto/rand.Read never returns an error since Go 1.24.
 
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%12x",
 		buf[0:4],
@@ -485,37 +466,25 @@ func testNodeServiceCheckRegistrations(t *testing.T, client *Client, datacenter 
 }
 
 func TestAPI_DefaultConfig_env(t *testing.T) {
-	// t.Parallel() // DO NOT ENABLE !!!
-	// do not enable t.Parallel for this test since it modifies global state
-	// (environment) which has non-deterministic effects on the other tests
-	// which derive their default configuration from the environment
+	// Do not use t.Parallel. The test changes the environment, and the other
+	// tests get their default configuration from the environment.
 
-	// if this test is failing because of expired certificates
-	// use the procedure in test/CA-GENERATION.md
+	// If the test fails because a certificate expired, use the procedure in
+	// test/CA-GENERATION.md.
 	addr := "1.2.3.4:5678"
 	token := "abcd1234"
 	auth := "username:password"
 
-	os.Setenv(HTTPAddrEnvName, addr)
-	defer os.Setenv(HTTPAddrEnvName, "")
-	os.Setenv(HTTPTokenEnvName, token)
-	defer os.Setenv(HTTPTokenEnvName, "")
-	os.Setenv(HTTPAuthEnvName, auth)
-	defer os.Setenv(HTTPAuthEnvName, "")
-	os.Setenv(HTTPSSLEnvName, "1")
-	defer os.Setenv(HTTPSSLEnvName, "")
-	os.Setenv(HTTPCAFile, "ca.pem")
-	defer os.Setenv(HTTPCAFile, "")
-	os.Setenv(HTTPCAPath, "certs/")
-	defer os.Setenv(HTTPCAPath, "")
-	os.Setenv(HTTPClientCert, "client.crt")
-	defer os.Setenv(HTTPClientCert, "")
-	os.Setenv(HTTPClientKey, "client.key")
-	defer os.Setenv(HTTPClientKey, "")
-	os.Setenv(HTTPTLSServerName, "consul.test")
-	defer os.Setenv(HTTPTLSServerName, "")
-	os.Setenv(HTTPSSLVerifyEnvName, "0")
-	defer os.Setenv(HTTPSSLVerifyEnvName, "")
+	t.Setenv(HTTPAddrEnvName, addr)
+	t.Setenv(HTTPTokenEnvName, token)
+	t.Setenv(HTTPAuthEnvName, auth)
+	t.Setenv(HTTPSSLEnvName, "1")
+	t.Setenv(HTTPCAFile, "ca.pem")
+	t.Setenv(HTTPCAPath, "certs/")
+	t.Setenv(HTTPClientCert, "client.crt")
+	t.Setenv(HTTPClientKey, "client.key")
+	t.Setenv(HTTPTLSServerName, "consul.test")
+	t.Setenv(HTTPSSLVerifyEnvName, "0")
 
 	for i, config := range []*Config{
 		DefaultConfig(),
@@ -559,7 +528,7 @@ func TestAPI_DefaultConfig_env(t *testing.T) {
 			t.Errorf("expected SSL verification to be off")
 		}
 
-		// Use keep alives as a check for whether pooling is on or off.
+		// The keep-alive setting shows if the configuration uses a pool.
 		if pooled := i != 2; pooled {
 			if config.Transport.DisableKeepAlives != false {
 				t.Errorf("expected keep alives to be enabled")
@@ -572,11 +541,23 @@ func TestAPI_DefaultConfig_env(t *testing.T) {
 	}
 }
 
+// TestAPI_DefaultConfig_SSLVerifyNotParsed makes sure that a value of
+// MISO_HTTP_SSL_VERIFY that does not parse keeps the check of the server
+// certificate. Before the fix, such a value turned the check off.
+func TestAPI_DefaultConfig_SSLVerifyNotParsed(t *testing.T) {
+	// Do not use t.Parallel: the test changes the environment.
+	t.Setenv(HTTPSSLVerifyEnvName, "ture")
+	require.False(t, DefaultConfig().TLSConfig.InsecureSkipVerify)
+
+	t.Setenv(HTTPSSLVerifyEnvName, "false")
+	require.True(t, DefaultConfig().TLSConfig.InsecureSkipVerify)
+}
+
 func TestAPI_SetupTLSConfig(t *testing.T) {
-	// if this test is failing because of expired certificates
-	// use the procedure in test/CA-GENERATION.md
+	// If the test fails because a certificate expired, use the procedure in
+	// test/CA-GENERATION.md.
 	t.Parallel()
-	// A default config should result in a clean default client config.
+	// A default config must give a clean default client config.
 	tlsConfig := &TLSConfig{}
 	cc, err := SetupTLSConfig(tlsConfig)
 	if err != nil {
@@ -638,13 +619,13 @@ func TestAPI_SetupTLSConfig(t *testing.T) {
 		t.Fatalf("bad: %v", cc)
 	}
 
-	// Skip verification.
+	// Do not check the server certificate.
 	tlsConfig.InsecureSkipVerify = true
 	cc, err = SetupTLSConfig(tlsConfig)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	expected.InsecureSkipVerify = true
+	expected.InsecureSkipVerify = true //nolint:gosec // G402: the test examines the setting.
 	if !reflect.DeepEqual(cc, expected) {
 		t.Fatalf("bad: %v", cc)
 	}
@@ -709,7 +690,7 @@ func TestAPI_SetupTLSConfig(t *testing.T) {
 
 func TestAPI_ClientTLSOptions(t *testing.T) {
 	t.Parallel()
-	// Start a server that verifies incoming HTTPS connections
+	// Start a server that checks the client certificate of HTTPS connections.
 	_, srvVerify := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.TLS = &testutil.TestTLSConfig{
 			Defaults: testutil.TestTLSProtocolConfig{
@@ -720,7 +701,6 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 			HTTPS: testutil.TestTLSProtocolConfig{VerifyIncoming: true},
 		}
 	})
-	defer srvVerify.Stop()
 
 	// Start a server without VerifyIncomingHTTPS
 	_, srvNoVerify := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
@@ -732,7 +712,6 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 			},
 		}
 	})
-	defer srvNoVerify.Stop()
 
 	// Client without a cert
 	t.Run("client without cert, validation", func(t *testing.T) {
@@ -748,17 +727,15 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Should fail
+		// The request must fail.
 		_, err = client.Agent().Self()
 		// TLS 1.3 servers send the "certificate required" alert. Older
 		// versions send "bad certificate". In TLS 1.3 the client can write
 		// the request before the alert comes. Then the server closes the
 		// connection, and the client gets "connection reset by peer" or
 		// "broken pipe".
-		if err == nil || !(strings.Contains(err.Error(), "bad certificate") ||
-			strings.Contains(err.Error(), "certificate required") ||
-			strings.Contains(err.Error(), "connection reset by peer") ||
-			strings.Contains(err.Error(), "broken pipe")) {
+		if err == nil || !containsAny(err.Error(),
+			"bad certificate", "certificate required", "connection reset by peer", "broken pipe") {
 			t.Fatal(err)
 		}
 	})
@@ -779,7 +756,7 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Should succeed
+		// The request must succeed.
 		_, err = client.Agent().Self()
 		if err != nil {
 			t.Fatal(err)
@@ -800,7 +777,7 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Should succeed
+		// The request must succeed.
 		_, err = client.Agent().Self()
 		if err != nil {
 			t.Fatal(err)
@@ -823,7 +800,7 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Should succeed
+		// The request must succeed.
 		_, err = client.Agent().Self()
 		if err != nil {
 			t.Fatal(err)
@@ -833,8 +810,7 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 
 func TestAPI_SetQueryOptions(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	r := c.newRequest("GET", "/v1/kv/foo")
 	q := &QueryOptions{
@@ -891,7 +867,7 @@ func TestAPI_SetQueryOptions(t *testing.T) {
 	q = &QueryOptions{
 		UseCache:     true,
 		MaxAge:       30 * time.Second,
-		StaleIfError: 345678 * time.Millisecond, // Fractional seconds should be rounded
+		StaleIfError: 345678 * time.Millisecond, // The client rounds to full seconds.
 	}
 	r.setQueryOptions(q)
 
@@ -902,8 +878,7 @@ func TestAPI_SetQueryOptions(t *testing.T) {
 
 func TestAPI_SetWriteOptions(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	r := c.newRequest("GET", "/v1/kv/foo")
 	q := &WriteOptions{
@@ -931,8 +906,8 @@ func TestAPI_Headers(t *testing.T) {
 	t.Parallel()
 
 	var request *http.Request
-	c, s := makeClientWithConfig(t, func(c *Config) {
-		transport := http.DefaultTransport.(*http.Transport).Clone()
+	c, _ := makeClientWithConfig(t, func(c *Config) {
+		transport := cloneDefaultTransport(t)
 		transport.Proxy = func(r *http.Request) (*url.URL, error) {
 			// Keep track of the last request sent
 			request = r
@@ -940,7 +915,6 @@ func TestAPI_Headers(t *testing.T) {
 		}
 		c.Transport = transport
 	}, nil)
-	defer s.Stop()
 
 	if len(c.Headers()) != 0 {
 		t.Fatalf("expected headers to be empty: %v", c.Headers())
@@ -993,12 +967,11 @@ func TestAPI_Headers(t *testing.T) {
 
 func TestAPI_Deprecated(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithConfig(t, func(c *Config) {
-		transport := http.DefaultTransport.(*http.Transport).Clone()
+	c, _ := makeClientWithConfig(t, func(c *Config) {
+		transport := cloneDefaultTransport(t)
 		c.Transport = transport
 	}, nil)
-	defer s.Stop()
-	// Rules translation functionality was completely removed in Consul 1.15.
+	// Consul 1.15 removed the endpoints that translate rules.
 	_, err := c.ACL().RulesTranslate(strings.NewReader(`
 		agent: "": policy: "read"
 	`))
@@ -1009,10 +982,9 @@ func TestAPI_Deprecated(t *testing.T) {
 
 func TestAPI_RequestToHTTP(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	r := c.newRequest("DELETE", "/v1/kv/foo")
+	r := c.newRequest(http.MethodDelete, "/v1/kv/foo")
 	q := &QueryOptions{
 		Datacenter: "foo",
 	}
@@ -1022,7 +994,7 @@ func TestAPI_RequestToHTTP(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	if req.Method != "DELETE" {
+	if req.Method != http.MethodDelete {
 		t.Fatalf("bad: %v", req)
 	}
 	if req.URL.RequestURI() != "/v1/kv/foo?dc=foo" {
@@ -1043,9 +1015,7 @@ func TestAPI_ParseQueryMeta(t *testing.T) {
 	resp.Header.Set("X-Miso-Results-Filtered-By-ACLs", "true")
 
 	qm := &QueryMeta{}
-	if err := parseQueryMeta(resp, qm); err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	parseQueryMeta(resp, qm)
 
 	if qm.LastIndex != 12345 {
 		t.Fatalf("Bad: %v", qm)
@@ -1067,6 +1037,48 @@ func TestAPI_ParseQueryMeta(t *testing.T) {
 	}
 }
 
+// TestAPI_ParseQueryMeta_NoLastContact examines a response of an agent
+// endpoint that has no X-Miso-LastContact header. Before the fix, the parse
+// stopped at that header and did not read the cache headers.
+func TestAPI_ParseQueryMeta_NoLastContact(t *testing.T) {
+	t.Parallel()
+	resp := &http.Response{
+		Header: make(map[string][]string),
+	}
+	resp.Header.Set("X-Miso-Index", "7")
+	resp.Header.Set("X-Cache", "HIT")
+	resp.Header.Set("Age", "12")
+	resp.Header.Set("X-Miso-KnownLeader", "true")
+
+	qm := &QueryMeta{}
+	parseQueryMeta(resp, qm)
+	require.Equal(t, uint64(7), qm.LastIndex)
+	require.Zero(t, qm.LastContact)
+	require.True(t, qm.CacheHit)
+	require.Equal(t, 12*time.Second, qm.CacheAge)
+	require.True(t, qm.KnownLeader)
+}
+
+// TestAPI_ParseQueryMeta_BadValues makes sure that a header that does not
+// parse, or that is too large, changes only its own field.
+func TestAPI_ParseQueryMeta_BadValues(t *testing.T) {
+	t.Parallel()
+	resp := &http.Response{
+		Header: make(map[string][]string),
+	}
+	resp.Header.Set("X-Miso-Index", "not a number")
+	resp.Header.Set("X-Miso-LastContact", "18446744073709551615")
+	resp.Header.Set("Age", "18446744073709551615")
+	resp.Header.Set("X-Miso-Query-Backend", QueryBackendStreaming)
+
+	qm := &QueryMeta{}
+	parseQueryMeta(resp, qm)
+	require.Zero(t, qm.LastIndex)
+	require.Positive(t, qm.LastContact)
+	require.Positive(t, qm.CacheAge)
+	require.Equal(t, QueryBackendStreaming, qm.QueryBackend)
+}
+
 func TestAPI_UnixSocket(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -1076,14 +1088,13 @@ func TestAPI_UnixSocket(t *testing.T) {
 	tempDir := testutil.TempDir(t, "consul")
 	socket := filepath.Join(tempDir, "test.sock")
 
-	c, s := makeClientWithConfig(t, func(c *Config) {
+	c, _ := makeClientWithConfig(t, func(c *Config) {
 		c.Address = "unix://" + socket
 	}, func(c *testutil.TestServerConfig) {
 		c.Addresses = &testutil.TestAddressConfig{
 			HTTP: "unix://" + socket,
 		}
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 
@@ -1091,9 +1102,43 @@ func TestAPI_UnixSocket(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %s", err)
 	}
-	if info["Config"]["NodeName"].(string) == "" {
+	if name, ok := info["Config"]["NodeName"].(string); !ok || name == "" {
 		t.Fatalf("bad: %v", info)
 	}
+}
+
+// TestAPI_SetHeadersNil makes sure that the client works after
+// SetHeaders(nil). Before the fix, AddHeader and a request with a token
+// panicked on the nil map.
+func TestAPI_SetHeadersNil(t *testing.T) {
+	t.Parallel()
+	c, err := NewClient(&Config{Address: "127.0.0.1:1", Token: "abc"})
+	require.NoError(t, err)
+
+	c.SetHeaders(nil)
+	c.AddHeader("Hello", "World")
+	require.Equal(t, "World", c.Headers().Get("Hello"))
+
+	r := c.newRequest(http.MethodGet, "/v1/kv/foo")
+	require.Equal(t, "abc", r.header.Get("X-Miso-Token"))
+}
+
+// cloneDefaultTransport returns a copy of http.DefaultTransport.
+func cloneDefaultTransport(t *testing.T) *http.Transport {
+	t.Helper()
+	transport, ok := http.DefaultTransport.(*http.Transport)
+	require.True(t, ok)
+	return transport.Clone()
+}
+
+// containsAny returns true if s contains one of subs.
+func containsAny(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestAPI_durToMsec(t *testing.T) {
@@ -1125,7 +1170,7 @@ func TestAPI_IsRetryableError(t *testing.T) {
 		t.Fatal("should not be a retryable error")
 	}
 
-	if !IsRetryableError(fmt.Errorf(serverError)) {
+	if !IsRetryableError(errors.New(serverError)) {
 		t.Fatal("should be a retryable error")
 	}
 
@@ -1208,10 +1253,9 @@ func TestAPI_GenerateEnvHTTPS(t *testing.T) {
 	require.Equal(t, expected, c.GenerateEnv())
 }
 
-// TestAPI_PrefixPath() validates that Config.Address is split into
-// Config.Address and Config.PathPrefix as expected.  If we want to add end to
-// end testing in the future this will require configuring and running an
-// API gateway / reverse proxy (e.g. nginx)
+// TestAPI_PrefixPath makes sure that NewClient divides the address into
+// Config.Address and Config.PathPrefix. A full test needs an API gateway or a
+// reverse proxy, for example nginx.
 func TestAPI_PrefixPath(t *testing.T) {
 	t.Parallel()
 
@@ -1272,7 +1316,7 @@ func getExpectedCaPoolByDir(t *testing.T) *x509.CertPool {
 	for _, entry := range entries {
 		filename := path.Join("../test/ca_path", entry.Name())
 
-		data, err := os.ReadFile(filename)
+		data, err := os.ReadFile(filename) //nolint:gosec // G304: the test reads its own fixture files.
 		require.NoError(t, err)
 
 		if !pool.AppendCertsFromPEM(data) {
@@ -1283,7 +1327,7 @@ func getExpectedCaPoolByDir(t *testing.T) *x509.CertPool {
 	return pool
 }
 
-// lazyCerts has a func field which can't be compared.
+// lazyCerts has a func field, and cmp cannot compare a func.
 var cmpCertPool = cmp.Options{
 	cmpopts.IgnoreFields(x509.CertPool{}, "lazyCerts"),
 	cmp.AllowUnexported(x509.CertPool{}),

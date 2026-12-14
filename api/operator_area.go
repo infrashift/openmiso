@@ -3,11 +3,10 @@
 
 package api
 
-// The /v1/operator/area endpoints are available only in Consul Enterprise and
-// interact with its network area subsystem. Network areas are used to link
-// together Consul servers in different Consul datacenters. With network areas,
-// Consul datacenters can be linked together in ways other than a fully-connected
-// mesh, as is required for Consul's WAN.
+// Only Consul Enterprise has the /v1/operator/area endpoints. They control
+// the network areas. A network area links the servers of different
+// datacenters. With network areas, the datacenters do not need a full mesh of
+// connections, as the WAN does.
 
 import (
 	"net"
@@ -16,41 +15,38 @@ import (
 
 // Area defines a network area.
 type Area struct {
-	// ID is this identifier for an area (a UUID). This must be left empty
-	// when creating a new area.
+	// ID is the identifier of the area (a UUID). Leave it empty when you make
+	// a new area.
 	ID string
 
-	// PeerDatacenter is the peer Consul datacenter that will make up the
-	// other side of this network area. Network areas always involve a pair
-	// of datacenters: the datacenter where the area was created, and the
-	// peer datacenter. This is required.
+	// PeerDatacenter is the peer datacenter on the other side of the network
+	// area. A network area always has two datacenters: the datacenter that
+	// made the area, and the peer datacenter. It is a required field.
 	PeerDatacenter string
 
-	// RetryJoin specifies the address of Consul servers to join to, such as
-	// an IPs or hostnames with an optional port number. This is optional.
+	// RetryJoin has the optional addresses of the servers to join: IP
+	// addresses or host names, with an optional port.
 	RetryJoin []string
 
-	// UseTLS specifies whether gossip over this area should be encrypted with TLS
-	// if possible.
+	// UseTLS tells the servers to encrypt the gossip of the area with TLS if
+	// they can.
 	UseTLS bool
 }
 
-// AreaJoinResponse is returned when a join occurs and gives the result for each
-// address.
+// AreaJoinResponse is the result of a join for one address.
 type AreaJoinResponse struct {
-	// The address that was joined.
+	// Address is the address of the join.
 	Address string
 
-	// Whether or not the join was a success.
+	// Joined is true if the join succeeded.
 	Joined bool
 
-	// If we couldn't join, this is the message with information.
+	// Error is the message of a join that failed.
 	Error string
 }
 
-// SerfMember is a generic structure for reporting information about members in
-// a Serf cluster. This is only used by the area endpoints right now, but this
-// could be expanded to other endpoints in the future.
+// SerfMember has the information about a member of a Serf cluster. Only the
+// area endpoints use it.
 type SerfMember struct {
 	// ID is the node identifier (a UUID).
 	ID string
@@ -76,18 +72,17 @@ type SerfMember struct {
 	// Protocol is the protocol of the Consul agent.
 	Protocol int
 
-	// Status is the Serf health status "none", "alive", "leaving", "left",
-	// or "failed".
+	// Status is the Serf health status: `none`, `alive`, `leaving`, `left` or
+	// `failed`.
 	Status string
 
-	// RTT is the estimated round trip time from the server handling the
-	// request to the this member. This will be negative if no RTT estimate
-	// is available.
+	// RTT is the estimated round trip time from the server that answers the
+	// request to the member. It is negative if the server has no estimate.
 	RTT time.Duration
 }
 
-// AreaCreate will create a new network area. The ID in the given structure must
-// be empty and a generated ID will be returned on success.
+// AreaCreate makes a new network area. The ID of area must be empty. On
+// success, AreaCreate returns the new ID.
 func (op *Operator) AreaCreate(area *Area, q *WriteOptions) (string, *WriteMeta, error) {
 	r := op.c.newRequest("POST", "/v1/operator/area")
 	r.setWriteOptions(q)
@@ -111,7 +106,7 @@ func (op *Operator) AreaCreate(area *Area, q *WriteOptions) (string, *WriteMeta,
 	return out.ID, wm, nil
 }
 
-// AreaUpdate will update the configuration of the network area with the given ID.
+// AreaUpdate changes the configuration of the network area areaID.
 func (op *Operator) AreaUpdate(areaID string, area *Area, q *WriteOptions) (string, *WriteMeta, error) {
 	r := op.c.newRequest("PUT", "/v1/operator/area/"+areaID)
 	r.setWriteOptions(q)

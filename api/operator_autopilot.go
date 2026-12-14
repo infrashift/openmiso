@@ -370,7 +370,7 @@ func (op *Operator) AutopilotServerHealth(q *QueryOptions) (*OperatorHealthReply
 		return nil, err
 	}
 	defer closeResponseBody(resp)
-	err = requireHttpCodes(resp, 200, 429)
+	err = requireHTTPCodes(resp, 200, 429)
 	if err != nil {
 		return nil, err
 	}

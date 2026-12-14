@@ -6,8 +6,8 @@ package api
 // TelemetryCollectorName is the service name for the Consul Telemetry Collector
 const TelemetryCollectorName string = "consul-telemetry-collector"
 
-// Connect can be used to work with endpoints related to Connect, the
-// feature for securely connecting services within Consul.
+// Connect gives access to the Connect endpoints. Connect is the feature that
+// makes secure connections between services.
 type Connect struct {
 	c *Client
 }

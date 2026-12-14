@@ -3,39 +3,40 @@
 
 package api
 
-// keyringRequest is used for performing Keyring operations
+// keyringRequest is the body of a keyring operation.
 type keyringRequest struct {
 	Key string
 }
 
-// KeyringResponse is returned when listing the gossip encryption keys
+// KeyringResponse is the result of a list of the gossip encryption keys.
 type KeyringResponse struct {
-	// Whether this response is for a WAN ring
+	// WAN is true if the response is for a WAN ring.
 	WAN bool
 
-	// The datacenter name this request corresponds to
+	// Datacenter is the name of the datacenter of the response.
 	Datacenter string
 
-	// Segment has the network segment this request corresponds to.
+	// Segment is the network segment of the response.
 	Segment string
 
-	// Partition has the admin partition this request corresponds to.
+	// Partition is the admin partition of the response.
 	Partition string `json:",omitempty"`
 
-	// Messages has information or errors from serf
+	// Messages has the information and the errors from Serf.
 	Messages map[string]string `json:",omitempty"`
 
-	// A map of the encryption keys to the number of nodes they're installed on
+	// Keys maps each encryption key to the number of nodes that have it.
 	Keys map[string]int
 
-	// A map of the encryption primary keys to the number of nodes they're installed on
+	// PrimaryKeys maps each primary encryption key to the number of nodes
+	// that use it.
 	PrimaryKeys map[string]int
 
-	// The total number of nodes in this ring
+	// NumNodes is the total number of nodes in the ring.
 	NumNodes int
 }
 
-// KeyringInstall is used to install a new gossip encryption key into the cluster
+// KeyringInstall adds a new gossip encryption key to the cluster.
 func (op *Operator) KeyringInstall(key string, q *WriteOptions) error {
 	r := op.c.newRequest("POST", "/v1/operator/keyring")
 	r.setWriteOptions(q)
@@ -53,7 +54,7 @@ func (op *Operator) KeyringInstall(key string, q *WriteOptions) error {
 	return nil
 }
 
-// KeyringList is used to list the gossip keys installed in the cluster
+// KeyringList returns the gossip encryption keys of the cluster.
 func (op *Operator) KeyringList(q *QueryOptions) ([]*KeyringResponse, error) {
 	r := op.c.newRequest("GET", "/v1/operator/keyring")
 	r.setQueryOptions(q)
@@ -73,7 +74,7 @@ func (op *Operator) KeyringList(q *QueryOptions) ([]*KeyringResponse, error) {
 	return out, nil
 }
 
-// KeyringRemove is used to remove a gossip encryption key from the cluster
+// KeyringRemove removes a gossip encryption key from the cluster.
 func (op *Operator) KeyringRemove(key string, q *WriteOptions) error {
 	r := op.c.newRequest("DELETE", "/v1/operator/keyring")
 	r.setWriteOptions(q)
@@ -91,7 +92,7 @@ func (op *Operator) KeyringRemove(key string, q *WriteOptions) error {
 	return nil
 }
 
-// KeyringUse is used to change the active gossip encryption key
+// KeyringUse changes the active gossip encryption key.
 func (op *Operator) KeyringUse(key string, q *WriteOptions) error {
 	r := op.c.newRequest("PUT", "/v1/operator/keyring")
 	r.setWriteOptions(q)

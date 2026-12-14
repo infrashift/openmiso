@@ -5,13 +5,12 @@ package api
 
 // RaftServer has information about a server in the Raft configuration.
 type RaftServer struct {
-	// ID is the unique ID for the server. These are currently the same
-	// as the address, but they will be changed to a real GUID in a future
-	// release of Consul.
+	// ID is the unique ID of the server. Now it is the same as the address.
+	// A later release can change it to a real GUID.
 	ID string
 
-	// Node is the node name of the server, as known by Consul, or this
-	// will be set to "(unknown)" otherwise.
+	// Node is the node name of the server, or "(unknown)" if the catalog does
+	// not know the server.
 	Node string
 
 	// Address is the IP:port of the server, used for Raft communications.
@@ -23,17 +22,15 @@ type RaftServer struct {
 	// Protocol version is the raft protocol version used by the server
 	ProtocolVersion string
 
-	// Voter is true if this server has a vote in the cluster. This might
-	// be false if the server is staging and still coming online, or if
-	// it's a non-voting server, which will be added in a future release of
-	// Consul.
+	// Voter is true if the server has a vote in the cluster. It is false for
+	// a server that is not yet fully online, and for a non-voting server.
 	Voter bool
 
 	// LastIndex is the last log index this server has a record of in its Raft log.
 	LastIndex uint64
 }
 
-// RaftConfiguration is returned when querying for the current Raft configuration.
+// RaftConfiguration is the current Raft configuration.
 type RaftConfiguration struct {
 	// Servers has the list of servers in the Raft configuration.
 	Servers []*RaftServer
@@ -42,12 +39,12 @@ type RaftConfiguration struct {
 	Index uint64
 }
 
-// TransferLeaderResponse is returned when querying for the current Raft configuration.
+// TransferLeaderResponse is the result of a leader transfer.
 type TransferLeaderResponse struct {
 	Success bool
 }
 
-// RaftGetConfiguration is used to query the current Raft peer set.
+// RaftGetConfiguration returns the current Raft peer set.
 func (op *Operator) RaftGetConfiguration(q *QueryOptions) (*RaftConfiguration, error) {
 	r := op.c.newRequest("GET", "/v1/operator/raft/configuration")
 	r.setQueryOptions(q)
@@ -67,7 +64,7 @@ func (op *Operator) RaftGetConfiguration(q *QueryOptions) (*RaftConfiguration, e
 	return &out, nil
 }
 
-// RaftLeaderTransfer is used to transfer the current raft leader to another node
+// RaftLeaderTransfer moves the Raft leadership to another node.
 func (op *Operator) RaftLeaderTransfer(q *QueryOptions) (*TransferLeaderResponse, error) {
 	r := op.c.newRequest("POST", "/v1/operator/raft/transfer-leader")
 	r.setQueryOptions(q)
@@ -87,9 +84,8 @@ func (op *Operator) RaftLeaderTransfer(q *QueryOptions) (*TransferLeaderResponse
 	return &out, nil
 }
 
-// RaftRemovePeerByAddress is used to kick a stale peer (one that it in the Raft
-// quorum but no longer known to Serf or the catalog) by address in the form of
-// "IP:port".
+// RaftRemovePeerByAddress removes a stale peer by its "IP:port" address. A
+// stale peer is in the Raft quorum, but Serf and the catalog do not know it.
 func (op *Operator) RaftRemovePeerByAddress(address string, q *WriteOptions) error {
 	r := op.c.newRequest("DELETE", "/v1/operator/raft/peer")
 	r.setWriteOptions(q)
@@ -107,8 +103,8 @@ func (op *Operator) RaftRemovePeerByAddress(address string, q *WriteOptions) err
 	return nil
 }
 
-// RaftRemovePeerByID is used to kick a stale peer (one that it in the Raft
-// quorum but no longer known to Serf or the catalog) by ID.
+// RaftRemovePeerByID removes a stale peer by its ID. A stale peer is in the
+// Raft quorum, but Serf and the catalog do not know it.
 func (op *Operator) RaftRemovePeerByID(id string, q *WriteOptions) error {
 	r := op.c.newRequest("DELETE", "/v1/operator/raft/peer")
 	r.setWriteOptions(q)

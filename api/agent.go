@@ -666,8 +666,8 @@ func (a *Agent) AgentHealthServiceByIDOpts(serviceID string, q *QueryOptions) (s
 	r.setQueryOptions(q)
 	r.params.Add("format", "json")
 	r.header.Set("Accept", "application/json")
-	// not a lot of value in wrapping the doRequest call in a requireHttpCodes call
-	// we manipulate the resp body  and the require calls "swallow" the content on err
+	// Do not use requireHTTPCodes here. The code reads the response body, and
+	// requireHTTPCodes reads and discards the body on an error.
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return "", nil, err
@@ -707,8 +707,8 @@ func (a *Agent) AgentHealthServiceByNameOpts(service string, q *QueryOptions) (s
 	r.setQueryOptions(q)
 	r.params.Add("format", "json")
 	r.header.Set("Accept", "application/json")
-	// not a lot of value in wrapping the doRequest call in a requireHttpCodes call
-	// we manipulate the resp body  and the require calls "swallow" the content on err
+	// Do not use requireHTTPCodes here. The code reads the response body, and
+	// requireHTTPCodes reads and discards the body on an error.
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return "", nil, err

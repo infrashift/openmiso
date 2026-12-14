@@ -3,7 +3,7 @@
 
 package api
 
-// Operator can be used to perform low-level operator tasks for Consul.
+// Operator gives access to the low-level operator tasks.
 type Operator struct {
 	c *Client
 }

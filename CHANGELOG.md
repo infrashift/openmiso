@@ -298,6 +298,9 @@ change it.
 
 ### Fixed
 
+- A value of `MISO_HTTP_SSL_VERIFY` that does not parse, for example `ture`, keeps the check of the server certificate. Before, such a value turned the check off.
+- The Go API reads each query metadata header independently. Before, a response with no `X-Miso-LastContact` header gave no cache data: `CacheHit` was false and `CacheAge` was 0. The Connect leaf endpoint of the agent sends such responses.
+- `Client.SetHeaders(nil)` of the Go API does not make the next request or `AddHeader` panic.
 - A watch plan of the Go API (`api/watch`) does not panic when the plan stops before its first query. The agent and `miso watch` run watch plans.
 - The backoff of a watch plan stops at 180 s. Before, after about 42,900 failures in a row, the backoff time overflowed and the watch tried again with no wait.
 - `Plan.RunWithClientAndLogger` of the Go API uses the standard logger when the logger is nil. Before, it panicked at the first watch error.

@@ -52,7 +52,7 @@ func TestValidateGatewayConditionReasonWithValidCombinations(t *testing.T) {
 }
 
 func TestValidateGatewayConditionReasonWithInvalidCombinationsReturnsError(t *testing.T) {
-	// This is not an exhaustive list of all invalid combinations, just a few to confirm
+	// The list has only some of the invalid combinations.
 	testCases := map[string]struct {
 		status   ConditionStatus
 		reason   GatewayConditionReason
@@ -143,7 +143,7 @@ func TestValidateRouteConfigReasonWithValidCombinations(t *testing.T) {
 }
 
 func TestValidateRouteConditionReasonInvalidCombinationsCausePanic(t *testing.T) {
-	// This is not an exhaustive list of all invalid combinations, just a few to confirm
+	// The list has only some of the invalid combinations.
 	testCases := map[string]struct {
 		status   ConditionStatus
 		reason   RouteConditionReason

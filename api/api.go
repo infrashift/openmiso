@@ -8,8 +8,10 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -25,79 +27,95 @@ import (
 )
 
 const (
-	// HTTPAddrEnvName defines an environment variable name which sets
-	// the HTTP address if there is no -http-addr specified.
+	// HTTPAddrEnvName is the name of the environment variable that sets the
+	// HTTP address when the command has no -http-addr option.
 	HTTPAddrEnvName = "MISO_HTTP_ADDR"
 
-	// HTTPTokenEnvName defines an environment variable name which sets
-	// the HTTP token.
-	HTTPTokenEnvName = "MISO_HTTP_TOKEN"
+	// HTTPTokenEnvName is the name of the environment variable that sets the
+	// HTTP token.
+	HTTPTokenEnvName = "MISO_HTTP_TOKEN" //nolint:gosec // G101: this is the name of an environment variable, not a credential.
 
-	// HTTPTokenFileEnvName defines an environment variable name which sets
+	// HTTPTokenFileEnvName is the name of the environment variable that sets
 	// the HTTP token file.
-	HTTPTokenFileEnvName = "MISO_HTTP_TOKEN_FILE"
+	HTTPTokenFileEnvName = "MISO_HTTP_TOKEN_FILE" //nolint:gosec // G101: this is the name of an environment variable, not a credential.
 
-	// HTTPAuthEnvName defines an environment variable name which sets
-	// the HTTP authentication header.
+	// HTTPAuthEnvName is the name of the environment variable that sets the
+	// HTTP authentication header.
 	HTTPAuthEnvName = "MISO_HTTP_AUTH"
 
-	// HTTPSSLEnvName defines an environment variable name which sets
-	// whether or not to use HTTPS.
+	// HTTPSSLEnvName is the name of the environment variable that tells the
+	// client to use HTTPS.
 	HTTPSSLEnvName = "MISO_HTTP_SSL"
 
-	// HTTPCAFile defines an environment variable name which sets the
-	// CA file to use for talking to Consul over TLS.
+	// HTTPCAFile is the name of the environment variable that sets the CA
+	// file for TLS connections to the agent.
 	HTTPCAFile = "MISO_CACERT"
 
-	// HTTPCAPath defines an environment variable name which sets the
-	// path to a directory of CA certs to use for talking to Consul over TLS.
+	// HTTPCAPath is the name of the environment variable that sets the
+	// directory of CA certificates for TLS connections to the agent.
 	HTTPCAPath = "MISO_CAPATH"
 
-	// HTTPClientCert defines an environment variable name which sets the
-	// client cert file to use for talking to Consul over TLS.
+	// HTTPClientCert is the name of the environment variable that sets the
+	// client certificate file for TLS connections to the agent.
 	HTTPClientCert = "MISO_CLIENT_CERT"
 
-	// HTTPClientKey defines an environment variable name which sets the
-	// client key file to use for talking to Consul over TLS.
+	// HTTPClientKey is the name of the environment variable that sets the
+	// client key file for TLS connections to the agent.
 	HTTPClientKey = "MISO_CLIENT_KEY"
 
-	// HTTPTLSServerName defines an environment variable name which sets the
-	// server name to use as the SNI host when connecting via TLS
+	// HTTPTLSServerName is the name of the environment variable that sets the
+	// SNI server name of TLS connections.
 	HTTPTLSServerName = "MISO_TLS_SERVER_NAME"
 
-	// HTTPSSLVerifyEnvName defines an environment variable name which sets
-	// whether or not to disable certificate checking.
+	// HTTPSSLVerifyEnvName is the name of the environment variable that can
+	// turn off the check of the server certificate.
 	HTTPSSLVerifyEnvName = "MISO_HTTP_SSL_VERIFY"
 
-	// GRPCAddrEnvName defines an environment variable name which sets the gRPC
-	// address for consul connect envoy. Note this isn't actually used by the api
-	// client in this package but is defined here for consistency with all the
-	// other ENV names we use.
+	// GRPCAddrEnvName is the name of the environment variable that sets the
+	// gRPC address for the Envoy command. The client of this package does not
+	// use it. It is here with the other names of environment variables.
 	GRPCAddrEnvName = "MISO_GRPC_ADDR"
 
-	// GRPCCAFileEnvName defines an environment variable name which sets the
-	// CA file to use for talking to Consul gRPC over TLS.
+	// GRPCCAFileEnvName is the name of the environment variable that sets the
+	// CA file for gRPC TLS connections.
 	GRPCCAFileEnvName = "MISO_GRPC_CACERT"
 
-	// GRPCCAPathEnvName defines an environment variable name which sets the
-	// path to a directory of CA certs to use for talking to Consul gRPC over TLS.
+	// GRPCCAPathEnvName is the name of the environment variable that sets the
+	// directory of CA certificates for gRPC TLS connections.
 	GRPCCAPathEnvName = "MISO_GRPC_CAPATH"
 
-	// HTTPNamespaceEnvVar defines an environment variable name which sets
-	// the HTTP Namespace to be used by default. This can still be overridden.
+	// HTTPNamespaceEnvName is the name of the environment variable that sets
+	// the default namespace. A request can set a different namespace.
 	HTTPNamespaceEnvName = "MISO_NAMESPACE"
 
-	// HTTPPartitionEnvName defines an environment variable name which sets
-	// the HTTP Partition to be used by default. This can still be overridden.
+	// HTTPPartitionEnvName is the name of the environment variable that sets
+	// the default partition. A request can set a different partition.
 	HTTPPartitionEnvName = "MISO_PARTITION"
 
-	// QueryBackendStreaming Query backend of type streaming
+	// QueryBackendStreaming is the query backend that uses a stream of
+	// events.
 	QueryBackendStreaming = "streaming"
 
-	// QueryBackendBlockingQuery Query backend of type blocking query
+	// QueryBackendBlockingQuery is the query backend that waits for a change
+	// of the index.
 	QueryBackendBlockingQuery = "blocking-query"
 )
 
+const (
+	// schemeHTTP and schemeHTTPS are the URI schemes of the agent address.
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+
+	// headerTrue is the value of a true response header.
+	headerTrue = "true"
+
+	// maxDurationMillis is the maximum number of milliseconds in a
+	// time.Duration.
+	maxDurationMillis = uint64(math.MaxInt64 / int64(time.Millisecond))
+)
+
+// StatusError is the error of a response with a status code that the client
+// does not expect.
 type StatusError struct {
 	Code int
 	Body string
@@ -107,114 +125,106 @@ func (e StatusError) Error() string {
 	return fmt.Sprintf("Unexpected response code: %d (%s)", e.Code, e.Body)
 }
 
-// QueryOptions are used to parameterize a query
+// QueryOptions holds the options of a query.
 type QueryOptions struct {
-	// Namespace overrides the `default` namespace
-	// Note: Namespaces are available only in Consul Enterprise
+	// Namespace replaces the `default` namespace. Only Consul Enterprise has
+	// namespaces.
 	Namespace string
 
-	// Partition overrides the `default` partition
-	// Note: Partitions are available only in Consul Enterprise
+	// Partition replaces the `default` partition. Only Consul Enterprise has
+	// partitions.
 	Partition string
 
-	// Providing a datacenter overwrites the DC provided
-	// by the Config
+	// Datacenter replaces the datacenter of the Config.
 	Datacenter string
 
-	// Providing a peer name in the query option
+	// Peer is the name of a peer for the query.
 	Peer string
 
-	// AllowStale allows any Consul server (non-leader) to service
-	// a read. This allows for lower latency and higher throughput
+	// AllowStale lets any server, not only the leader, answer a read. This
+	// gives a shorter latency and a higher throughput.
 	AllowStale bool
 
-	// RequireConsistent forces the read to be fully consistent.
-	// This is more expensive but prevents ever performing a stale
-	// read.
+	// RequireConsistent makes the read fully consistent. It costs more, but
+	// the read is never stale.
 	RequireConsistent bool
 
-	// UseCache requests that the agent cache results locally. See
-	// https://www.consul.io/api/features/caching.html for more details on the
-	// semantics.
+	// UseCache asks the agent to give the result from its local cache. See
+	// https://www.consul.io/api/features/caching.html.
 	UseCache bool
 
-	// MaxAge limits how old a cached value will be returned if UseCache is true.
-	// If there is a cached response that is older than the MaxAge, it is treated
-	// as a cache miss and a new fetch invoked. If the fetch fails, the error is
-	// returned. Clients that wish to allow for stale results on error can set
-	// StaleIfError to a longer duration to change this behavior. It is ignored
-	// if the endpoint supports background refresh caching. See
-	// https://www.consul.io/api/features/caching.html for more details.
+	// MaxAge is the maximum age of a cached result when UseCache is true. The
+	// agent fetches a new result if the cached result is older. If the fetch
+	// fails, the agent returns the error. To accept a stale result after an
+	// error, set StaleIfError to a longer time. An endpoint that refreshes its
+	// cache in the background does not use MaxAge. See
+	// https://www.consul.io/api/features/caching.html.
 	MaxAge time.Duration
 
-	// StaleIfError specifies how stale the client will accept a cached response
-	// if the servers are unavailable to fetch a fresh one. Only makes sense when
-	// UseCache is true and MaxAge is set to a lower, non-zero value. It is
-	// ignored if the endpoint supports background refresh caching. See
-	// https://www.consul.io/api/features/caching.html for more details.
+	// StaleIfError is the maximum age of a cached result that the client
+	// accepts when the servers cannot give a new result. Use it only when
+	// UseCache is true and MaxAge is less than StaleIfError and not 0. An
+	// endpoint that refreshes its cache in the background does not use it.
+	// See https://www.consul.io/api/features/caching.html.
 	StaleIfError time.Duration
 
-	// WaitIndex is used to enable a blocking query. Waits
-	// until the timeout or the next index is reached
+	// WaitIndex makes the query wait until the index is more than WaitIndex
+	// or until the wait time ends.
 	WaitIndex uint64
 
-	// WaitHash is used by some endpoints instead of WaitIndex to perform blocking
-	// on state based on a hash of the response rather than a monotonic index.
-	// This is required when the state being blocked on is not stored in Raft, for
-	// example agent-local proxy configuration.
+	// WaitHash makes the query wait until the hash of the response changes.
+	// Some endpoints use it in place of WaitIndex, because their data is not
+	// in Raft. An example is the proxy configuration of the local agent.
 	WaitHash string
 
-	// WaitTime is used to bound the duration of a wait.
-	// Defaults to that of the Config, but can be overridden.
+	// WaitTime is the maximum time of a wait. The default is the wait time of
+	// the Config.
 	WaitTime time.Duration
 
-	// Token is used to provide a per-request ACL token
-	// which overrides the agent's default token.
+	// Token is the ACL token of the request. It replaces the default token of
+	// the agent.
 	Token string
 
-	// Near is used to provide a node name that will sort the results
-	// in ascending order based on the estimated round trip time from
-	// that node. Setting this to "_agent" will use the agent's node
-	// for the sort.
+	// Near is a node name. The server sorts the results by the estimated
+	// round trip time from that node, shortest first. "_agent" is the node of the agent.
 	Near string
 
-	// NodeMeta is used to filter results by nodes with the given
-	// metadata key/value pairs. Currently, only one key/value pair can
-	// be provided for filtering.
+	// NodeMeta selects the nodes with these metadata keys and values. Use
+	// only one key and value pair.
 	NodeMeta map[string]string
 
-	// RelayFactor is used in keyring operations to cause responses to be
-	// relayed back to the sender through N other random nodes. Must be
-	// a value from 0 to 5 (inclusive).
+	// RelayFactor is the number of other random nodes that relay the
+	// responses of a keyring operation to the sender. The value must be from
+	// 0 to 5.
 	RelayFactor uint8
 
-	// LocalOnly is used in keyring list operation to force the keyring
-	// query to only hit local servers (no WAN traffic).
+	// LocalOnly makes a keyring list query only go to local servers. It does
+	// not send WAN traffic.
 	LocalOnly bool
 
-	// Connect filters prepared query execution to only include Connect-capable
-	// services. This currently affects prepared query execution.
+	// Connect makes a prepared query return only Connect services.
 	Connect bool
 
-	// ctx is an optional context pass through to the underlying HTTP
-	// request layer. Use Context() and WithContext() to manage this.
+	// ctx is an optional context for the HTTP request. Use Context and
+	// WithContext to read and set it.
 	ctx context.Context
 
-	// Filter requests filtering data prior to it being returned. The string
-	// is a go-bexpr compatible expression.
+	// Filter is a go-bexpr expression that selects the data to return.
 	Filter string
 
-	// MergeCentralConfig returns a service definition merged with the
-	// proxy-defaults/global and service-defaults/:service config entries.
-	// This can be used to ensure a full service definition is returned in the response
-	// especially when the service might not be written into the catalog that way.
+	// MergeCentralConfig merges the proxy-defaults/global and
+	// service-defaults/:service config entries into the service definition
+	// of the response. The response then has the full service definition,
+	// also if the catalog does not have it in that form.
 	MergeCentralConfig bool
 
-	// Global is used to request information from all datacenters. Currently only
-	// used for operator usage requests.
+	// Global asks for data from all the datacenters. Only the operator usage
+	// requests use it.
 	Global bool
 }
 
+// Context returns the context of the query, or context.Background if it has
+// none.
 func (o *QueryOptions) Context() context.Context {
 	if o != nil && o.ctx != nil {
 		return o.ctx
@@ -222,6 +232,7 @@ func (o *QueryOptions) Context() context.Context {
 	return context.Background()
 }
 
+// WithContext returns a copy of the options with the context ctx.
 func (o *QueryOptions) WithContext(ctx context.Context) *QueryOptions {
 	o2 := new(QueryOptions)
 	if o != nil {
@@ -231,34 +242,35 @@ func (o *QueryOptions) WithContext(ctx context.Context) *QueryOptions {
 	return o2
 }
 
-// WriteOptions are used to parameterize a write
+// WriteOptions holds the options of a write.
 type WriteOptions struct {
-	// Namespace overrides the `default` namespace
-	// Note: Namespaces are available only in Consul Enterprise
+	// Namespace replaces the `default` namespace. Only Consul Enterprise has
+	// namespaces.
 	Namespace string
 
-	// Partition overrides the `default` partition
-	// Note: Partitions are available only in Consul Enterprise
+	// Partition replaces the `default` partition. Only Consul Enterprise has
+	// partitions.
 	Partition string
 
-	// Providing a datacenter overwrites the DC provided
-	// by the Config
+	// Datacenter replaces the datacenter of the Config.
 	Datacenter string
 
-	// Token is used to provide a per-request ACL token
-	// which overrides the agent's default token.
+	// Token is the ACL token of the request. It replaces the default token of
+	// the agent.
 	Token string
 
-	// RelayFactor is used in keyring operations to cause responses to be
-	// relayed back to the sender through N other random nodes. Must be
-	// a value from 0 to 5 (inclusive).
+	// RelayFactor is the number of other random nodes that relay the
+	// responses of a keyring operation to the sender. The value must be from
+	// 0 to 5.
 	RelayFactor uint8
 
-	// ctx is an optional context pass through to the underlying HTTP
-	// request layer. Use Context() and WithContext() to manage this.
+	// ctx is an optional context for the HTTP request. Use Context and
+	// WithContext to read and set it.
 	ctx context.Context
 }
 
+// Context returns the context of the write, or context.Background if it has
+// none.
 func (o *WriteOptions) Context() context.Context {
 	if o != nil && o.ctx != nil {
 		return o.ctx
@@ -266,6 +278,7 @@ func (o *WriteOptions) Context() context.Context {
 	return context.Background()
 }
 
+// WithContext returns a copy of the options with the context ctx.
 func (o *WriteOptions) WithContext(ctx context.Context) *WriteOptions {
 	o2 := new(WriteOptions)
 	if o != nil {
@@ -275,184 +288,176 @@ func (o *WriteOptions) WithContext(ctx context.Context) *WriteOptions {
 	return o2
 }
 
-// QueryMeta is used to return meta data about a query
+// QueryMeta holds the metadata of a query response.
 type QueryMeta struct {
-	// LastIndex. This can be used as a WaitIndex to perform
-	// a blocking query
+	// LastIndex is the index of the response. Use it as the WaitIndex of the
+	// next query that waits for a change.
 	LastIndex uint64
 
-	// LastContentHash. This can be used as a WaitHash to perform a blocking query
-	// for endpoints that support hash-based blocking. Endpoints that do not
-	// support it will return an empty hash.
+	// LastContentHash is the content hash of the response. Use it as the
+	// WaitHash of the next query that waits for a change. An endpoint that
+	// does not support hashes returns an empty hash.
 	LastContentHash string
 
-	// Time of last contact from the leader for the
-	// server servicing the request
+	// LastContact is the time since the server that answered had contact
+	// with the leader.
 	LastContact time.Duration
 
-	// Is there a known leader
+	// KnownLeader is true if the cluster has a known leader.
 	KnownLeader bool
 
-	// How long did the request take
+	// RequestTime is the duration of the request.
 	RequestTime time.Duration
 
-	// Is address translation enabled for HTTP responses on this agent
+	// AddressTranslationEnabled is true if the agent translates the
+	// addresses of the HTTP responses.
 	AddressTranslationEnabled bool
 
-	// CacheHit is true if the result was served from agent-local cache.
+	// CacheHit is true if the agent gave the result from its local cache.
 	CacheHit bool
 
-	// CacheAge is set if request was ?cached and indicates how stale the cached
-	// response is.
+	// CacheAge is the age of the cached result. It has a value only for a
+	// cached request.
 	CacheAge time.Duration
 
-	// QueryBackend represent which backend served the request.
+	// QueryBackend is the backend that answered the request.
 	QueryBackend string
 
-	// DefaultACLPolicy is used to control the ACL interaction when there is no
-	// defined policy. This can be "allow" which means ACLs are used to
-	// deny-list, or "deny" which means ACLs are allow-lists.
+	// DefaultACLPolicy is the ACL decision when no policy applies. "allow"
+	// means that the ACLs are deny lists. "deny" means that the ACLs are
+	// allow lists.
 	DefaultACLPolicy string
 
-	// ResultsFilteredByACLs is true when some of the query's results were
-	// filtered out by enforcing ACLs. It may be false because nothing was
-	// removed, or because the endpoint does not yet support this flag.
+	// ResultsFilteredByACLs is true when the ACLs removed some results of the
+	// query. If it is false, the ACLs removed nothing, or the endpoint does
+	// not support this flag.
 	ResultsFilteredByACLs bool
 }
 
-// WriteMeta is used to return meta data about a write
+// WriteMeta holds the metadata of a write response.
 type WriteMeta struct {
-	// How long did the request take
+	// RequestTime is the duration of the request.
 	RequestTime time.Duration
 }
 
-// HttpBasicAuth is used to authenticate http client with HTTP Basic Authentication
-type HttpBasicAuth struct {
-	// Username to use for HTTP Basic Authentication
+// HttpBasicAuth holds the credentials of HTTP basic authentication.
+type HttpBasicAuth struct { //nolint:revive // var-naming: the public API keeps the Consul name (ADR-0023).
+	// Username is the user name of HTTP basic authentication.
 	Username string
 
-	// Password to use for HTTP Basic Authentication
+	// Password is the password of HTTP basic authentication.
 	Password string
 }
 
-// Config is used to configure the creation of a client
+// Config holds the configuration of a new client.
 type Config struct {
-	// Address is the address of the Consul server
+	// Address is the address of the agent.
 	Address string
 
-	// Scheme is the URI scheme for the Consul server
+	// Scheme is the URI scheme of the agent address.
 	Scheme string
 
-	// Prefix for URIs for when consul is behind an API gateway (reverse
-	// proxy).  The API gateway must strip off the PathPrefix before
-	// passing the request onto consul.
+	// PathPrefix is the prefix of the URIs when an API gateway (a reverse
+	// proxy) is in front of the agent. The API gateway must remove the
+	// prefix before it sends the request to the agent.
 	PathPrefix string
 
-	// Datacenter to use. If not provided, the default agent datacenter is used.
+	// Datacenter is the datacenter of the requests. The default is the
+	// datacenter of the agent.
 	Datacenter string
 
-	// Transport is the Transport to use for the http client.
+	// Transport is the transport of the HTTP client.
 	Transport *http.Transport
 
-	// HttpClient is the client to use. Default will be
-	// used if not provided.
-	HttpClient *http.Client
+	// HttpClient is the HTTP client. If it is nil, the client makes one.
+	HttpClient *http.Client //nolint:revive // var-naming: the public API keeps the Consul name (ADR-0023).
 
-	// HttpAuth is the auth info to use for http access.
-	HttpAuth *HttpBasicAuth
+	// HttpAuth holds the credentials of HTTP basic authentication.
+	HttpAuth *HttpBasicAuth //nolint:revive // var-naming: the public API keeps the Consul name (ADR-0023).
 
-	// WaitTime limits how long a Watch will block. If not provided,
-	// the agent default values will be used.
+	// WaitTime is the maximum time that a watch waits. If it is 0, the agent
+	// uses its default.
 	WaitTime time.Duration
 
-	// Token is used to provide a per-request ACL token
-	// which overrides the agent's default token.
+	// Token is the ACL token of the requests. It replaces the default token
+	// of the agent.
 	Token string
 
-	// TokenFile is a file containing the current token to use for this client.
-	// If provided it is read once at startup and never again.
+	// TokenFile is a file that holds the token. NewClient reads it one time.
 	TokenFile string
 
-	// Namespace is the name of the namespace to send along for the request
-	// when no other Namespace is present in the QueryOptions
+	// Namespace is the namespace of a request when the QueryOptions have no
+	// namespace.
 	Namespace string
 
-	// Partition is the name of the partition to send along for the request
-	// when no other Partition is present in the QueryOptions
+	// Partition is the partition of a request when the QueryOptions have no
+	// partition.
 	Partition string
 
 	TLSConfig TLSConfig
 }
 
-// TLSConfig is used to generate a TLSClientConfig that's useful for talking to
-// Consul using TLS.
+// TLSConfig holds the TLS settings of the connections to the agent.
 type TLSConfig struct {
-	// Address is the optional address of the Consul server. The port, if any
-	// will be removed from here and this will be set to the ServerName of the
-	// resulting config.
+	// Address is the optional address of the agent. The client removes the
+	// port and uses the host as the ServerName of the TLS configuration.
 	Address string
 
-	// CAFile is the optional path to the CA certificate used for Consul
-	// communication, defaults to the system bundle if not specified.
+	// CAFile is the optional path of the CA certificate. The default is the
+	// system bundle.
 	CAFile string
 
-	// CAPath is the optional path to a directory of CA certificates to use for
-	// Consul communication, defaults to the system bundle if not specified.
+	// CAPath is the optional path of a directory of CA certificates. The
+	// default is the system bundle.
 	CAPath string
 
-	// CAPem is the optional PEM-encoded CA certificate used for Consul
-	// communication, defaults to the system bundle if not specified.
+	// CAPem is the optional PEM CA certificate. The default is the system
+	// bundle.
 	CAPem []byte
 
-	// CertFile is the optional path to the certificate for Consul
-	// communication. If this is set then you need to also set KeyFile.
+	// CertFile is the optional path of the client certificate. If you set it,
+	// also set KeyFile.
 	CertFile string
 
-	// CertPEM is the optional PEM-encoded certificate for Consul
-	// communication. If this is set then you need to also set KeyPEM.
+	// CertPEM is the optional PEM client certificate. If you set it, also set
+	// KeyPEM.
 	CertPEM []byte
 
-	// KeyFile is the optional path to the private key for Consul communication.
-	// If this is set then you need to also set CertFile.
+	// KeyFile is the optional path of the private key. If you set it, also
+	// set CertFile.
 	KeyFile string
 
-	// KeyPEM is the optional PEM-encoded private key for Consul communication.
-	// If this is set then you need to also set CertPEM.
+	// KeyPEM is the optional PEM private key. If you set it, also set CertPEM.
 	KeyPEM []byte
 
-	// InsecureSkipVerify if set to true will disable TLS host verification.
+	// InsecureSkipVerify turns off the check of the server certificate.
 	InsecureSkipVerify bool
 }
 
-// DefaultConfig returns a default configuration for the client. By default this
-// will pool and reuse idle connections to Consul. If you have a long-lived
-// client object, this is the desired behavior and should make the most efficient
-// use of the connections to Consul. If you don't reuse a client object, which
-// is not recommended, then you may notice idle connections building up over
-// time. To avoid this, use the DefaultNonPooledConfig() instead.
+// DefaultConfig returns the default configuration of the client. The client
+// keeps idle connections in a pool and uses them again. This is the correct
+// configuration for a client that lives for a long time. If you make many
+// clients, the idle connections can collect. Then use DefaultNonPooledConfig.
 func DefaultConfig() *Config {
-	return defaultConfig(nil, cleanhttp.DefaultPooledTransport)
+	return defaultConfig(nil, cleanhttp.DefaultPooledTransport())
 }
 
-// DefaultConfigWithLogger returns a default configuration for the client. It
-// is exactly the same as DefaultConfig, but allows for a pre-configured logger
-// object to be passed through.
+// DefaultConfigWithLogger is the same as DefaultConfig, but it uses logger.
 func DefaultConfigWithLogger(logger hclog.Logger) *Config {
-	return defaultConfig(logger, cleanhttp.DefaultPooledTransport)
+	return defaultConfig(logger, cleanhttp.DefaultPooledTransport())
 }
 
-// DefaultNonPooledConfig returns a default configuration for the client which
-// does not pool connections. This isn't a recommended configuration because it
-// will reconnect to Consul on every request, but this is useful to avoid the
-// accumulation of idle connections if you make many client objects during the
-// lifetime of your application.
+// DefaultNonPooledConfig returns a default configuration of the client that
+// does not keep a pool of connections. The client connects to the agent for
+// each request. Use it if you make many clients during the life of the
+// application, so that idle connections do not collect.
 func DefaultNonPooledConfig() *Config {
-	return defaultConfig(nil, cleanhttp.DefaultTransport)
+	return defaultConfig(nil, cleanhttp.DefaultTransport())
 }
 
-// defaultConfig returns the default configuration for the client, using the
-// given function to make the transport.
-func defaultConfig(logger hclog.Logger, transportFn func() *http.Transport) *Config {
+// defaultConfig returns the default configuration of the client with the
+// transport transport. The environment variables change the defaults.
+func defaultConfig(logger hclog.Logger, transport *http.Transport) *Config {
 	if logger == nil {
 		logger = hclog.New(&hclog.LoggerOptions{
 			Name: "miso-api",
@@ -461,123 +466,100 @@ func defaultConfig(logger hclog.Logger, transportFn func() *http.Transport) *Con
 
 	config := &Config{
 		Address:   "127.0.0.1:8500",
-		Scheme:    "http",
-		Transport: transportFn(),
+		Scheme:    schemeHTTP,
+		Transport: transport,
 	}
 
 	if addr := os.Getenv(HTTPAddrEnvName); addr != "" {
 		config.Address = addr
 	}
-
 	if tokenFile := os.Getenv(HTTPTokenFileEnvName); tokenFile != "" {
 		config.TokenFile = tokenFile
 	}
-
 	if token := os.Getenv(HTTPTokenEnvName); token != "" {
 		config.Token = token
 	}
-
 	if auth := os.Getenv(HTTPAuthEnvName); auth != "" {
-		var username, password string
-		if strings.Contains(auth, ":") {
-			split := strings.SplitN(auth, ":", 2)
-			username = split[0]
-			password = split[1]
-		} else {
-			username = auth
-		}
-
+		username, password, _ := strings.Cut(auth, ":") // semscope: allow(NASA-P10-07) a value with no colon is a user name with no password.
 		config.HttpAuth = &HttpBasicAuth{
 			Username: username,
 			Password: password,
 		}
 	}
-
-	if ssl := os.Getenv(HTTPSSLEnvName); ssl != "" {
-		enabled, err := strconv.ParseBool(ssl)
-		if err != nil {
-			logger.Warn(fmt.Sprintf("could not parse %s", HTTPSSLEnvName), "error", err)
-		}
-
-		if enabled {
-			config.Scheme = "https"
-		}
+	if envBool(logger, HTTPSSLEnvName, false) {
+		config.Scheme = schemeHTTPS
 	}
-
-	if v := os.Getenv(HTTPTLSServerName); v != "" {
-		config.TLSConfig.Address = v
-	}
-	if v := os.Getenv(HTTPCAFile); v != "" {
-		config.TLSConfig.CAFile = v
-	}
-	if v := os.Getenv(HTTPCAPath); v != "" {
-		config.TLSConfig.CAPath = v
-	}
-	if v := os.Getenv(HTTPClientCert); v != "" {
-		config.TLSConfig.CertFile = v
-	}
-	if v := os.Getenv(HTTPClientKey); v != "" {
-		config.TLSConfig.KeyFile = v
-	}
-	if v := os.Getenv(HTTPSSLVerifyEnvName); v != "" {
-		doVerify, err := strconv.ParseBool(v)
-		if err != nil {
-			logger.Warn(fmt.Sprintf("could not parse %s", HTTPSSLVerifyEnvName), "error", err)
-		}
-		if !doVerify {
-			config.TLSConfig.InsecureSkipVerify = true
-		}
-	}
-
+	tlsConfigFromEnv(logger, &config.TLSConfig)
 	if v := os.Getenv(HTTPNamespaceEnvName); v != "" {
 		config.Namespace = v
 	}
-
 	if v := os.Getenv(HTTPPartitionEnvName); v != "" {
 		config.Partition = v
 	}
-
 	return config
 }
 
-// TLSConfig is used to generate a TLSClientConfig that's useful for talking to
-// Consul using TLS.
+// tlsConfigFromEnv sets the fields of tlsConfig from the environment
+// variables.
+func tlsConfigFromEnv(logger hclog.Logger, tlsConfig *TLSConfig) {
+	if v := os.Getenv(HTTPTLSServerName); v != "" {
+		tlsConfig.Address = v
+	}
+	if v := os.Getenv(HTTPCAFile); v != "" {
+		tlsConfig.CAFile = v
+	}
+	if v := os.Getenv(HTTPCAPath); v != "" {
+		tlsConfig.CAPath = v
+	}
+	if v := os.Getenv(HTTPClientCert); v != "" {
+		tlsConfig.CertFile = v
+	}
+	if v := os.Getenv(HTTPClientKey); v != "" {
+		tlsConfig.KeyFile = v
+	}
+	// A value that does not parse keeps the check of the server certificate.
+	if !envBool(logger, HTTPSSLVerifyEnvName, true) {
+		tlsConfig.InsecureSkipVerify = true
+	}
+}
+
+// envBool returns the bool value of the environment variable name. If the
+// variable is empty or does not parse, it returns def. It logs a value that
+// does not parse.
+func envBool(logger hclog.Logger, name string, def bool) bool {
+	v := os.Getenv(name)
+	if v == "" {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		logger.Warn(fmt.Sprintf("could not parse %s", name), "error", err)
+		return def
+	}
+	return b
+}
+
+// SetupTLSConfig makes a tls.Config for the connections to the agent from
+// tlsConfig.
 func SetupTLSConfig(tlsConfig *TLSConfig) (*tls.Config, error) {
 	tlsClientConfig := &tls.Config{
-		InsecureSkipVerify: tlsConfig.InsecureSkipVerify,
+		InsecureSkipVerify: tlsConfig.InsecureSkipVerify, //nolint:gosec // G402: the caller turns off the check on purpose.
 	}
 
 	if tlsConfig.Address != "" {
-		server := tlsConfig.Address
-		hasPort := strings.LastIndex(server, ":") > strings.LastIndex(server, "]")
-		if hasPort {
-			var err error
-			server, _, err = net.SplitHostPort(server)
-			if err != nil {
-				return nil, err
-			}
+		server, err := tlsServerName(tlsConfig.Address)
+		if err != nil {
+			return nil, err
 		}
 		tlsClientConfig.ServerName = server
 	}
 
-	if len(tlsConfig.CertPEM) != 0 && len(tlsConfig.KeyPEM) != 0 {
-		tlsCert, err := tls.X509KeyPair(tlsConfig.CertPEM, tlsConfig.KeyPEM)
-		if err != nil {
-			return nil, err
-		}
-		tlsClientConfig.Certificates = []tls.Certificate{tlsCert}
-	} else if len(tlsConfig.CertPEM) != 0 || len(tlsConfig.KeyPEM) != 0 {
-		return nil, fmt.Errorf("both client cert and client key must be provided")
+	certs, err := clientCertificates(tlsConfig)
+	if err != nil {
+		return nil, err
 	}
-
-	if tlsConfig.CertFile != "" && tlsConfig.KeyFile != "" {
-		tlsCert, err := tls.LoadX509KeyPair(tlsConfig.CertFile, tlsConfig.KeyFile)
-		if err != nil {
-			return nil, err
-		}
-		tlsClientConfig.Certificates = []tls.Certificate{tlsCert}
-	} else if tlsConfig.CertFile != "" || tlsConfig.KeyFile != "" {
-		return nil, fmt.Errorf("both client cert and client key must be provided")
+	if certs != nil {
+		tlsClientConfig.Certificates = certs
 	}
 
 	if tlsConfig.CAFile != "" || tlsConfig.CAPath != "" || len(tlsConfig.CAPem) != 0 {
@@ -594,6 +576,48 @@ func SetupTLSConfig(tlsConfig *TLSConfig) (*tls.Config, error) {
 	return tlsClientConfig, nil
 }
 
+// tlsServerName returns the host of address without the port.
+func tlsServerName(address string) (string, error) {
+	hasPort := strings.LastIndex(address, ":") > strings.LastIndex(address, "]")
+	if !hasPort {
+		return address, nil
+	}
+	server, _, err := net.SplitHostPort(address)
+	return server, err
+}
+
+// clientCertificates loads the client certificate of tlsConfig. The files
+// replace the PEM values. It returns nil if tlsConfig has no client
+// certificate.
+func clientCertificates(tlsConfig *TLSConfig) ([]tls.Certificate, error) {
+	var certs []tls.Certificate
+
+	switch {
+	case len(tlsConfig.CertPEM) != 0 && len(tlsConfig.KeyPEM) != 0:
+		tlsCert, err := tls.X509KeyPair(tlsConfig.CertPEM, tlsConfig.KeyPEM)
+		if err != nil {
+			return nil, err
+		}
+		certs = []tls.Certificate{tlsCert}
+	case len(tlsConfig.CertPEM) != 0 || len(tlsConfig.KeyPEM) != 0:
+		return nil, errors.New("both client cert and client key must be provided")
+	}
+
+	switch {
+	case tlsConfig.CertFile != "" && tlsConfig.KeyFile != "":
+		tlsCert, err := tls.LoadX509KeyPair(tlsConfig.CertFile, tlsConfig.KeyFile)
+		if err != nil {
+			return nil, err
+		}
+		certs = []tls.Certificate{tlsCert}
+	case tlsConfig.CertFile != "" || tlsConfig.KeyFile != "":
+		return nil, errors.New("both client cert and client key must be provided")
+	}
+	return certs, nil
+}
+
+// GenerateEnv returns the environment variables that give the same
+// configuration as c.
 func (c *Config) GenerateEnv() []string {
 	env := make([]string, 0, 10)
 
@@ -601,7 +625,7 @@ func (c *Config) GenerateEnv() []string {
 		fmt.Sprintf("%s=%s", HTTPAddrEnvName, c.Address),
 		fmt.Sprintf("%s=%s", HTTPTokenEnvName, c.Token),
 		fmt.Sprintf("%s=%s", HTTPTokenFileEnvName, c.TokenFile),
-		fmt.Sprintf("%s=%t", HTTPSSLEnvName, c.Scheme == "https"),
+		fmt.Sprintf("%s=%t", HTTPSSLEnvName, c.Scheme == schemeHTTPS),
 		fmt.Sprintf("%s=%s", HTTPCAFile, c.TLSConfig.CAFile),
 		fmt.Sprintf("%s=%s", HTTPCAPath, c.TLSConfig.CAPath),
 		fmt.Sprintf("%s=%s", HTTPClientCert, c.TLSConfig.CertFile),
@@ -612,13 +636,13 @@ func (c *Config) GenerateEnv() []string {
 	if c.HttpAuth != nil {
 		env = append(env, fmt.Sprintf("%s=%s:%s", HTTPAuthEnvName, c.HttpAuth.Username, c.HttpAuth.Password))
 	} else {
-		env = append(env, fmt.Sprintf("%s=", HTTPAuthEnvName))
+		env = append(env, HTTPAuthEnvName+"=")
 	}
 
 	return env
 }
 
-// Client provides a client to the Consul API
+// Client is a client of the HTTP API.
 type Client struct {
 	modifyLock sync.RWMutex
 	headers    http.Header
@@ -626,82 +650,37 @@ type Client struct {
 	config Config
 }
 
-// Headers gets the current set of headers used for requests. This returns a
-// copy; to modify it call AddHeader or SetHeaders.
+// Headers returns a copy of the headers of the requests. To change them, use
+// AddHeader or SetHeaders.
 func (c *Client) Headers() http.Header {
 	c.modifyLock.RLock()
 	defer c.modifyLock.RUnlock()
-
-	if c.headers == nil {
-		return nil
-	}
-
-	ret := make(http.Header)
-	for k, v := range c.headers {
-		for _, val := range v {
-			ret[k] = append(ret[k], val)
-		}
-	}
-
-	return ret
+	return c.headers.Clone()
 }
 
-// AddHeader allows a single header key/value pair to be added
-// in a race-safe fashion.
+// AddHeader adds a header key and value. Concurrent calls are safe.
 func (c *Client) AddHeader(key, value string) {
 	c.modifyLock.Lock()
 	defer c.modifyLock.Unlock()
 	c.headers.Add(key, value)
 }
 
-// SetHeaders clears all previous headers and uses only the given
-// ones going forward.
+// SetHeaders removes all the headers and uses headers from now on. If headers
+// is nil, the requests have no added headers.
 func (c *Client) SetHeaders(headers http.Header) {
+	if headers == nil {
+		headers = make(http.Header)
+	}
 	c.modifyLock.Lock()
 	defer c.modifyLock.Unlock()
 	c.headers = headers
 }
 
-// NewClient returns a new client
+// NewClient returns a new client. The default configuration fills the fields
+// of config that have no value.
 func NewClient(config *Config) (*Client, error) {
-	// bootstrap the config
 	defConfig := DefaultConfig()
-
-	if config.Address == "" {
-		config.Address = defConfig.Address
-	}
-
-	if config.Scheme == "" {
-		config.Scheme = defConfig.Scheme
-	}
-
-	if config.Transport == nil {
-		config.Transport = defConfig.Transport
-	}
-
-	if config.TLSConfig.Address == "" {
-		config.TLSConfig.Address = defConfig.TLSConfig.Address
-	}
-
-	if config.TLSConfig.CAFile == "" {
-		config.TLSConfig.CAFile = defConfig.TLSConfig.CAFile
-	}
-
-	if config.TLSConfig.CAPath == "" {
-		config.TLSConfig.CAPath = defConfig.TLSConfig.CAPath
-	}
-
-	if config.TLSConfig.CertFile == "" {
-		config.TLSConfig.CertFile = defConfig.TLSConfig.CertFile
-	}
-
-	if config.TLSConfig.KeyFile == "" {
-		config.TLSConfig.KeyFile = defConfig.TLSConfig.KeyFile
-	}
-
-	if !config.TLSConfig.InsecureSkipVerify {
-		config.TLSConfig.InsecureSkipVerify = defConfig.TLSConfig.InsecureSkipVerify
-	}
+	applyConfigDefaults(config, defConfig)
 
 	if config.HttpClient == nil {
 		var err error
@@ -711,112 +690,165 @@ func NewClient(config *Config) (*Client, error) {
 		}
 	}
 
-	if config.Namespace == "" {
-		config.Namespace = defConfig.Namespace
+	if err := parseAddressScheme(config); err != nil {
+		return nil, err
 	}
-
-	if config.Partition == "" {
-		config.Partition = defConfig.Partition
-	}
-
-	parts := strings.SplitN(config.Address, "://", 2)
-	if len(parts) == 2 {
-		switch parts[0] {
-		case "http":
-			// Never revert to http if TLS was explicitly requested.
-		case "https":
-			config.Scheme = "https"
-		case "unix":
-			trans := cleanhttp.DefaultTransport()
-			trans.DialContext = func(_ context.Context, _, _ string) (net.Conn, error) {
-				return net.Dial("unix", parts[1])
-			}
-			httpClient, err := NewHttpClient(trans, config.TLSConfig)
-			if err != nil {
-				return nil, err
-			}
-			config.HttpClient = httpClient
-		default:
-			return nil, fmt.Errorf("Unknown protocol scheme: %s", parts[0])
-		}
-		config.Address = parts[1]
-
-		// separate out a reverse proxy prefix, if it is present.
-		// NOTE: Rewriting this code to use url.Parse() instead of
-		// strings.SplitN() breaks existing test cases.
-		switch parts[0] {
-		case "http", "https":
-			parts := strings.SplitN(parts[1], "/", 2)
-			if len(parts) == 2 {
-				config.Address = parts[0]
-				config.PathPrefix = "/" + parts[1]
-			}
-		}
-	}
-
-	// If the TokenFile is set, always use that, even if a Token is configured.
-	// This is because when TokenFile is set it is read into the Token field.
-	// We want any derived clients to have to re-read the token file.
-	// The precedence of ACL token should be:
-	// 1. -token-file cli option
-	// 2. -token cli option
-	// 3. MISO_HTTP_TOKEN_FILE environment variable
-	// 4. MISO_HTTP_TOKEN environment variable
-	if config.TokenFile != "" && config.TokenFile != defConfig.TokenFile {
-		data, err := os.ReadFile(config.TokenFile)
-		if err != nil {
-			return nil, fmt.Errorf("Error loading token file %s : %s", config.TokenFile, err)
-		}
-
-		if token := strings.TrimSpace(string(data)); token != "" {
-			config.Token = token
-		}
-	} else if config.Token != "" && defConfig.Token != config.Token {
-		// Fall through
-	} else if defConfig.TokenFile != "" {
-		data, err := os.ReadFile(defConfig.TokenFile)
-		if err != nil {
-			return nil, fmt.Errorf("Error loading token file %s : %s", defConfig.TokenFile, err)
-		}
-
-		if token := strings.TrimSpace(string(data)); token != "" {
-			config.Token = token
-			config.TokenFile = defConfig.TokenFile
-		}
-	} else {
-		config.Token = defConfig.Token
+	if err := loadToken(config, defConfig); err != nil {
+		return nil, err
 	}
 	return &Client{config: *config, headers: make(http.Header)}, nil
 }
 
-// NewHttpClient returns an http client configured with the given Transport and TLS
-// config.
-func NewHttpClient(transport *http.Transport, tlsConf TLSConfig) (*http.Client, error) {
+// applyConfigDefaults copies the fields of defConfig to the fields of config
+// that have no value. The HTTP client, the token and the token file are not
+// in the copy.
+func applyConfigDefaults(config, defConfig *Config) {
+	if config.Address == "" {
+		config.Address = defConfig.Address
+	}
+	if config.Scheme == "" {
+		config.Scheme = defConfig.Scheme
+	}
+	if config.Transport == nil {
+		config.Transport = defConfig.Transport
+	}
+	if config.TLSConfig.Address == "" {
+		config.TLSConfig.Address = defConfig.TLSConfig.Address
+	}
+	if config.TLSConfig.CAFile == "" {
+		config.TLSConfig.CAFile = defConfig.TLSConfig.CAFile
+	}
+	if config.TLSConfig.CAPath == "" {
+		config.TLSConfig.CAPath = defConfig.TLSConfig.CAPath
+	}
+	if config.TLSConfig.CertFile == "" {
+		config.TLSConfig.CertFile = defConfig.TLSConfig.CertFile
+	}
+	if config.TLSConfig.KeyFile == "" {
+		config.TLSConfig.KeyFile = defConfig.TLSConfig.KeyFile
+	}
+	if !config.TLSConfig.InsecureSkipVerify {
+		config.TLSConfig.InsecureSkipVerify = defConfig.TLSConfig.InsecureSkipVerify
+	}
+	if config.Namespace == "" {
+		config.Namespace = defConfig.Namespace
+	}
+	if config.Partition == "" {
+		config.Partition = defConfig.Partition
+	}
+}
+
+// parseAddressScheme removes a scheme ("http://", "https://" or "unix://")
+// from the address of config and applies it. For HTTP, it also moves a path
+// of the address to the PathPrefix of a reverse proxy.
+func parseAddressScheme(config *Config) error {
+	scheme, rest, found := strings.Cut(config.Address, "://")
+	if !found {
+		return nil
+	}
+
+	switch scheme {
+	case schemeHTTP:
+		// Do not go back to HTTP if the caller asked for TLS.
+	case schemeHTTPS:
+		config.Scheme = schemeHTTPS
+	case "unix":
+		trans := cleanhttp.DefaultTransport()
+		trans.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, "unix", rest)
+		}
+		httpClient, err := NewHttpClient(trans, config.TLSConfig)
+		if err != nil {
+			return err
+		}
+		config.HttpClient = httpClient
+	default:
+		return fmt.Errorf("Unknown protocol scheme: %s", scheme) //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023).
+	}
+	config.Address = rest
+
+	// A path after the host is the prefix of a reverse proxy. A change to
+	// url.Parse breaks the old test cases.
+	if scheme == schemeHTTP || scheme == schemeHTTPS {
+		if host, prefix, ok := strings.Cut(rest, "/"); ok {
+			config.Address = host
+			config.PathPrefix = "/" + prefix
+		}
+	}
+	return nil
+}
+
+// loadToken sets the token of config. A token file always replaces a token,
+// because the client reads the file into the Token field. A client that
+// comes from this configuration must read the file again. The order of
+// precedence of the ACL token is:
+//
+//  1. The -token-file option.
+//  2. The -token option.
+//  3. The MISO_HTTP_TOKEN_FILE environment variable.
+//  4. The MISO_HTTP_TOKEN environment variable.
+func loadToken(config, defConfig *Config) error {
+	switch {
+	case config.TokenFile != "" && config.TokenFile != defConfig.TokenFile:
+		token, err := readTokenFile(config.TokenFile)
+		if err != nil {
+			return err
+		}
+		if token != "" {
+			config.Token = token
+		}
+	case config.Token != "" && defConfig.Token != config.Token:
+		// The caller gave a token. Keep it.
+	case defConfig.TokenFile != "":
+		token, err := readTokenFile(defConfig.TokenFile)
+		if err != nil {
+			return err
+		}
+		if token != "" {
+			config.Token = token
+			config.TokenFile = defConfig.TokenFile
+		}
+	default:
+		config.Token = defConfig.Token
+	}
+	return nil
+}
+
+// readTokenFile returns the token in the file path, without the spaces at
+// the start and the end.
+func readTokenFile(path string) (string, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the path is the token file of the configuration.
+	if err != nil {
+		return "", fmt.Errorf("Error loading token file %s : %w", path, err)
+	}
+	return strings.TrimSpace(string(data)), nil
+}
+
+// NewHttpClient returns an HTTP client with the transport transport and the
+// TLS configuration tlsConf. If the transport has a TLS configuration, the
+// client keeps it.
+//
+// HTTP/2 is not on. To turn it on for TLS, call http2.ConfigureTransport on
+// the transport. agent/http_test.go:TestHTTPServer_H2 shows the full steps.
+func NewHttpClient(transport *http.Transport, tlsConf TLSConfig) (*http.Client, error) { //nolint:revive,gocritic // var-naming and hugeParam: the public API keeps the Consul name and signature (ADR-0023).
 	client := &http.Client{
 		Transport: transport,
 	}
-
-	// TODO (slackpad) - Once we get some run time on the HTTP/2 support we
-	// should turn it on by default if TLS is enabled. We would basically
-	// just need to call http2.ConfigureTransport(transport) here. We also
-	// don't want to introduce another external dependency on
-	// golang.org/x/net/http2 at this time. For a complete recipe for how
-	// to enable HTTP/2 support on a transport suitable for the API client
-	// library see agent/http_test.go:TestHTTPServer_H2.
 
 	if transport.TLSClientConfig == nil {
 		tlsClientConfig, err := SetupTLSConfig(&tlsConf)
 		if err != nil {
 			return nil, err
 		}
-
 		transport.TLSClientConfig = tlsClientConfig
 	}
 
 	return client, nil
 }
 
-// request is used to help build up a request
+// request holds the parts of a request before the client makes the HTTP
+// request.
 type request struct {
 	config *Config
 	method string
@@ -828,33 +860,54 @@ type request struct {
 	ctx    context.Context
 }
 
-// setQueryOptions is used to annotate the request with
-// additional query options
+// setQueryOptions adds the query options q to the request.
 func (r *request) setQueryOptions(q *QueryOptions) {
 	if q == nil {
 		return
 	}
+	r.setQueryScope(q)
+	r.setQueryWait(q)
+	r.setQuerySelection(q)
+	r.setQueryCache(q)
+	if q.Token != "" {
+		r.header.Set("X-Miso-Token", q.Token)
+	}
+	if q.RelayFactor != 0 {
+		r.params.Set("relay-factor", strconv.Itoa(int(q.RelayFactor)))
+	}
+	if q.LocalOnly {
+		r.params.Set("local-only", strconv.FormatBool(q.LocalOnly))
+	}
+	if q.MergeCentralConfig {
+		r.params.Set("merge-central-config", "")
+	}
+	if q.Global {
+		r.params.Set("global", "")
+	}
+	r.ctx = q.ctx
+}
+
+// setQueryScope adds the namespace, the partition, the datacenter and the
+// peer of q to the request. The short names "ns" and "dc", and the long name
+// "partition", stay for compatibility with the old tests.
+func (r *request) setQueryScope(q *QueryOptions) {
 	if q.Namespace != "" {
-		// For backwards-compatibility with existing tests,
-		// use the short-hand query param name "ns"
-		// rather than the alternative long-hand "namespace"
 		r.params.Set("ns", q.Namespace)
 	}
 	if q.Partition != "" {
-		// For backwards-compatibility with existing tests,
-		// use the long-hand query param name "partition"
-		// rather than the alternative short-hand "ap"
 		r.params.Set("partition", q.Partition)
 	}
 	if q.Datacenter != "" {
-		// For backwards-compatibility with existing tests,
-		// use the short-hand query param name "dc"
-		// rather than the alternative long-hand "datacenter"
 		r.params.Set("dc", q.Datacenter)
 	}
 	if q.Peer != "" {
 		r.params.Set("peer", q.Peer)
 	}
+}
+
+// setQueryWait adds the consistency mode and the wait parameters of q to the
+// request.
+func (r *request) setQueryWait(q *QueryOptions) {
 	if q.AllowStale {
 		r.params.Set("stale", "")
 	}
@@ -870,57 +923,48 @@ func (r *request) setQueryOptions(q *QueryOptions) {
 	if q.WaitHash != "" {
 		r.params.Set("hash", q.WaitHash)
 	}
-	if q.Token != "" {
-		r.header.Set("X-Miso-Token", q.Token)
-	}
+}
+
+// setQuerySelection adds the parameters of q that select and sort the
+// results to the request.
+func (r *request) setQuerySelection(q *QueryOptions) {
 	if q.Near != "" {
 		r.params.Set("near", q.Near)
 	}
 	if q.Filter != "" {
 		r.params.Set("filter", q.Filter)
 	}
-	if len(q.NodeMeta) > 0 {
-		for key, value := range q.NodeMeta {
-			r.params.Add("node-meta", key+":"+value)
-		}
-	}
-	if q.RelayFactor != 0 {
-		r.params.Set("relay-factor", strconv.Itoa(int(q.RelayFactor)))
-	}
-	if q.LocalOnly {
-		r.params.Set("local-only", fmt.Sprintf("%t", q.LocalOnly))
+	for key, value := range q.NodeMeta {
+		r.params.Add("node-meta", key+":"+value)
 	}
 	if q.Connect {
-		r.params.Set("connect", "true")
+		r.params.Set("connect", headerTrue)
 	}
-	if q.UseCache && !q.RequireConsistent {
-		r.params.Set("cached", "")
-
-		cc := []string{}
-		if q.MaxAge > 0 {
-			cc = append(cc, fmt.Sprintf("max-age=%.0f", q.MaxAge.Seconds()))
-		}
-		if q.StaleIfError > 0 {
-			cc = append(cc, fmt.Sprintf("stale-if-error=%.0f", q.StaleIfError.Seconds()))
-		}
-		if len(cc) > 0 {
-			r.header.Set("Cache-Control", strings.Join(cc, ", "))
-		}
-	}
-	if q.MergeCentralConfig {
-		r.params.Set("merge-central-config", "")
-	}
-	if q.Global {
-		r.params.Set("global", "")
-	}
-
-	r.ctx = q.ctx
 }
 
-// durToMsec converts a duration to a millisecond specified string. If the
-// user selected a positive value that rounds to 0 ms, then we will use 1 ms
-// so they get a short delay, otherwise Consul will translate the 0 ms into
-// a huge default delay.
+// setQueryCache adds the cache parameters of q to the request. A consistent
+// read does not use the cache.
+func (r *request) setQueryCache(q *QueryOptions) {
+	if !q.UseCache || q.RequireConsistent {
+		return
+	}
+	r.params.Set("cached", "")
+
+	cc := []string{}
+	if q.MaxAge > 0 {
+		cc = append(cc, fmt.Sprintf("max-age=%.0f", q.MaxAge.Seconds()))
+	}
+	if q.StaleIfError > 0 {
+		cc = append(cc, fmt.Sprintf("stale-if-error=%.0f", q.StaleIfError.Seconds()))
+	}
+	if len(cc) > 0 {
+		r.header.Set("Cache-Control", strings.Join(cc, ", "))
+	}
+}
+
+// durToMsec converts a duration to a string in milliseconds. A positive
+// duration that rounds to 0 ms becomes 1 ms, so that the wait is short. The
+// server reads 0 ms as its long default wait.
 func durToMsec(dur time.Duration) string {
 	ms := dur / time.Millisecond
 	if dur > 0 && ms == 0 {
@@ -929,44 +973,38 @@ func durToMsec(dur time.Duration) string {
 	return fmt.Sprintf("%dms", ms)
 }
 
-// serverError is a string we look for to detect 500 errors.
+// serverError is the text of a 500 error.
 const serverError = "Unexpected response code: 500"
 
-// IsRetryableError returns true for 500 errors from the Consul servers, and
-// network connection errors. These are usually retryable at a later time.
-// This applies to reads but NOT to writes. This may return true for errors
-// on writes that may have still gone through, so do not use this to retry
-// any write operations.
+// IsRetryableError returns true for a 500 error of a server and for a network
+// error. A later try of a read can succeed. Do not use it for writes: a write
+// with such an error can have succeeded.
 func IsRetryableError(err error) bool {
 	if err == nil {
 		return false
 	}
 
-	if _, ok := err.(net.Error); ok {
+	var netErr net.Error
+	if errors.As(err, &netErr) {
 		return true
 	}
 
-	// TODO (slackpad) - Make a real error type here instead of using
-	// a string check.
+	// StatusError keeps the text of serverError, so the text check finds it.
 	return strings.Contains(err.Error(), serverError)
 }
 
-// setWriteOptions is used to annotate the request with
-// additional write options
+// setWriteOptions adds the write options q to the request. The short names
+// "ns" and "dc" stay for compatibility.
 func (r *request) setWriteOptions(q *WriteOptions) {
 	if q == nil {
 		return
 	}
-	// For backwards-compatibility, continue to use the shorthand "ns"
-	// rather than "namespace"
 	if q.Namespace != "" {
 		r.params.Set("ns", q.Namespace)
 	}
 	if q.Partition != "" {
 		r.params.Set("partition", q.Partition)
 	}
-	// For backwards-compatibility, continue to use the shorthand "dc"
-	// rather than "datacenter"
 	if q.Datacenter != "" {
 		r.params.Set("dc", q.Datacenter)
 	}
@@ -979,12 +1017,11 @@ func (r *request) setWriteOptions(q *WriteOptions) {
 	r.ctx = q.ctx
 }
 
-// toHTTP converts the request to an HTTP request
+// toHTTP makes the HTTP request.
 func (r *request) toHTTP() (*http.Request, error) {
-	// Encode the query parameters
 	r.url.RawQuery = r.params.Encode()
 
-	// Check if we should encode the body
+	// Encode the object as the body if the request has no body.
 	if r.body == nil && r.obj != nil {
 		b, err := encodeBody(r.obj)
 		if err != nil {
@@ -993,21 +1030,18 @@ func (r *request) toHTTP() (*http.Request, error) {
 		r.body = b
 	}
 
-	// Create the HTTP request
-	req, err := http.NewRequest(r.method, r.url.RequestURI(), r.body)
+	ctx := r.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	req, err := http.NewRequestWithContext(ctx, r.method, r.url.RequestURI(), r.body)
 	if err != nil {
 		return nil, err
 	}
 
-	// validate that socket communications that do not use the host, detect
-	// slashes in the host name and replace it with local host.
-	// this is required since go started validating req.host in 1.20.6 and 1.19.11.
-	// prior to that they would strip out the slashes for you.  They removed that
-	// behavior and added more strict validation as part of a CVE.
-	// This issue is being tracked by the Go team:
-	// https://github.com/golang/go/issues/61431
-	// If there is a resolution in this issue, we will remove this code.
-	// In the time being, this is the accepted workaround.
+	// A host that starts with a slash is the path of a socket. Go 1.20.6 and
+	// 1.19.11 check req.Host and refuse slashes, as a part of a CVE fix, so
+	// use "localhost" as the host. See https://github.com/golang/go/issues/61431.
 	if strings.HasPrefix(r.url.Host, "/") {
 		r.url.Host = "localhost"
 	}
@@ -1017,25 +1051,24 @@ func (r *request) toHTTP() (*http.Request, error) {
 	req.Host = r.url.Host
 	req.Header = r.header
 
-	// Content-Type must always be set when a body is present
-	// See https://github.com/hashicorp/consul/issues/10011
+	// A request with a body must have a Content-Type. See
+	// https://github.com/hashicorp/consul/issues/10011.
 	if req.Body != nil && req.Header.Get("Content-Type") == "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	// Setup auth
 	if r.config.HttpAuth != nil {
 		req.SetBasicAuth(r.config.HttpAuth.Username, r.config.HttpAuth.Password)
 	}
-	if r.ctx != nil {
-		return req.WithContext(r.ctx), nil
-	}
-
 	return req, nil
 }
 
-// newRequest is used to create a new request
+// newRequest returns a new request with the defaults of the client.
 func (c *Client) newRequest(method, path string) *request {
+	header := c.Headers()
+	if header == nil {
+		header = make(http.Header)
+	}
 	r := &request{
 		config: &c.config,
 		method: method,
@@ -1045,7 +1078,7 @@ func (c *Client) newRequest(method, path string) *request {
 			Path:   c.config.PathPrefix + path,
 		},
 		params: make(map[string][]string),
-		header: c.Headers(),
+		header: header,
 	}
 
 	if c.config.Datacenter != "" {
@@ -1066,7 +1099,7 @@ func (c *Client) newRequest(method, path string) *request {
 	return r
 }
 
-// doRequest runs a request with our client
+// doRequest sends the request and returns its duration and the response.
 func (c *Client) doRequest(r *request) (time.Duration, *http.Response, error) {
 	req, err := r.toHTTP()
 	if err != nil {
@@ -1078,11 +1111,9 @@ func (c *Client) doRequest(r *request) (time.Duration, *http.Response, error) {
 	return diff, resp, err
 }
 
-// Query is used to do a GET request against an endpoint
-// and deserialize the response into an interface using
-// standard Consul conventions.
+// query sends a GET request to endpoint and decodes the response into out.
 func (c *Client) query(endpoint string, out interface{}, q *QueryOptions) (*QueryMeta, error) {
-	r := c.newRequest("GET", endpoint)
+	r := c.newRequest(http.MethodGet, endpoint)
 	r.setQueryOptions(q)
 	rtt, resp, err := c.doRequest(r)
 	if err != nil {
@@ -1102,10 +1133,10 @@ func (c *Client) query(endpoint string, out interface{}, q *QueryOptions) (*Quer
 	return qm, nil
 }
 
-// write is used to do a PUT request against an endpoint
-// and serialize/deserialized using the standard Consul conventions.
+// write sends a PUT request with the body in to endpoint. If out is not nil,
+// it decodes the response into out.
 func (c *Client) write(endpoint string, in, out interface{}, q *WriteOptions) (*WriteMeta, error) {
-	r := c.newRequest("PUT", endpoint)
+	r := c.newRequest(http.MethodPut, endpoint)
 	r.setWriteOptions(q)
 	r.obj = in
 	rtt, resp, err := c.doRequest(r)
@@ -1128,86 +1159,78 @@ func (c *Client) write(endpoint string, in, out interface{}, q *WriteOptions) (*
 	return wm, nil
 }
 
-// parseQueryMeta is used to help parse query meta-data
-//
-// TODO(rb): bug? the error from this function is never handled
-func parseQueryMeta(resp *http.Response, q *QueryMeta) error {
+// parseQueryMeta reads the query metadata from the headers of resp into q.
+// It reads each header independently. A header that is not there, or that
+// does not parse, leaves its field at the zero value. Some agent endpoints
+// do not send all the headers.
+func parseQueryMeta(resp *http.Response, q *QueryMeta) {
 	header := resp.Header
 
-	// Parse the X-Miso-Index. A query that uses a content hash does not get
-	// this header.
-	if indexStr := header.Get("X-Miso-Index"); indexStr != "" {
-		index, err := strconv.ParseUint(indexStr, 10, 64)
-		if err != nil {
-			return fmt.Errorf("Failed to parse X-Miso-Index: %v", err)
-		}
+	// A query with a content hash does not get an index.
+	if index, ok := headerUint(header, "X-Miso-Index"); ok {
 		q.LastIndex = index
 	}
 	q.LastContentHash = header.Get("X-Miso-ContentHash")
-
-	// Parse the X-Miso-LastContact
-	last, err := strconv.ParseUint(header.Get("X-Miso-LastContact"), 10, 64)
-	if err != nil {
-		return fmt.Errorf("Failed to parse X-Miso-LastContact: %v", err)
+	if last, ok := headerUint(header, "X-Miso-LastContact"); ok {
+		q.LastContact = clampDuration(last, time.Millisecond)
 	}
-	q.LastContact = time.Duration(last) * time.Millisecond
+	q.KnownLeader = header.Get("X-Miso-KnownLeader") == headerTrue
+	q.AddressTranslationEnabled = header.Get("X-Miso-Translate-Addresses") == headerTrue
+	q.ResultsFilteredByACLs = header.Get("X-Miso-Results-Filtered-By-ACLs") == headerTrue
 
-	// Parse the X-Miso-KnownLeader
-	switch header.Get("X-Miso-KnownLeader") {
-	case "true":
-		q.KnownLeader = true
-	default:
-		q.KnownLeader = false
-	}
-
-	// Parse X-Miso-Translate-Addresses
-	switch header.Get("X-Miso-Translate-Addresses") {
-	case "true":
-		q.AddressTranslationEnabled = true
-	default:
-		q.AddressTranslationEnabled = false
-	}
-
-	// Parse X-Miso-Default-ACL-Policy
 	switch v := header.Get("X-Miso-Default-ACL-Policy"); v {
 	case "allow", "deny":
 		q.DefaultACLPolicy = v
 	}
 
-	// Parse the X-Miso-Results-Filtered-By-ACLs
-	switch header.Get("X-Miso-Results-Filtered-By-ACLs") {
-	case "true":
-		q.ResultsFilteredByACLs = true
-	default:
-		q.ResultsFilteredByACLs = false
-	}
-
-	// Parse Cache info
 	if cacheStr := header.Get("X-Cache"); cacheStr != "" {
 		q.CacheHit = strings.EqualFold(cacheStr, "HIT")
 	}
-	if ageStr := header.Get("Age"); ageStr != "" {
-		age, err := strconv.ParseUint(ageStr, 10, 64)
-		if err != nil {
-			return fmt.Errorf("Failed to parse Age Header: %v", err)
-		}
-		q.CacheAge = time.Duration(age) * time.Second
+	if age, ok := headerUint(header, "Age"); ok {
+		q.CacheAge = clampDuration(age, time.Second)
 	}
 
 	switch v := header.Get("X-Miso-Query-Backend"); v {
 	case QueryBackendStreaming, QueryBackendBlockingQuery:
 		q.QueryBackend = v
 	}
-	return nil
 }
 
-// decodeBody is used to JSON decode a body
+// headerUint returns the unsigned integer value of the header name. It
+// returns false if the header is not there or does not parse.
+func headerUint(header http.Header, name string) (uint64, bool) {
+	v := header.Get(name)
+	if v == "" {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(v, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+// clampDuration returns n times unit. The result stops at the maximum
+// duration, so that a large header value cannot overflow. unit must be
+// time.Millisecond or time.Second.
+func clampDuration(n uint64, unit time.Duration) time.Duration {
+	limit := maxDurationMillis
+	if unit == time.Second {
+		limit = maxDurationMillis / 1000
+	}
+	if n > limit {
+		n = limit
+	}
+	return time.Duration(n) * unit
+}
+
+// decodeBody decodes the JSON body of resp into out.
 func decodeBody(resp *http.Response, out interface{}) error {
 	dec := json.NewDecoder(resp.Body)
 	return dec.Decode(out)
 }
 
-// encodeBody is used to encode a request body
+// encodeBody encodes obj as a JSON request body.
 func encodeBody(obj interface{}) (io.Reader, error) {
 	buf := bytes.NewBuffer(nil)
 	enc := json.NewEncoder(buf)
@@ -1217,22 +1240,19 @@ func encodeBody(obj interface{}) (io.Reader, error) {
 	return buf, nil
 }
 
-// requireOK is used to wrap doRequest and check for a 200
+// requireOK returns an error if the status of resp is not 200.
 func requireOK(resp *http.Response) error {
-	return requireHttpCodes(resp, 200)
+	return requireHTTPCodes(resp, http.StatusOK)
 }
 
-// requireHttpCodes checks for the "allowable" http codes for a response
-func requireHttpCodes(resp *http.Response, httpCodes ...int) error {
-	// if there is an http code that we require, return w no error
+// requireHTTPCodes returns an error if the status of resp is not one of
+// httpCodes.
+func requireHTTPCodes(resp *http.Response, httpCodes ...int) error {
 	for _, httpCode := range httpCodes {
 		if resp.StatusCode == httpCode {
 			return nil
 		}
 	}
-
-	// if we reached here, then none of the http codes in resp matched any that we expected
-	// so err out
 	return generateUnexpectedResponseCodeError(resp)
 }
 
@@ -1241,35 +1261,36 @@ func requireHttpCodes(resp *http.Response, httpCodes ...int) error {
 // the documentation of net/http.Client.Do. The response is already read, so
 // an error of the read or the close does not change the result.
 func closeResponseBody(resp *http.Response) {
-	_, _ = io.Copy(io.Discard, resp.Body) // semscope: allow(NASA-P10-07) the caller has the response; this read only frees the connection.
-	_ = resp.Body.Close()                 // semscope: allow(NASA-P10-07) the caller has the response; this close only frees the connection.
+	_, _ = io.Copy(io.Discard, resp.Body) //nolint:errcheck // the caller has the response; this read only frees the connection. semscope: allow(NASA-P10-07) the same reason.
+	_ = resp.Body.Close()                 //nolint:errcheck // the caller has the response; this close only frees the connection. semscope: allow(NASA-P10-07) the same reason.
 }
 
-func (req *request) filterQuery(filter string) {
+// filterQuery adds the filter expression to the request if it is not empty.
+func (r *request) filterQuery(filter string) {
 	if filter == "" {
 		return
 	}
-
-	req.params.Set("filter", filter)
+	r.params.Set("filter", filter)
 }
 
-// generateUnexpectedResponseCodeError consumes the rest of the body, closes
-// the body stream and generates an error indicating the status code was
-// unexpected.
+// generateUnexpectedResponseCodeError reads the rest of the body, closes it
+// and returns a StatusError with the status code and the body.
 func generateUnexpectedResponseCodeError(resp *http.Response) error {
 	var buf bytes.Buffer
-	io.Copy(&buf, resp.Body)
+	_, _ = io.Copy(&buf, resp.Body) //nolint:errcheck // the error shows the part of the body that the read got. semscope: allow(NASA-P10-07) the same reason.
 	closeResponseBody(resp)
 
-	trimmed := strings.TrimSpace(string(buf.Bytes()))
+	trimmed := strings.TrimSpace(buf.String())
 	return StatusError{Code: resp.StatusCode, Body: trimmed}
 }
 
+// requireNotFoundOrOK returns true for a 200 response and false for a 404
+// response. For another status, it returns an error.
 func requireNotFoundOrOK(resp *http.Response) (bool, *http.Response, error) {
 	switch resp.StatusCode {
-	case 200:
+	case http.StatusOK:
 		return true, resp, nil
-	case 404:
+	case http.StatusNotFound:
 		return false, resp, nil
 	default:
 		return false, nil, generateUnexpectedResponseCodeError(resp)

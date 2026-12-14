@@ -302,3 +302,13 @@ api/semaphore_test.go
 api/session.go
 api/session_test.go
 api/watch
+api/api.go
+api/api_test.go
+api/operator.go
+api/operator_area.go
+api/operator_keyring.go
+api/operator_raft.go
+api/operator_segment.go
+api/raw.go
+api/connect.go
+api/config_entry_status_test.go
