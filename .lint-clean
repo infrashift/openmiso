@@ -287,3 +287,9 @@ agent/proxycfg/testing_terminating_gateway.go
 agent/proxycfg/testing_tproxy.go
 agent/proxycfg/testing_upstreams.go
 agent/proxycfg/state_test.go
+agent/dns
+agent/dns_ce.go
+agent/dns_ce_test.go
+agent/dns_reverse.go
+agent/dns_reverse_test.go
+agent/dns_ptr_test.go

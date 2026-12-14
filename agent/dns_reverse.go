@@ -6,6 +6,8 @@ package agent
 import (
 	"net"
 	"strings"
+
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 const (
@@ -23,6 +25,9 @@ const (
 // qualified and in lower case. A name that is not a full in-addr.arpa or
 // ip6.arpa name gives "".
 func addressFromReverse(name string) string {
+	assert.That(strings.HasSuffix(name, "."), "the reverse name must be fully qualified")
+	assert.That(name == strings.ToLower(name), "the reverse name must be in lower case")
+
 	var addr string
 	switch {
 	case strings.HasSuffix(name, reverseSuffixV4):
@@ -43,6 +48,7 @@ func addressFromReverse(name string) string {
 // ipv4FromLabels joins the labels of an in-addr.arpa name in the reverse
 // order. A name with the wrong number of labels gives "".
 func ipv4FromLabels(labels []string) string {
+	assert.That(len(labels) > 0, "strings.Split gives at least one label")
 	if len(labels) != ipv4Labels {
 		return ""
 	}
@@ -50,7 +56,9 @@ func ipv4FromLabels(labels []string) string {
 	for i, l := range labels {
 		parts[ipv4Labels-1-i] = l
 	}
-	return strings.Join(parts, ".")
+	addr := strings.Join(parts, ".")
+	assert.That(strings.Count(addr, ".") == ipv4Labels-1, "an IPv4 address has a dot between each two labels")
+	return addr
 }
 
 // ipv6FromLabels joins the digits of an ip6.arpa name in the reverse order,
@@ -71,5 +79,8 @@ func ipv6FromLabels(labels []string) string {
 			b.WriteByte(':')
 		}
 	}
-	return b.String()
+	addr := b.String()
+	assert.That(len(addr) == ipv6Labels+ipv6Labels/4-1, "a full IPv6 address has 32 digits and 7 colons")
+	assert.That(strings.Count(addr, ":") == ipv6Labels/4-1, "a full IPv6 address has a colon between each two groups")
+	return addr
 }

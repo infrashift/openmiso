@@ -20,7 +20,7 @@ func TestDNS_CE_PeeredServices(t *testing.T) {
 	}
 
 	a := StartTestAgent(t, TestAgent{CUE: ``, Overrides: `peering: test_allow_peer_registrations: true`})
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	makeReq := func() *structs.RegisterRequest {

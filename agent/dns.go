@@ -436,7 +436,7 @@ func (d *DNSServer) handlePtr(resp dns.ResponseWriter, req *dns.Msg) {
 			if arpa == qName {
 				ptr := &dns.PTR{
 					Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: 0},
-					Ptr: nodeCanonicalDNSName(lookup, n.Node, d.domain),
+					Ptr: nodeCanonicalDNSName(&lookup, n.Node, d.domain),
 				}
 				m.Answer = append(m.Answer, ptr)
 				break
@@ -617,7 +617,7 @@ func (d *DNSServer) nameservers(questionName string, cfg *dnsConfig, maxRecursio
 	for _, o := range out.Nodes {
 		name, dc := o.Node.Node, o.Node.Datacenter
 
-		if agentdns.InvalidNameRe.MatchString(name) {
+		if agentdns.HasInvalidNameChar(name) {
 			d.logger.Warn("Skipping invalid node for NS records", "node", name)
 			continue
 		}
@@ -780,12 +780,13 @@ func (d *DNSServer) dispatch(remoteAddr net.Addr, req, resp *dns.Msg, maxRecursi
 			return invalid()
 		}
 
-		localities, err := d.parseSamenessGroupLocality(cfg, querySuffixes, invalid)
-		if err != nil {
-			return err
+		localities, ok := d.parseSamenessGroupLocality(cfg, querySuffixes)
+		if !ok {
+			return invalid()
 		}
 
 		// Loop over the localities and return as soon as a lookup is successful
+		var err error
 		for _, locality := range localities {
 			d.logger.Debug("labels", "querySuffixes", querySuffixes)
 
@@ -1827,7 +1828,7 @@ func (d *DNSServer) makeRecordFromServiceNode(lookup serviceLookup, serviceNode 
 
 	if q.Qtype == dns.TypeSRV {
 		respDomain := d.getResponseDomain(q.Name)
-		nodeFQDN := nodeCanonicalDNSName(lookup, serviceNode.Node.Node, respDomain)
+		nodeFQDN := nodeCanonicalDNSName(&lookup, serviceNode.Node.Node, respDomain)
 		answers := []dns.RR{
 			&dns.SRV{
 				Hdr: dns.RR_Header{
@@ -2041,7 +2042,7 @@ func (d *DNSServer) serviceSRVRecords(cfg *dnsConfig, lookup serviceLookup, node
 		resp.Extra = append(resp.Extra, extra...)
 
 		if cfg.NodeMetaTXT {
-			resp.Extra = append(resp.Extra, d.generateMeta(nodeCanonicalDNSName(lookup, node.Node.Node, respDomain), node.Node, ttl)...)
+			resp.Extra = append(resp.Extra, d.generateMeta(nodeCanonicalDNSName(&lookup, node.Node.Node, respDomain), node.Node, ttl)...)
 		}
 	}
 }
