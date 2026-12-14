@@ -5,17 +5,16 @@ package ssoauth
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/internal/go-sso/oidcauth"
-	"github.com/infrashift/openmiso/logging"
 )
 
 func init() {
-	authmethod.Register("jwt", func(logger hclog.Logger, method *structs.ACLAuthMethod) (authmethod.Validator, error) {
+	authmethod.Register("jwt", func(logger *slog.Logger, method *structs.ACLAuthMethod) (authmethod.Validator, error) {
 		v, err := NewValidator(logger, method)
 		if err != nil {
 			return nil, err
@@ -30,13 +29,14 @@ type Validator struct {
 	name       string
 	methodType string
 	config     *oidcauth.Config
-	logger     hclog.Logger
+	logger     *slog.Logger
 	oa         *oidcauth.Authenticator
 }
 
 var _ authmethod.Validator = (*Validator)(nil)
 
-func NewValidator(logger hclog.Logger, method *structs.ACLAuthMethod) (*Validator, error) {
+// NewValidator returns a Validator for the JWT auth method.
+func NewValidator(logger *slog.Logger, method *structs.ACLAuthMethod) (*Validator, error) {
 	if err := validateType(method.Type); err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func NewValidator(logger hclog.Logger, method *structs.ACLAuthMethod) (*Validato
 	}
 	ssoConfig := config.convertForLibrary(method.Type)
 
-	oa, err := oidcauth.New(ssoConfig, logging.ToSlog(logger))
+	oa, err := oidcauth.New(ssoConfig, logger)
 	if err != nil {
 		return nil, err
 	}

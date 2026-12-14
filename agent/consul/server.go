@@ -703,7 +703,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	reporter, err := usagemetrics.NewUsageMetricsReporter(
 		new(usagemetrics.Config).
 			WithStateProvider(s.fsm).
-			WithLogger(s.logger).
+			WithLogger(logging.ToSlog(s.logger)).
 			WithDatacenter(s.config.Datacenter).
 			WithReportingInterval(s.config.MetricsReportingInterval).
 			WithGetMembersFunc(func() []serf.Member {
@@ -724,7 +724,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	s.overviewManager = NewOverviewManager(s.logger, s.fsm, s.config.MetricsReportingInterval)
 	go s.overviewManager.Run(&lib.StopChannelContext{StopCh: s.shutdownCh})
 
-	s.reportingManager = reporting.NewReportingManager(s.logger, getEnterpriseReportingDeps(flat), s, s.fsm.State())
+	s.reportingManager = reporting.NewReportingManager(logging.ToSlog(s.logger), getEnterpriseReportingDeps(flat), s, s.fsm.State())
 	go s.reportingManager.Run(&lib.StopChannelContext{StopCh: s.shutdownCh})
 
 	// Initialize external gRPC server
@@ -740,7 +740,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	go s.trackLeaderChanges()
 
 	s.xdsCapacityController = xdscapacity.NewController(xdscapacity.Config{
-		Logger:         s.logger.Named(logging.XDSCapacityController),
+		Logger:         logging.ToSlog(s.logger.Named(logging.XDSCapacityController)),
 		GetStore:       func() xdscapacity.Store { return s.fsm.State() },
 		SessionLimiter: flat.XDSStreamLimiter,
 	})
@@ -1110,7 +1110,7 @@ func (s *Server) setupRPC() error {
 	var authz AutoConfigAuthorizer
 	if s.config.AutoConfigAuthzEnabled {
 		// create the auto config authorizer from the JWT authmethod
-		validator, err := ssoauth.NewValidator(s.logger, &s.config.AutoConfigAuthzAuthMethod)
+		validator, err := ssoauth.NewValidator(logging.ToSlog(s.logger), &s.config.AutoConfigAuthzAuthMethod)
 		if err != nil {
 			return fmt.Errorf("Failed to initialize JWT Auto Config Authorizer: %w", err)
 		}
@@ -1913,7 +1913,7 @@ func ConfiguredIncomingRPCLimiter(ctx context.Context, serverLogger hclog.Interc
 
 	rateLimiterConfig := convertConsulConfigToRateLimitHandlerConfig(*limitsConfig, mlCfg)
 
-	return rpcRate.NewHandler(*rateLimiterConfig, logger)
+	return rpcRate.NewHandler(*rateLimiterConfig, logging.ToSlog(logger))
 }
 
 func convertConsulConfigToRateLimitHandlerConfig(limitsConfig RequestLimits, multilimiterConfig *multilimiter.Config) *rpcRate.HandlerConfig {

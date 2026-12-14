@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/acl"
@@ -99,7 +98,7 @@ func TestReconcileRoute_TriggerAfterAllReads(t *testing.T) {
 	}
 	reconciler := apiGatewayReconciler{
 		fsm:        f,
-		logger:     hclog.NewNullLogger(),
+		logger:     logging.NewDiscard(),
 		updater:    updater,
 		controller: ctrl,
 	}

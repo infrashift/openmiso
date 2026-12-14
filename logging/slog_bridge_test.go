@@ -49,3 +49,27 @@ func TestNewDiscard(t *testing.T) {
 	require.False(t, l.Enabled(context.Background(), slog.LevelError))
 	l.Error("nothing")
 }
+
+func TestToHclog_HandlerLogger(t *testing.T) {
+	var buf bytes.Buffer
+	l := slog.New(NewHandler(&buf, &HandlerOptions{Name: "agent"}))
+	hl := ToHclog(l)
+	_, ok := hl.(*HclogAdapter)
+	require.True(t, ok)
+
+	hl.Named("aws").Info("login", "role", "r1")
+	require.Equal(t, "[INFO]  agent.aws: login: role=r1\n", stripTime(t, buf.String()))
+}
+
+func TestToHclog_GivesBackTheHclogLogger(t *testing.T) {
+	hl := hclog.NewNullLogger()
+	require.Same(t, hl, ToHclog(ToSlog(hl)))
+}
+
+func TestToHclog_OtherHandler(t *testing.T) {
+	var buf bytes.Buffer
+	hl := ToHclog(slog.New(slog.NewTextHandler(&buf, nil)))
+	hl.Warn("refresh failed", "error", "timeout")
+	require.Contains(t, buf.String(), "level=INFO")
+	require.Contains(t, buf.String(), "refresh failed: error=timeout")
+}

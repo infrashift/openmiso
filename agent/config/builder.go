@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-bexpr"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"github.com/hashicorp/go-multierror"
 	"github.com/hashicorp/go-sockaddr/template"
@@ -2592,8 +2591,7 @@ func validateAutoConfigAuthorizer(rt RuntimeConfig) error {
 	}
 
 	// build out the validator to ensure that the given configuration was valid
-	null := hclog.NewNullLogger()
-	validator, err := ssoauth.NewValidator(null, &authz.AuthMethod)
+	validator, err := ssoauth.NewValidator(logging.NewDiscard(), &authz.AuthMethod)
 	if err != nil {
 		return fmt.Errorf("auto_config.authorization.static has invalid configuration: %v", err)
 	}

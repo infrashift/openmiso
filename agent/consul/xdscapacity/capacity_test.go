@@ -16,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -68,7 +69,7 @@ func TestController(t *testing.T) {
 	})
 
 	adj := NewController(Config{
-		Logger:         testutil.Logger(t),
+		Logger:         logging.ToSlog(testutil.Logger(t)),
 		GetStore:       func() Store { return store },
 		SessionLimiter: limiter,
 	})

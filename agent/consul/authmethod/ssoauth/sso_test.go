@@ -8,18 +8,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/square/go-jose.v2/jwt"
 
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/internal/go-sso/oidcauth/oidcauthtest"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestJWT_NewValidator(t *testing.T) {
-	nullLogger := hclog.NewNullLogger()
+	nullLogger := logging.NewDiscard()
 	type AM = *structs.ACLAuthMethod
 
 	makeAuthMethod := func(typ string, f func(method AM)) *structs.ACLAuthMethod {
@@ -107,7 +107,7 @@ func TestJWT_ValidateLogin(t *testing.T) {
 			Config: config,
 		}
 
-		nullLogger := hclog.NewNullLogger()
+		nullLogger := logging.NewDiscard()
 		v, err := NewValidator(nullLogger, method)
 		require.NoError(t, err)
 		return v
@@ -243,7 +243,7 @@ func TestNewIdentity(t *testing.T) {
 					"ListClaimMappings":    tc.listClaimMappings,
 				},
 			}
-			nullLogger := hclog.NewNullLogger()
+			nullLogger := logging.NewDiscard()
 			v, err := NewValidator(nullLogger, method)
 			require.NoError(t, err)
 

@@ -5,16 +5,17 @@ package rate
 
 import (
 	"bytes"
+	"log/slog"
 	"net"
 	"net/netip"
 	"testing"
 
 	"github.com/infrashift/openmiso/agent/metrics"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/require"
 
 	"golang.org/x/time/rate"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/mock"
 
 	"github.com/infrashift/openmiso/agent/consul/multilimiter"
@@ -221,10 +222,9 @@ func TestHandler(t *testing.T) {
 			serversStatusProvider.On("IsServer", mock.Anything).Return(tc.isServer).Maybe()
 
 			var output bytes.Buffer
-			logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{
-				Level:  hclog.Trace,
-				Output: &output,
-			})
+			level := new(slog.LevelVar)
+			level.Set(logging.LevelTrace)
+			logger := slog.New(logging.NewHandler(&output, &logging.HandlerOptions{Level: level}))
 
 			handler := NewHandlerWithLimiter(
 				HandlerConfig{
@@ -270,7 +270,7 @@ func TestNewHandlerWithLimiter_CallsUpdateConfig(t *testing.T) {
 			},
 		},
 	}
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 	NewHandlerWithLimiter(*cfg, mockRateLimiter, logger)
 	mockRateLimiter.AssertNumberOfCalls(t, "UpdateConfig", 2)
 }
@@ -344,7 +344,7 @@ func TestUpdateConfig(t *testing.T) {
 			}
 			mockRateLimiter := multilimiter.NewMockRateLimiter(t)
 			mockRateLimiter.On("UpdateConfig", mock.Anything, mock.Anything).Return()
-			logger := hclog.NewNullLogger()
+			logger := logging.NewDiscard()
 			handler := NewHandlerWithLimiter(*cfg, mockRateLimiter, logger)
 			mockRateLimiter.Calls = nil
 			tc.configModFunc(cfg)
@@ -412,7 +412,7 @@ func TestAllow(t *testing.T) {
 				mockRateLimiter.On("Allow", mock.Anything).Return(func(entity multilimiter.LimitedEntity) bool { return true })
 			}
 			mockRateLimiter.On("UpdateConfig", mock.Anything, mock.Anything).Return()
-			logger := hclog.NewNullLogger()
+			logger := logging.NewDiscard()
 			delegate := NewMockServersStatusProvider(t)
 			delegate.On("IsLeader").Return(true).Maybe()
 			delegate.On("IsServer", mock.Anything).Return(false).Maybe()

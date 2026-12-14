@@ -27,6 +27,25 @@ func ToSlog(l hclog.Logger) *slog.Logger {
 	return slog.New(&hclogHandler{l: l})
 }
 
+// ToHclog returns an hclog logger that writes to l. A package that uses
+// log/slog gives it to a library with an hclog API, for example
+// consul-awsauth. For a logger of a Handler it returns an HclogAdapter. For a
+// logger that ToSlog made, it returns the hclog logger under it. For another
+// handler, the hclog logger writes each formatted line to l at the info level.
+func ToHclog(l *slog.Logger) hclog.Logger {
+	assert.That(l != nil, "logging.ToHclog: the logger cannot be nil")
+	switch h := l.Handler().(type) {
+	case *Handler:
+		return NewHclogAdapter(h)
+	case *hclogHandler:
+		if h.group == "" {
+			return h.l
+		}
+	}
+	return hclog.FromStandardLogger(slog.NewLogLogger(l.Handler(), slog.LevelInfo),
+		&hclog.LoggerOptions{Level: hclog.Trace, DisableTime: true})
+}
+
 // Named returns a logger with the name name after the name of l, for
 // example "agent.server". A logger that has no name gets an attribute
 // "@module" with the name.

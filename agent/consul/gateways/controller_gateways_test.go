@@ -14,8 +14,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/hashicorp/go-hclog"
-
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/controller"
 	"github.com/infrashift/openmiso/agent/consul/controller/queue"
@@ -23,6 +21,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 func TestBoundAPIGatewayBindRoute(t *testing.T) {
@@ -3992,7 +3991,7 @@ func TestAPIGatewayController(t *testing.T) {
 			}
 			reconciler := apiGatewayReconciler{
 				fsm:        fsm,
-				logger:     hclog.Default(),
+				logger:     logging.NewStderr(),
 				updater:    updater,
 				controller: controller,
 			}
@@ -4081,7 +4080,7 @@ func TestNewAPIGatewayController(t *testing.T) {
 		Delete:           func(entry structs.ConfigEntry) error { return nil },
 	}
 
-	require.NotNil(t, NewAPIGatewayController(fsm, publisher, updater, hclog.Default()))
+	require.NotNil(t, NewAPIGatewayController(fsm, publisher, updater, logging.NewStderr()))
 }
 
 type noopController struct {
@@ -4094,7 +4093,7 @@ func (n *noopController) Subscribe(request *stream.SubscribeRequest, transformer
 	return n
 }
 func (n *noopController) WithBackoff(base, max time.Duration) controller.Controller { return n }
-func (n *noopController) WithLogger(logger hclog.Logger) controller.Controller      { return n }
+func (n *noopController) WithLogger(_ *slog.Logger) controller.Controller           { return n }
 func (n *noopController) WithWorkers(i int) controller.Controller                   { return n }
 func (n *noopController) WithQueueFactory(fn func(ctx context.Context, baseBackoff time.Duration, maxBackoff time.Duration) queue.WorkQueue[controller.Request]) controller.Controller {
 	return n

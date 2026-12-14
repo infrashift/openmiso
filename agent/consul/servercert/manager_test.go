@@ -16,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/agent/leafcert"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/lib/retry"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -168,7 +169,7 @@ func TestCertManager_ACLsDisabled(t *testing.T) {
 	}
 
 	mgr := NewCertManager(Deps{
-		Logger: testutil.Logger(t),
+		Logger: logging.ToSlog(testutil.Logger(t)),
 		Config: Config{
 			Datacenter:  "my-dc",
 			ACLsEnabled: false,
@@ -223,7 +224,7 @@ func TestCertManager_ACLsEnabled(t *testing.T) {
 	}
 
 	mgr := NewCertManager(Deps{
-		Logger: testutil.Logger(t),
+		Logger: logging.ToSlog(testutil.Logger(t)),
 		Config: Config{
 			Datacenter:  "my-dc",
 			ACLsEnabled: true,

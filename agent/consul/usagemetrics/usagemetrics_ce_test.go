@@ -17,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/version"
@@ -584,13 +585,13 @@ func TestUsageReporter_emitNodeUsage_CE(t *testing.T) {
 			reporter, err := NewUsageMetricsReporter(
 				new(Config).
 					WithStateProvider(mockStateProvider).
-					WithLogger(testutil.Logger(t)).
+					WithLogger(logging.ToSlog(testutil.Logger(t))).
 					WithDatacenter("dc1").
 					WithGetMembersFunc(tcase.getMembersFunc),
 			)
 			require.NoError(t, err)
 
-			reporter.runOnce()
+			reporter.runOnce(t.Context())
 
 			intervals := sink.Data()
 			require.Len(t, intervals, 1)
@@ -673,13 +674,13 @@ func TestUsageReporter_emitPeeringUsage_CE(t *testing.T) {
 			reporter, err := NewUsageMetricsReporter(
 				new(Config).
 					WithStateProvider(mockStateProvider).
-					WithLogger(testutil.Logger(t)).
+					WithLogger(logging.ToSlog(testutil.Logger(t))).
 					WithDatacenter("dc1").
 					WithGetMembersFunc(tcase.getMembersFunc),
 			)
 			require.NoError(t, err)
 
-			reporter.runOnce()
+			reporter.runOnce(t.Context())
 
 			intervals := sink.Data()
 			require.Len(t, intervals, 1)
@@ -857,13 +858,13 @@ func TestUsageReporter_emitServiceUsage_CE(t *testing.T) {
 			reporter, err := NewUsageMetricsReporter(
 				new(Config).
 					WithStateProvider(mockStateProvider).
-					WithLogger(testutil.Logger(t)).
+					WithLogger(logging.ToSlog(testutil.Logger(t))).
 					WithDatacenter("dc1").
 					WithGetMembersFunc(tcase.getMembersFunc),
 			)
 			require.NoError(t, err)
 
-			reporter.runOnce()
+			reporter.runOnce(t.Context())
 
 			intervals := sink.Data()
 			require.Len(t, intervals, 1)
@@ -923,13 +924,13 @@ func TestUsageReporter_emitKVUsage_CE(t *testing.T) {
 			reporter, err := NewUsageMetricsReporter(
 				new(Config).
 					WithStateProvider(mockStateProvider).
-					WithLogger(testutil.Logger(t)).
+					WithLogger(logging.ToSlog(testutil.Logger(t))).
 					WithDatacenter("dc1").
 					WithGetMembersFunc(tcase.getMembersFunc),
 			)
 			require.NoError(t, err)
 
-			reporter.runOnce()
+			reporter.runOnce(t.Context())
 
 			intervals := sink.Data()
 			require.Len(t, intervals, 1)

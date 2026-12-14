@@ -7,17 +7,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/infrashift/openmiso/agent/consul/controller/queue"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // much of this is a re-implementation of
@@ -48,7 +49,7 @@ type Controller interface {
 	WithBackoff(base, max time.Duration) Controller
 	// WithLogger sets the logger for the controller, it should be called prior to Start
 	// being invoked.
-	WithLogger(logger hclog.Logger) Controller
+	WithLogger(logger *slog.Logger) Controller
 	// WithWorkers sets the number of worker goroutines used to process the queue
 	// this defaults to 1 goroutine.
 	WithWorkers(i int) Controller
@@ -116,7 +117,7 @@ type controller struct {
 	running int32
 
 	// logger is the logger for the controller
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // New returns a new Controller associated with the given state store and reconciler.
@@ -130,7 +131,7 @@ func New(publisher state.EventPublisher, reconciler Reconciler) Controller {
 		makeQueue:   queue.RunWorkQueue[Request],
 		started:     make(chan struct{}),
 		triggers:    make(map[Request]func()),
-		logger:      hclog.NewNullLogger(),
+		logger:      logging.NewDiscard(),
 	}
 }
 
@@ -171,7 +172,7 @@ func (c *controller) WithWorkers(i int) Controller {
 }
 
 // WithLogger sets the internal logger for the controller.
-func (c *controller) WithLogger(logger hclog.Logger) Controller {
+func (c *controller) WithLogger(logger *slog.Logger) Controller {
 	c.ensureNotRunning()
 
 	c.logger = logger

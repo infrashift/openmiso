@@ -7,8 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/acl"
@@ -19,6 +19,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 )
 
 var (
@@ -38,7 +39,7 @@ type Updater struct {
 // all of our routes and gateways into bound gateway state.
 type apiGatewayReconciler struct {
 	fsm        *fsm.FSM
-	logger     hclog.Logger
+	logger     *slog.Logger
 	updater    *Updater
 	controller controller.Controller
 }
@@ -70,7 +71,7 @@ func (r *apiGatewayReconciler) Reconcile(ctx context.Context, req controller.Req
 // reconcileEntry converts the controller request into a config entry that we then pass
 // along to either a cleanup function if the entry no longer exists (it's been deleted),
 // or a reconciler if the entry has been updated or created.
-func reconcileEntry[T structs.ControlledConfigEntry](store *state.Store, logger hclog.Logger, ctx context.Context, req controller.Request, reconciler func(ctx context.Context, req controller.Request, store *state.Store, entry T) error, cleaner func(ctx context.Context, req controller.Request, store *state.Store) error) error {
+func reconcileEntry[T structs.ControlledConfigEntry](store *state.Store, logger *slog.Logger, ctx context.Context, req controller.Request, reconciler func(ctx context.Context, req controller.Request, store *state.Store, entry T) error, cleaner func(ctx context.Context, req controller.Request, store *state.Store) error) error { // semscope: allow(NASA-P10-09) each config entry kind gives its reconcile and cleanup functions.
 	_, entry, err := store.ConfigEntry(nil, req.Kind, req.Name, req.Meta)
 	if err != nil {
 		requestLogger(logger, req).Warn("error fetching config entry for reconciliation request", "error", err)
@@ -86,11 +87,11 @@ func reconcileEntry[T structs.ControlledConfigEntry](store *state.Store, logger 
 
 // enqueueCertificateReferencedGateways retrieves all gateway objects, filters to those referencing
 // the provided certificate, and enqueues the gateways for reconciliation
-func (r *apiGatewayReconciler) enqueueCertificateReferencedGateways(store *state.Store, _ context.Context, req controller.Request) error {
+func (r *apiGatewayReconciler) enqueueCertificateReferencedGateways(store *state.Store, ctx context.Context, req controller.Request) error {
 	logger := certificateRequestLogger(r.logger, req)
 
-	logger.Trace("certificate changed, enqueueing dependent gateways")
-	defer logger.Trace("finished enqueuing gateways")
+	logging.Trace(ctx, logger, "certificate changed, enqueueing dependent gateways")
+	defer logging.Trace(ctx, logger, "finished enqueuing gateways")
 
 	_, entries, err := store.ConfigEntriesByKind(nil, structs.APIGateway, wildcardMeta())
 	if err != nil {
@@ -126,11 +127,11 @@ func (r *apiGatewayReconciler) enqueueCertificateReferencedGateways(store *state
 
 // cleanupBoundGateway retrieves all routes from the store and removes the gateway from any
 // routes that are bound to it, updating their status appropriately
-func (r *apiGatewayReconciler) cleanupBoundGateway(_ context.Context, req controller.Request, store *state.Store) error {
+func (r *apiGatewayReconciler) cleanupBoundGateway(ctx context.Context, req controller.Request, store *state.Store) error {
 	logger := gatewayRequestLogger(r.logger, req)
 
-	logger.Trace("cleaning up bound gateway")
-	defer logger.Trace("finished cleaning up bound gateway")
+	logging.Trace(ctx, logger, "cleaning up bound gateway")
+	defer logging.Trace(ctx, logger, "finished cleaning up bound gateway")
 
 	routes, err := retrieveAllRoutesFromStore(store)
 	if err != nil {
@@ -143,7 +144,7 @@ func (r *apiGatewayReconciler) cleanupBoundGateway(_ context.Context, req contro
 
 	for _, modifiedRoute := range removeGateway(resource, routes...) {
 		routeLogger := routeLogger(logger, modifiedRoute)
-		routeLogger.Trace("persisting route status")
+		logging.Trace(ctx, routeLogger, "persisting route status")
 		if err := r.updater.Update(modifiedRoute); err != nil {
 			routeLogger.Warn("error removing gateway from route", "error", err)
 			return err
@@ -155,11 +156,11 @@ func (r *apiGatewayReconciler) cleanupBoundGateway(_ context.Context, req contro
 
 // reconcileBoundGateway mainly handles orphaned bound gateways at startup, it just checks
 // to make sure there's still an existing gateway, and if not, it deletes the bound gateway
-func (r *apiGatewayReconciler) reconcileBoundGateway(_ context.Context, req controller.Request, store *state.Store, bound *structs.BoundAPIGatewayConfigEntry) error {
+func (r *apiGatewayReconciler) reconcileBoundGateway(ctx context.Context, req controller.Request, store *state.Store, bound *structs.BoundAPIGatewayConfigEntry) error {
 	logger := gatewayRequestLogger(r.logger, req)
 
-	logger.Trace("reconciling bound gateway")
-	defer logger.Trace("finished reconciling bound gateway")
+	logging.Trace(ctx, logger, "reconciling bound gateway")
+	defer logging.Trace(ctx, logger, "finished reconciling bound gateway")
 
 	_, gateway, err := store.ConfigEntry(nil, structs.APIGateway, req.Name, req.Meta)
 	if err != nil {
@@ -169,7 +170,7 @@ func (r *apiGatewayReconciler) reconcileBoundGateway(_ context.Context, req cont
 
 	if gateway == nil {
 		// delete the bound gateway
-		logger.Trace("deleting bound api gateway")
+		logging.Trace(ctx, logger, "deleting bound api gateway")
 		if err := r.updater.Delete(bound); err != nil {
 			logger.Warn("error deleting bound api gateway", "error", err)
 			return err
@@ -182,11 +183,11 @@ func (r *apiGatewayReconciler) reconcileBoundGateway(_ context.Context, req cont
 // cleanupGateway deletes the associated bound gateway state with the config entry, route
 // cleanup occurs when the bound gateway is re-reconciled or on the next reconciliation
 // pass for the route.
-func (r *apiGatewayReconciler) cleanupGateway(_ context.Context, req controller.Request, store *state.Store) error {
+func (r *apiGatewayReconciler) cleanupGateway(ctx context.Context, req controller.Request, store *state.Store) error {
 	logger := gatewayRequestLogger(r.logger, req)
 
-	logger.Trace("cleaning up deleted gateway")
-	defer logger.Trace("finished cleaning up deleted gateway")
+	logging.Trace(ctx, logger, "cleaning up deleted gateway")
+	defer logging.Trace(ctx, logger, "finished cleaning up deleted gateway")
 
 	_, bound, err := store.ConfigEntry(nil, structs.BoundAPIGateway, req.Name, req.Meta)
 	if err != nil {
@@ -194,7 +195,7 @@ func (r *apiGatewayReconciler) cleanupGateway(_ context.Context, req controller.
 		return err
 	}
 
-	logger.Trace("deleting bound api gateway")
+	logging.Trace(ctx, logger, "deleting bound api gateway")
 	if err := r.updater.Delete(bound); err != nil {
 		logger.Warn("error deleting bound api gateway", "error", err)
 		return err
@@ -209,11 +210,11 @@ func (r *apiGatewayReconciler) cleanupGateway(_ context.Context, req controller.
 // references and add or remove any routes that reference or previously
 // referenced this gateway. It then persists any status updates for the gateway,
 // the modified routes, and updates the bound gateway.
-func (r *apiGatewayReconciler) reconcileGateway(_ context.Context, req controller.Request, store *state.Store, gateway *structs.APIGatewayConfigEntry) error {
+func (r *apiGatewayReconciler) reconcileGateway(ctx context.Context, req controller.Request, store *state.Store, gateway *structs.APIGatewayConfigEntry) error {
 	logger := gatewayRequestLogger(r.logger, req)
 
-	logger.Trace("started reconciling gateway")
-	defer logger.Trace("finished reconciling gateway")
+	logging.Trace(ctx, logger, "started reconciling gateway")
+	defer logging.Trace(ctx, logger, "finished reconciling gateway")
 
 	updater := structs.NewStatusUpdater(gateway)
 	// we clear out the initial status conditions since we're doing a full update
@@ -239,10 +240,24 @@ func (r *apiGatewayReconciler) reconcileGateway(_ context.Context, req controlle
 		logger.Warn("error checking gateway certificates", "error", err)
 		return err
 	}
+	if err := setCertificateConditions(meta, updater, certificateErrors); err != nil {
+		return err
+	}
 
-	// set each listener as having valid certs, then overwrite that status condition
-	// if there are any certificate errors
-	meta.eachListener(func(listener *structs.APIGatewayListener, bound *structs.BoundAPIGatewayListener) error {
+	// now we bind all of the routes we can
+	updatedRoutes := bindGatewayRoutes(gateway, meta, routes)
+
+	// first set any gateway conflict statuses
+	meta.setConflicts(updater)
+
+	return r.persistGatewayState(ctx, logger, updater, updatedRoutes, bound, meta)
+}
+
+// setCertificateConditions sets the certificate conditions of the gateway. Each
+// listener gets a valid certificate condition. Then each certificate error
+// replaces the condition of its reference.
+func setCertificateConditions(meta *gatewayMeta, updater *structs.StatusUpdater, certificateErrors map[structs.ResourceReference]error) error {
+	err := meta.eachListener(func(_ *structs.APIGatewayListener, bound *structs.BoundAPIGatewayListener) error {
 		listenerRef := structs.ResourceReference{
 			Kind:           structs.APIGateway,
 			Name:           meta.BoundGateway.Name,
@@ -252,6 +267,9 @@ func (r *apiGatewayReconciler) reconcileGateway(_ context.Context, req controlle
 		updater.SetCondition(validCertificate(listenerRef))
 		return nil
 	})
+	if err != nil {
+		return err
+	}
 
 	for ref, err := range certificateErrors {
 		updater.SetCondition(invalidCertificate(ref, err))
@@ -262,44 +280,52 @@ func (r *apiGatewayReconciler) reconcileGateway(_ context.Context, req controlle
 	} else {
 		updater.SetCondition(gatewayAccepted())
 	}
+	return nil
+}
 
-	// now we bind all of the routes we can
+// bindGatewayRoutes binds each route that it can to the gateway. It returns
+// the routes that have a changed status.
+func bindGatewayRoutes(gateway *structs.APIGatewayConfigEntry, meta *gatewayMeta, routes []structs.BoundRoute) []structs.ControlledConfigEntry {
 	updatedRoutes := []structs.ControlledConfigEntry{}
 	for _, route := range routes {
 		routeUpdater := structs.NewStatusUpdater(route)
 		_, boundRefs, bindErrors := bindRoutesToGateways(route, meta)
 
-		// unset the old gateway binding in case it's stale
+		// Remove the old gateway binding, because it can be stale.
 		for _, parent := range route.GetParents() {
 			if parent.Kind == gateway.Kind && parent.Name == gateway.Name && parent.EnterpriseMeta.IsSame(&gateway.EnterpriseMeta) {
 				routeUpdater.RemoveCondition(routeBound(parent))
 			}
 		}
 
-		// set the status for parents that have bound successfully
-		for _, ref := range boundRefs {
-			routeUpdater.SetCondition(routeBound(ref))
-		}
+		setRouteBindConditions(routeUpdater, boundRefs, bindErrors)
 
-		// set the status for any parents that have errored trying to
-		// bind
-		for ref, err := range bindErrors {
-			routeUpdater.SetCondition(routeUnbound(ref, err))
-		}
-
-		// if we've updated any statuses, then store them as needing
-		// to be updated
+		// Keep each route that has a changed status, so that the caller
+		// writes it.
 		if entry, updated := routeUpdater.UpdateEntry(); updated {
 			updatedRoutes = append(updatedRoutes, entry)
 		}
 	}
+	return updatedRoutes
+}
 
-	// first set any gateway conflict statuses
-	meta.setConflicts(updater)
+// setRouteBindConditions sets a bound condition for each reference in
+// boundRefs and an unbound condition for each error in bindErrors.
+func setRouteBindConditions(updater *structs.StatusUpdater, boundRefs []structs.ResourceReference, bindErrors map[structs.ResourceReference]error) {
+	for _, ref := range boundRefs {
+		updater.SetCondition(routeBound(ref))
+	}
+	for ref, err := range bindErrors {
+		updater.SetCondition(routeUnbound(ref, err))
+	}
+}
 
+// persistGatewayState writes the changed gateway status, the changed route
+// statuses and the changed bound gateway.
+func (r *apiGatewayReconciler) persistGatewayState(ctx context.Context, logger *slog.Logger, updater *structs.StatusUpdater, updatedRoutes []structs.ControlledConfigEntry, bound structs.ConfigEntry, meta *gatewayMeta) error {
 	// now check if we need to update the gateway status
 	if modifiedGateway, shouldUpdate := updater.UpdateEntry(); shouldUpdate {
-		logger.Trace("persisting gateway status")
+		logging.Trace(ctx, logger, "persisting gateway status")
 		if err := r.updater.UpdateWithStatus(modifiedGateway); err != nil {
 			logger.Warn("error persisting gateway status", "error", err)
 			return err
@@ -309,7 +335,7 @@ func (r *apiGatewayReconciler) reconcileGateway(_ context.Context, req controlle
 	// next update route statuses
 	for _, modifiedRoute := range updatedRoutes {
 		routeLogger := routeLogger(logger, modifiedRoute)
-		routeLogger.Trace("persisting route status")
+		logging.Trace(ctx, routeLogger, "persisting route status")
 		if err := r.updater.UpdateWithStatus(modifiedRoute); err != nil {
 			routeLogger.Warn("error persisting route status", "error", err)
 			return err
@@ -318,7 +344,7 @@ func (r *apiGatewayReconciler) reconcileGateway(_ context.Context, req controlle
 
 	// now update the bound state if it changed
 	if bound == nil || !bound.(*structs.BoundAPIGatewayConfigEntry).IsSame(meta.BoundGateway) {
-		logger.Trace("persisting bound api gateway")
+		logging.Trace(ctx, logger, "persisting bound api gateway")
 		if err := r.updater.Update(meta.BoundGateway); err != nil {
 			logger.Warn("error persisting bound api gateway", "error", err)
 			return err
@@ -330,11 +356,11 @@ func (r *apiGatewayReconciler) reconcileGateway(_ context.Context, req controlle
 
 // cleanupRoute fetches all gateways and removes any existing reference to
 // the route we're reconciling from them.
-func (r *apiGatewayReconciler) cleanupRoute(_ context.Context, req controller.Request, store *state.Store) error {
+func (r *apiGatewayReconciler) cleanupRoute(ctx context.Context, req controller.Request, store *state.Store) error {
 	logger := routeRequestLogger(r.logger, req)
 
-	logger.Trace("cleaning up route")
-	defer logger.Trace("finished cleaning up route")
+	logging.Trace(ctx, logger, "cleaning up route")
+	defer logging.Trace(ctx, logger, "finished cleaning up route")
 
 	meta, err := getAllGatewayMeta(store)
 	if err != nil {
@@ -344,7 +370,7 @@ func (r *apiGatewayReconciler) cleanupRoute(_ context.Context, req controller.Re
 
 	for _, modifiedGateway := range removeRoute(requestToResourceRef(req), meta...) {
 		gatewayLogger := gatewayLogger(logger, modifiedGateway.BoundGateway)
-		gatewayLogger.Trace("persisting bound gateway state")
+		logging.Trace(ctx, gatewayLogger, "persisting bound gateway state")
 		if err := r.updater.Update(modifiedGateway.BoundGateway); err != nil {
 			gatewayLogger.Warn("error updating bound api gateway", "error", err)
 			return err
@@ -363,11 +389,11 @@ func (r *apiGatewayReconciler) cleanupRoute(_ context.Context, req controller.Re
 // it now references. It then updates any necessary route statuses, checks for
 // gateways that now have route conflicts, and updates all statuses and states
 // as necessary.
-func (r *apiGatewayReconciler) reconcileRoute(_ context.Context, req controller.Request, store *state.Store, route structs.BoundRoute) error {
+func (r *apiGatewayReconciler) reconcileRoute(ctx context.Context, req controller.Request, store *state.Store, route structs.BoundRoute) error {
 	logger := routeRequestLogger(r.logger, req)
 
-	logger.Trace("reconciling route")
-	defer logger.Trace("finished reconciling route")
+	logging.Trace(ctx, logger, "reconciling route")
+	defer logging.Trace(ctx, logger, "finished reconciling route")
 
 	meta, err := getAllGatewayMeta(store)
 	if err != nil {
@@ -383,57 +409,51 @@ func (r *apiGatewayReconciler) reconcileRoute(_ context.Context, req controller.
 	ws := memdb.NewWatchSet()
 	ws.Add(store.AbandonCh())
 
-	finalize := func(modifiedGateways []*structs.BoundAPIGatewayConfigEntry) error {
-		// first update any gateway statuses that are now in conflict
-		for _, gateway := range meta {
-			modifiedGateway, shouldUpdate := gateway.checkConflicts()
-			if shouldUpdate {
-				gatewayLogger := gatewayLogger(logger, modifiedGateway)
-				gatewayLogger.Trace("persisting gateway status")
-				if err := r.updater.UpdateWithStatus(modifiedGateway); err != nil {
-					gatewayLogger.Warn("error persisting gateway", "error", err)
-					return err
-				}
-			}
-		}
-
-		// next update the route status
-		if modifiedRoute, shouldUpdate := updater.UpdateEntry(); shouldUpdate {
-			r.logger.Trace("persisting route status")
-			if err := r.updater.UpdateWithStatus(modifiedRoute); err != nil {
-				r.logger.Warn("error persisting route", "error", err)
-				return err
-			}
-		}
-
-		// now update all of the bound gateways that have been modified
-		for _, bound := range modifiedGateways {
-			gatewayLogger := gatewayLogger(logger, bound)
-			gatewayLogger.Trace("persisting bound api gateway")
-			if err := r.updater.Update(bound); err != nil {
-				gatewayLogger.Warn("error persisting bound api gateway", "error", err)
-				return err
-			}
-		}
-
-		return nil
+	if err := setDiscoveryChainConditions(store, ws, route, updater); err != nil {
+		logger.Warn("error reading discovery chain", "error", err)
+		return err
 	}
 
+	// A route with no upstream targets is not valid. The validation at write
+	// time also does this check. This check is a second safety.
+	if len(route.GetServiceNames()) == 0 {
+		updater.SetCondition(routeNoUpstreams())
+	} else {
+		// Watch the discovery chains for changes. Start the trigger only after
+		// the loop reads all chains, because the trigger reads ws. Before, the
+		// loop added to ws while the trigger read it.
+		r.controller.AddTrigger(req, ws.WatchCtx)
+	}
+
+	// The route is valid. Try to bind it to all the gateways.
+	logging.Trace(ctx, r.logger, "binding routes to gateway")
+	modifiedGateways, boundRefs, bindErrors := bindRoutesToGateways(route, meta...)
+
+	// Set the status of each bound reference and each bind error.
+	setRouteBindConditions(updater, boundRefs, bindErrors)
+	setGatewayNotFoundConditions(route, updater, boundRefs, bindErrors)
+
+	return r.persistRouteState(ctx, logger, meta, updater, modifiedGateways)
+}
+
+// setDiscoveryChainConditions compiles the discovery chain of each service of
+// the route and sets the accepted condition or the invalid chain condition. It
+// adds the chain entries to ws. It returns the error of a failed read.
+func setDiscoveryChainConditions(store *state.Store, ws memdb.WatchSet, route structs.BoundRoute, updater *structs.StatusUpdater) error {
 	for _, service := range route.GetServiceNames() {
 		_, chainSet, err := store.ReadDiscoveryChainConfigEntries(ws, service.Name, pointerTo(service.EnterpriseMeta))
 		if err != nil {
-			logger.Warn("error reading discovery chain", "error", err)
 			return err
 		}
 
-		// make sure that we can actually compile a discovery chain based on this route
-		// the main check is to make sure that all of the protocols align
+		// Compile the discovery chain of the route. The main check is that all
+		// the protocols agree.
 		chain, err := discoverychain.Compile(discoverychain.CompileRequest{
 			ServiceName:           service.Name,
 			EvaluateInNamespace:   service.NamespaceOrDefault(),
 			EvaluateInPartition:   service.PartitionOrDefault(),
-			EvaluateInDatacenter:  "dc1",           // just mock out a fake dc since we're just checking for compilation errors
-			EvaluateInTrustDomain: "consul.domain", // just mock out a fake trust domain since we're just checking for compilation errors
+			EvaluateInDatacenter:  "dc1",           // a fake datacenter: the check looks only for compile errors
+			EvaluateInTrustDomain: "consul.domain", // a fake trust domain: the check looks only for compile errors
 			Entries:               chainSet,
 		})
 		if err != nil {
@@ -448,34 +468,12 @@ func (r *apiGatewayReconciler) reconcileRoute(_ context.Context, req controller.
 
 		updater.SetCondition(routeAccepted())
 	}
+	return nil
+}
 
-	// if we have no upstream targets, then set the route as invalid
-	// this should already happen in the validation check on write, but
-	// we'll do it here too just in case
-	if len(route.GetServiceNames()) == 0 {
-		updater.SetCondition(routeNoUpstreams())
-	} else {
-		// Watch the discovery chains for changes. Start the trigger only after
-		// the loop reads all chains, because the trigger reads ws. Before, the
-		// loop added to ws while the trigger read it.
-		r.controller.AddTrigger(req, ws.WatchCtx)
-	}
-
-	// the route is valid, attempt to bind it to all gateways
-	r.logger.Trace("binding routes to gateway")
-	modifiedGateways, boundRefs, bindErrors := bindRoutesToGateways(route, meta...)
-
-	// set the status of the references that are bound
-	for _, ref := range boundRefs {
-		updater.SetCondition(routeBound(ref))
-	}
-
-	// set any binding errors
-	for ref, err := range bindErrors {
-		updater.SetCondition(routeUnbound(ref, err))
-	}
-
-	// set any refs that haven't been bound or explicitly errored
+// setGatewayNotFoundConditions sets the gateway not found condition for each
+// parent of the route that is not bound and has no bind error.
+func setGatewayNotFoundConditions(route structs.BoundRoute, updater *structs.StatusUpdater, boundRefs []structs.ResourceReference, bindErrors map[structs.ResourceReference]error) {
 PARENT_LOOP:
 	for _, ref := range route.GetParents() {
 		for _, boundRef := range boundRefs {
@@ -488,8 +486,43 @@ PARENT_LOOP:
 		}
 		updater.SetCondition(gatewayNotFound(ref))
 	}
+}
 
-	return finalize(modifiedGateways)
+// persistRouteState writes the gateway statuses that are now in conflict, the
+// changed route status and the changed bound gateways.
+func (r *apiGatewayReconciler) persistRouteState(ctx context.Context, logger *slog.Logger, meta []*gatewayMeta, updater *structs.StatusUpdater, modifiedGateways []*structs.BoundAPIGatewayConfigEntry) error {
+	// First, write the status of each gateway that now has a conflict.
+	for _, gateway := range meta {
+		modifiedGateway, shouldUpdate := gateway.checkConflicts()
+		if shouldUpdate {
+			gatewayLogger := gatewayLogger(logger, modifiedGateway)
+			logging.Trace(ctx, gatewayLogger, "persisting gateway status")
+			if err := r.updater.UpdateWithStatus(modifiedGateway); err != nil {
+				gatewayLogger.Warn("error persisting gateway", "error", err)
+				return err
+			}
+		}
+	}
+
+	// Next, write the route status.
+	if modifiedRoute, shouldUpdate := updater.UpdateEntry(); shouldUpdate {
+		logging.Trace(ctx, r.logger, "persisting route status")
+		if err := r.updater.UpdateWithStatus(modifiedRoute); err != nil {
+			r.logger.Warn("error persisting route", "error", err)
+			return err
+		}
+	}
+
+	// Then write each changed bound gateway.
+	for _, bound := range modifiedGateways {
+		gatewayLogger := gatewayLogger(logger, bound)
+		logging.Trace(ctx, gatewayLogger, "persisting bound api gateway")
+		if err := r.updater.Update(bound); err != nil {
+			gatewayLogger.Warn("error persisting bound api gateway", "error", err)
+			return err
+		}
+	}
+	return nil
 }
 
 // reconcileHTTPRoute is a thin wrapper around recnocileRoute for a HTTPRoutes
@@ -503,9 +536,9 @@ func (r *apiGatewayReconciler) reconcileTCPRoute(ctx context.Context, req contro
 }
 
 // NewAPIGatewayController initializes a controller that reconciles all APIGateway objects
-func NewAPIGatewayController(fsm *fsm.FSM, publisher state.EventPublisher, updater *Updater, logger hclog.Logger) controller.Controller {
+func NewAPIGatewayController(stateFSM *fsm.FSM, publisher state.EventPublisher, updater *Updater, logger *slog.Logger) controller.Controller {
 	reconciler := &apiGatewayReconciler{
-		fsm:     fsm,
+		fsm:     stateFSM,
 		logger:  logger,
 		updater: updater,
 	}
@@ -1101,19 +1134,19 @@ func pointerTo[T any](value T) *T {
 }
 
 // requestLogger returns a logger that adds some request-specific fields to the given logger
-func requestLogger(logger hclog.Logger, request controller.Request) hclog.Logger {
+func requestLogger(logger *slog.Logger, request controller.Request) *slog.Logger {
 	meta := request.Meta
 	return logger.With("kind", request.Kind, "name", request.Name, "namespace", meta.NamespaceOrDefault(), "partition", meta.PartitionOrDefault())
 }
 
 // certificateRequestLogger returns a logger that adds some certificate-specific fields to the given logger
-func certificateRequestLogger(logger hclog.Logger, request controller.Request) hclog.Logger {
+func certificateRequestLogger(logger *slog.Logger, request controller.Request) *slog.Logger {
 	meta := request.Meta
 	return logger.With("inline-certificate", request.Name, "namespace", meta.NamespaceOrDefault(), "partition", meta.PartitionOrDefault())
 }
 
 // gatewayRequestLogger returns a logger that adds some gateway-specific fields to the given logger
-func gatewayRequestLogger(logger hclog.Logger, request controller.Request) hclog.Logger {
+func gatewayRequestLogger(logger *slog.Logger, request controller.Request) *slog.Logger {
 	meta := request.Meta
 	return logger.With("gateway", request.Name, "namespace", meta.NamespaceOrDefault(), "partition", meta.PartitionOrDefault())
 }
@@ -1121,13 +1154,13 @@ func gatewayRequestLogger(logger hclog.Logger, request controller.Request) hclog
 // gatewayLogger returns a logger that adds some gateway-specific fields to the given logger,
 // it should be used when logging info about a gateway resource being modified from a non-gateway
 // reconciliation funciton
-func gatewayLogger(logger hclog.Logger, gateway structs.ConfigEntry) hclog.Logger {
+func gatewayLogger(logger *slog.Logger, gateway structs.ConfigEntry) *slog.Logger {
 	meta := gateway.GetEnterpriseMeta()
 	return logger.With("gateway.name", gateway.GetName(), "gateway.namespace", meta.NamespaceOrDefault(), "gateway.partition", meta.PartitionOrDefault())
 }
 
 // routeRequestLogger returns a logger that adds some route-specific fields to the given logger
-func routeRequestLogger(logger hclog.Logger, request controller.Request) hclog.Logger {
+func routeRequestLogger(logger *slog.Logger, request controller.Request) *slog.Logger {
 	meta := request.Meta
 	return logger.With("kind", request.Kind, "route", request.Name, "namespace", meta.NamespaceOrDefault(), "partition", meta.PartitionOrDefault())
 }
@@ -1135,7 +1168,7 @@ func routeRequestLogger(logger hclog.Logger, request controller.Request) hclog.L
 // routeLogger returns a logger that adds some route-specific fields to the given logger,
 // it should be used when logging info about a route resource being modified from a non-route
 // reconciliation funciton
-func routeLogger(logger hclog.Logger, route structs.ConfigEntry) hclog.Logger {
+func routeLogger(logger *slog.Logger, route structs.ConfigEntry) *slog.Logger {
 	meta := route.GetEnterpriseMeta()
 	return logger.With("route.kind", route.GetKind(), "route.name", route.GetName(), "route.namespace", meta.NamespaceOrDefault(), "route.partition", meta.PartitionOrDefault())
 }

@@ -692,7 +692,7 @@ func (a *Agent) Start(ctx context.Context) error {
 
 		if a.config.PeeringEnabled && a.config.ConnectEnabled {
 			d := servercert.Deps{
-				Logger: a.logger.Named("server.cert-manager"),
+				Logger: logging.ToSlog(a.logger.Named("server.cert-manager")),
 				Config: servercert.Config{
 					Datacenter:  a.config.Datacenter,
 					ACLsEnabled: a.config.ACLsEnabled,

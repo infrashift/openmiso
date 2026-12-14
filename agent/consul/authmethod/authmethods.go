@@ -6,14 +6,15 @@ package authmethod
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 type Cache interface {
@@ -31,7 +32,8 @@ type Cache interface {
 	Purge()
 }
 
-type ValidatorFactory func(logger hclog.Logger, method *structs.ACLAuthMethod) (Validator, error)
+// ValidatorFactory makes a Validator for an auth method.
+type ValidatorFactory func(logger *slog.Logger, method *structs.ACLAuthMethod) (Validator, error) // semscope: allow(NASA-P10-09) each auth method registers its factory.
 
 type Validator interface {
 	// Name returns the name of the auth method backing this validator.
@@ -161,7 +163,7 @@ func (c *authMethodCache) Purge() {
 // NewValidator instantiates a new Validator for the given auth method
 // configuration. If no auth method is registered with the provided type an
 // error is returned.
-func NewValidator(logger hclog.Logger, method *structs.ACLAuthMethod) (Validator, error) {
+func NewValidator(logger *slog.Logger, method *structs.ACLAuthMethod) (Validator, error) {
 	typesMu.RLock()
 	factory, ok := types[method.Type]
 	typesMu.RUnlock()
@@ -170,7 +172,7 @@ func NewValidator(logger hclog.Logger, method *structs.ACLAuthMethod) (Validator
 		return nil, fmt.Errorf("no auth method registered with type: %s", method.Type)
 	}
 
-	logger = logger.Named("authmethod").With("type", method.Type, "name", method.Name)
+	logger = logging.Named(logger, "authmethod").With("type", method.Type, "name", method.Name)
 
 	return factory(logger, method)
 }

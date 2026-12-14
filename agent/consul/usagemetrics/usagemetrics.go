@@ -6,11 +6,11 @@ package usagemetrics
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/hashicorp/go-metrics/prometheus"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/serf/serf"
 
@@ -71,7 +71,7 @@ type getMembersFunc func() []serf.Member
 // Config holds the settings for various parameters for the
 // UsageMetricsReporter
 type Config struct {
-	logger         hclog.Logger
+	logger         *slog.Logger
 	metricLabels   []metrics.Label
 	stateProvider  StateProvider
 	tickerInterval time.Duration
@@ -87,8 +87,8 @@ func (c *Config) WithDatacenter(dc string) *Config {
 
 // WithLogger takes a logger and creates a new, named sub-logger to use when
 // running
-func (c *Config) WithLogger(logger hclog.Logger) *Config {
-	c.logger = logger.Named(logging.UsageMetrics)
+func (c *Config) WithLogger(logger *slog.Logger) *Config {
+	c.logger = logging.Named(logger, logging.UsageMetrics)
 	return c
 }
 
@@ -120,7 +120,7 @@ type StateProvider interface {
 // the metrics stream. This makes it essentially a translation layer
 // between the state store and metrics stream.
 type UsageMetricsReporter struct {
-	logger         hclog.Logger
+	logger         *slog.Logger
 	metricLabels   []metrics.Label
 	stateProvider  StateProvider
 	tickerInterval time.Duration
@@ -137,7 +137,7 @@ func NewUsageMetricsReporter(cfg *Config) (*UsageMetricsReporter, error) {
 	}
 
 	if cfg.logger == nil {
-		cfg.logger = hclog.NewNullLogger()
+		cfg.logger = logging.NewDiscard()
 	}
 
 	if cfg.tickerInterval == 0 {
@@ -160,6 +160,7 @@ func NewUsageMetricsReporter(cfg *Config) (*UsageMetricsReporter, error) {
 // data to the passed in shutdownCh
 func (u *UsageMetricsReporter) Run(ctx context.Context) {
 	ticker := time.NewTicker(u.tickerInterval)
+	// semscope: allow(NASA-P10-02) the loop runs until ctx ends
 	for {
 		select {
 		case <-ctx.Done():
@@ -167,13 +168,13 @@ func (u *UsageMetricsReporter) Run(ctx context.Context) {
 			ticker.Stop()
 			return
 		case <-ticker.C:
-			u.runOnce()
+			u.runOnce(ctx)
 		}
 	}
 }
 
-func (u *UsageMetricsReporter) runOnce() {
-	u.logger.Trace("Starting usage run")
+func (u *UsageMetricsReporter) runOnce(ctx context.Context) {
+	logging.Trace(ctx, u.logger, "Starting usage run")
 	state := u.stateProvider.State()
 
 	_, nodeUsage, err := state.NodeUsage()

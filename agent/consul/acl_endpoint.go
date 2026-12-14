@@ -26,6 +26,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 )
 
 const (
@@ -1926,7 +1927,7 @@ func (a *ACL) AuthMethodSet(args *structs.ACLAuthMethodSetRequest, reply *struct
 
 	// Instantiate a validator but do not cache it yet. This will validate the
 	// configuration.
-	validator, err := authmethod.NewValidator(a.srv.logger, method)
+	validator, err := authmethod.NewValidator(logging.ToSlog(a.srv.logger), method)
 	if err != nil {
 		return fmt.Errorf("Invalid Auth Method: %v", err)
 	}

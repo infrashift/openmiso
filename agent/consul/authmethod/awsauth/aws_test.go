@@ -15,9 +15,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	iamauth "github.com/hashicorp/consul-awsauth"
 	"github.com/hashicorp/consul-awsauth/iamauthtest"
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/require"
 )
 
@@ -234,7 +234,7 @@ func setup(t *testing.T, config map[string]interface{}, server *iamauthtest.Serv
 		Type:   "aws-iam",
 		Config: config,
 	}
-	nullLogger := hclog.NewNullLogger()
+	nullLogger := logging.NewDiscard()
 	v, err := NewValidator(nullLogger, method)
 	require.NoError(t, err)
 
@@ -244,7 +244,7 @@ func setup(t *testing.T, config map[string]interface{}, server *iamauthtest.Serv
 		IncludeIAMEntity:       v.config.EnableIAMEntityDetails,
 		STSEndpoint:            v.config.STSEndpoint,
 		STSRegion:              "fake-region",
-		Logger:                 nullLogger,
+		Logger:                 logging.NewHclogDiscard(),
 		ServerIDHeaderValue:    v.config.ServerIDHeaderValue,
 		ServerIDHeaderName:     v.config.ServerIDHeaderName,
 		GetEntityMethodHeader:  v.config.GetEntityMethodHeader,
@@ -333,7 +333,7 @@ func TestNewIdentity(t *testing.T) {
 				Type:   "aws-iam",
 				Config: c.config,
 			}
-			nullLogger := hclog.NewNullLogger()
+			nullLogger := logging.NewDiscard()
 			v, err := NewValidator(nullLogger, method)
 			require.NoError(t, err)
 
@@ -352,7 +352,7 @@ func TestLoginData_EndpointWithSlash(t *testing.T) {
 			Creds:       credentials.NewStaticCredentialsProvider("fake", "fake", ""),
 			STSEndpoint: endpoint,
 			STSRegion:   "fake-region",
-			Logger:      hclog.NewNullLogger(),
+			Logger:      logging.NewHclogDiscard(),
 		})
 		require.NoError(t, err)
 

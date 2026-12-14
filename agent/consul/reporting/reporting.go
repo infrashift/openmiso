@@ -4,17 +4,18 @@
 package reporting
 
 import (
+	"log/slog"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 type ReportingManager struct {
-	logger         hclog.Logger
+	logger         *slog.Logger
 	server         ServerDelegate
 	stateProvider  StateDelegate
 	tickerInterval time.Duration
@@ -39,9 +40,10 @@ type StateDelegate interface {
 	ServiceUsage(ws memdb.WatchSet) (uint64, structs.ServiceUsage, error)
 }
 
-func NewReportingManager(logger hclog.Logger, deps EntDeps, server ServerDelegate, stateProvider StateDelegate) *ReportingManager {
+// NewReportingManager returns a ReportingManager that logs to logger.
+func NewReportingManager(logger *slog.Logger, deps EntDeps, server ServerDelegate, stateProvider StateDelegate) *ReportingManager {
 	rm := &ReportingManager{
-		logger:         logger.Named("reporting"),
+		logger:         logging.Named(logger, "reporting"),
 		server:         server,
 		stateProvider:  stateProvider,
 		tickerInterval: ReportingInterval,

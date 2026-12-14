@@ -6,9 +6,9 @@ package servercert
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/agent/cache"
@@ -52,7 +52,7 @@ type Config struct {
 
 type Deps struct {
 	Config          Config
-	Logger          hclog.Logger
+	Logger          *slog.Logger
 	LeafCertManager LeafCertManager
 	GetStore        func() Store
 	TLSConfigurator TLSConfigurator
@@ -63,7 +63,7 @@ type Deps struct {
 // The server certificate is managed internally and used for peering control-plane traffic
 // to the TLS-enabled external gRPC port.
 type CertManager struct {
-	logger hclog.Logger
+	logger *slog.Logger
 
 	// config contains agent configuration necessary for the cert manager to operate.
 	config Config

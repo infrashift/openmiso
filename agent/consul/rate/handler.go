@@ -8,11 +8,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"reflect"
 	"sync/atomic"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"golang.org/x/time/rate"
 
@@ -166,7 +166,7 @@ type Handler struct {
 
 	limiter multilimiter.RateLimiter
 
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 type ReadWriteConfig struct {
@@ -205,7 +205,7 @@ func isInfRate(cfg multilimiter.LimiterConfig) bool {
 func NewHandlerWithLimiter(
 	cfg HandlerConfig,
 	limiter multilimiter.RateLimiter,
-	logger hclog.Logger,
+	logger *slog.Logger,
 ) *Handler {
 	limiter.UpdateConfig(cfg.GlobalLimitConfig.WriteConfig, globalWrite)
 
@@ -224,7 +224,7 @@ func NewHandlerWithLimiter(
 }
 
 // NewHandler creates a new RPC rate limit handler.
-func NewHandler(cfg HandlerConfig, logger hclog.Logger) *Handler {
+func NewHandler(cfg HandlerConfig, logger *slog.Logger) *Handler {
 	limiter := multilimiter.NewMultiLimiter(cfg.Config)
 	return NewHandlerWithLimiter(cfg, limiter, logger)
 }

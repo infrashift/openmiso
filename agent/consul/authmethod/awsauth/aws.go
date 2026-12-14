@@ -6,11 +6,12 @@ package awsauth
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	iamauth "github.com/hashicorp/consul-awsauth"
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 const authMethodType string = "aws-iam"
@@ -27,7 +28,7 @@ const (
 
 func init() {
 	// register this as an available auth method type
-	authmethod.Register(authMethodType, func(logger hclog.Logger, method *structs.ACLAuthMethod) (authmethod.Validator, error) {
+	authmethod.Register(authMethodType, func(logger *slog.Logger, method *structs.ACLAuthMethod) (authmethod.Validator, error) {
 		v, err := NewValidator(logger, method)
 		if err != nil {
 			return nil, err
@@ -90,14 +91,19 @@ func (c *Config) convertForLibrary() *iamauth.Config {
 type Validator struct {
 	name   string
 	config *iamauth.Config
-	logger hclog.Logger
+	logger *slog.Logger
 
 	auth *iamauth.Authenticator
 }
 
-func NewValidator(logger hclog.Logger, method *structs.ACLAuthMethod) (*Validator, error) {
+// NewValidator returns a Validator for the AWS IAM auth method. A nil logger
+// writes nothing.
+func NewValidator(logger *slog.Logger, method *structs.ACLAuthMethod) (*Validator, error) {
 	if method.Type != authMethodType {
 		return nil, fmt.Errorf("%q is not an AWS IAM auth method", method.Name)
+	}
+	if logger == nil {
+		logger = logging.NewDiscard()
 	}
 
 	var config Config
@@ -106,7 +112,7 @@ func NewValidator(logger hclog.Logger, method *structs.ACLAuthMethod) (*Validato
 	}
 	iamConfig := config.convertForLibrary()
 
-	auth, err := iamauth.NewAuthenticator(iamConfig, logger)
+	auth, err := iamauth.NewAuthenticator(iamConfig, logging.ToHclog(logger))
 	if err != nil {
 		return nil, err
 	}

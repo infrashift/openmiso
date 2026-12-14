@@ -5,11 +5,11 @@ package xdscapacity
 
 import (
 	"context"
+	"log/slog"
 	"math"
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -57,7 +57,7 @@ type Controller struct {
 
 // Config contains the dependencies for Controller.
 type Config struct {
-	Logger         hclog.Logger
+	Logger         *slog.Logger
 	GetStore       func() Store
 	SessionLimiter SessionLimiter
 }
