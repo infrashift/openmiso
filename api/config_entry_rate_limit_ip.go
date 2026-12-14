@@ -3,13 +3,17 @@
 
 package api
 
+// ReadWriteRatesConfig holds the read rate and the write rate of a rate limit.
 type ReadWriteRatesConfig struct {
 	ReadRate  float64 `alias:"read_rate"`
 	WriteRate float64 `alias:"write_rate"`
 }
 
+// RateLimitIPConfigEntry is the config entry of the rate limits for each IP
+// address.
 type RateLimitIPConfigEntry struct {
-	// Kind of the config entry. This will be set to structs.RateLimitIPConfig
+	// Kind is the kind of the config entry. Its value is
+	// structs.RateLimitIPConfig.
 	Kind string
 	Name string
 	Mode string // {permissive, enforcing, disabled}
@@ -44,28 +48,30 @@ type RateLimitIPConfigEntry struct {
 	Subscribe       *ReadWriteRatesConfig `json:",omitempty"` //  OperationCategorySubscribe       OperationCategory = "Subscribe"
 	Resource        *ReadWriteRatesConfig `json:",omitempty"` //  OperationCategoryResource        OperationCategory = "Resource"
 
-	// Partition is the partition the config entry is associated with.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the config entry. Only Consul Enterprise
+	// has partitions.
 	Partition string `json:",omitempty"`
 
-	// Namespace is the namespace the config entry is associated with.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the config entry. Only Consul Enterprise
+	// has namespaces.
 	Namespace string `json:",omitempty"`
 
-	// CreateIndex is the Raft index this entry was created at. This is a
-	// read-only field.
+	// CreateIndex is the Raft index at which the server made this entry. Only
+	// the server sets this field.
 	CreateIndex uint64
 
-	// ModifyIndex is used for the Check-And-Set operations and can also be fed
-	// back into the WaitIndex of the QueryOptions in order to perform blocking
-	// queries.
+	// ModifyIndex is the index for the check-and-set operations. You can also
+	// put it in the WaitIndex of the QueryOptions to make a query that waits
+	// for a change.
 	ModifyIndex uint64
 }
 
+// GetKind implements ConfigEntry.
 func (r *RateLimitIPConfigEntry) GetKind() string {
 	return RateLimitIPConfig
 }
 
+// GetName implements ConfigEntry.
 func (r *RateLimitIPConfigEntry) GetName() string {
 	if r == nil {
 		return ""
@@ -73,14 +79,17 @@ func (r *RateLimitIPConfigEntry) GetName() string {
 	return r.Name
 }
 
+// GetPartition implements ConfigEntry.
 func (r *RateLimitIPConfigEntry) GetPartition() string {
 	return r.Partition
 }
 
+// GetNamespace implements ConfigEntry.
 func (r *RateLimitIPConfigEntry) GetNamespace() string {
 	return r.Namespace
 }
 
+// GetMeta implements ConfigEntry.
 func (r *RateLimitIPConfigEntry) GetMeta() map[string]string {
 	if r == nil {
 		return nil
@@ -88,10 +97,12 @@ func (r *RateLimitIPConfigEntry) GetMeta() map[string]string {
 	return r.Meta
 }
 
+// GetCreateIndex implements ConfigEntry.
 func (r *RateLimitIPConfigEntry) GetCreateIndex() uint64 {
 	return r.CreateIndex
 }
 
+// GetModifyIndex implements ConfigEntry.
 func (r *RateLimitIPConfigEntry) GetModifyIndex() uint64 {
 	return r.ModifyIndex
 }

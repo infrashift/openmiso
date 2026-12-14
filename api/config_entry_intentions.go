@@ -5,6 +5,8 @@ package api
 
 import "time"
 
+// ServiceIntentionsConfigEntry is the config entry that holds the intentions
+// of one destination service.
 type ServiceIntentionsConfigEntry struct {
 	Kind      string
 	Name      string
@@ -20,6 +22,8 @@ type ServiceIntentionsConfigEntry struct {
 	ModifyIndex uint64
 }
 
+// SourceIntention is one intention of a source service to the destination
+// service of a ServiceIntentionsConfigEntry.
 type SourceIntention struct {
 	Name          string
 	Peer          string                 `json:",omitempty"`
@@ -38,20 +42,37 @@ type SourceIntention struct {
 	LegacyUpdateTime *time.Time        `json:",omitempty" alias:"legacy_update_time"`
 }
 
-func (e *ServiceIntentionsConfigEntry) GetKind() string            { return e.Kind }
-func (e *ServiceIntentionsConfigEntry) GetName() string            { return e.Name }
-func (e *ServiceIntentionsConfigEntry) GetPartition() string       { return e.Partition }
-func (e *ServiceIntentionsConfigEntry) GetNamespace() string       { return e.Namespace }
-func (e *ServiceIntentionsConfigEntry) GetMeta() map[string]string { return e.Meta }
-func (e *ServiceIntentionsConfigEntry) GetCreateIndex() uint64     { return e.CreateIndex }
-func (e *ServiceIntentionsConfigEntry) GetModifyIndex() uint64     { return e.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (e *ServiceIntentionsConfigEntry) GetKind() string { return e.Kind }
 
+// GetName implements ConfigEntry.
+func (e *ServiceIntentionsConfigEntry) GetName() string { return e.Name }
+
+// GetPartition implements ConfigEntry.
+func (e *ServiceIntentionsConfigEntry) GetPartition() string { return e.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (e *ServiceIntentionsConfigEntry) GetNamespace() string { return e.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (e *ServiceIntentionsConfigEntry) GetMeta() map[string]string { return e.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (e *ServiceIntentionsConfigEntry) GetCreateIndex() uint64 { return e.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (e *ServiceIntentionsConfigEntry) GetModifyIndex() uint64 { return e.ModifyIndex }
+
+// IntentionPermission is an L7 permission of a source intention. It gives the
+// action for the requests that match the HTTP and JWT conditions.
 type IntentionPermission struct {
 	Action IntentionAction
 	HTTP   *IntentionHTTPPermission `json:",omitempty"`
 	JWT    *IntentionJWTRequirement `json:",omitempty"`
 }
 
+// IntentionHTTPPermission is the set of HTTP conditions that a request must
+// match.
 type IntentionHTTPPermission struct {
 	PathExact  string `json:",omitempty" alias:"path_exact"`
 	PathPrefix string `json:",omitempty" alias:"path_prefix"`
@@ -62,6 +83,8 @@ type IntentionHTTPPermission struct {
 	Methods []string `json:",omitempty"`
 }
 
+// IntentionHTTPHeaderPermission is a condition on one HTTP header of a
+// request.
 type IntentionHTTPHeaderPermission struct {
 	Name    string
 	Present bool   `json:",omitempty"`
@@ -81,20 +104,26 @@ type IntentionHTTPHeaderPermission struct {
 	IgnoreCase bool `json:",omitempty" alias:"ignore_case"`
 }
 
+// IntentionJWTRequirement is the set of JWT providers that verify the JWT of
+// a request.
 type IntentionJWTRequirement struct {
-	// Providers is a list of providers to consider when verifying a JWT.
+	// Providers is a list of the providers that the proxy uses to verify a JWT.
 	Providers []*IntentionJWTProvider `json:",omitempty"`
 }
 
+// IntentionJWTProvider is a JWT provider of an intention and the claims that
+// the proxy verifies.
 type IntentionJWTProvider struct {
-	// Name is the name of the JWT provider. There MUST be a corresponding
-	// "jwt-provider" config entry with this name.
+	// Name is the name of the JWT provider. A "jwt-provider" config entry with
+	// this name MUST exist.
 	Name string `json:",omitempty"`
 
 	// VerifyClaims is a list of additional claims to verify in a JWT's payload.
 	VerifyClaims []*IntentionJWTClaimVerification `json:",omitempty" alias:"verify_claims"`
 }
 
+// IntentionJWTClaimVerification is one claim that the proxy verifies in the
+// payload of a JWT.
 type IntentionJWTClaimVerification struct {
 	// Path is the path to the claim in the token JSON.
 	Path []string `json:",omitempty"`

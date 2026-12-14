@@ -63,8 +63,7 @@ J3TrQE3YVrL4D9xnklT86WDnZKApJg==
 
 func TestAPI_ConfigEntries_InlineCertificate(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	configEntries := c.ConfigEntries()
 

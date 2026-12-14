@@ -3,76 +3,82 @@
 
 package api
 
-// IngressGatewayConfigEntry manages the configuration for an ingress service
+// IngressGatewayConfigEntry manages the configuration of an ingress service
 // with the given name.
 type IngressGatewayConfigEntry struct {
-	// Kind of the config entry. This should be set to api.IngressGateway.
+	// Kind is the kind of the config entry. Set it to api.IngressGateway.
 	Kind string
 
-	// Name is used to match the config entry with its associated ingress gateway
-	// service. This should match the name provided in the service definition.
+	// Name is the name of the ingress gateway service of this config entry.
+	// Use the name of the service definition.
 	Name string
 
-	// Partition is the partition the IngressGateway is associated with.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the IngressGateway. Partitions are a
+	// Consul Enterprise feature.
 	Partition string `json:",omitempty"`
 
-	// Namespace is the namespace the IngressGateway is associated with.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the IngressGateway. Namespaces are a
+	// Consul Enterprise feature.
 	Namespace string `json:",omitempty"`
 
 	// TLS holds the TLS configuration for this gateway.
 	TLS GatewayTLSConfig
 
-	// Listeners declares what ports the ingress gateway should listen on, and
-	// what services to associated to those ports.
+	// Listeners declares the ports on which the ingress gateway listens, and
+	// the services of those ports.
 	Listeners []IngressListener
 
 	Meta map[string]string `json:",omitempty"`
 
-	// Defaults is default configuration for all upstream services
+	// Defaults is the default configuration of all upstream services.
 	Defaults *IngressServiceConfig `json:",omitempty"`
 
-	// CreateIndex is the Raft index this entry was created at. This is a
-	// read-only field.
+	// CreateIndex is the Raft index at which the server made this entry. A
+	// client can only read this field.
 	CreateIndex uint64
 
-	// ModifyIndex is used for the Check-And-Set operations and can also be fed
-	// back into the WaitIndex of the QueryOptions in order to perform blocking
-	// queries.
+	// ModifyIndex is the Raft index of the last change. The Check-And-Set
+	// operations use it. You can also give it as the WaitIndex of the
+	// QueryOptions to make a query that waits for a change.
 	ModifyIndex uint64
 }
 
+// IngressServiceConfig is the default configuration of the upstream services
+// of an ingress gateway.
 type IngressServiceConfig struct {
 	MaxConnections        *uint32
 	MaxPendingRequests    *uint32
 	MaxConcurrentRequests *uint32
 
-	// PassiveHealthCheck configuration determines how upstream proxy instances will
-	// be monitored for removal from the load balancing pool.
+	// PassiveHealthCheck sets how the proxy monitors the upstream proxy
+	// instances, to remove them from the load balancer pool.
 	PassiveHealthCheck *PassiveHealthCheck `json:",omitempty" alias:"passive_health_check"`
 }
 
+// GatewayTLSConfig is the TLS configuration of a gateway.
 type GatewayTLSConfig struct {
-	// Indicates that TLS should be enabled for this gateway service.
+	// Enabled tells the gateway service to use TLS.
 	Enabled bool
 
-	// SDS allows configuring TLS certificate from an SDS service.
+	// SDS lets an SDS service give the TLS certificate.
 	SDS *GatewayTLSSDSConfig `json:",omitempty"`
 
 	TLSMinVersion string `json:",omitempty" alias:"tls_min_version"`
 	TLSMaxVersion string `json:",omitempty" alias:"tls_max_version"`
 
-	// Define a subset of cipher suites to restrict
-	// Only applicable to connections negotiated via TLS 1.2 or earlier
+	// CipherSuites is the subset of cipher suites that the gateway permits.
+	// It applies only to connections that use TLS 1.2 or earlier.
 	CipherSuites []string `json:",omitempty" alias:"cipher_suites"`
 }
 
+// GatewayServiceTLSConfig is the TLS configuration of a gateway service.
 type GatewayServiceTLSConfig struct {
-	// SDS allows configuring TLS certificate from an SDS service.
+	// SDS lets an SDS service give the TLS certificate.
 	SDS *GatewayTLSSDSConfig `json:",omitempty"`
 }
 
+// GatewayTLSSDSConfig is the SDS cluster and resource that give a TLS
+// certificate.
 type GatewayTLSSDSConfig struct {
 	ClusterName  string `json:",omitempty" alias:"cluster_name"`
 	CertResource string `json:",omitempty" alias:"cert_resource"`
@@ -80,64 +86,64 @@ type GatewayTLSSDSConfig struct {
 
 // IngressListener manages the configuration for a listener on a specific port.
 type IngressListener struct {
-	// Port declares the port on which the ingress gateway should listen for traffic.
+	// Port declares the port on which the ingress gateway listens for traffic.
 	Port int
 
-	// Protocol declares what type of traffic this listener is expected to
-	// receive. Depending on the protocol, a listener might support multiplexing
-	// services over a single port, or additional discovery chain features. The
-	// current supported values are: (tcp | http | http2 | grpc).
+	// Protocol declares the type of traffic that this listener gets. As the
+	// protocol permits, a listener can put many services on a single port,
+	// or can give more discovery chain features. The supported values are
+	// `tcp`, `http`, `http2` and `grpc`.
 	Protocol string
 
 	// Services declares the set of services to which the listener forwards
 	// traffic.
 	//
-	// For "tcp" protocol listeners, only a single service is allowed.
-	// For "http" listeners, multiple services can be declared.
+	// A `tcp` listener permits only a single service. An `http` listener
+	// permits many services.
 	Services []IngressService
 
-	// TLS allows specifying some TLS configuration per listener.
+	// TLS lets you set a TLS configuration for each listener.
 	TLS *GatewayTLSConfig `json:",omitempty"`
 }
 
-// IngressService manages configuration for services that are exposed to
-// ingress traffic.
+// IngressService manages the configuration of the services that get ingress
+// traffic.
 type IngressService struct {
-	// Name declares the service to which traffic should be forwarded.
+	// Name declares the service to which the listener forwards the traffic.
 	//
-	// This can either be a specific service, or the wildcard specifier,
-	// "*". If the wildcard specifier is provided, the listener must be of "http"
-	// protocol and means that the listener will forward traffic to all services.
+	// It is a specific service or the wildcard specifier, `*`. With the
+	// wildcard specifier, the listener must use the `http` protocol, and the
+	// listener forwards traffic to all services.
 	//
-	// A name can be specified on multiple listeners, and will be exposed on both
-	// of the listeners.
+	// You can put a name on many listeners. Then each of the listeners
+	// exposes the service.
 	Name string
 
-	// Hosts is a list of hostnames which should be associated to this service on
-	// the defined listener. Only allowed on layer 7 protocols, this will be used
-	// to route traffic to the service by matching the Host header of the HTTP
-	// request.
+	// Hosts is a list of the hostnames of this service on the defined
+	// listener. Only layer 7 protocols permit it. The listener sends traffic
+	// to the service when the Host header of the HTTP request matches.
 	//
-	// If a host is provided for a service that also has a wildcard specifier
-	// defined, the host will override the wildcard-specifier-provided
-	// "<service-name>.*" domain for that listener.
+	// If a service has a host and also has a wildcard specifier, the host
+	// replaces the `<service-name>.*` domain of the wildcard specifier for that
+	// listener.
 	//
-	// This cannot be specified when using the wildcard specifier, "*", or when
-	// using a "tcp" listener.
+	// Do not set it with the wildcard specifier, `*`, or with a `tcp`
+	// listener.
 	Hosts []string
 
-	// Namespace is the namespace where the service is located.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the service. Namespaces are a Consul
+	// Enterprise feature.
 	Namespace string `json:",omitempty"`
 
-	// Partition is the partition where the service is located.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the service. Partitions are a Consul
+	// Enterprise feature.
 	Partition string `json:",omitempty"`
 
-	// TLS allows specifying some TLS configuration per listener.
+	// TLS lets you set a TLS configuration for each service.
 	TLS *GatewayServiceTLSConfig `json:",omitempty"`
 
-	// Allow HTTP header manipulation to be configured.
+	// RequestHeaders and ResponseHeaders let you configure changes to the
+	// HTTP headers.
 	RequestHeaders  *HTTPHeaderModifiers `json:",omitempty" alias:"request_headers"`
 	ResponseHeaders *HTTPHeaderModifiers `json:",omitempty" alias:"response_headers"`
 
@@ -145,27 +151,40 @@ type IngressService struct {
 	MaxPendingRequests    *uint32 `json:",omitempty" alias:"max_pending_requests"`
 	MaxConcurrentRequests *uint32 `json:",omitempty" alias:"max_concurrent_requests"`
 
-	// PassiveHealthCheck configuration determines how upstream proxy instances will
-	// be monitored for removal from the load balancing pool.
+	// PassiveHealthCheck sets how the proxy monitors the upstream proxy
+	// instances, to remove them from the load balancer pool.
 	PassiveHealthCheck *PassiveHealthCheck `json:",omitempty" alias:"passive_health_check"`
 }
 
-func (i *IngressGatewayConfigEntry) GetKind() string            { return i.Kind }
-func (i *IngressGatewayConfigEntry) GetName() string            { return i.Name }
-func (i *IngressGatewayConfigEntry) GetPartition() string       { return i.Partition }
-func (i *IngressGatewayConfigEntry) GetNamespace() string       { return i.Namespace }
-func (i *IngressGatewayConfigEntry) GetMeta() map[string]string { return i.Meta }
-func (i *IngressGatewayConfigEntry) GetCreateIndex() uint64     { return i.CreateIndex }
-func (i *IngressGatewayConfigEntry) GetModifyIndex() uint64     { return i.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (i *IngressGatewayConfigEntry) GetKind() string { return i.Kind }
 
-// TerminatingGatewayConfigEntry manages the configuration for a terminating gateway
-// with the given name.
+// GetName implements ConfigEntry.
+func (i *IngressGatewayConfigEntry) GetName() string { return i.Name }
+
+// GetPartition implements ConfigEntry.
+func (i *IngressGatewayConfigEntry) GetPartition() string { return i.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (i *IngressGatewayConfigEntry) GetNamespace() string { return i.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (i *IngressGatewayConfigEntry) GetMeta() map[string]string { return i.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (i *IngressGatewayConfigEntry) GetCreateIndex() uint64 { return i.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (i *IngressGatewayConfigEntry) GetModifyIndex() uint64 { return i.ModifyIndex }
+
+// TerminatingGatewayConfigEntry manages the configuration of a terminating
+// gateway with the given name.
 type TerminatingGatewayConfigEntry struct {
-	// Kind of the config entry. This should be set to api.TerminatingGateway.
+	// Kind is the kind of the config entry. Set it to api.TerminatingGateway.
 	Kind string
 
-	// Name is used to match the config entry with its associated terminating gateway
-	// service. This should match the name provided in the service definition.
+	// Name is the name of the terminating gateway service of this config
+	// entry. Use the name of the service definition.
 	Name string
 
 	// Services is a list of service names represented by the terminating gateway.
@@ -173,29 +192,29 @@ type TerminatingGatewayConfigEntry struct {
 
 	Meta map[string]string `json:",omitempty"`
 
-	// CreateIndex is the Raft index this entry was created at. This is a
-	// read-only field.
+	// CreateIndex is the Raft index at which the server made this entry. A
+	// client can only read this field.
 	CreateIndex uint64
 
-	// ModifyIndex is used for the Check-And-Set operations and can also be fed
-	// back into the WaitIndex of the QueryOptions in order to perform blocking
-	// queries.
+	// ModifyIndex is the Raft index of the last change. The Check-And-Set
+	// operations use it. You can also give it as the WaitIndex of the
+	// QueryOptions to make a query that waits for a change.
 	ModifyIndex uint64
 
-	// Partition is the partition the config entry is associated with.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the config entry. Partitions are a Consul
+	// Enterprise feature.
 	Partition string `json:",omitempty"`
 
-	// Namespace is the namespace the config entry is associated with.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the config entry. Namespaces are a Consul
+	// Enterprise feature.
 	Namespace string `json:",omitempty"`
 }
 
-// A LinkedService is a service represented by a terminating gateway
+// LinkedService is a service that a terminating gateway represents.
 type LinkedService struct {
-	// Referencing other partitions is not supported.
+	// A LinkedService cannot refer to other partitions.
 
-	// Namespace is where the service is registered.
+	// Namespace is the namespace in which the service has its registration.
 	Namespace string `json:",omitempty"`
 
 	// Name is the name of the service, as defined in Consul's catalog.
@@ -217,22 +236,35 @@ type LinkedService struct {
 	SNI string `json:",omitempty"`
 }
 
-func (g *TerminatingGatewayConfigEntry) GetKind() string            { return g.Kind }
-func (g *TerminatingGatewayConfigEntry) GetName() string            { return g.Name }
-func (g *TerminatingGatewayConfigEntry) GetPartition() string       { return g.Partition }
-func (g *TerminatingGatewayConfigEntry) GetNamespace() string       { return g.Namespace }
-func (g *TerminatingGatewayConfigEntry) GetMeta() map[string]string { return g.Meta }
-func (g *TerminatingGatewayConfigEntry) GetCreateIndex() uint64     { return g.CreateIndex }
-func (g *TerminatingGatewayConfigEntry) GetModifyIndex() uint64     { return g.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (g *TerminatingGatewayConfigEntry) GetKind() string { return g.Kind }
 
-// APIGatewayConfigEntry manages the configuration for an API gateway
-// with the given name.
-type APIGatewayConfigEntry struct {
-	// Kind of the config entry. This should be set to api.APIGateway.
+// GetName implements ConfigEntry.
+func (g *TerminatingGatewayConfigEntry) GetName() string { return g.Name }
+
+// GetPartition implements ConfigEntry.
+func (g *TerminatingGatewayConfigEntry) GetPartition() string { return g.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (g *TerminatingGatewayConfigEntry) GetNamespace() string { return g.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (g *TerminatingGatewayConfigEntry) GetMeta() map[string]string { return g.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (g *TerminatingGatewayConfigEntry) GetCreateIndex() uint64 { return g.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (g *TerminatingGatewayConfigEntry) GetModifyIndex() uint64 { return g.ModifyIndex }
+
+// APIGatewayConfigEntry manages the configuration of an API gateway with the
+// given name.
+type APIGatewayConfigEntry struct { //nolint:revive // exported: the public API keeps the Consul name (ADR-0023).
+	// Kind is the kind of the config entry. Set it to api.APIGateway.
 	Kind string
 
-	// Name is used to match the config entry with its associated api gateway
-	// service. This should match the name provided in the service definition.
+	// Name is the name of the API gateway service of this config entry. Use
+	// the name of the service definition.
 	Name string
 
 	Meta map[string]string `json:",omitempty"`
@@ -240,65 +272,74 @@ type APIGatewayConfigEntry struct {
 	// Listeners is the set of listener configuration to which an API Gateway
 	// might bind.
 	Listeners []APIGatewayListener
-	// Status is the asynchronous status which an APIGateway propagates to the user.
+	// Status is the asynchronous status that an APIGateway gives to the user.
 	Status ConfigEntryStatus
 
-	// CreateIndex is the Raft index this entry was created at. This is a
-	// read-only field.
+	// CreateIndex is the Raft index at which the server made this entry. A
+	// client can only read this field.
 	CreateIndex uint64
 
-	// ModifyIndex is used for the Check-And-Set operations and can also be fed
-	// back into the WaitIndex of the QueryOptions in order to perform blocking
-	// queries.
+	// ModifyIndex is the Raft index of the last change. The Check-And-Set
+	// operations use it. You can also give it as the WaitIndex of the
+	// QueryOptions to make a query that waits for a change.
 	ModifyIndex uint64
 
-	// Partition is the partition the config entry is associated with.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the config entry. Partitions are a Consul
+	// Enterprise feature.
 	Partition string `json:",omitempty"`
 
-	// Namespace is the namespace the config entry is associated with.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the config entry. Namespaces are a Consul
+	// Enterprise feature.
 	Namespace string `json:",omitempty"`
 }
 
-func (g *APIGatewayConfigEntry) GetKind() string            { return g.Kind }
-func (g *APIGatewayConfigEntry) GetName() string            { return g.Name }
-func (g *APIGatewayConfigEntry) GetPartition() string       { return g.Partition }
-func (g *APIGatewayConfigEntry) GetNamespace() string       { return g.Namespace }
-func (g *APIGatewayConfigEntry) GetMeta() map[string]string { return g.Meta }
-func (g *APIGatewayConfigEntry) GetCreateIndex() uint64     { return g.CreateIndex }
-func (g *APIGatewayConfigEntry) GetModifyIndex() uint64     { return g.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (g *APIGatewayConfigEntry) GetKind() string { return g.Kind }
 
-// APIGatewayListener represents an individual listener for an APIGateway
-type APIGatewayListener struct {
-	// Name is the name of the listener in a given gateway. This must be
-	// unique within a gateway.
+// GetName implements ConfigEntry.
+func (g *APIGatewayConfigEntry) GetName() string { return g.Name }
+
+// GetPartition implements ConfigEntry.
+func (g *APIGatewayConfigEntry) GetPartition() string { return g.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (g *APIGatewayConfigEntry) GetNamespace() string { return g.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (g *APIGatewayConfigEntry) GetMeta() map[string]string { return g.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (g *APIGatewayConfigEntry) GetCreateIndex() uint64 { return g.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (g *APIGatewayConfigEntry) GetModifyIndex() uint64 { return g.ModifyIndex }
+
+// APIGatewayListener is one listener of an APIGateway.
+type APIGatewayListener struct { //nolint:revive // exported: the public API keeps the Consul name (ADR-0023).
+	// Name is the name of the listener in a given gateway. It must be unique
+	// in the gateway.
 	Name string
-	// Hostname is the host name that a listener should be bound to, if
-	// unspecified, the listener accepts requests for all hostnames.
+	// Hostname is the host name to which the listener binds. If it is empty,
+	// the listener accepts requests for all hostnames.
 	Hostname string
-	// Port is the port at which this listener should bind.
+	// Port is the port to which this listener binds.
 	Port int
-	// Protocol is the protocol that a listener should use, it must
-	// either be "http" or "tcp"
+	// Protocol is the protocol of the listener. It must be `http` or `tcp`.
 	Protocol string
 	// TLS is the TLS settings for the listener.
 	TLS APIGatewayTLSConfiguration
 }
 
-// APIGatewayTLSConfiguration specifies the configuration of a listener’s
-// TLS settings.
-type APIGatewayTLSConfiguration struct {
-	// Certificates is a set of references to certificates
-	// that a gateway listener uses for TLS termination.
+// APIGatewayTLSConfiguration specifies the TLS settings of a listener.
+type APIGatewayTLSConfiguration struct { //nolint:revive // exported: the public API keeps the Consul name (ADR-0023).
+	// Certificates is a set of references to the certificates that a gateway
+	// listener uses to end TLS.
 	Certificates []ResourceReference
-	// MaxVersion is the maximum TLS version that the listener
-	// should support.
+	// MaxVersion is the maximum TLS version that the listener supports.
 	MaxVersion string `json:",omitempty" alias:"tls_max_version"`
-	// MinVersion is the minimum TLS version that the listener
-	// should support.
+	// MinVersion is the minimum TLS version that the listener supports.
 	MinVersion string `json:",omitempty" alias:"tls_min_version"`
-	// Define a subset of cipher suites to restrict
-	// Only applicable to connections negotiated via TLS 1.2 or earlier
+	// CipherSuites is the subset of cipher suites that the listener permits.
+	// It applies only to connections that use TLS 1.2 or earlier.
 	CipherSuites []string `json:",omitempty" alias:"cipher_suites"`
 }

@@ -7,62 +7,73 @@ import (
 	"encoding/json"
 )
 
-// MeshConfigEntry manages the global configuration for all service mesh
+// MeshConfigEntry holds the global configuration of all the service mesh
 // proxies.
 type MeshConfigEntry struct {
-	// Partition is the partition the MeshConfigEntry applies to.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the MeshConfigEntry. Only Consul
+	// Enterprise has partitions.
 	Partition string `json:",omitempty"`
 
-	// Namespace is the namespace the MeshConfigEntry applies to.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the MeshConfigEntry. Only Consul
+	// Enterprise has namespaces.
 	Namespace string `json:",omitempty"`
 
 	// TransparentProxy applies configuration specific to proxies
 	// in transparent mode.
 	TransparentProxy TransparentProxyMeshConfig `alias:"transparent_proxy"`
 
-	// AllowEnablingPermissiveMutualTLS must be true in order to allow setting
-	// MutualTLSMode=permissive in either service-defaults or proxy-defaults.
+	// AllowEnablingPermissiveMutualTLS must be true before you can set
+	// MutualTLSMode=permissive in service-defaults or proxy-defaults.
 	AllowEnablingPermissiveMutualTLS bool `json:",omitempty" alias:"allow_enabling_permissive_mutual_tls"`
 
+	// TLS holds the TLS settings of the mesh.
 	TLS *MeshTLSConfig `json:",omitempty"`
 
+	// HTTP holds the HTTP settings of the mesh.
 	HTTP *MeshHTTPConfig `json:",omitempty"`
 
+	// Peering holds the peering settings of the mesh.
 	Peering *PeeringMeshConfig `json:",omitempty"`
 
+	// Meta is the metadata of the config entry.
 	Meta map[string]string `json:",omitempty"`
 
-	// CreateIndex is the Raft index this entry was created at. This is a
-	// read-only field.
+	// CreateIndex is the Raft index at which the server made this entry. Only
+	// the server sets this field.
 	CreateIndex uint64
 
-	// ModifyIndex is used for the Check-And-Set operations and can also be fed
-	// back into the WaitIndex of the QueryOptions in order to perform blocking
-	// queries.
+	// ModifyIndex is the index for the check-and-set operations. You can also
+	// put it in the WaitIndex of the QueryOptions to make a query that waits
+	// for a change.
 	ModifyIndex uint64
 }
 
+// TransparentProxyMeshConfig holds the mesh settings of the proxies in
+// transparent mode.
 type TransparentProxyMeshConfig struct {
 	MeshDestinationsOnly bool `alias:"mesh_destinations_only"`
 }
 
+// MeshTLSConfig holds the TLS settings of the inbound and outbound traffic of
+// the mesh.
 type MeshTLSConfig struct {
 	Incoming *MeshDirectionalTLSConfig `json:",omitempty"`
 	Outgoing *MeshDirectionalTLSConfig `json:",omitempty"`
 }
 
+// MeshDirectionalTLSConfig holds the TLS settings of one traffic direction.
 type MeshDirectionalTLSConfig struct {
 	TLSMinVersion string   `json:",omitempty" alias:"tls_min_version"`
 	TLSMaxVersion string   `json:",omitempty" alias:"tls_max_version"`
 	CipherSuites  []string `json:",omitempty" alias:"cipher_suites"`
 }
 
+// MeshHTTPConfig holds the HTTP settings of the mesh.
 type MeshHTTPConfig struct {
 	SanitizeXForwardedClientCert bool `alias:"sanitize_x_forwarded_client_cert"`
 
-	// The settings of the inbound HTTP traffic of each mesh proxy.
+	// `Incoming` holds the settings of the inbound HTTP traffic of each mesh
+	// proxy.
 	Incoming *MeshDirectionalHTTPConfig `json:",omitempty"`
 }
 
@@ -83,20 +94,34 @@ type RequestNormalizationMeshConfig struct {
 	HeadersWithUnderscoresAction     string `json:",omitempty" alias:"headers_with_underscores_action"`
 }
 
+// PeeringMeshConfig holds the peering settings of the mesh.
 type PeeringMeshConfig struct {
 	PeerThroughMeshGateways bool `json:",omitempty" alias:"peer_through_mesh_gateways"`
 }
 
-func (e *MeshConfigEntry) GetKind() string            { return MeshConfig }
-func (e *MeshConfigEntry) GetName() string            { return MeshConfigMesh }
-func (e *MeshConfigEntry) GetPartition() string       { return e.Partition }
-func (e *MeshConfigEntry) GetNamespace() string       { return e.Namespace }
-func (e *MeshConfigEntry) GetMeta() map[string]string { return e.Meta }
-func (e *MeshConfigEntry) GetCreateIndex() uint64     { return e.CreateIndex }
-func (e *MeshConfigEntry) GetModifyIndex() uint64     { return e.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (e *MeshConfigEntry) GetKind() string { return MeshConfig }
 
-// MarshalJSON adds the Kind field so that the JSON can be decoded back into the
-// correct type.
+// GetName implements ConfigEntry.
+func (e *MeshConfigEntry) GetName() string { return MeshConfigMesh }
+
+// GetPartition implements ConfigEntry.
+func (e *MeshConfigEntry) GetPartition() string { return e.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (e *MeshConfigEntry) GetNamespace() string { return e.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (e *MeshConfigEntry) GetMeta() map[string]string { return e.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (e *MeshConfigEntry) GetCreateIndex() uint64 { return e.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (e *MeshConfigEntry) GetModifyIndex() uint64 { return e.ModifyIndex }
+
+// MarshalJSON adds the Kind field, so that a decoder can decode the JSON into
+// the correct type.
 func (e *MeshConfigEntry) MarshalJSON() ([]byte, error) {
 	type Alias MeshConfigEntry
 	source := &struct {

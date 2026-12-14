@@ -3,116 +3,142 @@
 
 package api
 
-// TCPRouteConfigEntry -- TODO stub
+// TCPRouteConfigEntry is the config entry of a TCP route.
 type TCPRouteConfigEntry struct {
-	// Kind of the config entry. This should be set to api.TCPRoute.
+	// Kind is the kind of the config entry. Set it to api.TCPRoute.
 	Kind string
 
-	// Name is used to match the config entry with its associated tcp-route
-	// service. This should match the name provided in the service definition.
+	// Name is the name of the tcp-route service of this config entry. Use the
+	// name of the service definition.
 	Name string
 
-	// Parents is a list of gateways that this route should be bound to.
+	// Parents is a list of the gateways to which this route binds.
 	Parents []ResourceReference
-	// Services is a list of TCP-based services that this should route to.
-	// Currently, this must specify at maximum one service.
+	// Services is a list of the TCP services to which this route sends
+	// traffic. It must have one service or fewer.
 	Services []TCPService
 
 	Meta map[string]string `json:",omitempty"`
 
-	// Status is the asynchronous status which a TCPRoute propagates to the user.
+	// Status is the asynchronous status that a TCPRoute gives to the user.
 	Status ConfigEntryStatus
 
-	// CreateIndex is the Raft index this entry was created at. This is a
-	// read-only field.
+	// CreateIndex is the Raft index at which the server made this entry. A
+	// client can only read this field.
 	CreateIndex uint64
 
-	// ModifyIndex is used for the Check-And-Set operations and can also be fed
-	// back into the WaitIndex of the QueryOptions in order to perform blocking
-	// queries.
+	// ModifyIndex is the Raft index of the last change. The Check-And-Set
+	// operations use it. You can also give it as the WaitIndex of the
+	// QueryOptions to make a query that waits for a change.
 	ModifyIndex uint64
 
-	// Partition is the partition the config entry is associated with.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the config entry. Partitions are a Consul
+	// Enterprise feature.
 	Partition string `json:",omitempty"`
 
-	// Namespace is the namespace the config entry is associated with.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the config entry. Namespaces are a Consul
+	// Enterprise feature.
 	Namespace string `json:",omitempty"`
 }
 
-func (a *TCPRouteConfigEntry) GetKind() string            { return TCPRoute }
-func (a *TCPRouteConfigEntry) GetName() string            { return a.Name }
-func (a *TCPRouteConfigEntry) GetPartition() string       { return a.Partition }
-func (a *TCPRouteConfigEntry) GetNamespace() string       { return a.Namespace }
-func (a *TCPRouteConfigEntry) GetMeta() map[string]string { return a.Meta }
-func (a *TCPRouteConfigEntry) GetCreateIndex() uint64     { return a.CreateIndex }
-func (a *TCPRouteConfigEntry) GetModifyIndex() uint64     { return a.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (a *TCPRouteConfigEntry) GetKind() string { return TCPRoute }
 
-// TCPService is a service reference for a TCPRoute
+// GetName implements ConfigEntry.
+func (a *TCPRouteConfigEntry) GetName() string { return a.Name }
+
+// GetPartition implements ConfigEntry.
+func (a *TCPRouteConfigEntry) GetPartition() string { return a.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (a *TCPRouteConfigEntry) GetNamespace() string { return a.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (a *TCPRouteConfigEntry) GetMeta() map[string]string { return a.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (a *TCPRouteConfigEntry) GetCreateIndex() uint64 { return a.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (a *TCPRouteConfigEntry) GetModifyIndex() uint64 { return a.ModifyIndex }
+
+// TCPService is a reference to a service of a TCPRoute.
 type TCPService struct {
 	Name string
 
-	// Partition is the partition the config entry is associated with.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the service. Partitions are a Consul
+	// Enterprise feature.
 	Partition string `json:",omitempty"`
 
-	// Namespace is the namespace the config entry is associated with.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the service. Namespaces are a Consul
+	// Enterprise feature.
 	Namespace string `json:",omitempty"`
 }
 
-// HTTPRouteConfigEntry manages the configuration for a HTTP route
-// with the given name.
+// HTTPRouteConfigEntry manages the configuration of an HTTP route with the
+// given name.
 type HTTPRouteConfigEntry struct {
-	// Kind of the config entry. This should be set to api.HTTPRoute.
+	// Kind is the kind of the config entry. Set it to api.HTTPRoute.
 	Kind string
 
-	// Name is used to match the config entry with its associated http-route.
+	// Name is the name of the http-route of this config entry.
 	Name string
 
-	// Parents is a list of gateways that this route should be bound to
+	// Parents is a list of the gateways to which this route binds.
 	Parents []ResourceReference
-	// Rules are a list of HTTP-based routing rules that this route should
-	// use for constructing a routing table.
+	// Rules is a list of HTTP routing rules from which this route makes a
+	// routing table.
 	Rules []HTTPRouteRule
-	// Hostnames are the hostnames for which this HTTPRoute should respond to requests.
+	// Hostnames are the hostnames for which this HTTPRoute replies to
+	// requests.
 	Hostnames []string
 
 	Meta map[string]string `json:",omitempty"`
 
-	// CreateIndex is the Raft index this entry was created at. This is a
-	// read-only field.
+	// CreateIndex is the Raft index at which the server made this entry. A
+	// client can only read this field.
 	CreateIndex uint64
 
-	// ModifyIndex is used for the Check-And-Set operations and can also be fed
-	// back into the WaitIndex of the QueryOptions in order to perform blocking
-	// queries.
+	// ModifyIndex is the Raft index of the last change. The Check-And-Set
+	// operations use it. You can also give it as the WaitIndex of the
+	// QueryOptions to make a query that waits for a change.
 	ModifyIndex uint64
 
-	// Partition is the partition the config entry is associated with.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the config entry. Partitions are a Consul
+	// Enterprise feature.
 	Partition string `json:",omitempty"`
 
-	// Namespace is the namespace the config entry is associated with.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the config entry. Namespaces are a Consul
+	// Enterprise feature.
 	Namespace string `json:",omitempty"`
 
-	// Status is the asynchronous status which an HTTPRoute propagates to the user.
+	// Status is the asynchronous status that an HTTPRoute gives to the user.
 	Status ConfigEntryStatus
 }
 
-func (r *HTTPRouteConfigEntry) GetKind() string            { return HTTPRoute }
-func (r *HTTPRouteConfigEntry) GetName() string            { return r.Name }
-func (r *HTTPRouteConfigEntry) GetPartition() string       { return r.Partition }
-func (r *HTTPRouteConfigEntry) GetNamespace() string       { return r.Namespace }
-func (r *HTTPRouteConfigEntry) GetMeta() map[string]string { return r.Meta }
-func (r *HTTPRouteConfigEntry) GetCreateIndex() uint64     { return r.CreateIndex }
-func (r *HTTPRouteConfigEntry) GetModifyIndex() uint64     { return r.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (r *HTTPRouteConfigEntry) GetKind() string { return HTTPRoute }
 
-// HTTPMatch specifies the criteria that should be
-// used in determining whether or not a request should
-// be routed to a given set of services.
+// GetName implements ConfigEntry.
+func (r *HTTPRouteConfigEntry) GetName() string { return r.Name }
+
+// GetPartition implements ConfigEntry.
+func (r *HTTPRouteConfigEntry) GetPartition() string { return r.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (r *HTTPRouteConfigEntry) GetNamespace() string { return r.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (r *HTTPRouteConfigEntry) GetMeta() map[string]string { return r.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (r *HTTPRouteConfigEntry) GetCreateIndex() uint64 { return r.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (r *HTTPRouteConfigEntry) GetModifyIndex() uint64 { return r.ModifyIndex }
+
+// HTTPMatch specifies the criteria that tell if the route sends a request to
+// a given set of services.
 type HTTPMatch struct {
 	Headers []HTTPHeaderMatch
 	Method  HTTPMatchMethod
@@ -120,10 +146,10 @@ type HTTPMatch struct {
 	Query   []HTTPQueryMatch
 }
 
-// HTTPMatchMethod specifies which type of HTTP verb should
-// be used for matching a given request.
+// HTTPMatchMethod specifies the HTTP verb that a request must have to match.
 type HTTPMatchMethod string
 
+// The HTTPMatchMethod values. HTTPMatchMethodAll matches each HTTP verb.
 const (
 	HTTPMatchMethodAll     HTTPMatchMethod = ""
 	HTTPMatchMethodConnect HTTPMatchMethod = "CONNECT"
@@ -137,10 +163,11 @@ const (
 	HTTPMatchMethodTrace   HTTPMatchMethod = "TRACE"
 )
 
-// HTTPHeaderMatchType specifies how header matching criteria
-// should be applied to a request.
+// HTTPHeaderMatchType specifies how the route applies the header criteria to
+// a request.
 type HTTPHeaderMatchType string
 
+// The HTTPHeaderMatchType values.
 const (
 	HTTPHeaderMatchExact             HTTPHeaderMatchType = "exact"
 	HTTPHeaderMatchPrefix            HTTPHeaderMatchType = "prefix"
@@ -149,97 +176,98 @@ const (
 	HTTPHeaderMatchSuffix            HTTPHeaderMatchType = "suffix"
 )
 
-// HTTPHeaderMatch specifies how a match should be done
-// on a request's headers.
+// HTTPHeaderMatch specifies how the route compares the headers of a request.
 type HTTPHeaderMatch struct {
 	Match HTTPHeaderMatchType
 	Name  string
 	Value string
 }
 
-// HTTPPathMatchType specifies how path matching criteria
-// should be applied to a request.
+// HTTPPathMatchType specifies how the route applies the path criteria to a
+// request.
 type HTTPPathMatchType string
 
+// The HTTPPathMatchType values.
 const (
 	HTTPPathMatchExact             HTTPPathMatchType = "exact"
 	HTTPPathMatchPrefix            HTTPPathMatchType = "prefix"
 	HTTPPathMatchRegularExpression HTTPPathMatchType = "regex"
 )
 
-// HTTPPathMatch specifies how a match should be done
-// on a request's path.
+// HTTPPathMatch specifies how the route compares the path of a request.
 type HTTPPathMatch struct {
 	Match HTTPPathMatchType
 	Value string
 }
 
-// HTTPQueryMatchType specifies how querys matching criteria
-// should be applied to a request.
+// HTTPQueryMatchType specifies how the route applies the query criteria to a
+// request.
 type HTTPQueryMatchType string
 
+// The HTTPQueryMatchType values.
 const (
 	HTTPQueryMatchExact             HTTPQueryMatchType = "exact"
 	HTTPQueryMatchPresent           HTTPQueryMatchType = "present"
 	HTTPQueryMatchRegularExpression HTTPQueryMatchType = "regex"
 )
 
-// HTTPQueryMatch specifies how a match should be done
-// on a request's query parameters.
+// HTTPQueryMatch specifies how the route compares the query parameters of a
+// request.
 type HTTPQueryMatch struct {
 	Match HTTPQueryMatchType
 	Name  string
 	Value string
 }
 
-// HTTPFilters specifies a list of filters used to modify a request
-// before it is routed to an upstream.
+// HTTPFilters specifies a list of filters that change a request before the
+// route sends it to an upstream.
 type HTTPFilters struct {
 	Headers    []HTTPHeaderFilter
 	URLRewrite *URLRewrite
 }
 
-// HTTPHeaderFilter specifies how HTTP headers should be modified.
+// HTTPHeaderFilter specifies how the route changes the HTTP headers.
 type HTTPHeaderFilter struct {
 	Add    map[string]string
 	Remove []string
 	Set    map[string]string
 }
 
+// URLRewrite specifies how the route changes the URL of a request.
 type URLRewrite struct {
 	Path string
 }
 
-// HTTPRouteRule specifies the routing rules used to determine what upstream
-// service an HTTP request is routed to.
+// HTTPRouteRule specifies the routing rules that select the upstream service
+// of an HTTP request.
 type HTTPRouteRule struct {
-	// Filters is a list of HTTP-based filters used to modify a request prior
-	// to routing it to the upstream service
+	// Filters is a list of HTTP filters that change a request before the route
+	// sends it to the upstream service.
 	Filters HTTPFilters
-	// Matches specified the matching criteria used in the routing table. If a
-	// request matches the given HTTPMatch configuration, then traffic is routed
-	// to services specified in the Services field.
+	// Matches specifies the match criteria of the routing table. If a request
+	// matches the given HTTPMatch configuration, the route sends the traffic to
+	// the services in the Services field.
 	Matches []HTTPMatch
-	// Services is a list of HTTP-based services to route to if the request matches
-	// the rules specified in the Matches field.
+	// Services is a list of the HTTP services to which the route sends a
+	// request that matches the rules in the Matches field.
 	Services []HTTPService
 }
 
-// HTTPService is a service reference for HTTP-based routing rules
+// HTTPService is a reference to a service of HTTP routing rules.
 type HTTPService struct {
 	Name string
-	// Weight is an arbitrary integer used in calculating how much
-	// traffic should be sent to the given service.
+	// Weight is an arbitrary integer. The route uses it to calculate how much
+	// traffic it sends to the given service.
 	Weight int
-	// Filters is a list of HTTP-based filters used to modify a request prior
-	// to routing it to the upstream service
+	// Filters is a list of HTTP filters that change a request before the route
+	// sends it to the upstream service.
 	Filters HTTPFilters
 
-	// Partition is the partition the config entry is associated with.
-	// Partitioning is a Consul Enterprise feature.
+	// Partition is the partition of the service. Partitions are a Consul
+	// Enterprise feature.
 	Partition string `json:",omitempty"`
 
-	// Namespace is the namespace the config entry is associated with.
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the service. Namespaces are a Consul
+	// Enterprise feature.
 	Namespace string `json:",omitempty"`
 }

@@ -57,6 +57,7 @@ change it.
 
 ### Changed
 
+- The errors of `ConfigEntries.Get`, `List`, `Delete` and `DeleteCAS` in the Go API start with a lowercase letter. They are the errors for an empty kind or an empty name.
 - The errors of `watch.Parse` in the Go API start with a lowercase letter, for example "unsupported watch type". The error about parameters that have no use lists them in sorted order.
 - The log message of a watch plan that gives index 0 to `Handler` says that the handler gets index 0. Before, it said that the plan skipped the handler, but the plan called it.
 - `Session.RenewPeriodic` of the Go API returns the error of the session destroy when `doneCh` closes. Before, it always returned nil.

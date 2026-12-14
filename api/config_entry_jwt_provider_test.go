@@ -12,8 +12,7 @@ import (
 
 func TestAPI_ConfigEntries_JWTProvider(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	entries := c.ConfigEntries()
 

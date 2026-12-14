@@ -12,10 +12,9 @@ import (
 
 func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	config_entries := c.ConfigEntries()
+	configEntries := c.ConfigEntries()
 
 	ingress1 := &IngressGatewayConfigEntry{
 		Kind: IngressGateway,
@@ -51,25 +50,25 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 		},
 	}
 	// set default protocol to http so that ingress gateways pass validation
-	_, wm, err := config_entries.Set(global, nil)
+	_, wm, err := configEntries.Set(global, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
 	require.NotEqual(t, 0, wm.RequestTime)
 
 	// set it
-	_, wm, err = config_entries.Set(ingress1, nil)
+	_, wm, err = configEntries.Set(ingress1, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
 	require.NotEqual(t, 0, wm.RequestTime)
 
 	// also set the second one
-	_, wm, err = config_entries.Set(ingress2, nil)
+	_, wm, err = configEntries.Set(ingress2, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
 	require.NotEqual(t, 0, wm.RequestTime)
 
 	// get it
-	entry, qm, err := config_entries.Get(IngressGateway, "foo", nil)
+	entry, qm, err := configEntries.Get(IngressGateway, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
 	require.NotEqual(t, 0, qm.RequestTime)
@@ -129,12 +128,12 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 	}
 
 	// CAS fail
-	written, _, err := config_entries.CAS(ingress1, 0, nil)
+	written, _, err := configEntries.CAS(ingress1, 0, nil)
 	require.NoError(t, err)
 	require.False(t, written)
 
 	// CAS success
-	written, wm, err = config_entries.CAS(ingress1, readIngress.ModifyIndex, nil)
+	written, wm, err = configEntries.CAS(ingress1, readIngress.ModifyIndex, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
 	require.NotEqual(t, 0, wm.RequestTime)
@@ -152,13 +151,13 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 			},
 		},
 	}
-	_, wm, err = config_entries.Set(ingress2, nil)
+	_, wm, err = configEntries.Set(ingress2, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
 	require.NotEqual(t, 0, wm.RequestTime)
 
 	// list them
-	entries, qm, err := config_entries.List(IngressGateway, nil)
+	entries, qm, err := configEntries.List(IngressGateway, nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
 	require.NotEqual(t, 0, qm.RequestTime)
@@ -167,8 +166,8 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 	for _, entry = range entries {
 		switch entry.GetName() {
 		case "foo":
-			// this also verifies that the update value was persisted and
-			// the updated values are seen
+			// This also makes sure that the server keeps the updated value and
+			// that the client gets the updated values.
 			readIngress, ok = entry.(*IngressGatewayConfigEntry)
 			require.True(t, ok)
 			require.Equal(t, ingress1.Kind, readIngress.Kind)
@@ -176,7 +175,7 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 
 			require.Len(t, readIngress.Listeners, 1)
 			require.Len(t, readIngress.Listeners[0].Services, 1)
-			// Set namespace and partition to blank so that CE and ent can utilize the same tests
+			// Set namespace and partition to blank so that CE and ent can use the same tests
 			readIngress.Listeners[0].Services[0].Namespace = ""
 			readIngress.Listeners[0].Services[0].Partition = ""
 
@@ -195,7 +194,7 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 
 			require.Len(t, readIngress.Listeners, 1)
 			require.Len(t, readIngress.Listeners[0].Services, 1)
-			// Set namespace and partition to blank so that CE and ent can utilize the same tests
+			// Set namespace and partition to blank so that CE and ent can use the same tests
 			readIngress.Listeners[0].Services[0].Namespace = ""
 			readIngress.Listeners[0].Services[0].Partition = ""
 
@@ -204,20 +203,19 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 	}
 
 	// delete it
-	wm, err = config_entries.Delete(IngressGateway, "foo", nil)
+	wm, err = configEntries.Delete(IngressGateway, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
 	require.NotEqual(t, 0, wm.RequestTime)
 
 	// verify deletion
-	_, _, err = config_entries.Get(IngressGateway, "foo", nil)
+	_, _, err = configEntries.Get(IngressGateway, "foo", nil)
 	require.Error(t, err)
 }
 
 func TestAPI_ConfigEntries_TerminatingGateway(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	configEntries := c.ConfigEntries()
 
@@ -284,7 +282,7 @@ func TestAPI_ConfigEntries_TerminatingGateway(t *testing.T) {
 	require.NotEqual(t, 0, wm.RequestTime)
 	require.True(t, written)
 
-	// re-setting should not yield an error
+	// A second set of the same entry does not return an error.
 	_, wm, err = configEntries.Set(terminating1, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
@@ -314,14 +312,14 @@ func TestAPI_ConfigEntries_TerminatingGateway(t *testing.T) {
 	for _, entry = range entries {
 		switch entry.GetName() {
 		case "foo":
-			// this also verifies that the update value was persisted and
-			// the updated values are seen
+			// This also makes sure that the server keeps the updated value and
+			// that the client gets the updated values.
 			readTerminating, ok = entry.(*TerminatingGatewayConfigEntry)
 			require.True(t, ok)
 			require.Equal(t, terminating1.Kind, readTerminating.Kind)
 			require.Equal(t, terminating1.Name, readTerminating.Name)
 			require.Len(t, readTerminating.Services, 1)
-			// Set namespace to blank so that CE and ent can utilize the same tests
+			// Set namespace to blank so that CE and ent can use the same tests
 			readTerminating.Services[0].Namespace = ""
 
 			require.Equal(t, terminating1.Services, readTerminating.Services)
@@ -331,7 +329,7 @@ func TestAPI_ConfigEntries_TerminatingGateway(t *testing.T) {
 			require.Equal(t, terminating2.Kind, readTerminating.Kind)
 			require.Equal(t, terminating2.Name, readTerminating.Name)
 			require.Len(t, readTerminating.Services, 1)
-			// Set namespace to blank so that CE and ent can utilize the same tests
+			// Set namespace to blank so that CE and ent can use the same tests
 			readTerminating.Services[0].Namespace = ""
 
 			require.Equal(t, terminating2.Services, readTerminating.Services)

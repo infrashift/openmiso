@@ -13,29 +13,29 @@ import (
 
 func TestAPI_ConfigEntry_DiscoveryChain(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	config_entries := c.ConfigEntries()
+	configEntries := c.ConfigEntries()
 
 	verifyResolver := func(t *testing.T, initial ConfigEntry) {
 		t.Helper()
 		require.IsType(t, &ServiceResolverConfigEntry{}, initial)
-		testEntry := initial.(*ServiceResolverConfigEntry)
+		testEntry, ok := initial.(*ServiceResolverConfigEntry)
+		require.True(t, ok)
 
 		// set it
-		_, wm, err := config_entries.Set(testEntry, nil)
+		_, wm, err := configEntries.Set(testEntry, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// get it
-		entry, qm, err := config_entries.Get(ServiceResolver, testEntry.Name, nil)
+		entry, qm, err := configEntries.Get(ServiceResolver, testEntry.Name, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
 		require.NotEqual(t, 0, qm.RequestTime)
 
-		// generic verification
+		// Do the generic checks.
 		require.Equal(t, testEntry.Meta, entry.GetMeta())
 
 		// verify it
@@ -53,21 +53,22 @@ func TestAPI_ConfigEntry_DiscoveryChain(t *testing.T) {
 	verifySplitter := func(t *testing.T, initial ConfigEntry) {
 		t.Helper()
 		require.IsType(t, &ServiceSplitterConfigEntry{}, initial)
-		testEntry := initial.(*ServiceSplitterConfigEntry)
+		testEntry, ok := initial.(*ServiceSplitterConfigEntry)
+		require.True(t, ok)
 
 		// set it
-		_, wm, err := config_entries.Set(testEntry, nil)
+		_, wm, err := configEntries.Set(testEntry, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// get it
-		entry, qm, err := config_entries.Get(ServiceSplitter, testEntry.Name, nil)
+		entry, qm, err := configEntries.Get(ServiceSplitter, testEntry.Name, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
 		require.NotEqual(t, 0, qm.RequestTime)
 
-		// generic verification
+		// Do the generic checks.
 		require.Equal(t, testEntry.Meta, entry.GetMeta())
 
 		// verify it
@@ -85,21 +86,22 @@ func TestAPI_ConfigEntry_DiscoveryChain(t *testing.T) {
 	verifyRouter := func(t *testing.T, initial ConfigEntry) {
 		t.Helper()
 		require.IsType(t, &ServiceRouterConfigEntry{}, initial)
-		testEntry := initial.(*ServiceRouterConfigEntry)
+		testEntry, ok := initial.(*ServiceRouterConfigEntry)
+		require.True(t, ok)
 
 		// set it
-		_, wm, err := config_entries.Set(testEntry, nil)
+		_, wm, err := configEntries.Set(testEntry, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// get it
-		entry, qm, err := config_entries.Get(ServiceRouter, testEntry.Name, nil)
+		entry, qm, err := configEntries.Get(ServiceRouter, testEntry.Name, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
 		require.NotEqual(t, 0, qm.RequestTime)
 
-		// generic verification
+		// Do the generic checks.
 		require.Equal(t, testEntry.Meta, entry.GetMeta())
 
 		// verify it
@@ -127,11 +129,12 @@ func TestAPI_ConfigEntry_DiscoveryChain(t *testing.T) {
 			Name:     service,
 			Protocol: "http",
 		}
-		_, _, err := config_entries.Set(serviceDefaults, nil)
+		_, _, err := configEntries.Set(serviceDefaults, nil)
 		require.NoError(t, err)
 	}
 
-	// NOTE: Due to service graph validation, these have to happen in a specific order.
+	// NOTE: Because of the service graph validation, these steps must occur in a
+	// specific order.
 	for _, tc := range []struct {
 		name   string
 		entry  ConfigEntry
@@ -307,7 +310,6 @@ func TestAPI_ConfigEntry_DiscoveryChain(t *testing.T) {
 			verify: verifyRouter,
 		},
 	} {
-		tc := tc
 		name := fmt.Sprintf("%s:%s: %s", tc.entry.GetKind(), tc.entry.GetName(), tc.name)
 		ok := t.Run(name, func(t *testing.T) {
 			tc.verify(t, tc.entry)
@@ -318,24 +320,24 @@ func TestAPI_ConfigEntry_DiscoveryChain(t *testing.T) {
 
 func TestAPI_ConfigEntry_ServiceResolver_LoadBalancer(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	config_entries := c.ConfigEntries()
+	configEntries := c.ConfigEntries()
 
 	verifyResolver := func(t *testing.T, initial ConfigEntry) {
 		t.Helper()
 		require.IsType(t, &ServiceResolverConfigEntry{}, initial)
-		testEntry := initial.(*ServiceResolverConfigEntry)
+		testEntry, ok := initial.(*ServiceResolverConfigEntry)
+		require.True(t, ok)
 
 		// set it
-		_, wm, err := config_entries.Set(testEntry, nil)
+		_, wm, err := configEntries.Set(testEntry, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// get it
-		entry, qm, err := config_entries.Get(ServiceResolver, testEntry.Name, nil)
+		entry, qm, err := configEntries.Get(ServiceResolver, testEntry.Name, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
 		require.NotEqual(t, 0, qm.RequestTime)
@@ -359,11 +361,12 @@ func TestAPI_ConfigEntry_ServiceResolver_LoadBalancer(t *testing.T) {
 			Name:     service,
 			Protocol: "http",
 		}
-		_, _, err := config_entries.Set(serviceDefaults, nil)
+		_, _, err := configEntries.Set(serviceDefaults, nil)
 		require.NoError(t, err)
 	}
 
-	// NOTE: Due to service graph validation, these have to happen in a specific order.
+	// NOTE: Because of the service graph validation, these steps must occur in a
+	// specific order.
 	for _, tc := range []struct {
 		name   string
 		entry  ConfigEntry
@@ -427,7 +430,6 @@ func TestAPI_ConfigEntry_ServiceResolver_LoadBalancer(t *testing.T) {
 			verify: verifyResolver,
 		},
 	} {
-		tc := tc
 		name := fmt.Sprintf("%s:%s: %s", tc.entry.GetKind(), tc.entry.GetName(), tc.name)
 		ok := t.Run(name, func(t *testing.T) {
 			tc.verify(t, tc.entry)

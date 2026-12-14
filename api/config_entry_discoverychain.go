@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/go-multierror"
 )
 
+// ServiceRouterConfigEntry is the config entry of a service router.
 type ServiceRouterConfigEntry struct {
 	Kind      string
 	Name      string
@@ -23,23 +24,40 @@ type ServiceRouterConfigEntry struct {
 	ModifyIndex uint64
 }
 
-func (e *ServiceRouterConfigEntry) GetKind() string            { return e.Kind }
-func (e *ServiceRouterConfigEntry) GetName() string            { return e.Name }
-func (e *ServiceRouterConfigEntry) GetPartition() string       { return e.Partition }
-func (e *ServiceRouterConfigEntry) GetNamespace() string       { return e.Namespace }
-func (e *ServiceRouterConfigEntry) GetMeta() map[string]string { return e.Meta }
-func (e *ServiceRouterConfigEntry) GetCreateIndex() uint64     { return e.CreateIndex }
-func (e *ServiceRouterConfigEntry) GetModifyIndex() uint64     { return e.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (e *ServiceRouterConfigEntry) GetKind() string { return e.Kind }
 
+// GetName implements ConfigEntry.
+func (e *ServiceRouterConfigEntry) GetName() string { return e.Name }
+
+// GetPartition implements ConfigEntry.
+func (e *ServiceRouterConfigEntry) GetPartition() string { return e.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (e *ServiceRouterConfigEntry) GetNamespace() string { return e.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (e *ServiceRouterConfigEntry) GetMeta() map[string]string { return e.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (e *ServiceRouterConfigEntry) GetCreateIndex() uint64 { return e.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (e *ServiceRouterConfigEntry) GetModifyIndex() uint64 { return e.ModifyIndex }
+
+// ServiceRoute is one route of a service router. It has a match and a
+// destination.
 type ServiceRoute struct {
 	Match       *ServiceRouteMatch       `json:",omitempty"`
 	Destination *ServiceRouteDestination `json:",omitempty"`
 }
 
+// ServiceRouteMatch is the match of a service route.
 type ServiceRouteMatch struct {
 	HTTP *ServiceRouteHTTPMatch `json:",omitempty"`
 }
 
+// ServiceRouteHTTPMatch is the HTTP match of a service route.
 type ServiceRouteHTTPMatch struct {
 	PathExact  string `json:",omitempty" alias:"path_exact"`
 	PathPrefix string `json:",omitempty" alias:"path_prefix"`
@@ -50,6 +68,7 @@ type ServiceRouteHTTPMatch struct {
 	Methods    []string                          `json:",omitempty"`
 }
 
+// ServiceRouteHTTPMatchHeader is the match of one HTTP header.
 type ServiceRouteHTTPMatchHeader struct {
 	Name    string
 	Present bool   `json:",omitempty"`
@@ -60,6 +79,7 @@ type ServiceRouteHTTPMatchHeader struct {
 	Invert  bool   `json:",omitempty"`
 }
 
+// ServiceRouteHTTPMatchQueryParam is the match of one query parameter.
 type ServiceRouteHTTPMatchQueryParam struct {
 	Name    string
 	Present bool   `json:",omitempty"`
@@ -67,6 +87,7 @@ type ServiceRouteHTTPMatchQueryParam struct {
 	Regex   string `json:",omitempty"`
 }
 
+// ServiceRouteDestination is the destination of a service route.
 type ServiceRouteDestination struct {
 	Service               string               `json:",omitempty"`
 	ServiceSubset         string               `json:",omitempty" alias:"service_subset"`
@@ -83,6 +104,8 @@ type ServiceRouteDestination struct {
 	ResponseHeaders       *HTTPHeaderModifiers `json:",omitempty" alias:"response_headers"`
 }
 
+// MarshalJSON encodes the destination as JSON. It writes each timeout as a
+// duration string and leaves out a timeout of zero.
 func (e *ServiceRouteDestination) MarshalJSON() ([]byte, error) {
 	type Alias ServiceRouteDestination
 	exported := &struct {
@@ -104,6 +127,8 @@ func (e *ServiceRouteDestination) MarshalJSON() ([]byte, error) {
 	return json.Marshal(exported)
 }
 
+// UnmarshalJSON decodes the destination from JSON. It reads each timeout as a
+// duration string.
 func (e *ServiceRouteDestination) UnmarshalJSON(data []byte) error {
 	type Alias ServiceRouteDestination
 	aux := &struct {
@@ -130,6 +155,7 @@ func (e *ServiceRouteDestination) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// ServiceSplitterConfigEntry is the config entry of a service splitter.
 type ServiceSplitterConfigEntry struct {
 	Kind      string
 	Name      string
@@ -143,14 +169,29 @@ type ServiceSplitterConfigEntry struct {
 	ModifyIndex uint64
 }
 
-func (e *ServiceSplitterConfigEntry) GetKind() string            { return e.Kind }
-func (e *ServiceSplitterConfigEntry) GetName() string            { return e.Name }
-func (e *ServiceSplitterConfigEntry) GetPartition() string       { return e.Partition }
-func (e *ServiceSplitterConfigEntry) GetNamespace() string       { return e.Namespace }
-func (e *ServiceSplitterConfigEntry) GetMeta() map[string]string { return e.Meta }
-func (e *ServiceSplitterConfigEntry) GetCreateIndex() uint64     { return e.CreateIndex }
-func (e *ServiceSplitterConfigEntry) GetModifyIndex() uint64     { return e.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (e *ServiceSplitterConfigEntry) GetKind() string { return e.Kind }
 
+// GetName implements ConfigEntry.
+func (e *ServiceSplitterConfigEntry) GetName() string { return e.Name }
+
+// GetPartition implements ConfigEntry.
+func (e *ServiceSplitterConfigEntry) GetPartition() string { return e.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (e *ServiceSplitterConfigEntry) GetNamespace() string { return e.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (e *ServiceSplitterConfigEntry) GetMeta() map[string]string { return e.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (e *ServiceSplitterConfigEntry) GetCreateIndex() uint64 { return e.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (e *ServiceSplitterConfigEntry) GetModifyIndex() uint64 { return e.ModifyIndex }
+
+// ServiceSplit is one part of the traffic of a service splitter. It has a
+// weight and a target service.
 type ServiceSplit struct {
 	Weight          float32
 	Service         string               `json:",omitempty"`
@@ -161,6 +202,7 @@ type ServiceSplit struct {
 	ResponseHeaders *HTTPHeaderModifiers `json:",omitempty" alias:"response_headers"`
 }
 
+// ServiceResolverConfigEntry is the config entry of a service resolver.
 type ServiceResolverConfigEntry struct {
 	Kind      string
 	Name      string
@@ -174,12 +216,12 @@ type ServiceResolverConfigEntry struct {
 	ConnectTimeout time.Duration                      `json:",omitempty" alias:"connect_timeout"`
 	RequestTimeout time.Duration                      `json:",omitempty" alias:"request_timeout"`
 
-	// PrioritizeByLocality controls whether the locality of services within the
-	// local partition will be used to prioritize connectivity.
+	// PrioritizeByLocality controls if the locality of the services in the
+	// local partition sets the priority of the connections.
 	PrioritizeByLocality *ServiceResolverPrioritizeByLocality `json:",omitempty" alias:"prioritize_by_locality"`
 
-	// LoadBalancer determines the load balancing policy and configuration for services
-	// issuing requests to this upstream service.
+	// LoadBalancer sets the load balancer policy and configuration for the
+	// services that send requests to this upstream service.
 	LoadBalancer *LoadBalancer `json:",omitempty" alias:"load_balancer"`
 
 	Meta        map[string]string `json:",omitempty"`
@@ -187,6 +229,8 @@ type ServiceResolverConfigEntry struct {
 	ModifyIndex uint64
 }
 
+// MarshalJSON encodes the entry as JSON. It writes each timeout as a duration
+// string and leaves out a timeout of zero.
 func (e *ServiceResolverConfigEntry) MarshalJSON() ([]byte, error) {
 	type Alias ServiceResolverConfigEntry
 	exported := &struct {
@@ -208,6 +252,8 @@ func (e *ServiceResolverConfigEntry) MarshalJSON() ([]byte, error) {
 	return json.Marshal(exported)
 }
 
+// UnmarshalJSON decodes the entry from JSON. It reads each timeout as a
+// duration string. It returns all the errors of the timeouts together.
 func (e *ServiceResolverConfigEntry) UnmarshalJSON(data []byte) error {
 	type Alias ServiceResolverConfigEntry
 	aux := &struct {
@@ -217,10 +263,10 @@ func (e *ServiceResolverConfigEntry) UnmarshalJSON(data []byte) error {
 	}{
 		Alias: (*Alias)(e),
 	}
-	var err error
-	if err = json.Unmarshal(data, &aux); err != nil {
+	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
 	}
+	var err error
 	var merr *multierror.Error
 	if aux.ConnectTimeout != "" {
 		if e.ConnectTimeout, err = time.ParseDuration(aux.ConnectTimeout); err != nil {
@@ -235,19 +281,35 @@ func (e *ServiceResolverConfigEntry) UnmarshalJSON(data []byte) error {
 	return merr.ErrorOrNil()
 }
 
-func (e *ServiceResolverConfigEntry) GetKind() string            { return e.Kind }
-func (e *ServiceResolverConfigEntry) GetName() string            { return e.Name }
-func (e *ServiceResolverConfigEntry) GetPartition() string       { return e.Partition }
-func (e *ServiceResolverConfigEntry) GetNamespace() string       { return e.Namespace }
-func (e *ServiceResolverConfigEntry) GetMeta() map[string]string { return e.Meta }
-func (e *ServiceResolverConfigEntry) GetCreateIndex() uint64     { return e.CreateIndex }
-func (e *ServiceResolverConfigEntry) GetModifyIndex() uint64     { return e.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (e *ServiceResolverConfigEntry) GetKind() string { return e.Kind }
 
+// GetName implements ConfigEntry.
+func (e *ServiceResolverConfigEntry) GetName() string { return e.Name }
+
+// GetPartition implements ConfigEntry.
+func (e *ServiceResolverConfigEntry) GetPartition() string { return e.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (e *ServiceResolverConfigEntry) GetNamespace() string { return e.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (e *ServiceResolverConfigEntry) GetMeta() map[string]string { return e.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (e *ServiceResolverConfigEntry) GetCreateIndex() uint64 { return e.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (e *ServiceResolverConfigEntry) GetModifyIndex() uint64 { return e.ModifyIndex }
+
+// ServiceResolverSubset is a named subset of the instances of a service. A
+// filter on the instances defines the subset.
 type ServiceResolverSubset struct {
 	Filter      string `json:",omitempty"`
 	OnlyPassing bool   `json:",omitempty" alias:"only_passing"`
 }
 
+// ServiceResolverRedirect is the redirect target of a service resolver.
 type ServiceResolverRedirect struct {
 	Service       string `json:",omitempty"`
 	ServiceSubset string `json:",omitempty" alias:"service_subset"`
@@ -258,10 +320,12 @@ type ServiceResolverRedirect struct {
 	SamenessGroup string `json:",omitempty" alias:"sameness_group"`
 }
 
+// ServiceResolverFailover is the failover configuration of a service
+// resolver.
 type ServiceResolverFailover struct {
 	Service       string `json:",omitempty"`
 	ServiceSubset string `json:",omitempty" alias:"service_subset"`
-	// Referencing other partitions is not supported.
+	// The failover cannot refer to other partitions.
 	Namespace     string                          `json:",omitempty"`
 	Datacenters   []string                        `json:",omitempty"`
 	Targets       []ServiceResolverFailoverTarget `json:",omitempty"`
@@ -269,6 +333,7 @@ type ServiceResolverFailover struct {
 	SamenessGroup string                          `json:",omitempty" alias:"sameness_group"`
 }
 
+// ServiceResolverFailoverTarget is one failover target of a service resolver.
 type ServiceResolverFailoverTarget struct {
 	Service       string `json:",omitempty"`
 	ServiceSubset string `json:",omitempty" alias:"service_subset"`
@@ -278,107 +343,117 @@ type ServiceResolverFailoverTarget struct {
 	Peer          string `json:",omitempty"`
 }
 
+// ServiceResolverFailoverPolicy is the failover policy of a service resolver.
 type ServiceResolverFailoverPolicy struct {
-	// Mode specifies the type of failover that will be performed. Valid values are
-	// "sequential", "" (equivalent to "sequential") and "order-by-locality".
+	// Mode is the type of failover. The valid values are `sequential`, `""`
+	// (the same as `sequential`) and `order-by-locality`.
 	Mode    string   `json:",omitempty"`
 	Regions []string `json:",omitempty"`
 }
 
+// ServiceResolverPrioritizeByLocality is the configuration of the locality
+// priority of a service resolver.
 type ServiceResolverPrioritizeByLocality struct {
-	// Mode specifies the type of prioritization that will be performed
-	// when selecting nodes in the local partition.
-	// Valid values are: "" (default "none"), "none", and "failover".
+	// Mode is the type of priority that applies when the resolver selects
+	// nodes in the local partition. The valid values are `""` (the default,
+	// `none`), `none` and `failover`.
 	Mode string `json:",omitempty"`
 }
 
-// LoadBalancer determines the load balancing policy and configuration for services
-// issuing requests to this upstream service.
+// LoadBalancer sets the load balancer policy and configuration for the
+// services that send requests to this upstream service.
 type LoadBalancer struct {
-	// Policy is the load balancing policy used to select a host
+	// Policy is the load balancer policy that selects a host.
 	Policy string `json:",omitempty"`
 
-	// RingHashConfig contains configuration for the "ring_hash" policy type
+	// RingHashConfig contains the configuration of the `ring_hash` policy
+	// type.
 	RingHashConfig *RingHashConfig `json:",omitempty" alias:"ring_hash_config"`
 
-	// LeastRequestConfig contains configuration for the "least_request" policy type
+	// LeastRequestConfig contains the configuration of the `least_request`
+	// policy type.
 	LeastRequestConfig *LeastRequestConfig `json:",omitempty" alias:"least_request_config"`
 
-	// HashPolicies is a list of hash policies to use for hashing load balancing algorithms.
-	// Hash policies are evaluated individually and combined such that identical lists
-	// result in the same hash.
-	// If no hash policies are present, or none are successfully evaluated,
-	// then a random backend host will be selected.
+	// HashPolicies is a list of hash policies for the hash load balancer
+	// algorithms. The proxy evaluates each hash policy and combines the
+	// results, so two identical lists give the same hash. If there is no hash
+	// policy, or no hash policy gives a hash, the proxy selects a random
+	// backend host.
 	HashPolicies []HashPolicy `json:",omitempty" alias:"hash_policies"`
 }
 
-// RingHashConfig contains configuration for the "ring_hash" policy type
+// RingHashConfig contains the configuration of the `ring_hash` policy type.
 type RingHashConfig struct {
-	// MinimumRingSize determines the minimum number of entries in the hash ring
+	// MinimumRingSize sets the minimum number of entries in the hash ring.
 	MinimumRingSize uint64 `json:",omitempty" alias:"minimum_ring_size"`
 
-	// MaximumRingSize determines the maximum number of entries in the hash ring
+	// MaximumRingSize sets the maximum number of entries in the hash ring.
 	MaximumRingSize uint64 `json:",omitempty" alias:"maximum_ring_size"`
 }
 
-// LeastRequestConfig contains configuration for the "least_request" policy type
+// LeastRequestConfig contains the configuration of the `least_request` policy
+// type.
 type LeastRequestConfig struct {
-	// ChoiceCount determines the number of random healthy hosts from which to select the one with the least requests.
+	// ChoiceCount is the number of random healthy hosts from which the proxy
+	// selects the host with the fewest requests.
 	ChoiceCount uint32 `json:",omitempty" alias:"choice_count"`
 }
 
-// HashPolicy defines which attributes will be hashed by hash-based LB algorithms
+// HashPolicy defines the attributes that a hash load balancer algorithm
+// hashes.
 type HashPolicy struct {
-	// Field is the attribute type to hash on.
-	// Must be one of "header","cookie", or "query_parameter".
-	// Cannot be specified along with SourceIP.
+	// Field is the attribute type to hash. It must be `header`, `cookie` or
+	// `query_parameter`. Do not set it together with SourceIP.
 	Field string `json:",omitempty"`
 
-	// FieldValue is the value to hash.
-	// ie. header name, cookie name, URL query parameter name
-	// Cannot be specified along with SourceIP.
+	// FieldValue is the value to hash, for example the header name, the cookie
+	// name or the URL query parameter name. Do not set it together with
+	// SourceIP.
 	FieldValue string `json:",omitempty" alias:"field_value"`
 
-	// CookieConfig contains configuration for the "cookie" hash policy type.
+	// CookieConfig contains the configuration of the `cookie` hash policy
+	// type.
 	CookieConfig *CookieConfig `json:",omitempty" alias:"cookie_config"`
 
-	// SourceIP determines whether the hash should be of the source IP rather than of a field and field value.
-	// Cannot be specified along with Field or FieldValue.
+	// SourceIP tells the proxy to hash the source IP and not a field and a
+	// field value. Do not set it together with Field or FieldValue.
 	SourceIP bool `json:",omitempty" alias:"source_ip"`
 
-	// Terminal will short circuit the computation of the hash when multiple hash policies are present.
-	// If a hash is computed when a Terminal policy is evaluated,
-	// then that hash will be used and subsequent hash policies will be ignored.
+	// Terminal tells the proxy to stop when it has a hash and there are many
+	// hash policies. If the proxy gets a hash when it evaluates a Terminal policy,
+	// it uses that hash and ignores the hash policies that follow.
 	Terminal bool `json:",omitempty"`
 }
 
-// CookieConfig contains configuration for the "cookie" hash policy type.
-// This is specified to have Envoy generate a cookie for a client on its first request.
+// CookieConfig contains the configuration of the `cookie` hash policy type.
+// With it, Envoy makes a cookie for a client on the first request of the
+// client.
 type CookieConfig struct {
-	// Generates a session cookie with no expiration.
+	// Session makes a session cookie with no expiration.
 	Session bool `json:",omitempty"`
 
-	// TTL for generated cookies. Cannot be specified for session cookies.
+	// TTL is the time to live of the cookies that Envoy makes. Do not set it
+	// for session cookies.
 	TTL time.Duration `json:",omitempty"`
 
-	// The path to set for the cookie
+	// Path is the path of the cookie.
 	Path string `json:",omitempty"`
 }
 
-// HTTPHeaderModifiers is a set of rules for HTTP header modification that
-// should be performed by proxies as the request passes through them. It can
-// operate on either request or response headers depending on the context in
-// which it is used.
+// HTTPHeaderModifiers is a set of rules for the HTTP header changes that a
+// proxy makes to a request that goes through it. The rules apply to request
+// headers or to response headers, as the context tells.
 type HTTPHeaderModifiers struct {
-	// Add is a set of name -> value pairs that should be appended to the request
-	// or response (i.e. allowing duplicates if the same header already exists).
+	// Add is a set of name and value pairs that the proxy appends to the
+	// request or response. If a header with the same name exists, the proxy
+	// keeps it, so the header can occur two times.
 	Add map[string]string `json:",omitempty"`
 
-	// Set is a set of name -> value pairs that should be added to the request or
-	// response, overwriting any existing header values of the same name.
+	// Set is a set of name and value pairs that the proxy adds to the request
+	// or response. They replace the values of a header with the same name.
 	Set map[string]string `json:",omitempty"`
 
-	// Remove is the set of header names that should be stripped from the request
+	// Remove is the set of header names that the proxy removes from the request
 	// or response.
 	Remove []string `json:",omitempty"`
 }

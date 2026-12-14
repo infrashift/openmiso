@@ -12,14 +12,13 @@ import (
 func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForServiceIntentions(t)
 
-	config_entries := c.ConfigEntries()
+	configEntries := c.ConfigEntries()
 
 	// Allow L7 for all services.
-	_, _, err := config_entries.Set(&ProxyConfigEntry{
+	_, _, err := configEntries.Set(&ProxyConfigEntry{
 		Kind: ProxyDefaults,
 		Name: ProxyConfigGlobal,
 		Config: map[string]interface{}{
@@ -57,14 +56,14 @@ func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 
 	// set them
 	for _, entry := range entries {
-		_, wm, err := config_entries.Set(entry, nil)
-		require.NoError(t, err)
-		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		_, setWM, setErr := configEntries.Set(entry, nil)
+		require.NoError(t, setErr)
+		require.NotNil(t, setWM)
+		require.NotEqual(t, 0, setWM.RequestTime)
 	}
 
 	// get one
-	entry, qm, err := config_entries.Get(ServiceIntentions, "foo", nil)
+	entry, qm, err := configEntries.Get(ServiceIntentions, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
 	require.NotEqual(t, 0, qm.RequestTime)
@@ -80,12 +79,12 @@ func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 	entries[0].Meta = map[string]string{"a": "b"}
 
 	// CAS fail
-	written, _, err := config_entries.CAS(entries[0], 0, nil)
+	written, _, err := configEntries.CAS(entries[0], 0, nil)
 	require.NoError(t, err)
 	require.False(t, written)
 
 	// CAS success
-	written, wm, err := config_entries.CAS(entries[0], readIxn.ModifyIndex, nil)
+	written, wm, err := configEntries.CAS(entries[0], readIxn.ModifyIndex, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
 	require.NotEqual(t, 0, wm.RequestTime)
@@ -94,13 +93,13 @@ func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 	// update no cas
 	entries[0].Meta = map[string]string{"x": "y"}
 
-	_, wm, err = config_entries.Set(entries[0], nil)
+	_, wm, err = configEntries.Set(entries[0], nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
 	require.NotEqual(t, 0, wm.RequestTime)
 
 	// list them
-	gotEntries, qm, err := config_entries.List(ServiceIntentions, nil)
+	gotEntries, qm, err := configEntries.List(ServiceIntentions, nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
 	require.NotEqual(t, 0, qm.RequestTime)
@@ -109,8 +108,8 @@ func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 	for _, entry = range gotEntries {
 		switch entry.GetName() {
 		case "foo":
-			// this also verifies that the update value was persisted and
-			// the updated values are seen
+			// this also verifies that the server keeps the update and
+			// returns the updated values
 			readIxn, ok = entry.(*ServiceIntentionsConfigEntry)
 			require.True(t, ok)
 			require.Equal(t, "service-intentions", readIxn.Kind)
@@ -128,12 +127,12 @@ func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 	}
 
 	// delete one
-	wm, err = config_entries.Delete(ServiceIntentions, "foo", nil)
+	wm, err = configEntries.Delete(ServiceIntentions, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
 	require.NotEqual(t, 0, wm.RequestTime)
 
 	// verify deletion
-	_, _, err = config_entries.Get(ServiceIntentions, "foo", nil)
+	_, _, err = configEntries.Get(ServiceIntentions, "foo", nil)
 	require.Error(t, err)
 }

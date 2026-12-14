@@ -733,9 +733,11 @@ func TestAPI_ClientTLSOptions(t *testing.T) {
 		// versions send "bad certificate". In TLS 1.3 the client can write
 		// the request before the alert comes. Then the server closes the
 		// connection, and the client gets "connection reset by peer" or
-		// "broken pipe".
+		// "broken pipe". When the HTTP/2 transport sees the close first, it
+		// gives an error about the client connection.
 		if err == nil || !containsAny(err.Error(),
-			"bad certificate", "certificate required", "connection reset by peer", "broken pipe") {
+			"bad certificate", "certificate required", "connection reset by peer", "broken pipe",
+			"client conn could not be established") {
 			t.Fatal(err)
 		}
 	})

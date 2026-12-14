@@ -15,13 +15,12 @@ import (
 
 func TestAPI_ConfigEntries(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	config_entries := c.ConfigEntries()
+	configEntries := c.ConfigEntries()
 
 	t.Run("Proxy Defaults", func(t *testing.T) {
-		global_proxy := &ProxyConfigEntry{
+		globalProxy := &ProxyConfigEntry{
 			Kind: ProxyDefaults,
 			Name: ProxyConfigGlobal,
 			Config: map[string]interface{}{
@@ -36,13 +35,13 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		}
 
 		// set it
-		_, wm, err := config_entries.Set(global_proxy, nil)
+		_, wm, err := configEntries.Set(globalProxy, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// get it
-		entry, qm, err := config_entries.Get(ProxyDefaults, ProxyConfigGlobal, nil)
+		entry, qm, err := configEntries.Get(ProxyDefaults, ProxyConfigGlobal, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
 		require.NotEqual(t, 0, qm.RequestTime)
@@ -50,21 +49,21 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		// verify it
 		readProxy, ok := entry.(*ProxyConfigEntry)
 		require.True(t, ok)
-		require.Equal(t, global_proxy.Kind, readProxy.Kind)
-		require.Equal(t, global_proxy.Name, readProxy.Name)
-		require.Equal(t, global_proxy.Config, readProxy.Config)
-		require.Equal(t, global_proxy.MutualTLSMode, readProxy.MutualTLSMode)
-		require.Equal(t, global_proxy.Meta, readProxy.GetMeta())
-		require.Equal(t, global_proxy.Meta, readProxy.GetMeta())
+		require.Equal(t, globalProxy.Kind, readProxy.Kind)
+		require.Equal(t, globalProxy.Name, readProxy.Name)
+		require.Equal(t, globalProxy.Config, readProxy.Config)
+		require.Equal(t, globalProxy.MutualTLSMode, readProxy.MutualTLSMode)
+		require.Equal(t, globalProxy.Meta, readProxy.GetMeta())
+		require.Equal(t, globalProxy.Meta, readProxy.GetMeta())
 
-		global_proxy.Config["baz"] = true
+		globalProxy.Config["baz"] = true
 		// CAS update fail
-		written, _, err := config_entries.CAS(global_proxy, 0, nil)
+		written, _, err := configEntries.CAS(globalProxy, 0, nil)
 		require.NoError(t, err)
 		require.False(t, written)
 
 		// CAS update success
-		written, wm, err = config_entries.CAS(global_proxy, readProxy.ModifyIndex, nil)
+		written, wm, err = configEntries.CAS(globalProxy, readProxy.ModifyIndex, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
@@ -72,31 +71,31 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		require.True(t, written)
 
 		// Non CAS update
-		global_proxy.Config["baz"] = "baz"
-		_, wm, err = config_entries.Set(global_proxy, nil)
+		globalProxy.Config["baz"] = "baz"
+		_, wm, err = configEntries.Set(globalProxy, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// list it
-		entries, qm, err := config_entries.List(ProxyDefaults, nil)
+		entries, qm, err := configEntries.List(ProxyDefaults, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
 		require.NotEqual(t, 0, qm.RequestTime)
 		require.Len(t, entries, 1)
 		readProxy, ok = entries[0].(*ProxyConfigEntry)
 		require.True(t, ok)
-		require.Equal(t, global_proxy.Kind, readProxy.Kind)
-		require.Equal(t, global_proxy.Name, readProxy.Name)
-		require.Equal(t, global_proxy.Config, readProxy.Config)
+		require.Equal(t, globalProxy.Kind, readProxy.Kind)
+		require.Equal(t, globalProxy.Name, readProxy.Name)
+		require.Equal(t, globalProxy.Config, readProxy.Config)
 
 		// delete it
-		wm, err = config_entries.Delete(ProxyDefaults, ProxyConfigGlobal, nil)
+		wm, err = configEntries.Delete(ProxyDefaults, ProxyConfigGlobal, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
-		_, _, err = config_entries.Get(ProxyDefaults, ProxyConfigGlobal, nil)
+		_, _, err = configEntries.Get(ProxyDefaults, ProxyConfigGlobal, nil)
 		require.Error(t, err)
 	})
 
@@ -129,19 +128,19 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		}
 
 		// set it
-		_, wm, err := config_entries.Set(service, nil)
+		_, wm, err := configEntries.Set(service, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// also set the second one
-		_, wm, err = config_entries.Set(service2, nil)
+		_, wm, err = configEntries.Set(service2, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// get it
-		entry, qm, err := config_entries.Get(ServiceDefaults, "foo", nil)
+		entry, qm, err := configEntries.Get(ServiceDefaults, "foo", nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
 		require.NotEqual(t, 0, qm.RequestTime)
@@ -164,12 +163,12 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		service.Protocol = "tcp"
 
 		// CAS fail
-		written, _, err := config_entries.CAS(service, 0, nil)
+		written, _, err := configEntries.CAS(service, 0, nil)
 		require.NoError(t, err)
 		require.False(t, written)
 
 		// CAS success
-		written, wm, err = config_entries.CAS(service, readService.ModifyIndex, nil)
+		written, wm, err = configEntries.CAS(service, readService.ModifyIndex, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
@@ -178,13 +177,13 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		// update no cas
 		service.Protocol = "http"
 
-		_, wm, err = config_entries.Set(service, nil)
+		_, wm, err = configEntries.Set(service, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// list them
-		entries, qm, err := config_entries.List(ServiceDefaults, nil)
+		entries, qm, err := configEntries.List(ServiceDefaults, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
 		require.NotEqual(t, 0, qm.RequestTime)
@@ -193,8 +192,8 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		for _, entry = range entries {
 			switch entry.GetName() {
 			case "foo":
-				// this also verifies that the update value was persisted and
-				// the updated values are seen
+				// This also makes sure that the server kept the updated value
+				// and that the list shows it.
 				readService, ok = entry.(*ServiceConfigEntry)
 				require.True(t, ok)
 				require.Equal(t, service.Kind, readService.Kind)
@@ -211,13 +210,13 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		}
 
 		// delete it
-		wm, err = config_entries.Delete(ServiceDefaults, "foo", nil)
+		wm, err = configEntries.Delete(ServiceDefaults, "foo", nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// verify deletion
-		_, _, err = config_entries.Get(ServiceDefaults, "foo", nil)
+		_, _, err = configEntries.Get(ServiceDefaults, "foo", nil)
 		require.Error(t, err)
 	})
 
@@ -284,22 +283,22 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		}
 
 		// Create a config entry.
-		created, _, err := config_entries.Set(entry, nil)
+		created, _, err := configEntries.Set(entry, nil)
 		require.NoError(t, err)
 		require.True(t, created, "entry should have been created")
 
 		// Read it back to get the ModifyIndex.
-		result, _, err := config_entries.Get(entry.Kind, entry.Name, nil)
+		result, _, err := configEntries.Get(entry.Kind, entry.Name, nil)
 		require.NoError(t, err)
 		require.NotNil(t, entry)
 
-		// Attempt a deletion with an invalid index.
-		deleted, _, err := config_entries.DeleteCAS(entry.Kind, entry.Name, result.GetModifyIndex()-1, nil)
+		// Try a delete with an index that is not valid.
+		deleted, _, err := configEntries.DeleteCAS(entry.Kind, entry.Name, result.GetModifyIndex()-1, nil)
 		require.NoError(t, err)
 		require.False(t, deleted, "entry should not have been deleted")
 
-		// Attempt a deletion with a valid index.
-		deleted, _, err = config_entries.DeleteCAS(entry.Kind, entry.Name, result.GetModifyIndex(), nil)
+		// Try a delete with a valid index.
+		deleted, _, err = configEntries.DeleteCAS(entry.Kind, entry.Name, result.GetModifyIndex(), nil)
 		require.NoError(t, err)
 		require.True(t, deleted, "entry should have been deleted")
 	})
@@ -1403,8 +1402,6 @@ func TestDecodeConfigEntry(t *testing.T) {
 			},
 		},
 	} {
-		tc := tc
-
 		t.Run(tc.name+": DecodeConfigEntry", func(t *testing.T) {
 			var raw map[string]interface{}
 			require.NoError(t, json.Unmarshal([]byte(tc.body), &raw))

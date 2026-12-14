@@ -12,8 +12,7 @@ import (
 
 func TestAPI_ConfigEntries_ExportedServices(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	entries := c.ConfigEntries()
 
@@ -86,11 +85,11 @@ func TestAPI_ConfigEntries_ExportedServices(t *testing.T) {
 	})
 
 	testutil.RunStep(t, "list", func(t *testing.T) {
-		entries, qm, err := entries.List(ExportedServices, nil)
+		list, qm, err := entries.List(ExportedServices, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
 		require.NotEqual(t, 0, qm.RequestTime)
-		require.Len(t, entries, 1)
+		require.Len(t, list, 1)
 	})
 
 	testutil.RunStep(t, "delete", func(t *testing.T) {
@@ -100,7 +99,7 @@ func TestAPI_ConfigEntries_ExportedServices(t *testing.T) {
 		require.NotEqual(t, 0, wm.RequestTime)
 
 		// verify deletion
-		_, _, err = entries.Get(MeshConfig, PartitionDefaultName, nil)
+		_, _, err = entries.Get(ExportedServices, PartitionDefaultName, nil)
 		require.Error(t, err)
 	})
 }

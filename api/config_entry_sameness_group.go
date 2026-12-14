@@ -3,6 +3,8 @@
 
 package api
 
+// SamenessGroupConfigEntry is the config entry of a sameness group. A sameness
+// group is a set of partitions and peers that have the same services.
 type SamenessGroupConfigEntry struct {
 	Kind               string
 	Name               string
@@ -15,15 +17,29 @@ type SamenessGroupConfigEntry struct {
 	ModifyIndex        uint64
 }
 
+// SamenessGroupMember is a member of a sameness group: a partition or a peer.
 type SamenessGroupMember struct {
 	Partition string `json:",omitempty"`
 	Peer      string `json:",omitempty"`
 }
 
-func (s *SamenessGroupConfigEntry) GetKind() string            { return s.Kind }
-func (s *SamenessGroupConfigEntry) GetName() string            { return s.Name }
-func (s *SamenessGroupConfigEntry) GetPartition() string       { return s.Partition }
-func (s *SamenessGroupConfigEntry) GetNamespace() string       { return "" }
-func (s *SamenessGroupConfigEntry) GetCreateIndex() uint64     { return s.CreateIndex }
-func (s *SamenessGroupConfigEntry) GetModifyIndex() uint64     { return s.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (s *SamenessGroupConfigEntry) GetKind() string { return s.Kind }
+
+// GetName implements ConfigEntry.
+func (s *SamenessGroupConfigEntry) GetName() string { return s.Name }
+
+// GetPartition implements ConfigEntry.
+func (s *SamenessGroupConfigEntry) GetPartition() string { return s.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (s *SamenessGroupConfigEntry) GetNamespace() string { return "" }
+
+// GetCreateIndex implements ConfigEntry.
+func (s *SamenessGroupConfigEntry) GetCreateIndex() uint64 { return s.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (s *SamenessGroupConfigEntry) GetModifyIndex() uint64 { return s.ModifyIndex }
+
+// GetMeta implements ConfigEntry.
 func (s *SamenessGroupConfigEntry) GetMeta() map[string]string { return s.Meta }

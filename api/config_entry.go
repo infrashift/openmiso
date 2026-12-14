@@ -6,8 +6,10 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/go-viper/mapstructure/v2"
 )
 
+// The kinds of config entries, and the fixed names of the global entries.
 const (
 	ServiceDefaults    string = "service-defaults"
 	ProxyDefaults      string = "proxy-defaults"
@@ -38,18 +41,20 @@ const (
 	JWTProvider       string = "jwt-provider"
 )
 
+// The names of the built-in Envoy extensions.
 const (
 	BuiltinAWSLambdaExtension        string = "builtin/aws/lambda"
 	BuiltinExtAuthzExtension         string = "builtin/ext-authz"
 	BuiltinLuaExtension              string = "builtin/lua"
 	BuiltinPropertyOverrideExtension string = "builtin/property-override"
 	BuiltinWasmExtension             string = "builtin/wasm"
-	// BuiltinValidateExtension should not be exposed directly or accepted as a valid configured
-	// extension type, as it is only used indirectly via troubleshooting tools. It is included here
-	// for common reference alongside other builtin extensions.
+	// BuiltinValidateExtension is not a valid extension type in a
+	// configuration. Only the troubleshoot tools use it. It is here with the
+	// other built-in extensions as a reference.
 	BuiltinValidateExtension string = "builtin/proxy/validate"
 )
 
+// ConfigEntry is the interface of all the config entries.
 type ConfigEntry interface {
 	GetKind() string
 	GetName() string
@@ -60,88 +65,92 @@ type ConfigEntry interface {
 	GetModifyIndex() uint64
 }
 
+// MeshGatewayMode tells an upstream how to use the mesh gateways.
 type MeshGatewayMode string
 
 const (
-	// MeshGatewayModeDefault represents no specific mode and should
-	// be used to indicate that a different layer of the configuration
-	// chain should take precedence
+	// MeshGatewayModeDefault is no mode. A different layer of the
+	// configuration chain gives the mode.
 	MeshGatewayModeDefault MeshGatewayMode = ""
 
-	// MeshGatewayModeNone represents that the Upstream Connect connections
-	// should be direct and not flow through a mesh gateway.
+	// MeshGatewayModeNone sends the upstream Connect connections directly,
+	// not through a mesh gateway.
 	MeshGatewayModeNone MeshGatewayMode = "none"
 
-	// MeshGatewayModeLocal represents that the Upstream Connect connections
-	// should be made to a mesh gateway in the local datacenter.
+	// MeshGatewayModeLocal sends the upstream Connect connections to a mesh
+	// gateway in the local datacenter.
 	MeshGatewayModeLocal MeshGatewayMode = "local"
 
-	// MeshGatewayModeRemote represents that the Upstream Connect connections
-	// should be made to a mesh gateway in a remote datacenter.
+	// MeshGatewayModeRemote sends the upstream Connect connections to a mesh
+	// gateway in a remote datacenter.
 	MeshGatewayModeRemote MeshGatewayMode = "remote"
 )
 
-// MeshGatewayConfig controls how Mesh Gateways are used for upstream Connect
-// services
+// MeshGatewayConfig controls how the upstream Connect services use the mesh
+// gateways.
 type MeshGatewayConfig struct {
-	// Mode is the mode that should be used for the upstream connection.
+	// Mode is the mode of the upstream connection.
 	Mode MeshGatewayMode `json:",omitempty"`
 }
 
+// ProxyMode is the mode of a proxy.
 type ProxyMode string
 
 const (
-	// ProxyModeDefault represents no specific mode and should
-	// be used to indicate that a different layer of the configuration
-	// chain should take precedence
+	// ProxyModeDefault is no mode. A different layer of the configuration
+	// chain gives the mode.
 	ProxyModeDefault ProxyMode = ""
 
-	// ProxyModeTransparent represents that inbound and outbound application
-	// traffic is being captured and redirected through the proxy.
+	// ProxyModeTransparent captures the inbound and outbound traffic of the
+	// application and sends it through the proxy.
 	ProxyModeTransparent ProxyMode = "transparent"
 
-	// ProxyModeDirect represents that the proxy's listeners must be dialed directly
-	// by the local application and other proxies.
+	// ProxyModeDirect makes the local application and the other proxies dial
+	// the listeners of the proxy directly.
 	ProxyModeDirect ProxyMode = "direct"
 )
 
+// TransparentProxyConfig holds the settings of the transparent proxy mode.
 type TransparentProxyConfig struct {
-	// The port of the listener where outbound application traffic is being redirected to.
+	// OutboundListenerPort is the port of the listener that gets the
+	// redirected outbound traffic of the application.
 	OutboundListenerPort int `json:",omitempty" alias:"outbound_listener_port"`
 
-	// DialedDirectly indicates whether transparent proxies can dial this proxy instance directly.
-	// The discovery chain is not considered when dialing a service instance directly.
-	// This setting is useful when addressing stateful services, such as a database cluster with a leader node.
+	// DialedDirectly lets transparent proxies dial this proxy instance
+	// directly. A direct dial does not use the discovery chain. Use it for
+	// stateful services, for example a database cluster with a leader node.
 	DialedDirectly bool `json:",omitempty" alias:"dialed_directly"`
 }
 
+// MutualTLSMode is the mTLS mode of the inbound traffic of a proxy.
 type MutualTLSMode string
 
 const (
-	// MutualTLSModeDefault represents no specific mode and should
-	// be used to indicate that a different layer of the configuration
-	// chain should take precedence.
+	// MutualTLSModeDefault is no mode. A different layer of the configuration
+	// chain gives the mode.
 	MutualTLSModeDefault MutualTLSMode = ""
 
-	// MutualTLSModeStrict requires mTLS for incoming traffic.
+	// MutualTLSModeStrict requires mTLS for the inbound traffic.
 	MutualTLSModeStrict MutualTLSMode = "strict"
 
-	// MutualTLSModePermissive allows incoming non-mTLS traffic.
+	// MutualTLSModePermissive also accepts inbound traffic without mTLS.
 	MutualTLSModePermissive MutualTLSMode = "permissive"
 )
 
-// ExposeConfig describes HTTP paths to expose through Envoy outside of Connect.
-// Users can expose individual paths and/or all HTTP/GRPC paths for checks.
+// ExposeConfig holds the HTTP paths that Envoy exposes outside of Connect.
+// The user can expose some paths, all the HTTP and gRPC paths of the checks,
+// or both.
 type ExposeConfig struct {
-	// Checks defines whether paths associated with Consul checks will be exposed.
-	// This flag triggers exposing all HTTP and GRPC check paths registered for the service.
+	// Checks exposes all the HTTP and gRPC paths of the checks of the
+	// service.
 	Checks bool `json:",omitempty"`
 
-	// Paths is the list of paths exposed through the proxy.
+	// Paths is the list of paths that the proxy exposes.
 	Paths []ExposePath `json:",omitempty"`
 }
 
-// EnvoyExtension has configuration for an extension that patches Envoy resources.
+// EnvoyExtension holds the configuration of an extension that changes Envoy
+// resources.
 type EnvoyExtension struct {
 	Name         string
 	Required     bool
@@ -150,26 +159,29 @@ type EnvoyExtension struct {
 	EnvoyVersion string
 }
 
+// ExposePath is a path that the proxy exposes.
 type ExposePath struct {
-	// ListenerPort defines the port of the proxy's listener for exposed paths.
+	// ListenerPort is the port of the proxy listener for the exposed paths.
 	ListenerPort int `json:",omitempty" alias:"listener_port"`
 
-	// Path is the path to expose through the proxy, ie. "/metrics."
+	// Path is the path that the proxy exposes, for example "/metrics".
 	Path string `json:",omitempty"`
 
-	// LocalPathPort is the port that the service is listening on for the given path.
+	// LocalPathPort is the port on which the service listens for the path.
 	LocalPathPort int `json:",omitempty" alias:"local_path_port"`
 
-	// Protocol describes the upstream's service protocol.
-	// Valid values are "http" and "http2", defaults to "http"
+	// Protocol is the protocol of the upstream service: "http" or "http2".
+	// The default is "http".
 	Protocol string `json:",omitempty"`
 
-	// ParsedFromCheck is set if this path was parsed from a registered check
+	// ParsedFromCheck is true if the path comes from a registered check.
 	ParsedFromCheck bool
 }
 
+// LogSinkType is the output of the access logs.
 type LogSinkType string
 
+// The outputs of the access logs.
 const (
 	DefaultLogSinkType LogSinkType = ""
 	FileLogSinkType    LogSinkType = "file"
@@ -177,143 +189,149 @@ const (
 	StdOutLogSinkType  LogSinkType = "stdout"
 )
 
-// AccessLogsConfig contains the associated default settings for all Envoy instances within the datacenter or partition
+// AccessLogsConfig holds the default access log settings of all the Envoy
+// instances in the datacenter or the partition.
 type AccessLogsConfig struct {
-	// Enabled turns off all access logging
+	// Enabled turns on the access logs.
 	Enabled bool `json:",omitempty" alias:"enabled"`
 
-	// DisableListenerLogs turns off just listener logs for connections rejected by Envoy because they don't
-	// have a matching listener filter.
+	// DisableListenerLogs turns off only the listener logs. Envoy writes
+	// these logs for connections that it refuses because no listener filter
+	// agrees with them.
 	DisableListenerLogs bool `json:",omitempty" alias:"disable_listener_logs"`
 
-	// Type selects the output for logs: "file", "stderr". "stdout"
+	// Type is the output of the logs: "file", "stderr" or "stdout".
 	Type LogSinkType `json:",omitempty" alias:"type"`
 
-	// Path is the output file to write logs
+	// Path is the output file of the logs.
 	Path string `json:",omitempty" alias:"path"`
 
-	// The presence of one format string or the other implies the access log string encoding.
-	// Defining Both is invalid.
+	// JSONFormat and TextFormat give the log format. The format that has a
+	// value gives the encoding of the log. Do not set both.
 	JSONFormat string `json:",omitempty" alias:"json_format"`
 	TextFormat string `json:",omitempty" alias:"text_format"`
 }
 
+// UpstreamConfiguration holds the upstream settings of a service.
 type UpstreamConfiguration struct {
-	// Overrides is a slice of per-service configuration. The name field is
-	// required.
+	// Overrides holds the settings of each upstream service. Each override
+	// must have a name.
 	Overrides []*UpstreamConfig `json:",omitempty"`
 
-	// Defaults contains default configuration for all upstreams of a given
-	// service. The name field must be empty.
+	// Defaults holds the default settings of all the upstreams of the
+	// service. The name must be empty.
 	Defaults *UpstreamConfig `json:",omitempty"`
 }
 
+// UpstreamConfig holds the settings of an upstream.
 type UpstreamConfig struct {
-	// Name is only accepted within service-defaults.upstreamConfig.overrides .
+	// Name has a value only in service-defaults.upstreamConfig.overrides.
 	Name string `json:",omitempty"`
 
-	// Partition is only accepted within service-defaults.upstreamConfig.overrides .
+	// Partition has a value only in service-defaults.upstreamConfig.overrides.
 	Partition string `json:",omitempty"`
 
-	// Namespace is only accepted within service-defaults.upstreamConfig.overrides .
+	// Namespace has a value only in service-defaults.upstreamConfig.overrides.
 	Namespace string `json:",omitempty"`
 
-	// Peer is only accepted within service-defaults.upstreamConfig.overrides .
+	// Peer has a value only in service-defaults.upstreamConfig.overrides.
 	Peer string `json:",omitempty"`
 
-	// EnvoyListenerJSON is a complete override ("escape hatch") for the upstream's
-	// listener.
+	// EnvoyListenerJSON fully replaces the listener of the upstream (an
+	// "escape hatch").
 	//
-	// Note: This escape hatch is NOT compatible with the discovery chain and
-	// will be ignored if a discovery chain is active.
+	// Note: The escape hatch does not work with the discovery chain. When a
+	// discovery chain is active, the proxy ignores it.
 	EnvoyListenerJSON string `json:",omitempty" alias:"envoy_listener_json"`
 
-	// EnvoyClusterJSON is a complete override ("escape hatch") for the upstream's
-	// cluster. The Connect client TLS certificate and context will be injected
-	// overriding any TLS settings present.
+	// EnvoyClusterJSON fully replaces the cluster of the upstream (an
+	// "escape hatch"). The proxy adds the Connect client TLS certificate and
+	// context, and they replace all the TLS settings.
 	//
-	// Note: This escape hatch is NOT compatible with the discovery chain and
-	// will be ignored if a discovery chain is active.
+	// Note: The escape hatch does not work with the discovery chain. When a
+	// discovery chain is active, the proxy ignores it.
 	EnvoyClusterJSON string `json:",omitempty" alias:"envoy_cluster_json"`
 
-	// Protocol describes the upstream's service protocol. Valid values are "tcp",
-	// "http" and "grpc". Anything else is treated as tcp. The enables protocol
-	// aware features like per-request metrics and connection pooling, tracing,
-	// routing etc.
+	// Protocol is the protocol of the upstream service: "tcp", "http" or
+	// "grpc". The proxy uses tcp for all other values. The protocol turns on
+	// features such as metrics for each request, connection pools, traces
+	// and routes.
 	Protocol string `json:",omitempty"`
 
-	// ConnectTimeoutMs is the number of milliseconds to timeout making a new
-	// connection to this upstream. Defaults to 5000 (5 seconds) if not set.
+	// ConnectTimeoutMs is the timeout of a new connection to the upstream,
+	// in milliseconds. The default is 5000 (5 seconds).
 	ConnectTimeoutMs int `json:",omitempty" alias:"connect_timeout_ms"`
 
-	// Limits are the set of limits that are applied to the proxy for a specific upstream of a
+	// Limits are the limits that the proxy applies to the upstream of the
 	// service instance.
 	Limits *UpstreamLimits `json:",omitempty"`
 
-	// PassiveHealthCheck configuration determines how upstream proxy instances will
-	// be monitored for removal from the load balancing pool.
+	// PassiveHealthCheck controls how the proxy monitors the upstream
+	// instances and removes them from the load balancer pool.
 	PassiveHealthCheck *PassiveHealthCheck `json:",omitempty" alias:"passive_health_check"`
 
-	// MeshGatewayConfig controls how Mesh Gateways are configured and used
+	// MeshGateway controls how the upstream uses the mesh gateways.
 	MeshGateway MeshGatewayConfig `json:",omitempty" alias:"mesh_gateway" `
 
-	// BalanceOutboundConnections indicates that the proxy should attempt to evenly distribute
-	// outbound connections across worker threads. Only used by envoy proxies.
+	// BalanceOutboundConnections tells the proxy to divide the outbound
+	// connections equally across its worker threads. Only Envoy uses it.
 	BalanceOutboundConnections string `json:",omitempty" alias:"balance_outbound_connections"`
 }
 
-// DestinationConfig represents a virtual service, i.e. one that is external to Consul
+// DestinationConfig is a virtual service: a service outside of Consul.
 type DestinationConfig struct {
-	// Addresses of the endpoint; hostname or IP
+	// Addresses are the host names or IP addresses of the endpoint.
 	Addresses []string `json:",omitempty"`
 
-	// Port allowed within this endpoint
+	// Port is the permitted port of the endpoint.
 	Port int `json:",omitempty"`
 }
 
+// PassiveHealthCheck holds the settings of the outlier detection of Envoy.
 type PassiveHealthCheck struct {
-	// Interval between health check analysis sweeps. Each sweep may remove
-	// hosts or return hosts to the pool.
+	// Interval is the time between two analyses of the hosts. Each analysis
+	// can remove hosts from the pool or put hosts back in the pool.
 	Interval time.Duration `json:",omitempty"`
 
-	// MaxFailures is the count of consecutive failures that results in a host
-	// being removed from the pool.
+	// MaxFailures is the number of failures in a row that removes a host
+	// from the pool.
 	MaxFailures uint32 `alias:"max_failures"`
 
-	// EnforcingConsecutive5xx is the % chance that a host will be actually ejected
-	// when an outlier status is detected through consecutive 5xx.
-	// This setting can be used to disable ejection or to ramp it up slowly.
+	// EnforcingConsecutive5xx is the percent chance that Envoy removes a
+	// host after a series of 5xx responses. Use it to stop the removals, or
+	// to increase them slowly.
 	EnforcingConsecutive5xx *uint32 `json:",omitempty" alias:"enforcing_consecutive_5xx"`
 
-	// The maximum % of an upstream cluster that can be ejected due to outlier detection.
-	// Defaults to 10% but will eject at least one host regardless of the value.
+	// MaxEjectionPercent is the maximum percent of an upstream cluster that
+	// the outlier detection can remove. The default is 10%. Envoy always
+	// removes at least one host.
 	MaxEjectionPercent *uint32 `json:",omitempty" alias:"max_ejection_percent"`
 
-	// The base time that a host is ejected for. The real time is equal to the base time
-	// multiplied by the number of times the host has been ejected and is capped by
-	// max_ejection_time (Default 300s). Defaults to 30000ms or 30s.
+	// BaseEjectionTime is the base time that a host stays out of the pool.
+	// The real time is the base time times the number of times that Envoy
+	// removed the host, up to
+	// max_ejection_time (default 300s). The default is 30000ms (30s).
 	BaseEjectionTime *time.Duration `json:",omitempty" alias:"base_ejection_time"`
 }
 
-// UpstreamLimits describes the limits that are associated with a specific
-// upstream of a service instance.
+// UpstreamLimits holds the limits of an upstream of a service instance.
 type UpstreamLimits struct {
-	// MaxConnections is the maximum number of connections the local proxy can
-	// make to the upstream service.
+	// MaxConnections is the maximum number of connections from the local
+	// proxy to the upstream service.
 	MaxConnections *int `alias:"max_connections"`
 
-	// MaxPendingRequests is the maximum number of requests that will be queued
-	// waiting for an available connection. This is mostly applicable to HTTP/1.1
-	// clusters since all HTTP/2 requests are streamed over a single
-	// connection.
+	// MaxPendingRequests is the maximum number of requests in the queue that
+	// wait for a connection. It is mostly for HTTP/1.1 clusters, because
+	// HTTP/2 sends all requests as streams over one connection.
 	MaxPendingRequests *int `alias:"max_pending_requests"`
 
-	// MaxConcurrentRequests is the maximum number of in-flight requests that will be allowed
-	// to the upstream cluster at a point in time. This is mostly applicable to HTTP/2
-	// clusters since all HTTP/1.1 requests are limited by MaxConnections.
+	// MaxConcurrentRequests is the maximum number of requests to the upstream
+	// cluster at one time. It is mostly for HTTP/2 clusters, because
+	// MaxConnections limits the HTTP/1.1 requests.
 	MaxConcurrentRequests *int `alias:"max_concurrent_requests"`
 }
 
+// ServiceConfigEntry is the service-defaults config entry.
 type ServiceConfigEntry struct {
 	Kind                      string
 	Name                      string
@@ -338,14 +356,28 @@ type ServiceConfigEntry struct {
 	ModifyIndex               uint64
 }
 
-func (s *ServiceConfigEntry) GetKind() string            { return s.Kind }
-func (s *ServiceConfigEntry) GetName() string            { return s.Name }
-func (s *ServiceConfigEntry) GetPartition() string       { return s.Partition }
-func (s *ServiceConfigEntry) GetNamespace() string       { return s.Namespace }
-func (s *ServiceConfigEntry) GetMeta() map[string]string { return s.Meta }
-func (s *ServiceConfigEntry) GetCreateIndex() uint64     { return s.CreateIndex }
-func (s *ServiceConfigEntry) GetModifyIndex() uint64     { return s.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (s *ServiceConfigEntry) GetKind() string { return s.Kind }
 
+// GetName implements ConfigEntry.
+func (s *ServiceConfigEntry) GetName() string { return s.Name }
+
+// GetPartition implements ConfigEntry.
+func (s *ServiceConfigEntry) GetPartition() string { return s.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (s *ServiceConfigEntry) GetNamespace() string { return s.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (s *ServiceConfigEntry) GetMeta() map[string]string { return s.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (s *ServiceConfigEntry) GetCreateIndex() uint64 { return s.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (s *ServiceConfigEntry) GetModifyIndex() uint64 { return s.ModifyIndex }
+
+// ProxyConfigEntry is the proxy-defaults config entry.
 type ProxyConfigEntry struct {
 	Kind                 string
 	Name                 string
@@ -367,14 +399,29 @@ type ProxyConfigEntry struct {
 	ModifyIndex uint64
 }
 
-func (p *ProxyConfigEntry) GetKind() string            { return p.Kind }
-func (p *ProxyConfigEntry) GetName() string            { return ProxyConfigGlobal }
-func (p *ProxyConfigEntry) GetPartition() string       { return p.Partition }
-func (p *ProxyConfigEntry) GetNamespace() string       { return p.Namespace }
-func (p *ProxyConfigEntry) GetMeta() map[string]string { return p.Meta }
-func (p *ProxyConfigEntry) GetCreateIndex() uint64     { return p.CreateIndex }
-func (p *ProxyConfigEntry) GetModifyIndex() uint64     { return p.ModifyIndex }
+// GetKind implements ConfigEntry.
+func (p *ProxyConfigEntry) GetKind() string { return p.Kind }
 
+// GetName implements ConfigEntry. The name is always ProxyConfigGlobal.
+func (p *ProxyConfigEntry) GetName() string { return ProxyConfigGlobal }
+
+// GetPartition implements ConfigEntry.
+func (p *ProxyConfigEntry) GetPartition() string { return p.Partition }
+
+// GetNamespace implements ConfigEntry.
+func (p *ProxyConfigEntry) GetNamespace() string { return p.Namespace }
+
+// GetMeta implements ConfigEntry.
+func (p *ProxyConfigEntry) GetMeta() map[string]string { return p.Meta }
+
+// GetCreateIndex implements ConfigEntry.
+func (p *ProxyConfigEntry) GetCreateIndex() uint64 { return p.CreateIndex }
+
+// GetModifyIndex implements ConfigEntry.
+func (p *ProxyConfigEntry) GetModifyIndex() uint64 { return p.ModifyIndex }
+
+// makeConfigEntry returns an empty config entry of the kind kind with the
+// name name.
 func makeConfigEntry(kind, name string) (ConfigEntry, error) {
 	switch kind {
 	case ServiceDefaults:
@@ -416,40 +463,36 @@ func makeConfigEntry(kind, name string) (ConfigEntry, error) {
 	}
 }
 
+// MakeConfigEntry returns an empty config entry of the kind kind with the
+// name name.
 func MakeConfigEntry(kind, name string) (ConfigEntry, error) {
 	return makeConfigEntry(kind, name)
 }
 
-// DecodeConfigEntry will decode the result of using json.Unmarshal of a config
-// entry into a map[string]interface{}.
+// DecodeConfigEntry decodes a config entry from a map that json.Unmarshal
+// made.
 //
-// Important caveats:
+// Limits:
 //
-// - This will NOT work if the map[string]interface{} was produced using HCL
-// decoding as that requires more extensive parsing to work around the issues
-// with map[string][]interface{} that arise.
-//
-// - This will only decode fields using their camel case json field
-// representations.
+//   - It does not work with a map from the HCL decoder. That map needs more
+//     parse steps, because of the issues of map[string][]interface{}.
+//   - It decodes only the camel case JSON names of the fields.
 func DecodeConfigEntry(raw map[string]interface{}) (ConfigEntry, error) {
-	var entry ConfigEntry
-
 	kindVal, ok := raw["Kind"]
 	if !ok {
 		kindVal, ok = raw["kind"]
 	}
 	if !ok {
-		return nil, fmt.Errorf("Payload does not contain a kind/Kind key at the top level")
+		return nil, errors.New("Payload does not contain a kind/Kind key at the top level") //nolint:staticcheck // ST1005: the text is the same as the agent decoder, and tests match it (ADR-0023).
 	}
 
-	if kindStr, ok := kindVal.(string); ok {
-		newEntry, err := makeConfigEntry(kindStr, "")
-		if err != nil {
-			return nil, err
-		}
-		entry = newEntry
-	} else {
-		return nil, fmt.Errorf("Kind value in payload is not a string")
+	kindStr, ok := kindVal.(string)
+	if !ok {
+		return nil, errors.New("Kind value in payload is not a string") //nolint:staticcheck // ST1005: the text is the same as the agent decoder, and tests match it (ADR-0023).
+	}
+	entry, err := makeConfigEntry(kindStr, "")
+	if err != nil {
+		return nil, err
 	}
 
 	decodeConf := &mapstructure.DecoderConfig{
@@ -469,6 +512,7 @@ func DecodeConfigEntry(raw map[string]interface{}) (ConfigEntry, error) {
 	return entry, decoder.Decode(raw)
 }
 
+// DecodeConfigEntryFromJSON decodes a config entry from JSON data.
 func DecodeConfigEntryFromJSON(data []byte) (ConfigEntry, error) {
 	var raw map[string]interface{}
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -478,6 +522,7 @@ func DecodeConfigEntryFromJSON(data []byte) (ConfigEntry, error) {
 	return DecodeConfigEntry(raw)
 }
 
+// decodeConfigEntrySlice decodes each map of raw as a config entry.
 func decodeConfigEntrySlice(raw []map[string]interface{}) ([]ConfigEntry, error) {
 	var entries []ConfigEntry
 	for _, rawEntry := range raw {
@@ -490,19 +535,20 @@ func decodeConfigEntrySlice(raw []map[string]interface{}) ([]ConfigEntry, error)
 	return entries, nil
 }
 
-// ConfigEntries can be used to query the Config endpoints
+// ConfigEntries gives access to the config entry endpoints.
 type ConfigEntries struct {
 	c *Client
 }
 
-// Config returns a handle to the Config endpoints
+// ConfigEntries returns a handle to the config entry endpoints.
 func (c *Client) ConfigEntries() *ConfigEntries {
 	return &ConfigEntries{c}
 }
 
-func (conf *ConfigEntries) Get(kind string, name string, q *QueryOptions) (ConfigEntry, *QueryMeta, error) {
+// Get returns the config entry of the kind kind with the name name.
+func (conf *ConfigEntries) Get(kind, name string, q *QueryOptions) (ConfigEntry, *QueryMeta, error) {
 	if kind == "" || name == "" {
-		return nil, nil, fmt.Errorf("Both kind and name parameters must not be empty")
+		return nil, nil, errors.New("both kind and name parameters must not be empty")
 	}
 
 	entry, err := makeConfigEntry(kind, name)
@@ -510,7 +556,7 @@ func (conf *ConfigEntries) Get(kind string, name string, q *QueryOptions) (Confi
 		return nil, nil, err
 	}
 
-	r := conf.c.newRequest("GET", fmt.Sprintf("/v1/config/%s/%s", kind, name))
+	r := conf.c.newRequest(http.MethodGet, fmt.Sprintf("/v1/config/%s/%s", kind, name))
 	r.setQueryOptions(q)
 	rtt, resp, err := conf.c.doRequest(r)
 	if err != nil {
@@ -532,19 +578,21 @@ func (conf *ConfigEntries) Get(kind string, name string, q *QueryOptions) (Confi
 	return entry, qm, nil
 }
 
+// List returns all the config entries of the kind kind.
 func (conf *ConfigEntries) List(kind string, q *QueryOptions) ([]ConfigEntry, *QueryMeta, error) {
 	if kind == "" {
-		return nil, nil, fmt.Errorf("The kind parameter must not be empty")
+		return nil, nil, errors.New("the kind parameter must not be empty")
 	}
 
-	r := conf.c.newRequest("GET", fmt.Sprintf("/v1/config/%s", kind))
+	r := conf.c.newRequest(http.MethodGet, "/v1/config/"+kind)
 	r.setQueryOptions(q)
 	rtt, resp, err := conf.c.doRequest(r)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
+	err = requireOK(resp)
+	if err != nil {
 		return nil, nil, err
 	}
 
@@ -553,7 +601,8 @@ func (conf *ConfigEntries) List(kind string, q *QueryOptions) ([]ConfigEntry, *Q
 	qm.RequestTime = rtt
 
 	var raw []map[string]interface{}
-	if err := decodeBody(resp, &raw); err != nil {
+	err = decodeBody(resp, &raw)
+	if err != nil {
 		return nil, nil, err
 	}
 
@@ -565,80 +614,72 @@ func (conf *ConfigEntries) List(kind string, q *QueryOptions) ([]ConfigEntry, *Q
 	return entries, qm, nil
 }
 
+// Set writes the config entry. It returns true if the server wrote it.
 func (conf *ConfigEntries) Set(entry ConfigEntry, w *WriteOptions) (bool, *WriteMeta, error) {
 	return conf.set(entry, nil, w)
 }
 
+// CAS writes the config entry only if its ModifyIndex is index. It returns
+// true if the server wrote it.
 func (conf *ConfigEntries) CAS(entry ConfigEntry, index uint64, w *WriteOptions) (bool, *WriteMeta, error) {
-	return conf.set(entry, map[string]string{"cas": strconv.FormatUint(index, 10)}, w)
+	return conf.set(entry, map[string]string{string(KVCAS): strconv.FormatUint(index, 10)}, w)
 }
 
+// set writes the config entry with the query parameters params.
 func (conf *ConfigEntries) set(entry ConfigEntry, params map[string]string, w *WriteOptions) (bool, *WriteMeta, error) {
-	r := conf.c.newRequest("PUT", "/v1/config")
+	r := conf.c.newRequest(http.MethodPut, "/v1/config")
 	r.setWriteOptions(w)
 	for param, value := range params {
 		r.params.Set(param, value)
 	}
 	r.obj = entry
-	rtt, resp, err := conf.c.doRequest(r)
-	if err != nil {
-		return false, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return false, nil, err
-	}
-
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, resp.Body); err != nil {
-		return false, nil, fmt.Errorf("Failed to read response: %v", err)
-	}
-	res := strings.Contains(buf.String(), "true")
-
-	wm := &WriteMeta{RequestTime: rtt}
-	return res, wm, nil
+	return conf.doBoolRequest(r)
 }
 
-func (conf *ConfigEntries) Delete(kind string, name string, w *WriteOptions) (*WriteMeta, error) {
+// Delete deletes the config entry of the kind kind with the name name.
+func (conf *ConfigEntries) Delete(kind, name string, w *WriteOptions) (*WriteMeta, error) {
 	_, wm, err := conf.delete(kind, name, nil, w)
 	return wm, err
 }
 
-// DeleteCAS performs a Check-And-Set deletion of the given config entry, and
-// returns true if it was successful. If the provided index no longer matches
-// the entry's ModifyIndex (i.e. it was modified by another process) then the
-// operation will fail and return false.
+// DeleteCAS deletes the config entry only if its ModifyIndex is index. It
+// returns true if the delete succeeded. If another process changed the entry,
+// the index is different, and DeleteCAS returns false.
 func (conf *ConfigEntries) DeleteCAS(kind, name string, index uint64, w *WriteOptions) (bool, *WriteMeta, error) {
-	return conf.delete(kind, name, map[string]string{"cas": strconv.FormatUint(index, 10)}, w)
+	return conf.delete(kind, name, map[string]string{string(KVCAS): strconv.FormatUint(index, 10)}, w)
 }
 
+// delete deletes the config entry with the query parameters params.
 func (conf *ConfigEntries) delete(kind, name string, params map[string]string, w *WriteOptions) (bool, *WriteMeta, error) {
 	if kind == "" || name == "" {
-		return false, nil, fmt.Errorf("Both kind and name parameters must not be empty")
+		return false, nil, errors.New("both kind and name parameters must not be empty")
 	}
 
-	r := conf.c.newRequest("DELETE", fmt.Sprintf("/v1/config/%s/%s", kind, name))
+	r := conf.c.newRequest(http.MethodDelete, fmt.Sprintf("/v1/config/%s/%s", kind, name))
 	r.setWriteOptions(w)
 	for param, value := range params {
 		r.params.Set(param, value)
 	}
+	return conf.doBoolRequest(r)
+}
 
+// doBoolRequest sends r and returns true if the response body has "true".
+func (conf *ConfigEntries) doBoolRequest(r *request) (bool, *WriteMeta, error) {
 	rtt, resp, err := conf.c.doRequest(r)
 	if err != nil {
 		return false, nil, err
 	}
 	defer closeResponseBody(resp)
-
 	if err := requireOK(resp); err != nil {
 		return false, nil, err
 	}
 
 	var buf bytes.Buffer
 	if _, err := io.Copy(&buf, resp.Body); err != nil {
-		return false, nil, fmt.Errorf("Failed to read response: %v", err)
+		return false, nil, fmt.Errorf("Failed to read response: %w", err) //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023).
 	}
-
 	res := strings.Contains(buf.String(), "true")
+
 	wm := &WriteMeta{RequestTime: rtt}
 	return res, wm, nil
 }
