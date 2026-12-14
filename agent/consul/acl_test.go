@@ -21,7 +21,6 @@ import (
 	"github.com/infrashift/openmiso/acl/resolver"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
@@ -700,7 +699,7 @@ func newTestACLResolver(t *testing.T, delegate *ACLResolverTestDelegate, cb func
 	config.ACLResolverSettings.ACLsEnabled = delegate.enabled
 	rconf := &ACLResolverConfig{
 		Config: config.ACLResolverSettings,
-		Logger: logging.ToSlog(testutil.Logger(t)),
+		Logger: testutil.Logger(t),
 		CacheConfig: &structs.ACLCachesConfig{
 			Identities:     4,
 			Policies:       4,

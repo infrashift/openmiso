@@ -17,7 +17,6 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -57,7 +56,7 @@ func TestGatewayLocator(t *testing.T) {
 			t.Run(role, func(t *testing.T) {
 				isLeader := role == "leader"
 
-				logger := logging.ToSlog(testutil.Logger(t))
+				logger := testutil.Logger(t)
 				tsd := &testServerDelegate{State: state, isLeader: isLeader}
 				if !isLeader {
 					tsd.lastContact = now
@@ -98,7 +97,7 @@ func TestGatewayLocator(t *testing.T) {
 			t.Run(role, func(t *testing.T) {
 				isLeader := role == "leader"
 
-				logger := logging.ToSlog(testutil.Logger(t))
+				logger := testutil.Logger(t)
 				tsd := &testServerDelegate{State: state, isLeader: isLeader}
 				if !isLeader {
 					tsd.lastContact = now
@@ -139,7 +138,7 @@ func TestGatewayLocator(t *testing.T) {
 			t.Run(role, func(t *testing.T) {
 				isLeader := role == "leader"
 
-				logger := logging.ToSlog(testutil.Logger(t))
+				logger := testutil.Logger(t)
 				tsd := &testServerDelegate{State: state, isLeader: isLeader}
 				if !isLeader {
 					tsd.lastContact = now
@@ -191,7 +190,7 @@ func TestGatewayLocator(t *testing.T) {
 			t.Run(role, func(t *testing.T) {
 				isLeader := role == "leader"
 
-				logger := logging.ToSlog(testutil.Logger(t))
+				logger := testutil.Logger(t)
 				tsd := &testServerDelegate{State: state, isLeader: isLeader}
 				if !isLeader {
 					tsd.lastContact = now
@@ -238,7 +237,7 @@ func TestGatewayLocator(t *testing.T) {
 			t.Run(role, func(t *testing.T) {
 				isLeader := role == "leader"
 
-				logger := logging.ToSlog(testutil.Logger(t))
+				logger := testutil.Logger(t)
 				tsd := &testServerDelegate{State: state, isLeader: isLeader}
 				if !isLeader {
 					tsd.lastContact = now
@@ -283,7 +282,7 @@ func TestGatewayLocator(t *testing.T) {
 
 	t.Run("secondary - with data and fallback - repl ok", func(t *testing.T) {
 		// Only run for the leader.
-		logger := logging.ToSlog(testutil.Logger(t))
+		logger := testutil.Logger(t)
 		tsd := &testServerDelegate{State: state, isLeader: true}
 		g := NewGatewayLocator(
 			logger,
@@ -329,7 +328,7 @@ func TestGatewayLocator(t *testing.T) {
 
 	t.Run("secondary - with data and fallback - repl ok then failed 2 times", func(t *testing.T) {
 		// Only run for the leader.
-		logger := logging.ToSlog(testutil.Logger(t))
+		logger := testutil.Logger(t)
 		tsd := &testServerDelegate{State: state, isLeader: true}
 		g := NewGatewayLocator(
 			logger,
@@ -377,7 +376,7 @@ func TestGatewayLocator(t *testing.T) {
 
 	t.Run("secondary - with data and fallback - repl ok then failed 3 times", func(t *testing.T) {
 		// Only run for the leader.
-		logger := logging.ToSlog(testutil.Logger(t))
+		logger := testutil.Logger(t)
 		tsd := &testServerDelegate{State: state, isLeader: true}
 		g := NewGatewayLocator(
 			logger,
@@ -428,7 +427,7 @@ func TestGatewayLocator(t *testing.T) {
 
 	t.Run("secondary - with data and fallback - repl ok then failed 3 times then ok again", func(t *testing.T) {
 		// Only run for the leader.
-		logger := logging.ToSlog(testutil.Logger(t))
+		logger := testutil.Logger(t)
 		tsd := &testServerDelegate{State: state, isLeader: true}
 		g := NewGatewayLocator(
 			logger,

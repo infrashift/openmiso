@@ -1588,7 +1588,7 @@ func TestLeader_ConfigEntryBootstrap_Fail(t *testing.T) {
 			}
 
 			level := new(slog.LevelVar)
-			level.Set(logging.SlogLevel(testutil.TestLogLevel))
+			level.Set(testutil.TestLogLevel)
 			logger := slog.New(logging.NewHandler(io.MultiWriter(pw, testutil.NewLogBuffer(t)), &logging.HandlerOptions{
 				Name:  config.NodeName,
 				Level: level,

@@ -31,7 +31,7 @@ func TestHandler_PanicRecoveryInterceptor(t *testing.T) {
 	logger := slog.New(logging.NewHandler(&buf, nil))
 
 	res := resolver.NewServerResolverBuilder(newConfig(t, "dc1", "server"))
-	bb := balancer.NewBuilder(res.Authority(), logging.ToSlog(testutil.Logger(t)))
+	bb := balancer.NewBuilder(res.Authority(), testutil.Logger(t))
 	registerWithGRPC(t, res, bb)
 
 	srv := newPanicTestServer(t, logger, "server-1", "dc1")

@@ -10,14 +10,13 @@ import (
 	"testing"
 
 	"github.com/infrashift/openmiso/lib/routine"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
 func TestReplicationRestart(t *testing.T) {
-	mgr := routine.NewManager(logging.ToSlog(testutil.Logger(t)))
+	mgr := routine.NewManager(testutil.Logger(t))
 
 	config := ReplicatorConfig{
 		Name: "mock",
@@ -93,7 +92,7 @@ func TestIndexReplicator(t *testing.T) {
 
 		replicator := IndexReplicator{
 			Delegate: delegate,
-			Logger:   logging.ToSlog(testutil.Logger(t)),
+			Logger:   testutil.Logger(t),
 		}
 
 		delegate.On("FetchRemote", uint64(0)).Return(0, nil, uint64(0), fmt.Errorf("induced error"))
@@ -112,7 +111,7 @@ func TestIndexReplicator(t *testing.T) {
 
 		replicator := IndexReplicator{
 			Delegate: delegate,
-			Logger:   logging.ToSlog(testutil.Logger(t)),
+			Logger:   testutil.Logger(t),
 		}
 
 		delegate.On("FetchRemote", uint64(3)).Return(1, nil, uint64(1), nil)
@@ -132,7 +131,7 @@ func TestIndexReplicator(t *testing.T) {
 
 		replicator := IndexReplicator{
 			Delegate: delegate,
-			Logger:   logging.ToSlog(testutil.Logger(t)),
+			Logger:   testutil.Logger(t),
 		}
 
 		delegate.On("FetchRemote", uint64(3)).Return(1, nil, uint64(1), nil)
@@ -154,7 +153,7 @@ func TestIndexReplicator(t *testing.T) {
 
 		replicator := IndexReplicator{
 			Delegate: delegate,
-			Logger:   logging.ToSlog(testutil.Logger(t)),
+			Logger:   testutil.Logger(t),
 		}
 
 		delegate.On("FetchRemote", uint64(3)).Return(1, nil, uint64(4), nil)
@@ -174,7 +173,7 @@ func TestIndexReplicator(t *testing.T) {
 
 		replicator := IndexReplicator{
 			Delegate: delegate,
-			Logger:   logging.ToSlog(testutil.Logger(t)),
+			Logger:   testutil.Logger(t),
 		}
 
 		delegate.On("FetchRemote", uint64(3)).Return(1, nil, uint64(4), nil)
@@ -196,7 +195,7 @@ func TestIndexReplicator(t *testing.T) {
 
 		replicator := IndexReplicator{
 			Delegate: delegate,
-			Logger:   logging.ToSlog(testutil.Logger(t)),
+			Logger:   testutil.Logger(t),
 		}
 
 		delegate.On("FetchRemote", uint64(3)).Return(1, nil, uint64(4), nil)
@@ -217,7 +216,7 @@ func TestIndexReplicator(t *testing.T) {
 
 		replicator := IndexReplicator{
 			Delegate: delegate,
-			Logger:   logging.ToSlog(testutil.Logger(t)),
+			Logger:   testutil.Logger(t),
 		}
 
 		delegate.On("FetchRemote", uint64(3)).Return(1, nil, uint64(4), nil)
@@ -239,7 +238,7 @@ func TestIndexReplicator(t *testing.T) {
 
 		replicator := IndexReplicator{
 			Delegate: delegate,
-			Logger:   logging.ToSlog(testutil.Logger(t)),
+			Logger:   testutil.Logger(t),
 		}
 
 		delegate.On("FetchRemote", uint64(3)).Return(1, nil, uint64(4), nil)
@@ -260,7 +259,7 @@ func TestIndexReplicator(t *testing.T) {
 
 		replicator := IndexReplicator{
 			Delegate: delegate,
-			Logger:   logging.ToSlog(testutil.Logger(t)),
+			Logger:   testutil.Logger(t),
 		}
 
 		delegate.On("FetchRemote", uint64(3)).Return(3, "bcd", uint64(4), nil)

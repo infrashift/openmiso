@@ -58,7 +58,7 @@ func NewTestACLAgent(t *testing.T, name, cue string, resolveAuthz authzResolver,
 	logBuffer := testutil.NewLogBuffer(t)
 
 	level := new(slog.LevelVar)
-	level.Set(logging.SlogLevel(testutil.TestLogLevel))
+	level.Set(testutil.TestLogLevel)
 	logger := slog.New(logging.NewHandler(logBuffer, &logging.HandlerOptions{
 		Name:       name,
 		Level:      level,

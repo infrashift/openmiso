@@ -1714,7 +1714,7 @@ func TestAgent_Reload(t *testing.T) {
 		t.Fatal("missing redis service")
 	}
 
-	cfg2 := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{
+	cfg2 := TestConfig(testutil.Logger(t), config.FileSource{
 		Name:   "reload",
 		Format: "cue",
 		Data: `
@@ -1808,7 +1808,7 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 				break
 			}
 			time.Sleep(time.Duration(i) * time.Second)
-			logging.ToSlog(testutil.Logger(t)).Info("Watch not yet populated, retrying")
+			testutil.Logger(t).Info("Watch not yet populated, retrying")
 		}
 		if err := evaluator(contentsStr); err != nil {
 			r.Errorf("ERROR: Test failing: %s", err)
@@ -1833,7 +1833,7 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 	}
 
 	retry.RunWith(retriesWithDelay(), t, func(r *retry.R) {
-		logging.ToSlog(testutil.Logger(t)).Info("OpenMiso is now ready")
+		testutil.Logger(t).Info("OpenMiso is now ready")
 		// it should contain the output
 		checkStr(r, func(contentStr string) error {
 			if contentStr == "[]" {
@@ -1848,7 +1848,7 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 	})
 
 	// Let's take almost the same config
-	cfg2 := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{
+	cfg2 := TestConfig(testutil.Logger(t), config.FileSource{
 		Name:   "reload",
 		Format: "cue",
 		Data: `
@@ -8046,7 +8046,7 @@ func TestAgent_Self_Reload(t *testing.T) {
 	// reload with new config
 	shim := &delegateConfigReloadShim{delegate: a.delegate}
 	a.delegate = shim
-	newCfg := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{
+	newCfg := TestConfig(testutil.Logger(t), config.FileSource{
 		Name:   "Reload",
 		Format: "cue",
 		Data: `

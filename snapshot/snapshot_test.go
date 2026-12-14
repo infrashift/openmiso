@@ -157,7 +157,7 @@ func TestSnapshot(t *testing.T) {
 	}
 
 	// Take a snapshot.
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	snap, err := New(logger, before)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -266,7 +266,7 @@ func TestSnapshot_TruncatedVerify(t *testing.T) {
 	}
 
 	// Take a snapshot.
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	snap, err := New(logger, before)
 	require.NoError(t, err)
 	defer snap.Close()
@@ -312,7 +312,7 @@ func TestSnapshot_BadRestore(t *testing.T) {
 	}
 
 	// Take a snapshot.
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	snap, err := New(logger, before)
 	if err != nil {
 		t.Fatalf("err: %v", err)

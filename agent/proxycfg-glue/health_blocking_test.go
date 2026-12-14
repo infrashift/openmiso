@@ -10,7 +10,6 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -48,7 +47,7 @@ func TestServerHealthBlocking(t *testing.T) {
 			GetStore:    func() Store { return store },
 			Datacenter:  datacenter,
 			ACLResolver: aclResolver,
-			Logger:      logging.ToSlog(testutil.Logger(t)),
+			Logger:      testutil.Logger(t),
 		}, nil)
 		dataSource.watchTimeout = 1 * time.Second
 

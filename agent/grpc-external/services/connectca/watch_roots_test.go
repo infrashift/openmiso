@@ -23,7 +23,6 @@ import (
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/grpc-external/testutils"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbconnectca"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -67,7 +66,7 @@ func TestWatchRoots_Success(t *testing.T) {
 	server := NewServer(Config{
 		Publisher:      publisher,
 		GetStore:       func() StateStore { return fsm.GetStore() },
-		Logger:         logging.ToSlog(testutil.Logger(t)),
+		Logger:         testutil.Logger(t),
 		ACLResolver:    aclResolver,
 		ConnectEnabled: true,
 	})
@@ -117,7 +116,7 @@ func TestWatchRoots_InvalidACLToken(t *testing.T) {
 	server := NewServer(Config{
 		Publisher:      publisher,
 		GetStore:       func() StateStore { return fsm.GetStore() },
-		Logger:         logging.ToSlog(testutil.Logger(t)),
+		Logger:         testutil.Logger(t),
 		ACLResolver:    aclResolver,
 		ConnectEnabled: true,
 	})
@@ -157,7 +156,7 @@ func TestWatchRoots_ACLTokenInvalidated(t *testing.T) {
 	server := NewServer(Config{
 		Publisher:      publisher,
 		GetStore:       func() StateStore { return fsm.GetStore() },
-		Logger:         logging.ToSlog(testutil.Logger(t)),
+		Logger:         testutil.Logger(t),
 		ACLResolver:    aclResolver,
 		ConnectEnabled: true,
 	})
@@ -227,7 +226,7 @@ func TestWatchRoots_StateStoreAbandoned(t *testing.T) {
 	server := NewServer(Config{
 		Publisher:      publisher,
 		GetStore:       func() StateStore { return fsm.GetStore() },
-		Logger:         logging.ToSlog(testutil.Logger(t)),
+		Logger:         testutil.Logger(t),
 		ACLResolver:    aclResolver,
 		ConnectEnabled: true,
 	})

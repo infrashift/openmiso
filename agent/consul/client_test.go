@@ -520,7 +520,7 @@ func newDefaultDeps(t *testing.T, c *Config) Deps {
 	t.Helper()
 
 	level := new(slog.LevelVar)
-	level.Set(logging.SlogLevel(testutil.TestLogLevel))
+	level.Set(testutil.TestLogLevel)
 	logger := slog.New(logging.NewHandler(testutil.NewLogBuffer(t), &logging.HandlerOptions{Name: c.NodeName, Level: level}))
 
 	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logger)
@@ -532,7 +532,7 @@ func newDefaultDeps(t *testing.T, c *Config) Deps {
 		resolver.Deregister(resolverBuilder.Authority())
 	})
 
-	balancerBuilder := balancer.NewBuilder(resolverBuilder.Authority(), logging.ToSlog(testutil.Logger(t)))
+	balancerBuilder := balancer.NewBuilder(resolverBuilder.Authority(), testutil.Logger(t))
 	balancerBuilder.Register()
 	t.Cleanup(balancerBuilder.Deregister)
 

@@ -12,7 +12,6 @@ import (
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -32,7 +31,7 @@ func TestController_SetServerCountDoesNotWait(t *testing.T) {
 	t.Parallel()
 
 	adj := NewController(Config{
-		Logger:         logging.ToSlog(testutil.Logger(t)),
+		Logger:         testutil.Logger(t),
 		GetStore:       func() Store { return failingStore{} },
 		SessionLimiter: newTestLimiter(),
 	})

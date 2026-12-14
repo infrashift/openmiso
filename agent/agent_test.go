@@ -4089,7 +4089,7 @@ func TestAgent_ReloadConfigOutgoingRPCConfig(t *testing.T) {
 			internal_rpc: verify_server_hostname: true
 		}
 	`
-	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 	tlsConf = a.tlsConfigurator.OutgoingRPCConfig()
 
@@ -4117,7 +4117,7 @@ func TestAgent_ReloadConfigLogLevel(t *testing.T) {
 		t.Helper()
 		// Only the -log-level flag sets the level (ADR-0008), so the test
 		// sets it in the runtime configuration.
-		c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{
+		c := TestConfig(testutil.Logger(t), config.FileSource{
 			Name:   t.Name(),
 			Format: "cue",
 			Data:   `data_dir: "` + a.DataDir + `"`,
@@ -4179,7 +4179,7 @@ func testAgent_ReloadConfigAndKeepChecksStatus(t *testing.T, extraHCL string) {
 		require.Equal(t, "passing", check.Status, "check %q is wrong", id)
 	}
 
-	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 
 	// After reload, should be passing directly (no critical state)
@@ -4231,7 +4231,7 @@ func TestAgent_ReloadConfigIncomingRPCConfig(t *testing.T) {
 			internal_rpc: verify_server_hostname: true
 		}
 	`
-	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 	tlsConf, err = tlsConf.GetConfigForClient(nil)
 	require.NoError(t, err)
@@ -4271,7 +4271,7 @@ func TestAgent_ReloadConfigTLSConfigFailure(t *testing.T) {
 			grpc: verify_incoming:     false
 		}
 	`
-	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.Error(t, a.reloadConfigInternal(c))
 	tlsConf, err := tlsConf.GetConfigForClient(nil)
 	require.NoError(t, err)
@@ -4293,7 +4293,7 @@ func TestAgent_ReloadConfig_XDSUpdateRateLimit(t *testing.T) {
 	defer a.Shutdown()
 
 	c := TestConfig(
-		logging.ToSlog(testutil.Logger(t)),
+		testutil.Logger(t),
 		config.FileSource{
 			Name:   t.Name(),
 			Format: "cue",
@@ -4315,7 +4315,7 @@ func TestAgent_ReloadConfig_EnableDebug(t *testing.T) {
 	defer a.Shutdown()
 
 	c := TestConfig(
-		logging.ToSlog(testutil.Logger(t)),
+		testutil.Logger(t),
 		config.FileSource{
 			Name:   t.Name(),
 			Format: "cue",
@@ -4326,7 +4326,7 @@ func TestAgent_ReloadConfig_EnableDebug(t *testing.T) {
 	require.Equal(t, true, a.enableDebug.Load())
 
 	c = TestConfig(
-		logging.ToSlog(testutil.Logger(t)),
+		testutil.Logger(t),
 		config.FileSource{
 			Name:   t.Name(),
 			Format: "cue",
@@ -4384,7 +4384,7 @@ func TestAgent_ReloadConfigRPCClientConfig(t *testing.T) {
 		bootstrap: false
 		limits: rpc_client_timeout: "2m"
 	`
-	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 
 	require.Equal(t, 2*time.Minute, a.baseDeps.ConnPool.RPCClientTimeout())

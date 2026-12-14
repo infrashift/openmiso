@@ -8,14 +8,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestLoggerStore_Named(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	store := newLoggerStore(logger)
 	require.NotNil(t, store)
 
@@ -31,7 +30,7 @@ func TestLoggerStore_Named(t *testing.T) {
 func TestLoggerStore_NamedCache(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	store := newLoggerStore(logger)
 	require.NotNil(t, store)
 

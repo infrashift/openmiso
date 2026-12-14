@@ -1750,7 +1750,7 @@ func Test_applyEnvoyExtension_CanApply(t *testing.T) {
 				Name:                  xdscommon.OutboundListenerName,
 				IgnoreGlobalConnLimit: false,
 			}
-			indexedResources := xdscommon.IndexResources(logging.ToSlog(testutil.Logger(t)), map[string][]proto.Message{
+			indexedResources := xdscommon.IndexResources(testutil.Logger(t), map[string][]proto.Message{
 				xdscommon.ListenerType: {
 					listener,
 				},
@@ -1825,7 +1825,7 @@ func Test_applyEnvoyExtension_PartialApplicationDisallowed(t *testing.T) {
 					Name:                  xdscommon.OutboundListenerName,
 					IgnoreGlobalConnLimit: false,
 				}
-				indexedResources := xdscommon.IndexResources(logging.ToSlog(testutil.Logger(t)), map[string][]proto.Message{
+				indexedResources := xdscommon.IndexResources(testutil.Logger(t), map[string][]proto.Message{
 					xdscommon.ClusterType: {
 						cluster,
 					},
@@ -1901,7 +1901,7 @@ func Test_applyEnvoyExtension_HandlesPanics(t *testing.T) {
 				Name:                  xdscommon.OutboundListenerName,
 				IgnoreGlobalConnLimit: false,
 			}
-			indexedResources := xdscommon.IndexResources(logging.ToSlog(testutil.Logger(t)), map[string][]proto.Message{
+			indexedResources := xdscommon.IndexResources(testutil.Logger(t), map[string][]proto.Message{
 				xdscommon.ListenerType: {
 					listener,
 				},

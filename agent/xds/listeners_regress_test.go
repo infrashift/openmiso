@@ -10,7 +10,6 @@ import (
 
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -23,7 +22,7 @@ func TestListeners_BadGatewayConfigValue(t *testing.T) {
 			ns.Proxy.Config = map[string]interface{}{"connect_timeout_ms": "not-a-number"}
 		}, nil, nil)
 
-	g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
+	g := NewResourceGenerator(t.Context(), testutil.Logger(t), nil, false)
 	listeners, err := g.listenersFromSnapshot(snap)
 	require.NoError(t, err)
 	require.NotEmpty(t, listeners)
@@ -40,7 +39,7 @@ func TestListeners_FinalizeReturnsError(t *testing.T) {
 		FilterChains: []*envoy_listener_v3.FilterChain{{}},
 	}
 
-	g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
+	g := NewResourceGenerator(t.Context(), testutil.Logger(t), nil, false)
 	err := g.finalizePublicListenerFromConfig(l, snap, true)
 	require.Error(t, err)
 	require.Nil(t, l.FilterChains[0].TransportSocket)

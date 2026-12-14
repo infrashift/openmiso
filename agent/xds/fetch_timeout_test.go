@@ -13,7 +13,6 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -42,7 +41,7 @@ func TestClustersFromSnapshot_XDSFetchTimeout(t *testing.T) {
 	snap := proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
 		ns.Proxy.Config["xds_fetch_timeout_ms"] = 45000
 	}, nil)
-	g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
+	g := NewResourceGenerator(t.Context(), testutil.Logger(t), nil, false)
 	sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(xdscommon.EnvoyVersions()[0])
 	require.NoError(t, err)
 	g.ProxyFeatures = sf

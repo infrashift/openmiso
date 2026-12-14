@@ -106,3 +106,28 @@ func TestSetLevel_OtherHandler(t *testing.T) {
 	l := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
 	require.False(t, SetLevel(l, slog.LevelDebug))
 }
+
+// fakeNamer is a handler with a name of its own, as the test handler of
+// sdk/testutil has.
+type fakeNamer struct {
+	slog.Handler
+	name string
+}
+
+func (f *fakeNamer) Named(name string) slog.Handler {
+	return &fakeNamer{Handler: f.Handler, name: f.name + "." + name}
+}
+
+func (f *fakeNamer) ResetNamed(name string) slog.Handler {
+	return &fakeNamer{Handler: f.Handler, name: name}
+}
+
+func TestNamed_AsksTheHandlerForTheName(t *testing.T) {
+	l := slog.New(&fakeNamer{Handler: slog.NewTextHandler(&bytes.Buffer{}, nil), name: "test"})
+	named, ok := Named(l, "server").Handler().(*fakeNamer)
+	require.True(t, ok)
+	require.Equal(t, "test.server", named.name)
+	reset, ok := ResetNamed(l, "connect.ca").Handler().(*fakeNamer)
+	require.True(t, ok)
+	require.Equal(t, "connect.ca", reset.name)
+}

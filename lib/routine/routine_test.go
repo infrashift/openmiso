@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/stretchr/testify/require"
@@ -18,7 +17,7 @@ func TestManager(t *testing.T) {
 	t.Parallel()
 	var runs uint32
 	var running uint32
-	mgr := NewManager(logging.ToSlog(testutil.Logger(t)))
+	mgr := NewManager(testutil.Logger(t))
 
 	run := func(ctx context.Context) error {
 		atomic.StoreUint32(&running, 1)
@@ -83,7 +82,7 @@ func TestManager_StopAll(t *testing.T) {
 	t.Parallel()
 	var runs uint32
 	var running uint32
-	mgr := NewManager(logging.ToSlog(testutil.Logger(t)))
+	mgr := NewManager(testutil.Logger(t))
 
 	run := func(ctx context.Context) error {
 		atomic.StoreUint32(&running, 1)
@@ -111,7 +110,7 @@ func TestManager_StopBlocking(t *testing.T) {
 	var runs uint32
 	var running uint32
 	unblock := make(chan struct{}) // To simulate a blocking call
-	mgr := NewManager(logging.ToSlog(testutil.Logger(t)))
+	mgr := NewManager(testutil.Logger(t))
 
 	// A routine that will be still running for a while after cancelled
 	run := func(ctx context.Context) error {

@@ -26,7 +26,6 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
 	libassert "github.com/infrashift/openmiso/lib/assert"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 )
@@ -50,7 +49,7 @@ func generateRandomCoordinate() *coordinate.Coordinate {
 
 func TestFSM_RegisterNode(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -96,7 +95,7 @@ func TestFSM_RegisterNode(t *testing.T) {
 
 func TestFSM_RegisterNode_Service(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -161,7 +160,7 @@ func TestFSM_RegisterNode_Service(t *testing.T) {
 
 func TestFSM_DeregisterService(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -224,7 +223,7 @@ func TestFSM_DeregisterService(t *testing.T) {
 
 func TestFSM_DeregisterCheck(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -287,7 +286,7 @@ func TestFSM_DeregisterCheck(t *testing.T) {
 
 func TestFSM_DeregisterNode(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -365,7 +364,7 @@ func TestFSM_DeregisterNode(t *testing.T) {
 
 func TestFSM_KVSDelete(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -412,7 +411,7 @@ func TestFSM_KVSDelete(t *testing.T) {
 
 func TestFSM_KVSDeleteTree(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -460,7 +459,7 @@ func TestFSM_KVSDeleteTree(t *testing.T) {
 
 func TestFSM_KVSDeleteCheckAndSet(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -517,7 +516,7 @@ func TestFSM_KVSDeleteCheckAndSet(t *testing.T) {
 
 func TestFSM_KVSCheckAndSet(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -575,7 +574,7 @@ func TestFSM_KVSCheckAndSet(t *testing.T) {
 
 func TestFSM_KVSLock(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -628,7 +627,7 @@ func TestFSM_KVSLock(t *testing.T) {
 
 func TestFSM_KVSUnlock(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -699,7 +698,7 @@ func TestFSM_KVSUnlock(t *testing.T) {
 
 func TestFSM_CoordinateUpdate(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -747,7 +746,7 @@ func TestFSM_CoordinateUpdate(t *testing.T) {
 
 func TestFSM_SessionCreate_Destroy(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -836,7 +835,7 @@ func TestFSM_SessionCreate_Destroy(t *testing.T) {
 
 func TestFSM_PreparedQuery_CRUD(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -942,7 +941,7 @@ func TestFSM_PreparedQuery_CRUD(t *testing.T) {
 
 func TestFSM_TombstoneReap(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -999,7 +998,7 @@ func TestFSM_TombstoneReap(t *testing.T) {
 
 func TestFSM_Txn(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -1042,7 +1041,7 @@ func TestFSM_Txn(t *testing.T) {
 
 func TestFSM_Autopilot(t *testing.T) {
 	t.Parallel()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -1106,7 +1105,7 @@ func TestFSM_Autopilot(t *testing.T) {
 func TestFSM_Intention_CRUD(t *testing.T) {
 	t.Parallel()
 
-	fsm, err := New(nil, logging.ToSlog(testutil.Logger(t)))
+	fsm, err := New(nil, testutil.Logger(t))
 	require.NoError(t, err)
 
 	apply := func(op structs.IntentionOp, mut *structs.IntentionMutation) {
@@ -1172,7 +1171,7 @@ func TestFSM_Intention_CRUD(t *testing.T) {
 func TestFSM_CAConfig(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	assert.Nil(t, err)
 
@@ -1239,7 +1238,7 @@ func TestFSM_CAConfig(t *testing.T) {
 func TestFSM_CARoots(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	assert.Nil(t, err)
 
@@ -1271,7 +1270,7 @@ func TestFSM_CARoots(t *testing.T) {
 func TestFSM_CABuiltinProvider(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	assert.Nil(t, err)
 
@@ -1309,7 +1308,7 @@ func TestFSM_CABuiltinProvider(t *testing.T) {
 func TestFSM_ConfigEntry(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	require.NoError(t, err)
 
@@ -1351,7 +1350,7 @@ func TestFSM_ConfigEntry(t *testing.T) {
 func TestFSM_ConfigEntry_StatusCAS(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	require.NoError(t, err)
 
@@ -1460,7 +1459,7 @@ func TestFSM_ConfigEntry_StatusCAS(t *testing.T) {
 func TestFSM_ConfigEntry_DeleteCAS(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	require.NoError(t, err)
 
@@ -1517,7 +1516,7 @@ func TestFSM_Chunking_Lifecycle(t *testing.T) {
 
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 
 	fsm := NewFromDeps(Deps{
 		Logger: logger,
@@ -1656,7 +1655,7 @@ func TestFSM_Chunking_Lifecycle(t *testing.T) {
 func TestFSM_Chunking_TermChange(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	fsm, err := New(nil, logger)
 	require.NoError(t, err)
 

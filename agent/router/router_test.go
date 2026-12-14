@@ -17,7 +17,6 @@ import (
 
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/lib"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 
@@ -121,7 +120,7 @@ func testCluster(self string) *mockCluster {
 }
 
 func testRouter(t testing.TB, dc string) *Router {
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	return NewRouter(logger, dc, "", nil)
 }
 

@@ -21,7 +21,7 @@ func TestMakeWatchHandler(t *testing.T) {
 	defer os.Remove("handler_out")
 	defer os.Remove("handler_index_out")
 	script := "bash -c 'echo $MISO_INDEX >> handler_index_out && cat >> handler_out'"
-	handler := makeWatchHandler(logging.ToSlog(testutil.Logger(t)), script)
+	handler := makeWatchHandler(testutil.Logger(t), script)
 	handler(100, []string{"foo", "bar", "baz"})
 	raw, err := os.ReadFile("handler_out")
 	if err != nil {
@@ -65,7 +65,7 @@ func TestMakeHTTPWatchHandler(t *testing.T) {
 		Header:  map[string][]string{"X-Custom": {"abc", "def"}},
 		Timeout: time.Minute,
 	}
-	handler := makeHTTPWatchHandler(logging.ToSlog(testutil.Logger(t)), &config)
+	handler := makeHTTPWatchHandler(testutil.Logger(t), &config)
 	handler(100, []string{"foo", "bar", "baz"})
 }
 

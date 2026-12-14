@@ -21,7 +21,6 @@ import (
 	"github.com/infrashift/openmiso/agent/leafcert"
 	"github.com/infrashift/openmiso/agent/structs"
 	apimod "github.com/infrashift/openmiso/api"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/proto/private/prototest"
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -3792,7 +3791,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			proxyID := ProxyID{ServiceID: tc.ns.CompoundServiceID()}
 
 			sc := stateConfig{
-				logger: logging.ToSlog(testutil.Logger(t)),
+				logger: testutil.Logger(t),
 				source: &structs.QuerySource{
 					Datacenter: tc.sourceDC,
 				},
@@ -3810,7 +3809,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			require.NotNil(t, state)
 
 			// setup the test logger to use the t.Log
-			state.logger = logging.ToSlog(testutil.Logger(t))
+			state.logger = testutil.Logger(t)
 
 			// setup the ctx as initWatches expects this to be there
 			var ctx context.Context

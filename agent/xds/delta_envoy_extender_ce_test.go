@@ -730,7 +730,7 @@ end`,
 					// golden files for every test case and so not be any use!
 					testcommon.SetupTLSRootsAndLeaf(t, snap)
 
-					g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
+					g := NewResourceGenerator(t.Context(), testutil.Logger(t), nil, false)
 					g.ProxyFeatures = sf
 
 					res, err := g.AllResourcesFromSnapshot(snap)

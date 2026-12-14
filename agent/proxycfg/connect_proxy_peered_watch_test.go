@@ -12,7 +12,6 @@ import (
 	cachetype "github.com/infrashift/openmiso/agent/cache-types"
 	"github.com/infrashift/openmiso/agent/proxycfg/internal/watch"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -44,7 +43,7 @@ func TestConnectProxy_PeeredUpstreamsWatchOnce(t *testing.T) {
 	health := &recordingHealth{}
 	handler := &handlerConnectProxy{handlerState: handlerState{
 		stateConfig: stateConfig{
-			logger: logging.ToSlog(testutil.Logger(t)),
+			logger: testutil.Logger(t),
 			source: &structs.QuerySource{Datacenter: "dc1"},
 			dataSources: DataSources{
 				Health:      health,

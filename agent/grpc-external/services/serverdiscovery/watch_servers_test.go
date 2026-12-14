@@ -22,7 +22,6 @@ import (
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/grpc-external/testutils"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbserverdiscovery"
 	"github.com/infrashift/openmiso/proto/private/prototest"
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -137,7 +136,7 @@ func TestWatchServers_StreamLifeCycle(t *testing.T) {
 	// setup the server
 	server := NewServer(Config{
 		Publisher:   publisher,
-		Logger:      logging.ToSlog(testutil.Logger(t)),
+		Logger:      testutil.Logger(t),
 		ACLResolver: resolver,
 	})
 
@@ -212,7 +211,7 @@ func TestWatchServers_ACLToken_AnonymousToken(t *testing.T) {
 	// setup the server
 	server := NewServer(Config{
 		Publisher:   publisher,
-		Logger:      logging.ToSlog(testutil.Logger(t)),
+		Logger:      testutil.Logger(t),
 		ACLResolver: resolver,
 	})
 
@@ -245,7 +244,7 @@ func TestWatchServers_ACLToken_Unauthenticated(t *testing.T) {
 	// setup the server
 	server := NewServer(Config{
 		Publisher:   publisher,
-		Logger:      logging.ToSlog(testutil.Logger(t)),
+		Logger:      testutil.Logger(t),
 		ACLResolver: aclResolver,
 	})
 

@@ -19,7 +19,6 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/lib/stringslice"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/proto/private/prototest"
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -28,7 +27,7 @@ import (
 func TestFSM_SnapshotRestore_CE(t *testing.T) {
 	t.Parallel()
 
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 
 	fsm := NewFromDeps(Deps{
 		Logger: logger,
@@ -894,7 +893,7 @@ func TestFSM_SnapshotRestore_CE(t *testing.T) {
 func TestFSM_BadRestore_CE(t *testing.T) {
 	t.Parallel()
 	// Create an FSM with some state.
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 
 	fsm := NewFromDeps(Deps{
 		Logger: logger,
@@ -930,7 +929,7 @@ func TestFSM_BadSnapshot_NilCAConfig(t *testing.T) {
 	t.Parallel()
 
 	// Create an FSM with no config entry.
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 
 	fsm := NewFromDeps(Deps{
 		Logger: logger,
@@ -990,7 +989,7 @@ func Test_restoreServiceVirtualIP(t *testing.T) {
 		// Create a decoder
 		dec := codec.NewDecoder(buf, structs.MsgpackHandle)
 
-		logger := logging.ToSlog(testutil.Logger(t))
+		logger := testutil.Logger(t)
 
 		fsm := NewFromDeps(Deps{
 			Logger: logger,

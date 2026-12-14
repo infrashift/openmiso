@@ -177,7 +177,7 @@ func (a *TestAgent) Start(t *testing.T) error {
 	}
 
 	level := new(slog.LevelVar)
-	level.Set(logging.SlogLevel(testutil.TestLogLevel))
+	level.Set(testutil.TestLogLevel)
 	if a.LogLevel != nil {
 		level.Set(a.LogLevel.Level())
 	}

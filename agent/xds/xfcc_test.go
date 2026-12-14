@@ -15,7 +15,6 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/xds/testcommon"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -79,7 +78,7 @@ func inboundHTTPSnapshot(t *testing.T) *proxycfg.ConfigSnapshot {
 func TestInboundListener_XFCC(t *testing.T) {
 	t.Parallel()
 
-	g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
+	g := NewResourceGenerator(t.Context(), testutil.Logger(t), nil, false)
 
 	t.Run("local intentions use SANITIZE_SET", func(t *testing.T) {
 		snap := inboundHTTPSnapshot(t)
@@ -158,7 +157,7 @@ func TestTerminatingGatewayRoutes_XFCC(t *testing.T) {
 	cfg.ProxyConfig = map[string]interface{}{"protocol": "http"}
 	snap.TerminatingGateway.ServiceConfigs[svc] = cfg
 
-	g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
+	g := NewResourceGenerator(t.Context(), testutil.Logger(t), nil, false)
 	removes := func() []string {
 		t.Helper()
 		routes, err := g.routesForTerminatingGateway(snap)

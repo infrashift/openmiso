@@ -13,7 +13,6 @@ import (
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/connect"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
@@ -122,7 +121,7 @@ func TestAgentConfigWatcherSidecarProxy(t *testing.T) {
 	require.NoError(t, err)
 
 	w, err := NewAgentConfigWatcher(client, "web-sidecar-proxy",
-		logging.ToSlog(testutil.Logger(t)))
+		testutil.Logger(t))
 	require.NoError(t, err)
 
 	cfg := testGetConfigValTimeout(t, w, 500*time.Millisecond)

@@ -18,7 +18,6 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/submatview"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -47,7 +46,7 @@ func TestServerServiceList(t *testing.T) {
 			datacenter        = "dc1"
 		)
 
-		logger := logging.ToSlog(testutil.Logger(t))
+		logger := testutil.Logger(t)
 
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)

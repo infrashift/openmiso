@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/stretchr/testify/assert"
@@ -14,7 +13,7 @@ import (
 )
 
 func TestHostStats_CPU(t *testing.T) {
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	cwd, err := os.Getwd()
 	assert.Nil(t, err)
 	hs := initCollector(logger, cwd)

@@ -19,7 +19,6 @@ import (
 	agConnect "github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/connect"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/freeport"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
@@ -81,7 +80,7 @@ func TestProxy_public(t *testing.T) {
 			LocalServiceAddress: testApp.Addr().String(),
 		},
 		Upstreams: upstreams,
-	}), logging.ToSlog(testutil.Logger(t)))
+	}), testutil.Logger(t))
 	require.NoError(t, err)
 	defer p.Close()
 	go p.Serve()

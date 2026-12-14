@@ -24,7 +24,6 @@ import (
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/lib/retry"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -169,7 +168,7 @@ func TestAutoEncrypt_hosts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ac := AutoConfig{
 				config: tcase.config,
-				logger: logging.ToSlog(testutil.Logger(t)),
+				logger: testutil.Logger(t),
 				acConfig: Config{
 					ServerProvider: tcase.serverProvider,
 				},
@@ -251,7 +250,7 @@ func TestAutoEncrypt_InitialCerts(t *testing.T) {
 			ServerPort:   8300,
 		},
 		acConfig: mcfg.Config,
-		logger:   logging.ToSlog(testutil.Logger(t)),
+		logger:   testutil.Logger(t),
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

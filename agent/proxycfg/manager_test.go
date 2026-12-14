@@ -17,7 +17,6 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg/internal/watch"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -359,7 +358,7 @@ func testManagerBasicLifecycle(
 	webProxy *structs.NodeService,
 	expectSnap *ConfigSnapshot,
 ) {
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	source := &structs.QuerySource{Datacenter: "dc1"}
 
 	// Create manager
@@ -490,7 +489,7 @@ func assertWatchChanRecvs(t *testing.T, ch <-chan *ConfigSnapshot, expect *Confi
 
 func TestManager_deliverLatest(t *testing.T) {
 	// To test this method, these must only be valid
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 	cfg := ManagerConfig{
 		Source: &structs.QuerySource{
 			Node:       "node1",
@@ -548,7 +547,7 @@ func TestManager_deliverLatest(t *testing.T) {
 
 func TestManager_SyncState_No_Notify(t *testing.T) {
 	dataSources := NewTestDataSources()
-	logger := logging.ToSlog(testutil.Logger(t))
+	logger := testutil.Logger(t)
 
 	m, err := NewManager(&ManagerConfig{
 		Source:      &structs.QuerySource{Datacenter: "dc1"},

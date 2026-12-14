@@ -11,7 +11,6 @@ import (
 	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_endpoint_v3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
 	"github.com/infrashift/openmiso/agent/xds/testcommon"
-	"github.com/infrashift/openmiso/logging"
 
 	testinf "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/mitchellh/copystructure"
@@ -529,7 +528,7 @@ func TestEndpointsFromSnapshot(t *testing.T) {
 					testcommon.SetupTLSRootsAndLeaf(t, snap)
 
 					// The generator is necessary only for the logger.
-					g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
+					g := NewResourceGenerator(t.Context(), testutil.Logger(t), nil, false)
 					g.ProxyFeatures = sf
 
 					endpoints, err := g.endpointsFromSnapshot(snap)

@@ -66,9 +66,18 @@ func Named(l *slog.Logger, name string) *slog.Logger {
 		return slog.New(h.Named(name))
 	case *hclogHandler:
 		return slog.New(h.named(name))
+	case namer:
+		return slog.New(h.Named(name))
 	default:
 		return l.With("@module", name)
 	}
+}
+
+// namer is a handler that keeps a logger name of its own, for example the
+// test handler of sdk/testutil. That module cannot import this package.
+type namer interface {
+	Named(name string) slog.Handler
+	ResetNamed(name string) slog.Handler
 }
 
 // ResetNamed returns a logger with the name name in place of the name of l.
@@ -80,6 +89,8 @@ func ResetNamed(l *slog.Logger, name string) *slog.Logger {
 		return slog.New(h.ResetNamed(name))
 	case *hclogHandler:
 		return slog.New(&hclogHandler{l: h.l.ResetNamed(name), group: h.group})
+	case namer:
+		return slog.New(h.ResetNamed(name))
 	default:
 		return l.With("@module", name)
 	}

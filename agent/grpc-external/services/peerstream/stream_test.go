@@ -3074,7 +3074,7 @@ func newTestServer(t *testing.T, configFn func(c *Config)) (*testServer, *state.
 			pub:   publisher,
 		},
 		GetStore:       func() StateStore { return store },
-		Logger:         logging.ToSlog(testutil.Logger(t)),
+		Logger:         testutil.Logger(t),
 		Datacenter:     "dc1",
 		ConnectEnabled: true,
 		ForwardRPC:     noopForwardRPC,

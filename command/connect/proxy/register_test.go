@@ -9,7 +9,6 @@ import (
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
@@ -88,7 +87,7 @@ func TestRegisterMonitor_heartbeat(t *testing.T) {
 // It waits until the service appears in the catalog and then returns.
 func testMonitor(t *testing.T, client *api.Client) (*RegisterMonitor, *api.AgentService) {
 	// Setup the monitor
-	m := NewRegisterMonitor(logging.ToSlog(testutil.Logger(t)))
+	m := NewRegisterMonitor(testutil.Logger(t))
 	m.Client = client
 	m.Service = "foo"
 	m.LocalAddress = "127.0.0.1"
