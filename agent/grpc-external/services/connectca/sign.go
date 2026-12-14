@@ -15,6 +15,7 @@ import (
 	"github.com/infrashift/openmiso/agent/connect"
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbconnectca"
 )
 
@@ -25,8 +26,8 @@ func (s *Server) Sign(ctx context.Context, req *pbconnectca.SignRequest) (*pbcon
 		return nil, err
 	}
 
-	logger := s.Logger.Named("sign").With("request_id", external.TraceID())
-	logger.Trace("request received")
+	logger := logging.Named(s.Logger, "sign").With("request_id", external.TraceID())
+	logging.Trace(ctx, logger, "request received")
 
 	options, err := external.QueryOptionsFromContext(ctx)
 	if err != nil {
@@ -53,7 +54,7 @@ func (s *Server) Sign(ctx context.Context, req *pbconnectca.SignRequest) (*pbcon
 
 	var rsp *pbconnectca.SignResponse
 	handled, err := s.ForwardRPC(&rpcInfo, func(conn *grpc.ClientConn) error {
-		logger.Trace("forwarding RPC")
+		logging.Trace(ctx, logger, "forwarding RPC")
 		ctx := external.ForwardMetadataContext(ctx)
 		var err error
 		rsp, err = pbconnectca.NewConnectCAServiceClient(conn).Sign(ctx, req)

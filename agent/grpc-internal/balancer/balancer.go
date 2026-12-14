@@ -53,19 +53,22 @@ package balancer
 
 import (
 	"container/list"
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"sort"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	gbalancer "google.golang.org/grpc/balancer"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/resolver"
 	"google.golang.org/grpc/status"
+
+	"github.com/infrashift/openmiso/logging"
 )
 
 // NewBuilder constructs a new Builder. Calling Register will add the Builder
@@ -73,10 +76,11 @@ import (
 // when dialing targets in the form "consul-internal://<authority>/...", this
 // allows us to add and remove balancers for different in-memory agents during
 // tests.
-func NewBuilder(authority string, logger hclog.Logger) *Builder {
+func NewBuilder(authority string, logger *slog.Logger) *Builder {
 	return &Builder{
 		authority: authority,
 		logger:    logger,
+		logCtx:    context.Background(),
 		byTarget:  make(map[string]*list.List),
 		shuffler:  randomShuffler(),
 	}
@@ -85,8 +89,11 @@ func NewBuilder(authority string, logger hclog.Logger) *Builder {
 // Builder implements gRPC's balancer.Builder interface to construct balancers.
 type Builder struct {
 	authority string
-	logger    hclog.Logger
-	shuffler  shuffler
+	logger    *slog.Logger
+	// logCtx is the context of the trace lines. NewBuilder sets it, and each
+	// balancer gets it.
+	logCtx   context.Context
+	shuffler shuffler
 
 	mu       sync.Mutex
 	byTarget map[string]*list.List
@@ -101,9 +108,9 @@ func (b *Builder) Build(cc gbalancer.ClientConn, opts gbalancer.BuildOptions) gb
 	targetURL := opts.Target.URL.String()
 
 	logger := b.logger.With("target", targetURL)
-	logger.Trace("creating balancer")
+	logging.Trace(b.logCtx, logger, "creating balancer")
 
-	bal := newBalancer(cc, opts.Target, logger)
+	bal := newBalancer(b.logCtx, cc, &opts.Target, logger)
 
 	byTarget, ok := b.byTarget[targetURL]
 	if !ok {
@@ -113,7 +120,7 @@ func (b *Builder) Build(cc gbalancer.ClientConn, opts gbalancer.BuildOptions) gb
 	elem := byTarget.PushBack(bal)
 
 	bal.closeFn = func() {
-		logger.Trace("removing balancer")
+		logging.Trace(b.logCtx, logger, "removing balancer")
 		b.removeBalancer(targetURL, elem)
 	}
 
@@ -163,11 +170,12 @@ func (b *Builder) Rebalance(target resolver.Target) {
 	}
 }
 
-func newBalancer(conn gbalancer.ClientConn, target resolver.Target, logger hclog.Logger) *balancer {
+func newBalancer(logCtx context.Context, conn gbalancer.ClientConn, target *resolver.Target, logger *slog.Logger) *balancer {
 	return &balancer{
 		conn:    conn,
-		target:  target,
+		target:  *target,
 		logger:  logger,
+		logCtx:  logCtx,
 		servers: resolver.NewAddressMap(),
 	}
 }
@@ -175,7 +183,8 @@ func newBalancer(conn gbalancer.ClientConn, target resolver.Target, logger hclog
 type balancer struct {
 	conn    gbalancer.ClientConn
 	target  resolver.Target
-	logger  hclog.Logger
+	logger  *slog.Logger
+	logCtx  context.Context
 	closeFn func()
 
 	mu            sync.Mutex
@@ -210,7 +219,7 @@ func (b *balancer) ResolverError(err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	b.logger.Trace("resolver error", "error", err)
+	logging.Trace(b.logCtx, b.logger, "resolver error", "error", err)
 	b.handleErrorLocked(err)
 }
 
@@ -227,7 +236,7 @@ func (b *balancer) UpdateClientConnState(state gbalancer.ClientConnState) error 
 		newAddrs.Set(addr, struct{}{})
 
 		if _, have := b.servers.Get(addr); !have {
-			b.logger.Trace("adding server address", "address", addr.Addr)
+			logging.Trace(b.logCtx, b.logger, "adding server address", "address", addr.Addr)
 
 			b.servers.Set(addr, &serverInfo{
 				addr:  addr,
@@ -239,7 +248,7 @@ func (b *balancer) UpdateClientConnState(state gbalancer.ClientConnState) error 
 	// Delete any addresses that have been removed.
 	for _, addr := range b.servers.Keys() {
 		if _, have := newAddrs.Get(addr); !have {
-			b.logger.Trace("removing server address", "address", addr.Addr)
+			logging.Trace(b.logCtx, b.logger, "removing server address", "address", addr.Addr)
 			b.servers.Delete(addr)
 		}
 	}
@@ -264,7 +273,7 @@ func (b *balancer) UpdateSubConnState(sc gbalancer.SubConn, state gbalancer.SubC
 		return
 	}
 
-	b.logger.Trace("sub-connection state changed", "server", b.currentServer, "state", state.ConnectivityState)
+	logging.Trace(b.logCtx, b.logger, "sub-connection state changed", "server", b.currentServer, "state", state.ConnectivityState)
 	b.connState = state.ConnectivityState
 	b.connError = state.ConnectionError
 
@@ -356,7 +365,7 @@ func (b *balancer) switchServerLocked(newServer *serverInfo) {
 			b.subConn.Connect()
 			b.connState = connectivity.Connecting
 		} else {
-			b.logger.Trace("failed to create sub-connection", "addr", newServer.addr, "error", err)
+			logging.Trace(b.logCtx, b.logger, "failed to create sub-connection", "addr", newServer.addr, "error", err)
 			b.handleErrorLocked(fmt.Errorf("failed to create sub-connection: %w", err))
 			return
 		}
@@ -393,7 +402,7 @@ func (b *balancer) updatePickerLocked() {
 		}
 	default:
 		// Note: shutdown state is handled in UpdateSubConnState.
-		b.logger.Trace("connection in unexpected state", "state", b.connState)
+		logging.Trace(b.logCtx, b.logger, "connection in unexpected state", "state", b.connState)
 	}
 
 	b.conn.UpdateState(gbalancer.State{
@@ -420,7 +429,7 @@ func (b *balancer) witnessError(server *serverInfo, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	b.logger.Trace("witnessed RPC error", "server", server, "error", err)
+	logging.Trace(b.logCtx, b.logger, "witnessed RPC error", "server", server, "error", err)
 	server.lastFailed = time.Now()
 	b.maybeSwitchServerLocked()
 }
@@ -432,7 +441,7 @@ func (b *balancer) shuffleServerOrder(shuffler shuffler) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	b.logger.Trace("shuffling server order")
+	logging.Trace(b.logCtx, b.logger, "shuffling server order")
 
 	addrs := b.servers.Keys()
 	shuffler(addrs)

@@ -5,8 +5,8 @@ package dataplane
 
 import (
 	"google.golang.org/grpc"
+	"log/slog"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/acl"
@@ -22,7 +22,7 @@ type Server struct {
 
 type Config struct {
 	GetStore    func() StateStore
-	Logger      hclog.Logger
+	Logger      *slog.Logger
 	ACLResolver ACLResolver
 	// Datacenter of the Consul server this gRPC server is hosted on
 	Datacenter string

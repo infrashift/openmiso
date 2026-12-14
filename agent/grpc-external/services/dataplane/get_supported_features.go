@@ -10,15 +10,16 @@ import (
 	"google.golang.org/grpc/status"
 
 	external "github.com/infrashift/openmiso/agent/grpc-external"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbdataplane"
 	"github.com/infrashift/openmiso/version"
 )
 
 func (s *Server) GetSupportedDataplaneFeatures(ctx context.Context, req *pbdataplane.GetSupportedDataplaneFeaturesRequest) (*pbdataplane.GetSupportedDataplaneFeaturesResponse, error) {
-	logger := s.Logger.Named("get-supported-dataplane-features").With("request_id", external.TraceID())
+	logger := logging.Named(s.Logger, "get-supported-dataplane-features").With("request_id", external.TraceID())
 
-	logger.Trace("Started processing request")
-	defer logger.Trace("Finished processing request")
+	logging.Trace(ctx, logger, "Started processing request")
+	defer logging.Trace(ctx, logger, "Finished processing request")
 
 	options, err := external.QueryOptionsFromContext(ctx)
 	if err != nil {

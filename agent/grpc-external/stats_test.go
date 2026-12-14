@@ -16,19 +16,18 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
 
-	"github.com/hashicorp/go-hclog"
-
 	"github.com/infrashift/openmiso/agent/consul/rate"
 	grpcmiddleware "github.com/infrashift/openmiso/agent/grpc-middleware"
 	"github.com/infrashift/openmiso/agent/grpc-middleware/testutil"
 	"github.com/infrashift/openmiso/agent/grpc-middleware/testutil/testservice"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/prototest"
 )
 
 func TestServer_EmitsStats(t *testing.T) {
 	sink, metricsObj := testutil.NewFakeSink(t)
 
-	srv := NewServer(hclog.Default(), metricsObj, nil, rate.NullRequestLimitsHandler(), keepalive.ServerParameters{})
+	srv := NewServer(logging.NewStderr(), metricsObj, nil, rate.NullRequestLimitsHandler(), keepalive.ServerParameters{})
 
 	testservice.RegisterSimpleServer(srv, &testservice.Simple{})
 

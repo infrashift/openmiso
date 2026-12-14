@@ -23,10 +23,10 @@ import (
 )
 
 func (s *Server) GetEnvoyBootstrapParams(ctx context.Context, req *pbdataplane.GetEnvoyBootstrapParamsRequest) (*pbdataplane.GetEnvoyBootstrapParamsResponse, error) {
-	logger := s.Logger.Named("get-envoy-bootstrap-params").With("service_id", req.GetServiceId(), "request_id", external.TraceID())
+	logger := logging.Named(s.Logger, "get-envoy-bootstrap-params").With("service_id", req.GetServiceId(), "request_id", external.TraceID())
 
-	logger.Trace("Started processing request")
-	defer logger.Trace("Finished processing request")
+	logging.Trace(ctx, logger, "Started processing request")
+	defer logging.Trace(ctx, logger, "Finished processing request")
 
 	options, err := external.QueryOptionsFromContext(ctx)
 	if err != nil {
@@ -65,7 +65,7 @@ func (s *Server) GetEnvoyBootstrapParams(ctx context.Context, req *pbdataplane.G
 		nil,
 		store,
 		svc.ToNodeService(),
-		logging.ToSlog(logger),
+		logger,
 	)
 	if err != nil {
 		logger.Error("Error merging with central config", "error", err)

@@ -14,12 +14,11 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/hashicorp/go-hclog"
-
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/auth"
 	"github.com/infrashift/openmiso/agent/grpc-external/testutils"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbacl"
 )
 
@@ -34,7 +33,7 @@ func TestServer_Logout_Success(t *testing.T) {
 		InPrimaryDatacenter: true,
 		ForwardRPC:          noopForwardRPC,
 		LocalTokensEnabled:  noopLocalTokensEnabled,
-		Logger:              hclog.NewNullLogger(),
+		Logger:              logging.NewDiscard(),
 		NewTokenWriter:      func() TokenWriter { return tokenWriter },
 	})
 
@@ -47,7 +46,7 @@ func TestServer_Logout_Success(t *testing.T) {
 func TestServer_Logout_EmptyToken(t *testing.T) {
 	server := NewServer(Config{
 		ACLsEnabled: true,
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 	})
 
 	_, err := server.Logout(context.Background(), &pbacl.LogoutRequest{
@@ -61,7 +60,7 @@ func TestServer_Logout_EmptyToken(t *testing.T) {
 func TestServer_Logout_ACLsDisabled(t *testing.T) {
 	server := NewServer(Config{
 		ACLsEnabled:               false,
-		Logger:                    hclog.NewNullLogger(),
+		Logger:                    logging.NewDiscard(),
 		ValidateEnterpriseRequest: noopValidateEnterpriseRequest,
 		ForwardRPC:                noopForwardRPC,
 		LocalTokensEnabled:        noopLocalTokensEnabled,
@@ -77,7 +76,7 @@ func TestServer_Logout_ACLsDisabled(t *testing.T) {
 func TestServer_Logout_LocalTokensDisabled(t *testing.T) {
 	server := NewServer(Config{
 		ACLsEnabled:        true,
-		Logger:             hclog.NewNullLogger(),
+		Logger:             logging.NewDiscard(),
 		ForwardRPC:         noopForwardRPC,
 		LocalTokensEnabled: func() bool { return false },
 	})
@@ -96,7 +95,7 @@ func TestServer_Logout_NoSuchToken(t *testing.T) {
 
 	server := NewServer(Config{
 		ACLsEnabled:        true,
-		Logger:             hclog.NewNullLogger(),
+		Logger:             logging.NewDiscard(),
 		ForwardRPC:         noopForwardRPC,
 		LocalTokensEnabled: noopLocalTokensEnabled,
 		NewTokenWriter:     func() TokenWriter { return tokenWriter },
@@ -117,7 +116,7 @@ func TestServer_Logout_PermissionDenied(t *testing.T) {
 		InPrimaryDatacenter: true,
 		ForwardRPC:          noopForwardRPC,
 		LocalTokensEnabled:  noopLocalTokensEnabled,
-		Logger:              hclog.NewNullLogger(),
+		Logger:              logging.NewDiscard(),
 		NewTokenWriter:      func() TokenWriter { return tokenWriter },
 	})
 
@@ -134,7 +133,7 @@ func TestServer_Logout_RPCForwarding(t *testing.T) {
 
 	dc1 := NewServer(Config{
 		ACLsEnabled:        true,
-		Logger:             hclog.NewNullLogger(),
+		Logger:             logging.NewDiscard(),
 		NewTokenWriter:     func() TokenWriter { return tokenWriter },
 		ForwardRPC:         noopForwardRPC,
 		LocalTokensEnabled: func() bool { return true },
@@ -149,7 +148,7 @@ func TestServer_Logout_RPCForwarding(t *testing.T) {
 
 	dc2 := NewServer(Config{
 		ACLsEnabled: true,
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		ForwardRPC: func(rpcInfo structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
 			return true, fn(dc1Conn)
 		},
@@ -181,7 +180,7 @@ func TestServer_Logout_GlobalWritesForwardedToPrimaryDC(t *testing.T) {
 		ACLsEnabled:         true,
 		InPrimaryDatacenter: true,
 		LocalTokensEnabled:  noopLocalTokensEnabled,
-		Logger:              hclog.NewNullLogger(),
+		Logger:              logging.NewDiscard(),
 		NewTokenWriter:      func() TokenWriter { return tokenWriter },
 		ForwardRPC: func(info structs.RPCInfo, _ func(*grpc.ClientConn) error) (bool, error) {
 			forwardedRequestDatacenter = info.RequestDatacenter()
@@ -200,7 +199,7 @@ func TestServer_Logout_GlobalWritesForwardedToPrimaryDC(t *testing.T) {
 		ACLsEnabled:         true,
 		InPrimaryDatacenter: false,
 		LocalTokensEnabled:  noopLocalTokensEnabled,
-		Logger:              hclog.NewNullLogger(),
+		Logger:              logging.NewDiscard(),
 		PrimaryDatacenter:   "primary",
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
 			dc := info.RequestDatacenter()

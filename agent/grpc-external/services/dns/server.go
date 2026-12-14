@@ -6,9 +6,9 @@ package dns
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/miekg/dns"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -24,7 +24,7 @@ type LocalAddr struct {
 }
 
 type Config struct {
-	Logger      hclog.Logger
+	Logger      *slog.Logger
 	DNSServeMux *dns.ServeMux
 	LocalAddr   LocalAddr
 }
@@ -46,7 +46,7 @@ type BufferResponseWriter struct {
 	responseBuffer []byte
 	LocalAddress   net.Addr
 	RemoteAddress  net.Addr
-	Logger         hclog.Logger
+	Logger         *slog.Logger
 }
 
 // LocalAddr returns the net.Addr of the server

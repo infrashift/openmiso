@@ -1174,7 +1174,7 @@ func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
 			return s.loadAuthMethod(methodName, entMeta)
 		},
 		LocalTokensEnabled:        s.LocalTokensEnabled,
-		Logger:                    logger.Named("grpc-api.acl"),
+		Logger:                    logging.ToSlog(logger.Named("grpc-api.acl")),
 		NewLogin:                  func() aclgrpc.Login { return s.aclLogin() },
 		NewTokenWriter:            func() aclgrpc.TokenWriter { return s.aclTokenWriter() },
 		PrimaryDatacenter:         s.config.PrimaryDatacenter,
@@ -1185,7 +1185,7 @@ func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
 	s.externalConnectCAServer = connectca.NewServer(connectca.Config{
 		Publisher:   s.publisher,
 		GetStore:    func() connectca.StateStore { return s.FSM().State() },
-		Logger:      logger.Named("grpc-api.connect-ca"),
+		Logger:      logging.ToSlog(logger.Named("grpc-api.connect-ca")),
 		ACLResolver: s.ACLResolver,
 		CAManager:   s.caManager,
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
@@ -1197,7 +1197,7 @@ func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
 
 	dataplane.NewServer(dataplane.Config{
 		GetStore:    func() dataplane.StateStore { return s.FSM().State() },
-		Logger:      logger.Named("grpc-api.dataplane"),
+		Logger:      logging.ToSlog(logger.Named("grpc-api.dataplane")),
 		ACLResolver: s.ACLResolver,
 		Datacenter:  s.config.Datacenter,
 	}).Register(s.externalGRPCServer)
@@ -1205,7 +1205,7 @@ func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
 	serverdiscovery.NewServer(serverdiscovery.Config{
 		Publisher:   s.publisher,
 		ACLResolver: s.ACLResolver,
-		Logger:      logger.Named("grpc-api.server-discovery"),
+		Logger:      logging.ToSlog(logger.Named("grpc-api.server-discovery")),
 	}).Register(s.externalGRPCServer)
 
 	s.peeringBackend = NewPeeringBackend(s)

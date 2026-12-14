@@ -15,9 +15,9 @@ import (
 	"google.golang.org/grpc/keepalive"
 
 	"github.com/hashicorp/go-connlimit"
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/consul/rate"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // readClosed reads until the server closes the connection. It returns nil
@@ -71,7 +71,7 @@ func TestLimitListener_MaxConnsPerClient(t *testing.T) {
 	inner := listenTCP(t)
 	var limiter connlimit.Limiter
 	limiter.SetConfig(connlimit.Config{MaxConnsPerClientIP: 1})
-	l := LimitListener(inner, &limiter, hclog.NewNullLogger())
+	l := LimitListener(inner, &limiter, logging.NewDiscard())
 	t.Cleanup(func() {
 		if closeErr := l.Close(); closeErr != nil {
 			t.Logf("close listener: %v", closeErr)
@@ -112,7 +112,7 @@ func TestLimitListener_MaxConnsPerClient(t *testing.T) {
 func TestNewServer_HandshakeTimeout(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer(hclog.NewNullLogger(), nil, nil, rate.NullRequestLimitsHandler(),
+	srv := NewServer(logging.NewDiscard(), nil, nil, rate.NullRequestLimitsHandler(),
 		keepalive.ServerParameters{}, grpc.ConnectionTimeout(200*time.Millisecond))
 	l := listenTCP(t)
 	go func() {

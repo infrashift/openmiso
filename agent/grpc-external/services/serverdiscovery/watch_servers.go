@@ -6,8 +6,8 @@ package serverdiscovery
 import (
 	"context"
 	"errors"
+	"log/slog"
 
-	"github.com/hashicorp/go-hclog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -15,6 +15,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbserverdiscovery"
 )
 
@@ -23,10 +24,10 @@ import (
 // current set of ready servers are sent immediately at the start of the
 // stream and new updates will be sent whenver the set of ready servers changes.
 func (s *Server) WatchServers(req *pbserverdiscovery.WatchServersRequest, serverStream pbserverdiscovery.ServerDiscoveryService_WatchServersServer) error {
-	logger := s.Logger.Named("watch-servers").With("request_id", external.TraceID())
+	logger := logging.Named(s.Logger, "watch-servers").With("request_id", external.TraceID())
 
 	logger.Debug("starting stream")
-	defer logger.Trace("stream closed")
+	defer logging.Trace(serverStream.Context(), logger, "stream closed")
 
 	options, err := external.QueryOptionsFromContext(serverStream.Context())
 	if err != nil {
@@ -36,18 +37,19 @@ func (s *Server) WatchServers(req *pbserverdiscovery.WatchServersRequest, server
 	// closed due to an ACL change, we'll attempt to re-authorize and resume it to
 	// prevent unnecessarily terminating the stream.
 	var idx uint64
+	// semscope: allow(NASA-P10-02) the loop subscribes again after a forced close and stops at any other error
 	for {
 		var err error
 		idx, err = s.serveReadyServers(options.Token, idx, req, serverStream, logger)
 		if errors.Is(err, stream.ErrSubForceClosed) {
-			logger.Trace("subscription force-closed due to an ACL change or snapshot restore, will attempt to re-auth and resume")
+			logging.Trace(serverStream.Context(), logger, "subscription force-closed due to an ACL change or snapshot restore, will attempt to re-auth and resume")
 		} else {
 			return err
 		}
 	}
 }
 
-func (s *Server) serveReadyServers(token string, index uint64, req *pbserverdiscovery.WatchServersRequest, serverStream pbserverdiscovery.ServerDiscoveryService_WatchServersServer, logger hclog.Logger) (uint64, error) {
+func (s *Server) serveReadyServers(token string, index uint64, req *pbserverdiscovery.WatchServersRequest, serverStream pbserverdiscovery.ServerDiscoveryService_WatchServersServer, logger *slog.Logger) (uint64, error) {
 	if err := external.RequireAnyValidACLToken(s.ACLResolver, token); err != nil {
 		return 0, err
 	}

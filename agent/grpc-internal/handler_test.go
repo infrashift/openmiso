@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 
@@ -32,7 +33,7 @@ func TestHandler_PanicRecoveryInterceptor(t *testing.T) {
 	})
 
 	res := resolver.NewServerResolverBuilder(newConfig(t, "dc1", "server"))
-	bb := balancer.NewBuilder(res.Authority(), testutil.Logger(t))
+	bb := balancer.NewBuilder(res.Authority(), logging.ToSlog(testutil.Logger(t)))
 	registerWithGRPC(t, res, bb)
 
 	srv := newPanicTestServer(t, logger, "server-1", "dc1", nil)

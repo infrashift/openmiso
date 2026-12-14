@@ -14,13 +14,14 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/auth"
 	external "github.com/infrashift/openmiso/agent/grpc-external"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbacl"
 )
 
 // Logout destroys the given ACL token once the caller is done with it.
 func (s *Server) Logout(ctx context.Context, req *pbacl.LogoutRequest) (*pbacl.LogoutResponse, error) {
-	logger := s.Logger.Named("logout").With("request_id", external.TraceID())
-	logger.Trace("request received")
+	logger := logging.Named(s.Logger, "logout").With("request_id", external.TraceID())
+	logging.Trace(ctx, logger, "request received")
 
 	if err := s.requireACLsEnabled(logger); err != nil {
 		return nil, err
@@ -32,7 +33,7 @@ func (s *Server) Logout(ctx context.Context, req *pbacl.LogoutRequest) (*pbacl.L
 
 	// Forward request to leader in the requested datacenter.
 	var rsp *pbacl.LogoutResponse
-	handled, err := s.forwardWriteDC(req.Datacenter, func(conn *grpc.ClientConn) error {
+	handled, err := s.forwardWriteDC(ctx, req.Datacenter, func(conn *grpc.ClientConn) error {
 		var err error
 		rsp, err = pbacl.NewACLServiceClient(conn).Logout(ctx, req)
 		return err
@@ -51,7 +52,7 @@ func (s *Server) Logout(ctx context.Context, req *pbacl.LogoutRequest) (*pbacl.L
 		// Writes to global tokens must be forwarded to the primary DC.
 		req.Datacenter = s.PrimaryDatacenter
 
-		_, err = s.forwardWriteDC(s.PrimaryDatacenter, func(conn *grpc.ClientConn) error {
+		_, err = s.forwardWriteDC(ctx, s.PrimaryDatacenter, func(conn *grpc.ClientConn) error {
 			var err error
 			rsp, err = pbacl.NewACLServiceClient(conn).Logout(ctx, req)
 			return err

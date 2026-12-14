@@ -5,8 +5,7 @@ package serverdiscovery
 
 import (
 	"google.golang.org/grpc"
-
-	"github.com/hashicorp/go-hclog"
+	"log/slog"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/acl/resolver"
@@ -20,7 +19,7 @@ type Server struct {
 
 type Config struct {
 	Publisher   EventPublisher
-	Logger      hclog.Logger
+	Logger      *slog.Logger
 	ACLResolver ACLResolver
 }
 

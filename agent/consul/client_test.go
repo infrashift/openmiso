@@ -534,7 +534,7 @@ func newDefaultDeps(t *testing.T, c *Config) Deps {
 		resolver.Deregister(resolverBuilder.Authority())
 	})
 
-	balancerBuilder := balancer.NewBuilder(resolverBuilder.Authority(), testutil.Logger(t))
+	balancerBuilder := balancer.NewBuilder(resolverBuilder.Authority(), logging.ToSlog(testutil.Logger(t)))
 	balancerBuilder.Register()
 	t.Cleanup(balancerBuilder.Deregister)
 

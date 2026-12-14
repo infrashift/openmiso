@@ -5,12 +5,12 @@ package connectca
 
 import (
 	"crypto/x509"
+	"log/slog"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/acl"
@@ -27,7 +27,7 @@ type Server struct {
 type Config struct {
 	Publisher      EventPublisher
 	GetStore       func() StateStore
-	Logger         hclog.Logger
+	Logger         *slog.Logger
 	ACLResolver    ACLResolver
 	CAManager      CAManager
 	ForwardRPC     func(structs.RPCInfo, func(*grpc.ClientConn) error) (bool, error)

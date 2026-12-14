@@ -7,12 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/connect"
@@ -20,6 +19,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbconnectca"
 )
 
@@ -31,9 +31,9 @@ func (s *Server) WatchRoots(_ *pbconnectca.WatchRootsRequest, serverStream pbcon
 		return err
 	}
 
-	logger := s.Logger.Named("watch-roots").With("request_id", external.TraceID())
-	logger.Trace("starting stream")
-	defer logger.Trace("stream closed")
+	logger := logging.Named(s.Logger, "watch-roots").With("request_id", external.TraceID())
+	logging.Trace(serverStream.Context(), logger, "starting stream")
+	defer logging.Trace(serverStream.Context(), logger, "stream closed")
 
 	options, err := external.QueryOptionsFromContext(serverStream.Context())
 	if err != nil {
@@ -44,11 +44,12 @@ func (s *Server) WatchRoots(_ *pbconnectca.WatchRootsRequest, serverStream pbcon
 	// closed due to an ACL change, we'll attempt to re-authorize and resume it to
 	// prevent unnecessarily terminating the stream.
 	var idx uint64
+	// semscope: allow(NASA-P10-02) the loop subscribes again after a forced close and stops at any other error
 	for {
 		var err error
 		idx, err = s.serveRoots(options.Token, idx, serverStream, logger)
 		if errors.Is(err, stream.ErrSubForceClosed) {
-			logger.Trace("subscription force-closed due to an ACL change or snapshot restore, will attempt to re-auth and resume")
+			logging.Trace(serverStream.Context(), logger, "subscription force-closed due to an ACL change or snapshot restore, will attempt to re-auth and resume")
 		} else {
 			return err
 		}
@@ -59,7 +60,7 @@ func (s *Server) serveRoots(
 	token string,
 	idx uint64,
 	serverStream pbconnectca.ConnectCAService_WatchRootsServer,
-	logger hclog.Logger,
+	logger *slog.Logger,
 ) (uint64, error) {
 	if err := external.RequireAnyValidACLToken(s.ACLResolver, token); err != nil {
 		return 0, err
@@ -185,7 +186,7 @@ func (s *Server) authorize(token string) error {
 	return nil
 }
 
-func getTrustDomain(store StateStore, logger hclog.Logger) (string, error) {
+func getTrustDomain(store StateStore, logger *slog.Logger) (string, error) {
 	_, cfg, err := store.CAConfig(nil)
 	switch {
 	case err != nil:

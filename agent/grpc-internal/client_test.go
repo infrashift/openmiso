@@ -22,6 +22,7 @@ import (
 	"github.com/infrashift/openmiso/agent/grpc-middleware/testutil/testservice"
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/freeport"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/tlsutil"
@@ -144,7 +145,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler(t *testing.T) {
 	// if this test is failing because of expired certificates
 	// use the procedure in test/CA-GENERATION.md
 	res := resolver.NewServerResolverBuilder(newConfig(t, "dc1", "server"))
-	bb := balancer.NewBuilder(res.Authority(), testutil.Logger(t))
+	bb := balancer.NewBuilder(res.Authority(), logging.ToSlog(testutil.Logger(t)))
 	registerWithGRPC(t, res, bb)
 
 	tlsConf, err := tlsutil.NewConfigurator(&tlsutil.Config{
@@ -200,7 +201,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler_viaMeshGateway(t *testing.T)
 	gwAddr := ipaddr.FormatAddressPort("127.0.0.1", freeport.GetOne(t))
 
 	res := resolver.NewServerResolverBuilder(newConfig(t, "dc2", "server"))
-	bb := balancer.NewBuilder(res.Authority(), testutil.Logger(t))
+	bb := balancer.NewBuilder(res.Authority(), logging.ToSlog(testutil.Logger(t)))
 	registerWithGRPC(t, res, bb)
 
 	tlsConf, err := tlsutil.NewConfigurator(&tlsutil.Config{
@@ -275,7 +276,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler_viaMeshGateway(t *testing.T)
 func TestClientConnPool_IntegrationWithGRPCResolver_Failover(t *testing.T) {
 	count := 4
 	res := resolver.NewServerResolverBuilder(newConfig(t, "dc1", "server"))
-	bb := balancer.NewBuilder(res.Authority(), testutil.Logger(t))
+	bb := balancer.NewBuilder(res.Authority(), logging.ToSlog(testutil.Logger(t)))
 	registerWithGRPC(t, res, bb)
 	pool := NewClientConnPool(ClientConnPoolConfig{
 		Servers:               res,
@@ -320,7 +321,7 @@ func TestClientConnPool_IntegrationWithGRPCResolver_Failover(t *testing.T) {
 func TestClientConnPool_ForwardToLeader_Failover(t *testing.T) {
 	count := 3
 	res := resolver.NewServerResolverBuilder(newConfig(t, "dc1", "server"))
-	bb := balancer.NewBuilder(res.Authority(), testutil.Logger(t))
+	bb := balancer.NewBuilder(res.Authority(), logging.ToSlog(testutil.Logger(t)))
 	registerWithGRPC(t, res, bb)
 	pool := NewClientConnPool(ClientConnPoolConfig{
 		Servers:               res,
@@ -386,7 +387,7 @@ func TestClientConnPool_IntegrationWithGRPCResolver_MultiDC(t *testing.T) {
 	dcs := []string{"dc1", "dc2", "dc3"}
 
 	res := resolver.NewServerResolverBuilder(newConfig(t, "dc1", "server"))
-	bb := balancer.NewBuilder(res.Authority(), testutil.Logger(t))
+	bb := balancer.NewBuilder(res.Authority(), logging.ToSlog(testutil.Logger(t)))
 	registerWithGRPC(t, res, bb)
 
 	pool := NewClientConnPool(ClientConnPoolConfig{

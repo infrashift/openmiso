@@ -1930,7 +1930,7 @@ func newDefaultDeps(t *testing.T, c *consul.Config) consul.Deps {
 		Datacenter:      c.Datacenter,
 	}
 
-	balancerBuilder := balancer.NewBuilder(builder.Authority(), testutil.Logger(t))
+	balancerBuilder := balancer.NewBuilder(builder.Authority(), logging.ToSlog(testutil.Logger(t)))
 	balancerBuilder.Register()
 	t.Cleanup(balancerBuilder.Deregister)
 

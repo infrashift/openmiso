@@ -5,8 +5,8 @@ package acl
 
 import (
 	"context"
+	"log/slog"
 
-	"github.com/hashicorp/go-hclog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -14,12 +14,13 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbacl"
 )
 
 type Config struct {
 	ACLsEnabled               bool
-	Logger                    hclog.Logger
+	Logger                    *slog.Logger
 	LoadAuthMethod            func(authMethod string, entMeta *acl.EnterpriseMeta) (*structs.ACLAuthMethod, Validator, error)
 	NewLogin                  func() Login
 	ForwardRPC                func(structs.RPCInfo, func(*grpc.ClientConn) error) (bool, error)
@@ -57,7 +58,7 @@ func (s *Server) Register(grpcServer *grpc.Server) {
 	pbacl.RegisterACLServiceServer(grpcServer, s)
 }
 
-func (s *Server) requireACLsEnabled(logger hclog.Logger) error {
+func (s *Server) requireACLsEnabled(logger *slog.Logger) error {
 	if s.ACLsEnabled {
 		return nil
 	}
@@ -65,7 +66,7 @@ func (s *Server) requireACLsEnabled(logger hclog.Logger) error {
 	return status.Error(codes.FailedPrecondition, acl.ErrDisabled.Error())
 }
 
-func (s *Server) requireLocalTokens(logger hclog.Logger) error {
+func (s *Server) requireLocalTokens(logger *slog.Logger) error {
 	if s.LocalTokensEnabled() {
 		return nil
 	}
@@ -73,7 +74,7 @@ func (s *Server) requireLocalTokens(logger hclog.Logger) error {
 	return status.Error(codes.FailedPrecondition, "token replication is required for auth methods to function")
 }
 
-func (s *Server) forwardWriteDC(dc string, fn func(*grpc.ClientConn) error, logger hclog.Logger) (bool, error) {
+func (s *Server) forwardWriteDC(ctx context.Context, dc string, fn func(*grpc.ClientConn) error, logger *slog.Logger) (bool, error) { // semscope: allow(NASA-P10-09) ForwardRPC takes the call as a function.
 	// For private/internal gRPC handlers, protoc-gen-rpc-glue generates the
 	// requisite methods to satisfy the structs.RPCInfo interface using fields
 	// from the pbcommon package. This service is public, so we can't use those
@@ -85,7 +86,7 @@ func (s *Server) forwardWriteDC(dc string, fn func(*grpc.ClientConn) error, logg
 	rpcInfo.Datacenter = dc
 
 	return s.ForwardRPC(&rpcInfo, func(conn *grpc.ClientConn) error {
-		logger.Trace("forwarding RPC", "datacenter", dc)
+		logging.Trace(ctx, logger, "forwarding RPC", "datacenter", dc)
 		return fn(conn)
 	})
 }

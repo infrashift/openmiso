@@ -1013,7 +1013,7 @@ func (a *Agent) listenAndServeDNS() error {
 	s, _ := NewDNSServer(a)
 
 	grpcDNS.NewServer(grpcDNS.Config{
-		Logger:      a.logger.Named("grpc-api.dns"),
+		Logger:      logging.ToSlog(a.logger.Named("grpc-api.dns")),
 		DNSServeMux: s.mux,
 		LocalAddr:   grpcDNS.LocalAddr{IP: net.IPv4(127, 0, 0, 1), Port: a.config.GRPCPort},
 	}).Register(a.externalGRPCServer)

@@ -14,14 +14,15 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/auth"
 	external "github.com/infrashift/openmiso/agent/grpc-external"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbacl"
 )
 
 // Login exchanges the presented bearer token for a Consul ACL token using a
 // configured auth method.
 func (s *Server) Login(ctx context.Context, req *pbacl.LoginRequest) (*pbacl.LoginResponse, error) {
-	logger := s.Logger.Named("login").With("request_id", external.TraceID())
-	logger.Trace("request received")
+	logger := logging.Named(s.Logger, "login").With("request_id", external.TraceID())
+	logging.Trace(ctx, logger, "request received")
 
 	if err := s.requireACLsEnabled(logger); err != nil {
 		return nil, err
@@ -36,7 +37,7 @@ func (s *Server) Login(ctx context.Context, req *pbacl.LoginRequest) (*pbacl.Log
 
 	// Forward request to leader in the correct datacenter.
 	var rsp *pbacl.LoginResponse
-	handled, err := s.forwardWriteDC(req.Datacenter, func(conn *grpc.ClientConn) error {
+	handled, err := s.forwardWriteDC(ctx, req.Datacenter, func(conn *grpc.ClientConn) error {
 		var err error
 		rsp, err = pbacl.NewACLServiceClient(conn).Login(ctx, req)
 		return err

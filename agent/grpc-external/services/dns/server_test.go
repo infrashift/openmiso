@@ -9,13 +9,13 @@ import (
 	"net"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/grpc"
 
 	"github.com/infrashift/openmiso/agent/grpc-external/testutils"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbdns"
 )
 
@@ -60,7 +60,7 @@ func (s *DNSTestSuite) TestProxy_Success() {
 	mux := dns.NewServeMux()
 	mux.Handle(".", dns.HandlerFunc(helloServer))
 	server := NewServer(Config{
-		Logger:      hclog.Default(),
+		Logger:      logging.NewStderr(),
 		DNSServeMux: mux,
 		LocalAddr: LocalAddr{
 			net.IPv4(127, 0, 0, 1),

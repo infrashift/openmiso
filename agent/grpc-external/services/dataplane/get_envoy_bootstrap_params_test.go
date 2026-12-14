@@ -7,7 +7,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -19,6 +18,7 @@ import (
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/grpc-external/testutils"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbdataplane"
 	"github.com/infrashift/openmiso/types"
 )
@@ -142,7 +142,7 @@ func TestGetEnvoyBootstrapParams_Success(t *testing.T) {
 
 		server := NewServer(Config{
 			GetStore:    func() StateStore { return store },
-			Logger:      hclog.NewNullLogger(),
+			Logger:      logging.NewDiscard(),
 			ACLResolver: aclResolver,
 			Datacenter:  serverDC,
 		})
@@ -267,7 +267,7 @@ func TestGetEnvoyBootstrapParams_Error(t *testing.T) {
 
 		server := NewServer(Config{
 			GetStore:    func() StateStore { return store },
-			Logger:      hclog.NewNullLogger(),
+			Logger:      logging.NewDiscard(),
 			ACLResolver: aclResolver,
 		})
 		client := testClient(t, server)
@@ -336,7 +336,7 @@ func TestGetEnvoyBootstrapParams_Unauthenticated(t *testing.T) {
 
 	server := NewServer(Config{
 		GetStore:    func() StateStore { return store },
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		ACLResolver: aclResolver,
 	})
 	client := testClient(t, server)
@@ -365,7 +365,7 @@ func TestGetEnvoyBootstrapParams_PermissionDenied(t *testing.T) {
 
 	server := NewServer(Config{
 		GetStore:    func() StateStore { return store },
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		ACLResolver: aclResolver,
 	})
 	client := testClient(t, server)

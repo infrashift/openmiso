@@ -27,6 +27,7 @@ import (
 	"github.com/hashicorp/go-uuid"
 
 	"github.com/infrashift/openmiso/agent/grpc-middleware/testutil/testservice"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
@@ -41,7 +42,7 @@ func TestBalancer(t *testing.T) {
 
 		target, authority, res := stubResolver(t, server1, server2)
 
-		balancerBuilder := NewBuilder(authority, testutil.Logger(t))
+		balancerBuilder := NewBuilder(authority, logging.ToSlog(testutil.Logger(t)))
 		balancerBuilder.Register()
 		t.Cleanup(balancerBuilder.Deregister)
 
@@ -86,7 +87,7 @@ func TestBalancer(t *testing.T) {
 
 		target, authority, res := stubResolver(t, server1, server2)
 
-		balancerBuilder := NewBuilder(authority, testutil.Logger(t))
+		balancerBuilder := NewBuilder(authority, logging.ToSlog(testutil.Logger(t)))
 		balancerBuilder.Register()
 		t.Cleanup(balancerBuilder.Deregister)
 
@@ -132,7 +133,7 @@ func TestBalancer(t *testing.T) {
 
 		target, authority, res := stubResolver(t, server1, server2)
 
-		balancerBuilder := NewBuilder(authority, testutil.Logger(t))
+		balancerBuilder := NewBuilder(authority, logging.ToSlog(testutil.Logger(t)))
 		balancerBuilder.Register()
 		t.Cleanup(balancerBuilder.Deregister)
 
@@ -187,7 +188,7 @@ func TestBalancer(t *testing.T) {
 
 		target, authority, res := stubResolver(t, server1, server2)
 
-		balancerBuilder := NewBuilder(authority, testutil.Logger(t))
+		balancerBuilder := NewBuilder(authority, logging.ToSlog(testutil.Logger(t)))
 		balancerBuilder.Register()
 		t.Cleanup(balancerBuilder.Deregister)
 

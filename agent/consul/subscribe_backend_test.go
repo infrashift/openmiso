@@ -22,6 +22,7 @@ import (
 	"github.com/infrashift/openmiso/agent/grpc-internal/resolver"
 	"github.com/infrashift/openmiso/agent/router"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbservice"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -397,7 +398,7 @@ func newClientWithGRPCPlumbing(t *testing.T, ops ...func(*Config)) (*Client, *re
 		resolver.Deregister(resolverBuilder.Authority())
 	})
 
-	balancerBuilder := balancer.NewBuilder(resolverBuilder.Authority(), testutil.Logger(t))
+	balancerBuilder := balancer.NewBuilder(resolverBuilder.Authority(), logging.ToSlog(testutil.Logger(t)))
 	balancerBuilder.Register()
 	t.Cleanup(balancerBuilder.Deregister)
 

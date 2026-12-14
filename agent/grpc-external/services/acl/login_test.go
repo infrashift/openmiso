@@ -15,12 +15,11 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/hashicorp/go-hclog"
-
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/grpc-external/testutils"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbacl"
 )
 
@@ -45,7 +44,7 @@ func TestServer_Login_Success(t *testing.T) {
 
 	server := NewServer(Config{
 		ACLsEnabled: true,
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		LoadAuthMethod: func(methodName string, entMeta *acl.EnterpriseMeta) (*structs.ACLAuthMethod, Validator, error) {
 			return authMethod, validator, nil
 		},
@@ -82,7 +81,7 @@ func TestServer_Login_LoadAuthMethodErrors(t *testing.T) {
 		t.Run(desc, func(t *testing.T) {
 			server := NewServer(Config{
 				ACLsEnabled: true,
-				Logger:      hclog.NewNullLogger(),
+				Logger:      logging.NewDiscard(),
 				LoadAuthMethod: func(methodName string, entMeta *acl.EnterpriseMeta) (*structs.ACLAuthMethod, Validator, error) {
 					return nil, nil, tc.error
 				},
@@ -102,7 +101,7 @@ func TestServer_Login_LoadAuthMethodErrors(t *testing.T) {
 func TestServer_Login_ValidateEnterpriseRequest(t *testing.T) {
 	server := NewServer(Config{
 		ACLsEnabled:               true,
-		Logger:                    hclog.NewNullLogger(),
+		Logger:                    logging.NewDiscard(),
 		ValidateEnterpriseRequest: func(*acl.EnterpriseMeta, bool) error { return errors.New("BOOM") },
 		ForwardRPC:                noopForwardRPC,
 	})
@@ -117,7 +116,7 @@ func TestServer_Login_ValidateEnterpriseRequest(t *testing.T) {
 func TestServer_Login_ACLsDisabled(t *testing.T) {
 	server := NewServer(Config{
 		ACLsEnabled:               false,
-		Logger:                    hclog.NewNullLogger(),
+		Logger:                    logging.NewDiscard(),
 		ValidateEnterpriseRequest: noopValidateEnterpriseRequest,
 		ForwardRPC:                noopForwardRPC,
 		LocalTokensEnabled:        noopLocalTokensEnabled,
@@ -133,7 +132,7 @@ func TestServer_Login_ACLsDisabled(t *testing.T) {
 func TestServer_Login_LocalTokensDisabled(t *testing.T) {
 	server := NewServer(Config{
 		ACLsEnabled:               true,
-		Logger:                    hclog.NewNullLogger(),
+		Logger:                    logging.NewDiscard(),
 		ValidateEnterpriseRequest: noopValidateEnterpriseRequest,
 		ForwardRPC:                noopForwardRPC,
 		LocalTokensEnabled:        func() bool { return false },
@@ -153,7 +152,7 @@ func TestServer_Login_ValidateLoginError(t *testing.T) {
 
 	server := NewServer(Config{
 		ACLsEnabled: true,
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		LoadAuthMethod: func(methodName string, entMeta *acl.EnterpriseMeta) (*structs.ACLAuthMethod, Validator, error) {
 			return &structs.ACLAuthMethod{}, validator, nil
 		},
@@ -195,7 +194,7 @@ func TestServer_Login_TokenForVerifiedIdentityErrors(t *testing.T) {
 
 			server := NewServer(Config{
 				ACLsEnabled: true,
-				Logger:      hclog.NewNullLogger(),
+				Logger:      logging.NewDiscard(),
 				LoadAuthMethod: func(methodName string, entMeta *acl.EnterpriseMeta) (*structs.ACLAuthMethod, Validator, error) {
 					return &structs.ACLAuthMethod{}, validator, nil
 				},
@@ -225,7 +224,7 @@ func TestServer_Login_RPCForwarding(t *testing.T) {
 
 	dc2 := NewServer(Config{
 		ACLsEnabled: true,
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		LoadAuthMethod: func(methodName string, entMeta *acl.EnterpriseMeta) (*structs.ACLAuthMethod, Validator, error) {
 			return &structs.ACLAuthMethod{}, validator, nil
 		},
@@ -241,7 +240,7 @@ func TestServer_Login_RPCForwarding(t *testing.T) {
 
 	dc1 := NewServer(Config{
 		ACLsEnabled: true,
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
 			if dc := info.RequestDatacenter(); dc != "dc2" {
 				return false, fmt.Errorf("unexpected target datacenter: %s", dc)

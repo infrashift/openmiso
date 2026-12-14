@@ -7,7 +7,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -18,6 +17,7 @@ import (
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/grpc-external/testutils"
 	structs "github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbdataplane"
 	"github.com/infrashift/openmiso/version"
 )
@@ -35,7 +35,7 @@ func TestSupportedDataplaneFeatures_Success(t *testing.T) {
 	require.NoError(t, err)
 
 	server := NewServer(Config{
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		ACLResolver: aclResolver,
 	})
 	client := testClient(t, server)
@@ -69,7 +69,7 @@ func TestSupportedDataplaneFeatures_ACLsDisabled(t *testing.T) {
 	require.NoError(t, err)
 
 	server := NewServer(Config{
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		ACLResolver: aclResolver,
 	})
 	client := testClient(t, server)
@@ -89,7 +89,7 @@ func TestSupportedDataplaneFeatures_InvalidACLToken(t *testing.T) {
 	require.NoError(t, err)
 
 	server := NewServer(Config{
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		ACLResolver: aclResolver,
 	})
 	client := testClient(t, server)
@@ -110,7 +110,7 @@ func TestSupportedDataplaneFeatures_AnonymousACLToken(t *testing.T) {
 	require.NoError(t, err)
 
 	server := NewServer(Config{
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		ACLResolver: aclResolver,
 	})
 	client := testClient(t, server)
@@ -131,7 +131,7 @@ func TestSupportedDataplaneFeatures_NoPermissions(t *testing.T) {
 	require.NoError(t, err)
 
 	server := NewServer(Config{
-		Logger:      hclog.NewNullLogger(),
+		Logger:      logging.NewDiscard(),
 		ACLResolver: aclResolver,
 	})
 	client := testClient(t, server)

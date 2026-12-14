@@ -191,7 +191,7 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 
 	balancerBuilder := balancer.NewBuilder(
 		resolverBuilder.Authority(),
-		d.Logger.Named("grpc.balancer"),
+		logging.ToSlog(d.Logger.Named("grpc.balancer")),
 	)
 	balancerBuilder.Register()
 	d.deregisterBalancer = balancerBuilder.Deregister
