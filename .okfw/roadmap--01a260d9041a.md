@@ -136,6 +136,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 23d: `state.go`, `manager.go` and `manager_test.go` of `agent/proxycfg` are in `.lint-clean`. A `runLoop` type splits the long `unsafeRun` of the proxy state. The drain loop of `deliverLatest` has a bound. `NewManager` and the state constructors take pointers to their large config structs. Next: `upstreams.go` and `connect_proxy.go`.
    - Batch 23e: `upstreams.go` of `agent/proxycfg` is in `.lint-clean`. Small handlers split `handleUpdateUpstreams` and `resetWatchesFromChain`. The fix keeps the passthrough addresses of each target of an upstream (bug register, priority 4). The chain watch code now returns the errors that it ignored. Next: `connect_proxy.go`.
    - Batch 23f: `connect_proxy.go` of `agent/proxycfg` is in `.lint-clean`. Watch helpers split `initialize`, and one handler for each watch splits the 349 lines of `handleUpdate`. The fix stops a panic after the delete of the `service-defaults` of a destination (bug register, priority 3). Next: the gateways (`api_gateway.go`, `mesh_gateway.go`, `terminating_gateway.go`).
+   - Batch 23g: `terminating_gateway.go` of `agent/proxycfg` is in `.lint-clean`. One helper starts each watch of a linked service, and generic helpers remove the old services. They replace the 352 lines of `handleUpdate`. An open register row asks if a terminating gateway keeps the trust bundles of a deleted peer. Next: `mesh_gateway.go`.
 5. `agent/dns`.
 6. `api`, then `command`.
 
