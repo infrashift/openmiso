@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,9 +46,6 @@ func TestOperator_Usage(t *testing.T) {
 		svc.Connect.Native = true
 	}))
 
-	raw, err := a.srv.OperatorUsage(httptest.NewRecorder(), req)
-	require.NoError(t, err)
-
 	expected := map[string]structs.ServiceUsage{
 		"dc1": {
 			Services:         5,
@@ -65,7 +63,15 @@ func TestOperator_Usage(t *testing.T) {
 			Nodes:                    2,
 		},
 	}
-	require.Equal(t, expected, raw.(structs.Usage).Usage)
+	// The leader registers the consul service after the agent starts. Wait
+	// until the usage includes it.
+	retry.Run(t, func(r *retry.R) {
+		raw, err := a.srv.OperatorUsage(httptest.NewRecorder(), req)
+		require.NoError(r, err)
+		usage, ok := raw.(structs.Usage)
+		require.True(r, ok)
+		require.Equal(r, expected, usage.Usage)
+	})
 }
 
 func upsertTestService(rpc rpcFn, secret, datacenter, name, node, partition string, modifyFuncs ...func(*structs.NodeService)) error {

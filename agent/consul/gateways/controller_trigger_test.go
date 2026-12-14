@@ -17,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // startingController starts each trigger in a goroutine at once, as the real
@@ -49,7 +50,7 @@ func TestReconcileRoute_TriggerAfterAllReads(t *testing.T) {
 	publisher := stream.NewEventPublisher(time.Millisecond)
 	go publisher.Run(ctx)
 	f := fsm.NewFromDeps(fsm.Deps{
-		Logger: hclog.NewNullLogger(),
+		Logger: logging.NewDiscard(),
 		NewStateStore: func() *state.Store {
 			return state.NewStateStoreWithEventPublisher(nil, publisher)
 		},

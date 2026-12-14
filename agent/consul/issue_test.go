@@ -4,10 +4,10 @@
 package consul
 
 import (
+	"log/slog"
 	"reflect"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/raft"
 
 	consulfsm "github.com/infrashift/openmiso/agent/consul/fsm"
@@ -29,7 +29,7 @@ func makeLog(buf []byte) *raft.Log {
 func TestHealthCheckRace(t *testing.T) {
 	t.Parallel()
 	fsm := consulfsm.NewFromDeps(consulfsm.Deps{
-		Logger: hclog.New(nil),
+		Logger: slog.Default(),
 		NewStateStore: func() *state.Store {
 			return state.NewStateStore(nil)
 		},

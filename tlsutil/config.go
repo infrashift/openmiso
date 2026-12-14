@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -19,7 +20,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-multierror"
 
 	"github.com/infrashift/openmiso/lib/assert"
@@ -236,20 +236,23 @@ type Configurator struct {
 
 	// No lock protects logger. Do not change it after the Configurator
 	// starts.
-	logger hclog.Logger
+	logger *slog.Logger
+
+	// logCtx is the context of the trace lines. A trace line needs no
+	// request context, so the Configurator keeps one background context.
+	logCtx context.Context
 }
 
 // NewConfigurator creates a new Configurator and sets the provided
-// configuration.
-func NewConfigurator(config *Config, logger hclog.Logger) (*Configurator, error) {
+// configuration. If logger is nil, the Configurator uses slog.Default.
+func NewConfigurator(config *Config, logger *slog.Logger) (*Configurator, error) {
 	if logger == nil {
-		logger = hclog.New(&hclog.LoggerOptions{
-			Level: hclog.Debug,
-		})
+		logger = slog.Default()
 	}
 
 	c := &Configurator{
-		logger:               logger.Named(logging.TLSUtil),
+		logger:               logging.Named(logger, logging.TLSUtil),
+		logCtx:               context.Background(),
 		peerDatacenterUseTLS: map[string]bool{},
 	}
 	err := c.Update(config)
@@ -1009,8 +1012,8 @@ func (c *Configurator) PeeringServerName() string {
 }
 
 func (c *Configurator) log(name string) {
-	if c.logger != nil && c.logger.IsTrace() {
-		c.logger.Trace(name, "version", atomic.LoadUint64(&c.version))
+	if c.logger != nil {
+		logging.Trace(c.logCtx, c.logger, name, "version", atomic.LoadUint64(&c.version))
 	}
 }
 

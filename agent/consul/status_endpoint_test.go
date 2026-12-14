@@ -13,6 +13,7 @@ import (
 
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
 	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
+	"github.com/infrashift/openmiso/logging"
 
 	"github.com/infrashift/openmiso/agent/pool"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -44,7 +45,7 @@ func rpcClientNoClose(s *Server) (rpc.ClientCodec, error) {
 
 func insecureRPCClient(s *Server, c tlsutil.Config) (rpc.ClientCodec, error) {
 	addr := s.config.RPCAdvertise
-	configurator, err := tlsutil.NewConfigurator(&c, s.logger)
+	configurator, err := tlsutil.NewConfigurator(&c, logging.ToSlog(s.logger))
 	if err != nil {
 		return nil, err
 	}

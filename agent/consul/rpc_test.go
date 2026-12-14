@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/raft"
 	"github.com/stretchr/testify/assert"
@@ -1549,7 +1548,7 @@ func TestRPC_AuthorizeRaftRPC(t *testing.T) {
 			},
 			Domain: "miso",
 		}
-		c, err := tlsutil.NewConfigurator(&cfg, hclog.New(nil))
+		c, err := tlsutil.NewConfigurator(&cfg, nil)
 		require.NoError(t, err)
 
 		_, err = doRaftRPC(tc.conn(t, c), srv.config.NodeName)

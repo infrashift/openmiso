@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -3948,7 +3949,7 @@ func TestAPIGatewayController(t *testing.T) {
 			go publisher.Run(ctx)
 
 			fsm := fsm.NewFromDeps(fsm.Deps{
-				Logger: hclog.New(nil),
+				Logger: slog.Default(),
 				NewStateStore: func() *state.Store {
 					return state.NewStateStoreWithEventPublisher(nil, publisher)
 				},
@@ -4067,7 +4068,7 @@ func TestNewAPIGatewayController(t *testing.T) {
 
 	publisher := stream.NewEventPublisher(1 * time.Millisecond)
 	fsm := fsm.NewFromDeps(fsm.Deps{
-		Logger: hclog.New(nil),
+		Logger: slog.Default(),
 		NewStateStore: func() *state.Store {
 			return state.NewStateStoreWithEventPublisher(nil, publisher)
 		},

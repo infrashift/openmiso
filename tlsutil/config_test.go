@@ -19,7 +19,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/yamux"
 	"github.com/stretchr/testify/require"
 
@@ -1296,7 +1295,7 @@ func TestConfigurator_UpdateAutoTLSCA_DoesNotPanic(t *testing.T) {
 	config := Config{
 		Domain: "miso",
 	}
-	c, err := NewConfigurator(&config, hclog.New(nil))
+	c, err := NewConfigurator(&config, nil)
 	require.NoError(t, err)
 
 	err = c.UpdateAutoTLSCA([]string{"invalid pem"})
@@ -1626,7 +1625,7 @@ func TestConfigurator_AuthorizeInternalRPCServerConn(t *testing.T) {
 			},
 			Domain: "miso",
 		}
-		c, err := NewConfigurator(&cfg, hclog.New(nil))
+		c, err := NewConfigurator(&cfg, nil)
 		require.NoError(t, err)
 
 		s := fakeTLSConn{}

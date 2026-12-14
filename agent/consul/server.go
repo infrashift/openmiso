@@ -488,7 +488,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	incomingRPCLimiter.Register(s)
 
 	s.fsm = fsm.NewFromDeps(fsm.Deps{
-		Logger: flat.Logger,
+		Logger: logging.ToSlog(flat.Logger),
 		NewStateStore: func() *state.Store {
 			return state.NewStateStoreWithEventPublisher(gc, flat.EventPublisher)
 		},
@@ -1028,7 +1028,7 @@ func (s *Server) setupRaft() error {
 			}
 
 			tmpFsm := fsm.NewFromDeps(fsm.Deps{
-				Logger: s.logger,
+				Logger: logging.ToSlog(s.logger),
 				NewStateStore: func() *state.Store {
 					return state.NewStateStore(s.tombstoneGC)
 				},

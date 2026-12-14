@@ -13,11 +13,12 @@ import (
 
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestRestoreFromEnterprise(t *testing.T) {
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 
 	fsm := NewFromDeps(Deps{
 		Logger: logger,

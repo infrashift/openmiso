@@ -143,7 +143,7 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 		d.stopHostCollector = cancel
 	}
 
-	d.TLSConfigurator, err = tlsutil.NewConfigurator(&cfg.TLS, d.Logger)
+	d.TLSConfigurator, err = tlsutil.NewConfigurator(&cfg.TLS, logging.ToSlog(d.Logger))
 	if err != nil {
 		return d, err
 	}

@@ -45,6 +45,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/proto/private/prototest"
 	"github.com/infrashift/openmiso/sdk/freeport"
@@ -1912,7 +1913,7 @@ func newDefaultDeps(t *testing.T, c *consul.Config) consul.Deps {
 		Output: testutil.NewLogBuffer(t),
 	})
 
-	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logger)
+	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logging.ToSlog(logger))
 	require.NoError(t, err, "failed to create tls configuration")
 
 	r := router.NewRouter(logger, c.Datacenter, fmt.Sprintf("%s.%s", c.NodeName, c.Datacenter), nil)

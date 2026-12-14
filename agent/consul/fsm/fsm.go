@@ -9,10 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-raftchunking"
 	"github.com/hashicorp/raft"
 
@@ -36,7 +36,7 @@ type unboundCommand func(c *FSM, buf []byte, index uint64) interface{}
 // does not show it to other packages.
 type FSM struct {
 	deps    Deps
-	logger  hclog.Logger
+	logger  *slog.Logger
 	chunker *raftchunking.ChunkingFSM
 
 	// apply comes from commandTable. It sends each apply operation to its
@@ -54,7 +54,7 @@ type FSM struct {
 // New makes a new FSM with a blank state.
 //
 // Deprecated: use NewFromDeps.
-func New(gc *state.TombstoneGC, logger hclog.Logger) (*FSM, error) {
+func New(gc *state.TombstoneGC, logger *slog.Logger) (*FSM, error) {
 	newStateStore := func() *state.Store {
 		return state.NewStateStore(gc)
 	}
@@ -66,8 +66,9 @@ func New(gc *state.TombstoneGC, logger hclog.Logger) (*FSM, error) {
 
 // Deps are dependencies used to construct the FSM.
 type Deps struct {
-	// Logger used to emit log messages
-	Logger hclog.Logger
+	// Logger is the logger of the FSM. If it is nil, the FSM uses
+	// slog.Default.
+	Logger *slog.Logger
 	// NewStateStore returns a state.Store that the FSM uses to make changes
 	// to the state.
 	// The FSM calls NewStateStore one time when it starts, and again each
@@ -82,12 +83,12 @@ type Deps struct {
 // NewFromDeps creates a new FSM from its dependencies.
 func NewFromDeps(deps Deps) *FSM {
 	if deps.Logger == nil {
-		deps.Logger = hclog.New(&hclog.LoggerOptions{})
+		deps.Logger = slog.Default()
 	}
 
 	fsm := &FSM{
 		deps:   deps,
-		logger: deps.Logger.Named(logging.FSM),
+		logger: logging.Named(deps.Logger, logging.FSM),
 		apply:  commandTable(),
 		state:  deps.NewStateStore(),
 	}

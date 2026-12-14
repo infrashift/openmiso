@@ -308,7 +308,7 @@ func TestAgent_HTTPMaxHeaderBytes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			caConfig := tlsutil.Config{}
-			tlsConf, err := tlsutil.NewConfigurator(&caConfig, hclog.New(nil))
+			tlsConf, err := tlsutil.NewConfigurator(&caConfig, nil)
 			require.NoError(t, err)
 
 			bd := BaseDeps{
@@ -5586,7 +5586,7 @@ func TestAgent_ListenHTTP_MultipleAddresses(t *testing.T) {
 
 	ports := freeport.GetN(t, 2)
 	caConfig := tlsutil.Config{}
-	tlsConf, err := tlsutil.NewConfigurator(&caConfig, hclog.New(nil))
+	tlsConf, err := tlsutil.NewConfigurator(&caConfig, nil)
 	require.NoError(t, err)
 	bd := BaseDeps{
 		Deps: consul.Deps{

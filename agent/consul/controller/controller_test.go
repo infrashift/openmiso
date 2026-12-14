@@ -7,10 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/stretchr/testify/require"
 
@@ -34,7 +34,7 @@ func TestBasicController(t *testing.T) {
 
 	// get the store through the FSM since the publisher handlers get registered through it
 	store := fsm.NewFromDeps(fsm.Deps{
-		Logger: hclog.New(nil),
+		Logger: slog.Default(),
 		NewStateStore: func() *state.Store {
 			return state.NewStateStoreWithEventPublisher(nil, publisher)
 		},
@@ -90,7 +90,7 @@ func TestBasicController_Transform(t *testing.T) {
 
 	// get the store through the FSM since the publisher handlers get registered through it
 	store := fsm.NewFromDeps(fsm.Deps{
-		Logger: hclog.New(nil),
+		Logger: slog.Default(),
 		NewStateStore: func() *state.Store {
 			return state.NewStateStoreWithEventPublisher(nil, publisher)
 		},
@@ -135,7 +135,7 @@ func TestBasicController_Retry(t *testing.T) {
 
 	// get the store through the FSM since the publisher handlers get registered through it
 	store := fsm.NewFromDeps(fsm.Deps{
-		Logger: hclog.New(nil),
+		Logger: slog.Default(),
 		NewStateStore: func() *state.Store {
 			return state.NewStateStoreWithEventPublisher(nil, publisher)
 		},
@@ -380,7 +380,7 @@ func TestConfigEntrySubscriptions(t *testing.T) {
 
 			// get the store through the FSM since the publisher handlers get registered through it
 			store := fsm.NewFromDeps(fsm.Deps{
-				Logger: hclog.New(nil),
+				Logger: slog.Default(),
 				NewStateStore: func() *state.Store {
 					return state.NewStateStoreWithEventPublisher(nil, publisher)
 				},
@@ -516,7 +516,7 @@ func TestDiscoveryChainController(t *testing.T) {
 
 	// get the store through the FSM since the publisher handlers get registered through it
 	store := fsm.NewFromDeps(fsm.Deps{
-		Logger: hclog.New(nil),
+		Logger: slog.Default(),
 		NewStateStore: func() *state.Store {
 			return state.NewStateStoreWithEventPublisher(nil, publisher)
 		},

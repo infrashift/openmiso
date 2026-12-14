@@ -155,7 +155,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler(t *testing.T) {
 			KeyFile:        "../../test/hostname/Alice.key",
 			VerifyOutgoing: true,
 		},
-	}, hclog.New(nil))
+	}, nil)
 	require.NoError(t, err)
 
 	srv := newSimpleTestServer(t, "server-1", "dc1", tlsConf)
@@ -214,7 +214,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler_viaMeshGateway(t *testing.T)
 		},
 		Domain:   "miso",
 		NodeName: "bob",
-	}, hclog.New(nil))
+	}, nil)
 	require.NoError(t, err)
 
 	srv := newSimpleTestServer(t, "bob", "dc1", tlsConf)
@@ -243,7 +243,7 @@ func TestNewDialer_IntegrationWithTLSEnabledHandler_viaMeshGateway(t *testing.T)
 		},
 		Domain:   "miso",
 		NodeName: "betty",
-	}, hclog.New(nil))
+	}, nil)
 	require.NoError(t, err)
 
 	pool := NewClientConnPool(ClientConnPoolConfig{

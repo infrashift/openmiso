@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/raft"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/assert"
 )
@@ -42,7 +43,7 @@ func makeLog(buf []byte) *raft.Log {
 
 func TestFSM_IgnoreUnknown(t *testing.T) {
 	t.Parallel()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	fsm, err := New(nil, logger)
 	assert.Nil(t, err)
 

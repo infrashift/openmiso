@@ -20,6 +20,7 @@ import (
 
 	"github.com/hashicorp/memberlist"
 	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -484,7 +485,7 @@ func TestAutoConfig_updateTLSSettingsInConfig(t *testing.T) {
 	for name, tcase := range cases {
 		t.Run(name, func(t *testing.T) {
 			logger := testutil.Logger(t)
-			configurator, err := tlsutil.NewConfigurator(&tcase.tlsConfig, logger)
+			configurator, err := tlsutil.NewConfigurator(&tcase.tlsConfig, logging.ToSlog(logger))
 			require.NoError(t, err)
 
 			ac := &AutoConfig{
@@ -711,7 +712,7 @@ func TestAutoConfig_updateTLSCertificatesInConfig(t *testing.T) {
 			backend.On("GetCARoots").Return(&roots, nil)
 			backend.On("SignCertificate", tcase.opts.CSR, tcase.opts.SpiffeID).Return(&fakeCert, nil)
 
-			tlsConfigurator, err := tlsutil.NewConfigurator(&tcase.tlsConfig, testutil.Logger(t))
+			tlsConfigurator, err := tlsutil.NewConfigurator(&tcase.tlsConfig, logging.ToSlog(testutil.Logger(t)))
 			require.NoError(t, err)
 
 			ac := AutoConfig{
