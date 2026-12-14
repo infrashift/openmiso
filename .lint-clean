@@ -272,3 +272,5 @@ agent/proxycfg/upstreams_passthrough_test.go
 agent/proxycfg/connect_proxy.go
 agent/proxycfg/connect_proxy_destination_test.go
 agent/proxycfg/terminating_gateway.go
+agent/proxycfg/mesh_gateway.go
+agent/proxycfg/mesh_gateway_peer_servers_test.go

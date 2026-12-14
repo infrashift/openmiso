@@ -292,6 +292,7 @@ change it.
 
 ### Fixed
 
+- A mesh gateway skips a peer server address that does not parse. Before, the log said that it skipped the address, but Envoy got an empty hostname with port 0.
 - A connect proxy in transparent mode keeps its config when an operator deletes the `service-defaults` entry of a destination. Before, the empty response caused a panic, and the proxy got no more config updates.
 - A transparent proxy keeps the passthrough addresses of each target of an upstream. Before, an update of one target, for example a failover target, removed the passthrough addresses of the other targets of the upstream.
 - A JWT provider with a remote JWKS and a `CacheDuration` now gives that duration to Envoy. Before, Envoy got the nanoseconds of the duration as seconds and kept the keys for too long.

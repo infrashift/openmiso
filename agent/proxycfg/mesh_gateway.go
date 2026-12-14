@@ -5,8 +5,10 @@ package proxycfg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,30 +31,61 @@ type handlerMeshGateway struct {
 	handlerState
 }
 
-type peerAddressType string
-
-const (
-	undefinedAddressType peerAddressType = ""
-	ipAddressType        peerAddressType = "ip"
-	hostnameAddressType  peerAddressType = "hostname"
-)
-
 // initialize sets up the watches needed based on the current mesh gateway registration
 func (s *handlerMeshGateway) initialize(ctx context.Context) (ConfigSnapshot, error) {
 	snap := newConfigSnapshotFromServiceInstance(&s.serviceInstance, &s.stateConfig)
 	snap.MeshGateway.WatchedLocalServers = watch.NewMap[string, structs.CheckServiceNodes]()
 
-	// Watch for root changes
+	if err := s.watchMeshBasics(ctx); err != nil {
+		return snap, err
+	}
+	if s.proxyID.InDefaultPartition() {
+		if err := s.initializeCrossDCWatches(ctx, &snap); err != nil {
+			return snap, err
+		}
+	}
+	if err := s.initializeEntWatches(ctx); err != nil {
+		return snap, err
+	}
+	if err := s.watchMeshConfigs(ctx); err != nil {
+		return snap, err
+	}
+
+	initMeshGatewayMaps(&snap.MeshGateway)
+	return snap, nil
+}
+
+// initMeshGatewayMaps makes the empty maps of a mesh gateway snapshot. The
+// map of the service resolvers needs no init, because each update makes it
+// again.
+func initMeshGatewayMaps(mg *configSnapshotMeshGateway) {
+	mg.WatchedServices = make(map[structs.ServiceName]context.CancelFunc)
+	mg.WatchedGateways = make(map[string]context.CancelFunc)
+	mg.ServiceGroups = make(map[structs.ServiceName]structs.CheckServiceNodes)
+	mg.GatewayGroups = make(map[string]structs.CheckServiceNodes)
+	mg.ServiceResolvers = make(map[structs.ServiceName]*structs.ServiceResolverConfigEntry)
+	mg.HostnameDatacenters = make(map[string]structs.CheckServiceNodes)
+	mg.ExportedServicesWithPeers = make(map[structs.ServiceName][]string)
+	mg.DiscoveryChain = make(map[structs.ServiceName]*structs.CompiledDiscoveryChain)
+	mg.WatchedDiscoveryChains = make(map[structs.ServiceName]context.CancelFunc)
+	mg.WatchedPeeringServices = make(map[string]map[structs.ServiceName]context.CancelFunc)
+	mg.WatchedPeers = make(map[string]context.CancelFunc)
+	mg.PeeringServices = make(map[string]map[structs.ServiceName]PeeringServiceValue)
+}
+
+// watchMeshBasics watches the CA roots, the trust bundles of the peers, the
+// services and the service-resolvers.
+func (s *handlerMeshGateway) watchMeshBasics(ctx context.Context) error {
 	err := s.dataSources.CARoots.Notify(ctx, &structs.DCSpecificRequest{
 		Datacenter:   s.source.Datacenter,
 		QueryOptions: structs.QueryOptions{Token: s.token},
 		Source:       *s.source,
 	}, rootsWatchID, s.ch)
 	if err != nil {
-		return snap, err
+		return err
 	}
 
-	// Watch for all peer trust bundles we may need.
+	// Watch all the trust bundles of the peers that the gateway can need.
 	err = s.dataSources.TrustBundleList.Notify(ctx, &cachetype.TrustBundleListRequest{
 		Request: &pbpeering.TrustBundleListByServiceRequest{
 			Kind:        string(structs.ServiceKindMeshGateway),
@@ -63,27 +96,25 @@ func (s *handlerMeshGateway) initialize(ctx context.Context) (ConfigSnapshot, er
 		QueryOptions: structs.QueryOptions{Token: s.token},
 	}, peeringTrustBundlesWatchID, s.ch)
 	if err != nil {
-		return snap, err
+		return err
 	}
 
 	wildcardEntMeta := s.proxyID.WithWildcardNamespace()
 
-	// Watch for all services.
-	// Eventually we will have to watch connect enabled instances for each service as well as the
-	// destination services themselves but those notifications will be setup later.
-	// We cannot setup those watches until we know what the services are.
+	// Watch all the services. The watches of the connect instances of each
+	// service start later, after the service list arrives.
 	err = s.dataSources.ServiceList.Notify(ctx, &structs.DCSpecificRequest{
 		Datacenter:     s.source.Datacenter,
 		QueryOptions:   structs.QueryOptions{Token: s.token},
 		Source:         *s.source,
 		EnterpriseMeta: *wildcardEntMeta,
 	}, serviceListWatchID, s.ch)
-
 	if err != nil {
-		return snap, err
+		return err
 	}
 
-	// Watch service-resolvers so we can setup service subset clusters
+	// Watch the service-resolvers to set up the clusters of the service
+	// subsets.
 	err = s.dataSources.ConfigEntryList.Notify(ctx, &structs.ConfigEntryQuery{
 		Datacenter:     s.source.Datacenter,
 		QueryOptions:   structs.QueryOptions{Token: s.token},
@@ -93,21 +124,15 @@ func (s *handlerMeshGateway) initialize(ctx context.Context) (ConfigSnapshot, er
 	if err != nil {
 		s.logger.Named(logging.MeshGateway).
 			Error("failed to register watch for service-resolver config entries", "error", err)
-		return snap, err
+		return err
 	}
+	return nil
+}
 
-	if s.proxyID.InDefaultPartition() {
-		if err := s.initializeCrossDCWatches(ctx, &snap); err != nil {
-			return snap, err
-		}
-	}
-
-	if err := s.initializeEntWatches(ctx); err != nil {
-		return snap, err
-	}
-
-	// Get information about the entire service mesh.
-	err = s.dataSources.ConfigEntry.Notify(ctx, &structs.ConfigEntryQuery{
+// watchMeshConfigs watches the mesh config entry and the services that the
+// partition of this gateway exports to its peers.
+func (s *handlerMeshGateway) watchMeshConfigs(ctx context.Context) error {
+	err := s.dataSources.ConfigEntry.Notify(ctx, &structs.ConfigEntryQuery{
 		Kind:           structs.MeshConfig,
 		Name:           structs.MeshConfigMesh,
 		Datacenter:     s.source.Datacenter,
@@ -115,43 +140,21 @@ func (s *handlerMeshGateway) initialize(ctx context.Context) (ConfigSnapshot, er
 		EnterpriseMeta: *structs.DefaultEnterpriseMetaInPartition(s.proxyID.PartitionOrDefault()),
 	}, meshConfigEntryID, s.ch)
 	if err != nil {
-		return snap, err
+		return err
 	}
 
-	// Watch for all exported services from this mesh gateway's partition in any peering.
-	err = s.dataSources.ExportedPeeredServices.Notify(ctx, &structs.DCSpecificRequest{
+	return s.dataSources.ExportedPeeredServices.Notify(ctx, &structs.DCSpecificRequest{
 		Datacenter:     s.source.Datacenter,
 		QueryOptions:   structs.QueryOptions{Token: s.token},
 		Source:         *s.source,
 		EnterpriseMeta: s.proxyID.EnterpriseMeta,
 	}, exportedServiceListWatchID, s.ch)
-	if err != nil {
-		return snap, err
-	}
-
-	snap.MeshGateway.WatchedServices = make(map[structs.ServiceName]context.CancelFunc)
-	snap.MeshGateway.WatchedGateways = make(map[string]context.CancelFunc)
-	snap.MeshGateway.ServiceGroups = make(map[structs.ServiceName]structs.CheckServiceNodes)
-	snap.MeshGateway.GatewayGroups = make(map[string]structs.CheckServiceNodes)
-	snap.MeshGateway.ServiceResolvers = make(map[structs.ServiceName]*structs.ServiceResolverConfigEntry)
-	snap.MeshGateway.HostnameDatacenters = make(map[string]structs.CheckServiceNodes)
-	snap.MeshGateway.ExportedServicesWithPeers = make(map[structs.ServiceName][]string)
-	snap.MeshGateway.DiscoveryChain = make(map[structs.ServiceName]*structs.CompiledDiscoveryChain)
-	snap.MeshGateway.WatchedDiscoveryChains = make(map[structs.ServiceName]context.CancelFunc)
-	snap.MeshGateway.WatchedPeeringServices = make(map[string]map[structs.ServiceName]context.CancelFunc)
-	snap.MeshGateway.WatchedPeers = make(map[string]context.CancelFunc)
-	snap.MeshGateway.PeeringServices = make(map[string]map[structs.ServiceName]PeeringServiceValue)
-
-	// there is no need to initialize the map of service resolvers as we
-	// fully rebuild it every time we get updates
-	return snap, err
 }
 
 func (s *handlerMeshGateway) initializeCrossDCWatches(ctx context.Context, snap *ConfigSnapshot) error {
 	if s.meta[structs.MetaWANFederationKey] == "1" {
-		// Conveniently we can just use this service meta attribute in one
-		// place here to set the machinery in motion and leave the conditional
-		// behavior out of the rest of the package.
+		// This service meta attribute starts the process here, in one place.
+		// So the rest of the package does not need this condition.
 		err := s.dataSources.FederationStateListMeshGateways.Notify(ctx, &structs.DCSpecificRequest{
 			Datacenter:   s.source.Datacenter,
 			QueryOptions: structs.QueryOptions{Token: s.token},
@@ -179,19 +182,17 @@ func (s *handlerMeshGateway) initializeCrossDCWatches(ctx context.Context, snap 
 		return err
 	}
 
-	// Once we start getting notified about the datacenters we will setup watches on the
-	// gateways within those other datacenters. We cannot do that here because we don't
-	// know what they are yet.
+	// After the first update of the datacenters, the handler starts the
+	// watches of the gateways in the other datacenters. It cannot do that
+	// here, because the datacenters are not known yet.
 
 	return nil
 }
 
 func (s *handlerMeshGateway) handleUpdate(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
 	if u.Err != nil {
-		return fmt.Errorf("error filling agent cache: %v", u.Err)
+		return fmt.Errorf("error filling agent cache: %w", u.Err)
 	}
-
-	meshLogger := s.logger.Named(logging.MeshGateway)
 
 	switch u.CorrelationID {
 	case rootsWatchID:
@@ -200,626 +201,674 @@ func (s *handlerMeshGateway) handleUpdate(ctx context.Context, u UpdateEvent, sn
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
 		snap.Roots = roots
-
+		return nil
 	case federationStateListGatewaysWatchID:
-		dcIndexedNodes, ok := u.Result.(*structs.DatacenterIndexedCheckServiceNodes)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-		snap.MeshGateway.FedStateGateways = dcIndexedNodes.DatacenterNodes
-
-		for dc, nodes := range dcIndexedNodes.DatacenterNodes {
-			snap.MeshGateway.HostnameDatacenters[dc] = hostnameEndpoints(
-				s.logger.Named(logging.MeshGateway),
-				snap.Locality,
-				nodes,
-			)
-		}
-
-		for dc := range snap.MeshGateway.HostnameDatacenters {
-			if _, ok := dcIndexedNodes.DatacenterNodes[dc]; !ok {
-				delete(snap.MeshGateway.HostnameDatacenters, dc)
-			}
-		}
-
+		return s.setFedStateGateways(u, snap)
 	case serviceListWatchID:
-		services, ok := u.Result.(*structs.IndexedServiceList)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-
-		svcMap := make(map[structs.ServiceName]struct{})
-		for _, svc := range services.Services {
-			// Make sure to add every service to this map, we use it to cancel
-			// watches below.
-			svcMap[svc] = struct{}{}
-
-			if _, ok := snap.MeshGateway.WatchedServices[svc]; !ok {
-				ctx, cancel := context.WithCancel(ctx)
-				err := s.dataSources.Health.Notify(ctx, &structs.ServiceSpecificRequest{
-					Datacenter:     s.source.Datacenter,
-					QueryOptions:   structs.QueryOptions{Token: s.token},
-					ServiceName:    svc.Name,
-					Connect:        true,
-					EnterpriseMeta: svc.EnterpriseMeta,
-				}, fmt.Sprintf("connect-service:%s", svc.String()), s.ch)
-
-				if err != nil {
-					meshLogger.Error("failed to register watch for connect-service",
-						"service", svc.String(),
-						"error", err,
-					)
-					cancel()
-					return err
-				}
-				snap.MeshGateway.WatchedServices[svc] = cancel
-			}
-		}
-
-		for sid, cancelFn := range snap.MeshGateway.WatchedServices {
-			if _, ok := svcMap[sid]; !ok {
-				meshLogger.Debug("canceling watch for service", "service", sid.String())
-				// TODO (gateways) Should the sid also be deleted from snap.MeshGateway.ServiceGroups?
-				//                 Do those endpoints get cleaned up some other way?
-				delete(snap.MeshGateway.WatchedServices, sid)
-				cancelFn()
-
-				// always remove the sid from the ServiceGroups when un-watch the service
-				delete(snap.MeshGateway.ServiceGroups, sid)
-			}
-		}
-		snap.MeshGateway.WatchedServicesSet = true
-
+		return s.handleServiceList(ctx, u, snap)
 	case datacentersWatchID:
-		datacentersRaw, ok := u.Result.(*[]string)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-		if datacentersRaw == nil {
-			return fmt.Errorf("invalid response with a nil datacenter list")
-		}
-
-		datacenters := *datacentersRaw
-
-		for _, dc := range datacenters {
-			if dc == s.source.Datacenter {
-				continue
-			}
-
-			entMeta := structs.DefaultEnterpriseMetaInDefaultPartition()
-			gk := GatewayKey{Datacenter: dc, Partition: entMeta.PartitionOrDefault()}
-
-			if _, ok := snap.MeshGateway.WatchedGateways[gk.String()]; !ok {
-				ctx, cancel := context.WithCancel(ctx)
-				err := s.dataSources.InternalServiceDump.Notify(ctx, &structs.ServiceDumpRequest{
-					Datacenter:     dc,
-					QueryOptions:   structs.QueryOptions{Token: s.token},
-					ServiceKind:    structs.ServiceKindMeshGateway,
-					UseServiceKind: true,
-					Source:         *s.source,
-					EnterpriseMeta: *entMeta,
-				}, fmt.Sprintf("mesh-gateway:%s", gk.String()), s.ch)
-
-				if err != nil {
-					meshLogger.Error("failed to register watch for mesh-gateway",
-						"datacenter", dc,
-						"partition", entMeta.PartitionOrDefault(),
-						"error", err,
-					)
-					cancel()
-					return err
-				}
-				snap.MeshGateway.WatchedGateways[gk.String()] = cancel
-			}
-		}
-
-		for key, cancelFn := range snap.MeshGateway.WatchedGateways {
-			gk := gatewayKeyFromString(key)
-			if gk.Datacenter == s.source.Datacenter {
-				// Only cross-DC watches are managed by the datacenters watch.
-				continue
-			}
-
-			found := false
-			for _, dcCurrent := range datacenters {
-				if dcCurrent == gk.Datacenter {
-					found = true
-					break
-				}
-			}
-			if !found {
-				delete(snap.MeshGateway.WatchedGateways, key)
-				cancelFn()
-			}
-		}
-
+		return s.handleDatacenters(ctx, u, snap)
 	case serviceResolversWatchID:
-		configEntries, ok := u.Result.(*structs.IndexedConfigEntries)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-
-		resolvers := make(map[structs.ServiceName]*structs.ServiceResolverConfigEntry)
-		for _, entry := range configEntries.Entries {
-			if resolver, ok := entry.(*structs.ServiceResolverConfigEntry); ok {
-				resolvers[structs.NewServiceName(resolver.Name, &resolver.EnterpriseMeta)] = resolver
-			}
-		}
-		snap.MeshGateway.ServiceResolvers = resolvers
-
+		return setMeshServiceResolvers(u, snap)
 	case consulServerListWatchID:
-		resp, ok := u.Result.(*structs.IndexedCheckServiceNodes)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-
-		for _, csn := range resp.Nodes {
-			if csn.Service.Service != structs.ConsulServiceName {
-				return fmt.Errorf("expected service name %q but got %q",
-					structs.ConsulServiceName, csn.Service.Service)
-			}
-			if csn.Node.Datacenter != snap.Datacenter {
-				return fmt.Errorf("expected datacenter %q but got %q",
-					snap.Datacenter, csn.Node.Datacenter)
-			}
-		}
-
-		snap.MeshGateway.WatchedLocalServers.Set(structs.ConsulServiceName, resp.Nodes)
-
+		return setLocalServers(u, snap)
 	case exportedServiceListWatchID:
-		exportedServices, ok := u.Result.(*structs.IndexedExportedServiceList)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-
-		seenServices := make(map[structs.ServiceName][]string) // svc -> peername slice
-		for peerName, services := range exportedServices.Services {
-			for _, svc := range services {
-				seenServices[svc] = append(seenServices[svc], peerName)
-			}
-		}
-		// Sort the peer names so ultimately xDS has a stable output.
-		for svc := range seenServices {
-			sort.Strings(seenServices[svc])
-		}
-		peeredServiceList := maps.SliceOfKeys(seenServices)
-		structs.ServiceList(peeredServiceList).Sort()
-
-		snap.MeshGateway.ExportedServicesSlice = peeredServiceList
-		snap.MeshGateway.ExportedServicesWithPeers = seenServices
-		snap.MeshGateway.ExportedServicesSet = true
-
-		// Decide if we do or do not need our leaf.
-		hasExports := len(snap.MeshGateway.ExportedServicesSlice) > 0
-		if hasExports && snap.MeshGateway.LeafCertWatchCancel == nil {
-			// no watch and we need one
-			ctx, cancel := context.WithCancel(ctx)
-			err := s.dataSources.LeafCertificate.Notify(ctx, &leafcert.ConnectCALeafRequest{
-				Datacenter:     s.source.Datacenter,
-				Token:          s.token,
-				Kind:           structs.ServiceKindMeshGateway,
-				EnterpriseMeta: s.proxyID.EnterpriseMeta,
-			}, leafWatchID, s.ch)
-			if err != nil {
-				cancel()
-				return err
-			}
-			snap.MeshGateway.LeafCertWatchCancel = cancel
-		} else if !hasExports && snap.MeshGateway.LeafCertWatchCancel != nil {
-			// has watch and shouldn't
-			snap.MeshGateway.LeafCertWatchCancel()
-			snap.MeshGateway.LeafCertWatchCancel = nil
-			snap.MeshGateway.Leaf = nil
-		}
-
-		// For each service that we should be exposing, also watch disco chains
-		// in the same manner as an ingress gateway would.
-
-		for _, svc := range snap.MeshGateway.ExportedServicesSlice {
-			if _, ok := snap.MeshGateway.WatchedDiscoveryChains[svc]; ok {
-				continue
-			}
-
-			ctx, cancel := context.WithCancel(ctx)
-			err := s.dataSources.CompiledDiscoveryChain.Notify(ctx, &structs.DiscoveryChainRequest{
-				Datacenter:           s.source.Datacenter,
-				QueryOptions:         structs.QueryOptions{Token: s.token},
-				Name:                 svc.Name,
-				EvaluateInDatacenter: s.source.Datacenter,
-				EvaluateInNamespace:  svc.NamespaceOrDefault(),
-				EvaluateInPartition:  svc.PartitionOrDefault(),
-			}, "discovery-chain:"+svc.String(), s.ch)
-			if err != nil {
-				meshLogger.Error("failed to register watch for discovery chain",
-					"service", svc.String(),
-					"error", err,
-				)
-				cancel()
-				return err
-			}
-
-			snap.MeshGateway.WatchedDiscoveryChains[svc] = cancel
-		}
-
-		// Clean up data from services that were not in the update
-
-		for svc, cancelFn := range snap.MeshGateway.WatchedDiscoveryChains {
-			if _, ok := seenServices[svc]; !ok {
-				cancelFn()
-				delete(snap.MeshGateway.WatchedDiscoveryChains, svc)
-			}
-		}
-
-		// These entries are intentionally handled separately from the
-		// WatchedDiscoveryChains above. There have been situations where a
-		// discovery watch was cancelled, then fired. That update event then
-		// re-populated the DiscoveryChain map entry, which wouldn't get
-		// cleaned up since there was no known watch for it.
-
-		for svc := range snap.MeshGateway.DiscoveryChain {
-			if _, ok := seenServices[svc]; !ok {
-				delete(snap.MeshGateway.DiscoveryChain, svc)
-			}
-		}
-
+		return s.handleExportedServices(ctx, u, snap)
 	case leafWatchID:
 		leaf, ok := u.Result.(*structs.IssuedCert)
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
-
-		if hasExports := len(snap.MeshGateway.ExportedServicesSlice) > 0; !hasExports {
-			return nil // ignore this update, it's stale
+		// Without exports, the update is stale, so ignore it.
+		if len(snap.MeshGateway.ExportedServicesSlice) > 0 {
+			snap.MeshGateway.Leaf = leaf
 		}
-
-		snap.MeshGateway.Leaf = leaf
-
+		return nil
 	case peeringTrustBundlesWatchID:
-		resp, ok := u.Result.(*pbpeering.TrustBundleListByServiceResponse)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-		if len(resp.Bundles) > 0 {
-			snap.MeshGateway.PeeringTrustBundles = resp.Bundles
-		}
-		snap.MeshGateway.PeeringTrustBundlesSet = true
-
-		wildcardEntMeta := s.proxyID.WithWildcardNamespace()
-
-		// For each peer, fetch the imported services to support mesh gateway local
-		// mode.
-		for _, tb := range resp.Bundles {
-			entMeta := structs.DefaultEnterpriseMetaInDefaultPartition()
-
-			if _, ok := snap.MeshGateway.WatchedPeers[tb.PeerName]; !ok {
-				ctx, cancel := context.WithCancel(ctx)
-
-				err := s.dataSources.ServiceList.Notify(ctx, &structs.DCSpecificRequest{
-					PeerName:       tb.PeerName,
-					QueryOptions:   structs.QueryOptions{Token: s.token},
-					Source:         *s.source,
-					EnterpriseMeta: *wildcardEntMeta,
-				}, peeringServiceListWatchID+tb.PeerName, s.ch)
-
-				if err != nil {
-					meshLogger.Error("failed to register watch for mesh-gateway",
-						"peer", tb.PeerName,
-						"partition", entMeta.PartitionOrDefault(),
-						"error", err,
-					)
-					cancel()
-					return err
-				}
-				snap.MeshGateway.WatchedPeers[tb.PeerName] = cancel
-			}
-		}
-
-		for peerName, cancelFn := range snap.MeshGateway.WatchedPeers {
-			found := false
-			for _, bundle := range resp.Bundles {
-				if peerName == bundle.PeerName {
-					found = true
-					break
-				}
-			}
-			if !found {
-				delete(snap.MeshGateway.PeeringServices, peerName)
-				delete(snap.MeshGateway.WatchedPeers, peerName)
-				delete(snap.MeshGateway.WatchedPeeringServices, peerName)
-				cancelFn()
-			}
-		}
-
+		return s.handlePeeringTrustBundles(ctx, u, snap)
 	case meshConfigEntryID:
-		resp, ok := u.Result.(*structs.ConfigEntryResponse)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-
-		meshConf, ok := resp.Entry.(*structs.MeshConfigEntry)
-		if resp.Entry != nil && !ok {
-			return fmt.Errorf("invalid type for config entry: %T", resp.Entry)
-		}
-		snap.MeshGateway.MeshConfig = meshConf
-		snap.MeshGateway.MeshConfigSet = true
-
-		// If we're peering through mesh gateways it means the config entry may be deleted
-		// or the flag was disabled. Here we clean up related watches if they exist.
-		if !meshConf.PeerThroughMeshGateways() {
-			// We avoid canceling server watches when WAN federation is enabled since it
-			// always requires a watch to the local servers.
-			if s.meta[structs.MetaWANFederationKey] != "1" {
-				// If the entry was deleted we cancel watches that may have existed because of
-				// PeerThroughMeshGateways being set in the past.
-				snap.MeshGateway.WatchedLocalServers.CancelWatch(structs.ConsulServiceName)
-			}
-			if snap.MeshGateway.PeerServersWatchCancel != nil {
-				snap.MeshGateway.PeerServersWatchCancel()
-				snap.MeshGateway.PeerServersWatchCancel = nil
-
-				snap.MeshGateway.PeerServers = nil
-			}
-
-			return nil
-		}
-
-		// If PeerThroughMeshGateways is enabled, and we are in the default partition,
-		// we need to start watching the list of peering connections in all partitions
-		// to set up outbound routes for the control plane. Consul servers are in the default partition,
-		// so only mesh gateways here have his responsibility.
-		if snap.ProxyID.InDefaultPartition() &&
-			snap.MeshGateway.PeerServersWatchCancel == nil {
-
-			peeringListCtx, cancel := context.WithCancel(ctx)
-			err := s.dataSources.PeeringList.Notify(peeringListCtx, &cachetype.PeeringListRequest{
-				Request: &pbpeering.PeeringListRequest{
-					Partition: acl.WildcardPartitionName,
-				},
-				QueryOptions: structs.QueryOptions{Token: s.token},
-			}, peerServersWatchID, s.ch)
-			if err != nil {
-				meshLogger.Error("failed to register watch for peering list", "error", err)
-				cancel()
-				return err
-			}
-
-			snap.MeshGateway.PeerServersWatchCancel = cancel
-		}
-
-		// We avoid initializing Consul server watches when WAN federation is enabled since it
-		// always requires server watches.
-		if s.meta[structs.MetaWANFederationKey] == "1" {
-			return nil
-		}
-
-		if snap.MeshGateway.WatchedLocalServers.IsWatched(structs.ConsulServiceName) {
-			return nil
-		}
-
-		notifyCtx, cancel := context.WithCancel(ctx)
-		err := s.dataSources.Health.Notify(notifyCtx, &structs.ServiceSpecificRequest{
-			Datacenter:   s.source.Datacenter,
-			QueryOptions: structs.QueryOptions{Token: s.token},
-			ServiceName:  structs.ConsulServiceName,
-		}, consulServerListWatchID, s.ch)
-		if err != nil {
-			cancel()
-			return fmt.Errorf("failed to watch local consul servers: %w", err)
-		}
-
-		snap.MeshGateway.WatchedLocalServers.InitWatch(structs.ConsulServiceName, cancel)
-
+		return s.handleMeshConfig(ctx, u, snap)
 	case peerServersWatchID:
-		resp, ok := u.Result.(*pbpeering.PeeringListResponse)
+		return s.setPeerServers(u, snap)
+	default:
+		return s.handleUpdateByPrefix(ctx, u, snap)
+	}
+}
+
+// handleUpdateByPrefix handles the updates of the watches that have a
+// prefix in their `CorrelationID`.
+func (s *handlerMeshGateway) handleUpdateByPrefix(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	switch {
+	case strings.HasPrefix(u.CorrelationID, peeringServiceListWatchID):
+		return s.handlePeeringServiceList(ctx, u, snap)
+	case strings.HasPrefix(u.CorrelationID, "connect-service:"):
+		resp, ok := u.Result.(*structs.IndexedCheckServiceNodes)
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
-
-		peerServers := make(map[string]PeerServersValue)
-		for _, peering := range resp.Peerings {
-			// We only need to keep track of outbound establish connections for mesh gateway.
-			// We could also check for the peering status, but this requires a response from the leader
-			// which holds the peerstream information. We want to allow stale reads so there could be peerings in
-			// a deleting or terminating state.
-			if !peering.ShouldDial() {
-				continue
-			}
-
-			if existing, ok := peerServers[peering.PeerServerName]; ok && existing.Index >= peering.ModifyIndex {
-				// Multiple peerings can reference the same set of Consul servers, since there can be
-				// multiple partitions in a datacenter. Rather than randomly overwriting, we attempt to
-				// use the latest addresses by checking the Raft index associated with the peering.
-				continue
-			}
-
-			hostnames, ips := peerHostnamesAndIPs(meshLogger, peering.Name, peering.GetAddressesToDial())
-			if len(hostnames) > 0 {
-				peerServers[peering.PeerServerName] = PeerServersValue{
-					Addresses: hostnames,
-					Index:     peering.ModifyIndex,
-					UseCDS:    true,
-				}
-			} else if len(ips) > 0 {
-				peerServers[peering.PeerServerName] = PeerServersValue{
-					Addresses: ips,
-					Index:     peering.ModifyIndex,
-				}
-			}
+		sn := structs.ServiceNameFromString(strings.TrimPrefix(u.CorrelationID, "connect-service:"))
+		if len(resp.Nodes) > 0 {
+			snap.MeshGateway.ServiceGroups[sn] = resp.Nodes
+		} else {
+			delete(snap.MeshGateway.ServiceGroups, sn)
 		}
-
-		snap.MeshGateway.PeerServers = peerServers
-
+		return nil
+	case strings.HasPrefix(u.CorrelationID, "peering-connect-service:"):
+		return s.setPeeringServiceNodes(u, snap)
+	case strings.HasPrefix(u.CorrelationID, "mesh-gateway:"):
+		return s.setGatewayGroup(u, snap)
+	case strings.HasPrefix(u.CorrelationID, "discovery-chain:"):
+		resp, ok := u.Result.(*structs.DiscoveryChainResponse)
+		if !ok {
+			return fmt.Errorf("invalid type for response: %T", u.Result)
+		}
+		svc := structs.ServiceNameFromString(strings.TrimPrefix(u.CorrelationID, "discovery-chain:"))
+		if !snap.MeshGateway.IsServiceExported(svc) {
+			delete(snap.MeshGateway.DiscoveryChain, svc)
+			s.logger.Trace("discovery-chain watch fired for unknown service", "service", svc)
+			return nil
+		}
+		snap.MeshGateway.DiscoveryChain[svc] = resp.Chain
+		return nil
 	default:
-		switch {
-		case strings.HasPrefix(u.CorrelationID, peeringServiceListWatchID):
-			services, ok := u.Result.(*structs.IndexedServiceList)
-			if !ok {
-				return fmt.Errorf("invalid type for response: %T", u.Result)
-			}
+		return s.handleEntUpdate(s.logger.Named(logging.MeshGateway), ctx, u, snap)
+	}
+}
 
-			peerName := strings.TrimPrefix(u.CorrelationID, peeringServiceListWatchID)
+// setFedStateGateways stores the mesh gateways of the federation states, and
+// the gateways that have a hostname as their address.
+func (s *handlerMeshGateway) setFedStateGateways(u UpdateEvent, snap *ConfigSnapshot) error {
+	dcIndexedNodes, ok := u.Result.(*structs.DatacenterIndexedCheckServiceNodes)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+	mg := &snap.MeshGateway
+	mg.FedStateGateways = dcIndexedNodes.DatacenterNodes
 
-			svcMap := make(map[structs.ServiceName]struct{})
-
-			if _, ok := snap.MeshGateway.WatchedPeeringServices[peerName]; !ok {
-				snap.MeshGateway.WatchedPeeringServices[peerName] = make(map[structs.ServiceName]context.CancelFunc)
-			}
-
-			for _, svc := range services.Services {
-				// Make sure to add every service to this map, we use it to cancel
-				// watches below.
-				svcMap[svc] = struct{}{}
-
-				if _, ok := snap.MeshGateway.WatchedPeeringServices[peerName][svc]; !ok {
-					ctx, cancel := context.WithCancel(ctx)
-					err := s.dataSources.Health.Notify(ctx, &structs.ServiceSpecificRequest{
-						PeerName:       peerName,
-						QueryOptions:   structs.QueryOptions{Token: s.token},
-						ServiceName:    svc.Name,
-						Connect:        true,
-						EnterpriseMeta: svc.EnterpriseMeta,
-					}, fmt.Sprintf("peering-connect-service:%s:%s", peerName, svc.String()), s.ch)
-
-					if err != nil {
-						meshLogger.Error("failed to register watch for connect-service",
-							"service", svc.String(),
-							"error", err,
-						)
-						cancel()
-						return err
-					}
-					snap.MeshGateway.WatchedPeeringServices[peerName][svc] = cancel
-				}
-			}
-
-			watchedServices := snap.MeshGateway.WatchedPeeringServices[peerName]
-			for sn, cancelFn := range watchedServices {
-				if _, ok := svcMap[sn]; !ok {
-					meshLogger.Debug("canceling watch for service", "service", sn.String())
-					delete(snap.MeshGateway.WatchedPeeringServices[peerName], sn)
-					delete(snap.MeshGateway.PeeringServices[peerName], sn)
-					cancelFn()
-				}
-			}
-
-		case strings.HasPrefix(u.CorrelationID, "connect-service:"):
-			resp, ok := u.Result.(*structs.IndexedCheckServiceNodes)
-			if !ok {
-				return fmt.Errorf("invalid type for response: %T", u.Result)
-			}
-
-			sn := structs.ServiceNameFromString(strings.TrimPrefix(u.CorrelationID, "connect-service:"))
-
-			if len(resp.Nodes) > 0 {
-				snap.MeshGateway.ServiceGroups[sn] = resp.Nodes
-			} else if _, ok := snap.MeshGateway.ServiceGroups[sn]; ok {
-				delete(snap.MeshGateway.ServiceGroups, sn)
-			}
-		case strings.HasPrefix(u.CorrelationID, "peering-connect-service:"):
-			resp, ok := u.Result.(*structs.IndexedCheckServiceNodes)
-
-			if !ok {
-				return fmt.Errorf("invalid type for response: %T", u.Result)
-			}
-
-			key := strings.TrimPrefix(u.CorrelationID, "peering-connect-service:")
-			peer, snString, ok := strings.Cut(key, ":")
-
-			if ok {
-				sn := structs.ServiceNameFromString(snString)
-
-				if len(resp.Nodes) > 0 {
-					if _, ok := snap.MeshGateway.PeeringServices[peer]; !ok {
-						snap.MeshGateway.PeeringServices[peer] = make(map[structs.ServiceName]PeeringServiceValue)
-					}
-
-					if eps := hostnameEndpoints(s.logger, GatewayKey{}, resp.Nodes); len(eps) > 0 {
-						snap.MeshGateway.PeeringServices[peer][sn] = PeeringServiceValue{
-							Nodes:  eps,
-							UseCDS: true,
-						}
-					} else {
-						snap.MeshGateway.PeeringServices[peer][sn] = PeeringServiceValue{
-							Nodes: resp.Nodes,
-						}
-					}
-				} else if _, ok := snap.MeshGateway.PeeringServices[peer]; ok {
-					delete(snap.MeshGateway.PeeringServices[peer], sn)
-				}
-			}
-
-		case strings.HasPrefix(u.CorrelationID, "mesh-gateway:"):
-			resp, ok := u.Result.(*structs.IndexedCheckServiceNodes)
-			if !ok {
-				return fmt.Errorf("invalid type for response: %T", u.Result)
-			}
-
-			key := strings.TrimPrefix(u.CorrelationID, "mesh-gateway:")
-			delete(snap.MeshGateway.GatewayGroups, key)
-			delete(snap.MeshGateway.HostnameDatacenters, key)
-
-			if len(resp.Nodes) > 0 {
-				snap.MeshGateway.GatewayGroups[key] = resp.Nodes
-				snap.MeshGateway.HostnameDatacenters[key] = hostnameEndpoints(
-					s.logger.Named(logging.MeshGateway),
-					snap.Locality,
-					resp.Nodes,
-				)
-			}
-
-		case strings.HasPrefix(u.CorrelationID, "discovery-chain:"):
-			resp, ok := u.Result.(*structs.DiscoveryChainResponse)
-			if !ok {
-				return fmt.Errorf("invalid type for response: %T", u.Result)
-			}
-			svcString := strings.TrimPrefix(u.CorrelationID, "discovery-chain:")
-			svc := structs.ServiceNameFromString(svcString)
-
-			if !snap.MeshGateway.IsServiceExported(svc) {
-				delete(snap.MeshGateway.DiscoveryChain, svc)
-				s.logger.Trace("discovery-chain watch fired for unknown service", "service", svc)
-				return nil
-			}
-
-			snap.MeshGateway.DiscoveryChain[svc] = resp.Chain
-
-		default:
-			if err := s.handleEntUpdate(meshLogger, ctx, u, snap); err != nil {
-				return err
-			}
+	for dc, nodes := range dcIndexedNodes.DatacenterNodes {
+		mg.HostnameDatacenters[dc] = hostnameEndpoints(s.logger.Named(logging.MeshGateway), snap.Locality, nodes)
+	}
+	for dc := range mg.HostnameDatacenters {
+		if _, ok := dcIndexedNodes.DatacenterNodes[dc]; !ok {
+			delete(mg.HostnameDatacenters, dc)
 		}
 	}
-
 	return nil
 }
 
-func peerHostnamesAndIPs(logger hclog.Logger, peerName string, addresses []string) ([]structs.ServiceAddress, []structs.ServiceAddress) {
-	var (
-		hostnames []structs.ServiceAddress
-		ips       []structs.ServiceAddress
-	)
+// handleServiceList starts a watch of the connect instances of each service,
+// and stops the watches of the services that are gone.
+func (s *handlerMeshGateway) handleServiceList(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	services, ok := u.Result.(*structs.IndexedServiceList)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
 
-	// Sort the input so that the output is also sorted.
-	sort.Strings(addresses)
+	mg := &snap.MeshGateway
+	meshLogger := s.logger.Named(logging.MeshGateway)
+	svcMap := make(map[structs.ServiceName]struct{})
+	for _, svc := range services.Services {
+		// Add each service to this map. The cleanup below uses it.
+		svcMap[svc] = struct{}{}
+		if _, ok := mg.WatchedServices[svc]; ok {
+			continue
+		}
 
-	for _, addr := range addresses {
-		ip, rawPort, splitErr := net.SplitHostPort(addr)
+		watchCtx, cancel := context.WithCancel(ctx)
+		err := s.dataSources.Health.Notify(watchCtx, &structs.ServiceSpecificRequest{
+			Datacenter:     s.source.Datacenter,
+			QueryOptions:   structs.QueryOptions{Token: s.token},
+			ServiceName:    svc.Name,
+			Connect:        true,
+			EnterpriseMeta: svc.EnterpriseMeta,
+		}, "connect-service:"+svc.String(), s.ch)
+		if err != nil {
+			meshLogger.Error("failed to register watch for connect-service",
+				"service", svc.String(),
+				"error", err,
+			)
+			cancel()
+			return err
+		}
+		mg.WatchedServices[svc] = cancel
+	}
+
+	for sid, cancelFn := range mg.WatchedServices {
+		if _, ok := svcMap[sid]; ok {
+			continue
+		}
+		meshLogger.Debug("canceling watch for service", "service", sid.String())
+		delete(mg.WatchedServices, sid)
+		cancelFn()
+		// Always remove the service from ServiceGroups when its watch stops.
+		delete(mg.ServiceGroups, sid)
+	}
+	mg.WatchedServicesSet = true
+	return nil
+}
+
+// handleDatacenters starts a watch of the mesh gateways of each other
+// datacenter, and stops the watches of the datacenters that are gone.
+func (s *handlerMeshGateway) handleDatacenters(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	datacentersRaw, ok := u.Result.(*[]string)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+	if datacentersRaw == nil {
+		return errors.New("invalid response with a nil datacenter list")
+	}
+	datacenters := *datacentersRaw
+
+	for _, dc := range datacenters {
+		if dc == s.source.Datacenter {
+			continue
+		}
+		if err := s.watchDatacenterGateways(ctx, snap, dc); err != nil {
+			return err
+		}
+	}
+
+	for key, cancelFn := range snap.MeshGateway.WatchedGateways {
+		gk := gatewayKeyFromString(key)
+		// The datacenters watch manages only the cross-DC watches.
+		if gk.Datacenter == s.source.Datacenter || slices.Contains(datacenters, gk.Datacenter) {
+			continue
+		}
+		delete(snap.MeshGateway.WatchedGateways, key)
+		cancelFn()
+	}
+	return nil
+}
+
+// watchDatacenterGateways starts the watch of the mesh gateways of the
+// datacenter dc, if it has no watch yet.
+func (s *handlerMeshGateway) watchDatacenterGateways(ctx context.Context, snap *ConfigSnapshot, dc string) error {
+	entMeta := structs.DefaultEnterpriseMetaInDefaultPartition()
+	gk := GatewayKey{Datacenter: dc, Partition: entMeta.PartitionOrDefault()}
+	if _, ok := snap.MeshGateway.WatchedGateways[gk.String()]; ok {
+		return nil
+	}
+
+	watchCtx, cancel := context.WithCancel(ctx)
+	err := s.dataSources.InternalServiceDump.Notify(watchCtx, &structs.ServiceDumpRequest{
+		Datacenter:     dc,
+		QueryOptions:   structs.QueryOptions{Token: s.token},
+		ServiceKind:    structs.ServiceKindMeshGateway,
+		UseServiceKind: true,
+		Source:         *s.source,
+		EnterpriseMeta: *entMeta,
+	}, "mesh-gateway:"+gk.String(), s.ch)
+	if err != nil {
+		s.logger.Named(logging.MeshGateway).Error("failed to register watch for mesh-gateway",
+			"datacenter", dc,
+			"partition", entMeta.PartitionOrDefault(),
+			"error", err,
+		)
+		cancel()
+		return err
+	}
+	snap.MeshGateway.WatchedGateways[gk.String()] = cancel
+	return nil
+}
+
+// setMeshServiceResolvers stores the service-resolvers by service name.
+func setMeshServiceResolvers(u UpdateEvent, snap *ConfigSnapshot) error {
+	configEntries, ok := u.Result.(*structs.IndexedConfigEntries)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	resolvers := make(map[structs.ServiceName]*structs.ServiceResolverConfigEntry)
+	for _, entry := range configEntries.Entries {
+		if resolver, ok := entry.(*structs.ServiceResolverConfigEntry); ok {
+			resolvers[structs.NewServiceName(resolver.Name, &resolver.EnterpriseMeta)] = resolver
+		}
+	}
+	snap.MeshGateway.ServiceResolvers = resolvers
+	return nil
+}
+
+// setLocalServers stores the Consul servers of the local datacenter.
+func setLocalServers(u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.IndexedCheckServiceNodes)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	for _, csn := range resp.Nodes {
+		if csn.Service.Service != structs.ConsulServiceName {
+			return fmt.Errorf("expected service name %q but got %q",
+				structs.ConsulServiceName, csn.Service.Service)
+		}
+		if csn.Node.Datacenter != snap.Datacenter {
+			return fmt.Errorf("expected datacenter %q but got %q",
+				snap.Datacenter, csn.Node.Datacenter)
+		}
+	}
+	snap.MeshGateway.WatchedLocalServers.Set(structs.ConsulServiceName, resp.Nodes)
+	return nil
+}
+
+// handleExportedServices stores the services that the gateway exports to
+// its peers. It starts or stops the leaf watch, and watches the discovery
+// chain of each exported service, as an ingress gateway does.
+func (s *handlerMeshGateway) handleExportedServices(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	exportedServices, ok := u.Result.(*structs.IndexedExportedServiceList)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	seenServices := make(map[structs.ServiceName][]string) // svc -> peer names
+	for peerName, services := range exportedServices.Services {
+		for _, svc := range services {
+			seenServices[svc] = append(seenServices[svc], peerName)
+		}
+	}
+	// Sort the peer names, so that the xDS output is stable.
+	for svc := range seenServices {
+		sort.Strings(seenServices[svc])
+	}
+	peeredServiceList := maps.SliceOfKeys(seenServices)
+	structs.ServiceList(peeredServiceList).Sort()
+
+	mg := &snap.MeshGateway
+	mg.ExportedServicesSlice = peeredServiceList
+	mg.ExportedServicesWithPeers = seenServices
+	mg.ExportedServicesSet = true
+
+	if err := s.updateMeshLeafWatch(ctx, mg); err != nil {
+		return err
+	}
+	if err := s.watchExportedChains(ctx, mg); err != nil {
+		return err
+	}
+
+	// Remove the data of the services that are not in the update.
+	for svc, cancelFn := range mg.WatchedDiscoveryChains {
+		if _, ok := seenServices[svc]; !ok {
+			cancelFn()
+			delete(mg.WatchedDiscoveryChains, svc)
+		}
+	}
+	// Clean the DiscoveryChain entries apart from WatchedDiscoveryChains. A
+	// canceled discovery watch can fire after the cancel. Then its update
+	// event fills the DiscoveryChain entry again, and no known watch cleans
+	// it up.
+	for svc := range mg.DiscoveryChain {
+		if _, ok := seenServices[svc]; !ok {
+			delete(mg.DiscoveryChain, svc)
+		}
+	}
+	return nil
+}
+
+// updateMeshLeafWatch starts the leaf watch when the gateway has exports, and
+// stops it when the gateway has none.
+func (s *handlerMeshGateway) updateMeshLeafWatch(ctx context.Context, mg *configSnapshotMeshGateway) error {
+	hasExports := len(mg.ExportedServicesSlice) > 0
+	switch {
+	case hasExports && mg.LeafCertWatchCancel == nil:
+		leafCtx, cancel := context.WithCancel(ctx)
+		err := s.dataSources.LeafCertificate.Notify(leafCtx, &leafcert.ConnectCALeafRequest{
+			Datacenter:     s.source.Datacenter,
+			Token:          s.token,
+			Kind:           structs.ServiceKindMeshGateway,
+			EnterpriseMeta: s.proxyID.EnterpriseMeta,
+		}, leafWatchID, s.ch)
+		if err != nil {
+			cancel()
+			return err
+		}
+		mg.LeafCertWatchCancel = cancel
+	case !hasExports && mg.LeafCertWatchCancel != nil:
+		mg.LeafCertWatchCancel()
+		mg.LeafCertWatchCancel = nil
+		mg.Leaf = nil
+	}
+	return nil
+}
+
+// watchExportedChains watches the discovery chain of each exported service
+// that has no watch yet.
+func (s *handlerMeshGateway) watchExportedChains(ctx context.Context, mg *configSnapshotMeshGateway) error {
+	for _, svc := range mg.ExportedServicesSlice {
+		if _, ok := mg.WatchedDiscoveryChains[svc]; ok {
+			continue
+		}
+
+		chainCtx, cancel := context.WithCancel(ctx)
+		err := s.dataSources.CompiledDiscoveryChain.Notify(chainCtx, &structs.DiscoveryChainRequest{
+			Datacenter:           s.source.Datacenter,
+			QueryOptions:         structs.QueryOptions{Token: s.token},
+			Name:                 svc.Name,
+			EvaluateInDatacenter: s.source.Datacenter,
+			EvaluateInNamespace:  svc.NamespaceOrDefault(),
+			EvaluateInPartition:  svc.PartitionOrDefault(),
+		}, "discovery-chain:"+svc.String(), s.ch)
+		if err != nil {
+			s.logger.Named(logging.MeshGateway).Error("failed to register watch for discovery chain",
+				"service", svc.String(),
+				"error", err,
+			)
+			cancel()
+			return err
+		}
+		mg.WatchedDiscoveryChains[svc] = cancel
+	}
+	return nil
+}
+
+// handlePeeringTrustBundles stores the trust bundles of the peers. For each
+// peer, it watches the imported services for the local mesh gateway mode,
+// and it stops the watches of the peers that are gone.
+func (s *handlerMeshGateway) handlePeeringTrustBundles(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*pbpeering.TrustBundleListByServiceResponse)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+	mg := &snap.MeshGateway
+	if len(resp.Bundles) > 0 {
+		mg.PeeringTrustBundles = resp.Bundles
+	}
+	mg.PeeringTrustBundlesSet = true
+
+	peers := make(map[string]struct{}, len(resp.Bundles))
+	for _, tb := range resp.Bundles {
+		peers[tb.PeerName] = struct{}{}
+		if err := s.watchPeerServiceList(ctx, mg, tb.PeerName); err != nil {
+			return err
+		}
+	}
+
+	for peerName, cancelFn := range mg.WatchedPeers {
+		if _, ok := peers[peerName]; ok {
+			continue
+		}
+		delete(mg.PeeringServices, peerName)
+		delete(mg.WatchedPeers, peerName)
+		delete(mg.WatchedPeeringServices, peerName)
+		cancelFn()
+	}
+	return nil
+}
+
+// watchPeerServiceList starts the watch of the services that the gateway
+// imports from the peer peerName, if the peer has no watch yet.
+func (s *handlerMeshGateway) watchPeerServiceList(ctx context.Context, mg *configSnapshotMeshGateway, peerName string) error {
+	if _, ok := mg.WatchedPeers[peerName]; ok {
+		return nil
+	}
+
+	watchCtx, cancel := context.WithCancel(ctx)
+	err := s.dataSources.ServiceList.Notify(watchCtx, &structs.DCSpecificRequest{
+		PeerName:       peerName,
+		QueryOptions:   structs.QueryOptions{Token: s.token},
+		Source:         *s.source,
+		EnterpriseMeta: *s.proxyID.WithWildcardNamespace(),
+	}, peeringServiceListWatchID+peerName, s.ch)
+	if err != nil {
+		s.logger.Named(logging.MeshGateway).Error("failed to register watch for mesh-gateway",
+			"peer", peerName,
+			"partition", structs.DefaultEnterpriseMetaInDefaultPartition().PartitionOrDefault(),
+			"error", err,
+		)
+		cancel()
+		return err
+	}
+	mg.WatchedPeers[peerName] = cancel
+	return nil
+}
+
+// handleMeshConfig stores the mesh config entry. When the entry lets the
+// peers connect through the mesh gateways, it watches the peer servers and
+// the local servers. Else it stops those watches.
+func (s *handlerMeshGateway) handleMeshConfig(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.ConfigEntryResponse)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+	meshConf, ok := resp.Entry.(*structs.MeshConfigEntry)
+	if resp.Entry != nil && !ok {
+		return fmt.Errorf("invalid type for config entry: %T", resp.Entry)
+	}
+	mg := &snap.MeshGateway
+	mg.MeshConfig = meshConf
+	mg.MeshConfigSet = true
+
+	wanFederation := s.meta[structs.MetaWANFederationKey] == "1"
+	if !meshConf.PeerThroughMeshGateways() {
+		// An operator deleted the entry, or its flag is off. Stop the watches
+		// that the flag started before. WAN federation always needs the watch of the
+		// local servers, so keep it then.
+		if !wanFederation {
+			mg.WatchedLocalServers.CancelWatch(structs.ConsulServiceName)
+		}
+		if mg.PeerServersWatchCancel != nil {
+			mg.PeerServersWatchCancel()
+			mg.PeerServersWatchCancel = nil
+			mg.PeerServers = nil
+		}
+		return nil
+	}
+
+	if err := s.watchPeerServers(ctx, snap); err != nil {
+		return err
+	}
+	// WAN federation starts the watch of the local servers itself.
+	if wanFederation || mg.WatchedLocalServers.IsWatched(structs.ConsulServiceName) {
+		return nil
+	}
+
+	notifyCtx, cancel := context.WithCancel(ctx)
+	err := s.dataSources.Health.Notify(notifyCtx, &structs.ServiceSpecificRequest{
+		Datacenter:   s.source.Datacenter,
+		QueryOptions: structs.QueryOptions{Token: s.token},
+		ServiceName:  structs.ConsulServiceName,
+	}, consulServerListWatchID, s.ch)
+	if err != nil {
+		cancel()
+		return fmt.Errorf("failed to watch local consul servers: %w", err)
+	}
+	mg.WatchedLocalServers.InitWatch(structs.ConsulServiceName, cancel)
+	return nil
+}
+
+// watchPeerServers watches the peerings of all the partitions, to set up the
+// outbound routes of the control plane. The Consul servers are in the
+// default partition, so only a gateway there does this.
+func (s *handlerMeshGateway) watchPeerServers(ctx context.Context, snap *ConfigSnapshot) error {
+	if !snap.ProxyID.InDefaultPartition() || snap.MeshGateway.PeerServersWatchCancel != nil {
+		return nil
+	}
+
+	peeringListCtx, cancel := context.WithCancel(ctx)
+	err := s.dataSources.PeeringList.Notify(peeringListCtx, &cachetype.PeeringListRequest{
+		Request: &pbpeering.PeeringListRequest{
+			Partition: acl.WildcardPartitionName,
+		},
+		QueryOptions: structs.QueryOptions{Token: s.token},
+	}, peerServersWatchID, s.ch)
+	if err != nil {
+		s.logger.Named(logging.MeshGateway).Error("failed to register watch for peering list", "error", err)
+		cancel()
+		return err
+	}
+	snap.MeshGateway.PeerServersWatchCancel = cancel
+	return nil
+}
+
+// setPeerServers stores the server addresses of each peering that this
+// cluster dials.
+func (s *handlerMeshGateway) setPeerServers(u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*pbpeering.PeeringListResponse)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	meshLogger := s.logger.Named(logging.MeshGateway)
+	peerServers := make(map[string]PeerServersValue)
+	for _, peering := range resp.Peerings {
+		// Keep only the outbound connections. A check of the peering status
+		// needs the leader, which holds the peer streams. This code allows
+		// stale reads, so some peerings can be in a delete or end state.
+		if !peering.ShouldDial() {
+			continue
+		}
+
+		// More than one peering can use the same Consul servers, because a
+		// datacenter can have more than one partition. Use the addresses of
+		// the peering with the latest Raft index.
+		if existing, ok := peerServers[peering.PeerServerName]; ok && existing.Index >= peering.ModifyIndex {
+			continue
+		}
+
+		hostnames, ips := peerHostnamesAndIPs(meshLogger, peering.Name, peering.GetAddressesToDial())
+		switch {
+		case len(hostnames) > 0:
+			peerServers[peering.PeerServerName] = PeerServersValue{
+				Addresses: hostnames,
+				Index:     peering.ModifyIndex,
+				UseCDS:    true,
+			}
+		case len(ips) > 0:
+			peerServers[peering.PeerServerName] = PeerServersValue{
+				Addresses: ips,
+				Index:     peering.ModifyIndex,
+			}
+		}
+	}
+	snap.MeshGateway.PeerServers = peerServers
+	return nil
+}
+
+// handlePeeringServiceList starts a watch of the connect instances of each
+// service that the gateway imports from a peer. It stops the watches of the
+// services that are gone.
+func (s *handlerMeshGateway) handlePeeringServiceList(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	services, ok := u.Result.(*structs.IndexedServiceList)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	mg := &snap.MeshGateway
+	meshLogger := s.logger.Named(logging.MeshGateway)
+	peerName := strings.TrimPrefix(u.CorrelationID, peeringServiceListWatchID)
+	if _, ok := mg.WatchedPeeringServices[peerName]; !ok {
+		mg.WatchedPeeringServices[peerName] = make(map[structs.ServiceName]context.CancelFunc)
+	}
+	watched := mg.WatchedPeeringServices[peerName]
+
+	svcMap := make(map[structs.ServiceName]struct{})
+	for _, svc := range services.Services {
+		// Add each service to this map. The cleanup below uses it.
+		svcMap[svc] = struct{}{}
+		if _, ok := watched[svc]; ok {
+			continue
+		}
+
+		watchCtx, cancel := context.WithCancel(ctx)
+		err := s.dataSources.Health.Notify(watchCtx, &structs.ServiceSpecificRequest{
+			PeerName:       peerName,
+			QueryOptions:   structs.QueryOptions{Token: s.token},
+			ServiceName:    svc.Name,
+			Connect:        true,
+			EnterpriseMeta: svc.EnterpriseMeta,
+		}, "peering-connect-service:"+peerName+":"+svc.String(), s.ch)
+		if err != nil {
+			meshLogger.Error("failed to register watch for connect-service",
+				"service", svc.String(),
+				"error", err,
+			)
+			cancel()
+			return err
+		}
+		watched[svc] = cancel
+	}
+
+	for sn, cancelFn := range watched {
+		if _, ok := svcMap[sn]; ok {
+			continue
+		}
+		meshLogger.Debug("canceling watch for service", "service", sn.String())
+		delete(watched, sn)
+		delete(mg.PeeringServices[peerName], sn)
+		cancelFn()
+	}
+	return nil
+}
+
+// setPeeringServiceNodes stores the instances of a service that the gateway
+// imports from a peer. Instances with a hostname address use CDS.
+func (s *handlerMeshGateway) setPeeringServiceNodes(u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.IndexedCheckServiceNodes)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	key := strings.TrimPrefix(u.CorrelationID, "peering-connect-service:")
+	peer, snString, ok := strings.Cut(key, ":")
+	if !ok {
+		return nil
+	}
+	sn := structs.ServiceNameFromString(snString)
+	mg := &snap.MeshGateway
+
+	if len(resp.Nodes) == 0 {
+		delete(mg.PeeringServices[peer], sn)
+		return nil
+	}
+	if _, ok := mg.PeeringServices[peer]; !ok {
+		mg.PeeringServices[peer] = make(map[structs.ServiceName]PeeringServiceValue)
+	}
+	if eps := hostnameEndpoints(s.logger, GatewayKey{}, resp.Nodes); len(eps) > 0 {
+		mg.PeeringServices[peer][sn] = PeeringServiceValue{Nodes: eps, UseCDS: true}
+		return nil
+	}
+	mg.PeeringServices[peer][sn] = PeeringServiceValue{Nodes: resp.Nodes}
+	return nil
+}
+
+// setGatewayGroup stores the mesh gateways of a datacenter, and the gateways
+// that have a hostname as their address.
+func (s *handlerMeshGateway) setGatewayGroup(u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.IndexedCheckServiceNodes)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	mg := &snap.MeshGateway
+	key := strings.TrimPrefix(u.CorrelationID, "mesh-gateway:")
+	delete(mg.GatewayGroups, key)
+	delete(mg.HostnameDatacenters, key)
+	if len(resp.Nodes) > 0 {
+		mg.GatewayGroups[key] = resp.Nodes
+		mg.HostnameDatacenters[key] = hostnameEndpoints(s.logger.Named(logging.MeshGateway), snap.Locality, resp.Nodes)
+	}
+	return nil
+}
+
+// peerHostnamesAndIPs returns the hostname addresses and the IP addresses of
+// a peer, in sorted order. It skips each address that does not parse. It
+// sorts a copy, because the slice of the caller is a field of the peering
+// that other readers share.
+func peerHostnamesAndIPs(logger hclog.Logger, peerName string, addresses []string) (hostnames, ips []structs.ServiceAddress) {
+	sorted := slices.Clone(addresses)
+	slices.Sort(sorted)
+
+	for _, addr := range sorted {
+		host, rawPort, splitErr := net.SplitHostPort(addr)
 		port, convErr := strconv.Atoi(rawPort)
-
 		if splitErr != nil || convErr != nil {
 			logger.Warn("unable to parse ip and port from peer server address. skipping address.",
 				"peer", peerName, "address", addr)
+			continue
 		}
-		if net.ParseIP(ip) != nil {
-			ips = append(ips, structs.ServiceAddress{
-				Address: ip,
-				Port:    port,
-			})
+
+		sa := structs.ServiceAddress{Address: host, Port: port}
+		if net.ParseIP(host) != nil {
+			ips = append(ips, sa)
 		} else {
-			hostnames = append(hostnames, structs.ServiceAddress{
-				Address: ip,
-				Port:    port,
-			})
+			hostnames = append(hostnames, sa)
 		}
 	}
 
