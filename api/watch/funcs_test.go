@@ -13,9 +13,11 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/url"
+	"os/exec"
 	"sync"
 	"testing"
 	"time"
@@ -26,32 +28,38 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// makeClient starts a test server and returns a client for it. The server
+// stops at the end of the test.
 func makeClient(t *testing.T) (*api.Client, *testutil.TestServer) {
-	// Skip test when -short flag provided; any tests that create a test server
-	// will take at least 100ms which is undesirable for -short
+	// A test server takes at least 100 ms, which is too slow for -short.
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
 	}
 
-	// Make client config
 	conf := api.DefaultConfig()
 
-	// Create server
 	server, err := testutil.NewTestServerConfigT(t, nil)
 	require.NoError(t, err)
+	t.Cleanup(func() { stopTestServer(t, server) })
 	conf.Address = server.HTTPAddr
 
 	server.WaitForLeader(t)
 
-	// Create client
 	client, err := api.NewClient(conf)
-	if err != nil {
-		server.Stop()
-		// guaranteed to fail but will be a nice error message
-		require.NoError(t, err)
-	}
-
+	require.NoError(t, err)
 	return client, server
+}
+
+// stopTestServer stops s. The test server does not leave the cluster on an
+// interrupt, so the agent exits with status 1. Only another error fails the
+// test.
+func stopTestServer(t *testing.T, s *testutil.TestServer) {
+	err := s.Stop()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+		return
+	}
+	require.NoError(t, err)
 }
 
 func updateConnectCA(t *testing.T, client *api.Client) {
@@ -108,7 +116,6 @@ func updateConnectCA(t *testing.T, client *api.Client) {
 func TestKeyWatch(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	var (
 		wakeups  []*api.KVPair
@@ -116,7 +123,7 @@ func TestKeyWatch(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"key", "key":"foo/bar/baz"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		var v *api.KVPair
 		if raw == nil { // nil is a valid return value
 			v = nil
@@ -175,7 +182,6 @@ func TestKeyWatch(t *testing.T) {
 func TestKeyWatch_With_PrefixDelete(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	var (
 		wakeups  []*api.KVPair
@@ -183,7 +189,7 @@ func TestKeyWatch_With_PrefixDelete(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"key", "key":"foo/bar/baz"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		var v *api.KVPair
 		if raw == nil { // nil is a valid return value
 			v = nil
@@ -243,7 +249,6 @@ func TestKeyWatch_With_PrefixDelete(t *testing.T) {
 func TestKeyPrefixWatch(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	var (
 		wakeups  []api.KVPairs
@@ -251,7 +256,7 @@ func TestKeyPrefixWatch(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"keyprefix", "prefix":"foo/"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -307,7 +312,6 @@ func TestKeyPrefixWatch(t *testing.T) {
 func TestServicesWatch(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -317,7 +321,7 @@ func TestServicesWatch(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"services"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -375,13 +379,11 @@ func TestServicesWatch(t *testing.T) {
 		_, ok = v["foo"]
 		require.True(t, ok)
 	}
-
 }
 
 func TestServicesWatch_Filter(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -391,7 +393,7 @@ func TestServicesWatch_Filter(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"services", "filter":"b in ServiceTags and a in ServiceTags"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -457,7 +459,6 @@ func TestServicesWatch_Filter(t *testing.T) {
 func TestNodesWatch(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t) // wait for AE to sync
 
@@ -467,7 +468,7 @@ func TestNodesWatch(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"nodes"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -532,7 +533,6 @@ func TestNodesWatch(t *testing.T) {
 func TestNodesWatch_Filter(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t) // wait for AE to sync
 
@@ -542,7 +542,7 @@ func TestNodesWatch_Filter(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"nodes", "filter":"Node == foo"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -608,7 +608,6 @@ func TestNodesWatch_Filter(t *testing.T) {
 func TestServiceWatch(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -618,7 +617,7 @@ func TestServiceWatch(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"service", "service":"foo", "tag":"bar", "passingonly":true}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -678,7 +677,6 @@ func TestServiceWatch(t *testing.T) {
 func TestServiceMultipleTagsWatch(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -688,7 +686,7 @@ func TestServiceMultipleTagsWatch(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"service", "service":"foo", "tag":["bar","buzz"], "passingonly":true}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -771,7 +769,6 @@ func TestServiceMultipleTagsWatch(t *testing.T) {
 func TestServiceWatch_Filter(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -781,7 +778,7 @@ func TestServiceWatch_Filter(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"service", "service":"foo", "filter":"bar in Service.Tags and buzz in Service.Tags"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -859,7 +856,6 @@ func TestServiceWatch_Filter(t *testing.T) {
 func TestChecksWatch_State(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -869,7 +865,7 @@ func TestChecksWatch_State(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"checks", "state":"warning"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -935,7 +931,6 @@ func TestChecksWatch_State(t *testing.T) {
 func TestChecksWatch_Service(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -945,7 +940,7 @@ func TestChecksWatch_Service(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"checks", "service":"foobar"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -1015,7 +1010,6 @@ func TestChecksWatch_Service(t *testing.T) {
 func TestChecksWatch_Service_Filter(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -1025,7 +1019,7 @@ func TestChecksWatch_Service_Filter(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"checks", "filter":"b in ServiceTags and a in ServiceTags"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -1095,7 +1089,6 @@ func TestChecksWatch_Service_Filter(t *testing.T) {
 func TestChecksWatch_Filter(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -1105,7 +1098,7 @@ func TestChecksWatch_Filter(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"checks", "filter":"b in ServiceTags and a in ServiceTags"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -1199,7 +1192,6 @@ func TestChecksWatch_Filter(t *testing.T) {
 func TestEventWatch(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	var (
 		wakeups  [][]*api.UserEvent
@@ -1207,7 +1199,7 @@ func TestEventWatch(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"event", "name": "foo"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return
 		}
@@ -1261,9 +1253,8 @@ func TestEventWatch(t *testing.T) {
 
 func TestConnectRootsWatch(t *testing.T) {
 	t.Parallel()
-	// makeClient will bootstrap a CA
+	// makeClient starts a server that makes a CA.
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	var (
 		wakeups  []*api.CARootList
@@ -1271,7 +1262,7 @@ func TestConnectRootsWatch(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"connect_roots"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -1314,7 +1305,7 @@ func TestConnectRootsWatch(t *testing.T) {
 		require.NotEmpty(t, originalCAID)
 	}
 
-	{ // This is the new CA showing up.
+	{ // This is the new CA.
 		v := wakeups[1]
 		require.Len(t, v.Roots, 2)
 		require.NotEqual(t, originalCAID, v.ActiveRootID)
@@ -1323,9 +1314,8 @@ func TestConnectRootsWatch(t *testing.T) {
 
 func TestConnectLeafWatch(t *testing.T) {
 	t.Parallel()
-	// makeClient will bootstrap a CA
+	// makeClient starts a server that makes a CA.
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -1347,7 +1337,7 @@ func TestConnectLeafWatch(t *testing.T) {
 	)
 
 	plan := mustParse(t, `{"type":"connect_leaf", "service":"web"}`)
-	plan.Handler = func(idx uint64, raw interface{}) {
+	plan.Handler = func(_ uint64, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}
@@ -1375,8 +1365,8 @@ func TestConnectLeafWatch(t *testing.T) {
 	start := time.Now()
 	updateConnectCA(t, c)
 
-	// Wait for second wakeup. Note due to the 30s random jitter for this endpoint
-	// this may take up to 30s.
+	// Wait for the second wakeup. The endpoint adds a random delay of up to
+	// 30 s, so the wait can take 30 s.
 	<-notifyCh
 	t.Logf("leaf cert regen took %s with jitter", time.Since(start))
 
@@ -1386,7 +1376,7 @@ func TestConnectLeafWatch(t *testing.T) {
 	require.Len(t, wakeups, 2)
 
 	var lastCert *api.LeafCert
-	{ // Initial fetch, just store the cert and return
+	{ // The first fetch. Keep the certificate.
 		v := wakeups[0]
 		require.NotNil(t, v)
 		lastCert = v
@@ -1396,10 +1386,9 @@ func TestConnectLeafWatch(t *testing.T) {
 		v := wakeups[1]
 		require.NotNil(t, v)
 
-		// TODO(banks): right now the root rotation actually causes Serial numbers
-		// to reset so these end up all being the same. That needs fixing but it's
-		// a bigger task than I want to bite off for this PR.
-		//require.NotEqual(t, lastCert.SerialNumber, v.SerialNumber)
+		// The root rotation resets the serial numbers, so the serial number
+		// of the new certificate can be the same as the old one. The test
+		// does not compare the serial numbers.
 		require.NotEqual(t, lastCert.CertPEM, v.CertPEM)
 		require.NotEqual(t, lastCert.PrivateKeyPEM, v.PrivateKeyPEM)
 		require.NotEqual(t, lastCert.ModifyIndex, v.ModifyIndex)
@@ -1409,7 +1398,6 @@ func TestConnectLeafWatch(t *testing.T) {
 func TestAgentServiceWatch(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -1429,7 +1417,7 @@ func TestAgentServiceWatch(t *testing.T) {
 	require.NoError(t, err)
 
 	plan := mustParse(t, `{"type":"agent_service", "service_id":"web"}`)
-	plan.HybridHandler = func(blockParamVal watch.BlockingParamVal, raw interface{}) {
+	plan.HybridHandler = func(_ watch.BlockingParamVal, raw interface{}) {
 		if raw == nil {
 			return // ignore
 		}

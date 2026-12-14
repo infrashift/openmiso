@@ -1,12 +1,17 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package watch runs watch plans. A watch plan sends a query that waits for a
+// change, again and again. It gives each change of the result to a handler.
 package watch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"sort"
 	"sync"
 	"time"
 
@@ -15,12 +20,12 @@ import (
 	consulapi "github.com/infrashift/openmiso/api"
 )
 
+// DefaultTimeout is the timeout of an HTTP handler that has no timeout.
 const DefaultTimeout = 10 * time.Second
 
-// Plan is the parsed version of a watch specification. A watch provides
-// the details of a query, which generates a view into the Consul data store.
-// This view is watched for changes and a handler is invoked to take any
-// appropriate actions.
+// Plan is a parsed watch specification. The watch gives the details of a
+// query. The query result is a view of the data. The plan watches the view
+// for changes and calls a handler for each change.
 type Plan struct {
 	Datacenter  string
 	Token       string
@@ -29,13 +34,13 @@ type Plan struct {
 	Exempt      map[string]interface{}
 
 	Watcher WatcherFunc
-	// Handler is kept for backward compatibility but only supports watches based
-	// on index param. To support hash based watches, set HybridHandler instead.
+	// Handler is an old field that supports only the watches with an index.
+	// For a watch with a hash, set HybridHandler.
 	Handler       HandlerFunc
 	HybridHandler HybridHandlerFunc
 
 	Logger hclog.Logger
-	// Deprecated: use Logger
+	// Deprecated: Use Logger.
 	LogOutput io.Writer
 
 	address      string
@@ -49,7 +54,9 @@ type Plan struct {
 	cancelFunc context.CancelFunc
 }
 
-type HttpHandlerConfig struct {
+// HttpHandlerConfig is the configuration of a watch handler that sends an
+// HTTP request.
+type HttpHandlerConfig struct { //nolint:revive // var-naming: the public API keeps the Consul name (ADR-0023).
 	Path          string              `mapstructure:"path"`
 	Method        string              `mapstructure:"method"`
 	Timeout       time.Duration       `mapstructure:"-"`
@@ -58,30 +65,25 @@ type HttpHandlerConfig struct {
 	TLSSkipVerify bool                `mapstructure:"tls_skip_verify"`
 }
 
-// BlockingParamVal is an interface representing the common operations needed for
-// different styles of blocking. It's used to abstract the core watch plan from
-// whether we are performing index-based or hash-based blocking.
+// BlockingParamVal has the operations of the wait parameter of a query.
+// With it, the watch plan works the same with an index and with a hash.
 type BlockingParamVal interface {
-	// Equal returns whether the other param value should be considered equal
-	// (i.e. representing no change in the watched resource). Equal must not panic
-	// if other is nil.
+	// Equal returns true if other is equal to the value, so the watched data
+	// did not change. Equal must not panic if other is nil.
 	Equal(other BlockingParamVal) bool
 
-	// Next is called when deciding which value to use on the next blocking call.
-	// It assumes the BlockingParamVal value it is called on is the most recent one
-	// returned and passes the previous one which may be nil as context. This
-	// allows types to customize logic around ordering without assuming there is
-	// an order. For example WaitIndexVal can check that the index didn't go
-	// backwards and if it did then reset to 0. Most other cases should just
-	// return themselves (the most recent value) to be used in the next request.
+	// Next returns the value for the next query. The value of the
+	// call is the most recent value. previous is the value before it, or nil.
+	// A type can use previous for its own order rules. For example,
+	// WaitIndexVal returns 0 when the index did not increase. Most types
+	// return the most recent value.
 	Next(previous BlockingParamVal) BlockingParamVal
 }
 
-// WaitIndexVal is a type representing a Consul index that implements
-// BlockingParamVal.
+// WaitIndexVal is a Consul index. It implements BlockingParamVal.
 type WaitIndexVal uint64
 
-// Equal implements BlockingParamVal
+// Equal implements BlockingParamVal.
 func (idx WaitIndexVal) Equal(other BlockingParamVal) bool {
 	if otherIdx, ok := other.(WaitIndexVal); ok {
 		return idx == otherIdx
@@ -89,24 +91,23 @@ func (idx WaitIndexVal) Equal(other BlockingParamVal) bool {
 	return false
 }
 
-// Next implements BlockingParamVal
+// Next implements BlockingParamVal.
 func (idx WaitIndexVal) Next(previous BlockingParamVal) BlockingParamVal {
 	if previous == nil {
 		return idx
 	}
 	prevIdx, ok := previous.(WaitIndexVal)
 	if ok && prevIdx == idx {
-		// This value is the same as the previous index, reset
+		// The index did not change, so start again at 0.
 		return WaitIndexVal(0)
 	}
 	return idx
 }
 
-// WaitHashVal is a type representing a Consul content hash that implements
-// BlockingParamVal.
+// WaitHashVal is a Consul content hash. It implements BlockingParamVal.
 type WaitHashVal string
 
-// Equal implements BlockingParamVal
+// Equal implements BlockingParamVal.
 func (h WaitHashVal) Equal(other BlockingParamVal) bool {
 	if otherHash, ok := other.(WaitHashVal); ok {
 		return h == otherHash
@@ -114,37 +115,38 @@ func (h WaitHashVal) Equal(other BlockingParamVal) bool {
 	return false
 }
 
-// Next implements BlockingParamVal
-func (h WaitHashVal) Next(previous BlockingParamVal) BlockingParamVal {
+// Next implements BlockingParamVal.
+func (h WaitHashVal) Next(_ BlockingParamVal) BlockingParamVal {
 	return h
 }
 
-// WatcherFunc is used to watch for a diff.
-type WatcherFunc func(*Plan) (BlockingParamVal, interface{}, error)
+// WatcherFunc runs one query of a watch. The query waits for a change.
+type WatcherFunc func(*Plan) (BlockingParamVal, interface{}, error) // semscope: allow(NASA-P10-09) the public API keeps the Consul type (ADR-0023).
 
-// HandlerFunc is used to handle new data. It only works for index-based watches
-// (which is almost all end points currently) and is kept for backwards
-// compatibility until more places can make use of hash-based watches too.
-type HandlerFunc func(uint64, interface{})
+// HandlerFunc handles new data. It supports only the watches with an index,
+// which are almost all the endpoints. It stays for the old callers.
+type HandlerFunc func(uint64, interface{}) // semscope: allow(NASA-P10-09) the public API keeps the Consul type (ADR-0023).
 
-// HybridHandlerFunc is used to handle new data. It can support either
-// index-based or hash-based watches via the BlockingParamVal.
-type HybridHandlerFunc func(BlockingParamVal, interface{})
+// HybridHandlerFunc handles new data. It supports the watches with an index
+// and the watches with a hash, through BlockingParamVal.
+type HybridHandlerFunc func(BlockingParamVal, interface{}) // semscope: allow(NASA-P10-09) the public API keeps the Consul type (ADR-0023).
 
-// Parse takes a watch query and compiles it into a WatchPlan or an error
+// Parse makes a watch plan from the parameters of a watch query. It removes
+// the parameters that it uses from params.
 func Parse(params map[string]interface{}) (*Plan, error) {
 	return ParseExempt(params, nil)
 }
 
-// ParseExempt takes a watch query and compiles it into a WatchPlan or an error
-// Any exempt parameters are stored in the Exempt map
+// ParseExempt makes a watch plan from the parameters of a watch query. It
+// puts the exempt parameters in the Exempt map of the plan. It removes the
+// parameters that it uses from params.
 func ParseExempt(params map[string]interface{}, exempt []string) (*Plan, error) {
 	plan := &Plan{
 		stopCh: make(chan struct{}),
 		Exempt: make(map[string]interface{}),
 	}
 
-	// Parse the generic parameters
+	// Parse the generic parameters.
 	if err := assignValue(params, "datacenter", &plan.Datacenter); err != nil {
 		return nil, err
 	}
@@ -154,72 +156,72 @@ func ParseExempt(params map[string]interface{}, exempt []string) (*Plan, error) 
 	if err := assignValue(params, "type", &plan.Type); err != nil {
 		return nil, err
 	}
-	// Ensure there is a watch type
 	if plan.Type == "" {
-		return nil, fmt.Errorf("Watch type must be specified")
+		return nil, errors.New("watch type must be specified")
 	}
-
-	// Get the specific handler
-	if err := assignValue(params, "handler_type", &plan.HandlerType); err != nil {
+	if err := parseHandler(plan, params); err != nil {
 		return nil, err
 	}
-	switch plan.HandlerType {
-	case "http":
-		if _, ok := params["http_handler_config"]; !ok {
-			return nil, fmt.Errorf("Handler type 'http' requires 'http_handler_config' to be set")
-		}
-		config, err := parseHttpHandlerConfig(params["http_handler_config"])
-		if err != nil {
-			return nil, fmt.Errorf("Failed to parse 'http_handler_config': %w", err)
-		}
-		plan.Exempt["http_handler_config"] = config
-		delete(params, "http_handler_config")
 
-	case "script":
-		// Let the caller check for configuration in exempt parameters
+	fn, known, err := newWatcher(plan.Type, params)
+	if !known {
+		return nil, fmt.Errorf("unsupported watch type: %s", plan.Type)
 	}
-
-	// Look for a factory function
-	factory := watchFuncFactory[plan.Type]
-	if factory == nil {
-		return nil, fmt.Errorf("Unsupported watch type: %s", plan.Type)
-	}
-
-	// Get the watch func
-	fn, err := factory(params)
 	if err != nil {
 		return nil, err
 	}
 	plan.Watcher = fn
 
-	// Remove the exempt parameters
-	if len(exempt) > 0 {
-		for _, ex := range exempt {
-			val, ok := params[ex]
-			if ok {
-				plan.Exempt[ex] = val
-				delete(params, ex)
-			}
+	// Move the exempt parameters to the plan.
+	for _, ex := range exempt {
+		if val, ok := params[ex]; ok {
+			plan.Exempt[ex] = val
+			delete(params, ex)
 		}
 	}
 
-	// Ensure all parameters are consumed
+	// All the parameters must have a use.
 	if len(params) != 0 {
-		var bad []string
+		bad := make([]string, 0, len(params))
 		for key := range params {
 			bad = append(bad, key)
 		}
-		return nil, fmt.Errorf("Invalid parameters: %v", bad)
+		sort.Strings(bad)
+		return nil, fmt.Errorf("invalid parameters: %v", bad)
 	}
 	return plan, nil
 }
 
-// assignValue is used to extract a value ensuring it is a string
+// parseHandler reads the handler type. For an HTTP handler, it moves the
+// handler configuration from params to the Exempt map of the plan. The
+// caller examines the configuration of a script handler.
+func parseHandler(plan *Plan, params map[string]interface{}) error {
+	if err := assignValue(params, "handler_type", &plan.HandlerType); err != nil {
+		return err
+	}
+	if plan.HandlerType != "http" {
+		return nil
+	}
+
+	raw, ok := params["http_handler_config"]
+	if !ok {
+		return errors.New("handler type 'http' requires 'http_handler_config' to be set")
+	}
+	config, err := parseHTTPHandlerConfig(raw)
+	if err != nil {
+		return fmt.Errorf("failed to parse 'http_handler_config': %w", err)
+	}
+	plan.Exempt["http_handler_config"] = config
+	delete(params, "http_handler_config")
+	return nil
+}
+
+// assignValue moves the string parameter name from params to out.
 func assignValue(params map[string]interface{}, name string, out *string) error {
 	if raw, ok := params[name]; ok {
 		val, ok := raw.(string)
 		if !ok {
-			return fmt.Errorf("Expecting %s to be a string", name)
+			return fmt.Errorf("expecting %s to be a string", name)
 		}
 		*out = val
 		delete(params, name)
@@ -227,12 +229,12 @@ func assignValue(params map[string]interface{}, name string, out *string) error 
 	return nil
 }
 
-// assignValueBool is used to extract a value ensuring it is a bool
+// assignValueBool moves the bool parameter name from params to out.
 func assignValueBool(params map[string]interface{}, name string, out *bool) error {
 	if raw, ok := params[name]; ok {
 		val, ok := raw.(bool)
 		if !ok {
-			return fmt.Errorf("Expecting %s to be a boolean", name)
+			return fmt.Errorf("expecting %s to be a boolean", name)
 		}
 		*out = val
 		delete(params, name)
@@ -240,57 +242,60 @@ func assignValueBool(params map[string]interface{}, name string, out *bool) erro
 	return nil
 }
 
-// assignValueStringSlice is used to extract a value ensuring it is either a string or a slice of strings
+// assignValueStringSlice moves the parameter name from params to out. The
+// parameter must be a string or a list of strings.
 func assignValueStringSlice(params map[string]interface{}, name string, out *[]string) error {
-	if raw, ok := params[name]; ok {
-		var tmp []string
-		switch raw.(type) {
-		case string:
-			tmp = make([]string, 1, 1)
-			tmp[0] = raw.(string)
-		case []string:
-			l := len(raw.([]string))
-			tmp = make([]string, l, l)
-			copy(tmp, raw.([]string))
-		case []interface{}:
-			l := len(raw.([]interface{}))
-			tmp = make([]string, l, l)
-			for i, v := range raw.([]interface{}) {
-				if s, ok := v.(string); ok {
-					tmp[i] = s
-				} else {
-					return fmt.Errorf("Index %d of %s expected to be string", i, name)
-				}
-			}
-		default:
-			return fmt.Errorf("Expecting %s to be a string or []string", name)
-		}
-		*out = tmp
-		delete(params, name)
+	raw, ok := params[name]
+	if !ok {
+		return nil
 	}
+
+	var tmp []string
+	switch val := raw.(type) {
+	case string:
+		tmp = []string{val}
+	case []string:
+		tmp = make([]string, len(val))
+		copy(tmp, val)
+	case []interface{}:
+		tmp = make([]string, len(val))
+		for i, v := range val {
+			s, ok := v.(string)
+			if !ok {
+				return fmt.Errorf("index %d of %s expected to be string", i, name)
+			}
+			tmp[i] = s
+		}
+	default:
+		return fmt.Errorf("expecting %s to be a string or []string", name)
+	}
+	*out = tmp
+	delete(params, name)
 	return nil
 }
 
-// Parse the 'http_handler_config' parameters
-func parseHttpHandlerConfig(configParams interface{}) (*HttpHandlerConfig, error) {
+// parseHTTPHandlerConfig parses the 'http_handler_config' parameters.
+func parseHTTPHandlerConfig(configParams interface{}) (*HttpHandlerConfig, error) {
 	var config HttpHandlerConfig
 	if err := mapstructure.Decode(configParams, &config); err != nil {
 		return nil, err
 	}
 
 	if config.Path == "" {
-		return nil, fmt.Errorf("Requires 'path' to be set")
+		return nil, errors.New("requires 'path' to be set")
 	}
 	if config.Method == "" {
-		config.Method = "POST"
+		config.Method = http.MethodPost
 	}
 	if config.TimeoutRaw == "" {
 		config.Timeout = DefaultTimeout
-	} else if timeout, err := time.ParseDuration(config.TimeoutRaw); err != nil {
-		return nil, fmt.Errorf("Failed to parse timeout: %w", err)
-	} else {
-		config.Timeout = timeout
+		return &config, nil
 	}
+	timeout, err := time.ParseDuration(config.TimeoutRaw)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse timeout: %w", err)
+	}
+	config.Timeout = timeout
 
 	return &config, nil
 }

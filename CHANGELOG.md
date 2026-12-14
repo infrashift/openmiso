@@ -57,6 +57,8 @@ change it.
 
 ### Changed
 
+- The errors of `watch.Parse` in the Go API start with a lowercase letter, for example "unsupported watch type". The error about parameters that have no use lists them in sorted order.
+- The log message of a watch plan that gives index 0 to `Handler` says that the handler gets index 0. Before, it said that the plan skipped the handler, but the plan called it.
 - `Session.RenewPeriodic` of the Go API returns the error of the session destroy when `doneCh` closes. Before, it always returned nil.
 - The errors of `Lock`, `Semaphore` and `Session` in the Go API wrap their cause with `%w`. `errors.Is` and `errors.As` find the cause. The error texts do not change.
 - The node and service errors of the catalog start with a lowercase letter. Examples are the errors about a used node name, service metadata, a lookup without a node ID or name, and a service delete.
@@ -296,6 +298,9 @@ change it.
 
 ### Fixed
 
+- A watch plan of the Go API (`api/watch`) does not panic when the plan stops before its first query. The agent and `miso watch` run watch plans.
+- The backoff of a watch plan stops at 180 s. Before, after about 42,900 failures in a row, the backoff time overflowed and the watch tried again with no wait.
+- `Plan.RunWithClientAndLogger` of the Go API uses the standard logger when the logger is nil. Before, it panicked at the first watch error.
 - `Session.RenewPeriodic` of the Go API keeps the old TTL when a renewal returns a TTL that is empty, not valid or 0. Before, the next check returned `ErrSessionExpired` at once. The renewal stopped, but the session was still valid.
 - `Semaphore.Acquire` of the Go API returns the error "failed to make contender entry" when the server does not make the entry. Before, the error text ended in `<nil>`.
 - The DNS name check rejects a backslash. Before, the agent did not warn about a node, service or tag name with a backslash. The DNS server also put such a node in its NS records. The DNS library reads a backslash as an escape, so the NS record named a different host.

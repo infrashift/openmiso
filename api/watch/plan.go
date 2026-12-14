@@ -17,30 +17,38 @@ import (
 )
 
 const (
-	// retryInterval is the base retry value
+	// retryInterval is the base time of the backoff after a failed watch.
 	retryInterval = 5 * time.Second
 
-	// maximum back off time, this is to prevent
-	// exponential runaway
+	// maxBackoffTime is the maximum time of the backoff. It stops the
+	// exponential increase.
 	maxBackoffTime = 180 * time.Second
 
-	// Name used with hclog Logger. We do not add this to the logging package
-	// because we do not want to pull in the root consul module.
+	// maxBackoffFailures is the failure count at which the backoff gets to
+	// maxBackoffTime: 5 s * 6 * 6 = 180 s. The count stops at this value, so
+	// the backoff time cannot overflow.
+	maxBackoffFailures = 6
+
+	// watchLoggerName is the name of the hclog logger. The logging package
+	// does not have this name, because it is in the root module.
 	watchLoggerName = "watch"
 )
 
+// Run runs the watch plan with the agent at address and the default client
+// configuration.
 func (p *Plan) Run(address string) error {
 	return p.RunWithConfig(address, nil)
 }
 
-// Run is used to run a watch plan
+// RunWithConfig runs the watch plan with the agent at address. If conf is
+// nil, the plan uses the default client configuration.
 func (p *Plan) RunWithConfig(address string, conf *consulapi.Config) error {
 	logger := p.Logger
 	if logger == nil {
 		logger = newWatchLogger(p.LogOutput)
 	}
 
-	// Setup the client
+	// Make the client.
 	p.address = address
 	if conf == nil {
 		conf = consulapi.DefaultConfigWithLogger(logger)
@@ -50,16 +58,15 @@ func (p *Plan) RunWithConfig(address string, conf *consulapi.Config) error {
 	conf.Token = p.Token
 	client, err := consulapi.NewClient(conf)
 	if err != nil {
-		return fmt.Errorf("Failed to connect to agent: %v", err)
+		return fmt.Errorf("failed to connect to agent: %w", err)
 	}
 
 	return p.RunWithClientAndHclog(client, logger)
 }
 
-// RunWithClientAndLogger runs a watch plan using an external client and
-// hclog.Logger instance. Using this, the plan's Datacenter, Token and LogOutput
-// fields are ignored and the passed client is expected to be configured as
-// needed.
+// RunWithClientAndHclog runs the watch plan with an external client and an
+// hclog.Logger. The plan does not use its Datacenter, Token and LogOutput
+// fields. The caller must configure the client.
 func (p *Plan) RunWithClientAndHclog(client *consulapi.Client, logger hclog.Logger) error {
 	var watchLogger hclog.Logger
 	if logger == nil {
@@ -67,150 +74,142 @@ func (p *Plan) RunWithClientAndHclog(client *consulapi.Client, logger hclog.Logg
 	} else {
 		watchLogger = logger.Named(watchLoggerName)
 	}
-
-	p.client = client
-
-	// Loop until we are canceled
-	failures := 0
-OUTER:
-	for !p.shouldStop() {
-		// Invoke the handler
-		blockParamVal, result, err := p.Watcher(p)
-
-		// Check if we should terminate since the function
-		// could have blocked for a while
-		if p.shouldStop() {
-			break
-		}
-
-		// Handle an error in the watch function
-		if err != nil {
-			// Perform an exponential backoff
-			failures++
-			if blockParamVal == nil {
-				p.lastParamVal = nil
-			} else {
-				p.lastParamVal = blockParamVal.Next(p.lastParamVal)
-			}
-			retry := retryInterval * time.Duration(failures*failures)
-			if retry > maxBackoffTime {
-				retry = maxBackoffTime
-			}
-			watchLogger.Error("Watch errored", "type", p.Type, "error", err, "retry", retry)
-			select {
-			case <-time.After(retry):
-				continue OUTER
-			case <-p.stopCh:
-				return nil
-			}
-		}
-
-		// Clear the failures
-		failures = 0
-
-		// If the index is unchanged do nothing
-		if p.lastParamVal != nil && p.lastParamVal.Equal(blockParamVal) {
-			continue
-		}
-
-		// Update the index, look for change
-		oldParamVal := p.lastParamVal
-		p.lastParamVal = blockParamVal.Next(oldParamVal)
-		if oldParamVal != nil && reflect.DeepEqual(p.lastResult, result) {
-			continue
-		}
-
-		// Handle the updated result
-		p.lastResult = result
-		// If a hybrid handler exists use that
-		if p.HybridHandler != nil {
-			p.HybridHandler(blockParamVal, result)
-		} else if p.Handler != nil {
-			idx, ok := blockParamVal.(WaitIndexVal)
-			if !ok {
-				watchLogger.Error("Handler only supports index-based " +
-					" watches but non index-based watch run. Skipping Handler.")
-			}
-			p.Handler(uint64(idx), result)
-		}
-	}
-	return nil
+	return p.run(client, hclogRunLogger{logger: watchLogger})
 }
 
-// Deprecated: Use RunwithClientAndHclog
+// RunWithClientAndLogger runs the watch plan with an external client and a
+// standard logger. If logger is nil, the plan uses the standard logger of the
+// log package.
+//
+// Deprecated: Use RunWithClientAndHclog.
 func (p *Plan) RunWithClientAndLogger(client *consulapi.Client, logger *log.Logger) error {
+	if logger == nil {
+		logger = log.Default()
+	}
+	return p.run(client, stdRunLogger{logger: logger})
+}
 
+// runLogger writes the log messages of the run loop.
+type runLogger interface {
+	// watchFailed writes the error of a watch and the time to the next try.
+	watchFailed(planType string, err error, retry time.Duration)
+	// handlerIndexZero writes that Handler gets index 0, because the watch
+	// does not use an index.
+	handlerIndexZero()
+}
+
+// hclogRunLogger writes the log messages of the run loop to an hclog.Logger.
+type hclogRunLogger struct {
+	logger hclog.Logger
+}
+
+func (l hclogRunLogger) watchFailed(planType string, err error, retry time.Duration) {
+	l.logger.Error("Watch errored", "type", planType, "error", err, "retry", retry)
+}
+
+func (l hclogRunLogger) handlerIndexZero() {
+	l.logger.Error("Handler only supports index-based watches, but the watch is not index-based. Handler gets index 0.")
+}
+
+// stdRunLogger writes the log messages of the run loop to a log.Logger.
+type stdRunLogger struct {
+	logger *log.Logger
+}
+
+func (l stdRunLogger) watchFailed(planType string, err error, retry time.Duration) {
+	l.logger.Printf("[ERR] consul.watch: Watch (type: %s) errored: %v, retry in %v", planType, err, retry)
+}
+
+func (l stdRunLogger) handlerIndexZero() {
+	l.logger.Printf("[ERR] consul.watch: Handler only supports index-based watches, but the watch is not index-based. Handler gets index 0.")
+}
+
+// run calls the watcher until the plan stops, and gives each change to the
+// handler.
+func (p *Plan) run(client *consulapi.Client, logger runLogger) error {
 	p.client = client
 
-	// Loop until we are canceled
 	failures := 0
-OUTER:
+	// semscope: allow(NASA-P10-02) the loop runs until Stop closes stopCh.
 	for !p.shouldStop() {
-		// Invoke the handler
 		blockParamVal, result, err := p.Watcher(p)
 
-		// Check if we should terminate since the function
-		// could have blocked for a while
+		// The watcher can block for a long time, so examine the stop again.
 		if p.shouldStop() {
 			break
 		}
 
-		// Handle an error in the watch function
 		if err != nil {
-			// Perform an exponential backoff
-			failures++
-			if blockParamVal == nil {
-				p.lastParamVal = nil
-			} else {
-				p.lastParamVal = blockParamVal.Next(p.lastParamVal)
-			}
-			retry := retryInterval * time.Duration(failures*failures)
-			if retry > maxBackoffTime {
-				retry = maxBackoffTime
-			}
-			logger.Printf("[ERR] consul.watch: Watch (type: %s) errored: %v, retry in %v",
-				p.Type, err, retry)
-			select {
-			case <-time.After(retry):
-				continue OUTER
-			case <-p.stopCh:
+			failures = min(failures+1, maxBackoffFailures)
+			if !p.backoff(blockParamVal, err, failures, logger) {
 				return nil
 			}
+			continue
 		}
 
-		// Clear the failures
 		failures = 0
-
-		// If the index is unchanged do nothing
-		if p.lastParamVal != nil && p.lastParamVal.Equal(blockParamVal) {
-			continue
-		}
-
-		// Update the index, look for change
-		oldParamVal := p.lastParamVal
-		p.lastParamVal = blockParamVal.Next(oldParamVal)
-		if oldParamVal != nil && reflect.DeepEqual(p.lastResult, result) {
-			continue
-		}
-
-		// Handle the updated result
-		p.lastResult = result
-		// If a hybrid handler exists use that
-		if p.HybridHandler != nil {
-			p.HybridHandler(blockParamVal, result)
-		} else if p.Handler != nil {
-			idx, ok := blockParamVal.(WaitIndexVal)
-			if !ok {
-				logger.Printf("[ERR] consul.watch: Handler only supports index-based " +
-					" watches but non index-based watch run. Skipping Handler.")
-			}
-			p.Handler(uint64(idx), result)
-		}
+		p.handleResult(blockParamVal, result, logger)
 	}
 	return nil
 }
 
-// Stop is used to stop running the watch plan
+// backoff waits after a failed watch. The wait increases with the square of
+// failures, up to maxBackoffTime. It returns false if the plan stops during
+// the wait.
+func (p *Plan) backoff(blockParamVal BlockingParamVal, err error, failures int, logger runLogger) bool {
+	if blockParamVal == nil {
+		p.lastParamVal = nil
+	} else {
+		p.lastParamVal = blockParamVal.Next(p.lastParamVal)
+	}
+	retry := backoffTime(failures)
+	logger.watchFailed(p.Type, err, retry)
+
+	select {
+	case <-time.After(retry):
+		return true
+	case <-p.stopCh:
+		return false
+	}
+}
+
+// backoffTime returns the wait after failures failed watches in a row:
+// retryInterval times the square of failures, up to maxBackoffTime.
+func backoffTime(failures int) time.Duration {
+	f := min(max(failures, 0), maxBackoffFailures)
+	return min(retryInterval*time.Duration(f*f), maxBackoffTime)
+}
+
+// handleResult gives a changed result to the handler of the plan. It does
+// nothing if the wait parameter or the result did not change.
+func (p *Plan) handleResult(blockParamVal BlockingParamVal, result interface{}, logger runLogger) {
+	if p.lastParamVal != nil && p.lastParamVal.Equal(blockParamVal) {
+		return
+	}
+
+	// Keep the new wait parameter, then compare the results.
+	oldParamVal := p.lastParamVal
+	p.lastParamVal = blockParamVal.Next(oldParamVal)
+	if oldParamVal != nil && reflect.DeepEqual(p.lastResult, result) {
+		return
+	}
+
+	p.lastResult = result
+	if p.HybridHandler != nil {
+		p.HybridHandler(blockParamVal, result)
+		return
+	}
+	if p.Handler == nil {
+		return
+	}
+	idx, ok := blockParamVal.(WaitIndexVal)
+	if !ok {
+		logger.handlerIndexZero()
+	}
+	p.Handler(uint64(idx), result)
+}
+
+// Stop stops the watch plan.
 func (p *Plan) Stop() {
 	p.stopLock.Lock()
 	defer p.stopLock.Unlock()
@@ -224,6 +223,7 @@ func (p *Plan) Stop() {
 	close(p.stopCh)
 }
 
+// shouldStop returns true after Stop.
 func (p *Plan) shouldStop() bool {
 	select {
 	case <-p.stopCh:
@@ -233,23 +233,27 @@ func (p *Plan) shouldStop() bool {
 	}
 }
 
+// setCancelFunc keeps cancel, so that Stop can cancel the query that runs.
+// After Stop, it calls cancel at once.
 func (p *Plan) setCancelFunc(cancel context.CancelFunc) {
 	p.stopLock.Lock()
 	defer p.stopLock.Unlock()
 	if p.shouldStop() {
-		// The watch is stopped and execute the new cancel func to stop watchFactory
 		cancel()
 		return
 	}
 	p.cancelFunc = cancel
 }
 
+// IsStopped returns true after Stop.
 func (p *Plan) IsStopped() bool {
 	p.stopLock.Lock()
 	defer p.stopLock.Unlock()
 	return p.stop
 }
 
+// newWatchLogger returns an hclog logger with the watch name that writes to
+// output.
 func newWatchLogger(output io.Writer) hclog.Logger {
 	return hclog.New(&hclog.LoggerOptions{
 		Name:   watchLoggerName,

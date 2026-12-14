@@ -301,3 +301,4 @@ api/semaphore.go
 api/semaphore_test.go
 api/session.go
 api/session_test.go
+api/watch
