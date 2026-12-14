@@ -10,9 +10,9 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/raft"
 )
 
@@ -28,7 +28,7 @@ type Snapshot struct {
 // and returns an object that gives access to the file as an io.Reader. You must
 // arrange to call Close() on the returned object or else you will leak a
 // temporary file.
-func New(logger hclog.Logger, r *raft.Raft) (*Snapshot, error) {
+func New(logger *slog.Logger, r *raft.Raft) (*Snapshot, error) {
 	// Take the snapshot.
 	future := r.Snapshot()
 	if err := future.Error(); err != nil {
@@ -68,30 +68,39 @@ func New(logger hclog.Logger, r *raft.Raft) (*Snapshot, error) {
 		}
 	}()
 
+	if err := writeArchive(archive, metadata, snap); err != nil {
+		return nil, err
+	}
+
+	keep = true
+	return &Snapshot{archive, metadata.Index}, nil
+}
+
+// writeArchive writes the gzipped snapshot archive to the file archive. Then it
+// moves the file offset back to the start, so that a caller can read the file.
+func writeArchive(archive *os.File, metadata *raft.SnapshotMeta, snap io.Reader) error {
 	// Wrap the file writer in a gzip compressor.
 	compressor := gzip.NewWriter(archive)
 
 	// Write the archive.
 	if err := write(compressor, metadata, snap); err != nil {
-		return nil, fmt.Errorf("failed to write snapshot file: %v", err)
+		return fmt.Errorf("failed to write snapshot file: %w", err)
 	}
 
 	// Finish the compressed stream.
 	if err := compressor.Close(); err != nil {
-		return nil, fmt.Errorf("failed to compress snapshot file: %v", err)
+		return fmt.Errorf("failed to compress snapshot file: %w", err)
 	}
 
-	// Sync the compressed file and rewind it so it's ready to be streamed
-	// out by the caller.
+	// Sync the compressed file and move its offset back to the start. Then
+	// the caller can read the file.
 	if err := archive.Sync(); err != nil {
-		return nil, fmt.Errorf("failed to sync snapshot: %v", err)
+		return fmt.Errorf("failed to sync snapshot: %w", err)
 	}
 	if _, err := archive.Seek(0, 0); err != nil {
-		return nil, fmt.Errorf("failed to rewind snapshot: %v", err)
+		return fmt.Errorf("failed to rewind snapshot: %w", err)
 	}
-
-	keep = true
-	return &Snapshot{archive, metadata.Index}, nil
+	return nil
 }
 
 // Index returns the index of the snapshot. This is safe to call on a nil
@@ -164,7 +173,7 @@ func concludeGzipRead(decomp *gzip.Reader) error {
 }
 
 // Read a snapshot into a temporary file. The caller is responsible for removing the file.
-func Read(logger hclog.Logger, in io.Reader) (*os.File, *raft.SnapshotMeta, error) {
+func Read(logger *slog.Logger, in io.Reader) (*os.File, *raft.SnapshotMeta, error) {
 	// Wrap the reader in a gzip decompressor.
 	decomp, err := gzip.NewReader(in)
 	if err != nil {
@@ -216,7 +225,7 @@ func fillTempSnapshot(decomp *gzip.Reader, snap *os.File) (*raft.SnapshotMeta, e
 
 // removeTempSnapshot closes the temp file snap and removes it. It logs each
 // error, because the caller already returns a different error.
-func removeTempSnapshot(logger hclog.Logger, snap *os.File) {
+func removeTempSnapshot(logger *slog.Logger, snap *os.File) {
 	if err := snap.Close(); err != nil {
 		logger.Error("Failed to close temp snapshot", "error", err)
 	}
@@ -227,7 +236,7 @@ func removeTempSnapshot(logger hclog.Logger, snap *os.File) {
 
 // Restore takes the snapshot from the reader and attempts to apply it to the
 // given Raft instance.
-func Restore(logger hclog.Logger, in io.Reader, r *raft.Raft) error {
+func Restore(logger *slog.Logger, in io.Reader, r *raft.Raft) error {
 	snap, metadata, err := Read(logger, in)
 	defer func() {
 		if snap == nil {

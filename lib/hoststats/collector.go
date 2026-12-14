@@ -3,16 +3,18 @@ package hoststats
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"math"
 	"runtime"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/host"
 	"github.com/shirou/gopsutil/v3/mem"
+
+	"github.com/infrashift/openmiso/logging"
 )
 
 // Collector collects host resource usage stats
@@ -26,20 +28,20 @@ type Collector struct {
 	metrics    Metrics
 	baseLabels []metrics.Label
 
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // NewCollector returns a Collector. The dataDir is passed in
 // so that we can present the disk related statistics for the mountpoint where the dataDir exists
-func NewCollector(ctx context.Context, logger hclog.Logger, dataDir string, opts ...CollectorOption) *Collector {
-	logger = logger.Named("host_stats")
-	collector := initCollector(logger, dataDir)
+func NewCollector(ctx context.Context, logger *slog.Logger, dataDir string, opts ...CollectorOption) *Collector {
+	logger = logging.Named(logger, "host_stats")
+	collector := initCollector(logger, dataDir, opts...)
 	go collector.loop(ctx)
 	return collector
 }
 
 // initCollector initializes the Collector but does not start the collection loop
-func initCollector(logger hclog.Logger, dataDir string, opts ...CollectorOption) *Collector {
+func initCollector(logger *slog.Logger, dataDir string, opts ...CollectorOption) *Collector {
 	numCores := runtime.NumCPU()
 	statsCalculator := make(map[string]*cpuStatsCalculator)
 	collector := &Collector{

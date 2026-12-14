@@ -10,13 +10,14 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/lib/routine"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
 func TestReplicationRestart(t *testing.T) {
-	mgr := routine.NewManager(testutil.Logger(t))
+	mgr := routine.NewManager(logging.ToSlog(testutil.Logger(t)))
 
 	config := ReplicatorConfig{
 		Name: "mock",

@@ -479,11 +479,11 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 		tombstoneGC:             gc,
 		serverLookup:            NewServerLookup(),
 		shutdownCh:              shutdownCh,
-		leaderRoutineManager:    routine.NewManager(logger.Named(logging.Leader)),
+		leaderRoutineManager:    routine.NewManager(logging.ToSlog(logger.Named(logging.Leader))),
 		aclAuthMethodValidators: authmethod.NewCache(),
 		publisher:               flat.EventPublisher,
 		incomingRPCLimiter:      incomingRPCLimiter,
-		routineManager:          routine.NewManager(logger.Named(logging.ConsulServer)),
+		routineManager:          routine.NewManager(logging.ToSlog(logger.Named(logging.ConsulServer))),
 	}
 	incomingRPCLimiter.Register(s)
 

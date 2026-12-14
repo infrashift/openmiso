@@ -69,7 +69,7 @@ func (c *Client) setupSerf(conf *serf.Config, ch chan serf.Event, path string) (
 
 	addEnterpriseSerfTags(conf.Tags, c.config.AgentEnterpriseMeta())
 
-	conf.ReconnectTimeoutOverride = libserf.NewReconnectOverride(c.logger)
+	conf.ReconnectTimeoutOverride = libserf.NewReconnectOverride(logging.ToSlog(c.logger))
 
 	enterpriseModifyClientSerfConfigLAN(c.config, conf)
 

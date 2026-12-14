@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/internal/go-sso/oidcauth/oidcauthtest"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/square/go-jose.v2/jwt"
 )
@@ -77,7 +77,7 @@ func setupForJWT(t *testing.T, authType int, f func(c *Config)) (*Authenticator,
 
 	require.NoError(t, config.Validate())
 
-	oa, err := New(config, hclog.NewNullLogger())
+	oa, err := New(config, logging.NewDiscard())
 	require.NoError(t, err)
 	t.Cleanup(oa.Stop)
 

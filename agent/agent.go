@@ -468,7 +468,7 @@ func New(bd BaseDeps) (*Agent, error) {
 		config:          bd.RuntimeConfig,
 		cache:           bd.Cache,
 		leafCertManager: bd.LeafCertManager,
-		routineManager:  routine.NewManager(bd.Logger),
+		routineManager:  routine.NewManager(logging.ToSlog(bd.Logger)),
 	}
 
 	// TODO: create rpcClientHealth in BaseDeps once NetRPC is available without Agent

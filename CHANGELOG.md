@@ -312,6 +312,7 @@ change it.
 
 ### Fixed
 
+- When `telemetry.retry_failed_connection` retries the metrics sinks, the agent stop now stops the retries. Before, the retry loop tried again with no wait. It used the CPU and wrote two log lines for each try until the process stopped.
 - A Connect service or `miso connect proxy` logs the error that stops a watch of the roots, the leaf certificate or the proxy configuration. Before, the watch goroutine dropped the error.
 - The access log warnings of the xDS listeners write the error with the key `error`. Before, the error had the key `EXTRA_VALUE_AT_END`.
 - The log file continues after a rotation that cannot remove an old log file. Before, the agent wrote no more lines to the log file until a restart.

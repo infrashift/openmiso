@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"os"
 
 	"github.com/hashicorp/go-hclog"
 
@@ -44,6 +45,12 @@ func Named(l *slog.Logger, name string) *slog.Logger {
 // Trace writes a record at LevelTrace. slog.Logger has no Trace method.
 func Trace(ctx context.Context, l *slog.Logger, msg string, args ...any) {
 	l.Log(ctx, LevelTrace, msg, args...)
+}
+
+// NewStderr returns a logger that writes the text format to the standard
+// error at the info level. It replaces hclog.New(nil) and hclog.Default.
+func NewStderr() *slog.Logger {
+	return slog.New(NewHandler(os.Stderr, nil))
 }
 
 // NewDiscard returns a logger that writes nothing. It replaces

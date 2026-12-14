@@ -135,13 +135,13 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 	cfg.Telemetry.PrometheusOpts.CounterDefinitions = counters
 	cfg.Telemetry.PrometheusOpts.SummaryDefinitions = summaries
 
-	d.MetricsConfig, err = lib.InitTelemetry(cfg.Telemetry, d.Logger)
+	d.MetricsConfig, err = lib.InitTelemetry(&cfg.Telemetry, logging.ToSlog(d.Logger))
 	if err != nil {
 		return d, fmt.Errorf("failed to initialize telemetry: %w", err)
 	}
 	if !cfg.Telemetry.Disable && cfg.Telemetry.EnableHostMetrics {
 		ctx, cancel := context.WithCancel(context.Background())
-		hoststats.NewCollector(ctx, d.Logger, cfg.DataDir)
+		hoststats.NewCollector(ctx, logging.ToSlog(d.Logger), cfg.DataDir)
 		d.stopHostCollector = cancel
 	}
 

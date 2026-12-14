@@ -11,6 +11,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/internal/go-sso/oidcauth"
+	"github.com/infrashift/openmiso/logging"
 )
 
 func init() {
@@ -46,7 +47,7 @@ func NewValidator(logger hclog.Logger, method *structs.ACLAuthMethod) (*Validato
 	}
 	ssoConfig := config.convertForLibrary(method.Type)
 
-	oa, err := oidcauth.New(ssoConfig, logger)
+	oa, err := oidcauth.New(ssoConfig, logging.ToSlog(logger))
 	if err != nil {
 		return nil, err
 	}

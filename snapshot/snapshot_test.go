@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-msgpack/v2/codec"
 	"github.com/hashicorp/raft"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -157,7 +157,7 @@ func TestSnapshot(t *testing.T) {
 	}
 
 	// Take a snapshot.
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	snap, err := New(logger, before)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -266,7 +266,7 @@ func TestSnapshot_TruncatedVerify(t *testing.T) {
 	}
 
 	// Take a snapshot.
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	snap, err := New(logger, before)
 	require.NoError(t, err)
 	defer snap.Close()
@@ -312,7 +312,7 @@ func TestSnapshot_BadRestore(t *testing.T) {
 	}
 
 	// Take a snapshot.
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	snap, err := New(logger, before)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -373,7 +373,7 @@ func TestRead_RemovesTempFileOnError(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, zw.Close())
 
-	snap, meta, err := Read(hclog.NewNullLogger(), &buf)
+	snap, meta, err := Read(logging.NewDiscard(), &buf)
 	require.Error(t, err)
 	require.Nil(t, snap)
 	require.Nil(t, meta)

@@ -5,10 +5,10 @@ package routine
 
 import (
 	"context"
-	"os"
+	"log/slog"
 	"sync"
 
-	"github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/logging"
 )
 
 type Routine func(ctx context.Context) error
@@ -40,16 +40,16 @@ func (r *routineTracker) wait() {
 
 type Manager struct {
 	lock   sync.RWMutex
-	logger hclog.Logger
+	logger *slog.Logger
 
 	routines map[string]*routineTracker
 }
 
-func NewManager(logger hclog.Logger) *Manager {
+// NewManager returns a Manager that logs to logger. A nil logger writes to
+// the standard error.
+func NewManager(logger *slog.Logger) *Manager {
 	if logger == nil {
-		logger = hclog.New(&hclog.LoggerOptions{
-			Output: os.Stderr,
-		})
+		logger = logging.NewStderr()
 	}
 
 	return &Manager{

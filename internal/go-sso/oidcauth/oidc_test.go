@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/internal/go-sso/oidcauth/oidcauthtest"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/square/go-jose.v2/jwt"
@@ -50,7 +50,7 @@ func setupForOIDC(t *testing.T) (*Authenticator, *oidcauthtest.Server) {
 
 	require.NoError(t, config.Validate())
 
-	oa, err := New(config, hclog.NewNullLogger())
+	oa, err := New(config, logging.NewDiscard())
 	require.NoError(t, err)
 	t.Cleanup(oa.Stop)
 

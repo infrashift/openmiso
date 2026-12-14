@@ -11,6 +11,7 @@ import (
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/connect"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // Proxy implements the built-in connect proxy.
@@ -44,6 +45,7 @@ func (p *Proxy) Serve() error {
 	failCh := make(chan error, 1)
 
 	// Watch for config changes (initial setup happens on first "change")
+	// semscope: allow(NASA-P10-02) the loop runs until the proxy stops or a listener fails
 	for {
 		select {
 		case err := <-failCh:
@@ -60,7 +62,7 @@ func (p *Proxy) Serve() error {
 				// Setup telemetry if configured
 				// NOTE(kit): As far as I can tell, all of the metrics in the proxy are generated at runtime, so we
 				//  don't have any static metrics we initialize at start.
-				_, err := lib.InitTelemetry(newCfg.Telemetry, p.logger)
+				_, err := lib.InitTelemetry(&newCfg.Telemetry, logging.ToSlog(p.logger))
 				if err != nil {
 					p.logger.Error("proxy telemetry config error", "error", err)
 				}

@@ -4,10 +4,12 @@
 package serf
 
 import (
+	"log/slog"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/serf"
+
+	"github.com/infrashift/openmiso/logging"
 )
 
 const (
@@ -52,12 +54,14 @@ func UpdateTag(serf *serf.Serf, tag, value string) {
 }
 
 type ReconnectOverride struct {
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
-func NewReconnectOverride(logger hclog.Logger) *ReconnectOverride {
+// NewReconnectOverride returns a ReconnectOverride that logs to logger. A nil
+// logger writes to the standard error.
+func NewReconnectOverride(logger *slog.Logger) *ReconnectOverride {
 	if logger == nil {
-		logger = hclog.Default()
+		logger = logging.NewStderr()
 	}
 
 	return &ReconnectOverride{

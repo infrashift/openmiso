@@ -234,7 +234,7 @@ func (s *Server) setupSerfConfig(opts setupSerfOptions) (*serf.Config, error) {
 		return nil, err
 	}
 
-	conf.ReconnectTimeoutOverride = libserf.NewReconnectOverride(s.logger)
+	conf.ReconnectTimeoutOverride = libserf.NewReconnectOverride(logging.ToSlog(s.logger))
 
 	addSerfMetricsLabels(conf, opts.WAN, opts.Segment, s.config.AgentEnterpriseMeta().PartitionOrDefault(), "")
 

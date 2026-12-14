@@ -10,12 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/hashicorp/go-cleanhttp"
-	"github.com/hashicorp/go-hclog"
 	"github.com/mitchellh/pointerstructure"
 	"golang.org/x/oauth2"
 
@@ -72,7 +72,7 @@ func (a *Authenticator) extractClaims(allClaims map[string]interface{}) (*Claims
 //	    "another_claim": "metadata_key2",
 //	     ...
 //	}
-func extractStringMetadata(logger hclog.Logger, allClaims map[string]interface{}, claimMappings map[string]string) (map[string]string, error) {
+func extractStringMetadata(logger *slog.Logger, allClaims map[string]interface{}, claimMappings map[string]string) (map[string]string, error) {
 	metadata := make(map[string]string)
 	for source, target := range claimMappings {
 		rawValue := getClaim(logger, allClaims, source)
@@ -99,32 +99,41 @@ func extractStringMetadata(logger hclog.Logger, allClaims map[string]interface{}
 //	    "another_claim": "metadata_key2",
 //	     ...
 //	}
-func extractListMetadata(logger hclog.Logger, allClaims map[string]interface{}, listClaimMappings map[string]string) (map[string][]string, error) {
+func extractListMetadata(logger *slog.Logger, allClaims map[string]interface{}, listClaimMappings map[string]string) (map[string][]string, error) {
 	out := make(map[string][]string)
 	for source, target := range listClaimMappings {
 		if rawValue := getClaim(logger, allClaims, source); rawValue != nil {
-			rawList, ok := normalizeList(rawValue)
-			if !ok {
-				return nil, fmt.Errorf("%q list claim could not be converted to string list", source)
+			list, err := stringifyListClaim(source, rawValue)
+			if err != nil {
+				return nil, err
 			}
-
-			list := make([]string, 0, len(rawList))
-			for _, raw := range rawList {
-				value, ok := stringifyMetadataValue(raw)
-				if !ok {
-					return nil, fmt.Errorf("value %v in %q list claim could not be parsed as string", raw, source)
-				}
-
-				if value == "" {
-					continue
-				}
-				list = append(list, value)
-			}
-
 			out[target] = list
 		}
 	}
 	return out, nil
+}
+
+// stringifyListClaim returns the values of the list claim source as strings.
+// It drops the empty values.
+func stringifyListClaim(source string, rawValue interface{}) ([]string, error) {
+	rawList, ok := normalizeList(rawValue)
+	if !ok {
+		return nil, fmt.Errorf("%q list claim could not be converted to string list", source)
+	}
+
+	list := make([]string, 0, len(rawList))
+	for _, raw := range rawList {
+		value, ok := stringifyMetadataValue(raw)
+		if !ok {
+			return nil, fmt.Errorf("value %v in %q list claim could not be parsed as string", raw, source)
+		}
+
+		if value == "" {
+			continue
+		}
+		list = append(list, value)
+	}
+	return list, nil
 }
 
 // getClaim returns a claim value from allClaims given a provided claim string.
@@ -133,7 +142,7 @@ func extractListMetadata(logger hclog.Logger, allClaims map[string]interface{}, 
 //
 // There is no fixup done to the returned data type here. That happens a layer
 // up in the caller.
-func getClaim(logger hclog.Logger, allClaims map[string]interface{}, claim string) interface{} {
+func getClaim(logger *slog.Logger, allClaims map[string]interface{}, claim string) interface{} {
 	if !strings.HasPrefix(claim, "/") {
 		return allClaims[claim]
 	}

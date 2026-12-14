@@ -13,11 +13,11 @@ package oidcauth
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sync"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/hashicorp/go-hclog"
 	"github.com/patrickmn/go-cache"
 )
 
@@ -37,7 +37,7 @@ type Claims struct {
 // authorization code exchange or a bare JWT.
 type Authenticator struct {
 	config *Config
-	logger hclog.Logger
+	logger *slog.Logger
 
 	// parsedJWTPubKeys is the parsed form of config.JWTValidationPubKeys
 	parsedJWTPubKeys []interface{}
@@ -62,7 +62,7 @@ type Authenticator struct {
 // New creates an authenticator suitable for use with either an OIDC
 // authorization code workflow or a bare JWT workflow depending upon the value
 // of the config Type.
-func New(c *Config, logger hclog.Logger) (*Authenticator, error) {
+func New(c *Config, logger *slog.Logger) (*Authenticator, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}

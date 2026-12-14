@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/internal/go-sso/oidcauth/oidcauthtest"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // hydraTestSubject is the subject that the test gives to Hydra at login.
@@ -43,7 +43,7 @@ func TestHydra_OIDCAuthCodeFlow(t *testing.T) {
 		AllowedRedirectURIs: []string{client.RedirectURI},
 		ClaimMappings:       map[string]string{"sub": "subject"},
 		ListClaimMappings:   map[string]string{"groups": "groups"},
-	}, hclog.NewNullLogger())
+	}, logging.NewDiscard())
 	require.NoError(t, err)
 	defer oidcAuth.Stop()
 
@@ -80,7 +80,7 @@ func TestHydra_OIDCAuthCodeFlow(t *testing.T) {
 			BoundIssuer:       env.Issuer,
 			ClaimMappings:     map[string]string{"sub": "subject"},
 			ListClaimMappings: map[string]string{"groups": "groups"},
-		}, hclog.NewNullLogger())
+		}, logging.NewDiscard())
 		require.NoError(t, err)
 		defer jwtAuth.Stop()
 
@@ -100,7 +100,7 @@ func TestHydra_OIDCAuthCodeFlow(t *testing.T) {
 			Type:             TypeJWT,
 			OIDCDiscoveryURL: env.Issuer,
 			BoundAudiences:   []string{"another-client"},
-		}, hclog.NewNullLogger())
+		}, logging.NewDiscard())
 		require.NoError(t, err)
 		defer jwtAuth.Stop()
 

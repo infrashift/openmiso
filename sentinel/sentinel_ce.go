@@ -4,11 +4,11 @@
 package sentinel
 
 import (
-	"github.com/hashicorp/go-hclog"
+	"log/slog"
 )
 
 // New returns a new instance of the Sentinel code engine. This is only available
 // in Consul Enterprise so this version always returns nil.
-func New(logger hclog.Logger) Evaluator {
+func New(_ *slog.Logger) Evaluator {
 	return nil
 }

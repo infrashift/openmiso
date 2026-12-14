@@ -158,7 +158,7 @@ func (c *cmd) openSnapshot(file string, f *os.File) (io.Reader, *os.File, *raft.
 		return f, nil, meta, ok
 	}
 
-	readFile, meta, err := snapshot.Read(logging.NewHclogStderr(), f)
+	readFile, meta, err := snapshot.Read(logging.NewStderr(), f)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error reading snapshot: %s", err))
 		return nil, nil, nil, false

@@ -6,12 +6,12 @@ package lib
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/circonus"
 	"github.com/hashicorp/go-metrics/datadog"
@@ -19,7 +19,9 @@ import (
 	"github.com/hashicorp/go-multierror"
 	prometheuscore "github.com/prometheus/client_golang/prometheus"
 
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/lib/retry"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // TelemetryConfig is embedded in config.RuntimeConfig and holds the
@@ -374,7 +376,9 @@ func configureSinks(cfg TelemetryConfig, memSink metrics.MetricSink, extraSinks 
 // values as returned by Runtimecfg.Config().
 // InitTelemetry retries configurating the sinks in case error is retriable
 // and retry_failed_connection is set to true.
-func InitTelemetry(cfg TelemetryConfig, logger hclog.Logger, extraSinks ...metrics.MetricSink) (*MetricsConfig, error) {
+func InitTelemetry(conf *TelemetryConfig, logger *slog.Logger, extraSinks ...metrics.MetricSink) (*MetricsConfig, error) {
+	assert.That(conf != nil, "lib: InitTelemetry needs a telemetry config")
+	cfg := *conf
 	if cfg.Disable {
 		return nil, nil
 	}
@@ -386,41 +390,61 @@ func InitTelemetry(cfg TelemetryConfig, logger hclog.Logger, extraSinks ...metri
 		Handler: memSink,
 	}
 
-	var cancel context.CancelFunc
-	var ctx context.Context
-	retryWithBackoff := func() {
-		waiter := &retry.Waiter{
-			MaxWait: 5 * time.Minute,
-		}
-		for {
-			logger.Warn("retrying configure metric sinks", "retries", waiter.Failures())
-			_, err := configureSinks(cfg, memSink, extraSinks)
-			if err == nil {
-				logger.Info("successfully configured metrics sinks")
-				return
-			}
-			logger.Error("failed configure sinks", "error", multierror.Flatten(err))
-
-			if err := waiter.Wait(ctx); err != nil {
-				logger.Trace("stop retrying configure metrics sinks")
-			}
-		}
-	}
+	sinks := &telemetrySinks{cfg: cfg, memSink: memSink, extraSinks: extraSinks}
 
 	if _, errs := configureSinks(cfg, memSink, extraSinks); errs != nil {
 		if isRetriableError(errs) && cfg.RetryFailedConfiguration {
 			logger.Warn("failed configure sinks", "error", multierror.Flatten(errs))
-			ctx, cancel = context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(context.Background())
 
 			metricsConfig.mu.Lock()
 			metricsConfig.cancelFn = cancel
 			metricsConfig.mu.Unlock()
-			go retryWithBackoff()
+			go retryConfigureSinks(ctx, logger, sinks)
 		} else {
 			return nil, errs
 		}
 	}
 	return metricsConfig, nil
+}
+
+// sinksConfigurer configures the metrics sinks. A test gives a fake.
+type sinksConfigurer interface {
+	configure() error
+}
+
+// telemetrySinks configures the sinks of a telemetry config.
+type telemetrySinks struct {
+	cfg        TelemetryConfig
+	memSink    metrics.MetricSink
+	extraSinks []metrics.MetricSink
+}
+
+func (s *telemetrySinks) configure() error {
+	_, err := configureSinks(s.cfg, s.memSink, s.extraSinks)
+	return err
+}
+
+// retryConfigureSinks calls sinks.configure until it returns no error or until
+// ctx ends. A retry.Waiter sets the time between two calls.
+func retryConfigureSinks(ctx context.Context, logger *slog.Logger, sinks sinksConfigurer) {
+	waiter := &retry.Waiter{
+		MaxWait: 5 * time.Minute,
+	}
+	for ctx.Err() == nil {
+		logger.Warn("retrying configure metric sinks", "retries", waiter.Failures())
+		err := sinks.configure()
+		if err == nil {
+			logger.Info("successfully configured metrics sinks")
+			return
+		}
+		logger.Error("failed configure sinks", "error", multierror.Flatten(err))
+
+		if err := waiter.Wait(ctx); err != nil {
+			logging.Trace(ctx, logger, "stop retrying configure metrics sinks")
+			return
+		}
+	}
 }
 
 func isRetriableError(errs error) bool {
