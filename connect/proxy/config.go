@@ -5,17 +5,16 @@ package proxy
 
 import (
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/go-viper/mapstructure/v2"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/api/watch"
 	"github.com/infrashift/openmiso/connect"
 	"github.com/infrashift/openmiso/ipaddr"
 	"github.com/infrashift/openmiso/lib"
-	"github.com/infrashift/openmiso/logging"
 )
 
 // Config is the publicly configurable state for an entire proxy instance. It's
@@ -49,7 +48,7 @@ type Config struct {
 }
 
 // Service returns the *connect.Service structure represented by this config.
-func (c *Config) Service(client *api.Client, logger hclog.Logger) (*connect.Service, error) {
+func (c *Config) Service(client *api.Client, logger *slog.Logger) (*connect.Service, error) {
 	return connect.NewServiceWithConfig(c.ProxiedServiceName, connect.Config{Client: client, Logger: logger, ServerNextProtos: []string{}})
 }
 
@@ -192,14 +191,15 @@ func (sc *StaticConfigWatcher) Watch() <-chan *Config {
 type AgentConfigWatcher struct {
 	client  *api.Client
 	proxyID string
-	logger  hclog.Logger
+	logger  *slog.Logger
 	ch      chan *Config
 	plan    *watch.Plan
 }
 
 // NewAgentConfigWatcher creates an AgentConfigWatcher.
 func NewAgentConfigWatcher(client *api.Client, proxyID string,
-	logger hclog.Logger) (*AgentConfigWatcher, error) {
+	logger *slog.Logger,
+) (*AgentConfigWatcher, error) {
 	w := &AgentConfigWatcher{
 		client:  client,
 		proxyID: proxyID,
@@ -218,7 +218,7 @@ func NewAgentConfigWatcher(client *api.Client, proxyID string,
 	w.plan = plan
 	w.plan.HybridHandler = w.handler
 	go func() {
-		if err := w.plan.RunWithClientAndLogger(w.client, logging.ToSlog(w.logger)); err != nil {
+		if err := w.plan.RunWithClientAndLogger(w.client, w.logger); err != nil {
 			w.logger.Error("the config watch stopped with an error", "error", err)
 		}
 	}()
@@ -261,7 +261,9 @@ func (w *AgentConfigWatcher) handler(blockVal watch.BlockingParamVal,
 	cfg.PublicListener.BindAddress = resp.Address
 	cfg.PublicListener.BindPort = resp.Port
 	if resp.Proxy.LocalServiceSocketPath != "" {
-		w.logger.Error("Unhandled unix domain socket config %+v %+v", resp.Proxy, cfg.PublicListener)
+		w.logger.Error("Unhandled unix domain socket config",
+			"local_service_socket_path", resp.Proxy.LocalServiceSocketPath,
+			"public_listener", cfg.PublicListener)
 	}
 	cfg.PublicListener.LocalServiceAddress = ipaddr.FormatAddressPort(
 		resp.Proxy.LocalServiceAddress, resp.Proxy.LocalServicePort)

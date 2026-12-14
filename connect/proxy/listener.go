@@ -7,17 +7,19 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"log/slog"
 	"net"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	metrics "github.com/hashicorp/go-metrics"
 
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/connect"
 	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/lib/assert"
+	"github.com/infrashift/openmiso/logging"
 )
 
 const (
@@ -53,7 +55,7 @@ type Listener struct {
 	listenerLock sync.Mutex
 	listener     net.Listener
 
-	logger hclog.Logger
+	logger *slog.Logger
 
 	// Gauge to track current open connections
 	activeConns  int32
@@ -65,7 +67,8 @@ type Listener struct {
 // NewPublicListener returns a Listener setup to listen for public mTLS
 // connections and proxy them to the configured local application over TCP.
 func NewPublicListener(svc *connect.Service, cfg PublicListenerConfig,
-	logger hclog.Logger) *Listener {
+	logger *slog.Logger,
+) *Listener {
 	bindAddr := ipaddr.FormatAddressPort(cfg.BindAddress, cfg.BindPort)
 	return &Listener{
 		Service: svc,
@@ -79,7 +82,7 @@ func NewPublicListener(svc *connect.Service, cfg PublicListenerConfig,
 		bindAddr:      bindAddr,
 		stopChan:      make(chan struct{}),
 		listeningChan: make(chan struct{}),
-		logger:        logger.Named(publicListenerPrefix),
+		logger:        logging.Named(logger, publicListenerPrefix),
 		metricPrefix:  publicListenerPrefix,
 		// For now we only label ourselves as source - we could fetch the src
 		// service from cert on each connection and label metrics differently but it
@@ -96,14 +99,17 @@ func NewPublicListener(svc *connect.Service, cfg PublicListenerConfig,
 // NewUpstreamListener returns a Listener setup to listen locally for TCP
 // connections that are proxied to a discovered Connect service instance.
 func NewUpstreamListener(svc *connect.Service, client *api.Client,
-	cfg UpstreamConfig, logger hclog.Logger) *Listener {
-	return newUpstreamListenerWithResolver(svc, cfg,
+	cfg *UpstreamConfig, logger *slog.Logger,
+) *Listener {
+	assert.That(cfg != nil, "proxy: NewUpstreamListener needs an upstream config")
+	return newUpstreamListenerWithResolver(svc, *cfg,
 		UpstreamResolverFuncFromClient(client), logger)
 }
 
 func newUpstreamListenerWithResolver(svc *connect.Service, cfg UpstreamConfig,
 	resolverFunc func(UpstreamConfig) (connect.Resolver, error),
-	logger hclog.Logger) *Listener {
+	logger *slog.Logger,
+) *Listener {
 	bindAddr := ipaddr.FormatAddressPort(cfg.LocalBindAddress, cfg.LocalBindPort)
 	return &Listener{
 		Service: svc,
@@ -123,7 +129,7 @@ func newUpstreamListenerWithResolver(svc *connect.Service, cfg UpstreamConfig,
 		bindAddr:      bindAddr,
 		stopChan:      make(chan struct{}),
 		listeningChan: make(chan struct{}),
-		logger:        logger.Named(upstreamListenerPrefix),
+		logger:        logging.Named(logger, upstreamListenerPrefix),
 		metricPrefix:  upstreamListenerPrefix,
 		metricLabels: []metrics.Label{
 			{Name: "src", Value: svc.Name()},

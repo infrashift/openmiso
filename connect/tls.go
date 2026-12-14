@@ -8,13 +8,12 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/url"
 	"os"
 	"strings"
 	"sync"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/api"
@@ -178,7 +177,7 @@ func verifyServerCertMatchesURI(certs []*x509.Certificate, expected connect.Cert
 // api.Client to verify the TLS chain and perform AuthZ for the server end of
 // the connection. The service name provided is used as the target service name
 // for the Authorization.
-func newServerSideVerifier(logger hclog.Logger, client *api.Client, serviceName string) verifierFunc {
+func newServerSideVerifier(logger *slog.Logger, client *api.Client, serviceName string) verifierFunc {
 	return func(tlsCfg *tls.Config, rawCerts [][]byte) error {
 		leaf, err := verifyChain(tlsCfg, rawCerts, false)
 		if err != nil {
@@ -299,7 +298,7 @@ type tlsCfgUpdate struct {
 // newDynamicTLSConfig returns a dynamicTLSConfig constructed from base.
 // base.Certificates[0] is used as the initial leaf and base.RootCAs is used as
 // the initial roots.
-func newDynamicTLSConfig(base *tls.Config, logger hclog.Logger) *dynamicTLSConfig {
+func newDynamicTLSConfig(base *tls.Config, logger *slog.Logger) *dynamicTLSConfig {
 	cfg := &dynamicTLSConfig{
 		base: base,
 	}

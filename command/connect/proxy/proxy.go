@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 
@@ -56,7 +57,7 @@ type cmd struct {
 
 	shutdownCh <-chan struct{}
 
-	logger *logging.HclogAdapter
+	logger *slog.Logger
 
 	// flags
 	logLevel    string
@@ -180,7 +181,7 @@ func (c *cmd) setupLogger() (*logging.GatedWriter, bool) {
 		c.UI.Error(err.Error())
 		return nil, false
 	}
-	c.logger = logger
+	c.logger = logger.Slog()
 	return logGate, true
 }
 
@@ -432,7 +433,7 @@ func (c *cmd) registerMonitor(client *api.Client) (*RegisterMonitor, error) {
 		return nil, err
 	}
 
-	m := NewRegisterMonitor(c.logger.Slog())
+	m := NewRegisterMonitor(c.logger)
 	m.Client = client
 	m.Service = c.service
 	m.IDSuffix = c.registerID

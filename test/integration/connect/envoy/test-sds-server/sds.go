@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -19,18 +20,20 @@ import (
 	"github.com/envoyproxy/go-control-plane/pkg/cache/types"
 	cache "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
 	xds "github.com/envoyproxy/go-control-plane/pkg/server/v3"
-	"github.com/hashicorp/go-hclog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/grpclog"
 )
 
 const (
 	sdsTypeURI = "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.Secret"
+
+	// levelTrace is the slog level of the trace lines. It is below the debug
+	// level.
+	levelTrace = slog.LevelDebug - 4
 )
 
 func main() {
-	log := hclog.Default()
-	log.SetLevel(hclog.Trace)
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: levelTrace}))
 
 	if err := run(log); err != nil {
 		log.Error("failed to run SDS server", "err", err)
@@ -38,7 +41,7 @@ func main() {
 	}
 }
 
-func run(log hclog.Logger) error {
+func run(log *slog.Logger) error {
 	cache := cache.NewLinearCache(sdsTypeURI)
 
 	addr := "0.0.0.0:1234"
@@ -88,7 +91,7 @@ func run(log hclog.Logger) error {
 	return nil
 }
 
-func loadCertsFromPath(cache *cache.LinearCache, log hclog.Logger, dir string) error {
+func loadCertsFromPath(cache *cache.LinearCache, log *slog.Logger, dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
@@ -137,26 +140,26 @@ func loadCertsFromPath(cache *cache.LinearCache, log hclog.Logger, dir string) e
 	return nil
 }
 
-func makeLoggerCallbacks(log hclog.Logger) *xds.CallbackFuncs {
+func makeLoggerCallbacks(log *slog.Logger) *xds.CallbackFuncs {
 	return &xds.CallbackFuncs{
 
-		StreamOpenFunc: func(_ context.Context, id int64, addr string) error {
-			log.Trace("gRPC stream opened", "id", id, "addr", addr)
+		StreamOpenFunc: func(ctx context.Context, id int64, addr string) error {
+			log.Log(ctx, levelTrace, "gRPC stream opened", "id", id, "addr", addr)
 			return nil
 		},
-		StreamClosedFunc: func(_ context.Context, id int64, _ *core.Node) {
-			log.Trace("gRPC stream closed", "id", id)
+		StreamClosedFunc: func(ctx context.Context, id int64, _ *core.Node) {
+			log.Log(ctx, levelTrace, "gRPC stream closed", "id", id)
 		},
-		StreamRequestFunc: func(_ context.Context, id int64, req *discovery.DiscoveryRequest) error {
-			log.Trace("gRPC stream request", "id", id,
+		StreamRequestFunc: func(ctx context.Context, id int64, req *discovery.DiscoveryRequest) error {
+			log.Log(ctx, levelTrace, "gRPC stream request", "id", id,
 				"node.id", req.Node.Id,
 				"req.typeURL", req.TypeUrl,
 				"req.version", req.VersionInfo,
 			)
 			return nil
 		},
-		StreamResponseFunc: func(_ context.Context, id int64, req *discovery.DiscoveryRequest, resp *discovery.DiscoveryResponse) {
-			log.Trace("gRPC stream response", "id", id,
+		StreamResponseFunc: func(ctx context.Context, id int64, req *discovery.DiscoveryRequest, resp *discovery.DiscoveryResponse) {
+			log.Log(ctx, levelTrace, "gRPC stream response", "id", id,
 				"resp.typeURL", resp.TypeUrl,
 				"resp.version", resp.VersionInfo,
 			)

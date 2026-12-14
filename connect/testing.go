@@ -13,11 +13,11 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	"github.com/hashicorp/go-hclog"
 	testing "github.com/infrashift/openmiso/lib/testinf"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/freeport"
 )
 
@@ -26,7 +26,7 @@ func TestService(t testing.T, service string, ca *structs.CARoot) *Service {
 	t.Helper()
 
 	// Don't need to talk to client since we are setting TLSConfig locally
-	logger := hclog.New(&hclog.LoggerOptions{})
+	logger := logging.NewStderr()
 	svc, err := NewDevServiceWithTLSConfig(service,
 		logger, TestTLSConfig(t, service, ca))
 	if err != nil {

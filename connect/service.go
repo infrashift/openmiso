@@ -8,11 +8,11 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/api/watch"
 	"github.com/infrashift/openmiso/logging"
@@ -53,7 +53,7 @@ type Service struct {
 	rootsWatch *watch.Plan
 	leafWatch  *watch.Plan
 
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // Config represents the configuration options for a service.
@@ -61,7 +61,7 @@ type Config struct {
 	// client is the mandatory Consul API client. Will panic if not set.
 	Client *api.Client
 	// Logger is the logger to use. If nil a default logger will be used.
-	Logger hclog.Logger
+	Logger *slog.Logger
 	// ServerNextProtos are the protocols advertised via ALPN. If nil, defaults to
 	// ["h2"] for backwards compatibility. Usually there is no need to change this,
 	// see https://github.com/hashicorp/consul/issues/4466 for some discussion on why
@@ -72,7 +72,7 @@ type Config struct {
 // NewServiceWithConfig starts a service with the specified Config.
 func NewServiceWithConfig(serviceName string, config Config) (*Service, error) {
 	if config.Logger == nil {
-		config.Logger = hclog.New(&hclog.LoggerOptions{})
+		config.Logger = logging.NewStderr()
 	}
 	tlsCfg := defaultTLSConfig()
 	if config.ServerNextProtos != nil {
@@ -81,7 +81,7 @@ func NewServiceWithConfig(serviceName string, config Config) (*Service, error) {
 	s := &Service{
 		service:              serviceName,
 		client:               config.Client,
-		logger:               config.Logger.Named(logging.Connect).With("service", serviceName),
+		logger:               logging.Named(config.Logger, logging.Connect).With("service", serviceName),
 		tlsCfg:               newDynamicTLSConfig(tlsCfg, config.Logger),
 		httpResolverFromAddr: ConsulResolverFromAddrFunc(config.Client),
 	}
@@ -125,13 +125,14 @@ func NewService(serviceName string, client *api.Client) (*Service, error) {
 
 // NewServiceWithLogger starts the service with a specified log.Logger.
 func NewServiceWithLogger(serviceName string, client *api.Client,
-	logger hclog.Logger) (*Service, error) {
+	logger *slog.Logger,
+) (*Service, error) {
 	return NewServiceWithConfig(serviceName, Config{Client: client, Logger: logger})
 }
 
 // NewDevServiceFromCertFiles creates a Service using certificate and key files
 // passed instead of fetching them from the client.
-func NewDevServiceFromCertFiles(serviceID string, logger hclog.Logger,
+func NewDevServiceFromCertFiles(serviceID string, logger *slog.Logger,
 	caFile, certFile, keyFile string) (*Service, error) {
 
 	tlsCfg, err := devTLSConfigFromFiles(caFile, certFile, keyFile)
@@ -143,7 +144,7 @@ func NewDevServiceFromCertFiles(serviceID string, logger hclog.Logger,
 
 // NewDevServiceWithTLSConfig creates a Service using static TLS config passed.
 // It's mostly useful for testing.
-func NewDevServiceWithTLSConfig(serviceName string, logger hclog.Logger,
+func NewDevServiceWithTLSConfig(serviceName string, logger *slog.Logger,
 	tlsCfg *tls.Config) (*Service, error) {
 	s := &Service{
 		service: serviceName,
@@ -351,8 +352,8 @@ func (s *Service) ReadyWait() <-chan struct{} {
 
 // runWatch runs the watch plan p until it stops. It logs the error that
 // stops the plan.
-func runWatch(p *watch.Plan, client *api.Client, logger hclog.Logger) {
-	if err := p.RunWithClientAndLogger(client, logging.ToSlog(logger)); err != nil {
+func runWatch(p *watch.Plan, client *api.Client, logger *slog.Logger) {
+	if err := p.RunWithClientAndLogger(client, logger); err != nil {
 		logger.Error("the watch stopped with an error", "type", p.Type, "error", err)
 	}
 }

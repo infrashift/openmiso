@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/infrashift/openmiso/connect"
+	"github.com/infrashift/openmiso/logging"
 
 	"github.com/stretchr/testify/require"
 
@@ -39,7 +40,7 @@ func TestPublicListener(t *testing.T) {
 	sink := agMetrics.TestSetupMetrics(t, "consul.proxy.test")
 
 	svc := connect.TestService(t, "db", ca)
-	l := NewPublicListener(svc, cfg, testutil.Logger(t))
+	l := NewPublicListener(svc, cfg, logging.ToSlog(testutil.Logger(t)))
 
 	// Run proxy
 	go func() {
@@ -104,7 +105,7 @@ func TestUpstreamListener(t *testing.T) {
 		CertURI: agConnect.TestSpiffeIDService(t, "db"),
 	})
 
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	l := newUpstreamListenerWithResolver(svc, cfg, rf, logger)
 
 	// Run proxy

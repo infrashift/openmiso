@@ -16,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/prototest"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/testrpc"
@@ -253,7 +254,7 @@ func TestServerSideVerifier(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			v := newServerSideVerifier(testutil.Logger(t), client, tt.service)
+			v := newServerSideVerifier(logging.ToSlog(testutil.Logger(t)), client, tt.service)
 			err := v(tt.tlsCfg, tt.rawCerts)
 			if tt.wantErr == "" {
 				require.Nil(t, err)

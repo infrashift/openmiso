@@ -301,5 +301,6 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Local: four access log warnings of `agent/xds/listeners.go` gave the error with no key. The log line showed the error as `EXTRA_VALUE_AT_END`. | `agent/xds/listeners.go` | 6 | Give the error the key `error`. | Fixed: Phase 6b Batch 27d. |
 | Local: when the metrics retry of `retry_failed_connection` was active, the agent stop did not stop the retry loop. `Waiter.Wait` returned the context error, and the loop tried again at once with no wait. It used the CPU and wrote a warning and an error for each try until the process stopped. | `lib/telemetry.go` | 5 | Stop the loop when the context ends. | Fixed: Phase 6b Batch 28a. |
 | Local: `hoststats.NewCollector` did not give its options to the collector. No caller gave an option. | `lib/hoststats/collector.go` | 6 | Give the options to `initCollector`. | Fixed: Phase 6b Batch 28a. |
+| Local: the error line of `connect/proxy` for a unix domain socket config used printf verbs. hclog does not format them, so the line showed the raw `%+v` text and the two values with no keys. | `connect/proxy/config.go` | 6 | Give the two values keys. | Fixed: Phase 6b Batch 28b. |
 
 Related: [ADR-0011](/decisions/adr-0011-fix-cves-then-bugs--01a260d90454.md).

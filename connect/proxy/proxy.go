@@ -5,13 +5,11 @@ package proxy
 
 import (
 	"crypto/x509"
-
-	"github.com/hashicorp/go-hclog"
+	"log/slog"
 
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/connect"
 	"github.com/infrashift/openmiso/lib"
-	"github.com/infrashift/openmiso/logging"
 )
 
 // Proxy implements the built-in connect proxy.
@@ -19,7 +17,7 @@ type Proxy struct {
 	client     *api.Client
 	cfgWatcher ConfigWatcher
 	stopChan   chan struct{}
-	logger     hclog.Logger
+	logger     *slog.Logger
 	service    *connect.Service
 }
 
@@ -27,7 +25,7 @@ type Proxy struct {
 //
 // The ConfigWatcher can be used to update the configuration of the proxy.
 // Whenever a new configuration is detected, the proxy will reconfigure itself.
-func New(client *api.Client, cw ConfigWatcher, logger hclog.Logger) (*Proxy, error) {
+func New(client *api.Client, cw ConfigWatcher, logger *slog.Logger) (*Proxy, error) {
 	return &Proxy{
 		client:     client,
 		cfgWatcher: cw,
@@ -62,7 +60,7 @@ func (p *Proxy) Serve() error {
 				// Setup telemetry if configured
 				// NOTE(kit): As far as I can tell, all of the metrics in the proxy are generated at runtime, so we
 				//  don't have any static metrics we initialize at start.
-				_, err := lib.InitTelemetry(&newCfg.Telemetry, logging.ToSlog(p.logger))
+				_, err := lib.InitTelemetry(&newCfg.Telemetry, p.logger)
 				if err != nil {
 					p.logger.Error("proxy telemetry config error", "error", err)
 				}
@@ -116,7 +114,7 @@ func (p *Proxy) Serve() error {
 					continue
 				}
 
-				l := NewUpstreamListener(p.service, p.client, uc, p.logger)
+				l := NewUpstreamListener(p.service, p.client, &uc, p.logger)
 				err := p.startListener(uc.String(), l)
 				if err != nil {
 					p.logger.Error("failed to start upstream",

@@ -59,6 +59,7 @@ change it.
 ### Changed
 
 - `api`: `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`. Before, they took a go-hclog logger.
+- `connect`: `Config.Logger` and the functions that make a `Service` take a `*slog.Logger`. Before, they took a go-hclog logger. In `connect/proxy`, the functions that make a listener or a config watcher also take a `*slog.Logger`, and `NewUpstreamListener` takes a pointer to its `UpstreamConfig`.
 - `api/watch`: `Plan.RunWithClientAndLogger` takes a `*slog.Logger`. It replaces `RunWithClientAndHclog` and the old `RunWithClientAndLogger`, which took a `*log.Logger`. A plan with no logger writes to `slog.Default`.
 - The agent writes its log through a `log/slog` handler. The text format and the JSON format of a log line do not change. `/v1/agent/monitor` and `miso monitor` use the same handler.
 - The error of a wrong `-log-level` value starts with "invalid log level". Before, it started with "Invalid log level".
@@ -313,6 +314,7 @@ change it.
 ### Fixed
 
 - When `telemetry.retry_failed_connection` retries the metrics sinks, the agent stop now stops the retries. Before, the retry loop tried again with no wait. It used the CPU and wrote two log lines for each try until the process stopped.
+- The error line of `miso connect proxy` for a unix domain socket config gives its values with keys. Before, the line showed the raw `%+v` text.
 - A Connect service or `miso connect proxy` logs the error that stops a watch of the roots, the leaf certificate or the proxy configuration. Before, the watch goroutine dropped the error.
 - The access log warnings of the xDS listeners write the error with the key `error`. Before, the error had the key `EXTRA_VALUE_AT_END`.
 - The log file continues after a rotation that cannot remove an old log file. Before, the agent wrote no more lines to the log file until a restart.
