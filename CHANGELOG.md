@@ -292,6 +292,9 @@ change it.
 
 ### Fixed
 
+- An API gateway removes a listener from Envoy after an operator removes the listener from the gateway. Before, Envoy kept the old listener and its routes until the gateway restarted.
+- An API gateway watches its bound gateway config entry one time. Before, each change to the gateway config entry added one more watch, and no code stopped them.
+- An API gateway stops the discovery chain watches of a route after the route goes off the gateway. Before, the watches stayed until an update of another route.
 - A mesh gateway skips a peer server address that does not parse. Before, the log said that it skipped the address, but Envoy got an empty hostname with port 0.
 - A connect proxy in transparent mode keeps its config when an operator deletes the `service-defaults` entry of a destination. Before, the empty response caused a panic, and the proxy got no more config updates.
 - A transparent proxy keeps the passthrough addresses of each target of an upstream. Before, an update of one target, for example a failover target, removed the passthrough addresses of the other targets of the upstream.

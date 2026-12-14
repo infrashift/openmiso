@@ -6,6 +6,8 @@ package proxycfg
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/leafcert"
@@ -14,7 +16,7 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
-var _ kindHandler = (*handlerAPIGateway)(nil)
+var _ kindHandler = (*handlerAPIGateway)(nil) // semscope: allow(NASA-P10-06) a compile-time check of the interface.
 
 // handlerAPIGateway generates a new ConfigSnapshot in response to
 // changes related to an api-gateway.
@@ -54,28 +56,32 @@ func (h *handlerAPIGateway) initialize(ctx context.Context) (ConfigSnapshot, err
 		return snap, err
 	}
 
-	snap.APIGateway.Listeners = make(map[string]structs.APIGatewayListener)
-	snap.APIGateway.BoundListeners = make(map[string]structs.BoundAPIGatewayListener)
-	snap.APIGateway.HTTPRoutes = watch.NewMap[structs.ResourceReference, *structs.HTTPRouteConfigEntry]()
-	snap.APIGateway.TCPRoutes = watch.NewMap[structs.ResourceReference, *structs.TCPRouteConfigEntry]()
-	snap.APIGateway.Certificates = watch.NewMap[structs.ResourceReference, *structs.InlineCertificateConfigEntry]()
-
-	snap.APIGateway.Upstreams = make(listenerRouteUpstreams)
-	snap.APIGateway.UpstreamsSet = make(routeUpstreamSet)
-
-	// These need to be initialized here but are set by handlerUpstreams
-	snap.APIGateway.DiscoveryChain = make(map[UpstreamID]*structs.CompiledDiscoveryChain)
-	snap.APIGateway.PeerUpstreamEndpoints = watch.NewMap[UpstreamID, structs.CheckServiceNodes]()
-	snap.APIGateway.PeerUpstreamEndpointsUseHostnames = make(map[UpstreamID]struct{})
-	snap.APIGateway.UpstreamPeerTrustBundles = watch.NewMap[string, *pbpeering.PeeringTrustBundle]()
-	snap.APIGateway.WatchedDiscoveryChains = make(map[UpstreamID]context.CancelFunc)
-	snap.APIGateway.WatchedGateways = make(map[UpstreamID]map[string]context.CancelFunc)
-	snap.APIGateway.WatchedGatewayEndpoints = make(map[UpstreamID]map[string]structs.CheckServiceNodes)
-	snap.APIGateway.WatchedLocalGWEndpoints = watch.NewMap[string, structs.CheckServiceNodes]()
-	snap.APIGateway.WatchedUpstreams = make(map[UpstreamID]map[string]context.CancelFunc)
-	snap.APIGateway.WatchedUpstreamEndpoints = make(map[UpstreamID]map[string]structs.CheckServiceNodes)
-
+	initAPIGatewayMaps(&snap.APIGateway)
 	return snap, nil
+}
+
+// initAPIGatewayMaps makes the empty maps of an API gateway snapshot. The
+// upstream handler sets some of these maps, but it does not make them.
+func initAPIGatewayMaps(ag *configSnapshotAPIGateway) {
+	ag.Listeners = make(map[string]structs.APIGatewayListener)
+	ag.BoundListeners = make(map[string]structs.BoundAPIGatewayListener)
+	ag.HTTPRoutes = watch.NewMap[structs.ResourceReference, *structs.HTTPRouteConfigEntry]()
+	ag.TCPRoutes = watch.NewMap[structs.ResourceReference, *structs.TCPRouteConfigEntry]()
+	ag.Certificates = watch.NewMap[structs.ResourceReference, *structs.InlineCertificateConfigEntry]()
+
+	ag.Upstreams = make(listenerRouteUpstreams)
+	ag.UpstreamsSet = make(routeUpstreamSet)
+
+	ag.DiscoveryChain = make(map[UpstreamID]*structs.CompiledDiscoveryChain)
+	ag.PeerUpstreamEndpoints = watch.NewMap[UpstreamID, structs.CheckServiceNodes]()
+	ag.PeerUpstreamEndpointsUseHostnames = make(map[UpstreamID]struct{})
+	ag.UpstreamPeerTrustBundles = watch.NewMap[string, *pbpeering.PeeringTrustBundle]()
+	ag.WatchedDiscoveryChains = make(map[UpstreamID]context.CancelFunc)
+	ag.WatchedGateways = make(map[UpstreamID]map[string]context.CancelFunc)
+	ag.WatchedGatewayEndpoints = make(map[UpstreamID]map[string]structs.CheckServiceNodes)
+	ag.WatchedLocalGWEndpoints = watch.NewMap[string, structs.CheckServiceNodes]()
+	ag.WatchedUpstreams = make(map[UpstreamID]map[string]context.CancelFunc)
+	ag.WatchedUpstreamEndpoints = make(map[UpstreamID]map[string]structs.CheckServiceNodes)
 }
 
 func (h *handlerAPIGateway) subscribeToConfigEntry(ctx context.Context, kind, name string, entMeta acl.EnterpriseMeta, watchID string) error {
@@ -88,42 +94,31 @@ func (h *handlerAPIGateway) subscribeToConfigEntry(ctx context.Context, kind, na
 	}, watchID, h.ch)
 }
 
-// handleUpdate responds to changes in the api-gateway. In general, we want
-// to crawl the various resources related to or attached to the gateway and
-// collect the list of things need to generate xDS.  This list of resources
-// includes the bound-api-gateway, http-routes, tcp-routes, and inline-certificates.
+// handleUpdate responds to changes in the api-gateway. It follows the
+// resources that attach to the gateway, and collects the data that xDS
+// needs. These resources are the bound-api-gateway, the http-routes, the
+// tcp-routes and the inline-certificates.
 func (h *handlerAPIGateway) handleUpdate(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
 	if u.Err != nil {
-		return fmt.Errorf("error filling agent cache: %v", u.Err)
+		return fmt.Errorf("error filling agent cache: %w", u.Err)
 	}
 
-	switch {
-	case u.CorrelationID == rootsWatchID:
-		// Handle change in the CA roots
-		if err := h.handleRootCAUpdate(u, snap); err != nil {
-			return err
-		}
-	case u.CorrelationID == apiGatewayConfigWatchID || u.CorrelationID == boundGatewayConfigWatchID:
-		// Handle change in the api-gateway or bound-api-gateway config entry
-		if err := h.handleGatewayConfigUpdate(ctx, u, snap, u.CorrelationID); err != nil {
-			return err
-		}
-	case u.CorrelationID == inlineCertificateConfigWatchID:
-		// Handle change in an attached inline-certificate config entry
-		if err := h.handleInlineCertConfigUpdate(ctx, u, snap); err != nil {
-			return err
-		}
-	case u.CorrelationID == routeConfigWatchID:
-		// Handle change in an attached http-route or tcp-route config entry
-		if err := h.handleRouteConfigUpdate(ctx, u, snap); err != nil {
-			return err
-		}
+	var err error
+	switch u.CorrelationID {
+	case rootsWatchID:
+		err = h.handleRootCAUpdate(u, snap)
+	case apiGatewayConfigWatchID, boundGatewayConfigWatchID:
+		err = h.handleGatewayConfigUpdate(ctx, u, snap, u.CorrelationID)
+	case inlineCertificateConfigWatchID:
+		err = h.handleInlineCertConfigUpdate(ctx, u, snap)
+	case routeConfigWatchID:
+		err = h.handleRouteConfigUpdate(ctx, u, snap)
 	default:
-		if err := (*handlerUpstreams)(h).handleUpdateUpstreams(ctx, u, snap); err != nil {
-			return err
-		}
+		err = (*handlerUpstreams)(h).handleUpdateUpstreams(ctx, u, snap)
 	}
-
+	if err != nil {
+		return err
+	}
 	return h.recompileDiscoveryChains(snap)
 }
 
@@ -137,24 +132,24 @@ func (h *handlerAPIGateway) handleRootCAUpdate(u UpdateEvent, snap *ConfigSnapsh
 	return nil
 }
 
-// handleGatewayConfigUpdate responds to changes in the watched config entries for a gateway.
-// Once the base api-gateway config entry has been seen, we store the list of listeners and
-// then subscribe to the corresponding bound-api-gateway config entry. We use the bound-api-gateway
-// config entry to subscribe to any attached resources, including routes and certificates.
-// These additional subscriptions will enable us to update the config snapshot appropriately
-// for any route or certificate changes.
+// handleGatewayConfigUpdate responds to changes in the watched config
+// entries of a gateway. The api-gateway config entry gives the listeners.
+// After the first api-gateway config entry, the handler watches the
+// bound-api-gateway config entry. That entry gives the routes and the
+// certificates that attach to the gateway, and the handler watches them too.
 func (h *handlerAPIGateway) handleGatewayConfigUpdate(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot, correlationID string) error {
 	resp, ok := u.Result.(*structs.ConfigEntryResponse)
 	if !ok {
 		return fmt.Errorf("invalid type for response: %T", u.Result)
-	} else if resp.Entry == nil {
-		// A nil response indicates that we have the watch configured and that we are done with further changes
-		// until a new response comes in. By setting these earlier we allow a minimal xDS snapshot to configure the
-		// gateway.
-		if correlationID == apiGatewayConfigWatchID {
+	}
+	if resp.Entry == nil {
+		// An empty response tells that the watch is ready. The handler
+		// marks the entry as loaded now, so that a minimal xDS snapshot can
+		// configure the gateway before the entry exists.
+		switch correlationID {
+		case apiGatewayConfigWatchID:
 			snap.APIGateway.GatewayConfigLoaded = true
-		}
-		if correlationID == boundGatewayConfigWatchID {
+		case boundGatewayConfigWatchID:
 			snap.APIGateway.BoundGatewayConfigLoaded = true
 		}
 		return nil
@@ -162,96 +157,150 @@ func (h *handlerAPIGateway) handleGatewayConfigUpdate(ctx context.Context, u Upd
 
 	switch gwConf := resp.Entry.(type) {
 	case *structs.BoundAPIGatewayConfigEntry:
-		snap.APIGateway.BoundGatewayConfig = gwConf
-
-		seenRefs := make(map[structs.ResourceReference]any)
-		for _, listener := range gwConf.Listeners {
-			snap.APIGateway.BoundListeners[listener.Name] = listener
-
-			// Subscribe to changes in each attached x-route config entry
-			for _, ref := range listener.Routes {
-				seenRefs[ref] = struct{}{}
-
-				ctx, cancel := context.WithCancel(ctx)
-				switch ref.Kind {
-				case structs.HTTPRoute:
-					snap.APIGateway.HTTPRoutes.InitWatch(ref, cancel)
-				case structs.TCPRoute:
-					snap.APIGateway.TCPRoutes.InitWatch(ref, cancel)
-				default:
-					cancel()
-					return fmt.Errorf("unexpected route kind on gateway: %s", ref.Kind)
-				}
-
-				err := h.subscribeToConfigEntry(ctx, ref.Kind, ref.Name, ref.EnterpriseMeta, routeConfigWatchID)
-				if err != nil {
-					// TODO May want to continue
-					return err
-				}
-			}
-
-			// Subscribe to changes in each attached inline-certificate config entry
-			for _, ref := range listener.Certificates {
-				ctx, cancel := context.WithCancel(ctx)
-				seenRefs[ref] = struct{}{}
-				snap.APIGateway.Certificates.InitWatch(ref, cancel)
-
-				err := h.subscribeToConfigEntry(ctx, ref.Kind, ref.Name, ref.EnterpriseMeta, inlineCertificateConfigWatchID)
-				if err != nil {
-					// TODO May want to continue
-					return err
-				}
-			}
-		}
-
-		// Unsubscribe from any config entries that are no longer attached
-		snap.APIGateway.HTTPRoutes.ForEachKey(func(ref structs.ResourceReference) bool {
-			if _, ok := seenRefs[ref]; !ok {
-				snap.APIGateway.Upstreams.delete(ref)
-				snap.APIGateway.UpstreamsSet.delete(ref)
-				snap.APIGateway.HTTPRoutes.CancelWatch(ref)
-			}
-			return true
-		})
-
-		snap.APIGateway.TCPRoutes.ForEachKey(func(ref structs.ResourceReference) bool {
-			if _, ok := seenRefs[ref]; !ok {
-				snap.APIGateway.Upstreams.delete(ref)
-				snap.APIGateway.UpstreamsSet.delete(ref)
-				snap.APIGateway.TCPRoutes.CancelWatch(ref)
-			}
-			return true
-		})
-
-		snap.APIGateway.Certificates.ForEachKey(func(ref structs.ResourceReference) bool {
-			if _, ok := seenRefs[ref]; !ok {
-				snap.APIGateway.Certificates.CancelWatch(ref)
-			}
-			return true
-		})
-
-		snap.APIGateway.BoundGatewayConfigLoaded = true
-		break
-	case *structs.APIGatewayConfigEntry:
-		snap.APIGateway.GatewayConfig = gwConf
-
-		for _, listener := range gwConf.Listeners {
-			snap.APIGateway.Listeners[listener.Name] = listener
-		}
-
-		snap.APIGateway.GatewayConfigLoaded = true
-
-		// Watch the corresponding bound-api-gateway config entry
-		err := h.subscribeToConfigEntry(ctx, structs.BoundAPIGateway, h.service, h.proxyID.EnterpriseMeta, boundGatewayConfigWatchID)
-		if err != nil {
+		if err := h.setBoundGatewayConfig(ctx, snap, gwConf); err != nil {
 			return err
 		}
-		break
+	case *structs.APIGatewayConfigEntry:
+		if err := h.setGatewayConfig(ctx, snap, gwConf); err != nil {
+			return err
+		}
 	default:
 		return fmt.Errorf("invalid type for config entry: %T", resp.Entry)
 	}
-
 	return h.watchIngressLeafCert(ctx, snap)
+}
+
+// setGatewayConfig stores the api-gateway config entry and its listeners.
+// The first time, it also watches the bound-api-gateway config entry.
+func (h *handlerAPIGateway) setGatewayConfig(ctx context.Context, snap *ConfigSnapshot, gwConf *structs.APIGatewayConfigEntry) error {
+	ag := &snap.APIGateway
+	ag.GatewayConfig = gwConf
+	// Make the map again, so that a removed listener goes out of it.
+	ag.Listeners = make(map[string]structs.APIGatewayListener, len(gwConf.Listeners))
+	for i := range gwConf.Listeners {
+		ag.Listeners[gwConf.Listeners[i].Name] = gwConf.Listeners[i]
+	}
+	ag.GatewayConfigLoaded = true
+
+	// The name of the bound gateway does not change, so one watch is
+	// enough. Before, each update added one more watch.
+	if ag.BoundGatewayConfigWatched {
+		return nil
+	}
+	err := h.subscribeToConfigEntry(ctx, structs.BoundAPIGateway, h.service, h.proxyID.EnterpriseMeta, boundGatewayConfigWatchID)
+	if err != nil {
+		return err
+	}
+	ag.BoundGatewayConfigWatched = true
+	return nil
+}
+
+// setBoundGatewayConfig stores the bound-api-gateway config entry. It
+// watches the routes and the certificates that attach to each listener, and
+// stops the watches of the resources that are gone.
+func (h *handlerAPIGateway) setBoundGatewayConfig(ctx context.Context, snap *ConfigSnapshot, gwConf *structs.BoundAPIGatewayConfigEntry) error {
+	ag := &snap.APIGateway
+	ag.BoundGatewayConfig = gwConf
+	// Make the map again, so that a removed listener goes out of it.
+	ag.BoundListeners = make(map[string]structs.BoundAPIGatewayListener, len(gwConf.Listeners))
+
+	seenRefs := make(map[structs.ResourceReference]struct{})
+	for i := range gwConf.Listeners {
+		listener := &gwConf.Listeners[i]
+		ag.BoundListeners[listener.Name] = *listener
+		if err := h.watchListenerRefs(ctx, ag, listener, seenRefs); err != nil {
+			return err
+		}
+	}
+
+	stopDetachedRefs(ag, seenRefs)
+	ag.BoundGatewayConfigLoaded = true
+	return nil
+}
+
+// watchListenerRefs watches each route and each inline-certificate that
+// attaches to the listener. It adds each reference to seenRefs.
+func (h *handlerAPIGateway) watchListenerRefs(ctx context.Context, ag *configSnapshotAPIGateway, listener *structs.BoundAPIGatewayListener, seenRefs map[structs.ResourceReference]struct{}) error {
+	for _, ref := range listener.Routes {
+		seenRefs[ref] = struct{}{}
+		watchCtx, cancel := context.WithCancel(ctx)
+		switch ref.Kind {
+		case structs.HTTPRoute:
+			ag.HTTPRoutes.InitWatch(ref, cancel)
+		case structs.TCPRoute:
+			ag.TCPRoutes.InitWatch(ref, cancel)
+		default:
+			cancel()
+			return fmt.Errorf("unexpected route kind on gateway: %s", ref.Kind)
+		}
+		if err := h.subscribeToConfigEntry(watchCtx, ref.Kind, ref.Name, ref.EnterpriseMeta, routeConfigWatchID); err != nil {
+			return err
+		}
+	}
+
+	for _, ref := range listener.Certificates {
+		seenRefs[ref] = struct{}{}
+		watchCtx, cancel := context.WithCancel(ctx)
+		ag.Certificates.InitWatch(ref, cancel)
+		if err := h.subscribeToConfigEntry(watchCtx, ref.Kind, ref.Name, ref.EnterpriseMeta, inlineCertificateConfigWatchID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stopDetachedRefs stops the watches of the routes and the certificates that
+// are not in seenRefs. It removes the upstreams of those routes. Then it
+// stops the upstream watches that no route uses.
+func stopDetachedRefs(ag *configSnapshotAPIGateway, seenRefs map[structs.ResourceReference]struct{}) {
+	ag.HTTPRoutes.ForEachKey(func(ref structs.ResourceReference) bool {
+		if _, ok := seenRefs[ref]; !ok {
+			ag.Upstreams.delete(ref)
+			ag.UpstreamsSet.delete(ref)
+			ag.HTTPRoutes.CancelWatch(ref)
+		}
+		return true
+	})
+
+	ag.TCPRoutes.ForEachKey(func(ref structs.ResourceReference) bool {
+		if _, ok := seenRefs[ref]; !ok {
+			ag.Upstreams.delete(ref)
+			ag.UpstreamsSet.delete(ref)
+			ag.TCPRoutes.CancelWatch(ref)
+		}
+		return true
+	})
+
+	ag.Certificates.ForEachKey(func(ref structs.ResourceReference) bool {
+		if _, ok := seenRefs[ref]; !ok {
+			ag.Certificates.CancelWatch(ref)
+		}
+		return true
+	})
+
+	// Before, only a route update stopped these watches. So the watches of
+	// a detached route stayed until an update of another route.
+	stopUnusedUpstreamWatches(ag)
+}
+
+// stopUnusedUpstreamWatches stops the discovery chain watch and the target
+// watches of each upstream that no route uses.
+func stopUnusedUpstreamWatches(ag *configSnapshotAPIGateway) {
+	for upstreamID, cancelDiscoChain := range ag.WatchedDiscoveryChains {
+		if ag.UpstreamsSet.hasUpstream(upstreamID) {
+			continue
+		}
+
+		for targetID, cancelUpstream := range ag.WatchedUpstreams[upstreamID] {
+			cancelUpstream()
+			delete(ag.WatchedUpstreams[upstreamID], targetID)
+			delete(ag.WatchedUpstreamEndpoints[upstreamID], targetID)
+			ag.stopPeerTargetWatch(targetID)
+		}
+
+		cancelDiscoChain()
+		delete(ag.WatchedDiscoveryChains, upstreamID)
+	}
 }
 
 // handleInlineCertConfigUpdate stores the certificate for the gateway
@@ -259,7 +308,8 @@ func (h *handlerAPIGateway) handleInlineCertConfigUpdate(_ context.Context, u Up
 	resp, ok := u.Result.(*structs.ConfigEntryResponse)
 	if !ok {
 		return fmt.Errorf("invalid type for response: %T", u.Result)
-	} else if resp.Entry == nil {
+	}
+	if resp.Entry == nil {
 		return nil
 	}
 
@@ -273,9 +323,7 @@ func (h *handlerAPIGateway) handleInlineCertConfigUpdate(_ context.Context, u Up
 		Name:           cfg.GetName(),
 		EnterpriseMeta: *cfg.GetEnterpriseMeta(),
 	}
-
 	snap.APIGateway.Certificates.Set(ref, cfg)
-
 	return nil
 }
 
@@ -285,7 +333,8 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 	resp, ok := u.Result.(*structs.ConfigEntryResponse)
 	if !ok {
 		return fmt.Errorf("invalid type for response: %T", u.Result)
-	} else if resp.Entry == nil {
+	}
+	if resp.Entry == nil {
 		return nil
 	}
 
@@ -295,112 +344,22 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 		EnterpriseMeta: *resp.Entry.GetEnterpriseMeta(),
 	}
 
+	parents, services, protocol, err := setRouteEntry(snap, ref, resp.Entry)
+	if err != nil {
+		return err
+	}
+
 	seenUpstreamIDs := make(upstreamIDSet)
 	upstreams := make(map[APIGatewayListenerKey]structs.Upstreams)
+	for i := range services {
+		service := &services[i]
+		h.bindRouteService(snap, service, parents, protocol, upstreams)
 
-	switch route := resp.Entry.(type) {
-	case *structs.HTTPRouteConfigEntry:
-		snap.APIGateway.HTTPRoutes.Set(ref, route)
-
-		for _, rule := range route.Rules {
-			for _, service := range rule.Services {
-				for _, listener := range snap.APIGateway.Listeners {
-					shouldBind := false
-					for _, parent := range route.Parents {
-						if h.referenceIsForListener(parent, listener, snap) {
-							shouldBind = true
-							break
-						}
-					}
-					if !shouldBind {
-						continue
-					}
-
-					upstream := structs.Upstream{
-						DestinationName:      service.Name,
-						DestinationNamespace: service.NamespaceOrDefault(),
-						DestinationPartition: service.PartitionOrDefault(),
-						LocalBindPort:        listener.Port,
-						// Pass the protocol that was configured on the listener in order
-						// to force that protocol on the Envoy listener.
-						Config: map[string]interface{}{
-							"protocol": "http",
-						},
-					}
-
-					listenerKey := APIGatewayListenerKeyFromListener(listener)
-					upstreams[listenerKey] = append(upstreams[listenerKey], upstream)
-				}
-
-				upstreamID := NewUpstreamIDFromServiceName(service.ServiceName())
-				seenUpstreamIDs[upstreamID] = struct{}{}
-
-				watchOpts := discoveryChainWatchOpts{
-					id:         upstreamID,
-					name:       service.Name,
-					namespace:  service.NamespaceOrDefault(),
-					partition:  service.PartitionOrDefault(),
-					datacenter: h.stateConfig.source.Datacenter,
-				}
-
-				handler := &handlerUpstreams{handlerState: h.handlerState}
-				if err := handler.watchDiscoveryChain(ctx, snap, &watchOpts); err != nil {
-					return fmt.Errorf("failed to watch discovery chain for %s: %w", upstreamID, err)
-				}
-			}
+		upstreamID := NewUpstreamIDFromServiceName(*service)
+		seenUpstreamIDs.add(upstreamID)
+		if err := h.watchServiceChain(ctx, snap, service, upstreamID); err != nil {
+			return err
 		}
-
-	case *structs.TCPRouteConfigEntry:
-		snap.APIGateway.TCPRoutes.Set(ref, route)
-
-		for _, service := range route.Services {
-			upstreamID := NewUpstreamIDFromServiceName(service.ServiceName())
-			seenUpstreamIDs.add(upstreamID)
-
-			// For each listener, check if this route should bind and, if so, create an upstream.
-			for _, listener := range snap.APIGateway.Listeners {
-				shouldBind := false
-				for _, parent := range route.Parents {
-					if h.referenceIsForListener(parent, listener, snap) {
-						shouldBind = true
-						break
-					}
-				}
-				if !shouldBind {
-					continue
-				}
-
-				upstream := structs.Upstream{
-					DestinationName:      service.Name,
-					DestinationNamespace: service.NamespaceOrDefault(),
-					DestinationPartition: service.PartitionOrDefault(),
-					LocalBindPort:        listener.Port,
-					// Pass the protocol that was configured on the ingress listener in order
-					// to force that protocol on the Envoy listener.
-					Config: map[string]interface{}{
-						"protocol": "tcp",
-					},
-				}
-
-				listenerKey := APIGatewayListenerKeyFromListener(listener)
-				upstreams[listenerKey] = append(upstreams[listenerKey], upstream)
-			}
-
-			watchOpts := discoveryChainWatchOpts{
-				id:         upstreamID,
-				name:       service.Name,
-				namespace:  service.NamespaceOrDefault(),
-				partition:  service.PartitionOrDefault(),
-				datacenter: h.stateConfig.source.Datacenter,
-			}
-
-			handler := &handlerUpstreams{handlerState: h.handlerState}
-			if err := handler.watchDiscoveryChain(ctx, snap, &watchOpts); err != nil {
-				return fmt.Errorf("failed to watch discovery chain for %s: %w", upstreamID, err)
-			}
-		}
-	default:
-		return fmt.Errorf("invalid type for config entry: %T", resp.Entry)
 	}
 
 	for listener, set := range upstreams {
@@ -408,77 +367,121 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 	}
 	snap.APIGateway.UpstreamsSet.set(ref, seenUpstreamIDs)
 
-	// Stop watching any upstreams and discovery chains that have become irrelevant
-	for upstreamID, cancelDiscoChain := range snap.APIGateway.WatchedDiscoveryChains {
-		if snap.APIGateway.UpstreamsSet.hasUpstream(upstreamID) {
+	// Stop the watches of the upstreams and the discovery chains that no
+	// route uses.
+	stopUnusedUpstreamWatches(&snap.APIGateway)
+	return nil
+}
+
+// setRouteEntry stores an http-route or a tcp-route config entry. It returns
+// the parents of the route, its services and its protocol.
+func setRouteEntry(snap *ConfigSnapshot, ref structs.ResourceReference, entry structs.ConfigEntry) (parents []structs.ResourceReference, services []structs.ServiceName, protocol string, err error) {
+	switch route := entry.(type) {
+	case *structs.HTTPRouteConfigEntry:
+		snap.APIGateway.HTTPRoutes.Set(ref, route)
+		for i := range route.Rules {
+			for j := range route.Rules[i].Services {
+				services = append(services, route.Rules[i].Services[j].ServiceName())
+			}
+		}
+		return route.Parents, services, protocolHTTP, nil
+	case *structs.TCPRouteConfigEntry:
+		snap.APIGateway.TCPRoutes.Set(ref, route)
+		for i := range route.Services {
+			services = append(services, route.Services[i].ServiceName())
+		}
+		return route.Parents, services, protocolTCP, nil
+	default:
+		return nil, nil, "", fmt.Errorf("invalid type for config entry: %T", entry)
+	}
+}
+
+// bindRouteService adds an upstream of the service to each listener that a
+// parent of the route refers to. The upstream has the protocol of the route,
+// so that Envoy uses that protocol on the listener.
+func (h *handlerAPIGateway) bindRouteService(snap *ConfigSnapshot, service *structs.ServiceName, parents []structs.ResourceReference, protocol string, upstreams map[APIGatewayListenerKey]structs.Upstreams) {
+	for name := range snap.APIGateway.Listeners {
+		listener := snap.APIGateway.Listeners[name]
+		bound := slices.ContainsFunc(parents, func(parent structs.ResourceReference) bool {
+			return h.referenceIsForListener(parent, &listener, snap)
+		})
+		if !bound {
 			continue
 		}
 
-		for targetID, cancelUpstream := range snap.APIGateway.WatchedUpstreams[upstreamID] {
-			cancelUpstream()
-			delete(snap.APIGateway.WatchedUpstreams[upstreamID], targetID)
-			delete(snap.APIGateway.WatchedUpstreamEndpoints[upstreamID], targetID)
-			snap.APIGateway.stopPeerTargetWatch(targetID)
+		upstream := structs.Upstream{
+			DestinationName:      service.Name,
+			DestinationNamespace: service.NamespaceOrDefault(),
+			DestinationPartition: service.PartitionOrDefault(),
+			LocalBindPort:        listener.Port,
+			Config: map[string]any{
+				protocolConfigKey: protocol,
+			},
 		}
-
-		cancelDiscoChain()
-		delete(snap.APIGateway.WatchedDiscoveryChains, upstreamID)
+		listenerKey := APIGatewayListenerKeyFromListener(listener)
+		upstreams[listenerKey] = append(upstreams[listenerKey], upstream)
 	}
+}
 
+// watchServiceChain watches the discovery chain of a service on a route.
+func (h *handlerAPIGateway) watchServiceChain(ctx context.Context, snap *ConfigSnapshot, service *structs.ServiceName, upstreamID UpstreamID) error {
+	watchOpts := discoveryChainWatchOpts{
+		id:         upstreamID,
+		name:       service.Name,
+		namespace:  service.NamespaceOrDefault(),
+		partition:  service.PartitionOrDefault(),
+		datacenter: h.source.Datacenter,
+	}
+	if err := (*handlerUpstreams)(h).watchDiscoveryChain(ctx, snap, &watchOpts); err != nil {
+		return fmt.Errorf("failed to watch discovery chain for %s: %w", upstreamID, err)
+	}
 	return nil
 }
 
 func (h *handlerAPIGateway) recompileDiscoveryChains(snap *ConfigSnapshot) error {
 	synthesizedChains := map[UpstreamID]*structs.CompiledDiscoveryChain{}
 
-	for name, listener := range snap.APIGateway.Listeners {
+	for name := range snap.APIGateway.Listeners {
+		listener := snap.APIGateway.Listeners[name]
+		// Skip a listener that has no bound listener, or that is not in a
+		// valid state. After the bound listener arrives, this runs again.
 		boundListener, ok := snap.APIGateway.BoundListeners[name]
-		if !(ok && snap.APIGateway.GatewayConfig.ListenerIsReady(name)) {
-			// Skip any listeners that don't have a bound listener. Once the bound listener is created, this will be run again.
-			// skip any listeners that might be in an invalid state
+		if !ok || !snap.APIGateway.GatewayConfig.ListenerIsReady(name) {
 			continue
 		}
 
-		// Create a synthesized discovery chain for each service.
-		listenerCopy := listener
-		services, upstreams, compiled, err := snap.APIGateway.synthesizeChains(h.logger, h.source.Datacenter, &listenerCopy, boundListener)
+		// Make a synthesized discovery chain for each service.
+		services, upstreams, compiled, err := snap.APIGateway.synthesizeChains(h.logger, h.source.Datacenter, &listener, boundListener)
 		if err != nil {
 			// A bad listener must not stop the other listeners of the gateway.
 			h.logger.Warn("ignoring API gateway listener", "listener", name, "error", err)
 			continue
 		}
-
+		// Skip the listener if it has no upstreams.
 		if len(upstreams) == 0 {
-			// skip if we can't construct any upstreams
 			continue
 		}
 
-		for i, service := range services {
+		for i := range services {
+			service := &services[i]
 			id := NewUpstreamIDFromServiceName(structs.NewServiceName(service.Name, &service.EnterpriseMeta))
-
 			if compiled[i].ServiceName != service.Name {
-				return fmt.Errorf("Compiled Discovery chain for %s does not match service %s", compiled[i].ServiceName, id)
+				return fmt.Errorf("compiled discovery chain for %s does not match service %s", compiled[i].ServiceName, id)
 			}
 			synthesizedChains[id] = compiled[i]
 		}
 	}
 
-	// Merge in additional discovery chains
-	for id, chain := range synthesizedChains {
-		snap.APIGateway.DiscoveryChain[id] = chain
-	}
-
+	// Merge in the additional discovery chains.
+	maps.Copy(snap.APIGateway.DiscoveryChain, synthesizedChains)
 	return nil
 }
 
-// referenceIsForListener returns whether the provided structs.ResourceReference
-// targets the provided structs.APIGatewayListener. For this to be true, the kind
-// and name must match the structs.APIGatewayConfigEntry containing the listener,
-// and the reference must specify either no section name or the name of the listener
-// as the section name.
-//
-// TODO This would probably be more generally useful as a helper in the structs pkg
-func (h *handlerAPIGateway) referenceIsForListener(ref structs.ResourceReference, listener structs.APIGatewayListener, snap *ConfigSnapshot) bool {
+// referenceIsForListener returns true if the resource reference targets the
+// listener. The kind and the name must match the api-gateway config entry
+// that holds the listener. The reference must have no section name, or the
+// name of the listener as its section name.
+func (h *handlerAPIGateway) referenceIsForListener(ref structs.ResourceReference, listener *structs.APIGatewayListener, snap *ConfigSnapshot) bool {
 	if ref.Kind != structs.APIGateway && ref.Kind != "" {
 		return false
 	}
@@ -488,19 +491,19 @@ func (h *handlerAPIGateway) referenceIsForListener(ref structs.ResourceReference
 	return ref.SectionName == "" || ref.SectionName == listener.Name
 }
 
+// watchIngressLeafCert starts the leaf certificate watch again, after the
+// gateway config arrives. The gateway needs a leaf certificate as a client
+// certificate, also without TLS. So this does not examine the TLS setting.
 func (h *handlerAPIGateway) watchIngressLeafCert(ctx context.Context, snap *ConfigSnapshot) error {
-	// Note that we DON'T test for TLS.enabled because we need a leaf cert for the
-	// gateway even without TLS to use as a client cert.
 	if !snap.APIGateway.GatewayConfigLoaded {
 		return nil
 	}
 
-	// Watch the leaf cert
 	if snap.APIGateway.LeafCertWatchCancel != nil {
 		snap.APIGateway.LeafCertWatchCancel()
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	err := h.dataSources.LeafCertificate.Notify(ctx, &leafcert.ConnectCALeafRequest{
+	leafCtx, cancel := context.WithCancel(ctx)
+	err := h.dataSources.LeafCertificate.Notify(leafCtx, &leafcert.ConnectCALeafRequest{
 		Datacenter:     h.source.Datacenter,
 		Token:          h.token,
 		Service:        h.service,
@@ -511,6 +514,5 @@ func (h *handlerAPIGateway) watchIngressLeafCert(ctx context.Context, snap *Conf
 		return err
 	}
 	snap.APIGateway.LeafCertWatchCancel = cancel
-
 	return nil
 }

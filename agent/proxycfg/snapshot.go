@@ -719,6 +719,10 @@ type configSnapshotAPIGateway struct {
 	BoundGatewayConfigLoaded bool
 	BoundGatewayConfig       *structs.BoundAPIGatewayConfigEntry
 
+	// BoundGatewayConfigWatched is true after the handler starts the watch of
+	// the bound-api-gateway config entry. The handler starts it one time.
+	BoundGatewayConfigWatched bool
+
 	// LeafCertWatchCancel is a CancelFunc to use when refreshing this gateway's
 	// leaf cert watch with different parameters.
 	// LeafCertWatchCancel context.CancelFunc

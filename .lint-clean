@@ -274,3 +274,5 @@ agent/proxycfg/connect_proxy_destination_test.go
 agent/proxycfg/terminating_gateway.go
 agent/proxycfg/mesh_gateway.go
 agent/proxycfg/mesh_gateway_peer_servers_test.go
+agent/proxycfg/api_gateway.go
+agent/proxycfg/api_gateway_watches_test.go

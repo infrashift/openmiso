@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package proxycfg
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/hashicorp/go-hclog"
+	"github.com/stretchr/testify/require"
+
+	"github.com/infrashift/openmiso/agent/structs"
+)
+
+// countingConfigEntry is a fake `ConfigEntry` data source. It counts the
+// watches of each watch ID, and sends no updates.
+type countingConfigEntry struct {
+	watches map[string]int
+}
+
+func (c *countingConfigEntry) Notify(_ context.Context, _ *structs.ConfigEntryQuery, correlationID string, _ chan<- UpdateEvent) error {
+	c.watches[correlationID]++
+	return nil
+}
+
+// newTestAPIGateway returns an API gateway handler with fake data sources,
+// and the snapshot from its initialize.
+func newTestAPIGateway(t *testing.T, ctx context.Context) (*handlerAPIGateway, *countingConfigEntry, *ConfigSnapshot) {
+	t.Helper()
+	entries := &countingConfigEntry{watches: make(map[string]int)}
+	srcs := NewTestDataSources().ToDataSources()
+	srcs.ConfigEntry = entries
+
+	h := &handlerAPIGateway{handlerState: handlerState{
+		stateConfig: stateConfig{
+			logger:      hclog.NewNullLogger(),
+			source:      &structs.QuerySource{Datacenter: "dc1"},
+			dataSources: srcs,
+		},
+		serviceInstance: serviceInstance{
+			kind:    structs.ServiceKindAPIGateway,
+			service: "gw",
+			proxyID: ProxyID{ServiceID: structs.NewServiceID("gw", nil)},
+		},
+		ch: make(chan UpdateEvent, 16),
+	}}
+	snap, err := h.initialize(ctx)
+	require.NoError(t, err)
+	return h, entries, &snap
+}
+
+// sendGatewayEntry sends an update of a gateway config entry to the handler.
+func sendGatewayEntry(t *testing.T, ctx context.Context, h *handlerAPIGateway, snap *ConfigSnapshot, id string, entry structs.ConfigEntry) {
+	t.Helper()
+	err := h.handleUpdate(ctx, UpdateEvent{
+		CorrelationID: id,
+		Result:        &structs.ConfigEntryResponse{Entry: entry},
+	}, snap)
+	require.NoError(t, err)
+}
+
+func testGatewayEntries(names ...string) (*structs.APIGatewayConfigEntry, *structs.BoundAPIGatewayConfigEntry) {
+	gw := &structs.APIGatewayConfigEntry{Kind: structs.APIGateway, Name: "gw"}
+	bound := &structs.BoundAPIGatewayConfigEntry{Kind: structs.BoundAPIGateway, Name: "gw"}
+	for i, name := range names {
+		gw.Listeners = append(gw.Listeners, structs.APIGatewayListener{
+			Name:     name,
+			Port:     8080 + i,
+			Protocol: structs.ListenerProtocolHTTP,
+		})
+		bound.Listeners = append(bound.Listeners, structs.BoundAPIGatewayListener{Name: name})
+	}
+	return gw, bound
+}
+
+// TestHandleUpdate_APIGatewayRemovedListener verifies two things. First, a
+// listener that an operator removes from the gateway goes out of the
+// snapshot. Before, the snapshot kept it, so Envoy kept the old listener.
+// Second, the handler watches the bound gateway only one time. Before, each
+// update of the gateway added one more watch, and no code stopped them.
+func TestHandleUpdate_APIGatewayRemovedListener(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	h, entries, snap := newTestAPIGateway(t, ctx)
+
+	gw, bound := testGatewayEntries("a", "b")
+	sendGatewayEntry(t, ctx, h, snap, apiGatewayConfigWatchID, gw)
+	sendGatewayEntry(t, ctx, h, snap, boundGatewayConfigWatchID, bound)
+	require.Len(t, snap.APIGateway.Listeners, 2)
+	require.Len(t, snap.APIGateway.BoundListeners, 2)
+
+	gw, bound = testGatewayEntries("a")
+	sendGatewayEntry(t, ctx, h, snap, apiGatewayConfigWatchID, gw)
+	sendGatewayEntry(t, ctx, h, snap, boundGatewayConfigWatchID, bound)
+	require.Equal(t, []string{"a"}, slices.Sorted(maps.Keys(snap.APIGateway.Listeners)))
+	require.Equal(t, []string{"a"}, slices.Sorted(maps.Keys(snap.APIGateway.BoundListeners)))
+
+	require.Equal(t, 1, entries.watches[boundGatewayConfigWatchID])
+}
+
+// TestHandleUpdate_APIGatewayDetachedRoute verifies that the handler stops
+// the discovery chain watch of an upstream when its only route goes off the
+// gateway. Before, the watch stayed until an update of another route.
+func TestHandleUpdate_APIGatewayDetachedRoute(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	h, _, snap := newTestAPIGateway(t, ctx)
+
+	stopped := false
+	uid := NewUpstreamIDFromServiceName(structs.NewServiceName("api", nil))
+	snap.APIGateway.WatchedDiscoveryChains[uid] = func() { stopped = true }
+
+	_, bound := testGatewayEntries()
+	sendGatewayEntry(t, ctx, h, snap, boundGatewayConfigWatchID, bound)
+
+	require.True(t, stopped, "the watch of the unused upstream must stop")
+	require.NotContains(t, snap.APIGateway.WatchedDiscoveryChains, uid)
+}

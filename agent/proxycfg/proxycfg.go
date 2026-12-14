@@ -60,3 +60,9 @@ const protocolConfigKey = "protocol"
 
 // protocolGRPC is the value of the gRPC protocol in the opaque config map.
 const protocolGRPC = "grpc"
+
+// protocolHTTP is the value of the HTTP protocol in the opaque config map.
+const protocolHTTP = "http"
+
+// protocolTCP is the value of the TCP protocol in the opaque config map.
+const protocolTCP = "tcp"
