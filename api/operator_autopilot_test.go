@@ -195,5 +195,4 @@ func TestAPI_OperatorAutopilotServerHealth_429(t *testing.T) {
 	} else {
 		t.Error("Failed to unwrap error as StatusError")
 	}
-
 }

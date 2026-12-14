@@ -311,7 +311,7 @@ func TestAPI_ACLBootstrap(t *testing.T) {
 	c, s = makeNonBootstrappedACLClient(t, "deny")
 	acl := c.ACL()
 	s.WaitForLeader(t)
-	//not bootstrapped, default deny
+	// not bootstrapped, default deny
 	_, _, err = acl.TokenList(nil)
 	require.EqualError(t, err, "Unexpected response code: 403 (Permission denied: anonymous token lacks permission 'acl:read'. The anonymous token is used implicitly when a request does not specify a token.)")
 	c.config.Token = "root"
@@ -717,7 +717,7 @@ func TestAPI_AuthMethod_List(t *testing.T) {
 }
 
 func AuthMethodCreateKubernetesConfigHelper() (result map[string]interface{}) {
-	var pemData = `
+	pemData := `
 -----BEGIN CERTIFICATE-----
 MIIE1DCCArwCCQC2kx7TchbxAzANBgkqhkiG9w0BAQsFADAsMQswCQYDVQQGEwJV
 UzELMAkGA1UECAwCV0ExEDAOBgNVBAcMB1NlYXR0bGUwHhcNMjEwMTI3MDIzNDA1

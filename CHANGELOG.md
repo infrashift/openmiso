@@ -57,6 +57,8 @@ change it.
 
 ### Changed
 
+- `Session.RenewPeriodic` of the Go API returns the error of the session destroy when `doneCh` closes. Before, it always returned nil.
+- The errors of `Lock`, `Semaphore` and `Session` in the Go API wrap their cause with `%w`. `errors.Is` and `errors.As` find the cause. The error texts do not change.
 - The node and service errors of the catalog start with a lowercase letter. Examples are the errors about a used node name, service metadata, a lookup without a node ID or name, and a service delete.
 
 - The ACL errors of the state store start with a lowercase letter, for example `no such policy with ID: <id>` and `a role with name "web" already exists`.
@@ -294,6 +296,8 @@ change it.
 
 ### Fixed
 
+- `Session.RenewPeriodic` of the Go API keeps the old TTL when a renewal returns a TTL that is empty, not valid or 0. Before, the next check returned `ErrSessionExpired` at once. The renewal stopped, but the session was still valid.
+- `Semaphore.Acquire` of the Go API returns the error "failed to make contender entry" when the server does not make the entry. Before, the error text ended in `<nil>`.
 - The DNS name check rejects a backslash. Before, the agent did not warn about a node, service or tag name with a backslash. The DNS server also put such a node in its NS records. The DNS library reads a backslash as an escape, so the NS record named a different host.
 - A DNS node lookup on a client agent tries another server after a server closes the connection, as other reads do. Before, the lookup failed with SERVFAIL.
 - The Prometheus endpoint shows the DNS metrics `dns.stale_queries`, `dns.ptr_query` and `dns.domain_query` with their help text after the agent starts. Before, they showed only after their first use, and without help text.

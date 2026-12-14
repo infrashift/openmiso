@@ -6,23 +6,25 @@ package api
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 )
 
 const (
-	// SessionBehaviorRelease is the default behavior and causes
-	// all associated locks to be released on session invalidation.
+	// SessionBehaviorRelease is the default behavior. When the session
+	// becomes invalid, the server releases all the locks of the session.
 	SessionBehaviorRelease = "release"
 
-	// SessionBehaviorDelete is new in Consul 0.5 and changes the
-	// behavior to delete all associated locks on session invalidation.
-	// It can be used in a way similar to Ephemeral Nodes in ZooKeeper.
+	// SessionBehaviorDelete tells the server to delete all the locks of the
+	// session when the session becomes invalid. It is similar to the
+	// ephemeral nodes of ZooKeeper.
 	SessionBehaviorDelete = "delete"
 )
 
-var ErrSessionExpired = errors.New("session expired")
+// ErrSessionExpired is the error of RenewPeriodic when the session is gone.
+var ErrSessionExpired = errors.New("session expired") // semscope: allow(NASA-P10-06) an exported sentinel error.
 
-// SessionEntry represents a session in consul
+// SessionEntry is a session.
 type SessionEntry struct {
 	CreateIndex uint64
 	ID          string
@@ -33,89 +35,79 @@ type SessionEntry struct {
 	TTL         string
 	Namespace   string `json:",omitempty"`
 
-	// Deprecated for Consul Enterprise in v1.7.0.
+	// Checks is an old field. Use NodeChecks and ServiceChecks.
 	Checks []string
 
-	// NodeChecks and ServiceChecks are new in Consul 1.7.0.
-	// When associating checks with sessions, namespaces can be specified for service checks.
+	// NodeChecks and ServiceChecks are the checks of the session. A service
+	// check can have a namespace.
 	NodeChecks    []string
 	ServiceChecks []ServiceCheck
 }
 
+// ServiceCheck is a service check of a session.
 type ServiceCheck struct {
 	ID        string
 	Namespace string
 }
 
-// Session can be used to query the Session endpoints
+// Session gives access to the session endpoints.
 type Session struct {
 	c *Client
 }
 
-// Session returns a handle to the session endpoints
+// Session returns a handle to the session endpoints.
 func (c *Client) Session() *Session {
 	return &Session{c}
 }
 
-// CreateNoChecks is like Create but is used specifically to create
-// a session with no associated health checks.
+// CreateNoChecks is like Create, but the session has no health checks.
 func (s *Session) CreateNoChecks(se *SessionEntry, q *WriteOptions) (string, *WriteMeta, error) {
 	body := make(map[string]interface{})
 	body["NodeChecks"] = []string{}
 	if se != nil {
-		if se.Name != "" {
-			body["Name"] = se.Name
-		}
-		if se.Node != "" {
-			body["Node"] = se.Node
-		}
-		if se.LockDelay != 0 {
-			body["LockDelay"] = durToMsec(se.LockDelay)
-		}
-		if se.Behavior != "" {
-			body["Behavior"] = se.Behavior
-		}
-		if se.TTL != "" {
-			body["TTL"] = se.TTL
-		}
+		addSessionFields(body, se)
 	}
 	return s.create(body, q)
-
 }
 
-// Create makes a new session. Providing a session entry can
-// customize the session. It can also be nil to use defaults.
+// Create makes a new session. A session entry sets the fields of the
+// session. If se is nil, the session has the default values.
 func (s *Session) Create(se *SessionEntry, q *WriteOptions) (string, *WriteMeta, error) {
-	var obj interface{}
-	if se != nil {
-		body := make(map[string]interface{})
-		obj = body
-		if se.Name != "" {
-			body["Name"] = se.Name
-		}
-		if se.Node != "" {
-			body["Node"] = se.Node
-		}
-		if se.LockDelay != 0 {
-			body["LockDelay"] = durToMsec(se.LockDelay)
-		}
-		if len(se.Checks) > 0 {
-			body["Checks"] = se.Checks
-		}
-		if len(se.NodeChecks) > 0 {
-			body["NodeChecks"] = se.NodeChecks
-		}
-		if len(se.ServiceChecks) > 0 {
-			body["ServiceChecks"] = se.ServiceChecks
-		}
-		if se.Behavior != "" {
-			body["Behavior"] = se.Behavior
-		}
-		if se.TTL != "" {
-			body["TTL"] = se.TTL
-		}
+	if se == nil {
+		return s.create(nil, q)
 	}
-	return s.create(obj, q)
+	body := make(map[string]interface{})
+	addSessionFields(body, se)
+	if len(se.Checks) > 0 {
+		body["Checks"] = se.Checks
+	}
+	if len(se.NodeChecks) > 0 {
+		body["NodeChecks"] = se.NodeChecks
+	}
+	if len(se.ServiceChecks) > 0 {
+		body["ServiceChecks"] = se.ServiceChecks
+	}
+	return s.create(body, q)
+}
+
+// addSessionFields adds the fields of se that have a value, other than the
+// checks, to body.
+func addSessionFields(body map[string]interface{}, se *SessionEntry) {
+	if se.Name != "" {
+		body["Name"] = se.Name
+	}
+	if se.Node != "" {
+		body["Node"] = se.Node
+	}
+	if se.LockDelay != 0 {
+		body["LockDelay"] = durToMsec(se.LockDelay)
+	}
+	if se.Behavior != "" {
+		body["Behavior"] = se.Behavior
+	}
+	if se.TTL != "" {
+		body["TTL"] = se.TTL
+	}
 }
 
 func (s *Session) create(obj interface{}, q *WriteOptions) (string, *WriteMeta, error) {
@@ -127,7 +119,7 @@ func (s *Session) create(obj interface{}, q *WriteOptions) (string, *WriteMeta, 
 	return out.ID, wm, nil
 }
 
-// Destroy invalidates a given session
+// Destroy makes the session id invalid.
 func (s *Session) Destroy(id string, q *WriteOptions) (*WriteMeta, error) {
 	wm, err := s.c.write("/v1/session/destroy/"+id, nil, nil, q)
 	if err != nil {
@@ -136,9 +128,9 @@ func (s *Session) Destroy(id string, q *WriteOptions) (*WriteMeta, error) {
 	return wm, nil
 }
 
-// Renew renews the TTL on a given session
+// Renew renews the TTL of the session id.
 func (s *Session) Renew(id string, q *WriteOptions) (*SessionEntry, *WriteMeta, error) {
-	r := s.c.newRequest("PUT", "/v1/session/renew/"+id)
+	r := s.c.newRequest(http.MethodPut, "/v1/session/renew/"+id)
 	r.setWriteOptions(q)
 	rtt, resp, err := s.c.doRequest(r)
 	if err != nil {
@@ -148,15 +140,17 @@ func (s *Session) Renew(id string, q *WriteOptions) (*SessionEntry, *WriteMeta, 
 
 	wm := &WriteMeta{RequestTime: rtt}
 
-	if resp.StatusCode == 404 {
+	switch resp.StatusCode {
+	case http.StatusNotFound:
 		return nil, wm, nil
-	} else if resp.StatusCode != 200 {
-		return nil, nil, fmt.Errorf("Unexpected response code: %d", resp.StatusCode)
+	case http.StatusOK:
+	default:
+		return nil, nil, fmt.Errorf("Unexpected response code: %d", resp.StatusCode) //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023).
 	}
 
 	var entries []*SessionEntry
 	if err := decodeBody(resp, &entries); err != nil {
-		return nil, nil, fmt.Errorf("Failed to read response: %v", err)
+		return nil, nil, fmt.Errorf("Failed to read response: %w", err) //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023).
 	}
 	if len(entries) > 0 {
 		return entries[0], wm, nil
@@ -164,10 +158,16 @@ func (s *Session) Renew(id string, q *WriteOptions) (*SessionEntry, *WriteMeta, 
 	return nil, wm, nil
 }
 
-// RenewPeriodic is used to periodically invoke Session.Renew on a
-// session until a doneCh is closed. This is meant to be used in a long running
-// goroutine to ensure a session stays valid.
-func (s *Session) RenewPeriodic(initialTTL string, id string, q *WriteOptions, doneCh <-chan struct{}) error {
+// renewSession renews the session of a lock or a semaphore until doneCh
+// closes. The monitor of the lock finds a lost session, so the caller does not
+// need the error of the renewal.
+func renewSession(s *Session, ttl, id string, q *WriteOptions, doneCh <-chan struct{}) {
+	_ = s.RenewPeriodic(ttl, id, q, doneCh) //nolint:errcheck // the lock monitor finds a lost session. semscope: allow(NASA-P10-07) the same reason.
+}
+
+// RenewPeriodic calls Session.Renew on the session id until doneCh closes.
+// Run it in a goroutine that keeps the session valid.
+func (s *Session) RenewPeriodic(initialTTL, id string, q *WriteOptions, doneCh <-chan struct{}) error {
 	ctx := q.Context()
 
 	ttl, err := time.ParseDuration(initialTTL)
@@ -178,6 +178,7 @@ func (s *Session) RenewPeriodic(initialTTL string, id string, q *WriteOptions, d
 	waitDur := ttl / 2
 	lastRenewTime := time.Now()
 	var lastErr error
+	// semscope: allow(NASA-P10-02) the loop runs until doneCh closes, the context ends or the session expires.
 	for {
 		if time.Since(lastRenewTime) > ttl {
 			return lastErr
@@ -194,25 +195,36 @@ func (s *Session) RenewPeriodic(initialTTL string, id string, q *WriteOptions, d
 				return ErrSessionExpired
 			}
 
-			// Handle the server updating the TTL
-			ttl, _ = time.ParseDuration(entry.TTL)
+			ttl = renewedTTL(entry.TTL, ttl)
 			waitDur = ttl / 2
 			lastRenewTime = time.Now()
 
 		case <-doneCh:
-			// Attempt a session destroy
-			s.Destroy(id, q)
-			return nil
+			// Destroy the session. The renewal ends in all cases, so a failed
+			// destroy only lets the session expire at the end of its TTL.
+			_, err := s.Destroy(id, q)
+			return err
 
 		case <-ctx.Done():
-			// Bail immediately since attempting the destroy would
-			// use the canceled context in q, which would just bail.
+			// Stop now. A destroy uses the canceled context of q, so it
+			// fails at once.
 			return ctx.Err()
 		}
 	}
 }
 
-// Info looks up a single session
+// renewedTTL returns the TTL that the server sent after a renewal. The server
+// can change the TTL. If the TTL does not parse or is not positive, the
+// function returns old. A TTL of 0 stops the renewal.
+func renewedTTL(sent string, old time.Duration) time.Duration {
+	ttl, err := time.ParseDuration(sent)
+	if err != nil || ttl <= 0 {
+		return old
+	}
+	return ttl
+}
+
+// Info looks up the session id.
 func (s *Session) Info(id string, q *QueryOptions) (*SessionEntry, *QueryMeta, error) {
 	var entries []*SessionEntry
 	qm, err := s.c.query("/v1/session/info/"+id, &entries, q)
@@ -225,7 +237,7 @@ func (s *Session) Info(id string, q *QueryOptions) (*SessionEntry, *QueryMeta, e
 	return nil, qm, nil
 }
 
-// List gets sessions for a node
+// Node gets the sessions of a node.
 func (s *Session) Node(node string, q *QueryOptions) ([]*SessionEntry, *QueryMeta, error) {
 	var entries []*SessionEntry
 	qm, err := s.c.query("/v1/session/node/"+node, &entries, q)
@@ -235,7 +247,7 @@ func (s *Session) Node(node string, q *QueryOptions) ([]*SessionEntry, *QueryMet
 	return entries, qm, nil
 }
 
-// List gets all active sessions
+// List gets all the active sessions.
 func (s *Session) List(q *QueryOptions) ([]*SessionEntry, *QueryMeta, error) {
 	var entries []*SessionEntry
 	qm, err := s.c.query("/v1/session/list", &entries, q)

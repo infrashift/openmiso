@@ -233,5 +233,4 @@ func TestAPI_PreparedQueryRemoveEmptyTags(t *testing.T) {
 	if !queries[0].Template.RemoveEmptyTags {
 		t.Fatalf("wrong value: %v", queries[0].Template.RemoveEmptyTags)
 	}
-
 }

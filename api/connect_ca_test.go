@@ -56,7 +56,6 @@ func TestAPI_ConnectCARoots_list(t *testing.T) {
 			r.Fatalf("expected fixed trust domain got '%s'", list.TrustDomain)
 		}
 	})
-
 }
 
 func TestAPI_ConnectCAConfig_get_set(t *testing.T) {

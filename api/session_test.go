@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,6 @@ import (
 func TestAPI_SessionCreateDestroy(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -47,7 +47,6 @@ func TestAPI_SessionCreateDestroy(t *testing.T) {
 func TestAPI_SessionCreateRenewDestroy(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -61,7 +60,7 @@ func TestAPI_SessionCreateRenewDestroy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	defer destroySession(t, session, id)
 
 	if meta.RequestTime == 0 {
 		t.Fatalf("bad: %v", meta)
@@ -76,7 +75,6 @@ func TestAPI_SessionCreateRenewDestroy(t *testing.T) {
 	}
 
 	renew, meta, err := session.Renew(id, nil)
-
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
@@ -100,7 +98,6 @@ func TestAPI_SessionCreateRenewDestroy(t *testing.T) {
 func TestAPI_SessionCreateRenewDestroyRenew(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -124,7 +121,7 @@ func TestAPI_SessionCreateRenewDestroyRenew(t *testing.T) {
 		t.Fatalf("invalid: %v", id)
 	}
 
-	// Extend right after create. Everything should be fine.
+	// Renew the session after the create. The renewal must succeed.
 	entry, _, err = session.Renew(id, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -133,7 +130,7 @@ func TestAPI_SessionCreateRenewDestroyRenew(t *testing.T) {
 		t.Fatal("session unexpectedly vanished")
 	}
 
-	// Simulate TTL loss by manually destroying the session.
+	// Destroy the session. This simulates the end of the TTL.
 	meta, err = session.Destroy(id, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -143,7 +140,7 @@ func TestAPI_SessionCreateRenewDestroyRenew(t *testing.T) {
 		t.Fatalf("bad: %v", meta)
 	}
 
-	// Extend right after delete. The 404 should proxy as a nil.
+	// Renew the session after the destroy. The 404 must give a nil entry.
 	entry, _, err = session.Renew(id, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -156,7 +153,6 @@ func TestAPI_SessionCreateRenewDestroyRenew(t *testing.T) {
 func TestAPI_SessionCreateDestroyRenewPeriodic(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -180,10 +176,10 @@ func TestAPI_SessionCreateDestroyRenewPeriodic(t *testing.T) {
 		t.Fatalf("invalid: %v", id)
 	}
 
-	// This only tests Create/Destroy/RenewPeriodic to avoid the more
-	// difficult case of testing all of the timing code.
+	// This test examines only Create, Destroy and RenewPeriodic. It does not
+	// examine the code that controls the time of each renewal.
 
-	// Simulate TTL loss by manually destroying the session.
+	// Destroy the session. This simulates the end of the TTL.
 	meta, err = session.Destroy(id, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -193,7 +189,7 @@ func TestAPI_SessionCreateDestroyRenewPeriodic(t *testing.T) {
 		t.Fatalf("bad: %v", meta)
 	}
 
-	// Extend right after delete. The 404 should terminate the loop quickly and return ErrSessionExpired.
+	// Renew the session after the destroy. The 404 must stop the loop and return ErrSessionExpired.
 	errCh := make(chan error, 1)
 	doneCh := make(chan struct{})
 	go func() { errCh <- session.RenewPeriodic("1s", id, nil, doneCh) }()
@@ -203,7 +199,7 @@ func TestAPI_SessionCreateDestroyRenewPeriodic(t *testing.T) {
 	case <-time.After(1 * time.Second):
 		t.Fatal("timedout: missing session did not terminate renewal loop")
 	case err = <-errCh:
-		if err != ErrSessionExpired {
+		if !errors.Is(err, ErrSessionExpired) {
 			t.Fatalf("err: %v", err)
 		}
 	}
@@ -212,7 +208,6 @@ func TestAPI_SessionCreateDestroyRenewPeriodic(t *testing.T) {
 func TestAPI_SessionRenewPeriodic_Cancel(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -290,7 +285,6 @@ func TestAPI_SessionRenewPeriodic_Cancel(t *testing.T) {
 func TestAPI_SessionInfo(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -300,7 +294,7 @@ func TestAPI_SessionInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	defer destroySession(t, session, id)
 
 	info, qm, err := session.Info(id, nil)
 	if err != nil {
@@ -348,7 +342,6 @@ func TestAPI_SessionInfo(t *testing.T) {
 func TestAPI_SessionInfo_NoChecks(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -358,7 +351,7 @@ func TestAPI_SessionInfo_NoChecks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	defer destroySession(t, session, id)
 
 	info, qm, err := session.Info(id, nil)
 	if err != nil {
@@ -403,7 +396,6 @@ func TestAPI_SessionInfo_NoChecks(t *testing.T) {
 func TestAPI_SessionNode(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -413,7 +405,7 @@ func TestAPI_SessionNode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	defer destroySession(t, session, id)
 
 	info, _, err := session.Info(id, nil)
 	if err != nil {
@@ -440,7 +432,6 @@ func TestAPI_SessionNode(t *testing.T) {
 func TestAPI_SessionList(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -450,7 +441,7 @@ func TestAPI_SessionList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	defer destroySession(t, session, id)
 
 	sessions, qm, err := session.List(nil)
 	if err != nil {
@@ -472,11 +463,10 @@ func TestAPI_SessionList(t *testing.T) {
 func TestAPI_SessionNodeChecks(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
-	// Node check that doesn't exist should yield error on creation
+	// A node check that does not exist must cause an error.
 	se := SessionEntry{
 		NodeChecks: []string{"dne"},
 	}
@@ -487,13 +477,13 @@ func TestAPI_SessionNodeChecks(t *testing.T) {
 		t.Fatalf("should have failed")
 	}
 
-	// Empty node check should lead to serf check
+	// With no node check, the session must get the serf check.
 	se.NodeChecks = []string{}
 	id, _, err := session.Create(&se, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	defer destroySession(t, session, id)
 
 	info, qm, err := session.Info(id, nil)
 	if err != nil {
@@ -537,11 +527,11 @@ func TestAPI_SessionNodeChecks(t *testing.T) {
 		},
 	}
 	catalog := c.Catalog()
-	if _, err := catalog.Register(&cr, nil); err != nil {
+	if _, err = catalog.Register(&cr, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// If a custom node check is provided, it should overwrite serfHealth default
+	// A node check in the request must replace the default serfHealth check.
 	se.Node = "foo"
 	se.NodeChecks = []string{"foo:alive"}
 
@@ -549,7 +539,7 @@ func TestAPI_SessionNodeChecks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	defer destroySession(t, session, id)
 
 	info, qm, err = session.Info(id, nil)
 	if err != nil {
@@ -580,11 +570,10 @@ func TestAPI_SessionNodeChecks(t *testing.T) {
 func TestAPI_SessionServiceChecks(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
-	// Node check that doesn't exist should yield error on creation
+	// A node check that does not exist must cause an error.
 	se := SessionEntry{
 		ServiceChecks: []ServiceCheck{
 			{"dne", ""},
@@ -619,11 +608,11 @@ func TestAPI_SessionServiceChecks(t *testing.T) {
 		},
 	}
 	catalog := c.Catalog()
-	if _, err := catalog.Register(&cr, nil); err != nil {
+	if _, err = catalog.Register(&cr, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// If a custom check is provided, it should be present in session info
+	// A check in the request must show in the session info.
 	se.ServiceChecks = []ServiceCheck{
 		{"redis:alive", ""},
 	}
@@ -632,7 +621,7 @@ func TestAPI_SessionServiceChecks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	defer destroySession(t, session, id)
 
 	info, qm, err := session.Info(id, nil)
 	if err != nil {
@@ -659,4 +648,24 @@ func TestAPI_SessionServiceChecks(t *testing.T) {
 	}
 	want.Namespace = info.Namespace
 	assert.Equal(t, want, info)
+}
+
+func TestAPI_SessionRenewedTTL(t *testing.T) {
+	t.Parallel()
+	old := 10 * time.Second
+	cases := map[string]struct {
+		sent string
+		want time.Duration
+	}{
+		"new TTL":   {sent: "20s", want: 20 * time.Second},
+		"empty TTL": {sent: "", want: old},
+		"bad TTL":   {sent: "ten seconds", want: old},
+		"zero TTL":  {sent: "0s", want: old},
+		"below 0":   {sent: "-5s", want: old},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, renewedTTL(tc.sent, old))
+		})
+	}
 }

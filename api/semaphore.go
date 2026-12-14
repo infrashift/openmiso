@@ -5,6 +5,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"sync"
@@ -12,48 +13,45 @@ import (
 )
 
 const (
-	// DefaultSemaphoreSessionName is the Session Name we assign if none is provided
+	// DefaultSemaphoreSessionName is the session name of a semaphore that has
+	// no session name in its options.
 	DefaultSemaphoreSessionName = "OpenMiso API Semaphore"
 
-	// DefaultSemaphoreSessionTTL is the default session TTL if no Session is provided
-	// when creating a new Semaphore. This is used because we do not have another
-	// other check to depend upon.
+	// DefaultSemaphoreSessionTTL is the session TTL of a new semaphore that
+	// has no session. The session has no other health check.
 	DefaultSemaphoreSessionTTL = "15s"
 
-	// DefaultSemaphoreWaitTime is how long we block for at a time to check if semaphore
-	// acquisition is possible. This affects the minimum time it takes to cancel
-	// a Semaphore acquisition.
+	// DefaultSemaphoreWaitTime is the maximum time that one query for the
+	// semaphore waits. It is also the shortest time that a stop of a request
+	// takes.
 	DefaultSemaphoreWaitTime = 15 * time.Second
 
-	// DefaultSemaphoreKey is the key used within the prefix to
-	// use for coordination between all the contenders.
+	// DefaultSemaphoreKey is the key in the prefix that all the contenders
+	// use to coordinate.
 	DefaultSemaphoreKey = ".lock"
 
-	// SemaphoreFlagValue is a magic flag we set to indicate a key
-	// is being used for a semaphore. It is used to detect a potential
-	// conflict with a lock.
+	// SemaphoreFlagValue is the flag value of a key that a semaphore uses. A
+	// conflict with a lock shows as a different flag value.
 	SemaphoreFlagValue = 0xe0f69a2baa414de0
 )
 
 var (
-	// ErrSemaphoreHeld is returned if we attempt to double lock
-	ErrSemaphoreHeld = fmt.Errorf("Semaphore already held")
+	// ErrSemaphoreHeld is the error of a request when this Semaphore has a slot.
+	ErrSemaphoreHeld = errors.New("Semaphore already held") // semscope: allow(NASA-P10-06) an exported sentinel error.
 
-	// ErrSemaphoreNotHeld is returned if we attempt to unlock a semaphore
-	// that we do not hold.
-	ErrSemaphoreNotHeld = fmt.Errorf("Semaphore not held")
+	// ErrSemaphoreNotHeld is the error of a release when the semaphore is not
+	// held.
+	ErrSemaphoreNotHeld = errors.New("Semaphore not held") // semscope: allow(NASA-P10-06) an exported sentinel error.
 
-	// ErrSemaphoreInUse is returned if we attempt to destroy a semaphore
-	// that is in use.
-	ErrSemaphoreInUse = fmt.Errorf("Semaphore in use")
+	// ErrSemaphoreInUse is the error of a destroy when the semaphore is in use.
+	ErrSemaphoreInUse = errors.New("Semaphore in use") // semscope: allow(NASA-P10-06) an exported sentinel error.
 
-	// ErrSemaphoreConflict is returned if the flags on a key
-	// used for a semaphore do not match expectation
-	ErrSemaphoreConflict = fmt.Errorf("Existing key does not match semaphore use")
+	// ErrSemaphoreConflict is the error when the flags of the semaphore key do
+	// not agree with a semaphore.
+	ErrSemaphoreConflict = errors.New("Existing key does not match semaphore use") //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023). semscope: allow(NASA-P10-06) an exported sentinel error.
 )
 
-// Semaphore is used to implement a distributed semaphore
-// using the Consul KV primitives.
+// Semaphore is a distributed semaphore that uses the KV store.
 type Semaphore struct {
 	c    *Client
 	opts *SemaphoreOptions
@@ -61,13 +59,13 @@ type Semaphore struct {
 	isHeld       bool
 	sessionRenew chan struct{}
 	lockSession  string
-	l            sync.Mutex
+	mu           sync.Mutex
 }
 
-// SemaphoreOptions is used to parameterize the Semaphore
+// SemaphoreOptions holds the options of a Semaphore.
 type SemaphoreOptions struct {
-	Prefix            string        // Must be set and have write permissions
-	Limit             int           // Must be set, and be positive
+	Prefix            string        // Required. The token must have write permission
+	Limit             int           // Required. It must be more than 0
 	Value             []byte        // Optional, value to associate with the contender entry
 	Session           string        // Optional, created if not specified
 	SessionName       string        // Optional, defaults to DefaultLockSessionName
@@ -79,22 +77,21 @@ type SemaphoreOptions struct {
 	Namespace         string        `json:",omitempty"` // Optional, defaults to API client config, namespace of ACL token, or "default" namespace
 }
 
-// semaphoreLock is written under the DefaultSemaphoreKey and
-// is used to coordinate between all the contenders.
+// semaphoreLock is the value of DefaultSemaphoreKey. The contenders use it
+// to coordinate.
 type semaphoreLock struct {
-	// Limit is the integer limit of holders. This is used to
-	// verify that all the holders agree on the value.
+	// Limit is the maximum number of holders. All the holders must agree on
+	// this value.
 	Limit int
 
-	// Holders is a list of all the semaphore holders.
-	// It maps the session ID to true. It is used as a set effectively.
+	// Holders is the set of the semaphore holders. It maps the session ID to
+	// true.
 	Holders map[string]bool
 }
 
-// SemaphorePrefix is used to created a Semaphore which will operate
-// at the given KV prefix and uses the given limit for the semaphore.
-// The prefix must have write privileges, and the limit must be agreed
-// upon by all contenders.
+// SemaphorePrefix returns a Semaphore on the KV prefix with the limit limit.
+// The token must have write permission on the prefix, and all contenders
+// must use the same limit.
 func (c *Client) SemaphorePrefix(prefix string, limit int) (*Semaphore, error) {
 	opts := &SemaphoreOptions{
 		Prefix: prefix,
@@ -103,9 +100,9 @@ func (c *Client) SemaphorePrefix(prefix string, limit int) (*Semaphore, error) {
 	return c.SemaphoreOpts(opts)
 }
 
-// SemaphoreOpts is used to create a Semaphore with the given options.
-// The prefix must have write privileges, and the limit must be agreed
-// upon by all contenders. If a Session is not provided, one will be created.
+// SemaphoreOpts returns a Semaphore with the options opts. The token must
+// have write permission on the prefix, and all contenders must use the same
+// limit. If the options have no session, the semaphore makes one.
 func (c *Client) SemaphoreOpts(opts *SemaphoreOptions) (*Semaphore, error) {
 	if opts.Prefix == "" {
 		return nil, fmt.Errorf("missing prefix")
@@ -120,7 +117,7 @@ func (c *Client) SemaphoreOpts(opts *SemaphoreOptions) (*Semaphore, error) {
 		opts.SessionTTL = DefaultSemaphoreSessionTTL
 	} else {
 		if _, err := time.ParseDuration(opts.SessionTTL); err != nil {
-			return nil, fmt.Errorf("invalid SessionTTL: %v", err)
+			return nil, fmt.Errorf("invalid SessionTTL: %w", err)
 		}
 	}
 	if opts.MonitorRetryTime == 0 {
@@ -136,40 +133,40 @@ func (c *Client) SemaphoreOpts(opts *SemaphoreOptions) (*Semaphore, error) {
 	return s, nil
 }
 
-// Acquire attempts to reserve a slot in the semaphore, blocking until
-// success, interrupted via the stopCh or an error is encountered.
-// Providing a non-nil stopCh can be used to abort the attempt.
-// On success, a channel is returned that represents our slot.
-// This channel could be closed at any time due to session invalidation,
-// communication errors, operator intervention, etc. It is NOT safe to
-// assume that the slot is held until Release() unless the Session is specifically
-// created without any associated health checks. By default Consul sessions
-// prefer liveness over safety and an application must be able to handle
-// the session being lost.
+// `Acquire` gets a slot in the semaphore. It blocks until it gets a slot,
+// stopCh closes or an error occurs. Close stopCh to stop the request.
+//
+// The function returns a channel that closes when it loses the slot. The slot can
+// go at any time, for example when the session becomes invalid, a request
+// fails or an operator changes the key. Do not think that the slot stays
+// until Release, unless the session has no health checks. Consul sessions
+// prefer liveness to safety, so the application must accept the loss of the
+// session.
+//
+//nolint:revive // exported: STE does not permit the public name, so it is in backticks (ADR-0023).
 func (s *Semaphore) Acquire(stopCh <-chan struct{}) (<-chan struct{}, error) {
-	// Hold the lock as we try to acquire
-	s.l.Lock()
-	defer s.l.Unlock()
+	// Hold the mutex during the request.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	// Check if we already hold the semaphore
 	if s.isHeld {
 		return nil, ErrSemaphoreHeld
 	}
 
-	// Check if we need to create a session first
+	// Make a session if the options have none.
 	s.lockSession = s.opts.Session
 	if s.lockSession == "" {
 		sess, err := s.createSession()
 		if err != nil {
-			return nil, fmt.Errorf("failed to create session: %v", err)
+			return nil, fmt.Errorf("failed to create session: %w", err)
 		}
 
 		s.sessionRenew = make(chan struct{})
 		s.lockSession = sess
 		session := s.c.Session()
-		go session.RenewPeriodic(s.opts.SessionTTL, sess, nil, s.sessionRenew)
+		go renewSession(session, s.opts.SessionTTL, sess, nil, s.sessionRenew)
 
-		// If we fail to acquire the lock, cleanup the session
+		// If the request does not get a slot, stop the session.
 		defer func() {
 			if !s.isHeld {
 				close(s.sessionRenew)
@@ -178,119 +175,132 @@ func (s *Semaphore) Acquire(stopCh <-chan struct{}) (<-chan struct{}, error) {
 		}()
 	}
 
-	// Create the contender entry
+	// Make the contender entry.
 	kv := s.c.KV()
 	wOpts := WriteOptions{Namespace: s.opts.Namespace}
 
 	made, _, err := kv.Acquire(s.contenderEntry(s.lockSession), &wOpts)
-	if err != nil || !made {
-		return nil, fmt.Errorf("failed to make contender entry: %v", err)
+	if err != nil {
+		return nil, fmt.Errorf("failed to make contender entry: %w", err)
+	}
+	if !made {
+		return nil, errors.New("failed to make contender entry")
 	}
 
-	// Setup the query options
+	held, err := s.waitForSlot(stopCh, &wOpts)
+	if err != nil || !held {
+		return nil, err
+	}
+
+	// Monitor the slot, so that the caller knows when it loses the slot.
+	lockCh := make(chan struct{})
+	go s.monitorLock(s.lockSession, lockCh)
+
+	s.isHeld = true
+	return lockCh, nil
+}
+
+// waitForSlot tries to get a slot until it has a slot, stopCh closes or the time of
+// the one-shot mode ends. It returns true if it has a slot.
+func (s *Semaphore) waitForSlot(stopCh <-chan struct{}, wOpts *WriteOptions) (bool, error) {
+	kv := s.c.KV()
 	qOpts := QueryOptions{
 		WaitTime:  s.opts.SemaphoreWaitTime,
 		Namespace: s.opts.Namespace,
 	}
 
 	start := time.Now()
-	attempts := 0
-WAIT:
-	// Check if we should quit
-	select {
-	case <-stopCh:
-		return nil, nil
-	default:
-	}
-
-	// Handle the one-shot mode.
-	if s.opts.SemaphoreTryOnce && attempts > 0 {
-		elapsed := time.Since(start)
-		if elapsed > s.opts.SemaphoreWaitTime {
-			return nil, nil
+	// semscope: allow(NASA-P10-02) the loop runs until it has a slot, stopCh closes or the one-shot time ends.
+	for attempts := 0; ; attempts++ {
+		select {
+		case <-stopCh:
+			return false, nil
+		default:
 		}
 
-		// Query wait time should not exceed the semaphore wait time
-		qOpts.WaitTime = s.opts.SemaphoreWaitTime - elapsed
-	}
-	attempts++
+		// The one-shot mode stops after the semaphore wait time.
+		if s.opts.SemaphoreTryOnce && attempts > 0 {
+			elapsed := time.Since(start)
+			if elapsed > s.opts.SemaphoreWaitTime {
+				return false, nil
+			}
 
-	// Read the prefix
-	pairs, meta, err := kv.List(s.opts.Prefix, &qOpts)
+			// The query must not wait longer than the time that stays.
+			qOpts.WaitTime = s.opts.SemaphoreWaitTime - elapsed
+		}
+
+		step, err := s.tryAcquire(kv, &qOpts, wOpts)
+		if err != nil {
+			return false, err
+		}
+		if step == stepHeld {
+			return true, nil
+		}
+	}
+}
+
+// tryAcquire does one try to get a slot. It sets the wait index of qOpts for
+// the next try.
+func (s *Semaphore) tryAcquire(kv *KV, qOpts *QueryOptions, wOpts *WriteOptions) (acquireStep, error) {
+	pairs, meta, err := kv.List(s.opts.Prefix, qOpts)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read prefix: %v", err)
+		return stepRetry, fmt.Errorf("failed to read prefix: %w", err)
 	}
 
-	// Decode the lock
 	lockPair := s.findLock(pairs)
 	if lockPair.Flags != SemaphoreFlagValue {
-		return nil, ErrSemaphoreConflict
+		return stepRetry, ErrSemaphoreConflict
 	}
 	lock, err := s.decodeLock(lockPair)
 	if err != nil {
-		return nil, err
+		return stepRetry, err
 	}
 
-	// Verify we agree with the limit
+	// All the holders must use the same limit.
 	if lock.Limit != s.opts.Limit {
-		return nil, fmt.Errorf("semaphore limit conflict (lock: %d, local: %d)",
+		return stepRetry, fmt.Errorf("semaphore limit conflict (lock: %d, local: %d)",
 			lock.Limit, s.opts.Limit)
 	}
 
-	// Prune the dead holders
 	s.pruneDeadHolders(lock, pairs)
 
-	// Check if the lock is held
+	// If the holders have all the slots, wait for a change.
 	if len(lock.Holders) >= lock.Limit {
 		qOpts.WaitIndex = meta.LastIndex
-		goto WAIT
+		return stepRetry, nil
 	}
 
-	// Create a new lock with us as a holder
+	// Add this session as a holder.
 	lock.Holders[s.lockSession] = true
 	newLock, err := s.encodeLock(lock, lockPair.ModifyIndex)
 	if err != nil {
-		return nil, err
+		return stepRetry, err
 	}
 
-	// Attempt the acquisition
-	didSet, _, err := kv.CAS(newLock, &wOpts)
+	didSet, _, err := kv.CAS(newLock, wOpts)
 	if err != nil {
-		return nil, fmt.Errorf("failed to update lock: %v", err)
+		return stepRetry, fmt.Errorf("failed to update lock: %w", err)
 	}
 	if !didSet {
-		// Update failed, could have been a race with another contender,
-		// retry the operation
-		goto WAIT
+		// Another contender changed the lock first. Try again.
+		return stepRetry, nil
 	}
-
-	// Watch to ensure we maintain ownership of the slot
-	lockCh := make(chan struct{})
-	go s.monitorLock(s.lockSession, lockCh)
-
-	// Set that we own the lock
-	s.isHeld = true
-
-	// Acquired! All done
-	return lockCh, nil
+	return stepHeld, nil
 }
 
-// Release is used to voluntarily give up our semaphore slot. It is
-// an error to call this if the semaphore has not been acquired.
+// Release gives up the slot of the semaphore. It returns ErrSemaphoreNotHeld
+// if the semaphore is not held.
 func (s *Semaphore) Release() error {
-	// Hold the lock as we try to release
-	s.l.Lock()
-	defer s.l.Unlock()
+	// Hold the mutex during the release.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	// Ensure the lock is actually held
 	if !s.isHeld {
 		return ErrSemaphoreNotHeld
 	}
-
-	// Set that we no longer own the lock
 	s.isHeld = false
 
-	// Stop the session renew
+	// Stop the renewal of the session.
 	if s.sessionRenew != nil {
 		defer func() {
 			close(s.sessionRenew)
@@ -298,49 +308,17 @@ func (s *Semaphore) Release() error {
 		}()
 	}
 
-	// Get and clear the lock session
+	// Get and clear the lock session.
 	lockSession := s.lockSession
 	s.lockSession = ""
 
-	// Remove ourselves as a lock holder
 	kv := s.c.KV()
-	key := path.Join(s.opts.Prefix, DefaultSemaphoreKey)
-
 	wOpts := WriteOptions{Namespace: s.opts.Namespace}
-	qOpts := QueryOptions{Namespace: s.opts.Namespace}
-
-READ:
-	pair, _, err := kv.Get(key, &qOpts)
-	if err != nil {
-		return err
-	}
-	if pair == nil {
-		pair = &KVPair{}
-	}
-	lock, err := s.decodeLock(pair)
-	if err != nil {
+	if err := s.removeHolder(kv, lockSession, &wOpts); err != nil {
 		return err
 	}
 
-	// Create a new lock without us as a holder
-	if _, ok := lock.Holders[lockSession]; ok {
-		delete(lock.Holders, lockSession)
-		newLock, err := s.encodeLock(lock, pair.ModifyIndex)
-		if err != nil {
-			return err
-		}
-
-		// Swap the locks
-		didSet, _, err := kv.CAS(newLock, &wOpts)
-		if err != nil {
-			return fmt.Errorf("failed to update lock: %v", err)
-		}
-		if !didSet {
-			goto READ
-		}
-	}
-
-	// Destroy the contender entry
+	// Remove the contender entry.
 	contenderKey := path.Join(s.opts.Prefix, lockSession)
 	if _, err := kv.Delete(contenderKey, &wOpts); err != nil {
 		return err
@@ -348,28 +326,65 @@ READ:
 	return nil
 }
 
-// Destroy is used to cleanup the semaphore entry. It is not necessary
-// to invoke. It will fail if the semaphore is in use.
-func (s *Semaphore) Destroy() error {
-	// Hold the lock as we try to acquire
-	s.l.Lock()
-	defer s.l.Unlock()
+// removeHolder removes lockSession from the holders of the semaphore. If
+// another contender changes the lock first, it reads the lock again.
+func (s *Semaphore) removeHolder(kv *KV, lockSession string, wOpts *WriteOptions) error {
+	key := path.Join(s.opts.Prefix, DefaultSemaphoreKey)
+	qOpts := QueryOptions{Namespace: s.opts.Namespace}
 
-	// Check if we already hold the semaphore
+	// semscope: allow(NASA-P10-02) the loop runs until the CAS succeeds, the session is not a holder or a request fails.
+	for {
+		pair, _, err := kv.Get(key, &qOpts)
+		if err != nil {
+			return err
+		}
+		if pair == nil {
+			pair = &KVPair{}
+		}
+		lock, err := s.decodeLock(pair)
+		if err != nil {
+			return err
+		}
+		if _, ok := lock.Holders[lockSession]; !ok {
+			return nil
+		}
+
+		// Write the lock without this session as a holder.
+		delete(lock.Holders, lockSession)
+		newLock, err := s.encodeLock(lock, pair.ModifyIndex)
+		if err != nil {
+			return err
+		}
+		didSet, _, err := kv.CAS(newLock, wOpts)
+		if err != nil {
+			return fmt.Errorf("failed to update lock: %w", err)
+		}
+		if didSet {
+			return nil
+		}
+	}
+}
+
+// Destroy removes the semaphore entry. A call is optional. Destroy fails if
+// the semaphore is in use.
+func (s *Semaphore) Destroy() error {
+	// Hold the mutex during the destroy.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	if s.isHeld {
 		return ErrSemaphoreHeld
 	}
 
-	// List for the semaphore
 	kv := s.c.KV()
 
 	q := QueryOptions{Namespace: s.opts.Namespace}
 	pairs, _, err := kv.List(s.opts.Prefix, &q)
 	if err != nil {
-		return fmt.Errorf("failed to read prefix: %v", err)
+		return fmt.Errorf("failed to read prefix: %w", err)
 	}
 
-	// Find the lock pair, bail if it doesn't exist
+	// Find the lock pair. If it does not exist, there is nothing to do.
 	lockPair := s.findLock(pairs)
 	if lockPair.ModifyIndex == 0 {
 		return nil
@@ -378,25 +393,20 @@ func (s *Semaphore) Destroy() error {
 		return ErrSemaphoreConflict
 	}
 
-	// Decode the lock
 	lock, err := s.decodeLock(lockPair)
 	if err != nil {
 		return err
 	}
 
-	// Prune the dead holders
 	s.pruneDeadHolders(lock, pairs)
-
-	// Check if there are any holders
 	if len(lock.Holders) > 0 {
 		return ErrSemaphoreInUse
 	}
 
-	// Attempt the delete
 	w := WriteOptions{Namespace: s.opts.Namespace}
 	didRemove, _, err := kv.DeleteCAS(lockPair, &w)
 	if err != nil {
-		return fmt.Errorf("failed to remove semaphore: %v", err)
+		return fmt.Errorf("failed to remove semaphore: %w", err)
 	}
 	if !didRemove {
 		return ErrSemaphoreInUse
@@ -404,7 +414,7 @@ func (s *Semaphore) Destroy() error {
 	return nil
 }
 
-// createSession is used to create a new managed session
+// createSession makes a session that the semaphore manages.
 func (s *Semaphore) createSession() (string, error) {
 	session := s.c.Session()
 	se := &SessionEntry{
@@ -421,7 +431,7 @@ func (s *Semaphore) createSession() (string, error) {
 	return id, nil
 }
 
-// contenderEntry returns a formatted KVPair for the contender
+// contenderEntry returns the KVPair of the contender.
 func (s *Semaphore) contenderEntry(session string) *KVPair {
 	return &KVPair{
 		Key:     path.Join(s.opts.Prefix, session),
@@ -431,7 +441,7 @@ func (s *Semaphore) contenderEntry(session string) *KVPair {
 	}
 }
 
-// findLock is used to find the KV Pair which is used for coordination
+// findLock returns the KVPair that the contenders use to coordinate.
 func (s *Semaphore) findLock(pairs KVPairs) *KVPair {
 	key := path.Join(s.opts.Prefix, DefaultSemaphoreKey)
 	for _, pair := range pairs {
@@ -442,10 +452,9 @@ func (s *Semaphore) findLock(pairs KVPairs) *KVPair {
 	return &KVPair{Flags: SemaphoreFlagValue}
 }
 
-// decodeLock is used to decode a semaphoreLock from an
-// entry in Consul
+// decodeLock decodes a semaphoreLock from a KV entry.
 func (s *Semaphore) decodeLock(pair *KVPair) (*semaphoreLock, error) {
-	// Handle if there is no lock
+	// If there is no lock, return an empty lock.
 	if pair == nil || pair.Value == nil {
 		return &semaphoreLock{
 			Limit:   s.opts.Limit,
@@ -455,17 +464,16 @@ func (s *Semaphore) decodeLock(pair *KVPair) (*semaphoreLock, error) {
 
 	l := &semaphoreLock{}
 	if err := json.Unmarshal(pair.Value, l); err != nil {
-		return nil, fmt.Errorf("lock decoding failed: %v", err)
+		return nil, fmt.Errorf("lock decoding failed: %w", err)
 	}
 	return l, nil
 }
 
-// encodeLock is used to encode a semaphoreLock into a KVPair
-// that can be PUT
+// encodeLock encodes a semaphoreLock into a KVPair for a PUT.
 func (s *Semaphore) encodeLock(l *semaphoreLock, oldIndex uint64) (*KVPair, error) {
 	enc, err := json.Marshal(l)
 	if err != nil {
-		return nil, fmt.Errorf("lock encoding failed: %v", err)
+		return nil, fmt.Errorf("lock encoding failed: %w", err)
 	}
 	pair := &KVPair{
 		Key:         path.Join(s.opts.Prefix, DefaultSemaphoreKey),
@@ -476,9 +484,9 @@ func (s *Semaphore) encodeLock(l *semaphoreLock, oldIndex uint64) (*KVPair, erro
 	return pair, nil
 }
 
-// pruneDeadHolders is used to remove all the dead lock holders
+// pruneDeadHolders removes the holders that have no live session.
 func (s *Semaphore) pruneDeadHolders(lock *semaphoreLock, pairs KVPairs) {
-	// Gather all the live holders
+	// Find the live holders.
 	alive := make(map[string]struct{}, len(pairs))
 	for _, pair := range pairs {
 		if pair.Session != "" {
@@ -486,7 +494,7 @@ func (s *Semaphore) pruneDeadHolders(lock *semaphoreLock, pairs KVPairs) {
 		}
 	}
 
-	// Remove any holders that are dead
+	// Remove the other holders.
 	for holder := range lock.Holders {
 		if _, ok := alive[holder]; !ok {
 			delete(lock.Holders, holder)
@@ -494,8 +502,8 @@ func (s *Semaphore) pruneDeadHolders(lock *semaphoreLock, pairs KVPairs) {
 	}
 }
 
-// monitorLock is a long running routine to monitor a semaphore ownership
-// It closes the stopCh if we lose our slot.
+// monitorLock monitors the slot in a goroutine. It closes stopCh when the
+// session loses its slot.
 func (s *Semaphore) monitorLock(session string, stopCh chan struct{}) {
 	defer close(stopCh)
 	kv := s.c.KV()
@@ -503,31 +511,21 @@ func (s *Semaphore) monitorLock(session string, stopCh chan struct{}) {
 		RequireConsistent: true,
 		Namespace:         s.opts.Namespace,
 	}
-WAIT:
-	retries := s.opts.MonitorRetries
-RETRY:
-	pairs, meta, err := kv.List(s.opts.Prefix, &opts)
-	if err != nil {
-		// If configured we can try to ride out a brief Consul unavailability
-		// by doing retries. Note that we have to attempt the retry in a non-
-		// blocking fashion so that we have a clean place to reset the retry
-		// counter if service is restored.
-		if retries > 0 && IsRetryableError(err) {
-			time.Sleep(s.opts.MonitorRetryTime)
-			retries--
-			opts.WaitIndex = 0
-			goto RETRY
+	// semscope: allow(NASA-P10-02) the loop runs until the session loses its slot or a read fails.
+	for {
+		pairs, meta, err := monitorRead(&opts, s.opts.MonitorRetries, s.opts.MonitorRetryTime,
+			func() (KVPairs, *QueryMeta, error) { return kv.List(s.opts.Prefix, &opts) })
+		if err != nil {
+			return
 		}
-		return
-	}
-	lockPair := s.findLock(pairs)
-	lock, err := s.decodeLock(lockPair)
-	if err != nil {
-		return
-	}
-	s.pruneDeadHolders(lock, pairs)
-	if _, ok := lock.Holders[session]; ok {
+		lock, err := s.decodeLock(s.findLock(pairs))
+		if err != nil {
+			return
+		}
+		s.pruneDeadHolders(lock, pairs)
+		if _, ok := lock.Holders[session]; !ok {
+			return
+		}
 		opts.WaitIndex = meta.LastIndex
-		goto WAIT
 	}
 }

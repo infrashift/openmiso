@@ -7,11 +7,13 @@ import (
 	crand "crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -106,7 +108,8 @@ func makeClientWithCA(t *testing.T) (*Client, *testutil.TestServer) {
 func makeClientWithConfig(
 	t *testing.T,
 	cb1 configCallback,
-	cb2 testutil.ServerConfigCallback) (*Client, *testutil.TestServer) {
+	cb2 testutil.ServerConfigCallback,
+) (*Client, *testutil.TestServer) {
 	// Skip test when -short flag provided; any tests that create a test
 	// server will take at least 100ms which is undesirable for -short
 	if testing.Short() {
@@ -136,16 +139,35 @@ func makeClientWithConfig(
 		server.WaitForActiveCARoot(t)
 	}
 
+	t.Cleanup(func() { stopTestServer(t, server) })
 	conf.Address = server.HTTPAddr
 
-	// Create client
+	// Make the client.
 	client, err := NewClient(conf)
 	if err != nil {
-		server.Stop()
 		t.Fatalf("err: %v", err)
 	}
 
 	return client, server
+}
+
+// stopTestServer stops s. The test server does not leave the cluster on an
+// interrupt, so the agent exits with status 1. Only another error fails the
+// test.
+func stopTestServer(t *testing.T, s *testutil.TestServer) {
+	err := s.Stop()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+		return
+	}
+	require.NoError(t, err)
+}
+
+// destroySession destroys the session id and fails the test if the destroy
+// fails.
+func destroySession(t *testing.T, session *Session, id string) {
+	_, err := session.Destroy(id, nil)
+	require.NoError(t, err)
 }
 
 func testKey() string {

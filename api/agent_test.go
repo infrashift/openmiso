@@ -107,7 +107,7 @@ func TestAPI_AgentReload(t *testing.T) {
 
 	// Update the config file with a service definition
 	config := `{"services":{"redis":{"port":1234, "Meta": {"some": "meta"}}}}`
-	err = os.WriteFile(configFile.Name(), []byte(config), 0644)
+	err = os.WriteFile(configFile.Name(), []byte(config), 0o644)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
@@ -704,6 +704,7 @@ func TestAPI_AgentServiceAddress(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 }
+
 func TestAPI_AgentServiceSocket(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
@@ -1595,7 +1596,6 @@ func TestAPI_AgentUpdateToken(t *testing.T) {
 		if _, err := agent.UpdateConfigFileRegistrationToken("root", nil); err != nil {
 			t.Fatalf("err: %v", err)
 		}
-
 	})
 
 	t.Run("new with 403s", func(t *testing.T) {

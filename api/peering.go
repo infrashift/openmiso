@@ -139,8 +139,7 @@ type PeeringEstablishRequest struct {
 	Meta map[string]string `json:",omitempty"`
 }
 
-type PeeringEstablishResponse struct {
-}
+type PeeringEstablishResponse struct{}
 
 type PeeringListRequest struct {
 	// future proofing in case we extend List functionality

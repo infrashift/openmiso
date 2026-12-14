@@ -527,7 +527,6 @@ func TestAPI_CatalogService_Filter(t *testing.T) {
 	services, _, err = catalog.Service("redis", "", &QueryOptions{Filter: "Address == `10.0.0.1`"})
 	require.NoError(t, err)
 	require.Empty(t, services)
-
 }
 
 func testUpstreams(t *testing.T) []Upstream {

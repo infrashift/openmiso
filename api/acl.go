@@ -26,8 +26,10 @@ type ACLLink struct {
 	Name string
 }
 
-type ACLTokenPolicyLink = ACLLink
-type ACLTokenRoleLink = ACLLink
+type (
+	ACLTokenPolicyLink = ACLLink
+	ACLTokenRoleLink   = ACLLink
+)
 
 // ACLToken represents an ACL Token
 type ACLToken struct {

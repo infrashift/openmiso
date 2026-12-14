@@ -371,6 +371,7 @@ func TestAPI_HealthService_SingleTag(t *testing.T) {
 		}
 	})
 }
+
 func TestAPI_HealthService_MultipleTags(t *testing.T) {
 	t.Parallel()
 	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {

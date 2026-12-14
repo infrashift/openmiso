@@ -806,7 +806,6 @@ func NewHttpClient(transport *http.Transport, tlsConf TLSConfig) (*http.Client, 
 
 	if transport.TLSClientConfig == nil {
 		tlsClientConfig, err := SetupTLSConfig(&tlsConf)
-
 		if err != nil {
 			return nil, err
 		}
@@ -1238,11 +1237,12 @@ func requireHttpCodes(resp *http.Response, httpCodes ...int) error {
 }
 
 // closeResponseBody reads resp.Body until EOF, and then closes it. The read
-// is necessary to ensure that the http.Client's underlying RoundTripper is able
-// to re-use the TCP connection. See godoc on net/http.Client.Do.
-func closeResponseBody(resp *http.Response) error {
-	_, _ = io.Copy(io.Discard, resp.Body)
-	return resp.Body.Close()
+// lets the RoundTripper of the http.Client use the TCP connection again. See
+// the documentation of net/http.Client.Do. The response is already read, so
+// an error of the read or the close does not change the result.
+func closeResponseBody(resp *http.Response) {
+	_, _ = io.Copy(io.Discard, resp.Body) // semscope: allow(NASA-P10-07) the caller has the response; this read only frees the connection.
+	_ = resp.Body.Close()                 // semscope: allow(NASA-P10-07) the caller has the response; this close only frees the connection.
 }
 
 func (req *request) filterQuery(filter string) {

@@ -275,7 +275,6 @@ func TestAPI_ConfigEntries(t *testing.T) {
 	})
 
 	t.Run("CAS deletion", func(t *testing.T) {
-
 		entry := &ProxyConfigEntry{
 			Kind: ProxyDefaults,
 			Name: ProxyConfigGlobal,

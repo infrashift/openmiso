@@ -19,7 +19,7 @@ type RateLimitIPConfigEntry struct {
 	ReadRate  float64 `alias:"read_rate"`
 	WriteRate float64 `alias:"write_rate"`
 
-	//limits specific to a type of call
+	// limits specific to a type of call
 	ACL             *ReadWriteRatesConfig `json:",omitempty"` //	OperationCategoryACL             OperationCategory = "ACL"
 	Catalog         *ReadWriteRatesConfig `json:",omitempty"` //   OperationCategoryCatalog         OperationCategory = "Catalog"
 	ConfigEntry     *ReadWriteRatesConfig `json:",omitempty"` //   OperationCategoryConfigEntry     OperationCategory = "ConfigEntry"
@@ -65,27 +65,33 @@ type RateLimitIPConfigEntry struct {
 func (r *RateLimitIPConfigEntry) GetKind() string {
 	return RateLimitIPConfig
 }
+
 func (r *RateLimitIPConfigEntry) GetName() string {
 	if r == nil {
 		return ""
 	}
 	return r.Name
 }
+
 func (r *RateLimitIPConfigEntry) GetPartition() string {
 	return r.Partition
 }
+
 func (r *RateLimitIPConfigEntry) GetNamespace() string {
 	return r.Namespace
 }
+
 func (r *RateLimitIPConfigEntry) GetMeta() map[string]string {
 	if r == nil {
 		return nil
 	}
 	return r.Meta
 }
+
 func (r *RateLimitIPConfigEntry) GetCreateIndex() uint64 {
 	return r.CreateIndex
 }
+
 func (r *RateLimitIPConfigEntry) GetModifyIndex() uint64 {
 	return r.ModifyIndex
 }

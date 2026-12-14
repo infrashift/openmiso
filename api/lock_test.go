@@ -4,6 +4,7 @@
 package api
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
+	"github.com/stretchr/testify/require"
 )
 
 func createTestLock(t *testing.T, c *Client, key string) (*Lock, *Session) {
@@ -46,19 +48,18 @@ func createTestLock(t *testing.T, c *Client, key string) (*Lock, *Session) {
 
 func TestAPI_LockLockUnlock(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithoutConnect(t)
-	defer s.Stop()
+	c, _ := makeClientWithoutConnect(t)
 
 	lock, session := createTestLock(t, c, "test/lock")
-	defer session.Destroy(lock.opts.Session, nil)
+	defer destroySession(t, session, lock.opts.Session)
 
-	// Initial unlock should fail
+	// The first unlock must fail.
 	err := lock.Unlock()
-	if err != ErrLockNotHeld {
+	if !errors.Is(err, ErrLockNotHeld) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should work
+	// This request must succeed.
 	leaderCh, err := lock.Lock(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -67,32 +68,32 @@ func TestAPI_LockLockUnlock(t *testing.T) {
 		t.Fatalf("not leader")
 	}
 
-	// Double lock should fail
+	// A second request must fail.
 	_, err = lock.Lock(nil)
-	if err != ErrLockHeld {
+	if !errors.Is(err, ErrLockHeld) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should be leader
+	// This lock must be the leader now.
 	select {
 	case <-leaderCh:
 		t.Fatalf("should be leader")
 	default:
 	}
 
-	// Initial unlock should work
+	// The first unlock must succeed.
 	err = lock.Unlock()
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Double unlock should fail
+	// A second release must fail.
 	err = lock.Unlock()
-	if err != ErrLockNotHeld {
+	if !errors.Is(err, ErrLockNotHeld) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should lose leadership
+	// The lock must lose the leadership.
 	select {
 	case <-leaderCh:
 	case <-time.After(time.Second):
@@ -102,14 +103,13 @@ func TestAPI_LockLockUnlock(t *testing.T) {
 
 func TestAPI_LockForceInvalidate(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithoutConnect(t)
-	defer s.Stop()
+	c, _ := makeClientWithoutConnect(t)
 
 	retry.Run(t, func(r *retry.R) {
 		lock, session := createTestLock(t, c, "test/lock")
-		defer session.Destroy(lock.opts.Session, nil)
+		defer destroySession(t, session, lock.opts.Session)
 
-		// Should work
+		// This request must succeed.
 		leaderCh, err := lock.Lock(nil)
 		if err != nil {
 			r.Fatalf("err: %v", err)
@@ -117,16 +117,18 @@ func TestAPI_LockForceInvalidate(t *testing.T) {
 		if leaderCh == nil {
 			r.Fatalf("not leader")
 		}
-		defer lock.Unlock()
+		defer func() { require.NoError(t, lock.Unlock()) }()
 
 		go func() {
-			// Nuke the session, simulator an operator invalidation
-			// or a health check failure
+			// Destroy the session. This simulates an operator or a failed
+			// health check.
 			session := c.Session()
-			session.Destroy(lock.lockSession, nil)
+			if _, err := session.Destroy(lock.lockSession, nil); err != nil {
+				t.Errorf("err: %v", err)
+			}
 		}()
 
-		// Should loose leadership
+		// The holder must lose its hold.
 		select {
 		case <-leaderCh:
 		case <-time.After(time.Second):
@@ -137,19 +139,16 @@ func TestAPI_LockForceInvalidate(t *testing.T) {
 
 func TestAPI_LockDeleteKey(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithoutConnect(t)
-	defer s.Stop()
+	c, _ := makeClientWithoutConnect(t)
 
-	// This uncovered some issues around special-case handling of low index
-	// numbers where it would work with a low number but fail for higher
-	// ones, so we loop this a bit to sweep the index up out of that
-	// territory.
+	// An old fault let the request succeed with a low index and fail with a
+	// high index. The loop increases the index past that range.
 	for i := 0; i < 10; i++ {
 		func() {
 			lock, session := createTestLock(t, c, "test/lock")
-			defer session.Destroy(lock.opts.Session, nil)
+			defer destroySession(t, session, lock.opts.Session)
 
-			// Should work
+			// This request must succeed.
 			leaderCh, err := lock.Lock(nil)
 			if err != nil {
 				t.Fatalf("err: %v", err)
@@ -157,15 +156,17 @@ func TestAPI_LockDeleteKey(t *testing.T) {
 			if leaderCh == nil {
 				t.Fatalf("not leader")
 			}
-			defer lock.Unlock()
+			defer func() { require.NoError(t, lock.Unlock()) }()
 
 			go func() {
-				// Nuke the key, simulate an operator intervention
+				// Delete the key. This simulates a change by an operator.
 				kv := c.KV()
-				kv.Delete("test/lock", nil)
+				if _, err := kv.Delete("test/lock", nil); err != nil {
+					t.Errorf("err: %v", err)
+				}
 			}()
 
-			// Should loose leadership
+			// The holder must lose its hold.
 			select {
 			case <-leaderCh:
 			case <-time.After(10 * time.Second):
@@ -177,8 +178,7 @@ func TestAPI_LockDeleteKey(t *testing.T) {
 
 func TestAPI_LockContend(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithoutConnect(t)
-	defer s.Stop()
+	c, _ := makeClientWithoutConnect(t)
 
 	wg := &sync.WaitGroup{}
 	acquired := make([]bool, 3)
@@ -187,9 +187,9 @@ func TestAPI_LockContend(t *testing.T) {
 		go func(idx int) {
 			defer wg.Done()
 			lock, session := createTestLock(t, c, "test/lock")
-			defer session.Destroy(lock.opts.Session, nil)
+			defer destroySession(t, session, lock.opts.Session)
 
-			// Should work eventually, will contend
+			// The goroutines contend. Each one must get the lock at some time.
 			leaderCh, err := lock.Lock(nil)
 			if err != nil {
 				t.Errorf("err: %v", err)
@@ -199,7 +199,7 @@ func TestAPI_LockContend(t *testing.T) {
 				t.Errorf("not leader")
 				return
 			}
-			defer lock.Unlock()
+			defer func() { require.NoError(t, lock.Unlock()) }()
 			log.Printf("Contender %d acquired", idx)
 
 			// Set acquired and then leave
@@ -207,7 +207,7 @@ func TestAPI_LockContend(t *testing.T) {
 		}(idx)
 	}
 
-	// Wait for termination
+	// Wait until all the goroutines stop.
 	doneCh := make(chan struct{})
 	go func() {
 		wg.Wait()
@@ -230,13 +230,12 @@ func TestAPI_LockContend(t *testing.T) {
 
 func TestAPI_LockDestroy(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithoutConnect(t)
-	defer s.Stop()
+	c, _ := makeClientWithoutConnect(t)
 
 	lock, session := createTestLock(t, c, "test/lock")
-	defer session.Destroy(lock.opts.Session, nil)
+	defer destroySession(t, session, lock.opts.Session)
 
-	// Should work
+	// This request must succeed.
 	leaderCh, err := lock.Lock(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -245,22 +244,22 @@ func TestAPI_LockDestroy(t *testing.T) {
 		t.Fatalf("not leader")
 	}
 
-	// Destroy should fail
-	if err := lock.Destroy(); err != ErrLockHeld {
+	// Destroy must fail.
+	if err = lock.Destroy(); !errors.Is(err, ErrLockHeld) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should be able to release
+	// The unlock must succeed.
 	err = lock.Unlock()
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Acquire with a different lock
+	// Get the lock with a different Lock value.
 	l2, session := createTestLock(t, c, "test/lock")
-	defer session.Destroy(lock.opts.Session, nil)
+	defer destroySession(t, session, lock.opts.Session)
 
-	// Should work
+	// This request must succeed.
 	leaderCh, err = l2.Lock(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -269,24 +268,24 @@ func TestAPI_LockDestroy(t *testing.T) {
 		t.Fatalf("not leader")
 	}
 
-	// Destroy should still fail
-	if err := lock.Destroy(); err != ErrLockInUse {
+	// Destroy must fail again.
+	if err = lock.Destroy(); !errors.Is(err, ErrLockInUse) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should release
+	// The unlock must succeed.
 	err = l2.Unlock()
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Destroy should work
+	// Destroy must succeed.
 	err = lock.Destroy()
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Double destroy should work
+	// A second destroy must succeed.
 	err = l2.Destroy()
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -295,13 +294,12 @@ func TestAPI_LockDestroy(t *testing.T) {
 
 func TestAPI_LockConflict(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithoutConnect(t)
-	defer s.Stop()
+	c, _ := makeClientWithoutConnect(t)
 
 	sema, session := createTestSemaphore(t, c, "test/lock/", 2)
-	defer session.Destroy(sema.opts.Session, nil)
+	defer destroySession(t, session, sema.opts.Session)
 
-	// Should work
+	// This request must succeed.
 	lockCh, err := sema.Acquire(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -309,20 +307,20 @@ func TestAPI_LockConflict(t *testing.T) {
 	if lockCh == nil {
 		t.Fatalf("not hold")
 	}
-	defer sema.Release()
+	defer func() { require.NoError(t, sema.Release()) }()
 
 	lock, session := createTestLock(t, c, "test/lock/.lock")
-	defer session.Destroy(lock.opts.Session, nil)
+	defer destroySession(t, session, lock.opts.Session)
 
-	// Should conflict with semaphore
+	// The lock must fail because of the semaphore.
 	_, err = lock.Lock(nil)
-	if err != ErrLockConflict {
+	if !errors.Is(err, ErrLockConflict) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should conflict with semaphore
+	// The lock must fail because of the semaphore.
 	err = lock.Destroy()
-	if err != ErrLockConflict {
+	if !errors.Is(err, ErrLockConflict) {
 		t.Fatalf("err: %v", err)
 	}
 }
@@ -330,7 +328,6 @@ func TestAPI_LockConflict(t *testing.T) {
 func TestAPI_LockReclaimLock(t *testing.T) {
 	t.Parallel()
 	c, s := makeClientWithoutConnect(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -344,7 +341,7 @@ func TestAPI_LockReclaimLock(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should work
+	// This request must succeed.
 	leaderCh, err := lock.Lock(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -352,7 +349,7 @@ func TestAPI_LockReclaimLock(t *testing.T) {
 	if leaderCh == nil {
 		t.Fatalf("not leader")
 	}
-	defer lock.Unlock()
+	defer func() { require.NoError(t, lock.Unlock()) }()
 
 	l2, err := c.LockOpts(&LockOptions{Key: "test/lock", Session: session})
 	if err != nil {
@@ -361,14 +358,14 @@ func TestAPI_LockReclaimLock(t *testing.T) {
 
 	reclaimed := make(chan (<-chan struct{}), 1)
 	go func() {
-		l2Ch, err := l2.Lock(nil)
-		if err != nil {
-			t.Errorf("not locked: %v", err)
+		l2Ch, lerr := l2.Lock(nil)
+		if lerr != nil {
+			t.Errorf("not locked: %v", lerr)
 		}
 		reclaimed <- l2Ch
 	}()
 
-	// Should reclaim the lock
+	// The second Lock value must get the lock again.
 	var leader2Ch <-chan struct{}
 
 	select {
@@ -377,13 +374,13 @@ func TestAPI_LockReclaimLock(t *testing.T) {
 		t.Fatalf("should have locked")
 	}
 
-	// unlock should work
+	// The unlock must succeed.
 	err = l2.Unlock()
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	//Both locks should see the unlock
+	// Both locks must see the unlock.
 	select {
 	case <-leader2Ch:
 	case <-time.After(time.Second):
@@ -400,35 +397,33 @@ func TestAPI_LockReclaimLock(t *testing.T) {
 func TestAPI_LockMonitorRetry(t *testing.T) {
 	t.Parallel()
 	raw, s := makeClientWithoutConnect(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
 	// Set up a server that always responds with 500 errors.
-	failer := func(w http.ResponseWriter, req *http.Request) {
-		w.WriteHeader(500)
+	failer := func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
 	}
 	outage := httptest.NewServer(http.HandlerFunc(failer))
 	defer outage.Close()
 
-	// Set up a reverse proxy that will send some requests to the
-	// 500 server and pass everything else through to the real Consul
-	// server.
+	// Start a reverse proxy. It sends some requests to the 500 server, and
+	// it sends all the other requests to the real server.
 	var mutex sync.Mutex
-	errors := 0
-	director := func(req *http.Request) {
+	failures := 0
+	rewrite := func(pr *httputil.ProxyRequest) {
 		mutex.Lock()
 		defer mutex.Unlock()
 
-		req.URL.Scheme = "http"
-		if errors > 0 && req.Method == "GET" && strings.Contains(req.URL.Path, "/v1/kv/test/lock") {
-			req.URL.Host = outage.URL[7:] // Strip off "http://".
-			errors--
+		pr.Out.URL.Scheme = "http"
+		if failures > 0 && pr.In.Method == http.MethodGet && strings.Contains(pr.In.URL.Path, "/v1/kv/test/lock") {
+			pr.Out.URL.Host = outage.URL[7:] // Strip off "http://".
+			failures--
 		} else {
-			req.URL.Host = raw.config.Address
+			pr.Out.URL.Host = raw.config.Address
 		}
 	}
-	proxy := httptest.NewServer(&httputil.ReverseProxy{Director: director})
+	proxy := httptest.NewServer(&httputil.ReverseProxy{Rewrite: rewrite})
 	defer proxy.Close()
 
 	// Make another client that points at the proxy instead of the real
@@ -466,7 +461,7 @@ func TestAPI_LockMonitorRetry(t *testing.T) {
 		t.Fatalf("bad: %d", lock.opts.MonitorRetryTime)
 	}
 
-	// Should get the lock.
+	// The lock request must succeed.
 	leaderCh, err := lock.Lock(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -475,11 +470,10 @@ func TestAPI_LockMonitorRetry(t *testing.T) {
 		t.Fatalf("not leader")
 	}
 
-	// Poke the key using the raw client to force the monitor to wake up
-	// and check the lock again. This time we will return errors for some
-	// of the responses.
+	// Change the key with the raw client. The monitor then reads the lock
+	// again. This time the proxy returns errors for some responses.
 	mutex.Lock()
-	errors = 2
+	failures = 2
 	mutex.Unlock()
 	pair, _, err := raw.KV().Get("test/lock", &QueryOptions{})
 	if err != nil {
@@ -491,16 +485,16 @@ func TestAPI_LockMonitorRetry(t *testing.T) {
 	}
 	time.Sleep(5 * opts.MonitorRetryTime)
 
-	// Should still be the leader.
+	// The lock must stay the leader.
 	select {
 	case <-leaderCh:
 		t.Fatalf("should be leader")
 	default:
 	}
 
-	// Now return an overwhelming number of errors.
+	// Now return more errors than the retries.
 	mutex.Lock()
-	errors = 10
+	failures = 10
 	mutex.Unlock()
 	pair.Value = []byte{2}
 	if _, err := raw.KV().Put(pair, &WriteOptions{}); err != nil {
@@ -508,7 +502,7 @@ func TestAPI_LockMonitorRetry(t *testing.T) {
 	}
 	time.Sleep(5 * opts.MonitorRetryTime)
 
-	// Should lose leadership.
+	// The lock must lose the leadership.
 	select {
 	case <-leaderCh:
 	case <-time.After(time.Second):
@@ -519,7 +513,6 @@ func TestAPI_LockMonitorRetry(t *testing.T) {
 func TestAPI_LockOneShot(t *testing.T) {
 	t.Parallel()
 	c, s := makeClientWithoutConnect(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -548,7 +541,7 @@ func TestAPI_LockOneShot(t *testing.T) {
 		t.Fatalf("bad: %d", lock.opts.LockWaitTime)
 	}
 
-	// Should get the lock.
+	// The lock request must succeed.
 	ch, err := lock.Lock(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -576,7 +569,7 @@ func TestAPI_LockOneShot(t *testing.T) {
 	}
 
 	// Unlock and then make sure the contender can get it.
-	if err := lock.Unlock(); err != nil {
+	if err = lock.Unlock(); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	ch, err = contender.Lock(nil)

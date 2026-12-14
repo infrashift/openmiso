@@ -4,6 +4,7 @@
 package api
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func createTestSemaphore(t *testing.T, c *Client, prefix string, limit int) (*Semaphore, *Session) {
@@ -45,19 +48,18 @@ func createTestSemaphore(t *testing.T, c *Client, prefix string, limit int) (*Se
 
 func TestAPI_SemaphoreAcquireRelease(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	sema, session := createTestSemaphore(t, c, "test/semaphore", 2)
-	defer session.Destroy(sema.opts.Session, nil)
+	defer destroySession(t, session, sema.opts.Session)
 
-	// Initial release should fail
+	// The first release must fail.
 	err := sema.Release()
-	if err != ErrSemaphoreNotHeld {
+	if !errors.Is(err, ErrSemaphoreNotHeld) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should work
+	// This request must succeed.
 	lockCh, err := sema.Acquire(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -66,32 +68,32 @@ func TestAPI_SemaphoreAcquireRelease(t *testing.T) {
 		t.Fatalf("not hold")
 	}
 
-	// Double lock should fail
+	// A second request must fail.
 	_, err = sema.Acquire(nil)
-	if err != ErrSemaphoreHeld {
+	if !errors.Is(err, ErrSemaphoreHeld) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should be held
+	// This semaphore must have a slot now.
 	select {
 	case <-lockCh:
 		t.Fatalf("should be held")
 	default:
 	}
 
-	// Initial release should work
+	// The first release must succeed.
 	err = sema.Release()
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Double unlock should fail
+	// A second release must fail.
 	err = sema.Release()
-	if err != ErrSemaphoreNotHeld {
+	if !errors.Is(err, ErrSemaphoreNotHeld) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should lose resource
+	// The semaphore must lose the slot.
 	select {
 	case <-lockCh:
 	case <-time.After(time.Second):
@@ -102,14 +104,13 @@ func TestAPI_SemaphoreAcquireRelease(t *testing.T) {
 func TestAPI_SemaphoreForceInvalidate(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
 	sema, session := createTestSemaphore(t, c, "test/semaphore", 2)
-	defer session.Destroy(sema.opts.Session, nil)
+	defer destroySession(t, session, sema.opts.Session)
 
-	// Should work
+	// This request must succeed.
 	lockCh, err := sema.Acquire(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -117,16 +118,18 @@ func TestAPI_SemaphoreForceInvalidate(t *testing.T) {
 	if lockCh == nil {
 		t.Fatalf("not acquired")
 	}
-	defer sema.Release()
+	defer func() { require.NoError(t, sema.Release()) }()
 
 	go func() {
-		// Nuke the session, simulator an operator invalidation
-		// or a health check failure
+		// Destroy the session. This simulates an operator or a failed
+		// health check.
 		session := c.Session()
-		session.Destroy(sema.lockSession, nil)
+		if _, err := session.Destroy(sema.lockSession, nil); err != nil {
+			t.Errorf("err: %v", err)
+		}
 	}()
 
-	// Should loose slot
+	// The semaphore must lose the slot.
 	select {
 	case <-lockCh:
 	case <-time.After(time.Second):
@@ -137,14 +140,13 @@ func TestAPI_SemaphoreForceInvalidate(t *testing.T) {
 func TestAPI_SemaphoreDeleteKey(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
 	sema, session := createTestSemaphore(t, c, "test/semaphore", 2)
-	defer session.Destroy(sema.opts.Session, nil)
+	defer destroySession(t, session, sema.opts.Session)
 
-	// Should work
+	// This request must succeed.
 	lockCh, err := sema.Acquire(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -152,15 +154,17 @@ func TestAPI_SemaphoreDeleteKey(t *testing.T) {
 	if lockCh == nil {
 		t.Fatalf("not locked")
 	}
-	defer sema.Release()
+	defer func() { require.NoError(t, sema.Release()) }()
 
 	go func() {
-		// Nuke the key, simulate an operator intervention
+		// Delete the key. This simulates a change by an operator.
 		kv := c.KV()
-		kv.DeleteTree("test/semaphore", nil)
+		if _, err := kv.DeleteTree("test/semaphore", nil); err != nil {
+			t.Errorf("err: %v", err)
+		}
 	}()
 
-	// Should loose leadership
+	// The holder must lose its hold.
 	select {
 	case <-lockCh:
 	case <-time.After(time.Second):
@@ -171,7 +175,6 @@ func TestAPI_SemaphoreDeleteKey(t *testing.T) {
 func TestAPI_SemaphoreContend(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -182,9 +185,9 @@ func TestAPI_SemaphoreContend(t *testing.T) {
 		go func(idx int) {
 			defer wg.Done()
 			sema, session := createTestSemaphore(t, c, "test/semaphore", 2)
-			defer session.Destroy(sema.opts.Session, nil)
+			defer destroySession(t, session, sema.opts.Session)
 
-			// Should work eventually, will contend
+			// The goroutines contend. Each one must get the lock at some time.
 			lockCh, err := sema.Acquire(nil)
 			if err != nil {
 				t.Errorf("err: %v", err)
@@ -194,7 +197,7 @@ func TestAPI_SemaphoreContend(t *testing.T) {
 				t.Errorf("not locked")
 				return
 			}
-			defer sema.Release()
+			defer func() { require.NoError(t, sema.Release()) }()
 			log.Printf("Contender %d acquired", idx)
 
 			// Set acquired and then leave
@@ -202,7 +205,7 @@ func TestAPI_SemaphoreContend(t *testing.T) {
 		}(idx)
 	}
 
-	// Wait for termination
+	// Wait until all the goroutines stop.
 	doneCh := make(chan struct{})
 	go func() {
 		wg.Wait()
@@ -226,7 +229,6 @@ func TestAPI_SemaphoreContend(t *testing.T) {
 func TestAPI_SemaphoreBadLimit(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -236,7 +238,7 @@ func TestAPI_SemaphoreBadLimit(t *testing.T) {
 	}
 
 	sema, session := createTestSemaphore(t, c, "test/semaphore", 1)
-	defer session.Destroy(sema.opts.Session, nil)
+	defer destroySession(t, session, sema.opts.Session)
 
 	_, err = sema.Acquire(nil)
 	if err != nil {
@@ -244,7 +246,7 @@ func TestAPI_SemaphoreBadLimit(t *testing.T) {
 	}
 
 	sema2, session := createTestSemaphore(t, c, "test/semaphore", 2)
-	defer session.Destroy(sema.opts.Session, nil)
+	defer destroySession(t, session, sema.opts.Session)
 
 	_, err = sema2.Acquire(nil)
 	if err.Error() != "semaphore limit conflict (lock: 1, local: 2)" {
@@ -255,15 +257,14 @@ func TestAPI_SemaphoreBadLimit(t *testing.T) {
 func TestAPI_SemaphoreDestroy(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
 	sema, session := createTestSemaphore(t, c, "test/semaphore", 2)
-	defer session.Destroy(sema.opts.Session, nil)
+	defer destroySession(t, session, sema.opts.Session)
 
 	sema2, session := createTestSemaphore(t, c, "test/semaphore", 2)
-	defer session.Destroy(sema.opts.Session, nil)
+	defer destroySession(t, session, sema.opts.Session)
 
 	_, err := sema.Acquire(nil)
 	if err != nil {
@@ -275,8 +276,8 @@ func TestAPI_SemaphoreDestroy(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Destroy should fail, still held
-	if err := sema.Destroy(); err != ErrSemaphoreHeld {
+	// Destroy must fail, because this semaphore has a slot.
+	if err = sema.Destroy(); !errors.Is(err, ErrSemaphoreHeld) {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -285,8 +286,8 @@ func TestAPI_SemaphoreDestroy(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Destroy should fail, still in use
-	if err := sema.Destroy(); err != ErrSemaphoreInUse {
+	// Destroy must fail, because another semaphore has a slot.
+	if err = sema.Destroy(); !errors.Is(err, ErrSemaphoreInUse) {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -295,12 +296,12 @@ func TestAPI_SemaphoreDestroy(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Destroy should work
+	// Destroy must succeed.
 	if err := sema.Destroy(); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Destroy should work
+	// Destroy must succeed.
 	if err := sema2.Destroy(); err != nil {
 		t.Fatalf("err: %v", err)
 	}
@@ -309,13 +310,12 @@ func TestAPI_SemaphoreDestroy(t *testing.T) {
 func TestAPI_SemaphoreConflict(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 	lock, session := createTestLock(t, c, "test/sema/.lock")
-	defer session.Destroy(lock.opts.Session, nil)
+	defer destroySession(t, session, lock.opts.Session)
 
-	// Should work
+	// This request must succeed.
 	leaderCh, err := lock.Lock(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -323,20 +323,20 @@ func TestAPI_SemaphoreConflict(t *testing.T) {
 	if leaderCh == nil {
 		t.Fatalf("not leader")
 	}
-	defer lock.Unlock()
+	defer func() { require.NoError(t, lock.Unlock()) }()
 
 	sema, session := createTestSemaphore(t, c, "test/sema/", 2)
-	defer session.Destroy(sema.opts.Session, nil)
+	defer destroySession(t, session, sema.opts.Session)
 
-	// Should conflict with lock
+	// The semaphore must fail because of the lock.
 	_, err = sema.Acquire(nil)
-	if err != ErrSemaphoreConflict {
+	if !errors.Is(err, ErrSemaphoreConflict) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Should conflict with lock
+	// The semaphore must fail because of the lock.
 	err = sema.Destroy()
-	if err != ErrSemaphoreConflict {
+	if !errors.Is(err, ErrSemaphoreConflict) {
 		t.Fatalf("err: %v", err)
 	}
 }
@@ -344,35 +344,33 @@ func TestAPI_SemaphoreConflict(t *testing.T) {
 func TestAPI_SemaphoreMonitorRetry(t *testing.T) {
 	t.Parallel()
 	raw, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
 	// Set up a server that always responds with 500 errors.
-	failer := func(w http.ResponseWriter, req *http.Request) {
-		w.WriteHeader(500)
+	failer := func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
 	}
 	outage := httptest.NewServer(http.HandlerFunc(failer))
 	defer outage.Close()
 
-	// Set up a reverse proxy that will send some requests to the
-	// 500 server and pass everything else through to the real Consul
-	// server.
+	// Start a reverse proxy. It sends some requests to the 500 server, and
+	// it sends all the other requests to the real server.
 	var mutex sync.Mutex
-	errors := 0
-	director := func(req *http.Request) {
+	failures := 0
+	rewrite := func(pr *httputil.ProxyRequest) {
 		mutex.Lock()
 		defer mutex.Unlock()
 
-		req.URL.Scheme = "http"
-		if errors > 0 && req.Method == "GET" && strings.Contains(req.URL.Path, "/v1/kv/test/sema/.lock") {
-			req.URL.Host = outage.URL[7:] // Strip off "http://".
-			errors--
+		pr.Out.URL.Scheme = "http"
+		if failures > 0 && pr.In.Method == http.MethodGet && strings.Contains(pr.In.URL.Path, "/v1/kv/test/sema/.lock") {
+			pr.Out.URL.Host = outage.URL[7:] // Strip off "http://".
+			failures--
 		} else {
-			req.URL.Host = raw.config.Address
+			pr.Out.URL.Host = raw.config.Address
 		}
 	}
-	proxy := httptest.NewServer(&httputil.ReverseProxy{Director: director})
+	proxy := httptest.NewServer(&httputil.ReverseProxy{Rewrite: rewrite})
 	defer proxy.Close()
 
 	// Make another client that points at the proxy instead of the real
@@ -411,7 +409,7 @@ func TestAPI_SemaphoreMonitorRetry(t *testing.T) {
 		t.Fatalf("bad: %d", sema.opts.MonitorRetryTime)
 	}
 
-	// Should get the lock.
+	// The lock request must succeed.
 	ch, err := sema.Acquire(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -420,11 +418,10 @@ func TestAPI_SemaphoreMonitorRetry(t *testing.T) {
 		t.Fatalf("didn't acquire")
 	}
 
-	// Take the semaphore using the raw client to force the monitor to wake
-	// up and check the lock again. This time we will return errors for some
-	// of the responses.
+	// Change the key with the raw client. The monitor then reads the lock
+	// again. This time the proxy returns errors for some responses.
 	mutex.Lock()
-	errors = 2
+	failures = 2
 	mutex.Unlock()
 	another, err := raw.SemaphoreOpts(opts)
 	if err != nil {
@@ -435,24 +432,24 @@ func TestAPI_SemaphoreMonitorRetry(t *testing.T) {
 	}
 	time.Sleep(5 * opts.MonitorRetryTime)
 
-	// Should still have the semaphore.
+	// The semaphore must keep the slot.
 	select {
 	case <-ch:
 		t.Fatalf("lost the semaphore")
 	default:
 	}
 
-	// Now return an overwhelming number of errors, using the raw client to
-	// poke the key and get the monitor to run again.
+	// Now return more errors than the retries. Change the key with the raw
+	// client, so that the monitor reads the lock again.
 	mutex.Lock()
-	errors = 10
+	failures = 10
 	mutex.Unlock()
 	if err := another.Release(); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	time.Sleep(5 * opts.MonitorRetryTime)
 
-	// Should lose the semaphore.
+	// The semaphore must lose the slot.
 	select {
 	case <-ch:
 	case <-time.After(time.Second):
@@ -463,7 +460,6 @@ func TestAPI_SemaphoreMonitorRetry(t *testing.T) {
 func TestAPI_SemaphoreOneShot(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -493,7 +489,7 @@ func TestAPI_SemaphoreOneShot(t *testing.T) {
 		t.Fatalf("bad: %d", sema.opts.SemaphoreWaitTime)
 	}
 
-	// Should acquire the semaphore.
+	// The semaphore must get a slot.
 	ch, err := sema.Acquire(nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -534,7 +530,7 @@ func TestAPI_SemaphoreOneShot(t *testing.T) {
 	}
 
 	// Give up a slot and make sure the third one can get it.
-	if err := another.Release(); err != nil {
+	if err = another.Release(); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	ch, err = contender.Acquire(nil)

@@ -5,9 +5,8 @@ package api
 
 import (
 	"fmt"
-	"time"
-
 	"slices"
+	"time"
 )
 
 // ResourceReference is a reference to a ConfigEntry

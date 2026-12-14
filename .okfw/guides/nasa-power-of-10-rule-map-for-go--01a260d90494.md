@@ -38,6 +38,10 @@ description: "How semscope and golangci-lint apply each NASA Power of 10 rule to
 - A finding without a location, for example the rule 05 average, does not refer to a line. Only the full scan of a clean path checks it.
 - When a path is clean, add it to `.lint-clean`. Then the gates scan all of that path, and all findings count.
 
+## Known semscope defect
+
+semscope reports rule 01 recursion when a method calls a method of a struct field that has the same name as the receiver. An example is `l.l.Lock()` in `func (l *Lock) Lock()`. A minimal test confirmed it in Phase 6 Batch 25a. Do not add an `allow` comment for it. Rename the field, for example to `mu`.
+
 ## Generated code
 
 The overlay in `.semscope/openmiso.cue` excludes the generated files: protobuf, deep-copy and mockery output. `scripts/common.sh` has the same pattern.

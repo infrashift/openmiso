@@ -22,15 +22,15 @@ const DefaultCtxDuration = 15 * time.Second
 func peerExistsInPeerListings(peer *Peering, peerings []*Peering) bool {
 	for _, aPeer := range peerings {
 		isEqual := (peer.PeerID == aPeer.PeerID) &&
-			(reflect.DeepEqual(peer.PeerCAPems, aPeer.PeerCAPems)) &&
+			reflect.DeepEqual(peer.PeerCAPems, aPeer.PeerCAPems) &&
 			(peer.PeerServerName == aPeer.PeerServerName) &&
 			(peer.Partition == aPeer.Partition) &&
 			(peer.Name == aPeer.Name) &&
-			(reflect.DeepEqual(peer.PeerServerAddresses, aPeer.PeerServerAddresses)) &&
+			reflect.DeepEqual(peer.PeerServerAddresses, aPeer.PeerServerAddresses) &&
 			(peer.State == aPeer.State) &&
 			(peer.CreateIndex == aPeer.CreateIndex) &&
 			(peer.ModifyIndex == aPeer.ModifyIndex) &&
-			(reflect.DeepEqual(peer.StreamStatus, aPeer.StreamStatus))
+			reflect.DeepEqual(peer.StreamStatus, aPeer.StreamStatus)
 
 		if isEqual {
 			return true

@@ -4,62 +4,58 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"time"
 )
 
 const (
-	// DefaultLockSessionName is the Session Name we assign if none is provided
+	// DefaultLockSessionName is the session name of a lock that has no
+	// session name in its options.
 	DefaultLockSessionName = "OpenMiso API Lock"
 
-	// DefaultLockSessionTTL is the default session TTL if no Session is provided
-	// when creating a new Lock. This is used because we do not have another
-	// other check to depend upon.
+	// DefaultLockSessionTTL is the session TTL of a new lock that has no
+	// session. The session has no other health check.
 	DefaultLockSessionTTL = "15s"
 
-	// DefaultLockWaitTime is how long we block for at a time to check if lock
-	// acquisition is possible. This affects the minimum time it takes to cancel
-	// a Lock acquisition.
+	// DefaultLockWaitTime is the maximum time that one query for the lock
+	// waits. It is also the shortest time that a stop of a lock request takes.
 	DefaultLockWaitTime = 15 * time.Second
 
-	// DefaultLockRetryTime is how long we wait after a failed lock acquisition
-	// before attempting to do the lock again. This is so that once a lock-delay
-	// is in effect, we do not hot loop retrying the acquisition.
+	// DefaultLockRetryTime is the time to wait after a failed lock request,
+	// before the next try. While a lock delay applies, this wait prevents a fast
+	// loop of tries.
 	DefaultLockRetryTime = 5 * time.Second
 
-	// DefaultMonitorRetryTime is how long we wait after a failed monitor check
-	// of a lock (500 response code). This allows the monitor to ride out brief
-	// periods of unavailability, subject to the MonitorRetries setting in the
-	// lock options which is by default set to 0, disabling this feature. This
-	// affects locks and semaphores.
+	// DefaultMonitorRetryTime is the time to wait after a failed monitor read
+	// of a lock or a semaphore (response code 500). The monitor then keeps the
+	// lock through a short outage. MonitorRetries in the options sets the
+	// number of retries. Its default is 0, which turns this function off.
 	DefaultMonitorRetryTime = 2 * time.Second
 
-	// LockFlagValue is a magic flag we set to indicate a key
-	// is being used for a lock. It is used to detect a potential
-	// conflict with a semaphore.
+	// LockFlagValue is the flag value of a key that a lock uses. A conflict
+	// with a semaphore shows as a different flag value.
 	LockFlagValue = 0x2ddccbc058a50c18
 )
 
 var (
-	// ErrLockHeld is returned if we attempt to double lock
-	ErrLockHeld = fmt.Errorf("Lock already held")
+	// ErrLockHeld is the error of a lock request when this Lock holds the lock.
+	ErrLockHeld = errors.New("Lock already held") // semscope: allow(NASA-P10-06) an exported sentinel error.
 
-	// ErrLockNotHeld is returned if we attempt to unlock a lock
-	// that we do not hold.
-	ErrLockNotHeld = fmt.Errorf("Lock not held")
+	// ErrLockNotHeld is the error of an unlock when the lock is not held.
+	ErrLockNotHeld = errors.New("Lock not held") // semscope: allow(NASA-P10-06) an exported sentinel error.
 
-	// ErrLockInUse is returned if we attempt to destroy a lock
-	// that is in use.
-	ErrLockInUse = fmt.Errorf("Lock in use")
+	// ErrLockInUse is the error of a destroy when the lock is in use.
+	ErrLockInUse = errors.New("Lock in use") // semscope: allow(NASA-P10-06) an exported sentinel error.
 
-	// ErrLockConflict is returned if the flags on a key
-	// used for a lock do not match expectation
-	ErrLockConflict = fmt.Errorf("Existing key does not match lock use")
+	// ErrLockConflict is the error when the flags of the lock key do not
+	// agree with a lock.
+	ErrLockConflict = errors.New("Existing key does not match lock use") //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023). semscope: allow(NASA-P10-06) an exported sentinel error.
 )
 
-// Lock is used to implement client-side leader election. It is follows the
-// algorithm as described here: https://www.consul.io/docs/guides/leader-election.html.
+// Lock does a leader election on the client side. It uses the algorithm of
+// https://www.consul.io/docs/guides/leader-election.html.
 type Lock struct {
 	c    *Client
 	opts *LockOptions
@@ -67,17 +63,17 @@ type Lock struct {
 	isHeld       bool
 	sessionRenew chan struct{}
 	lockSession  string
-	l            sync.Mutex
+	mu           sync.Mutex
 }
 
-// LockOptions is used to parameterize the Lock behavior.
+// LockOptions holds the options of a Lock.
 type LockOptions struct {
-	Key              string        // Must be set and have write permissions
+	Key              string        // Required. The token must have write permission
 	Value            []byte        // Optional, value to associate with the lock
 	Session          string        // Optional, created if not specified
-	SessionOpts      *SessionEntry // Optional, options to use when creating a session
-	SessionName      string        // Optional, defaults to DefaultLockSessionName (ignored if SessionOpts is given)
-	SessionTTL       string        // Optional, defaults to DefaultLockSessionTTL (ignored if SessionOpts is given)
+	SessionOpts      *SessionEntry // Optional, options of the session that the lock makes
+	SessionName      string        // Optional, defaults to DefaultLockSessionName (SessionOpts replaces it)
+	SessionTTL       string        // Optional, defaults to DefaultLockSessionTTL (SessionOpts replaces it)
 	MonitorRetries   int           // Optional, defaults to 0 which means no retries
 	MonitorRetryTime time.Duration // Optional, defaults to DefaultMonitorRetryTime
 	LockWaitTime     time.Duration // Optional, defaults to DefaultLockWaitTime
@@ -86,9 +82,8 @@ type LockOptions struct {
 	Namespace        string        `json:",omitempty"` // Optional, defaults to API client config, namespace of ACL token, or "default" namespace
 }
 
-// LockKey returns a handle to a lock struct which can be used
-// to acquire and release the mutex. The key used must have
-// write permissions.
+// LockKey returns a lock on key. The lock can get and release the mutex.
+// The token must have write permission on key.
 func (c *Client) LockKey(key string) (*Lock, error) {
 	opts := &LockOptions{
 		Key: key,
@@ -96,9 +91,8 @@ func (c *Client) LockKey(key string) (*Lock, error) {
 	return c.LockOpts(opts)
 }
 
-// LockOpts returns a handle to a lock struct which can be used
-// to acquire and release the mutex. The key used must have
-// write permissions.
+// LockOpts returns a lock with the options opts. The lock can get and
+// release the mutex. The token must have write permission on the key.
 func (c *Client) LockOpts(opts *LockOptions) (*Lock, error) {
 	if opts.Key == "" {
 		return nil, fmt.Errorf("missing key")
@@ -110,7 +104,7 @@ func (c *Client) LockOpts(opts *LockOptions) (*Lock, error) {
 		opts.SessionTTL = DefaultLockSessionTTL
 	} else {
 		if _, err := time.ParseDuration(opts.SessionTTL); err != nil {
-			return nil, fmt.Errorf("invalid SessionTTL: %v", err)
+			return nil, fmt.Errorf("invalid SessionTTL: %w", err)
 		}
 	}
 	if opts.MonitorRetryTime == 0 {
@@ -126,21 +120,19 @@ func (c *Client) LockOpts(opts *LockOptions) (*Lock, error) {
 	return l, nil
 }
 
-// Lock attempts to acquire the lock and blocks while doing so.
-// Providing a non-nil stopCh can be used to abort the lock attempt.
-// Returns a channel that is closed if our lock is lost or an error.
-// This channel could be closed at any time due to session invalidation,
-// communication errors, operator intervention, etc. It is NOT safe to
-// assume that the lock is held until Unlock() unless the Session is specifically
-// created without any associated health checks. By default Consul sessions
-// prefer liveness over safety and an application must be able to handle
-// the lock being lost.
+// Lock acquires the lock. It blocks until it holds the lock, or until stopCh
+// closes. Close stopCh to stop the request.
+//
+// Lock returns a channel that closes when it loses the lock. The lock can go
+// at any time, for example when the session becomes invalid, a request fails
+// or an operator changes the key. Do not think that the lock stays until
+// Unlock, unless the session has no health checks. Consul sessions prefer
+// liveness to safety, so the application must accept the loss of the lock.
 func (l *Lock) Lock(stopCh <-chan struct{}) (<-chan struct{}, error) {
-	// Hold the lock as we try to acquire
-	l.l.Lock()
-	defer l.l.Unlock()
+	// Hold the mutex during the request.
+	l.mu.Lock()
+	defer l.mu.Unlock()
 
-	// Check if we already hold the lock
 	if l.isHeld {
 		return nil, ErrLockHeld
 	}
@@ -149,21 +141,21 @@ func (l *Lock) Lock(stopCh <-chan struct{}) (<-chan struct{}, error) {
 		Namespace: l.opts.Namespace,
 	}
 
-	// Check if we need to create a session first
+	// Make a session if the options have none.
 	l.lockSession = l.opts.Session
 	if l.lockSession == "" {
 		s, err := l.createSession()
 		if err != nil {
-			return nil, fmt.Errorf("failed to create session: %v", err)
+			return nil, fmt.Errorf("failed to create session: %w", err)
 		}
 
 		l.sessionRenew = make(chan struct{})
 		l.lockSession = s
 
 		session := l.c.Session()
-		go session.RenewPeriodic(l.opts.SessionTTL, s, &wOpts, l.sessionRenew)
+		go renewSession(session, l.opts.SessionTTL, s, &wOpts, l.sessionRenew)
 
-		// If we fail to acquire the lock, cleanup the session
+		// If the request does not get the lock, stop the session.
 		defer func() {
 			if !l.isHeld {
 				close(l.sessionRenew)
@@ -172,7 +164,34 @@ func (l *Lock) Lock(stopCh <-chan struct{}) (<-chan struct{}, error) {
 		}()
 	}
 
-	// Setup the query options
+	held, err := l.waitForLock(stopCh, &wOpts)
+	if err != nil || !held {
+		return nil, err
+	}
+
+	// Monitor the lock, so that the caller knows when it loses the lock.
+	leaderCh := make(chan struct{})
+	go l.monitorLock(l.lockSession, leaderCh)
+
+	l.isHeld = true
+	return leaderCh, nil
+}
+
+// acquireStep is the result of one try to get a lock or a semaphore slot.
+type acquireStep int
+
+const (
+	// stepRetry tells the caller to try again.
+	stepRetry acquireStep = iota
+	// stepHeld tells that the caller holds the lock.
+	stepHeld
+	// stepStopped tells that stopCh closed.
+	stepStopped
+)
+
+// waitForLock tries to get the lock until it holds the lock, stopCh closes or
+// the time of the one-shot mode ends. It returns true if it holds the lock.
+func (l *Lock) waitForLock(stopCh <-chan struct{}, wOpts *WriteOptions) (bool, error) {
 	kv := l.c.KV()
 	qOpts := QueryOptions{
 		WaitTime:  l.opts.LockWaitTime,
@@ -180,105 +199,96 @@ func (l *Lock) Lock(stopCh <-chan struct{}) (<-chan struct{}, error) {
 	}
 
 	start := time.Now()
-	attempts := 0
-WAIT:
-	// Check if we should quit
-	select {
-	case <-stopCh:
-		return nil, nil
-	default:
-	}
-
-	// Handle the one-shot mode.
-	if l.opts.LockTryOnce && attempts > 0 {
-		elapsed := time.Since(start)
-		if elapsed > l.opts.LockWaitTime {
-			return nil, nil
+	// semscope: allow(NASA-P10-02) the loop runs until it holds the lock, stopCh closes or the one-shot time ends.
+	for attempts := 0; ; attempts++ {
+		select {
+		case <-stopCh:
+			return false, nil
+		default:
 		}
 
-		// Query wait time should not exceed the lock wait time
-		qOpts.WaitTime = l.opts.LockWaitTime - elapsed
-	}
-	attempts++
+		// The one-shot mode stops after the lock wait time.
+		if l.opts.LockTryOnce && attempts > 0 {
+			elapsed := time.Since(start)
+			if elapsed > l.opts.LockWaitTime {
+				return false, nil
+			}
 
-	// Look for an existing lock, blocking until not taken
-	pair, meta, err := kv.Get(l.opts.Key, &qOpts)
+			// The query must not wait longer than the time that stays.
+			qOpts.WaitTime = l.opts.LockWaitTime - elapsed
+		}
+
+		step, err := l.tryAcquire(kv, &qOpts, wOpts, stopCh)
+		if err != nil {
+			return false, err
+		}
+		if step != stepRetry {
+			return step == stepHeld, nil
+		}
+	}
+}
+
+// tryAcquire does one try to get the lock. It sets the wait index of
+// qOpts for the next try.
+func (l *Lock) tryAcquire(kv *KV, qOpts *QueryOptions, wOpts *WriteOptions, stopCh <-chan struct{}) (acquireStep, error) {
+	// Read the lock. The query blocks while another session holds it.
+	pair, meta, err := kv.Get(l.opts.Key, qOpts)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read lock: %v", err)
+		return stepRetry, fmt.Errorf("failed to read lock: %w", err)
 	}
 	if pair != nil && pair.Flags != LockFlagValue {
-		return nil, ErrLockConflict
+		return stepRetry, ErrLockConflict
 	}
-	locked := false
 	if pair != nil && pair.Session == l.lockSession {
-		goto HELD
+		return stepHeld, nil
 	}
 	if pair != nil && pair.Session != "" {
 		qOpts.WaitIndex = meta.LastIndex
-		goto WAIT
+		return stepRetry, nil
 	}
 
-	// Try to acquire the lock
-	pair = l.lockEntry(l.lockSession)
-
-	locked, _, err = kv.Acquire(pair, &wOpts)
+	locked, _, err := kv.Acquire(l.lockEntry(l.lockSession), wOpts)
 	if err != nil {
-		return nil, fmt.Errorf("failed to acquire lock: %v", err)
+		return stepRetry, fmt.Errorf("failed to acquire lock: %w", err)
+	}
+	if locked {
+		return stepHeld, nil
 	}
 
-	// Handle the case of not getting the lock
-	if !locked {
-		// Determine why the lock failed
-		qOpts.WaitIndex = 0
-		pair, meta, err = kv.Get(l.opts.Key, &qOpts)
-		if err != nil {
-			return nil, err
-		}
-		if pair != nil && pair.Session != "" {
-			//If the session is not null, this means that a wait can safely happen
-			//using a long poll
-			qOpts.WaitIndex = meta.LastIndex
-			goto WAIT
-		} else {
-			// If the session is empty and the lock failed to acquire, then it means
-			// a lock-delay is in effect and a timed wait must be used
-			select {
-			case <-time.After(DefaultLockRetryTime):
-				goto WAIT
-			case <-stopCh:
-				return nil, nil
-			}
-		}
+	// Find why the lock request failed.
+	qOpts.WaitIndex = 0
+	pair, meta, err = kv.Get(l.opts.Key, qOpts)
+	if err != nil {
+		return stepRetry, err
+	}
+	if pair != nil && pair.Session != "" {
+		// Another session holds the lock, so the next query can wait for a change.
+		qOpts.WaitIndex = meta.LastIndex
+		return stepRetry, nil
 	}
 
-HELD:
-	// Watch to ensure we maintain leadership
-	leaderCh := make(chan struct{})
-	go l.monitorLock(l.lockSession, leaderCh)
-
-	// Set that we own the lock
-	l.isHeld = true
-
-	// Locked! All done
-	return leaderCh, nil
+	// No session holds the lock, so a lock delay applies. Wait for a fixed
+	// time.
+	select {
+	case <-time.After(DefaultLockRetryTime):
+		return stepRetry, nil
+	case <-stopCh:
+		return stepStopped, nil
+	}
 }
 
-// Unlock released the lock. It is an error to call this
-// if the lock is not currently held.
+// Unlock releases the lock. It returns ErrLockNotHeld if the lock is not held.
 func (l *Lock) Unlock() error {
-	// Hold the lock as we try to release
-	l.l.Lock()
-	defer l.l.Unlock()
+	// Hold the mutex during the release.
+	l.mu.Lock()
+	defer l.mu.Unlock()
 
-	// Ensure the lock is actually held
 	if !l.isHeld {
 		return ErrLockNotHeld
 	}
-
-	// Set that we no longer own the lock
 	l.isHeld = false
 
-	// Stop the session renew
+	// Stop the renewal of the session.
 	if l.sessionRenew != nil {
 		defer func() {
 			close(l.sessionRenew)
@@ -286,62 +296,57 @@ func (l *Lock) Unlock() error {
 		}()
 	}
 
-	// Get the lock entry, and clear the lock session
+	// Get the lock entry, and clear the lock session.
 	lockEnt := l.lockEntry(l.lockSession)
 	l.lockSession = ""
 
-	// Release the lock explicitly
 	kv := l.c.KV()
 	w := WriteOptions{Namespace: l.opts.Namespace}
 
 	_, _, err := kv.Release(lockEnt, &w)
 	if err != nil {
-		return fmt.Errorf("failed to release lock: %v", err)
+		return fmt.Errorf("failed to release lock: %w", err)
 	}
 	return nil
 }
 
-// Destroy is used to cleanup the lock entry. It is not necessary
-// to invoke. It will fail if the lock is in use.
+// Destroy removes the lock entry. A call is optional. Destroy fails if the
+// lock is in use.
 func (l *Lock) Destroy() error {
-	// Hold the lock as we try to release
-	l.l.Lock()
-	defer l.l.Unlock()
+	// Hold the mutex during the destroy.
+	l.mu.Lock()
+	defer l.mu.Unlock()
 
-	// Check if we already hold the lock
 	if l.isHeld {
 		return ErrLockHeld
 	}
 
-	// Look for an existing lock
+	// Read the lock.
 	kv := l.c.KV()
 	q := QueryOptions{Namespace: l.opts.Namespace}
 
 	pair, _, err := kv.Get(l.opts.Key, &q)
 	if err != nil {
-		return fmt.Errorf("failed to read lock: %v", err)
+		return fmt.Errorf("failed to read lock: %w", err)
 	}
 
-	// Nothing to do if the lock does not exist
+	// If the lock does not exist, there is nothing to do.
 	if pair == nil {
 		return nil
 	}
 
-	// Check for possible flag conflict
 	if pair.Flags != LockFlagValue {
 		return ErrLockConflict
 	}
 
-	// Check if it is in use
 	if pair.Session != "" {
 		return ErrLockInUse
 	}
 
-	// Attempt the delete
 	w := WriteOptions{Namespace: l.opts.Namespace}
 	didRemove, _, err := kv.DeleteCAS(pair, &w)
 	if err != nil {
-		return fmt.Errorf("failed to remove lock: %v", err)
+		return fmt.Errorf("failed to remove lock: %w", err)
 	}
 	if !didRemove {
 		return ErrLockInUse
@@ -349,7 +354,7 @@ func (l *Lock) Destroy() error {
 	return nil
 }
 
-// createSession is used to create a new managed session
+// createSession makes a session that the lock manages.
 func (l *Lock) createSession() (string, error) {
 	session := l.c.Session()
 	se := l.opts.SessionOpts
@@ -368,7 +373,7 @@ func (l *Lock) createSession() (string, error) {
 	return id, nil
 }
 
-// lockEntry returns a formatted KVPair for the lock
+// lockEntry returns the KVPair of the lock.
 func (l *Lock) lockEntry(session string) *KVPair {
 	return &KVPair{
 		Key:     l.opts.Key,
@@ -378,8 +383,8 @@ func (l *Lock) lockEntry(session string) *KVPair {
 	}
 }
 
-// monitorLock is a long running routine to monitor a lock ownership
-// It closes the stopCh if we lose our leadership.
+// monitorLock monitors the lock in a goroutine. It closes stopCh when the
+// session loses the lock.
 func (l *Lock) monitorLock(session string, stopCh chan struct{}) {
 	defer close(stopCh)
 	kv := l.c.KV()
@@ -387,25 +392,27 @@ func (l *Lock) monitorLock(session string, stopCh chan struct{}) {
 		RequireConsistent: true,
 		Namespace:         l.opts.Namespace,
 	}
-WAIT:
-	retries := l.opts.MonitorRetries
-RETRY:
-	pair, meta, err := kv.Get(l.opts.Key, &opts)
-	if err != nil {
-		// If configured we can try to ride out a brief Consul unavailability
-		// by doing retries. Note that we have to attempt the retry in a non-
-		// blocking fashion so that we have a clean place to reset the retry
-		// counter if service is restored.
-		if retries > 0 && IsRetryableError(err) {
-			time.Sleep(l.opts.MonitorRetryTime)
-			retries--
-			opts.WaitIndex = 0
-			goto RETRY
+	// semscope: allow(NASA-P10-02) the loop runs until the session loses the lock or a read fails.
+	for {
+		pair, meta, err := monitorRead(&opts, l.opts.MonitorRetries, l.opts.MonitorRetryTime,
+			func() (*KVPair, *QueryMeta, error) { return kv.Get(l.opts.Key, &opts) })
+		if err != nil || pair == nil || pair.Session != session {
+			return
 		}
-		return
-	}
-	if pair != nil && pair.Session == session {
 		opts.WaitIndex = meta.LastIndex
-		goto WAIT
 	}
+}
+
+// monitorRead calls read. If read fails with an error that can go away, it
+// tries again up to retries times, after a wait of retryTime. A retry starts
+// a new query that does not block. So, when the server is available again,
+// the count goes back to 0 at once.
+func monitorRead[T any](opts *QueryOptions, retries int, retryTime time.Duration, read func() (T, *QueryMeta, error)) (T, *QueryMeta, error) { // semscope: allow(NASA-P10-09) the read function lets the lock and the semaphore share the retries.
+	val, meta, err := read()
+	for attempt := 0; attempt < retries && err != nil && IsRetryableError(err); attempt++ {
+		time.Sleep(retryTime)
+		opts.WaitIndex = 0
+		val, meta, err = read()
+	}
+	return val, meta, err
 }
