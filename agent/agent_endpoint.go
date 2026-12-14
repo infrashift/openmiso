@@ -458,7 +458,6 @@ func (s *HTTPHandlers) AgentService(resp http.ResponseWriter, req *http.Request)
 
 	resultHash, service, err := s.agent.LocalBlockingQuery(false, hash, queryOpts.MaxQueryTime,
 		func(ws memdb.WatchSet) (string, interface{}, error) {
-
 			svcState := s.agent.State.ServiceState(sid)
 			if svcState == nil {
 				return "", nil, HTTPError{StatusCode: http.StatusNotFound, Reason: fmt.Sprintf("unknown service ID: %s", sid.String())}
@@ -886,7 +885,6 @@ func (s *HTTPHandlers) AgentCheckWarn(resp http.ResponseWriter, req *http.Reques
 	note := req.URL.Query().Get("note")
 
 	return s.agentCheckUpdate(resp, req, checkID, api.HealthWarning, note)
-
 }
 
 func (s *HTTPHandlers) AgentCheckFail(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
@@ -1443,13 +1441,15 @@ func (s *HTTPHandlers) AgentMonitor(resp http.ResponseWriter, req *http.Request)
 		return nil, fmt.Errorf("Streaming not supported")
 	}
 
+	handler, ok := logging.HandlerOf(s.agent.logger)
+	if !ok {
+		return nil, fmt.Errorf("the agent logger does not support the monitor")
+	}
 	monitor := monitor.New(monitor.Config{
 		BufferSize: 512,
-		Logger:     s.agent.logger,
-		LoggerOptions: &hclog.LoggerOptions{
-			Level:      logging.LevelFromString(logLevel),
-			JSONFormat: logJSON,
-		},
+		Handler:    handler,
+		Level:      logging.SlogLevel(logging.LevelFromString(logLevel)),
+		JSON:       logJSON,
 	})
 	logsCh := monitor.Start()
 

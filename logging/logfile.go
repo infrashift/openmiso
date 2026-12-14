@@ -4,6 +4,7 @@
 package logging
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,106 +15,106 @@ import (
 	"time"
 )
 
-var (
-	now = time.Now
-)
+// logFileMode is the mode of a new log file. The group can read the file,
+// so that a log reader in the group can collect it.
+const logFileMode os.FileMode = 0o640
 
-// LogFile is used to setup a file based logger that also performs log rotation
+// LogFile is an io.Writer that writes to a log file and rotates the file.
+// It rotates the file after a time or after a number of bytes. It keeps a
+// number of rotated files.
 type LogFile struct {
-	//Name of the log file
+	// fileName is the name of the log file.
 	fileName string
 
-	//Path to the log file
+	// logPath is the directory of the log file.
 	logPath string
 
-	//Duration between each file rotation operation
+	// duration is the time between two rotations.
 	duration time.Duration
 
-	//LastCreated represents the creation time of the latest log
-	LastCreated time.Time
+	// lastCreated is the time when the current file started.
+	lastCreated time.Time
 
-	//FileInfo is the pointer to the current file being written to
-	FileInfo *os.File
+	// file is the current file.
+	file *os.File
 
-	//MaxBytes is the maximum number of desired bytes for a log file
-	MaxBytes int
+	// maxBytes is the maximum number of bytes in a file. Zero or less gives
+	// no limit.
+	maxBytes int
 
-	//BytesWritten is the number of bytes written in the current log file
-	BytesWritten int64
+	// bytesWritten is the number of bytes in the current file.
+	bytesWritten int64
 
-	// Max rotated files to keep before removing them.
-	MaxFiles int
+	// maxFiles is the number of rotated files to keep. Zero keeps all the
+	// files. A negative value keeps no rotated file.
+	maxFiles int
 
-	//acquire is the mutex utilized to ensure we have no concurrency issues
-	acquire sync.Mutex
+	// mu serializes the writes and the rotations.
+	mu sync.Mutex
 }
 
+// fileNamePattern returns the name of a rotated file, with "%s" for the
+// time of the rotation. A name with no extension gets the extension ".log".
 func (l *LogFile) fileNamePattern() string {
-	// Extract the file extension
 	fileExt := filepath.Ext(l.fileName)
-	// If we have no file extension we append .log
 	if fileExt == "" {
 		fileExt = ".log"
 	}
-	// Remove the file extension from the filename
 	return strings.TrimSuffix(l.fileName, fileExt) + "-%s" + fileExt
 }
 
+// openNew opens the log file. The file always has the same name, so the
+// writes append to it and do not delete old log data.
 func (l *LogFile) openNew() error {
-	newfileName := l.fileName
-	newfilePath := filepath.Join(l.logPath, newfileName)
-
-	// Try creating or opening the active log file. Since the active log file
-	// always has the same name, append log entries to prevent overwriting
-	// previous log data.
-	filePointer, err := os.OpenFile(newfilePath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0640)
+	path := filepath.Join(l.logPath, l.fileName)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, logFileMode) //nolint:gosec // G302, G304: the operator sets the path, and the group can read the log file.
 	if err != nil {
 		return err
 	}
 
-	l.FileInfo = filePointer
-	stat, err := filePointer.Stat()
+	stat, err := f.Stat()
 	if err != nil {
-		return err
+		return errors.Join(err, f.Close())
 	}
-	// New file, new bytes tracker, new creation time :)
-	l.LastCreated = l.createTime(stat)
-	l.BytesWritten = 0
+	l.file = f
+	l.lastCreated = l.createTime(stat)
+	l.bytesWritten = 0
 	return nil
 }
 
+// renameCurrentFile gives the current file the name of a rotated file.
 func (l *LogFile) renameCurrentFile() error {
-	fileNamePattern := l.fileNamePattern()
-
-	createTime := now()
-	// Current file is miso.log always
-	currentFilePath := filepath.Join(l.logPath, l.fileName)
-
-	oldFileName := fmt.Sprintf(fileNamePattern, strconv.FormatInt(createTime.UnixNano(), 10))
-	oldFilePath := filepath.Join(l.logPath, oldFileName)
-
-	return os.Rename(currentFilePath, oldFilePath)
+	currentPath := filepath.Join(l.logPath, l.fileName)
+	oldName := fmt.Sprintf(l.fileNamePattern(), strconv.FormatInt(time.Now().UnixNano(), 10))
+	return os.Rename(currentPath, filepath.Join(l.logPath, oldName))
 }
 
+// rotate rotates the file if it has the maximum number of bytes or if its
+// time is over. It opens the new file before it removes the old files. If
+// it cannot remove an old file, the log continues.
 func (l *LogFile) rotate() error {
-	// Get the time from the last point of contact
-	timeElapsed := time.Since(l.LastCreated)
-	// Rotate if we hit the byte file limit or the time limit
-	if (l.BytesWritten >= int64(l.MaxBytes) && (l.MaxBytes > 0)) || timeElapsed >= l.duration {
-		l.FileInfo.Close()
-		if err := l.renameCurrentFile(); err != nil {
-			return err
-		}
-		if err := l.pruneFiles(); err != nil {
-			return err
-		}
-		return l.openNew()
+	full := l.maxBytes > 0 && l.bytesWritten >= int64(l.maxBytes)
+	if !full && time.Since(l.lastCreated) < l.duration {
+		return nil
 	}
-	return nil
+
+	// The rotation continues after an error, so that the log does not stop
+	// on a closed file.
+	closeErr := l.file.Close()
+	l.file = nil
+	renameErr := l.renameCurrentFile()
+	if err := l.openNew(); err != nil {
+		return errors.Join(closeErr, renameErr, err)
+	}
+	if renameErr != nil {
+		return errors.Join(closeErr, renameErr)
+	}
+	return errors.Join(closeErr, l.pruneFiles())
 }
 
+// pruneFiles removes the oldest rotated files, so that maxFiles remain.
 func (l *LogFile) pruneFiles() error {
-	if l.MaxFiles == 0 {
+	if l.maxFiles == 0 {
 		return nil
 	}
 
@@ -124,17 +125,18 @@ func (l *LogFile) pruneFiles() error {
 	}
 
 	switch {
-	case l.MaxFiles < 0:
+	case l.maxFiles < 0:
 		return removeFiles(matches)
-	case len(matches) < l.MaxFiles:
+	case len(matches) < l.maxFiles:
 		return nil
 	}
 
 	sort.Strings(matches)
-	last := len(matches) - l.MaxFiles
+	last := len(matches) - l.maxFiles
 	return removeFiles(matches[:last])
 }
 
+// removeFiles removes each file. It stops at the first error.
 func removeFiles(files []string) error {
 	for _, file := range files {
 		if err := os.Remove(file); err != nil {
@@ -144,20 +146,21 @@ func removeFiles(files []string) error {
 	return nil
 }
 
-// Write is used to implement io.Writer
-func (l *LogFile) Write(b []byte) (n int, err error) {
-	l.acquire.Lock()
-	defer l.acquire.Unlock()
-	// Create a new file if we have no file to write to
-	if l.FileInfo == nil {
+// Write writes b to the log file. It opens the file at the first write and
+// rotates the file when necessary. It counts only the bytes that it wrote.
+func (l *LogFile) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.file == nil {
 		if err := l.openNew(); err != nil {
 			return 0, err
 		}
 	}
-	// Check for the last contact and rotate if necessary
-	if err := l.rotate(); err != nil {
-		return 0, err
+	rotateErr := l.rotate()
+	if l.file == nil {
+		return 0, rotateErr
 	}
-	l.BytesWritten += int64(len(b))
-	return l.FileInfo.Write(b)
+	n, err := l.file.Write(b)
+	l.bytesWritten += int64(n)
+	return n, errors.Join(rotateErr, err)
 }

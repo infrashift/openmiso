@@ -14,7 +14,7 @@ import (
 // check the severity and the message that a SyslogWrapper writes.
 type testSyslogWriteLevelFunc func(p syslog.Priority, m []byte) error
 
-// WriteLevel is a wrapper for the identity to be called
+// WriteLevel calls f.
 func (f testSyslogWriteLevelFunc) WriteLevel(p syslog.Priority, m []byte) error {
 	return f(p, m)
 }
@@ -22,7 +22,7 @@ func (f testSyslogWriteLevelFunc) WriteLevel(p syslog.Priority, m []byte) error 
 func TestSyslog_Wrapper(t *testing.T) {
 	expectedMsg := []byte("test message")
 
-	// generator for a writer that expects to be written with expectedPriority
+	// writerForPriority returns a writer that expects expectedPriority.
 	writerForPriority := func(expectedPriority syslog.Priority) testSyslogWriteLevelFunc {
 		return func(p syslog.Priority, m []byte) error {
 			require.Equal(t, expectedPriority, p)
@@ -30,37 +30,37 @@ func TestSyslog_Wrapper(t *testing.T) {
 			return nil
 		}
 	}
-	// [TRACE] is mapped to the LOG_DEBUG priority
+	// [TRACE] gives the LOG_DEBUG priority.
 	debugw := &SyslogWrapper{l: writerForPriority(syslog.LOG_DEBUG)}
 	_, err := debugw.Write([]byte("[TRACE]   " + string(expectedMsg)))
 	require.NoError(t, err)
 
-	// [DEBUG] is mapped to the LOG_INFO priority
+	// [DEBUG] gives the LOG_INFO priority.
 	infow := &SyslogWrapper{l: writerForPriority(syslog.LOG_INFO)}
 	_, err = infow.Write([]byte("[DEBUG]     " + string(expectedMsg)))
 	require.NoError(t, err)
 
-	// [INFO] is mapped to the LOG_NOTICE priority
+	// [INFO] gives the LOG_NOTICE priority.
 	noticew := &SyslogWrapper{l: writerForPriority(syslog.LOG_NOTICE)}
 	_, err = noticew.Write([]byte("[INFO]     " + string(expectedMsg)))
 	require.NoError(t, err)
 
-	// [WARN] is mapped to the LOG_WARNING priority
+	// [WARN] gives the LOG_WARNING priority.
 	warnw := &SyslogWrapper{l: writerForPriority(syslog.LOG_WARNING)}
 	_, err = warnw.Write([]byte("[WARN]     " + string(expectedMsg)))
 	require.NoError(t, err)
 
-	// [ERROR] is mapped to the LOG_ERR priority
+	// [ERROR] gives the LOG_ERR priority.
 	errorw := &SyslogWrapper{l: writerForPriority(syslog.LOG_ERR)}
 	_, err = errorw.Write([]byte("[ERROR]        " + string(expectedMsg)))
 	require.NoError(t, err)
 
-	// [CRIT] is mapped to the LOG_CRIT priority
+	// [CRIT] gives the LOG_CRIT priority.
 	critw := &SyslogWrapper{l: writerForPriority(syslog.LOG_CRIT)}
 	_, err = critw.Write([]byte("[CRIT]  " + string(expectedMsg)))
 	require.NoError(t, err)
 
-	// unknown levels are written with LOG_NOTICE priority
+	// An unknown level gives the LOG_NOTICE priority.
 	defaultw := &SyslogWrapper{l: writerForPriority(syslog.LOG_NOTICE)}
 	_, err = defaultw.Write([]byte("[INVALID]     " + string(expectedMsg)))
 	require.NoError(t, err)

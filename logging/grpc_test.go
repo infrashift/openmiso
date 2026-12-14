@@ -25,7 +25,7 @@ func TestGRPCLogger(t *testing.T) {
 	})
 	grpclog.SetLoggerV2(NewGRPCLogger("TRACE", logger))
 
-	// All of these should output something
+	// Each of these calls writes a line.
 	grpclog.Info("Info,")
 	grpclog.Infoln("Infoln")
 	grpclog.Infof("Infof: %d", 1)
@@ -54,7 +54,6 @@ timeformat [ERROR] Errorf: 1
 }
 
 func TestGRPCLogger_V(t *testing.T) {
-
 	tests := []struct {
 		level string
 		v     int

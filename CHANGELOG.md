@@ -58,6 +58,8 @@ change it.
 
 ### Changed
 
+- The agent writes its log through a `log/slog` handler. The text format and the JSON format of a log line do not change. `/v1/agent/monitor` and `miso monitor` use the same handler.
+- The error of a wrong `-log-level` value starts with "invalid log level". Before, it started with "Invalid log level".
 - `miso peering list` and `miso peering read` write the Meta values sorted by key. `miso peering read` writes each server address on its own line.
 - `miso tls ca create` and `miso tls cert create` do not make parent directories, and they write a certificate file with the mode 0644.
 - `miso keyring` and `miso troubleshoot upstreams` write their lists in sorted order. Before, the order changed from one run to the next.
@@ -308,6 +310,8 @@ change it.
 
 ### Fixed
 
+- The log file continues after a rotation that cannot remove an old log file. Before, the agent wrote no more lines to the log file until a restart.
+- At the start of the agent, the log lines that the agent keeps in a buffer go out before the later lines. Before, a later line could go out first.
 - `miso exec -datacenter` shows an error when the agent configuration has no datacenter or node name. Before, it stopped with a panic.
 - `miso lock` signals its child process through the process handle. Before, a kill after the child stopped could signal a different process with the same ID.
 - `miso services export` stores each consumer peer or partition one time. Before, a value that the user gave two times gave two consumers. The read error names the correct partition.

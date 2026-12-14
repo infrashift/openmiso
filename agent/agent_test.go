@@ -4098,6 +4098,50 @@ func TestAgent_ReloadConfigOutgoingRPCConfig(t *testing.T) {
 	assertDeepEqual(t, expectedCaPoolByDir, tlsConf.ClientCAs, cmpCertPool)
 }
 
+// TestAgent_ReloadConfigLogLevel checks that a reload changes the level of
+// the agent log, and that all the named loggers of the agent get the new
+// level.
+func TestAgent_ReloadConfigLogLevel(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+
+	t.Parallel()
+	buf := &syncBuffer{b: new(bytes.Buffer)}
+	a := StartTestAgent(t, TestAgent{LogOutput: buf, LogLevel: hclog.Info})
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
+	named := a.logger.Named("reload-test")
+
+	reload := func(level string) {
+		t.Helper()
+		// Only the -log-level flag sets the level (ADR-0008), so the test
+		// sets it in the runtime configuration.
+		c := TestConfig(testutil.Logger(t), config.FileSource{
+			Name:   t.Name(),
+			Format: "cue",
+			Data:   `data_dir: "` + a.DataDir + `"`,
+		})
+		c.Logging.LogLevel = level
+		require.NoError(t, a.reloadConfigInternal(c))
+	}
+
+	named.Debug("debug before reload")
+	reload("debug")
+	require.Equal(t, hclog.Debug, a.logger.GetLevel())
+	named.Debug("debug after reload")
+
+	reload("error")
+	require.Equal(t, hclog.Error, named.GetLevel())
+	named.Warn("warn after error reload")
+	named.Error("error after error reload")
+
+	out := buf.String()
+	require.NotContains(t, out, "debug before reload")
+	require.Contains(t, out, "[DEBUG] TestAgent.reload-test: debug after reload")
+	require.NotContains(t, out, "warn after error reload")
+	require.Contains(t, out, "[ERROR] TestAgent.reload-test: error after error reload")
+}
+
 func TestAgent_ReloadConfigAndKeepChecksStatus(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")

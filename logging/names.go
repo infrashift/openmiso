@@ -3,6 +3,8 @@
 
 package logging
 
+// The names of the named loggers. A name goes after the name of its parent
+// logger, for example "agent.server.raft".
 const (
 	ACL                   string = "acl"
 	Agent                 string = "agent"

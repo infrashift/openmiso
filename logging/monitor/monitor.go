@@ -1,136 +1,156 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package monitor sends the log lines of the agent to a client. The level of
+// the monitor can be different from the level of the agent log.
 package monitor
 
 import (
 	"errors"
+	"log/slog"
 	"sync"
+	"sync/atomic"
 
-	log "github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/lib/assert"
+	"github.com/infrashift/openmiso/logging"
 )
 
-// Monitor provides a mechanism to stream logs using go-hclog
-// InterceptLogger and SinkAdapter. It allows streaming of logs
-// at a different log level than what is set on the logger.
+// defaultBufferSize is the number of lines that the monitor keeps when the
+// client reads too slowly.
+const defaultBufferSize = 512
+
+// errStopped is the error of a line that arrives after Stop.
+var errStopped = errors.New("monitor stopped") // semscope: allow(NASA-P10-06) a sentinel error.
+
+// Monitor sends the log lines of a logging.Handler to a channel.
 type Monitor interface {
-	// Start returns a channel of log messages which are sent
-	// ever time a log message occurs
+	// Start registers the monitor on the handler. It returns a channel that
+	// gets each log line at the level of the monitor or above.
 	Start() <-chan []byte
 
-	// Stop deregisters the sink from the InterceptLogger and closes the log
-	// channels. This returns a count of the number of log messages that were
-	// dropped during streaming.
+	// Stop removes the monitor from the handler and closes the channel. It
+	// returns the number of lines that the monitor dropped, because the
+	// channel was full.
 	Stop() int
 }
 
-// monitor implements the Monitor interface
+// Config is the configuration of a monitor.
+type Config struct {
+	// BufferSize is the number of lines that the monitor keeps. Zero gives
+	// 512.
+	BufferSize int
+
+	// Handler is the handler that the monitor reads.
+	Handler *logging.Handler
+
+	// Level is the minimum level of the lines that the monitor sends. It does
+	// not depend on the level of the handler.
+	Level slog.Level
+
+	// JSON selects the JSON format of the lines.
+	JSON bool
+}
+
+// monitor is a logging.Sink that sends the log lines to a channel.
 type monitor struct {
-	sink log.SinkAdapter
+	handler *logging.Handler
+	level   slog.Level
+	json    bool
 
-	// logger is the logger we will be monitoring
-	logger log.InterceptLogger
-
-	// logCh is a buffered chan where we send logs when streaming
+	// logCh keeps the lines until the send loop reads them.
 	logCh chan []byte
 
-	// droppedCount is the current count of messages
-	// that were dropped from the logCh buffer.
-	droppedCount int
+	// dropped is the number of lines that the monitor dropped.
+	dropped atomic.Int64
 
-	// doneCh coordinates the shutdown of logCh
-	doneCh chan struct{}
+	// doneCh closes when the monitor stops.
+	doneCh   chan struct{}
+	stopOnce sync.Once
 
-	// Defaults to 512.
 	bufSize int
 }
 
-type Config struct {
-	BufferSize    int
-	Logger        log.InterceptLogger
-	LoggerOptions *log.LoggerOptions
-}
-
-// New creates a new Monitor. Start must be called in order to actually start
-// streaming logs
+// New returns a monitor. Call Start to start it.
 func New(cfg Config) Monitor {
+	assert.That(cfg.Handler != nil, "monitor.New: the handler cannot be nil")
+	assert.That(cfg.BufferSize >= 0, "monitor.New: the buffer size cannot be negative")
 	bufSize := cfg.BufferSize
 	if bufSize == 0 {
-		bufSize = 512
+		bufSize = defaultBufferSize
 	}
-
-	sw := &monitor{
-		logger:  cfg.Logger,
+	return &monitor{
+		handler: cfg.Handler,
+		level:   cfg.Level,
+		json:    cfg.JSON,
 		logCh:   make(chan []byte, bufSize),
-		doneCh:  make(chan struct{}, 1),
+		doneCh:  make(chan struct{}),
 		bufSize: bufSize,
 	}
-
-	cfg.LoggerOptions.Output = sw
-	sink := log.NewSinkAdapter(cfg.LoggerOptions)
-	sw.sink = sink
-
-	return sw
 }
 
-// Stop deregisters the sink and stops the monitoring process
-func (d *monitor) Stop() int {
-	d.logger.DeregisterSink(d.sink)
-	close(d.doneCh)
-	return d.droppedCount
+// Stop removes the monitor from the handler and stops the send loop. A
+// second call does nothing more.
+func (m *monitor) Stop() int {
+	m.stopOnce.Do(func() {
+		m.handler.DeregisterSink(m)
+		close(m.doneCh)
+	})
+	return int(m.dropped.Load())
 }
 
-// Start registers a sink on the monitor's logger and starts sending
-// received log messages over the returned channel.
-func (d *monitor) Start() <-chan []byte {
-	// register our sink with the logger
-	streamCh := make(chan []byte, d.bufSize)
-	// run a go routine that listens for streamed
-	// log messages and sends them to streamCh
+// Start starts the send loop and registers the monitor on the handler.
+func (m *monitor) Start() <-chan []byte {
+	streamCh := make(chan []byte, m.bufSize)
+	started := make(chan struct{})
+	go m.sendLoop(streamCh, started)
 
-	wg := new(sync.WaitGroup)
-	wg.Add(1)
-	go func() {
-		defer close(streamCh)
-		wg.Done()
-		for {
-			select {
-			case logLine := <-d.logCh:
-				select {
-				case <-d.doneCh:
-					return
-				case streamCh <- logLine:
-				}
-			case <-d.doneCh:
-				return
-			}
-		}
-	}()
-
-	//wait for the consumer loop to start before registering the sink to avoid filling the log channel
-	wg.Wait()
-	d.logger.RegisterSink(d.sink)
+	// Wait for the send loop before the first line arrives.
+	<-started
+	m.handler.RegisterSink(m)
 	return streamCh
 }
 
-// Write attempts to send latest log to logCh
-// it drops the log if channel is unavailable to receive
-func (d *monitor) Write(p []byte) (int, error) {
-	// Check whether we have been stopped
+// sendLoop moves the lines from logCh to streamCh until the monitor stops.
+func (m *monitor) sendLoop(streamCh chan<- []byte, started chan<- struct{}) {
+	defer close(streamCh)
+	close(started)
+	// semscope: allow(NASA-P10-02) the loop runs until the monitor stops
+	for {
+		select {
+		case line := <-m.logCh:
+			select {
+			case <-m.doneCh:
+				return
+			case streamCh <- line:
+			}
+		case <-m.doneCh:
+			return
+		}
+	}
+}
+
+// Receive formats e and sends the line, if the level of e is at the level of
+// the monitor or above. It implements logging.Sink.
+func (m *monitor) Receive(e *logging.Entry) {
+	if e.Level < m.level {
+		return
+	}
+	_ = m.send(logging.Format(e, m.json)) //nolint:errcheck // A line after Stop has no place to go. semscope: allow(NASA-P10-07) a line after Stop has no place to go.
+}
+
+// send puts line in logCh. It drops the line if logCh is full, and returns
+// an error after Stop.
+func (m *monitor) send(line []byte) error {
 	select {
-	case <-d.doneCh:
-		return 0, errors.New("monitor stopped")
+	case <-m.doneCh:
+		return errStopped
 	default:
 	}
 
-	bytes := make([]byte, len(p))
-	copy(bytes, p)
-
 	select {
-	case d.logCh <- bytes:
+	case m.logCh <- line:
 	default:
-		d.droppedCount++
+		m.dropped.Add(1)
 	}
-
-	return len(p), nil
+	return nil
 }

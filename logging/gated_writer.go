@@ -8,8 +8,8 @@ import (
 	"sync"
 )
 
-// GatedWriter is an io.Writer implementation that buffers all of its
-// data into an internal buffer until it is told to let data through.
+// GatedWriter is an io.Writer that keeps all the data in a buffer until
+// Flush. After Flush it writes directly to Writer.
 type GatedWriter struct {
 	Writer io.Writer
 
@@ -18,22 +18,24 @@ type GatedWriter struct {
 	lock  sync.RWMutex
 }
 
-// Flush tells the GatedWriter to flush any buffered data and to stop
-// buffering.
+// Flush writes the buffered data to Writer, then stops the buffer. It holds
+// the lock during the writes, so the buffered data goes out before the data
+// of later writes. It ignores the write errors, as the log outputs do.
 func (w *GatedWriter) Flush() {
 	w.lock.Lock()
-	w.flush = true
-	w.lock.Unlock()
-
+	defer w.lock.Unlock()
 	for _, p := range w.buf {
-		w.Write(p)
+		_, _ = w.Writer.Write(p) //nolint:errcheck // The log output has no place to report its own error. semscope: allow(NASA-P10-07) the log output has no place to report its own error.
 	}
 	w.buf = nil
+	w.flush = true
 }
 
-func (w *GatedWriter) Write(p []byte) (n int, err error) {
-	// Once we flush we no longer synchronize writers since there's
-	// no use of the internal buffer. This is the happy path.
+// Write writes p to Writer after Flush. Before Flush it keeps a copy of p in
+// the buffer.
+func (w *GatedWriter) Write(p []byte) (int, error) {
+	// After Flush the writes do not use the buffer. Only a read lock is
+	// necessary.
 	w.lock.RLock()
 	if w.flush {
 		w.lock.RUnlock()
@@ -41,17 +43,14 @@ func (w *GatedWriter) Write(p []byte) (n int, err error) {
 	}
 	w.lock.RUnlock()
 
-	// Now take the write lock.
 	w.lock.Lock()
 	defer w.lock.Unlock()
 
-	// Things could have changed between the locking operations, so we
-	// have to check one more time.
+	// Flush can occur between the two locks, so check again.
 	if w.flush {
 		return w.Writer.Write(p)
 	}
 
-	// Buffer up the written data.
 	p2 := make([]byte, len(p))
 	copy(p2, p)
 	w.buf = append(w.buf, p2)

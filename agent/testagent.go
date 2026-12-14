@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http/httptest"
 	"testing"
@@ -26,6 +27,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/freeport"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
@@ -179,12 +181,13 @@ func (a *TestAgent) Start(t *testing.T) error {
 		a.LogLevel = testutil.TestLogLevel
 	}
 
-	logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{
-		Level:      a.LogLevel,
-		Output:     logOutput,
+	level := new(slog.LevelVar)
+	level.Set(logging.SlogLevel(a.LogLevel))
+	logger := logging.NewHclogAdapter(logging.NewHandler(logOutput, &logging.HandlerOptions{
+		Level:      level,
 		TimeFormat: "04:05.000",
 		Name:       name,
-	})
+	}))
 
 	portsConfig := randomPortsSource(t, a.UseHTTPS)
 

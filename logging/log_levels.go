@@ -4,35 +4,28 @@
 package logging
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/go-hclog"
 )
 
-var (
-	allowedLogLevels = []string{"TRACE", "DEBUG", "INFO", "WARN", "ERR", "ERROR"}
-)
-
-func AllowedLogLevels() []string {
-	var c []string
-	copy(c, allowedLogLevels)
-	return c
+// allowedLogLevels returns the names of the log levels that the agent
+// accepts. ERR is the old name of ERROR.
+func allowedLogLevels() []string {
+	return []string{"TRACE", "DEBUG", "INFO", "WARN", "ERR", "ERROR"}
 }
 
-// ValidateLogLevel verifies that a new log level is valid
-func ValidateLogLevel(minLevel string) bool {
-	newLevel := strings.ToUpper(minLevel)
-	for _, level := range allowedLogLevels {
-		if level == newLevel {
-			return true
-		}
-	}
-	return false
+// ValidateLogLevel reports whether level is the name of a log level. Case
+// is not important.
+func ValidateLogLevel(level string) bool {
+	return slices.Contains(allowedLogLevels(), strings.ToUpper(level))
 }
 
-// Backwards compatibility with former ERR log level
+// LevelFromString returns the hclog level of a level name. It accepts the
+// old name ERR for ERROR.
 func LevelFromString(level string) hclog.Level {
-	if strings.ToUpper(level) == "ERR" {
+	if strings.EqualFold(level, "ERR") {
 		level = "ERROR"
 	}
 	return hclog.LevelFromString(level)

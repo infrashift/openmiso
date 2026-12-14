@@ -4,180 +4,166 @@
 package monitor
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
-	log "github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
+
+	"github.com/infrashift/openmiso/logging"
 )
 
-func TestMonitor_Start(t *testing.T) {
+// newLogger returns a logger at the level level and its handler. The
+// handler writes to io.Discard.
+func newLogger(level slog.Level) (*slog.Logger, *logging.Handler) {
+	lv := new(slog.LevelVar)
+	lv.Set(level)
+	h := logging.NewHandler(io.Discard, &logging.HandlerOptions{Level: lv})
+	return slog.New(h), h
+}
 
-	logger := log.NewInterceptLogger(&log.LoggerOptions{
-		Level: log.Error,
-	})
-
-	m := New(Config{
-		BufferSize: 512,
-		Logger:     logger,
-		LoggerOptions: &log.LoggerOptions{
-			Level: log.Debug},
-	})
-
-	logCh := m.Start()
-	defer m.Stop()
-
-	logger.Debug("test log")
-
-	for {
-		select {
-		case log := <-logCh:
-			require.Contains(t, string(log), "[DEBUG] test log")
-			return
-		case <-time.After(3 * time.Second):
-			t.Fatal("Expected to receive from log channel")
-		}
+// receive returns the next line of logCh, or stops the test after three
+// seconds.
+func receive(t *testing.T, logCh <-chan []byte) string {
+	t.Helper()
+	select {
+	case line := <-logCh:
+		return string(line)
+	case <-time.After(3 * time.Second):
+		t.Fatal("expected to receive from log channel")
+		return ""
 	}
 }
 
-func TestMonitor_Stop(t *testing.T) {
-	if testing.Short() {
-		t.Skip("too slow for testing.Short")
+func TestMonitor_Start(t *testing.T) {
+	logger, h := newLogger(slog.LevelError)
+	m := New(Config{BufferSize: 512, Handler: h, Level: slog.LevelDebug})
+	logCh := m.Start()
+	t.Cleanup(func() { m.Stop() })
+
+	logger.Debug("test log")
+	require.Contains(t, receive(t, logCh), "[DEBUG] test log")
+}
+
+// TestMonitor_EachLevel checks that a monitor gets the lines at its level
+// and above, and no line below its level. The level of the handler has no
+// effect.
+func TestMonitor_EachLevel(t *testing.T) {
+	levels := []struct {
+		level slog.Level
+		tag   string
+	}{
+		{logging.LevelTrace, "[TRACE]"},
+		{slog.LevelDebug, "[DEBUG]"},
+		{slog.LevelInfo, "[INFO] "},
+		{slog.LevelWarn, "[WARN] "},
+		{slog.LevelError, "[ERROR]"},
 	}
+	for i, mon := range levels {
+		t.Run(mon.tag, func(t *testing.T) {
+			logger, h := newLogger(logging.LevelOff)
+			m, ok := New(Config{BufferSize: 16, Handler: h, Level: mon.level}).(*monitor)
+			require.True(t, ok)
+			logCh := m.Start()
 
-	logger := log.NewInterceptLogger(&log.LoggerOptions{
-		Level: log.Error,
-	})
+			for _, l := range levels {
+				logger.Log(t.Context(), l.level, "line")
+			}
+			// Receive puts each line in logCh before Log returns. Wait until
+			// the send loop moves all the lines, because Stop ends the loop.
+			want := len(levels) - i
+			require.Eventually(t, func() bool {
+				return len(m.logCh) == 0 && len(logCh) == want
+			}, 3*time.Second, 10*time.Millisecond)
+			require.Zero(t, m.Stop())
 
-	m := New(Config{
-		BufferSize: 512,
-		Logger:     logger,
-		LoggerOptions: &log.LoggerOptions{
-			Level: log.Debug,
-		},
-	})
+			var got []string
+			for line := range logCh {
+				got = append(got, string(line))
+			}
+			require.Len(t, got, want)
+			for j, line := range got {
+				require.Contains(t, line, levels[i+j].tag+" line")
+			}
+		})
+	}
+}
+
+func TestMonitor_JSON(t *testing.T) {
+	logger, h := newLogger(slog.LevelError)
+	m := New(Config{Handler: h, Level: slog.LevelInfo, JSON: true})
+	logCh := m.Start()
+	t.Cleanup(func() { m.Stop() })
+
+	logger.Info("test log", "key", "value")
+	var got map[string]any
+	require.NoError(t, json.Unmarshal([]byte(receive(t, logCh)), &got))
+	require.Equal(t, "info", got["@level"])
+	require.Equal(t, "test log", got["@message"])
+	require.Equal(t, "value", got["key"])
+}
+
+func TestMonitor_Stop(t *testing.T) {
+	logger, h := newLogger(slog.LevelError)
+	m := New(Config{BufferSize: 512, Handler: h, Level: slog.LevelDebug})
 	logCh := m.Start()
 	logger.Debug("test log")
 
 	require.Eventually(t, func() bool {
 		return len(logCh) == 1
-	}, 3*time.Second, 100*time.Millisecond, "expected logCh to have 1 log in it")
+	}, 3*time.Second, 10*time.Millisecond, "expected logCh to have 1 log in it")
 
 	m.Stop()
+	m.Stop()
 
-	// This log line should not be output to the log channel
+	// The monitor does not send this line.
 	logger.Debug("After Stop")
 
-	for {
-		select {
-		case log := <-logCh:
-			if string(log) != "" {
-				require.Contains(t, string(log), "[DEBUG] test log")
-			} else {
-				return
-			}
-		case <-time.After(3 * time.Second):
-			t.Fatal("Expected to receive from log channel")
-		}
+	for line := range logCh {
+		require.Contains(t, string(line), "[DEBUG] test log")
 	}
 }
 
 func TestMonitor_DroppedMessages(t *testing.T) {
-	if testing.Short() {
-		t.Skip("too slow for testing.Short")
-	}
-
-	logger := log.NewInterceptLogger(&log.LoggerOptions{
-		Level: log.Warn,
-	})
-
-	mcfg := Config{
-		BufferSize: 5,
-		Logger:     logger,
-		LoggerOptions: &log.LoggerOptions{
-			Level: log.Debug,
-		},
-	}
-	m := New(mcfg)
-
-	doneCh := make(chan struct{})
-	defer close(doneCh)
-
+	logger, h := newLogger(slog.LevelWarn)
+	cfg := Config{BufferSize: 5, Handler: h, Level: slog.LevelDebug}
+	m := New(cfg)
 	logCh := m.Start()
 
-	// Overflow the configured buffer size before we attempt to receive from the
-	// logCh. We choose (2*bufSize+1) to account for:
-	// - buffer size of internal write channel
-	// - buffer size of channel returned from Start()
-	// - A message guaranteed to be dropped because all buffers are full
-	for i := 0; i <= 2*mcfg.BufferSize+1; i++ {
+	// Send more lines than the two buffers keep: the internal channel, the
+	// channel of Start and one line more.
+	for i := 0; i <= 2*cfg.BufferSize+1; i++ {
 		logger.Debug(fmt.Sprintf("test message %d", i))
 	}
 
-	// Make sure we do not stop before the goroutines have time to process.
 	require.Eventually(t, func() bool {
-		return len(logCh) == mcfg.BufferSize
-	}, 3*time.Second, 100*time.Millisecond, "expected logCh to have a full log buffer")
+		return len(logCh) == cfg.BufferSize
+	}, 3*time.Second, 10*time.Millisecond, "expected logCh to have a full log buffer")
 
-	dropped := m.Stop()
-
-	// The number of dropped messages is non-deterministic, so we only assert
-	// that we dropped at least 1.
-	require.GreaterOrEqual(t, dropped, 1)
+	// The number of dropped lines depends on the scheduler.
+	require.GreaterOrEqual(t, m.Stop(), 1)
 }
 
 func TestMonitor_ZeroBufSizeDefault(t *testing.T) {
-	if testing.Short() {
-		t.Skip("too slow for testing.Short")
-	}
-
-	logger := log.NewInterceptLogger(&log.LoggerOptions{
-		Level: log.Error,
-	})
-
-	m := New(Config{
-		BufferSize: 0,
-		Logger:     logger,
-		LoggerOptions: &log.LoggerOptions{
-			Level: log.Debug,
-		},
-	})
+	logger, h := newLogger(slog.LevelError)
+	m := New(Config{BufferSize: 0, Handler: h, Level: slog.LevelDebug})
 	logCh := m.Start()
-	defer m.Stop()
+	t.Cleanup(func() { m.Stop() })
 
 	logger.Debug("test log")
-
-	// If we do not default the buffer size, the monitor will be unable to buffer
-	// a log line.
-	require.Eventually(t, func() bool {
-		return len(logCh) == 1
-	}, 3*time.Second, 100*time.Millisecond, "expected logCh to have 1 log buffered")
-
-	for {
-		select {
-		case log := <-logCh:
-			require.Contains(t, string(log), "[DEBUG] test log")
-			return
-		case <-time.After(3 * time.Second):
-			t.Fatal("Expected to receive from log channel")
-		}
-	}
+	require.Equal(t, defaultBufferSize, cap(logCh))
+	require.Contains(t, receive(t, logCh), "[DEBUG] test log")
 }
 
-func TestMonitor_WriteStopped(t *testing.T) {
+func TestMonitor_SendAfterStop(t *testing.T) {
+	_, h := newLogger(slog.LevelError)
+	m, ok := New(Config{Handler: h}).(*monitor)
+	require.True(t, ok)
 
-	logger := log.NewInterceptLogger(&log.LoggerOptions{
-		Level: log.Error,
-	})
-
-	mwriter := &monitor{
-		logger: logger,
-		doneCh: make(chan struct{}, 1),
-	}
-
-	mwriter.Stop()
-	n, err := mwriter.Write([]byte("write after close"))
-	require.Equal(t, n, 0)
-	require.EqualError(t, err, "monitor stopped")
+	m.Stop()
+	require.ErrorIs(t, m.send([]byte("write after close")), errStopped)
+	require.EqualError(t, errStopped, "monitor stopped")
 }

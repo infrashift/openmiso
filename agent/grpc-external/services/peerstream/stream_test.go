@@ -3010,7 +3010,7 @@ func TestLogTraceProto(t *testing.T) {
 	for name, tc := range tt {
 		t.Run(name, func(t *testing.T) {
 			var b bytes.Buffer
-			logger, err := logging.Setup(logging.Config{
+			logger, err := logging.Setup(&logging.Config{
 				LogLevel: "TRACE",
 			}, &b)
 			require.NoError(t, err)

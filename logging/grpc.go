@@ -9,15 +9,15 @@ import (
 	"github.com/hashicorp/go-hclog"
 )
 
-// GRPCLogger wrapps a hclog.Logger and implements the grpclog.LoggerV2 interface
-// allowing gRPC servers to log to the standard Consul logger.
+// GRPCLogger is a grpclog.LoggerV2 that writes to an hclog.Logger. The gRPC
+// servers use it to write to the agent log.
 type GRPCLogger struct {
 	level  string
 	logger hclog.Logger
 }
 
-// NewGRPCLogger creates a grpclog.LoggerV2 that will output to the supplied
-// logger with Severity/Verbosity level appropriate for the given config.
+// NewGRPCLogger returns a grpclog.LoggerV2 that writes to logger. logLevel
+// is the level of the agent log. It sets the gRPC verbosity.
 //
 // Note that grpclog has Info, Warning, Error, Fatal severity levels AND integer
 // verbosity levels for additional info. Verbose logs in hclog are always DEBUG

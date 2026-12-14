@@ -54,7 +54,7 @@ func TestIsRetriableError(t *testing.T) {
 }
 
 func TestInitTelemetryRetrySuccess(t *testing.T) {
-	logger, err := logging.Setup(logging.Config{
+	logger, err := logging.Setup(&logging.Config{
 		LogLevel: "INFO",
 	}, os.Stdout)
 	require.NoError(t, err)

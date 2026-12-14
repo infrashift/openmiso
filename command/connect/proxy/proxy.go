@@ -176,7 +176,7 @@ func (c *cmd) setupLogger() (*logging.GatedWriter, bool) {
 
 	logGate := &logging.GatedWriter{Writer: &cli.UiWriter{Ui: c.UI}}
 
-	logger, err := logging.Setup(logConfig, logGate)
+	logger, err := logging.Setup(&logConfig, logGate)
 	if err != nil {
 		c.UI.Error(err.Error())
 		return nil, false

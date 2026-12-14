@@ -156,6 +156,16 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 26c: `command/operator`, `snapshot`, `kv`, `intention`, `debug` and 16 small command directories are in `.lint-clean` (101 files). Four agents of the session cleaned the five large trees. The fixes: `kv put -base64` wrote partial data and `debug -output dir/` deleted its archive (priority 1). `debug` files were readable by other users, and `snapshot.Read` left its temp file (priority 2). `transfer-leader -id` sent no ID (priority 3). Next: `command/flags`, `services`, `tls`, `peering`, `login`, `config` and the rest.
    - Batch 26d: the rest of `command` and `main.go` are clean. All of `command` is in `.lint-clean`. `registry_ce.go` and `login_ce.go` are in their main files (ADR-0013). The `Ui` names of `command/cli` are now `UI`. The fixes: the TLS commands replaced files and followed symlinks (priority 2), and `miso lock` could signal a reused process ID (priority 3). This batch completes step 6. Next: the end of Phase 6.
 
+## Phase 6b: steps
+
+[ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) gives the plan. At the start, 232 Go files import go-hclog. go-syslog is not in the module graph since Phase 4.
+
+1. `logging`: the slog handler, the hclog adapter and the monitor.
+   - Batch 27a: `logging` and `logging/monitor` are in `.lint-clean`. A `Handler` writes the text format and the JSON format of go-hclog, keeps the level in a `slog.LevelVar` and gives each record to the sinks. `HclogAdapter` gives the `hclog.InterceptLogger` API on the handler, so the packages that take an hclog logger do not change yet. Tests compare the lines of the handler with the lines of go-hclog. The monitor is a sink of the handler. Tests check the monitor at each level and a reload that changes the level. The batch fixes the log file after a failed prune and the order of the buffered start lines. Next: the packages in the order of Phase 6.
+2. The packages in the order of Phase 6: `agent/consul/fsm`, `tlsutil`, `agent/connect/ca`, `agent/xds`, `agent/proxycfg`, `api`, `command`.
+3. The other packages, and `sdk/testutil`, which gives the test loggers.
+4. The end: only `logging` imports go-hclog. `raft`, `raft-autopilot` and `raft-wal` use the adapter.
+
 ## Phase 7: clean-room features (public documents only)
 
 [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules. Each feature gets its own ADR before the work starts.

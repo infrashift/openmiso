@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -17,7 +18,7 @@ import (
 func TestLogger_SetupBasic(t *testing.T) {
 	cfg := Config{LogLevel: "INFO"}
 
-	logger, err := Setup(cfg, nil)
+	logger, err := Setup(&cfg, nil)
 	require.NoError(t, err)
 	require.NotNil(t, logger)
 }
@@ -25,12 +26,11 @@ func TestLogger_SetupBasic(t *testing.T) {
 func TestLogger_SetupInvalidLogLevel(t *testing.T) {
 	cfg := Config{}
 
-	_, err := Setup(cfg, nil)
-	testutil.RequireErrorContains(t, err, "Invalid log level")
+	_, err := Setup(&cfg, nil)
+	testutil.RequireErrorContains(t, err, "invalid log level")
 }
 
 func TestLogger_SetupLoggerErrorLevel(t *testing.T) {
-
 	cases := []struct {
 		desc   string
 		before func(*Config)
@@ -56,7 +56,7 @@ func TestLogger_SetupLoggerErrorLevel(t *testing.T) {
 			c.before(&cfg)
 			var buf bytes.Buffer
 
-			logger, err := Setup(cfg, &buf)
+			logger, err := Setup(&cfg, &buf)
 			require.NoError(t, err)
 			require.NotNil(t, logger)
 
@@ -75,7 +75,7 @@ func TestLogger_SetupLoggerDebugLevel(t *testing.T) {
 	cfg := Config{LogLevel: "DEBUG"}
 	var buf bytes.Buffer
 
-	logger, err := Setup(cfg, &buf)
+	logger, err := Setup(&cfg, &buf)
 	require.NoError(t, err)
 	require.NotNil(t, logger)
 
@@ -95,7 +95,7 @@ func TestLogger_SetupLoggerWithName(t *testing.T) {
 	}
 	var buf bytes.Buffer
 
-	logger, err := Setup(cfg, &buf)
+	logger, err := Setup(&cfg, &buf)
 	require.NoError(t, err)
 	require.NotNil(t, logger)
 
@@ -112,7 +112,7 @@ func TestLogger_SetupLoggerWithJSON(t *testing.T) {
 	}
 	var buf bytes.Buffer
 
-	logger, err := Setup(cfg, &buf)
+	logger, err := Setup(&cfg, &buf)
 	require.NoError(t, err)
 	require.NotNil(t, logger)
 
@@ -128,7 +128,6 @@ func TestLogger_SetupLoggerWithJSON(t *testing.T) {
 }
 
 func TestLogger_SetupLoggerWithValidLogPath(t *testing.T) {
-
 	tmpDir := testutil.TempDir(t, t.Name())
 
 	cfg := Config{
@@ -137,31 +136,27 @@ func TestLogger_SetupLoggerWithValidLogPath(t *testing.T) {
 	}
 	var buf bytes.Buffer
 
-	logger, err := Setup(cfg, &buf)
+	logger, err := Setup(&cfg, &buf)
 	require.NoError(t, err)
 	require.NotNil(t, logger)
 }
 
 func TestLogger_SetupLoggerWithInValidLogPath(t *testing.T) {
-
 	cfg := Config{
 		LogLevel:    "INFO",
 		LogFilePath: "nonexistentdir/",
 	}
 	var buf bytes.Buffer
 
-	logger, err := Setup(cfg, &buf)
+	logger, err := Setup(&cfg, &buf)
 	require.Error(t, err)
 	require.True(t, errors.Is(err, os.ErrNotExist))
 	require.Nil(t, logger)
 }
 
 func TestLogger_SetupLoggerWithInValidLogPathPermission(t *testing.T) {
-
-	tmpDir := "/tmp/" + t.Name()
-
-	os.Mkdir(tmpDir, 0000)
-	defer os.RemoveAll(tmpDir)
+	tmpDir := filepath.Join(t.TempDir(), "noaccess")
+	require.NoError(t, os.Mkdir(tmpDir, 0o000))
 
 	cfg := Config{
 		LogLevel:    "INFO",
@@ -169,7 +164,7 @@ func TestLogger_SetupLoggerWithInValidLogPathPermission(t *testing.T) {
 	}
 	var buf bytes.Buffer
 
-	logger, err := Setup(cfg, &buf)
+	logger, err := Setup(&cfg, &buf)
 	require.Error(t, err)
 	require.True(t, errors.Is(err, os.ErrPermission))
 	require.Nil(t, logger)
