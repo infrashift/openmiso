@@ -292,6 +292,7 @@ change it.
 
 ### Fixed
 
+- A connect proxy in transparent mode keeps its config when an operator deletes the `service-defaults` entry of a destination. Before, the empty response caused a panic, and the proxy got no more config updates.
 - A transparent proxy keeps the passthrough addresses of each target of an upstream. Before, an update of one target, for example a failover target, removed the passthrough addresses of the other targets of the upstream.
 - A JWT provider with a remote JWKS and a `CacheDuration` now gives that duration to Envoy. Before, Envoy got the nanoseconds of the duration as seconds and kept the keys for too long.
 - An API gateway listener with more than one inline certificate now shows the parse error when a certificate has bad hosts. Before, the error showed an empty host list.

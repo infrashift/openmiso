@@ -57,3 +57,6 @@ package proxycfg
 // protocolConfigKey is the key of the protocol in the opaque config map of a
 // proxy or an upstream.
 const protocolConfigKey = "protocol"
+
+// protocolGRPC is the value of the gRPC protocol in the opaque config map.
+const protocolGRPC = "grpc"

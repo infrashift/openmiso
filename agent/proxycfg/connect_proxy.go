@@ -5,7 +5,7 @@ package proxycfg
 
 import (
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // the hash makes a short socket path, not a security control.
 	"encoding/base64"
 	"fmt"
 	"path"
@@ -30,32 +30,64 @@ type handlerConnectProxy struct {
 // state.
 func (s *handlerConnectProxy) initialize(ctx context.Context) (ConfigSnapshot, error) {
 	snap := newConfigSnapshotFromServiceInstance(&s.serviceInstance, &s.stateConfig)
-	snap.ConnectProxy.DiscoveryChain = make(map[UpstreamID]*structs.CompiledDiscoveryChain)
-	snap.ConnectProxy.WatchedDiscoveryChains = make(map[UpstreamID]context.CancelFunc)
-	snap.ConnectProxy.WatchedUpstreams = make(map[UpstreamID]map[string]context.CancelFunc)
-	snap.ConnectProxy.WatchedUpstreamEndpoints = make(map[UpstreamID]map[string]structs.CheckServiceNodes)
-	snap.ConnectProxy.UpstreamPeerTrustBundles = watch.NewMap[string, *pbpeering.PeeringTrustBundle]()
-	snap.ConnectProxy.WatchedGateways = make(map[UpstreamID]map[string]context.CancelFunc)
-	snap.ConnectProxy.WatchedGatewayEndpoints = make(map[UpstreamID]map[string]structs.CheckServiceNodes)
-	snap.ConnectProxy.WatchedLocalGWEndpoints = watch.NewMap[string, structs.CheckServiceNodes]()
-	snap.ConnectProxy.WatchedServiceChecks = make(map[structs.ServiceID][]structs.CheckType)
-	snap.ConnectProxy.PreparedQueryEndpoints = make(map[UpstreamID]structs.CheckServiceNodes)
-	snap.ConnectProxy.DestinationsUpstream = watch.NewMap[UpstreamID, *structs.ServiceConfigEntry]()
-	snap.ConnectProxy.UpstreamConfig = make(map[UpstreamID]*structs.Upstream)
-	snap.ConnectProxy.PassthroughUpstreams = make(map[UpstreamID]map[string]map[string]struct{})
-	snap.ConnectProxy.PassthroughIndices = make(map[string]indexedTarget)
-	snap.ConnectProxy.PeerUpstreamEndpoints = watch.NewMap[UpstreamID, structs.CheckServiceNodes]()
-	snap.ConnectProxy.DestinationGateways = watch.NewMap[UpstreamID, structs.CheckServiceNodes]()
-	snap.ConnectProxy.PeerUpstreamEndpointsUseHostnames = make(map[UpstreamID]struct{})
+	initConnectProxyMaps(&snap.ConnectProxy)
 
-	// Watch for root changes
+	if err := s.watchRootsAndLeaf(ctx); err != nil {
+		return snap, err
+	}
+	if err := s.watchProxyPolicies(ctx); err != nil {
+		return snap, err
+	}
+	if err := s.maybeInitializeTelemetryCollectorWatches(ctx, &snap); err != nil {
+		return snap, fmt.Errorf("failed to initialize telemetry collector watches: %w", err)
+	}
+	if s.proxyCfg.Mode == structs.ProxyModeTransparent {
+		if err := s.watchInferredUpstreams(ctx); err != nil {
+			return snap, err
+		}
+	}
+
+	// Watch the endpoints of all the upstreams.
+	for i := range s.proxyCfg.Upstreams {
+		u := s.proxyCfg.Upstreams[i]
+		if err := s.watchExplicitUpstream(ctx, &snap, &u); err != nil {
+			return snap, err
+		}
+	}
+	return snap, nil
+}
+
+// initConnectProxyMaps makes the empty maps of a connect proxy snapshot.
+func initConnectProxyMaps(cp *configSnapshotConnectProxy) {
+	cp.DiscoveryChain = make(map[UpstreamID]*structs.CompiledDiscoveryChain)
+	cp.WatchedDiscoveryChains = make(map[UpstreamID]context.CancelFunc)
+	cp.WatchedUpstreams = make(map[UpstreamID]map[string]context.CancelFunc)
+	cp.WatchedUpstreamEndpoints = make(map[UpstreamID]map[string]structs.CheckServiceNodes)
+	cp.UpstreamPeerTrustBundles = watch.NewMap[string, *pbpeering.PeeringTrustBundle]()
+	cp.WatchedGateways = make(map[UpstreamID]map[string]context.CancelFunc)
+	cp.WatchedGatewayEndpoints = make(map[UpstreamID]map[string]structs.CheckServiceNodes)
+	cp.WatchedLocalGWEndpoints = watch.NewMap[string, structs.CheckServiceNodes]()
+	cp.WatchedServiceChecks = make(map[structs.ServiceID][]structs.CheckType)
+	cp.PreparedQueryEndpoints = make(map[UpstreamID]structs.CheckServiceNodes)
+	cp.DestinationsUpstream = watch.NewMap[UpstreamID, *structs.ServiceConfigEntry]()
+	cp.UpstreamConfig = make(map[UpstreamID]*structs.Upstream)
+	cp.PassthroughUpstreams = make(map[UpstreamID]map[string]map[string]struct{})
+	cp.PassthroughIndices = make(map[string]indexedTarget)
+	cp.PeerUpstreamEndpoints = watch.NewMap[UpstreamID, structs.CheckServiceNodes]()
+	cp.DestinationGateways = watch.NewMap[UpstreamID, structs.CheckServiceNodes]()
+	cp.PeerUpstreamEndpointsUseHostnames = make(map[UpstreamID]struct{})
+}
+
+// watchRootsAndLeaf watches the CA roots, the trust bundles of the peers and
+// the leaf certificate of the proxy.
+func (s *handlerConnectProxy) watchRootsAndLeaf(ctx context.Context) error {
 	err := s.dataSources.CARoots.Notify(ctx, &structs.DCSpecificRequest{
 		Datacenter:   s.source.Datacenter,
 		QueryOptions: structs.QueryOptions{Token: s.token},
 		Source:       *s.source,
 	}, rootsWatchID, s.ch)
 	if err != nil {
-		return snap, err
+		return err
 	}
 
 	err = s.dataSources.TrustBundleList.Notify(ctx, &cachetype.TrustBundleListRequest{
@@ -67,35 +99,32 @@ func (s *handlerConnectProxy) initialize(ctx context.Context) (ConfigSnapshot, e
 		QueryOptions: structs.QueryOptions{Token: s.token},
 	}, peeringTrustBundlesWatchID, s.ch)
 	if err != nil {
-		return snap, err
+		return err
 	}
 
-	// Watch the leaf cert
-	err = s.dataSources.LeafCertificate.Notify(ctx, &leafcert.ConnectCALeafRequest{
+	return s.dataSources.LeafCertificate.Notify(ctx, &leafcert.ConnectCALeafRequest{
 		Datacenter:     s.source.Datacenter,
 		Token:          s.token,
 		Service:        s.proxyCfg.DestinationServiceName,
 		EnterpriseMeta: s.proxyID.EnterpriseMeta,
 	}, leafWatchID, s.ch)
-	if err != nil {
-		return snap, err
-	}
+}
 
-	// Watch for intention updates
-	err = s.dataSources.Intentions.Notify(ctx, &structs.ServiceSpecificRequest{
+// watchProxyPolicies watches the intentions, the JWT providers, the mesh
+// config entry and the HTTP checks of the proxy.
+func (s *handlerConnectProxy) watchProxyPolicies(ctx context.Context) error {
+	err := s.dataSources.Intentions.Notify(ctx, &structs.ServiceSpecificRequest{
 		Datacenter:     s.source.Datacenter,
 		QueryOptions:   structs.QueryOptions{Token: s.token},
 		EnterpriseMeta: s.proxyID.EnterpriseMeta,
 		ServiceName:    s.proxyCfg.DestinationServiceName,
 	}, intentionsWatchID, s.ch)
 	if err != nil {
-		return snap, err
+		return err
 	}
 
-	// Watch for JWT provider updates.
-	// While we could optimize by only watching providers referenced by intentions,
-	// this should be okay because we expect few JWT providers and infrequent JWT
-	// provider updates.
+	// Watch all the JWT providers. A watch of only the providers of the
+	// intentions is possible, but there are few providers and few updates.
 	err = s.dataSources.ConfigEntryList.Notify(ctx, &structs.ConfigEntryQuery{
 		Kind:           structs.JWTProvider,
 		Datacenter:     s.source.Datacenter,
@@ -103,10 +132,9 @@ func (s *handlerConnectProxy) initialize(ctx context.Context) (ConfigSnapshot, e
 		EnterpriseMeta: *structs.DefaultEnterpriseMetaInPartition(s.proxyID.PartitionOrDefault()),
 	}, jwtProviderID, s.ch)
 	if err != nil {
-		return snap, err
+		return err
 	}
 
-	// Get information about the entire service mesh.
 	err = s.dataSources.ConfigEntry.Notify(ctx, &structs.ConfigEntryQuery{
 		Kind:           structs.MeshConfig,
 		Name:           structs.MeshConfigMesh,
@@ -115,158 +143,137 @@ func (s *handlerConnectProxy) initialize(ctx context.Context) (ConfigSnapshot, e
 		EnterpriseMeta: *structs.DefaultEnterpriseMetaInPartition(s.proxyID.PartitionOrDefault()),
 	}, meshConfigEntryID, s.ch)
 	if err != nil {
-		return snap, err
+		return err
 	}
 
-	// Watch for service check updates
-	err = s.dataSources.HTTPChecks.Notify(ctx, &cachetype.ServiceHTTPChecksRequest{
+	return s.dataSources.HTTPChecks.Notify(ctx, &cachetype.ServiceHTTPChecksRequest{
 		ServiceID:      s.proxyCfg.DestinationServiceID,
 		NodeName:       s.source.Node,
 		EnterpriseMeta: s.proxyID.EnterpriseMeta,
 	}, svcChecksWatchIDPrefix+structs.ServiceIDString(s.proxyCfg.DestinationServiceID, &s.proxyID.EnterpriseMeta), s.ch)
+}
+
+// watchInferredUpstreams watches the sources of the upstreams of a
+// transparent proxy: the intentions, the imported services of the peers and
+// the destinations (egress points).
+func (s *handlerConnectProxy) watchInferredUpstreams(ctx context.Context) error {
+	err := s.dataSources.IntentionUpstreams.Notify(ctx, &structs.ServiceSpecificRequest{
+		Datacenter:     s.source.Datacenter,
+		QueryOptions:   structs.QueryOptions{Token: s.token},
+		ServiceName:    s.proxyCfg.DestinationServiceName,
+		EnterpriseMeta: s.proxyID.EnterpriseMeta,
+	}, intentionUpstreamsID, s.ch)
 	if err != nil {
-		return snap, err
+		return err
+	}
+	err = s.dataSources.PeeredUpstreams.Notify(ctx, &structs.PartitionSpecificRequest{
+		QueryOptions:   structs.QueryOptions{Token: s.token},
+		Datacenter:     s.source.Datacenter,
+		EnterpriseMeta: s.proxyID.EnterpriseMeta,
+	}, peeredUpstreamsID, s.ch)
+	if err != nil {
+		return err
+	}
+	return s.dataSources.IntentionUpstreamsDestination.Notify(ctx, &structs.ServiceSpecificRequest{
+		Datacenter:     s.source.Datacenter,
+		QueryOptions:   structs.QueryOptions{Token: s.token},
+		ServiceName:    s.proxyCfg.DestinationServiceName,
+		EnterpriseMeta: s.proxyID.EnterpriseMeta,
+	}, intentionUpstreamsDestinationID, s.ch)
+}
+
+// watchExplicitUpstream stores the config of the upstream u and starts the
+// watch of its endpoints.
+func (s *handlerConnectProxy) watchExplicitUpstream(ctx context.Context, snap *ConfigSnapshot, u *structs.Upstream) error {
+	uid := NewUpstreamID(u)
+
+	// The defaults of a wildcard upstream apply to the centrally configured
+	// upstreams.
+	snap.ConnectProxy.UpstreamConfig[uid] = u
+	if u.DestinationName == structs.WildcardSpecifier {
+		return nil
+	}
+	// A synthetic upstream from the central upstream config gets no watches.
+	if u.CentrallyConfigured {
+		return nil
 	}
 
-	if err := s.maybeInitializeTelemetryCollectorWatches(ctx, snap); err != nil {
-		return snap, fmt.Errorf("failed to initialize telemetry collector watches: %w", err)
+	dc := s.source.Datacenter
+	if u.Datacenter != "" {
+		dc = u.Datacenter
 	}
 
-	if s.proxyCfg.Mode == structs.ProxyModeTransparent {
-		// When in transparent proxy we will infer upstreams from intentions with this source
-		err := s.dataSources.IntentionUpstreams.Notify(ctx, &structs.ServiceSpecificRequest{
-			Datacenter:     s.source.Datacenter,
-			QueryOptions:   structs.QueryOptions{Token: s.token},
-			ServiceName:    s.proxyCfg.DestinationServiceName,
-			EnterpriseMeta: s.proxyID.EnterpriseMeta,
-		}, intentionUpstreamsID, s.ch)
-		if err != nil {
-			return snap, err
-		}
-		err = s.dataSources.PeeredUpstreams.Notify(ctx, &structs.PartitionSpecificRequest{
-			QueryOptions:   structs.QueryOptions{Token: s.token},
-			Datacenter:     s.source.Datacenter,
-			EnterpriseMeta: s.proxyID.EnterpriseMeta,
-		}, peeredUpstreamsID, s.ch)
-		if err != nil {
-			return snap, err
-		}
-		// We also infer upstreams from destinations (egress points)
-		err = s.dataSources.IntentionUpstreamsDestination.Notify(ctx, &structs.ServiceSpecificRequest{
-			Datacenter:     s.source.Datacenter,
-			QueryOptions:   structs.QueryOptions{Token: s.token},
-			ServiceName:    s.proxyCfg.DestinationServiceName,
-			EnterpriseMeta: s.proxyID.EnterpriseMeta,
-		}, intentionUpstreamsDestinationID, s.ch)
-		if err != nil {
-			return snap, err
-		}
-	}
-
-	// Watch for updates to service endpoints for all upstreams
-	for i := range s.proxyCfg.Upstreams {
-		u := s.proxyCfg.Upstreams[i]
-
-		uid := NewUpstreamID(&u)
-
-		// Store defaults keyed under wildcard so they can be applied to centrally configured upstreams
-		if u.DestinationName == structs.WildcardSpecifier {
-			snap.ConnectProxy.UpstreamConfig[uid] = &u
-			continue
-		}
-
-		snap.ConnectProxy.UpstreamConfig[uid] = &u
-		// This can be true if the upstream is a synthetic entry populated from centralized upstream config.
-		// Watches should not be created for them.
-		if u.CentrallyConfigured {
-			continue
-		}
-
-		dc := s.source.Datacenter
-		if u.Datacenter != "" {
-			dc = u.Datacenter
-		}
-
-		// Default the partition and namespace to the namespace of this proxy service.
-		partition := s.proxyID.PartitionOrDefault()
-		if u.DestinationPartition != "" {
-			partition = u.DestinationPartition
-		}
-		ns := s.proxyID.NamespaceOrDefault()
-		if u.DestinationNamespace != "" {
-			ns = u.DestinationNamespace
-		}
-
-		cfg, err := parseReducedUpstreamConfig(u.Config)
-		if err != nil {
-			// Don't hard fail on a config typo, just warn. We'll fall back on
-			// the plain discovery chain if there is an error so it's safe to
-			// continue.
-			s.logger.Warn("failed to parse upstream config",
-				"upstream", uid.String(),
-				"error", err,
-			)
-		}
-
-		switch u.DestinationType {
-		case structs.UpstreamDestTypePreparedQuery:
-			err := s.dataSources.PreparedQuery.Notify(ctx, &structs.PreparedQueryExecuteRequest{
-				Datacenter:    dc,
-				QueryOptions:  structs.QueryOptions{Token: s.token, MaxAge: defaultPreparedQueryPollInterval},
-				QueryIDOrName: u.DestinationName,
-				Connect:       true,
-				Source:        *s.source,
-			}, "upstream:"+uid.String(), s.ch)
-			if err != nil {
-				return snap, err
+	switch u.DestinationType {
+	case structs.UpstreamDestTypePreparedQuery:
+		return s.dataSources.PreparedQuery.Notify(ctx, &structs.PreparedQueryExecuteRequest{
+			Datacenter:    dc,
+			QueryOptions:  structs.QueryOptions{Token: s.token, MaxAge: defaultPreparedQueryPollInterval},
+			QueryIDOrName: u.DestinationName,
+			Connect:       true,
+			Source:        *s.source,
+		}, "upstream:"+uid.String(), s.ch)
+	case structs.UpstreamDestTypeService, "":
+		if u.DestinationPeer != "" {
+			if err := s.setupWatchesForPeeredUpstream(ctx, &snap.ConnectProxy, uid, dc); err != nil {
+				return fmt.Errorf("failed to setup watches for peered upstream %q: %w", uid.String(), err)
 			}
-
-		case structs.UpstreamDestTypeService:
-			fallthrough
-
-		case "":
-			if u.DestinationPeer != "" {
-				err := s.setupWatchesForPeeredUpstream(ctx, snap.ConnectProxy, NewUpstreamID(&u), dc)
-				if err != nil {
-					return snap, fmt.Errorf("failed to setup watches for peered upstream %q: %w", uid.String(), err)
-				}
-				continue
-			}
-
-			err := s.dataSources.CompiledDiscoveryChain.Notify(ctx, &structs.DiscoveryChainRequest{
-				Datacenter:             s.source.Datacenter,
-				QueryOptions:           structs.QueryOptions{Token: s.token},
-				Name:                   u.DestinationName,
-				EvaluateInDatacenter:   dc,
-				EvaluateInNamespace:    ns,
-				EvaluateInPartition:    partition,
-				OverrideMeshGateway:    u.MeshGateway,
-				OverrideProtocol:       cfg.Protocol,
-				OverrideConnectTimeout: cfg.ConnectTimeout(),
-			}, "discovery-chain:"+uid.String(), s.ch)
-			if err != nil {
-				return snap, fmt.Errorf("failed to watch discovery chain for %s: %v", uid.String(), err)
-			}
-
-		default:
-			return snap, fmt.Errorf("unknown upstream type: %q", u.DestinationType)
+			return nil
 		}
+		return s.watchUpstreamChain(ctx, u, uid, dc)
+	default:
+		return fmt.Errorf("unknown upstream type: %q", u.DestinationType)
+	}
+}
+
+// watchUpstreamChain watches the discovery chain of the service upstream u.
+func (s *handlerConnectProxy) watchUpstreamChain(ctx context.Context, u *structs.Upstream, uid UpstreamID, dc string) error {
+	// The default partition and namespace are those of this proxy service.
+	partition := s.proxyID.PartitionOrDefault()
+	if u.DestinationPartition != "" {
+		partition = u.DestinationPartition
+	}
+	ns := s.proxyID.NamespaceOrDefault()
+	if u.DestinationNamespace != "" {
+		ns = u.DestinationNamespace
 	}
 
-	return snap, nil
+	cfg, err := parseReducedUpstreamConfig(u.Config)
+	if err != nil {
+		// A config typo gives only a warning. The plain discovery chain is
+		// the fallback after an error, so it is safe to continue.
+		s.logger.Warn("failed to parse upstream config",
+			"upstream", uid.String(),
+			"error", err,
+		)
+	}
+
+	err = s.dataSources.CompiledDiscoveryChain.Notify(ctx, &structs.DiscoveryChainRequest{
+		Datacenter:             s.source.Datacenter,
+		QueryOptions:           structs.QueryOptions{Token: s.token},
+		Name:                   u.DestinationName,
+		EvaluateInDatacenter:   dc,
+		EvaluateInNamespace:    ns,
+		EvaluateInPartition:    partition,
+		OverrideMeshGateway:    u.MeshGateway,
+		OverrideProtocol:       cfg.Protocol,
+		OverrideConnectTimeout: cfg.ConnectTimeout(),
+	}, "discovery-chain:"+uid.String(), s.ch)
+	if err != nil {
+		return fmt.Errorf("failed to watch discovery chain for %s: %w", uid.String(), err)
+	}
+	return nil
 }
 
 func (s *handlerConnectProxy) setupWatchesForPeeredUpstream(
 	ctx context.Context,
-	snapConnectProxy configSnapshotConnectProxy,
+	snapConnectProxy *configSnapshotConnectProxy,
 	uid UpstreamID,
 	dc string,
 ) error {
 	s.logger.Trace("initializing watch of peered upstream", "upstream", uid)
 
-	// NOTE: An upstream that points to a peer by definition will
-	// only ever watch a single catalog query, so a map key of just
-	// "UID" is sufficient to cover the peer data watches here.
+	// NOTE: An upstream to a peer watches only one catalog query. So the
+	// "UID" alone is enough as the map key of the peer data watches here.
 	//
 	// Each update of the imported services calls this function again. Start
 	// the health watch only for a new upstream, and keep its cancel function,
@@ -292,44 +299,30 @@ func (s *handlerConnectProxy) setupWatchesForPeeredUpstream(
 		snapConnectProxy.PeerUpstreamEndpoints.InitWatch(uid, cancel)
 	}
 
-	// Check whether a watch for this peer exists to avoid duplicates.
-	if ok := snapConnectProxy.UpstreamPeerTrustBundles.IsWatched(uid.Peer); !ok {
-		peerCtx, cancel := context.WithCancel(ctx)
-		if err := s.dataSources.TrustBundle.Notify(peerCtx, &cachetype.TrustBundleReadRequest{
-			Request: &pbpeering.TrustBundleReadRequest{
-				Name:      uid.Peer,
-				Partition: uid.PartitionOrDefault(),
-			},
-			QueryOptions: structs.QueryOptions{Token: s.token},
-		}, peerTrustBundleIDPrefix+uid.Peer, s.ch); err != nil {
-			cancel()
-			return fmt.Errorf("error while watching trust bundle for peer %q: %w", uid.Peer, err)
-		}
-
-		snapConnectProxy.UpstreamPeerTrustBundles.InitWatch(uid.Peer, cancel)
+	up := &handlerUpstreams{handlerState: s.handlerState}
+	if err := up.watchPeerTrustBundle(ctx, &snapConnectProxy.ConfigSnapshotUpstreams, uid); err != nil {
+		return err
 	}
 
-	// Always watch local GW endpoints for peer upstreams so that we don't have to worry about
-	// the timing on whether the wildcard upstream config was fetched yet.
-	up := &handlerUpstreams{handlerState: s.handlerState}
-	up.setupWatchForLocalGWEndpoints(ctx, &snapConnectProxy.ConfigSnapshotUpstreams)
-	return nil
+	// Always watch the endpoints of the local gateways for peer upstreams.
+	// Then the time of the fetch of the wildcard upstream config is not
+	// important.
+	return up.setupWatchForLocalGWEndpoints(ctx, &snapConnectProxy.ConfigSnapshotUpstreams)
 }
 
 func (s *handlerConnectProxy) handleUpdate(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
 	if u.Err != nil {
-		return fmt.Errorf("error filling agent cache: %v", u.Err)
+		return fmt.Errorf("error filling agent cache: %w", u.Err)
 	}
 
-	switch {
-	case u.CorrelationID == rootsWatchID:
+	switch u.CorrelationID {
+	case rootsWatchID:
 		roots, ok := u.Result.(*structs.IndexedCARoots)
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
 		snap.Roots = roots
-
-	case u.CorrelationID == peeringTrustBundlesWatchID:
+	case peeringTrustBundlesWatchID:
 		resp, ok := u.Result.(*pbpeering.TrustBundleListByServiceResponse)
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
@@ -338,320 +331,47 @@ func (s *handlerConnectProxy) handleUpdate(ctx context.Context, u UpdateEvent, s
 			snap.ConnectProxy.InboundPeerTrustBundles = resp.Bundles
 		}
 		snap.ConnectProxy.InboundPeerTrustBundlesSet = true
-
-	case u.CorrelationID == intentionsWatchID:
+	case intentionsWatchID:
 		resp, ok := u.Result.(structs.SimplifiedIntentions)
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
 		snap.ConnectProxy.Intentions = resp
 		snap.ConnectProxy.IntentionsSet = true
+	case jwtProviderID:
+		return setJWTProviders(u, snap)
+	case peeredUpstreamsID:
+		return s.handlePeeredUpstreams(ctx, u, snap)
+	case intentionUpstreamsID:
+		return s.handleIntentionUpstreams(ctx, u, snap)
+	case intentionUpstreamsDestinationID:
+		return s.handleUpstreamDestinations(ctx, u, snap)
+	default:
+		return s.handleUpdateByPrefix(ctx, u, snap)
+	}
+	return nil
+}
 
-	case u.CorrelationID == jwtProviderID:
-		resp, ok := u.Result.(*structs.IndexedConfigEntries)
-
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-
-		providers := make(map[string]*structs.JWTProviderConfigEntry, len(resp.Entries))
-		for _, entry := range resp.Entries {
-			jwtEntry, ok := entry.(*structs.JWTProviderConfigEntry)
-			if !ok {
-				return fmt.Errorf("invalid type for response: %T", entry)
-			}
-			providers[jwtEntry.Name] = jwtEntry
-		}
-
-		snap.JWTProviders = providers
-	case u.CorrelationID == peeredUpstreamsID:
-		resp, ok := u.Result.(*structs.IndexedPeeredServiceList)
-		if !ok {
-			return fmt.Errorf("invalid type for response %T", u.Result)
-		}
-
-		seenUpstreams := make(map[UpstreamID]struct{})
-		for _, psn := range resp.Services {
-			uid := NewUpstreamIDFromPeeredServiceName(psn)
-
-			if _, ok := seenUpstreams[uid]; ok {
-				continue
-			}
-			seenUpstreams[uid] = struct{}{}
-
-			err := s.setupWatchesForPeeredUpstream(ctx, snap.ConnectProxy, uid, s.source.Datacenter)
-			if err != nil {
-				return fmt.Errorf("failed to setup watches for peered upstream %q: %w", uid.String(), err)
-			}
-		}
-		snap.ConnectProxy.PeeredUpstreams = seenUpstreams
-
-		//
-		// Clean up data
-		//
-
-		peeredChainTargets := make(map[UpstreamID]struct{})
-		for _, discoChain := range snap.ConnectProxy.DiscoveryChain {
-			for _, target := range discoChain.Targets {
-				if target.Peer == "" {
-					continue
-				}
-				uid := NewUpstreamIDFromTargetID(target.ID)
-				peeredChainTargets[uid] = struct{}{}
-			}
-		}
-
-		validPeerNames := make(map[string]struct{})
-
-		// Iterate through all known endpoints and remove references to upstream IDs that weren't in the update
-		snap.ConnectProxy.PeerUpstreamEndpoints.ForEachKey(func(uid UpstreamID) bool {
-			// Peered upstream is explicitly defined in upstream config
-			if _, ok := snap.ConnectProxy.UpstreamConfig[uid]; ok {
-				validPeerNames[uid.Peer] = struct{}{}
-				return true
-			}
-			// Peered upstream came from dynamic source of imported services
-			if _, ok := seenUpstreams[uid]; ok {
-				validPeerNames[uid.Peer] = struct{}{}
-				return true
-			}
-			// Peered upstream came from a discovery chain target
-			if _, ok := peeredChainTargets[uid]; ok {
-				validPeerNames[uid.Peer] = struct{}{}
-				return true
-			}
-			snap.ConnectProxy.PeerUpstreamEndpoints.CancelWatch(uid)
-			return true
-		})
-
-		// Iterate through all known trust bundles and remove references to any unseen peer names
-		snap.ConnectProxy.UpstreamPeerTrustBundles.ForEachKey(func(peerName PeerName) bool {
-			if _, ok := validPeerNames[peerName]; !ok {
-				snap.ConnectProxy.UpstreamPeerTrustBundles.CancelWatch(peerName)
-			}
-			return true
-		})
-
-	case u.CorrelationID == intentionUpstreamsID:
-		resp, ok := u.Result.(*structs.IndexedServiceList)
-		if !ok {
-			return fmt.Errorf("invalid type for response %T", u.Result)
-		}
-
-		seenUpstreams := make(map[UpstreamID]struct{})
-		for _, svc := range resp.Services {
-			uid := NewUpstreamIDFromServiceName(svc)
-
-			seenUpstreams[uid] = struct{}{}
-
-			cfgMap := make(map[string]interface{})
-			u, ok := snap.ConnectProxy.UpstreamConfig[uid]
-			if ok {
-				cfgMap = u.Config
-			} else {
-				// Use the centralized upstream defaults if they exist and there isn't specific configuration for this upstream
-				// This is only relevant to upstreams from intentions because for explicit upstreams the defaulting is handled
-				// by the ResolveServiceConfig endpoint.
-				wildcardUID := NewWildcardUID(&s.proxyID.EnterpriseMeta)
-				defaults, ok := snap.ConnectProxy.UpstreamConfig[wildcardUID]
-				if ok {
-					u = defaults
-					cfgMap = defaults.Config
-					snap.ConnectProxy.UpstreamConfig[uid] = defaults
-				}
-			}
-
-			cfg, err := parseReducedUpstreamConfig(cfgMap)
-			if err != nil {
-				// Don't hard fail on a config typo, just warn. We'll fall back on
-				// the plain discovery chain if there is an error so it's safe to
-				// continue.
-				s.logger.Warn("failed to parse upstream config",
-					"upstream", uid,
-					"error", err,
-				)
-			}
-
-			meshGateway := s.proxyCfg.MeshGateway
-			if u != nil {
-				meshGateway = u.MeshGateway
-			}
-			watchOpts := discoveryChainWatchOpts{
-				id:          NewUpstreamIDFromServiceName(svc),
-				name:        svc.Name,
-				namespace:   svc.NamespaceOrDefault(),
-				partition:   svc.PartitionOrDefault(),
-				datacenter:  s.source.Datacenter,
-				cfg:         cfg,
-				meshGateway: meshGateway,
-			}
-			up := &handlerUpstreams{handlerState: s.handlerState}
-			err = up.watchDiscoveryChain(ctx, snap, &watchOpts)
-			if err != nil {
-				return fmt.Errorf("failed to watch discovery chain for %s: %v", uid, err)
-			}
-		}
-		snap.ConnectProxy.IntentionUpstreams = seenUpstreams
-
-		// Clean up data from services that were not in the update
-		for uid, targets := range snap.ConnectProxy.WatchedUpstreams {
-			if upstream, ok := snap.ConnectProxy.UpstreamConfig[uid]; ok && !upstream.CentrallyConfigured {
-				continue
-			}
-			if _, ok := seenUpstreams[uid]; !ok {
-				for targetID, cancelFn := range targets {
-					cancelFn()
-					delete(targets, targetID)
-					snap.ConnectProxy.stopPeerTargetWatch(targetID)
-				}
-				delete(snap.ConnectProxy.WatchedUpstreams, uid)
-			}
-		}
-		for uid := range snap.ConnectProxy.WatchedUpstreamEndpoints {
-			if upstream, ok := snap.ConnectProxy.UpstreamConfig[uid]; ok && !upstream.CentrallyConfigured {
-				continue
-			}
-			if _, ok := seenUpstreams[uid]; !ok {
-				delete(snap.ConnectProxy.WatchedUpstreamEndpoints, uid)
-			}
-		}
-		for uid, cancelMap := range snap.ConnectProxy.WatchedGateways {
-			if upstream, ok := snap.ConnectProxy.UpstreamConfig[uid]; ok && !upstream.CentrallyConfigured {
-				continue
-			}
-			if _, ok := seenUpstreams[uid]; !ok {
-				for _, cancelFn := range cancelMap {
-					cancelFn()
-				}
-				delete(snap.ConnectProxy.WatchedGateways, uid)
-			}
-		}
-		for uid := range snap.ConnectProxy.WatchedGatewayEndpoints {
-			if upstream, ok := snap.ConnectProxy.UpstreamConfig[uid]; ok && !upstream.CentrallyConfigured {
-				continue
-			}
-			if _, ok := seenUpstreams[uid]; !ok {
-				delete(snap.ConnectProxy.WatchedGatewayEndpoints, uid)
-			}
-		}
-		for uid, cancelFn := range snap.ConnectProxy.WatchedDiscoveryChains {
-			if upstream, ok := snap.ConnectProxy.UpstreamConfig[uid]; ok && !upstream.CentrallyConfigured {
-				continue
-			}
-			if _, ok := seenUpstreams[uid]; !ok {
-				cancelFn()
-				delete(snap.ConnectProxy.WatchedDiscoveryChains, uid)
-			}
-		}
-		for uid := range snap.ConnectProxy.PassthroughUpstreams {
-			if _, ok := seenUpstreams[uid]; !ok {
-				delete(snap.ConnectProxy.PassthroughUpstreams, uid)
-			}
-		}
-		for addr, indexed := range snap.ConnectProxy.PassthroughIndices {
-			if _, ok := seenUpstreams[indexed.upstreamID]; !ok {
-				delete(snap.ConnectProxy.PassthroughIndices, addr)
-			}
-		}
-
-		// These entries are intentionally handled separately from the WatchedDiscoveryChains above.
-		// There have been situations where a discovery watch was cancelled, then fired.
-		// That update event then re-populated the DiscoveryChain map entry, which wouldn't get cleaned up
-		// since there was no known watch for it.
-		for uid := range snap.ConnectProxy.DiscoveryChain {
-			if upstream, ok := snap.ConnectProxy.UpstreamConfig[uid]; ok && !upstream.CentrallyConfigured {
-				continue
-			}
-			if _, ok := seenUpstreams[uid]; !ok {
-				delete(snap.ConnectProxy.DiscoveryChain, uid)
-			}
-		}
-	case u.CorrelationID == intentionUpstreamsDestinationID:
-		resp, ok := u.Result.(*structs.IndexedServiceList)
-		if !ok {
-			return fmt.Errorf("invalid type for response %T", u.Result)
-		}
-		seenUpstreams := make(map[UpstreamID]struct{})
-		for _, svc := range resp.Services {
-			uid := NewUpstreamIDFromServiceName(svc)
-			seenUpstreams[uid] = struct{}{}
-			{
-				childCtx, cancel := context.WithCancel(ctx)
-				err := s.dataSources.ConfigEntry.Notify(childCtx, &structs.ConfigEntryQuery{
-					Kind:           structs.ServiceDefaults,
-					Name:           svc.Name,
-					Datacenter:     s.source.Datacenter,
-					QueryOptions:   structs.QueryOptions{Token: s.token},
-					EnterpriseMeta: svc.EnterpriseMeta,
-				}, DestinationConfigEntryID+svc.String(), s.ch)
-				if err != nil {
-					cancel()
-					return err
-				}
-				snap.ConnectProxy.DestinationsUpstream.InitWatch(uid, cancel)
-			}
-			{
-				childCtx, cancel := context.WithCancel(ctx)
-				err := s.dataSources.ServiceGateways.Notify(childCtx, &structs.ServiceSpecificRequest{
-					ServiceName:    svc.Name,
-					Datacenter:     s.source.Datacenter,
-					QueryOptions:   structs.QueryOptions{Token: s.token},
-					EnterpriseMeta: svc.EnterpriseMeta,
-					ServiceKind:    structs.ServiceKindTerminatingGateway,
-				}, DestinationGatewayID+svc.String(), s.ch)
-				if err != nil {
-					cancel()
-					return err
-				}
-				snap.ConnectProxy.DestinationGateways.InitWatch(uid, cancel)
-			}
-		}
-
-		snap.ConnectProxy.DestinationsUpstream.ForEachKey(func(uid UpstreamID) bool {
-			if _, ok := seenUpstreams[uid]; !ok {
-				snap.ConnectProxy.DestinationsUpstream.CancelWatch(uid)
-			}
-			return true
-		})
-
-		snap.ConnectProxy.DestinationGateways.ForEachKey(func(uid UpstreamID) bool {
-			if _, ok := seenUpstreams[uid]; !ok {
-				snap.ConnectProxy.DestinationGateways.CancelWatch(uid)
-			}
-			return true
-		})
+// handleUpdateByPrefix handles the updates of the watches that have a
+// prefix in their `CorrelationID`.
+func (s *handlerConnectProxy) handleUpdateByPrefix(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	switch {
 	case strings.HasPrefix(u.CorrelationID, DestinationConfigEntryID):
-		resp, ok := u.Result.(*structs.ConfigEntryResponse)
-		if !ok {
-			return fmt.Errorf("invalid type for response: %T", u.Result)
-		}
-
-		pq := strings.TrimPrefix(u.CorrelationID, DestinationConfigEntryID)
-		uid := UpstreamIDFromString(pq)
-		serviceConf, ok := resp.Entry.(*structs.ServiceConfigEntry)
-		if !ok {
-			return fmt.Errorf("invalid type for service default: %T", resp.Entry.GetName())
-		}
-
-		snap.ConnectProxy.DestinationsUpstream.Set(uid, serviceConf)
+		return setDestinationConfig(u, snap)
 	case strings.HasPrefix(u.CorrelationID, DestinationGatewayID):
 		resp, ok := u.Result.(*structs.IndexedCheckServiceNodes)
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
-
-		pq := strings.TrimPrefix(u.CorrelationID, DestinationGatewayID)
-		uid := UpstreamIDFromString(pq)
+		uid := UpstreamIDFromString(strings.TrimPrefix(u.CorrelationID, DestinationGatewayID))
 		snap.ConnectProxy.DestinationGateways.Set(uid, resp.Nodes)
 	case strings.HasPrefix(u.CorrelationID, "upstream:"+preparedQueryIDPrefix):
 		resp, ok := u.Result.(*structs.PreparedQueryExecuteResponse)
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
-		pq := strings.TrimPrefix(u.CorrelationID, "upstream:")
-		uid := UpstreamIDFromString(pq)
+		uid := UpstreamIDFromString(strings.TrimPrefix(u.CorrelationID, "upstream:"))
 		snap.ConnectProxy.PreparedQueryEndpoints[uid] = resp.Nodes
-
 	case strings.HasPrefix(u.CorrelationID, svcChecksWatchIDPrefix):
 		resp, ok := u.Result.([]structs.CheckType)
 		if !ok {
@@ -659,26 +379,346 @@ func (s *handlerConnectProxy) handleUpdate(ctx context.Context, u UpdateEvent, s
 		}
 		svcID := structs.ServiceIDFromString(strings.TrimPrefix(u.CorrelationID, svcChecksWatchIDPrefix))
 		snap.ConnectProxy.WatchedServiceChecks[svcID] = resp
-
 	default:
 		return (*handlerUpstreams)(s).handleUpdateUpstreams(ctx, u, snap)
 	}
 	return nil
 }
 
-// telemetryCollectorConfig represents the basic opaque config values for pushing telemetry to
-// a consul telemetry collector.
+// setJWTProviders stores the JWT provider config entries by name.
+func setJWTProviders(u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.IndexedConfigEntries)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	providers := make(map[string]*structs.JWTProviderConfigEntry, len(resp.Entries))
+	for _, entry := range resp.Entries {
+		jwtEntry, ok := entry.(*structs.JWTProviderConfigEntry)
+		if !ok {
+			return fmt.Errorf("invalid type for response: %T", entry)
+		}
+		providers[jwtEntry.Name] = jwtEntry
+	}
+	snap.JWTProviders = providers
+	return nil
+}
+
+// setDestinationConfig stores the service-defaults of a destination. An
+// empty response means that an operator deleted the config entry. Then the
+// destination gets an entry without a Destination, which the xDS code skips.
+func setDestinationConfig(u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.ConfigEntryResponse)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+
+	uid := UpstreamIDFromString(strings.TrimPrefix(u.CorrelationID, DestinationConfigEntryID))
+	if resp.Entry == nil {
+		snap.ConnectProxy.DestinationsUpstream.Set(uid, &structs.ServiceConfigEntry{
+			Kind:           structs.ServiceDefaults,
+			Name:           uid.Name,
+			EnterpriseMeta: uid.EnterpriseMeta,
+		})
+		return nil
+	}
+
+	serviceConf, ok := resp.Entry.(*structs.ServiceConfigEntry)
+	if !ok {
+		return fmt.Errorf("invalid type for service default: %T", resp.Entry)
+	}
+	snap.ConnectProxy.DestinationsUpstream.Set(uid, serviceConf)
+	return nil
+}
+
+// handlePeeredUpstreams starts the watches of the imported services of the
+// peers, and stops the watches of the peer upstreams that are gone.
+func (s *handlerConnectProxy) handlePeeredUpstreams(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.IndexedPeeredServiceList)
+	if !ok {
+		return fmt.Errorf("invalid type for response %T", u.Result)
+	}
+
+	seenUpstreams := make(map[UpstreamID]struct{})
+	for _, psn := range resp.Services {
+		uid := NewUpstreamIDFromPeeredServiceName(psn)
+		if _, ok := seenUpstreams[uid]; ok {
+			continue
+		}
+		seenUpstreams[uid] = struct{}{}
+
+		if err := s.setupWatchesForPeeredUpstream(ctx, &snap.ConnectProxy, uid, s.source.Datacenter); err != nil {
+			return fmt.Errorf("failed to setup watches for peered upstream %q: %w", uid.String(), err)
+		}
+	}
+	snap.ConnectProxy.PeeredUpstreams = seenUpstreams
+
+	cleanupPeerWatches(&snap.ConnectProxy, seenUpstreams)
+	return nil
+}
+
+// cleanupPeerWatches stops the endpoint watch of each peer upstream that is
+// not in the upstream config, in seenUpstreams or in a chain target. Then it
+// stops the trust bundle watch of each peer that has no upstream left.
+func cleanupPeerWatches(cp *configSnapshotConnectProxy, seenUpstreams map[UpstreamID]struct{}) {
+	peeredChainTargets := make(map[UpstreamID]struct{})
+	for _, discoChain := range cp.DiscoveryChain {
+		for _, target := range discoChain.Targets {
+			if target.Peer == "" {
+				continue
+			}
+			peeredChainTargets[NewUpstreamIDFromTargetID(target.ID)] = struct{}{}
+		}
+	}
+
+	validPeerNames := make(map[string]struct{})
+	cp.PeerUpstreamEndpoints.ForEachKey(func(uid UpstreamID) bool {
+		_, explicit := cp.UpstreamConfig[uid]
+		_, imported := seenUpstreams[uid]
+		_, chainTarget := peeredChainTargets[uid]
+		if explicit || imported || chainTarget {
+			validPeerNames[uid.Peer] = struct{}{}
+			return true
+		}
+		cp.PeerUpstreamEndpoints.CancelWatch(uid)
+		return true
+	})
+
+	cp.UpstreamPeerTrustBundles.ForEachKey(func(peerName PeerName) bool {
+		if _, ok := validPeerNames[peerName]; !ok {
+			cp.UpstreamPeerTrustBundles.CancelWatch(peerName)
+		}
+		return true
+	})
+}
+
+// handleIntentionUpstreams starts the watches of the upstreams that the
+// intentions infer, and removes the data of the upstreams that are gone.
+func (s *handlerConnectProxy) handleIntentionUpstreams(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.IndexedServiceList)
+	if !ok {
+		return fmt.Errorf("invalid type for response %T", u.Result)
+	}
+
+	seenUpstreams := make(map[UpstreamID]struct{})
+	for _, svc := range resp.Services {
+		uid := NewUpstreamIDFromServiceName(svc)
+		seenUpstreams[uid] = struct{}{}
+		if err := s.watchIntentionUpstream(ctx, snap, svc, uid); err != nil {
+			return err
+		}
+	}
+	snap.ConnectProxy.IntentionUpstreams = seenUpstreams
+
+	cleanupIntentionUpstreamWatches(&snap.ConnectProxy, seenUpstreams)
+	cleanupIntentionUpstreamData(&snap.ConnectProxy, seenUpstreams)
+	return nil
+}
+
+// watchIntentionUpstream starts the watch of the discovery chain of the
+// upstream svc that the intentions infer.
+func (s *handlerConnectProxy) watchIntentionUpstream(ctx context.Context, snap *ConfigSnapshot, svc structs.ServiceName, uid UpstreamID) error {
+	cfgMap := make(map[string]interface{})
+	upstream, ok := snap.ConnectProxy.UpstreamConfig[uid]
+	if ok {
+		cfgMap = upstream.Config
+	} else if defaults, ok := snap.ConnectProxy.UpstreamConfig[NewWildcardUID(&s.proxyID.EnterpriseMeta)]; ok {
+		// Use the central upstream defaults if they exist and the upstream
+		// has no config of its own. Only the upstreams of the intentions need
+		// this: for the explicit upstreams, the ResolveServiceConfig endpoint
+		// applies the defaults.
+		upstream = defaults
+		cfgMap = defaults.Config
+		snap.ConnectProxy.UpstreamConfig[uid] = defaults
+	}
+
+	cfg, err := parseReducedUpstreamConfig(cfgMap)
+	if err != nil {
+		// A config typo gives only a warning. The plain discovery chain is
+		// the fallback after an error, so it is safe to continue.
+		s.logger.Warn("failed to parse upstream config",
+			"upstream", uid,
+			"error", err,
+		)
+	}
+
+	meshGateway := s.proxyCfg.MeshGateway
+	if upstream != nil {
+		meshGateway = upstream.MeshGateway
+	}
+	watchOpts := discoveryChainWatchOpts{
+		id:          uid,
+		name:        svc.Name,
+		namespace:   svc.NamespaceOrDefault(),
+		partition:   svc.PartitionOrDefault(),
+		datacenter:  s.source.Datacenter,
+		cfg:         cfg,
+		meshGateway: meshGateway,
+	}
+	up := &handlerUpstreams{handlerState: s.handlerState}
+	if err := up.watchDiscoveryChain(ctx, snap, &watchOpts); err != nil {
+		return fmt.Errorf("failed to watch discovery chain for %s: %w", uid, err)
+	}
+	return nil
+}
+
+// keepUpstream returns true if the cleanup of the intention upstreams must
+// keep the data of uid: an explicit upstream, or an upstream in
+// seenUpstreams.
+func keepUpstream(cp *configSnapshotConnectProxy, seenUpstreams map[UpstreamID]struct{}, uid UpstreamID) bool {
+	if upstream, ok := cp.UpstreamConfig[uid]; ok && !upstream.CentrallyConfigured {
+		return true
+	}
+	_, ok := seenUpstreams[uid]
+	return ok
+}
+
+// cleanupIntentionUpstreamWatches stops the watches of the upstreams that
+// keepUpstream does not keep.
+func cleanupIntentionUpstreamWatches(cp *configSnapshotConnectProxy, seenUpstreams map[UpstreamID]struct{}) {
+	for uid, targets := range cp.WatchedUpstreams {
+		if keepUpstream(cp, seenUpstreams, uid) {
+			continue
+		}
+		for targetID, cancelFn := range targets {
+			cancelFn()
+			delete(targets, targetID)
+			cp.stopPeerTargetWatch(targetID)
+		}
+		delete(cp.WatchedUpstreams, uid)
+	}
+	for uid, cancelMap := range cp.WatchedGateways {
+		if keepUpstream(cp, seenUpstreams, uid) {
+			continue
+		}
+		for _, cancelFn := range cancelMap {
+			cancelFn()
+		}
+		delete(cp.WatchedGateways, uid)
+	}
+	for uid, cancelFn := range cp.WatchedDiscoveryChains {
+		if keepUpstream(cp, seenUpstreams, uid) {
+			continue
+		}
+		cancelFn()
+		delete(cp.WatchedDiscoveryChains, uid)
+	}
+}
+
+// cleanupIntentionUpstreamData removes the endpoints, the passthroughs and
+// the discovery chains of the upstreams that are gone.
+func cleanupIntentionUpstreamData(cp *configSnapshotConnectProxy, seenUpstreams map[UpstreamID]struct{}) {
+	for uid := range cp.WatchedUpstreamEndpoints {
+		if !keepUpstream(cp, seenUpstreams, uid) {
+			delete(cp.WatchedUpstreamEndpoints, uid)
+		}
+	}
+	for uid := range cp.WatchedGatewayEndpoints {
+		if !keepUpstream(cp, seenUpstreams, uid) {
+			delete(cp.WatchedGatewayEndpoints, uid)
+		}
+	}
+	for uid := range cp.PassthroughUpstreams {
+		if _, ok := seenUpstreams[uid]; !ok {
+			delete(cp.PassthroughUpstreams, uid)
+		}
+	}
+	for addr, indexed := range cp.PassthroughIndices {
+		if _, ok := seenUpstreams[indexed.upstreamID]; !ok {
+			delete(cp.PassthroughIndices, addr)
+		}
+	}
+
+	// Clean the DiscoveryChain entries apart from WatchedDiscoveryChains. A
+	// canceled discovery watch can fire after the cancel. Then its update
+	// event fills the DiscoveryChain entry again, and no known watch cleans
+	// it up.
+	for uid := range cp.DiscoveryChain {
+		if !keepUpstream(cp, seenUpstreams, uid) {
+			delete(cp.DiscoveryChain, uid)
+		}
+	}
+}
+
+// handleUpstreamDestinations starts the watches of the destinations that
+// the intentions infer, and stops the watches of the destinations that are
+// gone.
+func (s *handlerConnectProxy) handleUpstreamDestinations(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.IndexedServiceList)
+	if !ok {
+		return fmt.Errorf("invalid type for response %T", u.Result)
+	}
+
+	seenUpstreams := make(map[UpstreamID]struct{})
+	for _, svc := range resp.Services {
+		uid := NewUpstreamIDFromServiceName(svc)
+		seenUpstreams[uid] = struct{}{}
+		if err := s.watchDestination(ctx, snap, svc, uid); err != nil {
+			return err
+		}
+	}
+
+	cp := &snap.ConnectProxy
+	cp.DestinationsUpstream.ForEachKey(func(uid UpstreamID) bool {
+		if _, ok := seenUpstreams[uid]; !ok {
+			cp.DestinationsUpstream.CancelWatch(uid)
+		}
+		return true
+	})
+	cp.DestinationGateways.ForEachKey(func(uid UpstreamID) bool {
+		if _, ok := seenUpstreams[uid]; !ok {
+			cp.DestinationGateways.CancelWatch(uid)
+		}
+		return true
+	})
+	return nil
+}
+
+// watchDestination watches the service-defaults and the terminating gateways
+// of the destination svc.
+func (s *handlerConnectProxy) watchDestination(ctx context.Context, snap *ConfigSnapshot, svc structs.ServiceName, uid UpstreamID) error {
+	confCtx, cancelConf := context.WithCancel(ctx)
+	err := s.dataSources.ConfigEntry.Notify(confCtx, &structs.ConfigEntryQuery{
+		Kind:           structs.ServiceDefaults,
+		Name:           svc.Name,
+		Datacenter:     s.source.Datacenter,
+		QueryOptions:   structs.QueryOptions{Token: s.token},
+		EnterpriseMeta: svc.EnterpriseMeta,
+	}, DestinationConfigEntryID+svc.String(), s.ch)
+	if err != nil {
+		cancelConf()
+		return err
+	}
+	snap.ConnectProxy.DestinationsUpstream.InitWatch(uid, cancelConf)
+
+	gwCtx, cancelGW := context.WithCancel(ctx)
+	err = s.dataSources.ServiceGateways.Notify(gwCtx, &structs.ServiceSpecificRequest{
+		ServiceName:    svc.Name,
+		Datacenter:     s.source.Datacenter,
+		QueryOptions:   structs.QueryOptions{Token: s.token},
+		EnterpriseMeta: svc.EnterpriseMeta,
+		ServiceKind:    structs.ServiceKindTerminatingGateway,
+	}, DestinationGatewayID+svc.String(), s.ch)
+	if err != nil {
+		cancelGW()
+		return err
+	}
+	snap.ConnectProxy.DestinationGateways.InitWatch(uid, cancelGW)
+	return nil
+}
+
+// telemetryCollectorConfig holds the basic opaque config values that send
+// telemetry to a Consul telemetry collector.
 type telemetryCollectorConfig struct {
-	// TelemetryCollectorBindSocketDir is a string that configures the directory for a
-	// unix socket where Envoy will forward metrics. These metrics get pushed to
-	// the Consul Telemetry collector.
+	// TelemetryCollectorBindSocketDir is the directory of a unix socket.
+	// Envoy sends its metrics to this socket, and from there they go to the
+	// Consul Telemetry collector.
 	TelemetryCollectorBindSocketDir string `mapstructure:"envoy_telemetry_collector_bind_socket_dir"`
 }
 
 func parseTelemetryCollectorConfig(m map[string]interface{}) (telemetryCollectorConfig, error) {
 	var cfg telemetryCollectorConfig
 	err := mapstructure.WeakDecode(m, &cfg)
-
 	if err != nil {
 		return cfg, fmt.Errorf("failed to decode: %w", err)
 	}
@@ -686,9 +726,10 @@ func parseTelemetryCollectorConfig(m map[string]interface{}) (telemetryCollector
 	return cfg, nil
 }
 
-// maybeInitializeTelemetryCollectorWatches will initialize a synthetic upstream and discovery chain
-// watch for the consul telemetry collector, if telemetry data collection is enabled on the proxy registration.
-func (s *handlerConnectProxy) maybeInitializeTelemetryCollectorWatches(ctx context.Context, snap ConfigSnapshot) error {
+// maybeInitializeTelemetryCollectorWatches starts a synthetic upstream and a
+// discovery chain watch for the Consul telemetry collector. It does this only
+// if the proxy registration enables the telemetry collection.
+func (s *handlerConnectProxy) maybeInitializeTelemetryCollectorWatches(ctx context.Context, snap *ConfigSnapshot) error {
 	cfg, err := parseTelemetryCollectorConfig(s.proxyCfg.Config)
 	if err != nil {
 		s.logger.Error("failed to parse connect.proxy.config", "error", err)
@@ -699,24 +740,25 @@ func (s *handlerConnectProxy) maybeInitializeTelemetryCollectorWatches(ctx conte
 		return nil
 	}
 
-	// The path includes the proxy ID so that when multiple proxies are on the same host
-	// they each have a distinct path to send their telemetry data.
+	// The path includes the proxy ID. Then each proxy on a host has its own
+	// path for its telemetry data.
 	id := s.proxyID.NamespaceOrDefault() + "_" + s.proxyID.ID
 
-	// UNIX domain sockets paths have a max length of 108, so we take a hash of the compound ID
-	// to limit the length of the socket path.
-	h := sha1.New()
-	h.Write([]byte(id))
-	hash := base64.RawURLEncoding.EncodeToString(h.Sum(nil))
-	path := path.Join(cfg.TelemetryCollectorBindSocketDir, hash+".sock")
+	// The maximum length of a UNIX domain socket path is 108. So a hash of
+	// the compound ID limits the length of the socket path.
+	// The hash only makes the path short. It is not a security control, and
+	// another hash changes the socket path of each proxy.
+	sum := sha1.Sum([]byte(id)) //nolint:gosec // the hash makes a short path, not a security control.
+	hash := base64.RawURLEncoding.EncodeToString(sum[:])
+	sockPath := path.Join(cfg.TelemetryCollectorBindSocketDir, hash+".sock")
 
 	upstream := structs.Upstream{
 		DestinationNamespace: acl.DefaultNamespaceName,
 		DestinationPartition: s.proxyID.PartitionOrDefault(),
 		DestinationName:      api.TelemetryCollectorName,
-		LocalBindSocketPath:  path,
+		LocalBindSocketPath:  sockPath,
 		Config: map[string]interface{}{
-			"protocol": "grpc",
+			protocolConfigKey: protocolGRPC,
 		},
 	}
 	uid := NewUpstreamID(&upstream)
@@ -731,7 +773,7 @@ func (s *handlerConnectProxy) maybeInitializeTelemetryCollectorWatches(ctx conte
 		EvaluateInPartition:  uid.PartitionOrDefault(),
 	}, "discovery-chain:"+uid.String(), s.ch)
 	if err != nil {
-		return fmt.Errorf("failed to watch discovery chain for %s: %v", uid.String(), err)
+		return fmt.Errorf("failed to watch discovery chain for %s: %w", uid.String(), err)
 	}
 	return nil
 }
