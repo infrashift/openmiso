@@ -13,12 +13,11 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"net/url"
 	"sync"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -48,7 +47,7 @@ type ConsulProvider struct {
 	clusterID string
 	isPrimary bool
 	spiffeID  *connect.SpiffeIDSigning
-	logger    hclog.Logger
+	logger    *slog.Logger
 
 	// Only the tests use testState. They test how the leader processes providers
 	// that keep state. The Consul provider keeps its own state directly in the
@@ -66,7 +65,7 @@ type ConsulProvider struct {
 var _ Provider = (*ConsulProvider)(nil)
 
 // NewConsulProvider returns a new ConsulProvider that is ready for use.
-func NewConsulProvider(delegate ConsulProviderStateDelegate, logger hclog.Logger) *ConsulProvider {
+func NewConsulProvider(delegate ConsulProviderStateDelegate, logger *slog.Logger) *ConsulProvider {
 	return &ConsulProvider{Delegate: delegate, logger: logger}
 }
 

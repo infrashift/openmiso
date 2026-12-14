@@ -16,9 +16,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	iamauth "github.com/hashicorp/consul-awsauth"
 	"github.com/hashicorp/go-cleanhttp"
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // awsIAMServerIDHeader is the header that the AWS auth method of OpenBao
@@ -97,7 +97,7 @@ func (g *AWSLoginDataGenerator) GenerateLoginData(authMethod *structs.VaultAuthM
 		Config:              &cfg,
 		STSEndpoint:         c.STSEndpoint,
 		STSRegion:           cfg.Region,
-		Logger:              hclog.NewNullLogger(),
+		Logger:              logging.NewHclogDiscard(),
 		ServerIDHeaderValue: c.HeaderValue,
 		ServerIDHeaderName:  awsIAMServerIDHeader,
 	})

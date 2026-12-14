@@ -11,12 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/hashicorp/go-hclog"
 	vaultapi "github.com/openbao/openbao/api/v2"
 
 	"github.com/infrashift/openmiso/agent/connect"
@@ -87,7 +87,7 @@ type VaultProvider struct {
 	isPrimary bool
 	clusterID string
 	spiffeID  *connect.SpiffeIDSigning
-	logger    hclog.Logger
+	logger    *slog.Logger
 
 	// authFileDirs lists the directories that the auth method can read.
 	authFileDirs []string
@@ -103,7 +103,7 @@ type VaultProvider struct {
 var _ Provider = (*VaultProvider)(nil)
 
 // NewVaultProvider returns a new VaultProvider.
-func NewVaultProvider(logger hclog.Logger) *VaultProvider {
+func NewVaultProvider(logger *slog.Logger) *VaultProvider {
 	return &VaultProvider{
 		stopWatcher: func() {},
 		logger:      logger,

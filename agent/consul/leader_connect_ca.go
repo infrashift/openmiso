@@ -26,6 +26,7 @@ import (
 	"github.com/infrashift/openmiso/lib"
 	"github.com/infrashift/openmiso/lib/routine"
 	"github.com/infrashift/openmiso/lib/semaphore"
+	"github.com/infrashift/openmiso/logging"
 )
 
 type caState string
@@ -468,7 +469,7 @@ func (c *CAManager) secondaryInitialize(provider ca.Provider, conf *structs.CACo
 
 // createProvider returns a connect CA provider from the given config.
 func (c *CAManager) newProvider(conf *structs.CAConfiguration) (ca.Provider, error) {
-	logger := c.logger.Named(conf.Provider)
+	logger := logging.ToSlog(c.logger.Named(conf.Provider))
 	switch conf.Provider {
 	case structs.ConsulCAProvider:
 		return ca.NewConsulProvider(c.delegate, logger), nil

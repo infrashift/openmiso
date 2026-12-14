@@ -12,13 +12,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	testing "github.com/infrashift/openmiso/lib/testinf"
 	vaultapi "github.com/openbao/openbao/api/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/freeport"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
@@ -88,7 +88,7 @@ func SigningKeyTypeCases() []SigningKeyTypes {
 // TestConsulProvider makes a new ConsulProvider with a stub Logger, so that
 // the log calls do not panic.
 func TestConsulProvider(_ testing.T, d ConsulProviderStateDelegate) *ConsulProvider {
-	logger := hclog.New(&hclog.LoggerOptions{Output: io.Discard})
+	logger := logging.NewDiscard()
 	provider := &ConsulProvider{Delegate: d, logger: logger}
 	return provider
 }

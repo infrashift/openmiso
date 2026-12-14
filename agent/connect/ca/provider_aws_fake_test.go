@@ -10,7 +10,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/acmpca"
 	pcatypes "github.com/aws/aws-sdk-go-v2/service/acmpca/types"
-	"github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/require"
 )
 
@@ -82,7 +82,7 @@ func newFakeAWSProvider(t *testing.T, fake *fakePCA, primary bool) *AWSProvider 
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	p := NewAWSProvider(hclog.NewNullLogger())
+	p := NewAWSProvider(logging.NewDiscard())
 	p.configure(ctx, cancel, config, &ProviderConfig{IsPrimary: primary, ClusterID: "cluster", Datacenter: "dc1"}, fake)
 	return p
 }

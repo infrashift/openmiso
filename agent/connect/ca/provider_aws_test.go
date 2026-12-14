@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/connect"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -433,7 +434,7 @@ func logCleanupError(t *testing.T, err error) {
 }
 
 func testAWSProvider(t *testing.T, cfg ProviderConfig) *AWSProvider { //nolint:gocritic // hugeParam: Configure takes the config by value.
-	p := NewAWSProvider(testutil.Logger(t))
+	p := NewAWSProvider(logging.ToSlog(testutil.Logger(t)))
 	require.NoError(t, p.Configure(cfg))
 	return p
 }

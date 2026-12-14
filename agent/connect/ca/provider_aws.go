@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
@@ -19,7 +20,6 @@ import (
 	pcatypes "github.com/aws/aws-sdk-go-v2/service/acmpca/types"
 
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -135,14 +135,14 @@ type AWSProvider struct {
 	caCreated       bool
 	rootPEM         string
 	intermediatePEM string
-	logger          hclog.Logger
+	logger          *slog.Logger
 }
 
 // semscope: allow(NASA-P10-06) a compile-time check that AWSProvider is a Provider
 var _ Provider = (*AWSProvider)(nil)
 
 // NewAWSProvider returns a new AWSProvider
-func NewAWSProvider(logger hclog.Logger) *AWSProvider {
+func NewAWSProvider(logger *slog.Logger) *AWSProvider {
 	return &AWSProvider{logger: logger}
 }
 

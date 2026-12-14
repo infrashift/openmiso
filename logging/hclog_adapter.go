@@ -57,6 +57,13 @@ func (a *HclogAdapter) Handler() *Handler {
 	return a.h
 }
 
+// NewHclogDiscard returns an hclog logger that writes nothing. A package
+// that gives a logger to a library with an hclog API uses it, so that the
+// package does not import go-hclog.
+func NewHclogDiscard() hclog.Logger {
+	return hclog.NewNullLogger()
+}
+
 // HandlerOf returns the handler of l, if l is an HclogAdapter. The monitor
 // endpoint uses it while the agent keeps its logger as an hclog.Logger.
 func HandlerOf(l hclog.Logger) (*Handler, bool) {

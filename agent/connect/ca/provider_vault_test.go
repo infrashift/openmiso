@@ -8,19 +8,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"runtime/pprof"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	vaultapi "github.com/openbao/openbao/api/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
@@ -262,7 +263,7 @@ func TestVaultCAProvider_ConfigureFailureGoroutineLeakCheck(t *testing.T) {
 	}
 	token := CreateVaultTokenWithAttrs(t, testVault.client, attr)
 
-	provider := NewVaultProvider(hclog.New(&hclog.LoggerOptions{Name: "ca.vault"}))
+	provider := NewVaultProvider(logging.Named(slog.Default(), "ca.vault"))
 	// Stop the renew goroutine, so that a next run of this test (-count) does
 	// not find it.
 	t.Cleanup(provider.Stop)
@@ -1018,7 +1019,7 @@ func TestVaultProvider_ConfigureWithAuthMethod(t *testing.T) {
 				"AuthMethod":          authMethodConf,
 			}
 
-			provider := NewVaultProvider(hclog.New(nil))
+			provider := NewVaultProvider(slog.Default())
 
 			cfg := ProviderConfig{
 				ClusterID:  connect.TestClusterID,
@@ -1075,7 +1076,7 @@ func TestVaultProvider_RotateAuthMethodToken(t *testing.T) {
 		},
 	}
 
-	provider := NewVaultProvider(hclog.New(nil))
+	provider := NewVaultProvider(slog.Default())
 
 	cfg := ProviderConfig{
 		ClusterID:  connect.TestClusterID,
@@ -1151,7 +1152,7 @@ func TestVaultProvider_ReconfigureIntermediateTTL(t *testing.T) {
 		return cfg
 	}
 
-	provider := NewVaultProvider(hclog.New(nil))
+	provider := NewVaultProvider(slog.Default())
 
 	// Set up the initial provider config
 	t.Cleanup(provider.Stop)
@@ -1592,7 +1593,7 @@ func createVaultProviderE(t *testing.T, isPrimary bool, addr, token string, rawC
 	t.Helper()
 	cfg := vaultProviderConfig(t, addr, token, rawConf)
 
-	provider := NewVaultProvider(hclog.New(nil))
+	provider := NewVaultProvider(slog.Default())
 
 	if !isPrimary {
 		cfg.IsPrimary = false
