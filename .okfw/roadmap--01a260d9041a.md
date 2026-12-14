@@ -189,6 +189,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
 [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules. Each feature gets its own ADR before the work starts.
 
 1. Namespaces, with the default policies and roles of each namespace.
+   - [ADR-0024](/decisions/adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md) gives the plan in eight steps. They are the data model, the state store, ACL, the endpoints, the delete routine, the replication, DNS and the mesh, and the end. Only the default partition gets namespaces. Next: step 1.
 2. Admin partitions.
 3. Audit logging of each HTTP request as JSON.
 4. Server operations: redundancy zones, read replicas (servers that do not vote) and automated upgrades.

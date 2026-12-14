@@ -27,4 +27,5 @@
 * [ADR-0021: log/slog replaces go-hclog](adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) - The standard log/slog and log/syslog packages replace go-hclog and go-syslog, one package at a time in Phase 6b.
 * [ADR-0022: go-msgpack v2 replaces the codec of consul-net-rpc](adr-0022-go-msgpack-v2-replaces-the-codec-of-consul-net-rpc--01a2655dc6e1.md) - The go-msgpack v2 codec and the internal msgpackrpc package replace the codec of consul-net-rpc, to fix CVE-2026-87106.
 * [ADR-0023: The api module keeps the exported names of Consul](adr-0023-the-api-module-keeps-the-exported-names-of-consul--01a272cb4d8b.md) - A user of the Consul client changes only the import path.
+* [ADR-0024: Namespaces in the default partition](adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md) - OpenMiso adds namespaces from the public Consul documents, in the default partition only, in eight steps.
 

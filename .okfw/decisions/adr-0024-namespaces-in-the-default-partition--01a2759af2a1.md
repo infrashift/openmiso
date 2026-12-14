@@ -1,0 +1,151 @@
+---
+x-okfw-id: "01a2759a-f2a1-7c42-acba-d8dff5d1fa0d"
+title: "ADR-0024: Namespaces in the default partition"
+type: "ADR"
+tags:
+  - "adr"
+  - "namespaces"
+  - "phase-7"
+x-okfw-created: "2026-12-14T11:30:18-06:00"
+x-okfw-timestamp: "2026-12-14T11:30:23-06:00"
+description: "OpenMiso adds namespaces from the public Consul documents, in the default partition only, in eight steps."
+sources:
+  - resource: "https://developer.hashicorp.com/consul/api-docs/namespaces"
+    id: "ns-api"
+  - resource: "https://developer.hashicorp.com/consul/commands/namespace"
+    id: "ns-cli"
+  - resource: "https://developer.hashicorp.com/consul/docs/reference/namespace"
+    id: "ns-ref"
+  - resource: "https://developer.hashicorp.com/consul/docs/reference/acl/rule"
+    id: "acl-rules"
+  - resource: "https://developer.hashicorp.com/consul/api-docs/acl/auth-methods"
+    id: "auth-methods"
+  - resource: "https://developer.hashicorp.com/consul/docs/discover/service/static"
+    id: "dns"
+  - resource: "https://developer.hashicorp.com/consul/docs/secure-mesh/intention"
+    id: "intentions"
+  - resource: "https://developer.hashicorp.com/consul/docs/reference/service"
+    id: "service-def"
+---
+
+# ADR-0024: Namespaces in the default partition
+
+**Status:** Accepted
+**Date:** 2026-12-14
+
+## Context
+
+- Namespaces are the first feature of Phase 7 in the [Roadmap](/roadmap--01a260d9041a.md). [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules: the feature goes in the CE seams, and it comes from public documents only ([ADR-0001](/decisions/adr-0001-hard-fork-and-clean-room-policy--01a260d9041f.md)).
+- In OpenMiso, `acl.EnterpriseMeta` is an empty struct. Each object is in the namespace `default`, and the code ignores a namespace in a request. The `api` module, the CLI flags of 1.16.3 and the protobuf message `pbcommon.EnterpriseMeta` already have a `Namespace` field.
+- The public documents give these facts (see the sources of this concept):
+  - The namespace definition has the fields `Name`, `Description`, `ACLs` (with `PolicyDefaults` and `RoleDefaults`), `Meta`, `CreateIndex`, `ModifyIndex` and `DeletedAt`. The name "must be a valid DNS hostname label".
+  - The HTTP endpoints are `PUT /v1/namespace`, `GET /v1/namespace/:name`, `PUT /v1/namespace/:name`, `DELETE /v1/namespace/:name` and `GET /v1/namespaces`. A write needs `operator:write`. A read needs `operator:read`, or any access in the namespace. A client can wait on the read and the list endpoints until the data changes.
+  - A delete marks the namespace. Then Consul deletes the data of the namespace in the background, and after that the namespace.
+  - Policy rules have `namespace` and `namespace_prefix` blocks. A namespace other than `default` does not accept the rules `operator`, `event`, `keyring` and `query`, or a `node` rule with `write`.
+  - The policy defaults and the role defaults of a namespace apply only when no rule of the linked policies, roles and service identities applies.
+  - An auth method has a `Namespace` and `NamespaceRules`. The first namespace rule that matches gives the namespace of the token.
+  - The DNS name of a service can have a `.ns` label. A node name has no namespace label.
+  - The intention precedence table has nine levels with the source namespace and the destination namespace.
+- The documents do not give some details. This ADR decides them, and it marks each decision as an OpenMiso decision.
+
+## Decision
+
+### Scope
+
+- OpenMiso adds namespaces in the default partition only. Admin partitions are the second feature of Phase 7, with their own ADR. `EnterpriseMeta` gets a `Namespace` field and no `Partition` field. A request that gives a partition other than `default` gets an error.
+- Nodes, coordinates, prepared queries, peerings, the CA, federation states and the system metadata stay global. They are in the namespace `default`.
+- These objects are in a namespace: services, the checks of services, KV entries, sessions, intentions and the config entries of a service.
+- The ACL tokens, policies, roles, binding rules and auth methods are also in a namespace.
+
+### Names (OpenMiso decision)
+
+- A namespace name has 1 to 63 characters: lowercase letters, digits and hyphens. It starts and ends with a letter or a digit. This is a DNS hostname label in one case.
+- The server makes each namespace name in a request lowercase before it validates the name. DNS names do not have case, so two names that differ only in case are the same namespace.
+- `default` always exists. Its description is "Builtin Default Namespace". A delete of `default` gets an error.
+- `*` is the wildcard. A read or a list can use it. A write cannot use it, and no namespace can have the name `*`.
+
+### Data
+
+- `acl.EnterpriseMeta` gets the field `Namespace string` with `omitempty` in JSON and in msgpack. An empty value means `default`. Old raft logs and old snapshots have no value, so each old object is in `default`.
+- `structs.Namespace` has the fields of the public definition. `Meta` uses the limits of the service metadata. `PolicyDefaults` and `RoleDefaults` are lists of `ACLLink`. The server keeps the ID of each link.
+- Two raft message types are new: `NamespaceUpsertRequestType` (44) and `NamespaceDeleteRequestType` (45). The FSM snapshot writes the namespaces.
+- The leader writes the namespace `default` when it starts, if the namespace is not there.
+- The state store adds the namespace as the first part of each index key of a table in a namespace. memdb builds the indexes again at each start, so the stored data does not change.
+- A write into a namespace that does not exist gets the error `namespace not found`. A write into a namespace that has a `DeletedAt` value gets the error `namespace is being deleted`. Until step 4, the server and the agent refuse each namespace other than `default`, as 1.16.3 does. The server does this in `validateEnterpriseRequest`. So steps 1 to 3 do not change the behavior.
+- A read or a list in a namespace that does not exist gives an empty result (OpenMiso decision).
+
+### ACL
+
+- `acl.AuthorizerContext` gets the namespace. The authorizer of a token uses the namespace of the resource.
+- The policy rules parser accepts `namespace "<name>" { }` and `namespace_prefix "<prefix>" { }` blocks in the CUE form and in the HCL form of the rules. A block accepts `policy`, `acl`, `key`, `key_prefix`, `session`, `session_prefix`, `service`, `service_prefix`, `node` and `node_prefix`.
+- A policy, a role or a token in a namespace other than `default` grants access only in its namespace. Its rules cannot have a namespace block (OpenMiso decision). They cannot have the rules `operator`, `event`, `keyring` or `query`, or a `node` rule with `write`.
+- A token or a role in a namespace can link a policy or a role of its namespace or of `default`. The rules of a linked policy from `default` apply in the namespace of the token. The namespace blocks of that policy apply only to a token in `default` (OpenMiso decision).
+- The resolver reads the policy defaults and the role defaults of the namespace each time that it resolves a token. So a change of the defaults applies to all tokens in the namespace, and not only to new tokens (OpenMiso decision).
+- A create, an update or a delete of a namespace needs `operator:write`, or `policy = "write"` in a namespace block that matches the name. A read needs `operator:read`, or any access in the namespace. The list shows only the namespaces that the token can read, and it sets the header `X-Miso-Results-Filtered-By-ACLs`.
+- An auth method in `default` can have `NamespaceRules`. Each rule has a `Selector` and a `BindNamespace`, which can have template values. The first rule that matches gives the namespace of the token. Without a match, the token is in the namespace of the auth method.
+
+### Requests
+
+- A request selects a namespace in this order:
+  1. the `Namespace` field of the body
+  2. the `ns` query parameter
+  3. the `X-Miso-Namespace` header. Phase 3 changed the `X-Consul-` prefix of the headers to `X-Miso-`.
+  4. the namespace of the request token
+  5. `default`
+- The auth method API documents this order, and OpenMiso uses it for each endpoint.
+- The agent keeps its local services and checks by namespace and ID. A service definition has a `namespace` field. A service does not get the namespace of its token.
+- The HTTP flags of the CLI get `-namespace`. The `api` module already reads the environment variable `MISO_NAMESPACE`.
+
+### Endpoints and CLI
+
+- The HTTP endpoints are the five endpoints of the public API. The `partition` query parameter accepts only `default`.
+- An update replaces the definition. A `Name` in the body must be empty or the same as the name in the path (OpenMiso decision).
+- The RPC endpoints are `Namespace.Apply`, `Namespace.Read` and `Namespace.List`.
+- `miso namespace` has the subcommands `create`, `read`, `update`, `write`, `delete` and `list`, with the flags of the public CLI documents. `update -merge-acls` and `update -merge-meta` merge in the CLI. `write` reads JSON or CUE, because CUE replaces HCL ([ADR-0007](/decisions/adr-0007-cue-replaces-hcl--01a260d9043e.md)).
+
+### Delete
+
+- A delete sets `DeletedAt` through raft. A read of the namespace still works.
+- A leader routine deletes the data of each marked namespace, table by table. Each raft write deletes at most 128 objects. When no data stays, the routine deletes the namespace with `NamespaceDeleteRequestType`.
+- `DeletedAt` is in the state, so a new leader continues the delete.
+
+### Datacenters
+
+- In a WAN federation, the primary datacenter owns the namespaces. A write in a secondary datacenter goes to the primary datacenter. The secondary datacenters replicate the namespaces, as they replicate the ACL policies.
+
+### DNS and the mesh
+
+- A service name has the forms `[<tag>.]<service>.service[.<namespace>.ns][.<datacenter>.dc].<domain>` and `[<tag>.]<service>.service.<namespace>.<datacenter>.<domain>`. The `.connect` and the `.ingress` names use the same forms. A virtual IP name has the form `<service>.virtual[.<namespace>].<peer>.<domain>`. A `.ap` label accepts only `default`.
+- A name without a namespace label uses `default`. OpenMiso does not add an option that changes this.
+- An upstream has `destination_namespace`. The SPIFFE ID and the SNI name of a service have its namespace.
+- The intention match uses the nine levels of the public precedence table. When two intentions have the same level, `deny` wins.
+
+### Mixed versions
+
+- A server of an earlier OpenMiso version does not know the `Namespace` field. It can put the objects of each namespace in `default`. So the leader refuses a namespace create until each server runs a version with namespaces (OpenMiso decision).
+
+### Steps
+
+1. The data model: `EnterpriseMeta.Namespace`, the name rules, the conversions and `structs.Namespace`. Nothing writes another namespace.
+2. The state store: the namespace table, the raft types, the FSM, the index keys and the wildcard reads.
+3. ACL: the authorizer context, the rules parser, the ACL objects in a namespace, the defaults and the auth methods.
+4. The endpoints: RPC, HTTP, the namespace of a request, the local state of the agent and the CLI.
+5. The delete routine.
+6. The replication to the secondary datacenters.
+7. DNS, the upstreams, the intentions and the names of the mesh.
+8. The end: the end conditions and the metrics.
+
+### End conditions
+
+- For each table in a namespace, a test shows that a token in one namespace cannot read or write the objects of another namespace.
+- Tests check each field of the namespace endpoints and of `miso namespace`.
+- A delete removes all data of the namespace and then the namespace, also after a change of the leader.
+- A snapshot from before Phase 7 restores, and each object is in `default`.
+- Tests resolve each DNS name form of this ADR.
+
+## Consequences
+
+- Phase 7 changes many functions of the state store, ACL and the endpoints. The ratchet counts each changed function, so many old functions become smaller helper functions.
+- Each step adds lines to `CHANGELOG.md` for the changes that a user can see.
+- OpenMiso does not try to be compatible with the snapshots or the raft logs of Consul Enterprise.
+- A reviewer must check the source of each part of the feature. It must come from the public documents of this concept, or from this ADR.
