@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -16,7 +16,7 @@ import (
 func TestStore_Load(t *testing.T) {
 	dataDir := testutil.TempDir(t, "datadir")
 	tokenFile := filepath.Join(dataDir, tokensPath)
-	logger := hclog.New(nil)
+	logger := logging.NewStderr()
 	store := new(Store)
 
 	t.Run("with empty store", func(t *testing.T) {
@@ -210,7 +210,7 @@ func TestStore_WithPersistenceLock(t *testing.T) {
 			ACLReplicationToken:            "replication-token",
 			ACLConfigFileRegistrationToken: "registration-token",
 		}
-		err := store.Load(cfg, hclog.New(nil))
+		err := store.Load(cfg, logging.NewStderr())
 		require.NoError(t, err)
 
 		return dataDir, store

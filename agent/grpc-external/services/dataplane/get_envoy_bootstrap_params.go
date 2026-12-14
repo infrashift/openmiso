@@ -18,6 +18,7 @@ import (
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/xds/accesslogs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto-public/pbdataplane"
 )
 
@@ -64,7 +65,7 @@ func (s *Server) GetEnvoyBootstrapParams(ctx context.Context, req *pbdataplane.G
 		nil,
 		store,
 		svc.ToNodeService(),
-		logger,
+		logging.ToSlog(logger),
 	)
 	if err != nil {
 		logger.Error("Error merging with central config", "error", err)

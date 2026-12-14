@@ -58,7 +58,7 @@ func (s *serverGatewayServices) Notify(ctx context.Context, req *structs.Service
 					Index:   index,
 				},
 			}
-			aclfilter.New(authz, s.deps.Logger).Filter(response)
+			aclfilter.New(authz, s.deps.slogLogger()).Filter(response)
 
 			return index, response, nil
 		},

@@ -73,7 +73,7 @@ func (s *serverIntentionUpstreams) Notify(ctx context.Context, req *structs.Serv
 					Backend: structs.QueryBackendBlocking,
 				},
 			}
-			aclfilter.New(authz, s.deps.Logger).Filter(result)
+			aclfilter.New(authz, s.deps.slogLogger()).Filter(result)
 
 			return index, result, nil
 		},

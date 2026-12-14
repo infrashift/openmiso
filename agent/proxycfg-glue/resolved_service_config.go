@@ -57,7 +57,7 @@ func (s *serverResolvedServiceConfig) Notify(ctx context.Context, req *structs.S
 				return 0, nil, err
 			}
 
-			reply, err := configentry.ComputeResolvedServiceConfig(req, entries, s.deps.Logger)
+			reply, err := configentry.ComputeResolvedServiceConfig(req, entries, s.deps.slogLogger())
 			if err != nil {
 				return 0, nil, err
 			}

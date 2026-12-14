@@ -18,6 +18,7 @@ import (
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/consul"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
@@ -1024,7 +1025,7 @@ func testManager(t *testing.T, mut func(*Config)) (*Manager, *testSigner) {
 	signer := newTestSigner(t, nil, nil)
 
 	deps := Deps{
-		Logger:      testutil.Logger(t),
+		Logger:      logging.ToSlog(testutil.Logger(t)),
 		RootsReader: signer.RootsReader,
 		CertSigner:  signer,
 		Config: Config{

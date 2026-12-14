@@ -17,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/agent/configentry"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // Health endpoint is used to query the health information
@@ -260,9 +261,9 @@ func (h *Health) ServiceNodes(args *structs.ServiceSpecificRequest, reply *struc
 				for _, node := range resolvedNodes {
 					ns := node.Service
 					if ns.IsSidecarProxy() || ns.IsGateway() {
-						cfgIndex, mergedns, err := configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, h.logger)
-						if err != nil {
-							return err
+						cfgIndex, mergedns, mergeErr := configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, logging.ToSlog(h.logger))
+						if mergeErr != nil {
+							return mergeErr
 						}
 						if cfgIndex > index {
 							index = cfgIndex

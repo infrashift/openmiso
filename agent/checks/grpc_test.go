@@ -8,17 +8,16 @@ import (
 	"crypto/tls"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"os"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/mock"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 
 	"google.golang.org/grpc"
@@ -121,10 +120,7 @@ func TestGRPC_Proxied(t *testing.T) {
 	t.Parallel()
 
 	notif := mock.NewNotify()
-	logger := hclog.New(&hclog.LoggerOptions{
-		Name:   uniqueID(),
-		Output: io.Discard,
-	})
+	logger := logging.NewDiscard()
 
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
@@ -155,10 +151,7 @@ func TestGRPC_NotProxied(t *testing.T) {
 	t.Parallel()
 
 	notif := mock.NewNotify()
-	logger := hclog.New(&hclog.LoggerOptions{
-		Name:   uniqueID(),
-		Output: io.Discard,
-	})
+	logger := logging.NewDiscard()
 
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)

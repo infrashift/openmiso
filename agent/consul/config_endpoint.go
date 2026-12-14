@@ -19,6 +19,7 @@ import (
 	"github.com/infrashift/openmiso/agent/configentry"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 var ConfigSummaries = []prometheus.SummaryDefinition{
@@ -522,7 +523,7 @@ func (c *ConfigEntry) ResolveServiceConfig(args *structs.ServiceConfigRequest, r
 			thisReply, err := configentry.ComputeResolvedServiceConfig(
 				args,
 				entries,
-				c.logger,
+				logging.ToSlog(c.logger),
 			)
 			if err != nil {
 				return err

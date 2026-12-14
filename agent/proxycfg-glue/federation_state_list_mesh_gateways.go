@@ -63,7 +63,7 @@ func (s *serverFederationStateListMeshGateways) Notify(ctx context.Context, req 
 					Backend: structs.QueryBackendBlocking,
 				},
 			}
-			aclfilter.New(authz, s.deps.Logger).Filter(rsp)
+			aclfilter.New(authz, s.deps.slogLogger()).Filter(rsp)
 
 			return index, rsp, nil
 		},

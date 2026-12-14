@@ -6,15 +6,16 @@ package ae
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -404,9 +405,7 @@ func (m *mock) SyncChanges() error {
 }
 
 func testSyncer(t *testing.T) *StateSyncer {
-	logger := hclog.New(&hclog.LoggerOptions{
-		Output: testutil.NewLogBuffer(t),
-	})
+	logger := slog.New(logging.NewHandler(testutil.NewLogBuffer(t), nil))
 
 	l := NewStateSyncer(nil, time.Second, nil, logger)
 	l.stagger = func(d time.Duration) time.Duration { return d }

@@ -21,12 +21,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"golang.org/x/time/rate"
@@ -34,6 +34,7 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/lib"
 	"github.com/infrashift/openmiso/lib/ttlcache"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // TODO(kit): remove the namespace from these once the metrics themselves change
@@ -181,7 +182,7 @@ type ResultMeta struct {
 
 // Options are options for the Cache.
 type Options struct {
-	Logger hclog.Logger
+	Logger *slog.Logger
 
 	// EntryFetchMaxBurst max burst size of RateLimit for a single cache entry
 	EntryFetchMaxBurst int
@@ -203,7 +204,7 @@ func applyDefaultValuesOnOptions(options Options) Options {
 		options.EntryFetchMaxBurst = DefaultEntryFetchMaxBurst
 	}
 	if options.Logger == nil {
-		options.Logger = hclog.New(nil)
+		options.Logger = logging.NewStderr()
 	}
 	return options
 }

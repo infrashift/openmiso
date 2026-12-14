@@ -5,9 +5,9 @@ package configentry
 
 import (
 	"fmt"
+	"log/slog"
 
 	"dario.cat/mergo"
-	"github.com/hashicorp/go-hclog"
 	"github.com/mitchellh/copystructure"
 
 	"github.com/infrashift/openmiso/agent/structs"
@@ -16,7 +16,7 @@ import (
 func ComputeResolvedServiceConfig(
 	args *structs.ServiceConfigRequest,
 	entries *ResolvedServiceConfigSet,
-	logger hclog.Logger,
+	logger *slog.Logger,
 ) (*structs.ServiceConfigResponse, error) {
 	var thisReply structs.ServiceConfigResponse
 

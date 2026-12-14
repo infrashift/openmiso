@@ -20,6 +20,7 @@ import (
 	"github.com/infrashift/openmiso/agent/local"
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 const source proxycfg.ProxySource = "catalog"
@@ -186,7 +187,7 @@ func (s *syncer) fetchAndRegister() (memdb.WatchSet, error) {
 		return nil, kindErr
 	}
 
-	_, ns, err = configentry.MergeNodeServiceWithCentralConfig(ws, store, ns, s.logger)
+	_, ns, err = configentry.MergeNodeServiceWithCentralConfig(ws, store, ns, logging.ToSlog(s.logger))
 	if err != nil {
 		s.logger.Error("failed to merge with central config", "error", err.Error())
 		return nil, err

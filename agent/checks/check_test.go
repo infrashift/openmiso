@@ -28,6 +28,7 @@ import (
 	"github.com/infrashift/openmiso/agent/mock"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/freeport"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
@@ -58,7 +59,7 @@ func TestCheckMonitor_Script(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.status, func(t *testing.T) {
 			notif := mock.NewNotify()
-			logger := testutil.Logger(t)
+			logger := logging.ToSlog(testutil.Logger(t))
 			statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 
 			cid := structs.NewCheckID("foo", nil)
@@ -103,7 +104,7 @@ func TestCheckMonitor_Args(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.status, func(t *testing.T) {
 			notif := mock.NewNotify()
-			logger := testutil.Logger(t)
+			logger := logging.ToSlog(testutil.Logger(t))
 			statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 			cid := structs.NewCheckID("foo", nil)
 
@@ -137,7 +138,7 @@ func TestCheckMonitor_Timeout(t *testing.T) {
 
 	// t.Parallel() // timing test. no parallel
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 
 	cid := structs.NewCheckID("foo", nil)
@@ -172,7 +173,7 @@ func TestCheckMonitor_RandomStagger(t *testing.T) {
 
 	// t.Parallel() // timing test. no parallel
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 
 	cid := structs.NewCheckID("foo", nil)
@@ -204,7 +205,7 @@ func TestCheckMonitor_RandomStagger(t *testing.T) {
 func TestCheckMonitor_LimitOutput(t *testing.T) {
 	t.Parallel()
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
 
@@ -235,7 +236,7 @@ func TestCheckTTL(t *testing.T) {
 
 	// t.Parallel() // timing test. no parallel
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	cid := structs.NewCheckID("foo", nil)
 
 	check := &CheckTTL{
@@ -361,7 +362,7 @@ func TestCheckHTTP(t *testing.T) {
 			defer server.Close()
 
 			notif := mock.NewNotify()
-			logger := testutil.Logger(t)
+			logger := logging.ToSlog(testutil.Logger(t))
 			statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 
 			cid := structs.NewCheckID("foo", nil)
@@ -404,7 +405,7 @@ func TestCheckHTTP_Proxied(t *testing.T) {
 
 	notif := mock.NewNotify()
 
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
 
@@ -440,7 +441,7 @@ func TestCheckHTTP_NotProxied(t *testing.T) {
 	defer server.Close()
 
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
 
@@ -478,7 +479,7 @@ func TestCheckHTTP_DisableRedirects(t *testing.T) {
 	defer server2.Close()
 
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
 
@@ -595,7 +596,7 @@ func TestCheckMaxOutputSize(t *testing.T) {
 	defer server.Close()
 
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	maxOutputSize := 32
 	cid := structs.NewCheckID("bar", nil)
 
@@ -633,7 +634,7 @@ func TestCheckHTTPTimeout(t *testing.T) {
 	defer server.Close()
 
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 
 	cid := structs.NewCheckID("bar", nil)
@@ -697,7 +698,7 @@ func TestCheckHTTPBody(t *testing.T) {
 			notif := mock.NewNotify()
 
 			cid := structs.NewCheckID("checkbody", nil)
-			logger := testutil.Logger(t)
+			logger := logging.ToSlog(testutil.Logger(t))
 			check := &CheckHTTP{
 				CheckID:       cid,
 				HTTP:          server.URL,
@@ -730,7 +731,7 @@ func TestCheckHTTPBody(t *testing.T) {
 func TestCheckHTTP_disablesKeepAlives(t *testing.T) {
 	t.Parallel()
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	cid := structs.NewCheckID("foo", nil)
 
 	check := &CheckHTTP{
@@ -772,7 +773,7 @@ func TestCheckHTTP_TLS_SkipVerify(t *testing.T) {
 	}
 
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 
 	cid := structs.NewCheckID("skipverify_true", nil)
@@ -814,7 +815,7 @@ func TestCheckHTTP_TLS_BadVerify(t *testing.T) {
 	}
 
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("skipverify_false", nil)
 
@@ -876,7 +877,7 @@ func mockTCPServer(network string) net.Listener {
 
 func expectTCPStatus(t *testing.T, tcp string, status string) {
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
 
@@ -903,7 +904,7 @@ func TestStatusHandlerUpdateStatusAfterConsecutiveChecksThresholdIsReached(t *te
 	t.Parallel()
 	cid := structs.NewCheckID("foo", nil)
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 2, 2, 3)
 
 	// Set the initial status to passing after a single success
@@ -953,7 +954,7 @@ func TestStatusHandlerResetCountersOnNonIdenticalsConsecutiveChecks(t *testing.T
 	t.Parallel()
 	cid := structs.NewCheckID("foo", nil)
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 2, 2, 3)
 
 	// Set the initial status to passing after a single success
@@ -1012,7 +1013,7 @@ func TestStatusHandlerWarningAndCriticalThresholdsTheSameSetsCritical(t *testing
 	t.Parallel()
 	cid := structs.NewCheckID("foo", nil)
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 2, 3, 3)
 
 	// Set the initial status to passing after a single success
@@ -1049,7 +1050,7 @@ func TestStatusHandlerMaintainWarningStatusWhenCheckIsFlapping(t *testing.T) {
 	t.Parallel()
 	cid := structs.NewCheckID("foo", nil)
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 3, 3, 5)
 
 	// Set the initial status to passing after a single success.
@@ -1212,7 +1213,7 @@ func mockUDPServer(ctx context.Context, network string, port int) {
 
 func expectUDPStatus(t *testing.T, udp string, status string) {
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
 
@@ -1237,7 +1238,7 @@ func expectUDPStatus(t *testing.T, udp string, status string) {
 
 func expectUDPTimeout(t *testing.T, udp string, status string) {
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
 
@@ -1327,7 +1328,7 @@ func TestCheckH2PING(t *testing.T) {
 			target := serverAddress.String()
 
 			notif := mock.NewNotify()
-			logger := testutil.Logger(t)
+			logger := logging.ToSlog(testutil.Logger(t))
 			statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 			cid := structs.NewCheckID("foo", nil)
 			tlsCfg := &api.TLSConfig{
@@ -1379,7 +1380,7 @@ func TestCheckH2PING_TLS_BadVerify(t *testing.T) {
 	target := serverAddress.String()
 
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
 	tlsCfg := &api.TLSConfig{}
@@ -1419,7 +1420,7 @@ func TestCheckH2PINGInvalidListener(t *testing.T) {
 	t.Parallel()
 
 	notif := mock.NewNotify()
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 	cid := structs.NewCheckID("foo", nil)
 	tlsCfg := &api.TLSConfig{
@@ -1482,7 +1483,7 @@ func TestCheckH2CPING(t *testing.T) {
 			target := serverAddress.String()
 
 			notif := mock.NewNotify()
-			logger := testutil.Logger(t)
+			logger := logging.ToSlog(testutil.Logger(t))
 			statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 			cid := structs.NewCheckID("foo", nil)
 			check := &CheckH2PING{
@@ -1780,7 +1781,7 @@ func TestCheck_Docker(t *testing.T) {
 			}
 
 			notif, upd := mock.NewNotifyChan()
-			logger := testutil.Logger(t)
+			logger := logging.ToSlog(testutil.Logger(t))
 			statusHandler := NewStatusHandler(notif, logger, 0, 0, 0)
 			id := structs.NewCheckID("chk", nil)
 

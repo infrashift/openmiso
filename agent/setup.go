@@ -153,7 +153,7 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 	d.RuntimeConfig = cfg
 	d.Tokens = new(token.Store)
 
-	cfg.Cache.Logger = d.Logger.Named("cache")
+	cfg.Cache.Logger = logging.ToSlog(d.Logger.Named("cache"))
 	// cache-types are not registered yet, but they won't be used until the components are started.
 	d.Cache = cache.New(cfg.Cache)
 	d.ViewStore = submatview.NewStore(d.Logger.Named("viewstore"))
@@ -163,7 +163,7 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 
 	// TODO: create leafCertManager in BaseDeps once NetRPC is available without Agent
 	d.LeafCertManager = leafcert.NewManager(leafcert.Deps{
-		Logger:      d.Logger.Named("leaf-certs"),
+		Logger:      logging.ToSlog(d.Logger.Named("leaf-certs")),
 		CertSigner:  leafcert.NewNetRPCCertSigner(d.NetRPC),
 		RootsReader: leafcert.NewCachedRootsReader(d.Cache, cfg.Datacenter),
 		Config: leafcert.Config{

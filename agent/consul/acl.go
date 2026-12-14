@@ -1112,7 +1112,7 @@ func (r *ACLResolver) ResolveTokenAndDefaultMeta(
 }
 
 func filterACLWithAuthorizer(logger hclog.Logger, authorizer acl.Authorizer, subj interface{}) {
-	aclfilter.New(authorizer, logger).Filter(subj)
+	aclfilter.New(authorizer, logging.ToSlog(logger)).Filter(subj)
 }
 
 // filterACL uses the ACLResolver to resolve the token in an acl.Authorizer,

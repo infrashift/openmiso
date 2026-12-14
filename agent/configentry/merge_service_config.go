@@ -5,9 +5,9 @@ package configentry
 
 import (
 	"fmt"
+	"log/slog"
 
 	"dario.cat/mergo"
-	"github.com/hashicorp/go-hclog"
 	memdb "github.com/hashicorp/go-memdb"
 	"github.com/mitchellh/copystructure"
 
@@ -27,7 +27,8 @@ func MergeNodeServiceWithCentralConfig(
 	ws memdb.WatchSet,
 	state StateStore,
 	ns *structs.NodeService,
-	logger hclog.Logger) (uint64, *structs.NodeService, error) {
+	logger *slog.Logger,
+) (uint64, *structs.NodeService, error) {
 
 	serviceName := ns.Service
 	var upstreams []structs.PeeredServiceName

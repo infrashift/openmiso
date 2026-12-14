@@ -93,7 +93,7 @@ func (s *serverIntentions) Notify(ctx context.Context, req *structs.ServiceSpeci
 				Intentions: structs.Intentions(ixns),
 			}
 
-			aclfilter.New(authz, s.deps.Logger).Filter(indexedIntentions)
+			aclfilter.New(authz, s.deps.slogLogger()).Filter(indexedIntentions)
 
 			sort.Sort(structs.IntentionPrecedenceSorter(indexedIntentions.Intentions))
 

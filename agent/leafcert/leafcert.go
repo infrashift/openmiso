@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
@@ -15,6 +15,7 @@ import (
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/lib/ttlcache"
+	"github.com/infrashift/openmiso/logging"
 )
 
 const (
@@ -90,7 +91,7 @@ func (c Config) withDefaults() Config {
 
 type Deps struct {
 	Config Config
-	Logger hclog.Logger
+	Logger *slog.Logger
 
 	// RootsReader is an interface to access connect CA roots.
 	RootsReader RootsReader
@@ -112,7 +113,7 @@ func NewManager(deps Deps) *Manager {
 	deps.Config = deps.Config.withDefaults()
 
 	if deps.Logger == nil {
-		deps.Logger = hclog.NewNullLogger()
+		deps.Logger = logging.NewDiscard()
 	}
 	if deps.RootsReader == nil {
 		panic("RootsReader is required")
@@ -145,7 +146,7 @@ func NewManager(deps Deps) *Manager {
 }
 
 type Manager struct {
-	logger hclog.Logger
+	logger *slog.Logger
 
 	// config contains agent configuration necessary for the cert manager to operate.
 	config Config

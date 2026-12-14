@@ -175,7 +175,7 @@ func (h *serverHealthBlocking) filterACL(authz *acl.AuthorizerContext, token str
 	if err != nil {
 		return err
 	}
-	aclfilter.New(authorizer, h.deps.Logger).Filter(subj)
+	aclfilter.New(authorizer, h.deps.slogLogger()).Filter(subj)
 	return nil
 }
 

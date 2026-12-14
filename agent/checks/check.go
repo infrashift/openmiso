@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -21,8 +22,8 @@ import (
 
 	http2 "golang.org/x/net/http2"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 
 	"github.com/armon/circbuf"
 	"github.com/hashicorp/go-cleanhttp"
@@ -75,10 +76,12 @@ type CheckMonitor struct {
 	ScriptArgs    []string
 	Interval      time.Duration
 	Timeout       time.Duration
-	Logger        hclog.Logger
+	Logger        *slog.Logger
 	OutputMaxSize int
 	StatusHandler *StatusHandler
 
+	// logCtx is the context of the trace lines. Start sets it.
+	logCtx   context.Context
 	stop     bool
 	stopCh   chan struct{}
 	stopLock sync.Mutex
@@ -91,6 +94,7 @@ func (c *CheckMonitor) Start() {
 	defer c.stopLock.Unlock()
 	c.stop = false
 	c.stopCh = make(chan struct{})
+	c.logCtx = context.Background()
 	go c.run()
 }
 
@@ -151,7 +155,7 @@ func (c *CheckMonitor) check() {
 			outputStr = fmt.Sprintf("Captured %d of %d bytes\n...\n%s",
 				output.Size(), output.TotalWritten(), outputStr)
 		}
-		c.Logger.Trace("Check output",
+		logging.Trace(c.logCtx, c.Logger, "Check output",
 			"check", c.CheckID.String(),
 			"output", outputStr,
 		)
@@ -240,7 +244,7 @@ type CheckTTL struct {
 	CheckID   structs.CheckID
 	ServiceID structs.ServiceID
 	TTL       time.Duration
-	Logger    hclog.Logger
+	Logger    *slog.Logger
 
 	timer *time.Timer
 
@@ -346,7 +350,7 @@ type CheckHTTP struct {
 	Body             string
 	Interval         time.Duration
 	Timeout          time.Duration
-	Logger           hclog.Logger
+	Logger           *slog.Logger
 	TLSClientConfig  *tls.Config
 	OutputMaxSize    int
 	StatusHandler    *StatusHandler
@@ -523,7 +527,7 @@ type CheckH2PING struct {
 	H2PING          string
 	Interval        time.Duration
 	Timeout         time.Duration
-	Logger          hclog.Logger
+	Logger          *slog.Logger
 	TLSClientConfig *tls.Config
 	StatusHandler   *StatusHandler
 
@@ -533,7 +537,13 @@ type CheckH2PING struct {
 	stopWg   sync.WaitGroup
 }
 
-func shutdownHTTP2ClientConn(clientConn *http2.ClientConn, timeout time.Duration, checkIDString string, logger hclog.Logger) {
+// connShutdowner shuts down a client connection. *http2.ClientConn implements
+// it.
+type connShutdowner interface {
+	Shutdown(ctx context.Context) error
+}
+
+func shutdownHTTP2ClientConn(clientConn connShutdowner, timeout time.Duration, checkIDString string, logger *slog.Logger) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout/2)
 	defer cancel()
 	err := clientConn.Shutdown(ctx)
@@ -636,7 +646,7 @@ type CheckTCP struct {
 	TCP             string
 	Interval        time.Duration
 	Timeout         time.Duration
-	Logger          hclog.Logger
+	Logger          *slog.Logger
 	TLSClientConfig *tls.Config
 	StatusHandler   *StatusHandler
 
@@ -733,7 +743,7 @@ type CheckUDP struct {
 	Message       string
 	Interval      time.Duration
 	Timeout       time.Duration
-	Logger        hclog.Logger
+	Logger        *slog.Logger
 	StatusHandler *StatusHandler
 
 	dialer   *net.Dialer
@@ -863,11 +873,13 @@ type CheckDocker struct {
 	DockerContainerID string
 	Shell             string
 	Interval          time.Duration
-	Logger            hclog.Logger
+	Logger            *slog.Logger
 	Client            *DockerClient
 	StatusHandler     *StatusHandler
 
-	stop chan struct{}
+	// logCtx is the context of the trace lines. Start sets it.
+	logCtx context.Context
+	stop   chan struct{}
 }
 
 func (c *CheckDocker) Start() {
@@ -876,8 +888,9 @@ func (c *CheckDocker) Start() {
 	}
 
 	if c.Logger == nil {
-		c.Logger = hclog.New(&hclog.LoggerOptions{Output: io.Discard})
+		c.Logger = logging.NewDiscard()
 	}
+	c.logCtx = context.Background()
 
 	if c.Shell == "" {
 		c.Shell = os.Getenv("SHELL")
@@ -928,7 +941,7 @@ func (c *CheckDocker) check() {
 		if int(b.TotalWritten()) > len(out) {
 			out = fmt.Sprintf("Captured %d of %d bytes\n...\n%s", len(out), b.TotalWritten(), out)
 		}
-		c.Logger.Trace("Check output",
+		logging.Trace(c.logCtx, c.Logger, "Check output",
 			"check", c.CheckID.String(),
 			"output", out,
 		)
@@ -990,7 +1003,7 @@ type CheckGRPC struct {
 	Interval        time.Duration
 	Timeout         time.Duration
 	TLSClientConfig *tls.Config
-	Logger          hclog.Logger
+	Logger          *slog.Logger
 	StatusHandler   *StatusHandler
 
 	probe    *GrpcHealthProbe
@@ -1070,7 +1083,7 @@ type CheckOSService struct {
 	OSService     string
 	Interval      time.Duration
 	Timeout       time.Duration
-	Logger        hclog.Logger
+	Logger        *slog.Logger
 	StatusHandler *StatusHandler
 	Client        *OSServiceClient
 
@@ -1188,7 +1201,7 @@ func (c *CheckOSService) check() {
 // reaches the given threshold.
 type StatusHandler struct {
 	inner                  CheckNotifier
-	logger                 hclog.Logger
+	logger                 *slog.Logger
 	successBeforePassing   int
 	successCounter         int
 	failuresBeforeWarning  int
@@ -1197,7 +1210,7 @@ type StatusHandler struct {
 }
 
 // NewStatusHandler set counters values to threshold in order to immediatly update status after first check.
-func NewStatusHandler(inner CheckNotifier, logger hclog.Logger, successBeforePassing, failuresBeforeWarning, failuresBeforeCritical int) *StatusHandler {
+func NewStatusHandler(inner CheckNotifier, logger *slog.Logger, successBeforePassing, failuresBeforeWarning, failuresBeforeCritical int) *StatusHandler {
 	return &StatusHandler{
 		logger:                 logger,
 		inner:                  inner,

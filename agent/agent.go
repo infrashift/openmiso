@@ -613,7 +613,7 @@ func (a *Agent) Start(ctx context.Context) error {
 
 	// create the state synchronization manager which performs
 	// regular and on-demand state synchronizations (anti-entropy).
-	a.sync = ae.NewStateSyncer(a.State, c.AEInterval, a.shutdownCh, a.logger)
+	a.sync = ae.NewStateSyncer(a.State, c.AEInterval, a.shutdownCh, logging.ToSlog(a.logger))
 
 	err = validateFIPSConfig(a.config)
 	if err != nil {
@@ -2923,7 +2923,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 			}
 		}
 
-		statusHandler := checks.NewStatusHandler(a.State, a.logger, chkType.SuccessBeforePassing, chkType.FailuresBeforeWarning, chkType.FailuresBeforeCritical)
+		statusHandler := checks.NewStatusHandler(a.State, logging.ToSlog(a.logger), chkType.SuccessBeforePassing, chkType.FailuresBeforeWarning, chkType.FailuresBeforeCritical)
 		sid := check.CompoundServiceID()
 
 		cid := check.CompoundCheckID()
@@ -2941,7 +2941,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				CheckID:       cid,
 				ServiceID:     sid,
 				TTL:           chkType.TTL,
-				Logger:        a.logger,
+				Logger:        logging.ToSlog(a.logger),
 				OutputMaxSize: maxOutputSize,
 			}
 
@@ -2981,7 +2981,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				DisableRedirects: chkType.DisableRedirects,
 				Interval:         chkType.Interval,
 				Timeout:          chkType.Timeout,
-				Logger:           a.logger,
+				Logger:           logging.ToSlog(a.logger),
 				OutputMaxSize:    maxOutputSize,
 				TLSClientConfig:  tlsClientConfig,
 				StatusHandler:    statusHandler,
@@ -3027,7 +3027,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				TCP:             chkType.TCP,
 				Interval:        chkType.Interval,
 				Timeout:         chkType.Timeout,
-				Logger:          a.logger,
+				Logger:          logging.ToSlog(a.logger),
 				TLSClientConfig: tlsClientConfig,
 				StatusHandler:   statusHandler,
 			}
@@ -3053,7 +3053,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				UDP:           chkType.UDP,
 				Interval:      chkType.Interval,
 				Timeout:       chkType.Timeout,
-				Logger:        a.logger,
+				Logger:        logging.ToSlog(a.logger),
 				StatusHandler: statusHandler,
 			}
 			udp.Start()
@@ -3083,7 +3083,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				GRPC:            chkType.GRPC,
 				Interval:        chkType.Interval,
 				Timeout:         chkType.Timeout,
-				Logger:          a.logger,
+				Logger:          logging.ToSlog(a.logger),
 				TLSClientConfig: tlsClientConfig,
 				StatusHandler:   statusHandler,
 			}
@@ -3134,7 +3134,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				Shell:             chkType.Shell,
 				ScriptArgs:        chkType.ScriptArgs,
 				Interval:          chkType.Interval,
-				Logger:            a.logger,
+				Logger:            logging.ToSlog(a.logger),
 				Client:            a.dockerClient,
 				StatusHandler:     statusHandler,
 			}
@@ -3170,7 +3170,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				OSService:     chkType.OSService,
 				Timeout:       chkType.Timeout,
 				Interval:      chkType.Interval,
-				Logger:        a.logger,
+				Logger:        logging.ToSlog(a.logger),
 				Client:        a.osServiceClient,
 				StatusHandler: statusHandler,
 			}
@@ -3196,7 +3196,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				ScriptArgs:    chkType.ScriptArgs,
 				Interval:      chkType.Interval,
 				Timeout:       chkType.Timeout,
-				Logger:        a.logger,
+				Logger:        logging.ToSlog(a.logger),
 				OutputMaxSize: maxOutputSize,
 				StatusHandler: statusHandler,
 			}
@@ -3227,7 +3227,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				H2PING:          chkType.H2PING,
 				Interval:        chkType.Interval,
 				Timeout:         chkType.Timeout,
-				Logger:          a.logger,
+				Logger:          logging.ToSlog(a.logger),
 				TLSClientConfig: tlsClientConfig,
 				StatusHandler:   statusHandler,
 			}

@@ -8,6 +8,7 @@ package proxycfgglue
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
@@ -23,6 +24,7 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/submatview"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
@@ -35,6 +37,15 @@ type ServerDataSourceDeps struct {
 	Logger         hclog.Logger
 	ACLResolver    submatview.ACLResolver
 	GetStore       func() Store // semscope: allow(NASA-P10-09) watch.ServerLocalNotify takes this function.
+}
+
+// slogLogger returns Logger as a *slog.Logger. It returns nil when the deps have
+// no logger, so that a callee such as aclfilter.New can use its default.
+func (d *ServerDataSourceDeps) slogLogger() *slog.Logger {
+	if d.Logger == nil {
+		return nil
+	}
+	return logging.ToSlog(d.Logger)
 }
 
 // Store is the state store interface required for server-local data sources.

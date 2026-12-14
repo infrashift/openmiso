@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/hashicorp/serf/coordinate"
 	"github.com/stretchr/testify/require"
@@ -15,13 +14,14 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/types"
 )
 
 func TestACL_filterImported_IndexedHealthChecks(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	type testCase struct {
 		policyRules string
@@ -95,7 +95,7 @@ func TestACL_filterImported_IndexedHealthChecks(t *testing.T) {
 func TestACL_filterImported_IndexedNodes(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	type testCase struct {
 		policyRules string
@@ -170,7 +170,7 @@ func TestACL_filterImported_IndexedNodes(t *testing.T) {
 func TestACL_filterImported_IndexedNodeServices(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	type testCase struct {
 		policyRules string
@@ -255,7 +255,7 @@ func TestACL_filterImported_IndexedNodeServices(t *testing.T) {
 func TestACL_filterImported_IndexedNodeServiceList(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	type testCase struct {
 		policyRules string
@@ -339,7 +339,7 @@ func TestACL_filterImported_IndexedNodeServiceList(t *testing.T) {
 func TestACL_filterImported_IndexedServiceNodes(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	type testCase struct {
 		policyRules string
@@ -412,7 +412,7 @@ func TestACL_filterImported_IndexedServiceNodes(t *testing.T) {
 func TestACL_filterImported_CheckServiceNode(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	type testCase struct {
 		policyRules string
@@ -509,7 +509,7 @@ func TestACL_filterImported_CheckServiceNode(t *testing.T) {
 func TestACL_filterHealthChecks(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedHealthChecks {
 		return &structs.IndexedHealthChecks{
@@ -592,7 +592,7 @@ func TestACL_filterHealthChecks(t *testing.T) {
 func TestACL_filterIntentions(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedIntentions {
 		return &structs.IndexedIntentions{
@@ -672,7 +672,7 @@ func TestACL_filterServices(t *testing.T) {
 func TestACL_filterServiceNodes(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedServiceNodes {
 		return &structs.IndexedServiceNodes{
@@ -733,7 +733,7 @@ func TestACL_filterServiceNodes(t *testing.T) {
 func TestACL_filterNodeServices(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedNodeServices {
 		return &structs.IndexedNodeServices{
@@ -827,7 +827,7 @@ func TestACL_filterNodeServices(t *testing.T) {
 func TestACL_filterNodeServiceList(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedNodeServiceList {
 		return &structs.IndexedNodeServiceList{
@@ -917,7 +917,7 @@ func TestACL_filterNodeServiceList(t *testing.T) {
 func TestACL_filterGatewayServices(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedGatewayServices {
 		return &structs.IndexedGatewayServices{
@@ -957,7 +957,7 @@ func TestACL_filterGatewayServices(t *testing.T) {
 func TestACL_filterCheckServiceNodes(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedCheckServiceNodes {
 		return &structs.IndexedCheckServiceNodes{
@@ -1047,7 +1047,7 @@ func TestACL_filterCheckServiceNodes(t *testing.T) {
 func TestACL_filterPreparedQueryExecuteResponse(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.PreparedQueryExecuteResponse {
 		return &structs.PreparedQueryExecuteResponse{
@@ -1137,7 +1137,7 @@ func TestACL_filterPreparedQueryExecuteResponse(t *testing.T) {
 func TestACL_filterCoordinates(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedCoordinates {
 		return &structs.IndexedCoordinates{
@@ -1187,7 +1187,7 @@ func TestACL_filterCoordinates(t *testing.T) {
 func TestACL_filterSessions(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedSessions {
 		return &structs.IndexedSessions{
@@ -1237,7 +1237,7 @@ func TestACL_filterSessions(t *testing.T) {
 func TestACL_filterNodeDump(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedNodeDump {
 		return &structs.IndexedNodeDump{
@@ -1535,7 +1535,7 @@ func TestACL_filterNodes(t *testing.T) {
 func TestACL_filterIndexedNodesWithGateways(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedNodesWithGateways {
 		return &structs.IndexedNodesWithGateways{
@@ -1768,7 +1768,7 @@ func TestACL_filterIndexedNodesWithGateways(t *testing.T) {
 func TestACL_filterIndexedServiceDump(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedServiceDump {
 		return &structs.IndexedServiceDump{
@@ -1878,7 +1878,7 @@ func TestACL_filterIndexedServiceDump(t *testing.T) {
 func TestACL_filterDatacenterCheckServiceNodes(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.DatacenterIndexedCheckServiceNodes {
 		t.Helper()
@@ -2064,7 +2064,7 @@ func TestFilterACL_redactTokenSecrets(t *testing.T) {
 func TestACL_filterPreparedQueries(t *testing.T) {
 	t.Parallel()
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedPreparedQueries {
 		return &structs.IndexedPreparedQueries{
@@ -2151,7 +2151,7 @@ func TestACL_filterPreparedQueries(t *testing.T) {
 }
 
 func TestACL_filterServiceList(t *testing.T) {
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	makeList := func() *structs.IndexedServiceList {
 		return &structs.IndexedServiceList{

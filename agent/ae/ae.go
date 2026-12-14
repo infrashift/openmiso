@@ -6,11 +6,10 @@ package ae
 
 import (
 	"fmt"
+	"log/slog"
 	"math"
 	"sync"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/lib"
 	"github.com/infrashift/openmiso/logging"
@@ -65,7 +64,7 @@ type StateSyncer struct {
 	ShutdownCh chan struct{}
 
 	// Logger is the logger.
-	Logger hclog.Logger
+	Logger *slog.Logger
 
 	// ClusterSize returns the number of members in the cluster to
 	// allow staggering the sync runs based on cluster size.
@@ -116,16 +115,18 @@ const (
 	retryFailIntv = 15 * time.Second
 )
 
-func NewStateSyncer(state SyncState, intv time.Duration, shutdownCh chan struct{}, logger hclog.Logger) *StateSyncer {
+// NewStateSyncer returns a StateSyncer for state. A nil logger writes to the
+// standard error.
+func NewStateSyncer(state SyncState, intv time.Duration, shutdownCh chan struct{}, logger *slog.Logger) *StateSyncer {
 	if logger == nil {
-		logger = hclog.New(&hclog.LoggerOptions{})
+		logger = logging.NewStderr()
 	}
 
 	s := &StateSyncer{
 		State:             state,
 		Interval:          intv,
 		ShutdownCh:        shutdownCh,
-		Logger:            logger.Named(logging.AntiEntropy),
+		Logger:            logging.Named(logger, logging.AntiEntropy),
 		SyncFull:          NewTrigger(),
 		SyncChanges:       NewTrigger(),
 		serverUpInterval:  serverUpIntv,

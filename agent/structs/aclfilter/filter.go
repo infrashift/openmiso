@@ -5,11 +5,11 @@ package aclfilter
 
 import (
 	"fmt"
-
-	"github.com/hashicorp/go-hclog"
+	"log/slog"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 const (
@@ -21,13 +21,13 @@ const (
 // Filter is used to filter results based on ACL rules.
 type Filter struct {
 	authorizer acl.Authorizer
-	logger     hclog.Logger
+	logger     *slog.Logger
 }
 
 // New constructs a Filter with the given authorizer.
-func New(authorizer acl.Authorizer, logger hclog.Logger) *Filter {
+func New(authorizer acl.Authorizer, logger *slog.Logger) *Filter {
 	if logger == nil {
-		logger = hclog.NewNullLogger()
+		logger = logging.NewDiscard()
 	}
 	return &Filter{authorizer, logger}
 }

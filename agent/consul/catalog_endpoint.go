@@ -24,6 +24,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/types"
 )
 
@@ -783,9 +784,9 @@ func (c *Catalog) ServiceNodes(args *structs.ServiceSpecificRequest, reply *stru
 					mergedsn := sn
 					ns := sn.ToNodeService()
 					if ns.IsSidecarProxy() || ns.IsGateway() {
-						cfgIndex, mergedns, err := configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, c.logger)
-						if err != nil {
-							return err
+						cfgIndex, mergedns, mergeErr := configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, logging.ToSlog(c.logger))
+						if mergeErr != nil {
+							return mergeErr
 						}
 						if cfgIndex > index {
 							index = cfgIndex
@@ -987,7 +988,7 @@ func (c *Catalog) NodeServiceList(args *structs.NodeSpecificRequest, reply *stru
 				for _, ns := range services.Services {
 					mergedns := ns
 					if ns.IsSidecarProxy() || ns.IsGateway() {
-						cfgIndex, mergedns, err = configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, c.logger)
+						cfgIndex, mergedns, err = configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, logging.ToSlog(c.logger))
 						if err != nil {
 							return err
 						}
