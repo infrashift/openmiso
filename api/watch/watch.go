@@ -10,13 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/hashicorp/go-hclog"
 	consulapi "github.com/infrashift/openmiso/api"
 )
 
@@ -39,7 +39,9 @@ type Plan struct {
 	Handler       HandlerFunc
 	HybridHandler HybridHandlerFunc
 
-	Logger hclog.Logger
+	// Logger is the logger of the plan. If it is nil, the plan writes to
+	// LogOutput, or else to slog.Default.
+	Logger *slog.Logger
 	// Deprecated: Use Logger.
 	LogOutput io.Writer
 

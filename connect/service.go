@@ -106,8 +106,8 @@ func NewServiceWithConfig(serviceName string, config Config) (*Service, error) {
 	s.leafWatch = p
 	s.leafWatch.HybridHandler = s.leafWatchHandler
 
-	go s.rootsWatch.RunWithClientAndHclog(config.Client, s.logger)
-	go s.leafWatch.RunWithClientAndHclog(config.Client, s.logger)
+	go runWatch(s.rootsWatch, config.Client, s.logger)
+	go runWatch(s.leafWatch, config.Client, s.logger)
 
 	return s, nil
 }
@@ -347,4 +347,12 @@ func (s *Service) Ready() bool {
 // ongoing health Ready() should be used.
 func (s *Service) ReadyWait() <-chan struct{} {
 	return s.tlsCfg.ReadyWait()
+}
+
+// runWatch runs the watch plan p until it stops. It logs the error that
+// stops the plan.
+func runWatch(p *watch.Plan, client *api.Client, logger hclog.Logger) {
+	if err := p.RunWithClientAndLogger(client, logging.ToSlog(logger)); err != nil {
+		logger.Error("the watch stopped with an error", "type", p.Type, "error", err)
+	}
 }

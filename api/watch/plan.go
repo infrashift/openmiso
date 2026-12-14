@@ -7,11 +7,9 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"reflect"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	consulapi "github.com/infrashift/openmiso/api"
 )
@@ -29,8 +27,9 @@ const (
 	// the backoff time cannot overflow.
 	maxBackoffFailures = 6
 
-	// watchLoggerName is the name of the hclog logger. The logging package
-	// does not have this name, because it is in the root module.
+	// watchLoggerName is the name of the default logger of a plan. The plan
+	// gives it as the "@module" attribute, as the logging package of the root
+	// module does for a handler with no names.
 	watchLoggerName = "watch"
 )
 
@@ -61,72 +60,23 @@ func (p *Plan) RunWithConfig(address string, conf *consulapi.Config) error {
 		return fmt.Errorf("failed to connect to agent: %w", err)
 	}
 
-	return p.RunWithClientAndHclog(client, logger)
+	return p.RunWithClientAndLogger(client, logger)
 }
 
-// RunWithClientAndHclog runs the watch plan with an external client and an
-// hclog.Logger. The plan does not use its Datacenter, Token and LogOutput
-// fields. The caller must configure the client.
-func (p *Plan) RunWithClientAndHclog(client *consulapi.Client, logger hclog.Logger) error {
-	var watchLogger hclog.Logger
+// RunWithClientAndLogger runs the watch plan with an external client and
+// logger. If logger is nil, the plan uses slog.Default. The plan does not use
+// its Datacenter, Token and LogOutput fields. The caller must configure the
+// client.
+func (p *Plan) RunWithClientAndLogger(client *consulapi.Client, logger *slog.Logger) error {
 	if logger == nil {
-		watchLogger = newWatchLogger(nil)
-	} else {
-		watchLogger = logger.Named(watchLoggerName)
+		logger = newWatchLogger(nil)
 	}
-	return p.run(client, hclogRunLogger{logger: watchLogger})
-}
-
-// RunWithClientAndLogger runs the watch plan with an external client and a
-// standard logger. If logger is nil, the plan uses the standard logger of the
-// log package.
-//
-// Deprecated: Use RunWithClientAndHclog.
-func (p *Plan) RunWithClientAndLogger(client *consulapi.Client, logger *log.Logger) error {
-	if logger == nil {
-		logger = log.Default()
-	}
-	return p.run(client, stdRunLogger{logger: logger})
-}
-
-// runLogger writes the log messages of the run loop.
-type runLogger interface {
-	// watchFailed writes the error of a watch and the time to the next try.
-	watchFailed(planType string, err error, retry time.Duration)
-	// handlerIndexZero writes that Handler gets index 0, because the watch
-	// does not use an index.
-	handlerIndexZero()
-}
-
-// hclogRunLogger writes the log messages of the run loop to an hclog.Logger.
-type hclogRunLogger struct {
-	logger hclog.Logger
-}
-
-func (l hclogRunLogger) watchFailed(planType string, err error, retry time.Duration) {
-	l.logger.Error("Watch errored", "type", planType, "error", err, "retry", retry)
-}
-
-func (l hclogRunLogger) handlerIndexZero() {
-	l.logger.Error("Handler only supports index-based watches, but the watch is not index-based. Handler gets index 0.")
-}
-
-// stdRunLogger writes the log messages of the run loop to a log.Logger.
-type stdRunLogger struct {
-	logger *log.Logger
-}
-
-func (l stdRunLogger) watchFailed(planType string, err error, retry time.Duration) {
-	l.logger.Printf("[ERR] consul.watch: Watch (type: %s) errored: %v, retry in %v", planType, err, retry)
-}
-
-func (l stdRunLogger) handlerIndexZero() {
-	l.logger.Printf("[ERR] consul.watch: Handler only supports index-based watches, but the watch is not index-based. Handler gets index 0.")
+	return p.run(client, logger)
 }
 
 // run calls the watcher until the plan stops, and gives each change to the
 // handler.
-func (p *Plan) run(client *consulapi.Client, logger runLogger) error {
+func (p *Plan) run(client *consulapi.Client, logger *slog.Logger) error {
 	p.client = client
 
 	failures := 0
@@ -156,14 +106,14 @@ func (p *Plan) run(client *consulapi.Client, logger runLogger) error {
 // backoff waits after a failed watch. The wait increases with the square of
 // failures, up to maxBackoffTime. It returns false if the plan stops during
 // the wait.
-func (p *Plan) backoff(blockParamVal BlockingParamVal, err error, failures int, logger runLogger) bool {
+func (p *Plan) backoff(blockParamVal BlockingParamVal, err error, failures int, logger *slog.Logger) bool {
 	if blockParamVal == nil {
 		p.lastParamVal = nil
 	} else {
 		p.lastParamVal = blockParamVal.Next(p.lastParamVal)
 	}
 	retry := backoffTime(failures)
-	logger.watchFailed(p.Type, err, retry)
+	logger.Error("Watch errored", "type", p.Type, "error", err, "retry", retry)
 
 	select {
 	case <-time.After(retry):
@@ -182,7 +132,7 @@ func backoffTime(failures int) time.Duration {
 
 // handleResult gives a changed result to the handler of the plan. It does
 // nothing if the wait parameter or the result did not change.
-func (p *Plan) handleResult(blockParamVal BlockingParamVal, result interface{}, logger runLogger) {
+func (p *Plan) handleResult(blockParamVal BlockingParamVal, result interface{}, logger *slog.Logger) {
 	if p.lastParamVal != nil && p.lastParamVal.Equal(blockParamVal) {
 		return
 	}
@@ -204,7 +154,7 @@ func (p *Plan) handleResult(blockParamVal BlockingParamVal, result interface{}, 
 	}
 	idx, ok := blockParamVal.(WaitIndexVal)
 	if !ok {
-		logger.handlerIndexZero()
+		logger.Error("Handler only supports index-based watches, but the watch is not index-based. Handler gets index 0.")
 	}
 	p.Handler(uint64(idx), result)
 }
@@ -252,11 +202,12 @@ func (p *Plan) IsStopped() bool {
 	return p.stop
 }
 
-// newWatchLogger returns an hclog logger with the watch name that writes to
-// output.
-func newWatchLogger(output io.Writer) hclog.Logger {
-	return hclog.New(&hclog.LoggerOptions{
-		Name:   watchLoggerName,
-		Output: output,
-	})
+// newWatchLogger returns a logger with the watch name. It writes text lines to
+// output. If output is nil, it uses slog.Default.
+func newWatchLogger(output io.Writer) *slog.Logger {
+	logger := slog.Default()
+	if output != nil {
+		logger = slog.New(slog.NewTextHandler(output, nil))
+	}
+	return logger.With("@module", watchLoggerName)
 }

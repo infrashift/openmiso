@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
@@ -22,7 +23,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-cleanhttp"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-rootcerts"
 )
 
@@ -443,7 +443,7 @@ func DefaultConfig() *Config {
 }
 
 // DefaultConfigWithLogger is the same as DefaultConfig, but it uses logger.
-func DefaultConfigWithLogger(logger hclog.Logger) *Config {
+func DefaultConfigWithLogger(logger *slog.Logger) *Config {
 	return defaultConfig(logger, cleanhttp.DefaultPooledTransport())
 }
 
@@ -457,11 +457,9 @@ func DefaultNonPooledConfig() *Config {
 
 // defaultConfig returns the default configuration of the client with the
 // transport transport. The environment variables change the defaults.
-func defaultConfig(logger hclog.Logger, transport *http.Transport) *Config {
+func defaultConfig(logger *slog.Logger, transport *http.Transport) *Config {
 	if logger == nil {
-		logger = hclog.New(&hclog.LoggerOptions{
-			Name: "miso-api",
-		})
+		logger = slog.Default().With("@module", "miso-api")
 	}
 
 	config := &Config{
@@ -501,7 +499,7 @@ func defaultConfig(logger hclog.Logger, transport *http.Transport) *Config {
 
 // tlsConfigFromEnv sets the fields of tlsConfig from the environment
 // variables.
-func tlsConfigFromEnv(logger hclog.Logger, tlsConfig *TLSConfig) {
+func tlsConfigFromEnv(logger *slog.Logger, tlsConfig *TLSConfig) {
 	if v := os.Getenv(HTTPTLSServerName); v != "" {
 		tlsConfig.Address = v
 	}
@@ -526,7 +524,7 @@ func tlsConfigFromEnv(logger hclog.Logger, tlsConfig *TLSConfig) {
 // envBool returns the bool value of the environment variable name. If the
 // variable is empty or does not parse, it returns def. It logs a value that
 // does not parse.
-func envBool(logger hclog.Logger, name string, def bool) bool {
+func envBool(logger *slog.Logger, name string, def bool) bool {
 	v := os.Getenv(name)
 	if v == "" {
 		return def

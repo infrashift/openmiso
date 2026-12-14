@@ -135,7 +135,7 @@ func TestRunWithClientAndLogger_NilLogger(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- plan.RunWithClientAndHclog(nil, nil)
+		errCh <- plan.RunWithClientAndLogger(nil, nil)
 	}()
 
 	plan.Stop()

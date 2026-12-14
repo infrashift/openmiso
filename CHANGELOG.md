@@ -58,6 +58,8 @@ change it.
 
 ### Changed
 
+- `api`: `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`. Before, they took a go-hclog logger.
+- `api/watch`: `Plan.RunWithClientAndLogger` takes a `*slog.Logger`. It replaces `RunWithClientAndHclog` and the old `RunWithClientAndLogger`, which took a `*log.Logger`. A plan with no logger writes to `slog.Default`.
 - The agent writes its log through a `log/slog` handler. The text format and the JSON format of a log line do not change. `/v1/agent/monitor` and `miso monitor` use the same handler.
 - The error of a wrong `-log-level` value starts with "invalid log level". Before, it started with "Invalid log level".
 - `miso peering list` and `miso peering read` write the Meta values sorted by key. `miso peering read` writes each server address on its own line.
@@ -310,6 +312,7 @@ change it.
 
 ### Fixed
 
+- A Connect service or `miso connect proxy` logs the error that stops a watch of the roots, the leaf certificate or the proxy configuration. Before, the watch goroutine dropped the error.
 - The access log warnings of the xDS listeners write the error with the key `error`. Before, the error had the key `EXTRA_VALUE_AT_END`.
 - The log file continues after a rotation that cannot remove an old log file. Before, the agent wrote no more lines to the log file until a restart.
 - At the start of the agent, the log lines that the agent keeps in a buffer go out before the later lines. Before, a later line could go out first.

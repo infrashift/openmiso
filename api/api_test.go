@@ -4,11 +4,13 @@
 package api
 
 import (
+	"bytes"
 	crand "crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -488,7 +490,7 @@ func TestAPI_DefaultConfig_env(t *testing.T) {
 
 	for i, config := range []*Config{
 		DefaultConfig(),
-		DefaultConfigWithLogger(testutil.Logger(t)),
+		DefaultConfigWithLogger(slog.New(slog.DiscardHandler)),
 		DefaultNonPooledConfig(),
 	} {
 		if config.Address != addr {
@@ -1339,5 +1341,19 @@ func assertDeepEqual(t *testing.T, x, y interface{}, opts ...cmp.Option) {
 	t.Helper()
 	if diff := cmp.Diff(x, y, opts...); diff != "" {
 		t.Fatalf("assertion failed: values are not equal\n--- expected\n+++ actual\n%v", diff)
+	}
+}
+
+// TestDefaultConfigWithLogger_BadBool checks that the warning about a value
+// that does not parse goes to the logger of the caller.
+func TestDefaultConfigWithLogger_BadBool(t *testing.T) {
+	t.Setenv(HTTPSSLEnvName, "maybe")
+	var buf bytes.Buffer
+	config := DefaultConfigWithLogger(slog.New(slog.NewTextHandler(&buf, nil)))
+	if config.Scheme != schemeHTTP {
+		t.Fatalf("expected the scheme %q, got %q", schemeHTTP, config.Scheme)
+	}
+	if !strings.Contains(buf.String(), "could not parse "+HTTPSSLEnvName) {
+		t.Fatalf("expected the warning in the log, got %q", buf.String())
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/infrashift/openmiso/connect"
 	"github.com/infrashift/openmiso/ipaddr"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // Config is the publicly configurable state for an entire proxy instance. It's
@@ -216,7 +217,11 @@ func NewAgentConfigWatcher(client *api.Client, proxyID string,
 	}
 	w.plan = plan
 	w.plan.HybridHandler = w.handler
-	go w.plan.RunWithClientAndHclog(w.client, w.logger)
+	go func() {
+		if err := w.plan.RunWithClientAndLogger(w.client, logging.ToSlog(w.logger)); err != nil {
+			w.logger.Error("the config watch stopped with an error", "error", err)
+		}
+	}()
 	return w, nil
 }
 

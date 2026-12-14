@@ -35,3 +35,11 @@ description: "A user of the Consul client changes only the import path."
 - Code that uses the Consul client works with the OpenMiso client after a change of the import path.
 - The `api` module has more `nolint` and `allow` comments than the other packages.
 - A later ADR can rename the exported names in a major release. The rename then needs a changelog entry under `Changed`.
+
+## The logger API (2026-12-14)
+
+[ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) also gives a rule for the `api` module: the module takes a `*slog.Logger`. The two ADRs do not agree about the logger API. The project owner decided that ADR-0021 applies to the logger API. The other exported names stay as this ADR says.
+
+- `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`.
+- `watch.Plan.RunWithClientAndLogger` takes a `*slog.Logger`. It replaces `RunWithClientAndHclog` and the old `RunWithClientAndLogger`, which took a `*log.Logger`.
+- Code that gives an hclog logger or a `*log.Logger` to the client must change. `CHANGELOG.md` has the change under `Changed`.
