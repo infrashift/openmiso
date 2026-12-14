@@ -292,6 +292,7 @@ change it.
 
 ### Fixed
 
+- The agent no longer panics when it builds the Envoy config for a peered upstream whose instances have no peering service meta. A peer cluster sends this data.
 - An API gateway removes a listener from Envoy after an operator removes the listener from the gateway. Before, Envoy kept the old listener and its routes until the gateway restarted.
 - An API gateway watches its bound gateway config entry one time. Before, each change to the gateway config entry added one more watch, and no code stopped them.
 - An API gateway stops the discovery chain watches of a route after the route goes off the gateway. Before, the watches stayed until an update of another route.

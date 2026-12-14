@@ -203,7 +203,7 @@ func getReadyListeners(cfgSnap *proxycfg.ConfigSnapshot) map[string]*readyListen
 
 			// Filter to upstreams that attach to this specific listener since
 			// a route can bind to + have upstreams for multiple listeners
-			listenerKey := proxycfg.APIGatewayListenerKeyFromListener(l)
+			listenerKey := proxycfg.APIGatewayListenerKeyFromListener(&l)
 			routeUpstreamsForListener := routeUpstreams[listenerKey]
 			if len(routeUpstreamsForListener) == 0 {
 				continue

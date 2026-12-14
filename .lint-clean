@@ -276,3 +276,5 @@ agent/proxycfg/mesh_gateway.go
 agent/proxycfg/mesh_gateway_peer_servers_test.go
 agent/proxycfg/api_gateway.go
 agent/proxycfg/api_gateway_watches_test.go
+agent/proxycfg/snapshot.go
+agent/proxycfg/snapshot_peer_meta_test.go

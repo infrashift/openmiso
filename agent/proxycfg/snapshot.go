@@ -20,38 +20,38 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
-// TODO(ingress): Can we think of a better for this bag of data?
-// A shared data structure that contains information about discovered upstreams
+// ConfigSnapshotUpstreams holds the data of the upstreams that the handler
+// finds. The connect proxy, the ingress gateway and the API gateway share it.
 type ConfigSnapshotUpstreams struct {
 	Leaf *structs.IssuedCert
 
 	MeshConfig    *structs.MeshConfigEntry
 	MeshConfigSet bool
 
-	// DiscoveryChain is a map of UpstreamID -> CompiledDiscoveryChain's, and
-	// is used to determine what services could be targeted by this upstream.
-	// We then instantiate watches for those targets.
+	// DiscoveryChain is a map of UpstreamID -> CompiledDiscoveryChain. It
+	// gives the services that this upstream can target. The handler then
+	// starts the watches of those targets.
 	DiscoveryChain map[UpstreamID]*structs.CompiledDiscoveryChain
 
-	// WatchedDiscoveryChains is a map of UpstreamID -> CancelFunc's
-	// in order to cancel any watches when the proxy's configuration is
-	// changed. Ingress gateways and transparent proxies need this because
-	// discovery chain watches are added and removed through the lifecycle
-	// of a single proxycfg state instance.
+	// WatchedDiscoveryChains is a map of UpstreamID -> CancelFunc. The
+	// handler uses it to stop the watches when the configuration of the proxy
+	// changes. Ingress gateways and transparent proxies need this, because the
+	// handler adds and removes discovery chain watches in the life of one
+	// proxycfg state.
 	WatchedDiscoveryChains map[UpstreamID]context.CancelFunc
 
 	// WatchedUpstreams is a map of UpstreamID -> (map of TargetID ->
-	// CancelFunc's) in order to cancel any watches when the configuration is
-	// changed.
+	// CancelFunc). The handler uses it to stop the watches when the
+	// configuration changes.
 	WatchedUpstreams map[UpstreamID]map[string]context.CancelFunc
 
 	// WatchedUpstreamEndpoints is a map of UpstreamID -> (map of
-	// TargetID -> CheckServiceNodes) and is used to determine the backing
-	// endpoints of an upstream.
+	// TargetID -> CheckServiceNodes). It gives the endpoints behind an
+	// upstream.
 	WatchedUpstreamEndpoints map[UpstreamID]map[string]structs.CheckServiceNodes
 
 	// UpstreamPeerTrustBundles is a map of (PeerName -> PeeringTrustBundle).
-	// It is used to store trust bundles for upstream TLS transport sockets.
+	// It holds the trust bundles for the TLS transport sockets of the upstreams.
 	UpstreamPeerTrustBundles watch.Map[PeerName, *pbpeering.PeeringTrustBundle]
 
 	// WatchedGateways is a map of UpstreamID -> (map of GatewayKey.String() ->
@@ -59,17 +59,16 @@ type ConfigSnapshotUpstreams struct {
 	WatchedGateways map[UpstreamID]map[string]context.CancelFunc
 
 	// WatchedGatewayEndpoints is a map of UpstreamID -> (map of
-	// GatewayKey.String() -> CheckServiceNodes) and is used to determine the
-	// backing endpoints of a mesh gateway.
+	// GatewayKey.String() -> CheckServiceNodes). It gives the endpoints behind
+	// a mesh gateway.
 	WatchedGatewayEndpoints map[UpstreamID]map[string]structs.CheckServiceNodes
 
-	// WatchedLocalGWEndpoints is used to store the backing endpoints of
-	// a local mesh gateway. Currently, this is used by peered upstreams
-	// configured with local mesh gateway mode so that they can watch for
-	// gateway endpoints.
+	// WatchedLocalGWEndpoints holds the endpoints behind a local mesh
+	// gateway. Peered upstreams in the local mesh gateway mode use it to watch
+	// the gateway endpoints.
 	//
-	// Note that the string form of GatewayKey is used as the key so empty
-	// fields can be normalized in CE.
+	// The key is the string form of GatewayKey, so that CE can normalize the
+	// empty fields.
 	//   GatewayKey.String() -> structs.CheckServiceNodes
 	WatchedLocalGWEndpoints watch.Map[string, structs.CheckServiceNodes]
 
@@ -77,14 +76,13 @@ type ConfigSnapshotUpstreams struct {
 	UpstreamConfig map[UpstreamID]*structs.Upstream
 
 	// PassthroughEndpoints is a map of: UpstreamID -> (map of TargetID ->
-	// (set of IP addresses)). It contains the upstream endpoints that
-	// can be dialed directly by a transparent proxy.
+	// (set of IP addresses)). It contains the upstream endpoints that a
+	// transparent proxy can dial directly.
 	PassthroughUpstreams map[UpstreamID]map[string]map[string]struct{}
 
 	// PassthroughIndices is a map of: address -> indexedTarget.
-	// It is used to track the modify index associated with a passthrough address.
-	// Tracking this index helps break ties when a single address is shared by
-	// more than one upstream due to a race.
+	// It holds the Raft index of each passthrough address. When a race gives
+	// one address to more than one upstream, this index selects one of them.
 	PassthroughIndices map[string]indexedTarget
 
 	// IntentionUpstreams is a set of upstreams inferred from intentions.
@@ -97,22 +95,22 @@ type ConfigSnapshotUpstreams struct {
 	// This list only applies to proxies registered in 'transparent' mode.
 	PeeredUpstreams map[UpstreamID]struct{}
 
-	// PeerUpstreamEndpoints is a map of UpstreamID -> (set of IP addresses)
-	// and used to determine the backing endpoints of an upstream in another
-	// peer.
+	// PeerUpstreamEndpoints is a map of UpstreamID -> (set of IP addresses).
+	// It gives the endpoints behind an upstream in another peer.
 	PeerUpstreamEndpoints watch.Map[UpstreamID, structs.CheckServiceNodes]
 
 	PeerUpstreamEndpointsUseHostnames map[UpstreamID]struct{}
 }
 
-// indexedTarget is used to associate the Raft modify index of a resource
-// with the corresponding upstream target.
+// indexedTarget connects the Raft index of a resource to its upstream
+// target.
 type indexedTarget struct {
 	upstreamID UpstreamID
 	targetID   string
 	idx        uint64
 }
 
+// GatewayKey identifies the mesh gateways of a datacenter and a partition.
 type GatewayKey struct {
 	Datacenter string
 	Partition  string
@@ -126,10 +124,12 @@ func (k GatewayKey) String() string {
 	return resp
 }
 
+// IsEmpty returns true if the key has no datacenter and no partition.
 func (k GatewayKey) IsEmpty() bool {
 	return k.Partition == "" && k.Datacenter == ""
 }
 
+// Matches returns true if the key is for the datacenter and the partition.
 func (k GatewayKey) Matches(dc, partition string) bool {
 	return acl.EqualPartitions(k.Partition, partition) && k.Datacenter == dc
 }
@@ -149,12 +149,12 @@ type configSnapshotConnectProxy struct {
 	InboundPeerTrustBundlesSet bool
 	InboundPeerTrustBundles    []*pbpeering.PeeringTrustBundle
 
-	WatchedServiceChecks   map[structs.ServiceID][]structs.CheckType // TODO: missing garbage collection
+	WatchedServiceChecks   map[structs.ServiceID][]structs.CheckType // TODO: no code removes the old entries
 	PreparedQueryEndpoints map[UpstreamID]structs.CheckServiceNodes  // DEPRECATED:see:WatchedUpstreamEndpoints
 
-	// NOTE: Intentions stores a list of lists as returned by the Intentions
-	// Match RPC. So far we only use the first list as the list of matching
-	// intentions.
+	// NOTE: Intentions stores the list of lists that the Intentions Match RPC
+	// returns. The code uses only the first list, which holds the intentions
+	// that match.
 	Intentions    structs.SimplifiedIntentions
 	IntentionsSet bool
 
@@ -198,8 +198,8 @@ func (c *configSnapshotConnectProxy) IsImplicitUpstream(uid UpstreamID) bool {
 
 func (c *configSnapshotConnectProxy) GetUpstream(uid UpstreamID, entMeta *acl.EnterpriseMeta) (*structs.Upstream, bool) {
 	upstream, found := c.UpstreamConfig[uid]
-	// We should fallback to the wildcard defaults generated from service-defaults + proxy-defaults
-	// whenever we don't find the upstream config.
+	// When the upstream has no config, use the wildcard defaults that come
+	// from service-defaults + proxy-defaults.
 	if !found {
 		wildcardUID := NewWildcardUID(entMeta)
 		upstream = c.UpstreamConfig[wildcardUID]
@@ -214,51 +214,51 @@ type configSnapshotTerminatingGateway struct {
 	MeshConfig    *structs.MeshConfigEntry
 	MeshConfigSet bool
 
-	// WatchedServices is a map of service name to a cancel function. This cancel
-	// function is tied to the watch of linked service instances for the given
-	// id. If the linked services watch would indicate the removal of
-	// a service altogether we then cancel watching that service for its endpoints.
+	// WatchedServices is a map of service name to a cancel function. The
+	// function stops the watch of the linked service instances for the ID.
+	// When the watch of the linked services shows that a service is gone, the
+	// handler stops the endpoint watch of that service.
 	WatchedServices map[structs.ServiceName]context.CancelFunc
 
-	// WatchedIntentions is a map of service name to a cancel function.
-	// This cancel function is tied to the watch of intentions for linked services.
-	// As with WatchedServices, intention watches will be cancelled when services
-	// are no longer linked to the gateway.
+	// WatchedIntentions is a map of service name to a cancel function. The
+	// function stops the intention watch of a linked service. As with
+	// WatchedServices, the handler stops the watch when the service goes off
+	// the gateway.
 	WatchedIntentions map[structs.ServiceName]context.CancelFunc
 
-	// NOTE: Intentions stores a map of list of lists as returned by the Intentions
-	// Match RPC. So far we only use the first list as the list of matching
-	// intentions.
+	// NOTE: Intentions stores a map of the list of lists that the Intentions
+	// Match RPC returns. The code uses only the first list, which holds the
+	// intentions that match.
 	//
-	// A key being present implies that we have gotten at least one watch reply for the
-	// service. This is logically the same as ConnectProxy.IntentionsSet==true
+	// A key in the map shows that at least one watch reply for the service
+	// came. This is the same as ConnectProxy.IntentionsSet==true.
 	Intentions map[structs.ServiceName]structs.SimplifiedIntentions
 
-	// WatchedLeaves is a map of ServiceName to a cancel function.
-	// This cancel function is tied to the watch of leaf certs for linked services.
-	// As with WatchedServices, leaf watches will be cancelled when services
-	// are no longer linked to the gateway.
+	// WatchedLeaves is a map of ServiceName to a cancel function. The
+	// function stops the leaf cert watch of a linked service. As with
+	// WatchedServices, the handler stops the watch when the service goes off
+	// the gateway.
 	WatchedLeaves map[structs.ServiceName]context.CancelFunc
 
 	// ServiceLeaves is a map of ServiceName to a leaf cert.
-	// Terminating gateways will present different certificates depending
-	// on the service that the caller is trying to reach.
+	// Terminating gateways give a different certificate for each service that
+	// the caller connects to.
 	ServiceLeaves map[structs.ServiceName]*structs.IssuedCert
 
-	// WatchedConfigs is a map of ServiceName to a cancel function. This cancel
-	// function is tied to the watch of service configs for linked services. As
-	// with WatchedServices, service config watches will be cancelled when
-	// services are no longer linked to the gateway.
+	// WatchedConfigs is a map of ServiceName to a cancel function. The
+	// function stops the service config watch of a linked service. As with
+	// WatchedServices, the handler stops the watch when the service goes off
+	// the gateway.
 	WatchedConfigs map[structs.ServiceName]context.CancelFunc
 
 	// ServiceConfigs is a map of service name to the resolved service config
 	// for that service.
 	ServiceConfigs map[structs.ServiceName]*structs.ServiceConfigResponse
 
-	// WatchedResolvers is a map of ServiceName to a cancel function.
-	// This cancel function is tied to the watch of resolvers for linked services.
-	// As with WatchedServices, resolver watches will be cancelled when services
-	// are no longer linked to the gateway.
+	// WatchedResolvers is a map of ServiceName to a cancel function. The
+	// function stops the resolver watch of a linked service. As with
+	// WatchedServices, the handler stops the watch when the service goes off
+	// the gateway.
 	WatchedResolvers map[structs.ServiceName]context.CancelFunc
 
 	// ServiceResolvers is a map of service name to an associated
@@ -270,11 +270,10 @@ type configSnapshotTerminatingGateway struct {
 	// service in the local datacenter.
 	ServiceGroups map[structs.ServiceName]structs.CheckServiceNodes
 
-	// GatewayServices is a map of service name to the config entry association
-	// between the gateway and a service. TLS configuration stored here is
-	// used for TLS origination from the gateway to the linked service.
-	// This map does not include GatewayServices that represent Endpoints to external
-	// destinations.
+	// GatewayServices is a map of service name to the config entry link
+	// between the gateway and a service. The gateway uses the TLS config in it
+	// to start TLS to the linked service. This map does not include the
+	// GatewayServices that are Endpoints of external destinations.
 	GatewayServices map[structs.ServiceName]structs.GatewayService
 
 	// DestinationServices is a map of service name to GatewayServices that represent
@@ -282,20 +281,21 @@ type configSnapshotTerminatingGateway struct {
 	DestinationServices map[structs.ServiceName]structs.GatewayService
 
 	// HostnameServices is a map of service name to service instances with a hostname as the address.
-	// If hostnames are configured they must be provided to Envoy via CDS not EDS.
+	// Envoy must get hostnames through CDS, not EDS.
 	HostnameServices map[structs.ServiceName]structs.CheckServiceNodes
 
-	// WatchedInboundPeerTrustBundles is a map of service name to a cancel function. This cancel
-	// function is tied to the watch of the inbound peer trust bundles for the gateway.
+	// WatchedInboundPeerTrustBundles is a map of service name to a cancel
+	// function. The function stops the watch of the inbound peer trust bundles
+	// of the gateway.
 	WatchedInboundPeerTrustBundles map[structs.ServiceName]context.CancelFunc
 
 	// InboundPeerTrustBundles is a map of service name to a list of peering trust bundles.
-	// These bundles are used to configure RBAC policies for inbound filter chains on the gateway
-	// from services that are in a cluster-peered datacenter.
+	// The gateway uses these bundles to configure the RBAC policies of the
+	// inbound filter chains, for services in a cluster-peered datacenter.
 	InboundPeerTrustBundles map[structs.ServiceName][]*pbpeering.PeeringTrustBundle
 }
 
-// ValidServices returns the list of service keys that have enough data to be emitted.
+// ValidServices returns the list of service keys that have enough data for xDS.
 func (c *configSnapshotTerminatingGateway) ValidServices() []structs.ServiceName {
 	out := make([]structs.ServiceName, 0, len(c.ServiceGroups))
 	for svc := range c.ServiceGroups {
@@ -327,7 +327,8 @@ func (c *configSnapshotTerminatingGateway) ValidServices() []structs.ServiceName
 	return out
 }
 
-// ValidDestinations returns the list of service keys (that represent exclusively endpoints) that have enough data to be emitted.
+// ValidDestinations returns the list of service keys that have enough data
+// for xDS. These keys are only for endpoints.
 func (c *configSnapshotTerminatingGateway) ValidDestinations() []structs.ServiceName {
 	out := make([]structs.ServiceName, 0, len(c.DestinationServices))
 	for svc := range c.DestinationServices {
@@ -376,36 +377,37 @@ func (c *configSnapshotTerminatingGateway) isEmpty() bool {
 		!c.MeshConfigSet
 }
 
+// PeerServersValue holds the server addresses of a peer. UseCDS is true when
+// the addresses are hostnames.
 type PeerServersValue struct {
 	Addresses []structs.ServiceAddress
 	Index     uint64
 	UseCDS    bool
 }
 
+// PeeringServiceValue holds the instances of a service on a peer. UseCDS is
+// true when the instances have hostnames as their addresses.
 type PeeringServiceValue struct {
 	Nodes  structs.CheckServiceNodes
 	UseCDS bool
 }
 
 type configSnapshotMeshGateway struct {
-	// WatchedServices is a map of service name to a cancel function. This cancel
-	// function is tied to the watch of connect enabled services for the given
-	// id. If the main datacenter services watch would indicate the removal of
-	// a service altogether we then cancel watching that service for its
-	// connect endpoints.
+	// WatchedServices is a map of service name to a cancel function. The
+	// function stops the watch of the connect enabled services for the ID.
+	// When the services watch of the datacenter shows that a service is gone,
+	// the handler stops the connect endpoint watch of that service.
 	WatchedServices map[structs.ServiceName]context.CancelFunc
 
-	// WatchedServicesSet indicates that the watch on the datacenters services
-	// has completed. Even when there are no connect services, this being set
-	// (and the Connect roots being available) will be enough for the config
-	// snapshot to be considered valid. In the case of Envoy, this allows it to
-	// start its listeners even when no services would be proxied and allow its
-	// health check to pass.
+	// WatchedServicesSet tells that the services watch of the datacenter
+	// replied. With this flag and the Connect roots, the snapshot is valid,
+	// also without connect services. So Envoy can start its listeners and
+	// pass its health check when it has no services to proxy.
 	WatchedServicesSet bool
 
 	// WatchedGateways is a map of GatewayKeys to a cancel function.
-	// This cancel function is tied to the watch of mesh-gateway services in
-	// that datacenter/partition.
+	// The function stops the watch of the mesh-gateway services in that
+	// datacenter/partition.
 	WatchedGateways map[string]context.CancelFunc
 
 	// ServiceGroups is a map of service name to the service instances of that
@@ -413,16 +415,16 @@ type configSnapshotMeshGateway struct {
 	ServiceGroups map[structs.ServiceName]structs.CheckServiceNodes
 
 	// PeeringServices is a map of peer name -> (map of
-	// service name -> CheckServiceNodes) and is used to determine the backing
-	// endpoints of a service on a peer.
+	// service name -> CheckServiceNodes). It gives the endpoints behind a
+	// service on a peer.
 	PeeringServices map[string]map[structs.ServiceName]PeeringServiceValue
 
 	// WatchedPeeringServices is a map of peer name -> (map of service name ->
-	// cancel function) and is used to track watches on services within a peer.
+	// cancel function). It holds the watches of the services in a peer.
 	WatchedPeeringServices map[string]map[structs.ServiceName]context.CancelFunc
 
-	// WatchedPeers is a map of peer name -> cancel functions. It is used to
-	// track watches on peers.
+	// WatchedPeers is a map of peer name -> cancel functions. It holds the
+	// watches of the peers.
 	WatchedPeers map[string]context.CancelFunc
 
 	// ServiceResolvers is a map of service name to an associated
@@ -444,15 +446,15 @@ type configSnapshotMeshGateway struct {
 	WatchedLocalServers watch.Map[string, structs.CheckServiceNodes]
 
 	// HostnameDatacenters is a map of datacenters to mesh gateway instances with a hostname as the address.
-	// If hostnames are configured they must be provided to Envoy via CDS not EDS.
+	// Envoy must get hostnames through CDS, not EDS.
 	HostnameDatacenters map[string]structs.CheckServiceNodes
 
-	// ExportedServicesSlice is a sorted slice of services that are exported to
-	// connected peers.
+	// ExportedServicesSlice is a sorted slice of the services that this
+	// partition exports to the connected peers.
 	ExportedServicesSlice []structs.ServiceName
 
 	// ExportedServicesWithPeers is a map of exported service name to a sorted
-	// slice of peers that they are exported to.
+	// slice of the peers that get the service.
 	ExportedServicesWithPeers map[structs.ServiceName][]string
 
 	// ExportedServicesSet indicates that the watch on the list of
@@ -460,38 +462,37 @@ type configSnapshotMeshGateway struct {
 	ExportedServicesSet bool
 
 	// DiscoveryChain is a map of the peer-exported service names to their
-	// local compiled discovery chain. This will be populated regardless of
-	// L4/L7 status of the chain.
+	// local compiled discovery chain. It holds the chain for L4 and for L7.
 	DiscoveryChain map[structs.ServiceName]*structs.CompiledDiscoveryChain
 
 	// WatchedDiscoveryChains is a map of peer-exported service names to a
 	// cancel function.
 	WatchedDiscoveryChains map[structs.ServiceName]context.CancelFunc
 
-	// MeshConfig is the mesh config entry that should be used for services
-	// fronted by this mesh gateway.
+	// MeshConfig is the mesh config entry for the services behind this mesh
+	// gateway.
 	MeshConfig *structs.MeshConfigEntry
 
 	// MeshConfigSet indicates that the watch on the mesh config entry has
 	// completed at least once.
 	MeshConfigSet bool
 
-	// Leaf is the leaf cert to be used by this mesh gateway.
+	// Leaf is the leaf cert of this mesh gateway.
 	Leaf *structs.IssuedCert
 
-	// LeafCertWatchCancel is a CancelFunc to use when refreshing this gateway's
-	// leaf cert watch with different parameters.
+	// LeafCertWatchCancel is a CancelFunc. The handler uses it to start the
+	// leaf cert watch of this gateway again with different parameters.
 	LeafCertWatchCancel context.CancelFunc
 
 	// PeerServers is the map of peering server names to their addresses.
 	PeerServers map[string]PeerServersValue
 
-	// PeerServersWatchCancel is a CancelFunc to use when resetting the watch
-	// on all peerings as it is enabled/disabled.
+	// PeerServersWatchCancel is a CancelFunc. The handler uses it to stop the
+	// watch of all the peerings when the mesh config turns the flag off.
 	PeerServersWatchCancel context.CancelFunc
 
-	// PeeringTrustBundles is the list of trust bundles for peers where
-	// services have been exported to using this mesh gateway.
+	// PeeringTrustBundles is the list of the trust bundles of the peers that
+	// get exported services through this mesh gateway.
 	PeeringTrustBundles []*pbpeering.PeeringTrustBundle
 
 	// PeeringTrustBundlesSet indicates that the watch on the peer trust
@@ -499,7 +500,43 @@ type configSnapshotMeshGateway struct {
 	PeeringTrustBundlesSet bool
 }
 
-// MeshGatewayValidExportedServices ensures that the following data is present
+// ConfigSnapshot holds all the config that a proxy instance needs. It is
+// consistent for one point in time. It gives the current config to the
+// observers that receive it, for example the xDS server.
+type ConfigSnapshot struct {
+	Kind                  structs.ServiceKind
+	Service               string
+	ProxyID               ProxyID
+	Address               string
+	Port                  int
+	ServiceMeta           map[string]string
+	TaggedAddresses       map[string]structs.ServiceAddress
+	Proxy                 structs.ConnectProxyConfig
+	Datacenter            string
+	IntentionDefaultAllow bool
+	Locality              GatewayKey
+	JWTProviders          map[string]*structs.JWTProviderConfigEntry
+
+	ServerSNIFn ServerSNIFunc
+	Roots       *structs.IndexedCARoots
+
+	// connect-proxy specific
+	ConnectProxy configSnapshotConnectProxy
+
+	// terminating-gateway specific
+	TerminatingGateway configSnapshotTerminatingGateway
+
+	// mesh-gateway specific
+	MeshGateway configSnapshotMeshGateway
+
+	// ingress-gateway specific
+	IngressGateway configSnapshotIngressGateway
+
+	// api-gateway specific
+	APIGateway configSnapshotAPIGateway
+}
+
+// MeshGatewayValidExportedServices ensures that this data is present
 // if it exists for a service before it returns that in the set of services to
 // expose.
 //
@@ -531,19 +568,21 @@ func (c *ConfigSnapshot) MeshGatewayValidExportedServices() []structs.ServiceNam
 	return out
 }
 
+// GetMeshGatewayEndpoints returns the mesh gateways of the datacenter and the
+// partition of the key.
 func (c *ConfigSnapshot) GetMeshGatewayEndpoints(key GatewayKey) structs.CheckServiceNodes {
-	// Mesh gateways in remote DCs are discovered in two ways:
+	// The agent finds the mesh gateways in remote DCs in two ways:
 	//
 	//	1. Via an Internal.ServiceDump RPC in the remote DC (GatewayGroups).
 	//	2. In the federation state that is replicated from the primary DC (FedStateGateways).
 	//
-	// We determine which set to use based on whichever contains the highest
-	// raft ModifyIndex (and is therefore most up-to-date).
+	// The code uses the set with the highest Raft ModifyIndex, because that
+	// set is the most recent.
 	//
-	// Previously, GatewayGroups was always given presedence over FedStateGateways
-	// but this was problematic when using mesh gateways for WAN federation.
+	// Before, GatewayGroups always had priority over FedStateGateways. That
+	// caused a problem for WAN federation through mesh gateways.
 	//
-	// Consider the following example:
+	// An example:
 	//
 	//	- Primary and Secondary DCs are WAN Federated via local mesh gateways.
 	//
@@ -565,7 +604,7 @@ func (c *ConfigSnapshot) GetMeshGatewayEndpoints(key GatewayKey) structs.CheckSe
 	maxModifyIndex := func(vals structs.CheckServiceNodes) uint64 {
 		var max uint64
 		for _, v := range vals {
-			if i := v.Service.RaftIndex.ModifyIndex; i > max {
+			if i := v.Service.ModifyIndex; i > max {
 				max = i
 			}
 		}
@@ -609,8 +648,8 @@ func (c *configSnapshotMeshGateway) GatewayKeys() []GatewayKey {
 		}
 	}
 
-	// Always sort the results to ensure we generate deterministic things over
-	// xDS, such as mesh-gateway listener filter chains.
+	// Always sort the results, so that the xDS output is stable. An example is
+	// the filter chains of the mesh-gateway listeners.
 	sort.Slice(keys, func(i, j int) bool {
 		if keys[i].Datacenter != keys[j].Datacenter {
 			return keys[i].Datacenter < keys[j].Datacenter
@@ -696,26 +735,16 @@ func (l listenerRouteUpstreams) delete(route structs.ResourceReference) {
 	delete(l, route)
 }
 
-func (l listenerRouteUpstreams) toUpstreams() map[IngressListenerKey]structs.Upstreams {
-	listeners := make(map[IngressListenerKey]structs.Upstreams, len(l))
-	for _, listenerMap := range l {
-		for listener, set := range listenerMap {
-			listeners[listener] = append(listeners[listener], set...)
-		}
-	}
-	return listeners
-}
-
 type configSnapshotAPIGateway struct {
 	ConfigSnapshotUpstreams
 
-	// GatewayConfigLoaded is used to determine if we have received the initial
-	// api-gateway config entry yet.
+	// GatewayConfigLoaded is true after the first api-gateway config entry
+	// arrives.
 	GatewayConfigLoaded bool
 	GatewayConfig       *structs.APIGatewayConfigEntry
 
-	// BoundGatewayConfigLoaded is used to determine if we have received the initial
-	// bound-api-gateway config entry yet.
+	// BoundGatewayConfigLoaded is true after the first bound-api-gateway
+	// config entry arrives.
 	BoundGatewayConfigLoaded bool
 	BoundGatewayConfig       *structs.BoundAPIGatewayConfigEntry
 
@@ -723,15 +752,12 @@ type configSnapshotAPIGateway struct {
 	// the bound-api-gateway config entry. The handler starts it one time.
 	BoundGatewayConfigWatched bool
 
-	// LeafCertWatchCancel is a CancelFunc to use when refreshing this gateway's
-	// leaf cert watch with different parameters.
+	// LeafCertWatchCancel is a CancelFunc. The handler uses it to start the
+	// leaf cert watch of this gateway again with different parameters.
 	// LeafCertWatchCancel context.CancelFunc
 
-	// Upstreams is a list of upstreams this ingress gateway should serve traffic
-	// to. This is constructed from the ingress-gateway config entry, and uses
-	// the GatewayServices RPC to retrieve them.
-	// TODO Determine if this is updated "for free" or not. If not, we might need
-	//   to do some work to populate it in handlerAPIGateway
+	// Upstreams holds the upstreams of each route and each listener. The
+	// handler makes them from the http-routes and the tcp-routes.
 	Upstreams listenerRouteUpstreams
 
 	// UpstreamsSet is the unique set of UpstreamID the gateway routes to.
@@ -741,12 +767,12 @@ type configSnapshotAPIGateway struct {
 	TCPRoutes    watch.Map[structs.ResourceReference, *structs.TCPRouteConfigEntry]
 	Certificates watch.Map[structs.ResourceReference, *structs.InlineCertificateConfigEntry]
 
-	// LeafCertWatchCancel is a CancelFunc to use when refreshing this gateway's
-	// leaf cert watch with different parameters.
+	// LeafCertWatchCancel is a CancelFunc. The handler uses it to start the
+	// leaf cert watch of this gateway again with different parameters.
 	LeafCertWatchCancel context.CancelFunc
 
 	// Listeners is the original listener config from the api-gateway config
-	// entry to save us trying to pass fields through Upstreams
+	// entry. So the code does not need to pass fields through Upstreams.
 	Listeners map[string]structs.APIGatewayListener
 
 	BoundListeners map[string]structs.BoundAPIGatewayListener
@@ -793,7 +819,7 @@ func (c *configSnapshotAPIGateway) synthesizeChains(logger hclog.Logger, datacen
 			IngressHosts:         service.Hosts,
 			LocalBindPort:        listener.Port,
 			Config: map[string]interface{}{
-				"protocol": string(listener.Protocol),
+				protocolConfigKey: string(listener.Protocol),
 			},
 		})
 	}
@@ -889,32 +915,32 @@ func (c *configSnapshotAPIGateway) valid() bool {
 type configSnapshotIngressGateway struct {
 	ConfigSnapshotUpstreams
 
-	// TLSConfig is the gateway-level TLS configuration. Listener/service level
-	// config is preserved in the Listeners map below.
+	// TLSConfig is the gateway-level TLS configuration. The Listeners map below
+	// keeps the config of each listener and service.
 	TLSConfig structs.GatewayTLSConfig
 
-	// GatewayConfigLoaded is used to determine if we have received the initial
-	// ingress-gateway config entry yet.
+	// GatewayConfigLoaded is true after the first ingress-gateway config entry
+	// arrives.
 	GatewayConfigLoaded bool
 
 	// Hosts is the list of extra host entries to add to our leaf cert's DNS SANs.
 	Hosts    []string
 	HostsSet bool
 
-	// LeafCertWatchCancel is a CancelFunc to use when refreshing this gateway's
-	// leaf cert watch with different parameters.
+	// LeafCertWatchCancel is a CancelFunc. The handler uses it to start the
+	// leaf cert watch of this gateway again with different parameters.
 	LeafCertWatchCancel context.CancelFunc
 
-	// Upstreams is a list of upstreams this ingress gateway should serve traffic
-	// to. This is constructed from the ingress-gateway config entry, and uses
-	// the GatewayServices RPC to retrieve them.
+	// Upstreams is a list of the upstreams that this ingress gateway sends
+	// traffic to. The handler makes it from the ingress-gateway config entry,
+	// with the GatewayServices RPC.
 	Upstreams map[IngressListenerKey]structs.Upstreams
 
 	// UpstreamsSet is the unique set of UpstreamID the gateway routes to.
 	UpstreamsSet map[UpstreamID]struct{}
 
 	// Listeners is the original listener config from the ingress-gateway config
-	// entry to save us trying to pass fields through Upstreams
+	// entry. So the code does not need to pass fields through Upstreams.
 	Listeners map[IngressListenerKey]structs.IngressListener
 
 	// Defaults is the default configuration for upstream service instances
@@ -946,63 +972,35 @@ func (c *configSnapshotIngressGateway) valid() bool {
 	return waiting || loaded
 }
 
+// APIGatewayListenerKey identifies a listener of an API gateway.
 type APIGatewayListenerKey = IngressListenerKey
 
-func APIGatewayListenerKeyFromListener(l structs.APIGatewayListener) APIGatewayListenerKey {
+// APIGatewayListenerKeyFromListener returns the key of an API gateway
+// listener.
+func APIGatewayListenerKeyFromListener(l *structs.APIGatewayListener) APIGatewayListenerKey {
 	return APIGatewayListenerKey{Protocol: string(l.Protocol), Port: l.Port}
 }
 
+// IngressListenerKey identifies a listener by its protocol and its port.
 type IngressListenerKey struct {
 	Protocol string
 	Port     int
 }
 
+// RouteName returns the name of the route of the listener, which is its port.
 func (k *IngressListenerKey) RouteName() string {
 	return fmt.Sprintf("%d", k.Port)
 }
 
-func IngressListenerKeyFromGWService(s structs.GatewayService) IngressListenerKey {
+// IngressListenerKeyFromGWService returns the listener key of a gateway
+// service.
+func IngressListenerKeyFromGWService(s *structs.GatewayService) IngressListenerKey {
 	return IngressListenerKey{Protocol: s.Protocol, Port: s.Port}
 }
 
+// IngressListenerKeyFromListener returns the key of an ingress listener.
 func IngressListenerKeyFromListener(l structs.IngressListener) IngressListenerKey {
 	return IngressListenerKey{Protocol: l.Protocol, Port: l.Port}
-}
-
-// ConfigSnapshot captures all the resulting config needed for a proxy instance.
-// It is meant to be point-in-time coherent and is used to deliver the current
-// config state to observers who need it to be pushed in (e.g. XDS server).
-type ConfigSnapshot struct {
-	Kind                  structs.ServiceKind
-	Service               string
-	ProxyID               ProxyID
-	Address               string
-	Port                  int
-	ServiceMeta           map[string]string
-	TaggedAddresses       map[string]structs.ServiceAddress
-	Proxy                 structs.ConnectProxyConfig
-	Datacenter            string
-	IntentionDefaultAllow bool
-	Locality              GatewayKey
-	JWTProviders          map[string]*structs.JWTProviderConfigEntry
-
-	ServerSNIFn ServerSNIFunc
-	Roots       *structs.IndexedCARoots
-
-	// connect-proxy specific
-	ConnectProxy configSnapshotConnectProxy
-
-	// terminating-gateway specific
-	TerminatingGateway configSnapshotTerminatingGateway
-
-	// mesh-gateway specific
-	MeshGateway configSnapshotMeshGateway
-
-	// ingress-gateway specific
-	IngressGateway configSnapshotIngressGateway
-
-	// api-gateway specific
-	APIGateway configSnapshotAPIGateway
 }
 
 // Valid returns whether or not the snapshot has all required fields filled yet.
@@ -1022,19 +1020,7 @@ func (s *ConfigSnapshot) Valid() bool {
 			s.TerminatingGateway.MeshConfigSet
 
 	case structs.ServiceKindMeshGateway:
-		if s.MeshGateway.WatchedLocalServers.Len() == 0 {
-			if s.ServiceMeta[structs.MetaWANFederationKey] == "1" {
-				return false
-			}
-			if cfg := s.MeshConfig(); cfg.PeerThroughMeshGateways() {
-				return false
-			}
-		}
-		return s.Roots != nil &&
-			(s.MeshGateway.WatchedServicesSet || len(s.MeshGateway.ServiceGroups) > 0) &&
-			s.MeshGateway.ExportedServicesSet &&
-			s.MeshGateway.MeshConfigSet &&
-			s.MeshGateway.PeeringTrustBundlesSet
+		return s.meshGatewayValid()
 
 	case structs.ServiceKindIngressGateway:
 		return s.Roots != nil &&
@@ -1043,7 +1029,7 @@ func (s *ConfigSnapshot) Valid() bool {
 			s.IngressGateway.MeshConfigSet
 
 	case structs.ServiceKindAPIGateway:
-		// TODO Is this the proper set of things to validate?
+		// TODO Is this the correct set of things to verify?
 		return s.Roots != nil &&
 			s.APIGateway.valid() &&
 			s.APIGateway.MeshConfigSet
@@ -1052,12 +1038,31 @@ func (s *ConfigSnapshot) Valid() bool {
 	}
 }
 
-// Clone makes a deep copy of the snapshot we can send to other goroutines
-// without worrying that they will racily read or mutate shared maps etc.
+// meshGatewayValid returns true if the mesh gateway snapshot has all the data
+// that it needs.
+func (s *ConfigSnapshot) meshGatewayValid() bool {
+	if s.MeshGateway.WatchedLocalServers.Len() == 0 {
+		if s.ServiceMeta[structs.MetaWANFederationKey] == "1" {
+			return false
+		}
+		if cfg := s.MeshConfig(); cfg.PeerThroughMeshGateways() {
+			return false
+		}
+	}
+	return s.Roots != nil &&
+		(s.MeshGateway.WatchedServicesSet || len(s.MeshGateway.ServiceGroups) > 0) &&
+		s.MeshGateway.ExportedServicesSet &&
+		s.MeshGateway.MeshConfigSet &&
+		s.MeshGateway.PeeringTrustBundlesSet
+}
+
+// Clone makes a deep copy of the snapshot. Other goroutines can read the copy,
+// and no race with the shared maps can occur.
 func (s *ConfigSnapshot) Clone() *ConfigSnapshot {
 	snap := s.DeepCopy()
 
-	// nil these out as anything receiving one of these clones does not need them and should never "cancel" our watches
+	// Set these to nil. A receiver of a clone does not need them, and it must
+	// never stop the watches of the handler.
 	switch s.Kind {
 	case structs.ServiceKindConnectProxy:
 		// common with connect-proxy and ingress-gateway
@@ -1087,13 +1092,16 @@ func (s *ConfigSnapshot) Clone() *ConfigSnapshot {
 		snap.APIGateway.WatchedDiscoveryChains = nil
 
 		// only api-gateway
-		// snap.APIGateway.LeafCertWatchCancel = nil
-		// snap.APIGateway.
+		snap.APIGateway.LeafCertWatchCancel = nil
+	default:
+		// The other kinds have no watches to remove.
 	}
 
 	return snap
 }
 
+// Leaf returns the leaf certificate of the proxy, or nil for a kind that has
+// none.
 func (s *ConfigSnapshot) Leaf() *structs.IssuedCert {
 	switch s.Kind {
 	case structs.ServiceKindConnectProxy:
@@ -1109,6 +1117,8 @@ func (s *ConfigSnapshot) Leaf() *structs.IssuedCert {
 	}
 }
 
+// PeeringTrustBundles returns the trust bundles of the peers, or nil for a
+// kind that has none.
 func (s *ConfigSnapshot) PeeringTrustBundles() []*pbpeering.PeeringTrustBundle {
 	switch s.Kind {
 	case structs.ServiceKindConnectProxy:
@@ -1129,6 +1139,7 @@ func (s *ConfigSnapshot) RootPEMs() string {
 	return rootPEMs
 }
 
+// MeshConfig returns the mesh config entry, or nil if there is none.
 func (s *ConfigSnapshot) MeshConfig() *structs.MeshConfigEntry {
 	switch s.Kind {
 	case structs.ServiceKindConnectProxy:
@@ -1146,6 +1157,8 @@ func (s *ConfigSnapshot) MeshConfig() *structs.MeshConfigEntry {
 	}
 }
 
+// MeshConfigTLSIncoming returns the TLS config of the mesh for inbound
+// traffic, or nil.
 func (s *ConfigSnapshot) MeshConfigTLSIncoming() *structs.MeshDirectionalTLSConfig {
 	mesh := s.MeshConfig()
 	if mesh == nil || mesh.TLS == nil {
@@ -1154,6 +1167,8 @@ func (s *ConfigSnapshot) MeshConfigTLSIncoming() *structs.MeshDirectionalTLSConf
 	return mesh.TLS.Incoming
 }
 
+// MeshConfigTLSOutgoing returns the TLS config of the mesh for outbound
+// traffic, or nil.
 func (s *ConfigSnapshot) MeshConfigTLSOutgoing() *structs.MeshDirectionalTLSConfig {
 	mesh := s.MeshConfig()
 	if mesh == nil || mesh.TLS == nil {
@@ -1162,6 +1177,8 @@ func (s *ConfigSnapshot) MeshConfigTLSOutgoing() *structs.MeshDirectionalTLSConf
 	return mesh.TLS.Outgoing
 }
 
+// ToConfigSnapshotUpstreams returns the upstream data of a kind that has
+// upstreams.
 func (s *ConfigSnapshot) ToConfigSnapshotUpstreams() (*ConfigSnapshotUpstreams, error) {
 	switch s.Kind {
 	case structs.ServiceKindConnectProxy:
@@ -1171,43 +1188,47 @@ func (s *ConfigSnapshot) ToConfigSnapshotUpstreams() (*ConfigSnapshotUpstreams, 
 	case structs.ServiceKindAPIGateway:
 		return &s.APIGateway.ConfigSnapshotUpstreams, nil
 	default:
-		// This is a coherence check and should never fail
-		return nil, fmt.Errorf("No upstream snapshot for gateway mode %q", s.Kind)
+		// This check must never fail.
+		return nil, fmt.Errorf("no upstream snapshot for gateway mode %q", s.Kind)
 	}
 }
 
+// UpstreamPeerMeta returns the peering service meta of a peered upstream. The
+// second result is false when the snapshot has no meta for the upstream.
 func (u *ConfigSnapshotUpstreams) UpstreamPeerMeta(uid UpstreamID) (structs.PeeringServiceMeta, bool) {
-	nodes, _ := u.PeerUpstreamEndpoints.Get(uid)
-	if len(nodes) == 0 {
+	nodes, ok := u.PeerUpstreamEndpoints.Get(uid)
+	if !ok || len(nodes) == 0 {
 		return structs.PeeringServiceMeta{}, false
 	}
 
-	// In agent/rpc/peering/subscription_manager.go we denormalize the
-	// PeeringServiceMeta data onto each replicated service instance to convey
-	// this information back to the importing side of the peering.
+	// The peerstream `subscriptionManager` copies the PeeringServiceMeta data
+	// onto each replicated service instance. So the peer that imports the
+	// service gets this data.
 	//
-	// This data is guaranteed (subject to any eventual consistency lag around
-	// updates) to be the same across all instances, so we only need to take
-	// the first item.
+	// The data is the same on all instances, after the updates arrive. So the
+	// first item is enough.
 	//
-	// TODO(peering): consider replicating this "common to all instances" data
-	// using a different replication type and persist it separately in the
-	// catalog to avoid this weird construction.
+	// TODO(peering): replicate this data, which is common to all instances,
+	// with a different replication type. Keep it apart in the catalog, so
+	// that this odd step is not necessary.
 	csn := nodes[0]
-	if csn.Service == nil {
+	// The data comes from a peer cluster, which can send an instance with no
+	// meta. Before, that made the xDS build panic.
+	if csn.Service == nil || csn.Service.Connect.PeerMeta == nil {
 		return structs.PeeringServiceMeta{}, false
 	}
 	return *csn.Service.Connect.PeerMeta, true
 }
 
 // PeeredUpstreamIDs returns a slice of peered UpstreamIDs from explicit config entries
-// and implicit imported services.
-// Upstreams whose trust bundles have not been stored in the snapshot are ignored.
+// and implicit imported services. It skips the upstreams that have no trust
+// bundle in the snapshot yet.
 func (u *ConfigSnapshotUpstreams) PeeredUpstreamIDs() []UpstreamID {
 	out := make([]UpstreamID, 0, u.PeerUpstreamEndpoints.Len())
 	u.PeerUpstreamEndpoints.ForEachKey(func(uid UpstreamID) bool {
 		if _, ok := u.PeerUpstreamEndpoints.Get(uid); !ok {
-			// uid might exist in the map but if Set hasn't been called, skip for now.
+			// The uid can be in the map without a value. Skip it until Set gives
+			// one.
 			return true
 		}
 

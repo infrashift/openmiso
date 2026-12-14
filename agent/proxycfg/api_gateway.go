@@ -418,7 +418,7 @@ func (h *handlerAPIGateway) bindRouteService(snap *ConfigSnapshot, service *stru
 				protocolConfigKey: protocol,
 			},
 		}
-		listenerKey := APIGatewayListenerKeyFromListener(listener)
+		listenerKey := APIGatewayListenerKeyFromListener(&listener)
 		upstreams[listenerKey] = append(upstreams[listenerKey], upstream)
 	}
 }

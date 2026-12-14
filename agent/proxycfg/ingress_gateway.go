@@ -155,7 +155,7 @@ func (s *handlerIngressGateway) handleGatewayServices(ctx context.Context, u Upd
 
 		hosts = append(hosts, service.Hosts...)
 
-		id := IngressListenerKeyFromGWService(*service)
+		id := IngressListenerKeyFromGWService(service)
 		upstreamsMap[id] = append(upstreamsMap[id], up)
 	}
 

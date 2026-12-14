@@ -139,6 +139,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 23g: `terminating_gateway.go` of `agent/proxycfg` is in `.lint-clean`. One helper starts each watch of a linked service, and generic helpers remove the old services. They replace the 352 lines of `handleUpdate`. An open register row asks if a terminating gateway keeps the trust bundles of a deleted peer. Next: `mesh_gateway.go`.
    - Batch 23h: `mesh_gateway.go` of `agent/proxycfg` is in `.lint-clean`. One handler for each watch splits the 606 lines of `handleUpdate`. The fixes make `peerHostnamesAndIPs` skip an address that does not parse, and sort a copy of the shared address slice (bug register, priority 4). Next: `api_gateway.go`.
    - Batch 23i: `api_gateway.go` of `agent/proxycfg` is in `.lint-clean`. The fixes remove a deleted listener from Envoy and watch the bound gateway one time. They also stop the watches of a detached route (bug register, priorities 3 to 5). Next: `snapshot.go`.
+   - Batch 23j: `snapshot.go` of `agent/proxycfg` is in `.lint-clean`. The fix stops a panic when a peer sends an instance with no peering service meta (bug register, priority 3). Next: the test fixtures and `state_test.go`.
 5. `agent/dns`.
 6. `api`, then `command`.
 
