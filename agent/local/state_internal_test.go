@@ -68,7 +68,7 @@ func testRegistrationTokenFallback(
 				ACLConfigFileRegistrationToken: c.registrationToken,
 			}, nil)
 
-			l := NewState(Config{}, nil, tokens)
+			l := NewState(&Config{}, nil, tokens)
 			l.TriggerSyncChanges = func() {}
 
 			if c.addResource != nil {

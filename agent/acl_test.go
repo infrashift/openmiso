@@ -22,6 +22,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 
@@ -90,7 +91,7 @@ func NewTestACLAgent(t *testing.T, name, cue string, resolveAuthz authzResolver,
 	require.NoError(t, err)
 
 	agent.delegate = a
-	agent.State = local.NewState(LocalConfig(bd.RuntimeConfig), bd.Logger, bd.Tokens)
+	agent.State = local.NewState(LocalConfig(bd.RuntimeConfig), logging.ToSlog(bd.Logger), bd.Tokens)
 	agent.State.TriggerSyncChanges = func() {}
 	a.Agent = agent
 	return a

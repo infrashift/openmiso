@@ -17,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/logging"
 )
 
 func TestServerHTTPChecks(t *testing.T) {
@@ -102,7 +103,7 @@ func (m *mockServiceHTTPChecks) Notify(ctx context.Context, req *cachetype.Servi
 func testLocalState(t *testing.T) *local.State {
 	t.Helper()
 
-	l := local.NewState(local.Config{}, hclog.NewNullLogger(), &token.Store{})
+	l := local.NewState(&local.Config{}, logging.NewDiscard(), &token.Store{})
 	l.TriggerSyncChanges = func() {}
 	return l
 }

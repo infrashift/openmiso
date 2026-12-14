@@ -13,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/agent/router"
 	"github.com/infrashift/openmiso/lib/assert"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // FloodNotify lets all the waiting Flood goroutines know that some change may
@@ -53,6 +54,7 @@ func (s *Server) Flood(addrFn router.FloodAddrFn, dstSerf *serf.Serf) {
 		panic("flood channels out of sync")
 	}()
 
+	// semscope: allow(NASA-P10-02) the loop runs until the server stops
 	for {
 		select {
 		case <-s.serfLAN.ShutdownCh():
@@ -62,10 +64,10 @@ func (s *Server) Flood(addrFn router.FloodAddrFn, dstSerf *serf.Serf) {
 			return
 
 		case <-ticker.C:
-			router.FloodJoins(s.logger, addrFn, s.config.Datacenter, s.serfLAN, dstSerf)
+			router.FloodJoins(logging.ToSlog(s.logger), addrFn, s.config.Datacenter, s.serfLAN, dstSerf)
 
 		case <-floodCh:
-			router.FloodJoins(s.logger, addrFn, s.config.Datacenter, s.serfLAN, dstSerf)
+			router.FloodJoins(logging.ToSlog(s.logger), addrFn, s.config.Datacenter, s.serfLAN, dstSerf)
 		}
 
 	}

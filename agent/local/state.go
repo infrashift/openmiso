@@ -6,6 +6,7 @@ package local
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"strconv"
 	"strings"
@@ -19,10 +20,10 @@ import (
 	"github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/lib/stringslice"
 	"github.com/infrashift/openmiso/types"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"github.com/hashicorp/go-multierror"
@@ -185,7 +186,7 @@ type State struct {
 	// created.
 	TriggerSyncChanges func()
 
-	logger hclog.Logger
+	logger *slog.Logger
 
 	// Config is the agent config
 	config Config
@@ -222,9 +223,10 @@ type State struct {
 }
 
 // NewState creates a new local state for the agent.
-func NewState(c Config, logger hclog.Logger, tokens *token.Store) *State {
+func NewState(c *Config, logger *slog.Logger, tokens *token.Store) *State {
+	assert.That(c != nil, "local: NewState needs a config")
 	l := &State{
-		config:              c,
+		config:              *c,
 		logger:              logger,
 		services:            make(map[structs.ServiceID]*ServiceState),
 		checks:              make(map[structs.CheckID]*CheckState),

@@ -73,3 +73,13 @@ func TestToHclog_OtherHandler(t *testing.T) {
 	require.Contains(t, buf.String(), "level=INFO")
 	require.Contains(t, buf.String(), "refresh failed: error=timeout")
 }
+
+func TestNewStdLogger_InfersLevels(t *testing.T) {
+	var buf bytes.Buffer
+	l := slog.New(NewHandler(&buf, &HandlerOptions{Name: "auto_config"}))
+	std := NewStdLogger(l)
+	std.Print("[DEBUG] discover-aws: hidden")
+	std.Print("[WARN] discover-aws: no instances")
+	std.Print("plain line")
+	require.Equal(t, "[WARN]  auto_config: discover-aws: no instances\n[INFO]  auto_config: plain line\n", stripTime(t, buf.String()))
+}

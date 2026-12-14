@@ -4,8 +4,8 @@
 package router
 
 import (
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/serf"
+	"log/slog"
 
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/types"
@@ -16,7 +16,7 @@ type routerFn func(types.AreaID, *metadata.Server) error
 
 // handleMemberEvents attempts to apply the given Serf member event to the given
 // router function.
-func handleMemberEvent(logger hclog.Logger, fn routerFn, areaID types.AreaID, e serf.Event) {
+func handleMemberEvent(logger *slog.Logger, fn routerFn, areaID types.AreaID, e serf.Event) {
 	me, ok := e.(serf.MemberEvent)
 	if !ok {
 		logger.Error("Bad event type", "event", e)
@@ -59,7 +59,7 @@ func handleMemberEvent(logger hclog.Logger, fn routerFn, areaID types.AreaID, e 
 // with one consumer. That consumer will be notified when
 // Join/Leave/Failed/Update occur on this serf pool.
 func HandleSerfEvents(
-	logger hclog.Logger,
+	logger *slog.Logger,
 	router *Router,
 	areaID types.AreaID,
 	shutdownCh <-chan struct{},

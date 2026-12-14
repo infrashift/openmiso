@@ -5,9 +5,8 @@ package config
 
 import (
 	"context"
+	"log/slog"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 )
 
 type rateLimitedFileWatcher struct {
@@ -41,7 +40,9 @@ func (r rateLimitedFileWatcher) EventsCh() chan *FileWatcherEvent {
 	return r.eventCh
 }
 
-func NewRateLimitedFileWatcher(configFiles []string, logger hclog.Logger, coalesceInterval time.Duration) (Watcher, error) {
+// NewRateLimitedFileWatcher returns a Watcher that sends at most one event in
+// each coalesceInterval.
+func NewRateLimitedFileWatcher(configFiles []string, logger *slog.Logger, coalesceInterval time.Duration) (Watcher, error) {
 
 	watcher, err := NewFileWatcher(configFiles, logger)
 	if err != nil {

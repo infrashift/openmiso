@@ -9,13 +9,12 @@
 package router
 
 import (
+	"log/slog"
 	"math/rand"
 	"net"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/logging"
@@ -55,7 +54,7 @@ type Manager struct {
 	// shutdownCh is a copy of the channel in consul.Client
 	shutdownCh chan struct{}
 
-	logger hclog.Logger
+	logger *slog.Logger
 
 	// clusterInfo is used to estimate the approximate number of nodes in
 	// a cluster and limit the rate at which it rebalances server
@@ -238,13 +237,13 @@ func (m *Manager) saveServerList(l serverList) {
 }
 
 // New is the only way to safely create a new Manager struct.
-func New(logger hclog.Logger, shutdownCh chan struct{}, clusterInfo ManagerSerfCluster, connPoolPinger Pinger, serverName string, rb Rebalancer) (m *Manager) {
+func New(logger *slog.Logger, shutdownCh chan struct{}, clusterInfo ManagerSerfCluster, connPoolPinger Pinger, serverName string, rb Rebalancer) (m *Manager) {
 	if logger == nil {
-		logger = hclog.New(&hclog.LoggerOptions{})
+		logger = logging.NewStderr()
 	}
 
 	m = new(Manager)
-	m.logger = logger.Named(logging.Manager)
+	m.logger = logging.Named(logger, logging.Manager)
 	m.clusterInfo = clusterInfo       // can't pass *consul.Client: import cycle
 	m.connPoolPinger = connPoolPinger // can't pass *consul.ConnPool: import cycle
 	m.rebalanceTimer = time.NewTimer(delayer.MinDelay)

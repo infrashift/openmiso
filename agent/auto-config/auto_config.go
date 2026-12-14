@@ -6,11 +6,10 @@ package autoconf
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"sync"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/agent/config"
@@ -26,7 +25,7 @@ type AutoConfig struct {
 	sync.Mutex
 
 	acConfig           Config
-	logger             hclog.Logger
+	logger             *slog.Logger
 	cache              Cache
 	waiter             *retry.Waiter
 	config             *config.RuntimeConfig
@@ -82,9 +81,9 @@ func New(config Config) (*AutoConfig, error) {
 
 	logger := config.Logger
 	if logger == nil {
-		logger = hclog.NewNullLogger()
+		logger = logging.NewDiscard()
 	} else {
-		logger = logger.Named(logging.AutoConfig)
+		logger = logging.Named(logger, logging.AutoConfig)
 	}
 
 	if config.Waiter == nil {

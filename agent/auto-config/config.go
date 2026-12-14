@@ -6,10 +6,9 @@ package autoconf
 import (
 	"context"
 	"crypto/x509"
+	"log/slog"
 	"net"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/agent/config"
@@ -75,7 +74,7 @@ type TokenStore interface {
 type Config struct {
 	// Logger is any logger that should be utilized. If not provided,
 	// then no logs will be emitted.
-	Logger hclog.Logger
+	Logger *slog.Logger
 
 	// DirectRPC is the interface to be used by AutoConfig to make the
 	// AutoConfig.InitialConfiguration RPCs for generating the bootstrap

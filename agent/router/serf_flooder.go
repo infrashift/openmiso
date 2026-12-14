@@ -5,9 +5,9 @@ package router
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/serf"
 	"github.com/infrashift/openmiso/agent/metadata"
 )
@@ -39,14 +39,13 @@ func floodIndex(localDatacenter string, members []serf.Member) map[string]*metad
 	return index
 }
 
-// FloodJoins attempts to make sure all Consul servers in the src Serf
-// instance are joined in the dst Serf instance. It assumes names in the
-// src area are of the form <node> and those in the dst area are of the
-// form <node>.<dc> as is done for WAN and general network areas in Consul
-// Enterprise.
-func FloodJoins(logger hclog.Logger, addrFn FloodAddrFn,
-	localDatacenter string, srcSerf *serf.Serf, dstSerf *serf.Serf) {
-
+// FloodJoins tries to join each server of the src Serf instance to the dst
+// Serf instance. It expects the names <node> in the src area and the names
+// <node>.<dc> in the dst area. The WAN area and the network areas of Consul
+// Enterprise use these names.
+func FloodJoins(logger *slog.Logger, addrFn FloodAddrFn,
+	localDatacenter string, srcSerf *serf.Serf, dstSerf *serf.Serf,
+) {
 	// Index the dst side so we can do one pass through the src side
 	// with cheap lookups.
 	index := floodIndex(localDatacenter, dstSerf.Members())

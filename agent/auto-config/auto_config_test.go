@@ -26,6 +26,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/lib/retry"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbautoconf"
 	"github.com/infrashift/openmiso/proto/private/pbconfig"
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -174,7 +175,7 @@ func TestReadConfig(t *testing.T) {
 			Name:   autoConfigFileName,
 			Config: config.Config{NodeName: stringPointer("hobbiton")},
 		},
-		logger: testutil.Logger(t),
+		logger: logging.ToSlog(testutil.Logger(t)),
 		acConfig: Config{
 			Loader: func(source config.Source) (config.LoadResult, error) {
 				r := config.LoadResult{}

@@ -6,6 +6,7 @@ package logging
 import (
 	"context"
 	"io"
+	"log"
 	"log/slog"
 	"os"
 
@@ -44,6 +45,15 @@ func ToHclog(l *slog.Logger) hclog.Logger {
 	}
 	return hclog.FromStandardLogger(slog.NewLogLogger(l.Handler(), slog.LevelInfo),
 		&hclog.LoggerOptions{Level: hclog.Trace, DisableTime: true})
+}
+
+// NewStdLogger returns a standard library logger that writes to l. It gets
+// the level of each line from a prefix such as "[DEBUG]" or "[WARN]", as
+// the standard loggers of hclog with InferLevels did. A line with no prefix
+// goes out at the info level. A package gives it to a library that takes a
+// *log.Logger, for example go-discover.
+func NewStdLogger(l *slog.Logger) *log.Logger {
+	return ToHclog(l).StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true})
 }
 
 // Named returns a logger with the name name after the name of l, for

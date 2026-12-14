@@ -4,20 +4,16 @@
 package local
 
 import (
-	"os"
-
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/token"
 	testing "github.com/infrashift/openmiso/lib/testinf"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // TestState returns a configured *State for testing.
 func TestState(_ testing.T) *State {
-	logger := hclog.New(&hclog.LoggerOptions{
-		Output: os.Stderr,
-	})
+	logger := logging.NewStderr()
 
-	result := NewState(Config{}, logger, &token.Store{})
+	result := NewState(&Config{}, logger, &token.Store{})
 	result.TriggerSyncChanges = func() {}
 	return result
 }

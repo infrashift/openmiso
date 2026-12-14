@@ -16,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/logging"
 )
 
 func TestSync(t *testing.T) {
@@ -29,7 +30,7 @@ func TestSync(t *testing.T) {
 	tokens := &token.Store{}
 	tokens.UpdateUserToken(userToken, token.TokenSourceConfig)
 
-	state := local.NewState(local.Config{}, hclog.NewNullLogger(), tokens)
+	state := local.NewState(&local.Config{}, logging.NewDiscard(), tokens)
 	state.TriggerSyncChanges = func() {}
 
 	require.NoError(t, state.AddServiceWithChecks(&structs.NodeService{

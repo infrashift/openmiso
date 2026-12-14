@@ -688,7 +688,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 			s.Shutdown()
 			return nil, fmt.Errorf("Failed to add WAN serf route: %v", err)
 		}
-		go router.HandleSerfEvents(s.logger, s.router, types.AreaWAN, s.serfWAN.ShutdownCh(), s.eventChWAN, s.wanMembershipNotifyCh)
+		go router.HandleSerfEvents(logging.ToSlog(s.logger), s.router, types.AreaWAN, s.serfWAN.ShutdownCh(), s.eventChWAN, s.wanMembershipNotifyCh)
 
 		// Fire up the LAN <-> WAN join flooder.
 		go s.Flood(wanFloodAddr, s.serfWAN)

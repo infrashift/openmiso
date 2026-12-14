@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/mitchellh/copystructure"
 	"github.com/stretchr/testify/assert"
@@ -27,6 +26,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
@@ -2362,7 +2362,7 @@ func checksInSync(state *local.State, wantChecks int, entMeta *acl.EnterpriseMet
 }
 
 func TestState_RemoveServiceErrorMessages(t *testing.T) {
-	state := local.NewState(local.Config{}, hclog.New(nil), &token.Store{})
+	state := local.NewState(&local.Config{}, logging.NewStderr(), &token.Store{})
 
 	// Stub state syncing
 	state.TriggerSyncChanges = func() {}
@@ -2391,11 +2391,9 @@ func TestState_RemoveServiceErrorMessages(t *testing.T) {
 
 func TestState_Notify(t *testing.T) {
 	t.Parallel()
-	logger := hclog.New(&hclog.LoggerOptions{
-		Output: os.Stderr,
-	})
+	logger := logging.NewStderr()
 
-	state := local.NewState(local.Config{},
+	state := local.NewState(&local.Config{},
 		logger, &token.Store{})
 
 	// Stub state syncing
@@ -2556,7 +2554,7 @@ func drainCh(ch chan struct{}) {
 }
 
 func TestState_SyncChanges_DuplicateAddServiceOnlySyncsOnce(t *testing.T) {
-	state := local.NewState(local.Config{}, hclog.New(nil), new(token.Store))
+	state := local.NewState(&local.Config{}, logging.NewStderr(), new(token.Store))
 	rpc := &fakeRPC{}
 	state.Delegate = rpc
 	state.TriggerSyncChanges = func() {}

@@ -19,6 +19,7 @@ import (
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbautoconf"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -344,7 +345,7 @@ func newMockedConfig(t *testing.T) *mockedConfig {
 			LeafCertManager:  mleafs,
 			Tokens:           tokens,
 			TLSConfigurator:  tlsCfg,
-			Logger:           testutil.Logger(t),
+			Logger:           logging.ToSlog(testutil.Logger(t)),
 			EnterpriseConfig: entConfig.EnterpriseConfig,
 		},
 		loader:         loader,

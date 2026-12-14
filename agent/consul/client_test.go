@@ -539,7 +539,7 @@ func newDefaultDeps(t *testing.T, c *Config) Deps {
 	t.Cleanup(balancerBuilder.Deregister)
 
 	r := router.NewRouter(
-		logger,
+		logging.ToSlog(logger),
 		c.Datacenter,
 		fmt.Sprintf("%s.%s", c.NodeName, c.Datacenter),
 		grpc.NewTracker(resolverBuilder, balancerBuilder),

@@ -540,7 +540,7 @@ func New(bd BaseDeps) (*Agent, error) {
 		}
 	}
 	if a.baseDeps.RuntimeConfig.AutoReloadConfig && len(a.baseDeps.WatchedFiles) > 0 {
-		w, err := config.NewRateLimitedFileWatcher(a.baseDeps.WatchedFiles, a.baseDeps.Logger, a.baseDeps.RuntimeConfig.AutoReloadConfigCoalesceInterval)
+		w, err := config.NewRateLimitedFileWatcher(a.baseDeps.WatchedFiles, logging.ToSlog(a.baseDeps.Logger), a.baseDeps.RuntimeConfig.AutoReloadConfigCoalesceInterval)
 		if err != nil {
 			return nil, err
 		}
@@ -561,7 +561,7 @@ func (a *Agent) GetConfig() *config.RuntimeConfig {
 }
 
 // LocalConfig takes a config.RuntimeConfig and maps the fields to a local.Config
-func LocalConfig(cfg *config.RuntimeConfig) local.Config {
+func LocalConfig(cfg *config.RuntimeConfig) *local.Config {
 	lc := local.Config{
 		AdvertiseAddr:       cfg.AdvertiseAddrLAN.String(),
 		CheckUpdateInterval: cfg.CheckUpdateInterval,
@@ -576,7 +576,7 @@ func LocalConfig(cfg *config.RuntimeConfig) local.Config {
 	for k, v := range cfg.TaggedAddresses {
 		lc.TaggedAddresses[k] = v
 	}
-	return lc
+	return &lc
 }
 
 // Start verifies its configuration and runs an agent's various subprocesses.
@@ -609,7 +609,7 @@ func (a *Agent) Start(ctx context.Context) error {
 	}
 
 	// create the local state
-	a.State = local.NewState(LocalConfig(c), a.logger, a.tokens)
+	a.State = local.NewState(LocalConfig(c), logging.ToSlog(a.logger), a.tokens)
 
 	// create the state synchronization manager which performs
 	// regular and on-demand state synchronizations (anti-entropy).

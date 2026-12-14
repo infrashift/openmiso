@@ -6,13 +6,15 @@ package config
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
-	"github.com/hashicorp/go-hclog"
+
+	"github.com/infrashift/openmiso/logging"
 )
 
 const timeoutDuration = 200 * time.Millisecond
@@ -30,7 +32,8 @@ type fileWatcher struct {
 	watcher          *fsnotify.Watcher
 	configFiles      map[string]*watchedFile
 	configFilesLock  sync.RWMutex
-	logger           hclog.Logger
+	logger           *slog.Logger
+	logCtx           context.Context // the context of the trace lines of the methods with no context
 	reconcileTimeout time.Duration
 	cancel           context.CancelFunc
 	done             chan interface{}
@@ -53,14 +56,15 @@ type FileWatcherEvent struct {
 // NewFileWatcher create a file watcher that will watch all the files/folders from configFiles
 // if success a fileWatcher will be returned and a nil error
 // otherwise an error and a nil fileWatcher are returned
-func NewFileWatcher(configFiles []string, logger hclog.Logger) (Watcher, error) {
+func NewFileWatcher(configFiles []string, logger *slog.Logger) (Watcher, error) {
 	ws, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
 	}
 	w := &fileWatcher{
 		watcher:          ws,
-		logger:           logger.Named("file-watcher"),
+		logger:           logging.Named(logger, "file-watcher"),
+		logCtx:           context.Background(),
 		configFiles:      make(map[string]*watchedFile),
 		eventsCh:         make(chan *FileWatcherEvent),
 		reconcileTimeout: timeoutDuration,
@@ -102,7 +106,7 @@ func (w *fileWatcher) Stop() error {
 // Add will lock the file watcher during the add
 func (w *fileWatcher) Add(filename string) error {
 	filename = filepath.Clean(filename)
-	w.logger.Trace("adding file", "file", filename)
+	logging.Trace(w.logCtx, w.logger, "adding file", "file", filename)
 	if err := w.watcher.Add(filename); err != nil {
 		return err
 	}
@@ -127,7 +131,7 @@ func (w *fileWatcher) Replace(oldFile, newFile string) error {
 		return nil
 	}
 	newFile = filepath.Clean(newFile)
-	w.logger.Trace("adding file", "file", newFile)
+	logging.Trace(w.logCtx, w.logger, "adding file", "file", newFile)
 	if err := w.watcher.Add(newFile); err != nil {
 		return err
 	}
@@ -168,6 +172,7 @@ func (w *fileWatcher) watch(ctx context.Context) {
 	defer close(w.done)
 	defer close(w.eventsCh)
 
+	// semscope: allow(NASA-P10-02) the loop runs until ctx ends or the watcher closes its channels
 	for {
 		select {
 		case event, ok := <-w.watcher.Events:
@@ -175,7 +180,7 @@ func (w *fileWatcher) watch(ctx context.Context) {
 				w.logger.Error("watcher event channel is closed")
 				return
 			}
-			w.logger.Trace("received watcher event", "event", event)
+			logging.Trace(ctx, w.logger, "received watcher event", "event", event)
 			if err := w.handleEvent(ctx, event); err != nil {
 				w.logger.Error("error handling watcher event", "error", err, "event", event)
 			}
@@ -193,7 +198,7 @@ func (w *fileWatcher) watch(ctx context.Context) {
 }
 
 func (w *fileWatcher) handleEvent(ctx context.Context, event fsnotify.Event) error {
-	w.logger.Trace("event received ", "filename", event.Name, "OP", event.Op)
+	logging.Trace(ctx, w.logger, "event received ", "filename", event.Name, "OP", event.Op)
 	// we only want Create and Remove events to avoid triggering a reload on file modification
 	if !isCreateEvent(event) && !isRemoveEvent(event) && !isWriteEvent(event) && !isRenameEvent(event) {
 		return nil
@@ -208,13 +213,13 @@ func (w *fileWatcher) handleEvent(ctx context.Context, event fsnotify.Event) err
 	if filename == basename {
 		if isRemoveEvent(event) {
 			// If the file was removed, try to reconcile and see if anything changed.
-			w.logger.Trace("attempt a reconcile ", "filename", event.Name, "OP", event.Op)
+			logging.Trace(ctx, w.logger, "attempt a reconcile ", "filename", event.Name, "OP", event.Op)
 			configFile.modTime = time.Time{}
 			w.reconcile(ctx)
 		}
 	}
 	if isCreateEvent(event) || isWriteEvent(event) || isRenameEvent(event) {
-		w.logger.Trace("call the handler", "filename", event.Name, "OP", event.Op)
+		logging.Trace(ctx, w.logger, "call the handler", "filename", event.Name, "OP", event.Op)
 		select {
 		case w.eventsCh <- &FileWatcherEvent{Filenames: []string{filename}}:
 		case <-ctx.Done():
@@ -238,10 +243,10 @@ func (w *fileWatcher) isWatched(filename string) (*watchedFile, string, bool) {
 
 	// if the error is a not exist still try to find if the event for a configured file
 	if os.IsNotExist(err) || (!stat.IsDir() && stat.Mode()&os.ModeSymlink == 0) {
-		w.logger.Trace("not a dir and not a symlink to a dir")
+		logging.Trace(w.logCtx, w.logger, "not a dir and not a symlink to a dir")
 		// try to see if the watched path is the parent dir
 		newPath := filepath.Dir(path)
-		w.logger.Trace("get dir", "dir", newPath)
+		logging.Trace(w.logCtx, w.logger, "get dir", "dir", newPath)
 		w.configFilesLock.RLock()
 		configFile, ok = w.configFiles[newPath]
 		w.configFilesLock.RUnlock()
@@ -265,7 +270,7 @@ func (w *fileWatcher) reconcile(ctx context.Context) {
 			continue
 		}
 		if !configFile.modTime.Equal(newModTime) {
-			w.logger.Trace("call the handler", "filename", filename, "old modTime", configFile.modTime, "new modTime", newModTime)
+			logging.Trace(ctx, w.logger, "call the handler", "filename", filename, "old modTime", configFile.modTime, "new modTime", newModTime)
 			configFile.modTime = newModTime
 			select {
 			case w.eventsCh <- &FileWatcherEvent{Filenames: []string{filename}}:

@@ -1916,7 +1916,7 @@ func newDefaultDeps(t *testing.T, c *consul.Config) consul.Deps {
 	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logging.ToSlog(logger))
 	require.NoError(t, err, "failed to create tls configuration")
 
-	r := router.NewRouter(logger, c.Datacenter, fmt.Sprintf("%s.%s", c.NodeName, c.Datacenter), nil)
+	r := router.NewRouter(logging.ToSlog(logger), c.Datacenter, fmt.Sprintf("%s.%s", c.NodeName, c.Datacenter), nil)
 	builder := resolver.NewServerResolverBuilder(newConfig(t, c.Datacenter, "client"))
 	resolver.Register(builder)
 

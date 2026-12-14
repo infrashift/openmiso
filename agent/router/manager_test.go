@@ -12,6 +12,7 @@ import (
 
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/agent/router"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -58,7 +59,7 @@ func (s *fauxSerf) NumNodes() int {
 }
 
 func testManager(t testing.TB) (m *router.Manager) {
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	shutdownCh := make(chan struct{})
 	m = router.New(logger, shutdownCh, &fauxSerf{}, &fauxConnPool{}, "", noopRebalancer)
 	return m
@@ -67,14 +68,14 @@ func testManager(t testing.TB) (m *router.Manager) {
 func noopRebalancer() {}
 
 func testManagerFailProb(t testing.TB, failPct float64) (m *router.Manager) {
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	shutdownCh := make(chan struct{})
 	m = router.New(logger, shutdownCh, &fauxSerf{}, &fauxConnPool{failPct: failPct}, "", noopRebalancer)
 	return m
 }
 
 func testManagerFailAddr(t testing.TB, failAddr net.Addr) (m *router.Manager) {
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	shutdownCh := make(chan struct{})
 	m = router.New(logger, shutdownCh, &fauxSerf{}, &fauxConnPool{failAddr: failAddr}, "", noopRebalancer)
 	return m
@@ -198,7 +199,7 @@ func TestServers_FindServer(t *testing.T) {
 }
 
 func TestServers_New(t *testing.T) {
-	logger := testutil.Logger(t)
+	logger := logging.ToSlog(testutil.Logger(t))
 	shutdownCh := make(chan struct{})
 	m := router.New(logger, shutdownCh, &fauxSerf{}, &fauxConnPool{}, "", noopRebalancer)
 	if m == nil {

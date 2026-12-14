@@ -208,7 +208,7 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 	d.LeaderForwarder = resolverBuilder
 
 	d.Router = router.NewRouter(
-		d.Logger,
+		logging.ToSlog(d.Logger),
 		cfg.Datacenter,
 		fmt.Sprintf("%s.%s", cfg.NodeName, cfg.Datacenter),
 		grpcInt.NewTracker(resolverBuilder, balancerBuilder),
@@ -223,7 +223,7 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 
 	acConf := autoconf.Config{
 		DirectRPC:        d.ConnPool,
-		Logger:           d.Logger,
+		Logger:           logging.ToSlog(d.Logger),
 		Loader:           configLoader,
 		ServerProvider:   d.Router,
 		TLSConfigurator:  d.TLSConfigurator,

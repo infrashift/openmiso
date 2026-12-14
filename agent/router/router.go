@@ -5,10 +5,10 @@ package router
 
 import (
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/coordinate"
 	"github.com/hashicorp/serf/serf"
 
@@ -24,7 +24,7 @@ import (
 // healthy routes to servers by datacenter.
 type Router struct {
 	// logger is used for diagnostic output.
-	logger hclog.Logger
+	logger *slog.Logger
 
 	// localDatacenter has the name of the router's home datacenter. This is
 	// used to short-circuit RTT calculations for local servers.
@@ -95,16 +95,16 @@ type areaInfo struct {
 }
 
 // NewRouter returns a new Router with the given configuration.
-func NewRouter(logger hclog.Logger, localDatacenter, serverName string, tracker ServerTracker) *Router {
+func NewRouter(logger *slog.Logger, localDatacenter, serverName string, tracker ServerTracker) *Router {
 	if logger == nil {
-		logger = hclog.New(&hclog.LoggerOptions{})
+		logger = logging.NewStderr()
 	}
 	if tracker == nil {
 		tracker = NoOpServerTracker{}
 	}
 
 	router := &Router{
-		logger:            logger.Named(logging.Router),
+		logger:            logging.Named(logger, logging.Router),
 		localDatacenter:   localDatacenter,
 		serverName:        serverName,
 		areas:             make(map[types.AreaID]*areaInfo),

@@ -6,16 +6,17 @@ package router
 import (
 	"bytes"
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"net"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/metadata"
+	"github.com/infrashift/openmiso/logging"
 )
 
 var (
@@ -26,9 +27,9 @@ func init() {
 	localLogBuffer = new(bytes.Buffer)
 }
 
-func GetBufferedLogger() hclog.Logger {
+func GetBufferedLogger() *slog.Logger {
 	localLogBuffer = new(bytes.Buffer)
-	return hclog.New(&hclog.LoggerOptions{Output: localLogBuffer})
+	return slog.New(logging.NewHandler(localLogBuffer, nil))
 }
 
 type fauxConnPool struct {

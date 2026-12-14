@@ -12,8 +12,7 @@ import (
 	"github.com/hashicorp/go-discover"
 	discoverk8s "github.com/hashicorp/go-discover/provider/k8s"
 	"github.com/infrashift/openmiso/lib"
-
-	"github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/logging"
 )
 
 func (ac *AutoConfig) discoverServers(servers []string) ([]string, error) {
@@ -36,7 +35,7 @@ func (ac *AutoConfig) discoverServers(servers []string) ([]string, error) {
 	for _, addr := range servers {
 		switch {
 		case strings.Contains(addr, "provider="):
-			resolved, err := disco.Addrs(addr, ac.logger.StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true}))
+			resolved, err := disco.Addrs(addr, logging.NewStdLogger(ac.logger))
 			if err != nil {
 				ac.logger.Error("failed to resolve go-discover auto-config servers", "configuration", addr, "err", err)
 				continue
