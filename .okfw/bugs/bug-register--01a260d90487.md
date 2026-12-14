@@ -306,5 +306,6 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Local: in a group run of `go test ./agent/consul/ -run 'TestACL|TestCatalog|TestHealth|TestConfigEntry'`, `TestCatalog_VirtualIPForService` got a virtual IP that was not `240.0.0.1`. It passes alone with `-count=5` and in the next group run. | `agent/consul` | 6 | Find the shared state of the group run. | open |
 | Local: in a group run of `go test ./agent/ -run 'Check|TestAgent_AddService|TestAgent_RemoveService'`, `TestAgent_AddServiceNoRemoteExec/service_manager` stopped with "No registered nodes" in the wait for the test agent. It passes alone with `-count=5`. | `agent` | 6 | Find the load limit of the group run. | open |
 | Local: in a group run of `go test ./agent/consul/ -run 'TestServer_|TestRPC|Subscribe|Operator|TestClient_'`, `TestServer_AvoidReBootstrap` stopped with "OpenMiso index should be at least 2 in dc1". It passes alone with `-count=5`. | `agent/consul` | 6 | Find the load limit of the group run. | open |
+| Local: in a run of all the `agent/consul` tests, `TestLeader_CARootPruning` failed after 4.4 seconds. The run kept no failure text. It passes alone with `-count=5`. | `agent/consul` | 6 | Get the failure text from the next group run. | open |
 
 Related: [ADR-0011](/decisions/adr-0011-fix-cves-then-bugs--01a260d90454.md).
