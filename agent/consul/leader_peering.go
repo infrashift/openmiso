@@ -8,10 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -71,7 +71,7 @@ func (s *Server) runPeeringMetrics(ctx context.Context) error {
 	ticker := time.NewTicker(s.config.MetricsReportingInterval)
 	defer ticker.Stop()
 
-	logger := s.logger.Named(logging.PeeringMetrics)
+	logger := logging.Named(s.logger, logging.PeeringMetrics)
 	defaultMetrics := metrics.Default
 
 	for {
@@ -128,7 +128,7 @@ func (s *Server) emitPeeringMetricsOnce(metricsImpl *metrics.Metrics) error {
 }
 
 func (s *Server) runPeeringSync(ctx context.Context) error {
-	logger := s.logger.Named("peering-syncer")
+	logger := logging.Named(s.logger, "peering-syncer")
 	cancelFns := make(map[string]context.CancelFunc)
 
 	retryLoopBackoff(ctx, func() error {
@@ -150,153 +150,152 @@ func (s *Server) stopPeeringStreamSync() {
 	s.leaderRoutineManager.Stop(peeringStreamsMetricsRoutineName)
 }
 
-// syncPeeringsAndBlock is a long-running goroutine that is responsible for watching
-// changes to peerings in the state store and managing streams to those peers.
-func (s *Server) syncPeeringsAndBlock(ctx context.Context, logger hclog.Logger, cancelFns map[string]context.CancelFunc) error {
-	// We have to be careful not to introduce a data race here. We want to
-	// compare the current known peerings in the state store with known
-	// connected streams to know when we should TERMINATE stray peerings.
-	//
-	// If you read the current peerings from the state store, then read the
-	// current established streams you could lose the data race and have the
-	// sequence of events be:
-	//
-	//   1. list peerings [A,B,C]
-	//   2. persist new peering [D]
-	//   3. accept new stream for [D]
-	//   4. list streams [A,B,C,D]
-	//   5. terminate [D]
-	//
-	// Which is wrong. If we instead ensure that (4) happens before (1), given
-	// that you can't get an established stream without first passing a "does
-	// this peering exist in the state store?" inquiry then this happens:
-	//
-	//   1. list streams [A,B,C]
-	//   2. list peerings [A,B,C]
-	//   3. persist new peering [D]
-	//   4. accept new stream for [D]
-	//   5. terminate []
-	//
-	// Or even this is fine:
-	//
-	//   1. list streams [A,B,C]
-	//   2. persist new peering [D]
-	//   3. accept new stream for [D]
-	//   4. list peerings [A,B,C,D]
-	//   5. terminate []
-	connectedStreams := s.peerStreamServer.ConnectedStreams()
-
-	state := s.fsm.State()
-
+// syncPeeringsAndBlock runs for a long time. It watches the peerings of the
+// state store and manages the streams to those peers. It returns after one
+// change of the state store, or when ctx ends.
+func (s *Server) syncPeeringsAndBlock(ctx context.Context, logger *slog.Logger, cancelFns map[string]context.CancelFunc) error {
 	// Pull the state store contents and set up to block for changes.
 	ws := memdb.NewWatchSet()
-	ws.Add(state.AbandonCh())
-	ws.Add(ctx.Done())
-
-	_, peers, err := state.PeeringList(ws, *structs.NodeEnterpriseMetaInPartition(structs.WildcardSpecifier))
+	connectedStreams, peers, err := s.readStreamsThenPeerings(ctx, ws)
 	if err != nil {
 		return err
 	}
 
 	// TODO(peering) Adjust this debug info.
-	// Generate a UUID to trace different passes through this function.
+	// A UUID identifies each pass through this function in the trace lines.
 	seq, err := uuid.GenerateUUID()
 	if err != nil {
 		s.logger.Debug("failed to generate sequence uuid while syncing peerings")
 	}
 
-	logger.Trace("syncing new list of peers", "num_peers", len(peers), "sequence_id", seq)
+	logging.Trace(ctx, logger, "syncing new list of peers", "num_peers", len(peers), "sequence_id", seq)
 
-	// Stored tracks the unique set of peers that should be dialed.
-	// It is used to reconcile the list of active streams.
+	// stored has the active peerings. The cleanup of the streams uses it.
 	stored := make(map[string]struct{})
 
 	var merr *multierror.Error
 
-	// Create connections and streams to peers in the state store that do not have an active stream.
 	for _, peer := range peers {
-		logger.Trace("evaluating stored peer", "peer", peer.Name, "should_dial", peer.ShouldDial(), "sequence_id", seq)
+		logging.Trace(ctx, logger, "evaluating stored peer", "peer", peer.Name, "should_dial", peer.ShouldDial(), "sequence_id", seq)
 
 		if !peer.IsActive() {
-			// The peering was marked for deletion by ourselves or our peer, no need to dial or track them.
+			// This server or the peer marked the peering for deletion.
 			continue
 		}
 
-		// Track all active peerings,since the reconciliation loop below applies to the token generator as well.
+		// The cleanup applies to the peerings of the token generator too.
 		stored[peer.ID] = struct{}{}
 
-		if !peer.ShouldDial() {
-			// We do not need to dial peerings where we generated the peering token.
-			continue
-		}
-
-		// We may have written this peering to the store to trigger xDS updates, but still in the process of establishing.
-		// If there isn't a secret yet, we're still trying to reach the other server.
-		logger.Trace("reading peering secret", "sequence_id", seq)
-		secret, err := s.fsm.State().PeeringSecretsRead(ws, peer.ID)
+		streamErr, err := s.dialStoredPeer(ctx, logger, ws, peer, cancelFns, seq)
 		if err != nil {
-			return fmt.Errorf("failed to read secret for peering: %w", err)
+			return err
 		}
-		if secret.GetStream().GetActiveSecretID() == "" {
-			continue
-		}
-
-		status, found := s.peerStreamServer.StreamStatus(peer.ID)
-		if found && status.Connected {
-			// Nothing to do when we already have an active stream to the peer.
-			// Updated data will only be used if the stream becomes disconnected
-			// since there's no need to tear down an active stream.
-			continue
-		}
-		logger.Trace("ensuring stream to peer", "peer_id", peer.ID, "sequence_id", seq)
-
-		if cancel, ok := cancelFns[peer.ID]; ok {
-			// If the peer is known but we're not connected, clean up the retry-er and start over.
-			// There may be new data in the state store that would enable us to get out of an error state.
-			logger.Trace("cancelling context to re-establish stream", "peer_id", peer.ID, "sequence_id", seq)
-			cancel()
-		}
-
-		if err := s.establishStream(ctx, logger, peer, secret, cancelFns); err != nil {
-			// TODO(peering): These errors should be reported in the peer status, otherwise they're only in the logs.
-			//                Lockable status isn't available here though. Could report it via the peering.Service?
-			logger.Error("error establishing peering stream", "peer_id", peer.ID, "error", err)
-			merr = multierror.Append(merr, err)
-
-			// Continue on errors to avoid one bad peering from blocking the establishment and cleanup of others.
-			continue
+		if streamErr != nil {
+			// One bad peering does not stop the other peerings.
+			merr = multierror.Append(merr, streamErr)
 		}
 	}
 
-	logger.Trace("checking connected streams", "streams", connectedStreams, "sequence_id", seq)
+	logging.Trace(ctx, logger, "checking connected streams", "streams", connectedStreams, "sequence_id", seq)
+	closeStrayStreams(ctx, logger, connectedStreams, stored, seq)
 
-	// Clean up active streams of peerings that were deleted from the state store.
+	logging.Trace(ctx, logger, "blocking for changes", "sequence_id", seq)
+
+	// Block for any changes to the state store. The error tells only that ctx
+	// ended.
+	if err := ws.WatchCtx(ctx); err != nil {
+		logging.Trace(ctx, logger, "watch ended", "error", err, "sequence_id", seq)
+	}
+
+	logging.Trace(ctx, logger, "unblocked", "sequence_id", seq)
+	return merr.ErrorOrNil()
+}
+
+// readStreamsThenPeerings reads the connected streams, and then the peerings
+// of the state store. It adds the peering list to ws.
+//
+// The order prevents a data race. A stream can exist only for a peering of
+// the state store. When the function reads the peerings first, a new peering
+// and its stream can come between the two reads. Then the caller stops the
+// stream of the new peering by mistake.
+func (s *Server) readStreamsThenPeerings(ctx context.Context, ws memdb.WatchSet) (connectedStreams map[string]chan struct{}, peers []*pbpeering.Peering, err error) {
+	connectedStreams = s.peerStreamServer.ConnectedStreams()
+
+	store := s.fsm.State()
+	ws.Add(store.AbandonCh())
+	ws.Add(ctx.Done())
+
+	_, peers, err = store.PeeringList(ws, *structs.NodeEnterpriseMetaInPartition(structs.WildcardSpecifier))
+	if err != nil {
+		return nil, nil, err
+	}
+	return connectedStreams, peers, nil
+}
+
+// dialStoredPeer makes a stream to an active peer that this server dials,
+// when the peer has a secret and no connected stream. A stream error goes in
+// streamErr. An error of the state store goes in storeErr.
+func (s *Server) dialStoredPeer(ctx context.Context, logger *slog.Logger, ws memdb.WatchSet, peer *pbpeering.Peering, cancelFns map[string]context.CancelFunc, seq string) (streamErr, storeErr error) {
+	if !peer.ShouldDial() {
+		// This server made the peering token, so the peer dials this server.
+		return nil, nil
+	}
+
+	// The peering can be in the state store before the stream exists, for the
+	// xDS updates. Until it has a secret, the server tries to reach the peer.
+	logging.Trace(ctx, logger, "reading peering secret", "sequence_id", seq)
+	secret, err := s.fsm.State().PeeringSecretsRead(ws, peer.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read secret for peering: %w", err)
+	}
+	if secret.GetStream().GetActiveSecretID() == "" {
+		return nil, nil
+	}
+
+	status, found := s.peerStreamServer.StreamStatus(peer.ID)
+	if found && status.Connected {
+		// The stream is active. It uses the new data only after it disconnects.
+		return nil, nil
+	}
+	logging.Trace(ctx, logger, "ensuring stream to peer", "peer_id", peer.ID, "sequence_id", seq)
+
+	if cancel, ok := cancelFns[peer.ID]; ok {
+		// The server knows the peer, but the stream is not connected. Stop the
+		// old retry loop and start again, because the state store can have new
+		// data.
+		logging.Trace(ctx, logger, "cancelling context to re-establish stream", "peer_id", peer.ID, "sequence_id", seq)
+		cancel()
+	}
+
+	if err := s.establishStream(ctx, logger, peer, secret, cancelFns); err != nil {
+		// TODO(peering): report these errors in the peer status. Now they go
+		// only to the log.
+		logger.Error("error establishing peering stream", "peer_id", peer.ID, "error", err)
+		return err, nil
+	}
+	return nil, nil
+}
+
+// closeStrayStreams closes each connected stream whose peering is not in
+// stored, because the state store deleted the peering.
+func closeStrayStreams(ctx context.Context, logger *slog.Logger, connectedStreams map[string]chan struct{}, stored map[string]struct{}, seq string) {
 	for stream, doneCh := range connectedStreams {
 		if _, ok := stored[stream]; ok {
-			// Active stream is in the state store, nothing to do.
 			continue
 		}
 
 		select {
 		case <-doneCh:
-			// channel is closed, do nothing to avoid a panic
+			// Another goroutine closed the channel. A second close panics.
 		default:
-			logger.Trace("tearing down stream for deleted peer", "peer_id", stream, "sequence_id", seq)
+			logging.Trace(ctx, logger, "tearing down stream for deleted peer", "peer_id", stream, "sequence_id", seq)
 			close(doneCh)
 		}
 	}
-
-	logger.Trace("blocking for changes", "sequence_id", seq)
-
-	// Block for any changes to the state store.
-	ws.WatchCtx(ctx)
-
-	logger.Trace("unblocked", "sequence_id", seq)
-	return merr.ErrorOrNil()
 }
 
 func (s *Server) establishStream(ctx context.Context,
-	logger hclog.Logger,
+	logger *slog.Logger,
 	peer *pbpeering.Peering,
 	secret *pbpeering.PeeringSecrets,
 	cancelFns map[string]context.CancelFunc) error {
@@ -315,7 +314,7 @@ func (s *Server) establishStream(ctx context.Context,
 		return errors.New("missing stream secret for peering stream authorization, peering must be re-established")
 	}
 
-	logger.Trace("establishing stream to peer")
+	logging.Trace(ctx, logger, "establishing stream to peer")
 
 	streamStatus, err := s.peerStreamServer.Tracker.Register(peer.ID)
 	if err != nil {
@@ -353,7 +352,7 @@ func (s *Server) establishStream(ctx context.Context,
 			grpc.WithDefaultCallOptions(grpc.MaxCallSendMsgSize(8*1024*1024), grpc.MaxCallRecvMsgSize(8*1024*1024)),
 		}
 
-		logger.Trace("dialing peer", "addr", addr)
+		logging.Trace(ctx, logger, "dialing peer", "addr", addr)
 		conn, err := grpc.DialContext(streamCtx, addr, opts...)
 
 		if err != nil {
@@ -444,7 +443,7 @@ func (s *Server) watchAddresses(ctx context.Context, peerID string, nextServerAd
 		// Re-instantiate ws since it can only be watched once.
 		ws = memdb.NewWatchSet()
 
-		newRing, _, err := s.peeringBackend.GetDialAddresses(logging.ToSlog(s.logger), ws, peerID)
+		newRing, _, err := s.peeringBackend.GetDialAddresses(s.logger, ws, peerID)
 		if err != nil {
 			return fmt.Errorf("failed to fetch updated addresses to dial peer: %w", err)
 		}
@@ -522,7 +521,7 @@ func (s *Server) runPeeringDeletions(ctx context.Context) error {
 }
 
 // removepPeeringAndData removes data imported for a peering and the peering itself.
-func (s *Server) removePeeringAndData(ctx context.Context, logger hclog.Logger, limiter *rate.Limiter, peer *pbpeering.Peering) {
+func (s *Server) removePeeringAndData(ctx context.Context, logger *slog.Logger, limiter *rate.Limiter, peer *pbpeering.Peering) {
 	logger = logger.With("peer_name", peer.Name, "peer_id", peer.ID)
 	entMeta := *structs.NodeEnterpriseMetaInPartition(peer.Partition)
 
@@ -648,10 +647,12 @@ func (s *Server) deleteTrustBundleFromPeer(ctx context.Context, limiter *rate.Li
 // This function doesn't use a rate limiter, unlike retryLoopBackoffHandleSuccess, because
 // the rate limiter is only needed in the success case when loopFn returns nil and we want to
 // loop again. In the peering case, we exit on a successful loop so we don't need the limter.
-func retryLoopBackoffPeering(ctx context.Context, logger hclog.Logger, loopFn func() error, errFn func(error),
-	retryTimeFn func(failedAttempts uint, loopErr error) time.Duration) {
+func retryLoopBackoffPeering(ctx context.Context, logger *slog.Logger, loopFn func() error, errFn func(error), // semscope: allow(NASA-P10-09) the caller gives the loop and the error handler.
+	retryTimeFn func(failedAttempts uint, loopErr error) time.Duration,
+) {
 	var failedAttempts uint
 	var err error
+	// semscope: allow(NASA-P10-02) the loop runs until loopFn succeeds or ctx ends
 	for {
 		if err = loopFn(); err != nil {
 			errFn(err)
@@ -661,7 +662,7 @@ func retryLoopBackoffPeering(ctx context.Context, logger hclog.Logger, loopFn fu
 			}
 
 			retryTime := retryTimeFn(failedAttempts, err)
-			logger.Trace("in connection retry backoff", "delay", retryTime)
+			logging.Trace(ctx, logger, "in connection retry backoff", "delay", retryTime)
 			timer := time.NewTimer(retryTime)
 
 			select {

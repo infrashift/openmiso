@@ -5,11 +5,11 @@ package consul
 
 import (
 	"fmt"
+	"log/slog"
 	"sort"
 
 	"github.com/gohugoio/hashstructure"
 	bexpr "github.com/hashicorp/go-bexpr"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 
@@ -17,13 +17,12 @@ import (
 	"github.com/infrashift/openmiso/agent/configentry"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 )
 
 // Health endpoint is used to query the health information
 type Health struct {
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // ChecksInState is used to get all the checks in a given state
@@ -261,7 +260,7 @@ func (h *Health) ServiceNodes(args *structs.ServiceSpecificRequest, reply *struc
 				for _, node := range resolvedNodes {
 					ns := node.Service
 					if ns.IsSidecarProxy() || ns.IsGateway() {
-						cfgIndex, mergedns, mergeErr := configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, logging.ToSlog(h.logger))
+						cfgIndex, mergedns, mergeErr := configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, h.logger)
 						if mergeErr != nil {
 							return mergeErr
 						}

@@ -6,9 +6,9 @@ package consul
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/agent/connect"
@@ -46,7 +46,7 @@ type ConnectCA struct {
 	// srv is a pointer back to the server.
 	srv *Server
 
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // ConfigurationGet returns the configuration for the CA.

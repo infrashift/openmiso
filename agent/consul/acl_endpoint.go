@@ -7,12 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/hashicorp/go-bexpr"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -26,7 +26,6 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 	"github.com/infrashift/openmiso/lib"
-	"github.com/infrashift/openmiso/logging"
 )
 
 const (
@@ -105,7 +104,7 @@ var ACLEndpointSummaries = []prometheus.SummaryDefinition{
 // ACL endpoint is used to manipulate ACLs
 type ACL struct {
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // fileBootstrapResetIndex retrieves the reset index specified by the administrator from
@@ -1927,7 +1926,7 @@ func (a *ACL) AuthMethodSet(args *structs.ACLAuthMethodSetRequest, reply *struct
 
 	// Instantiate a validator but do not cache it yet. This will validate the
 	// configuration.
-	validator, err := authmethod.NewValidator(logging.ToSlog(a.srv.logger), method)
+	validator, err := authmethod.NewValidator(a.srv.logger, method)
 	if err != nil {
 		return fmt.Errorf("Invalid Auth Method: %v", err)
 	}

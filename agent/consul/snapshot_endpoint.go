@@ -22,7 +22,6 @@ import (
 
 	"github.com/infrashift/openmiso/agent/pool"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/snapshot"
 )
 
@@ -82,7 +81,7 @@ func (s *Server) dispatchSnapshotRequest(args *structs.SnapshotRequest, in io.Re
 		s.SetQueryMeta(&reply.QueryMeta, args.Token)
 
 		// Take the snapshot and capture the index.
-		snap, err := snapshot.New(logging.ToSlog(s.logger), s.raft)
+		snap, err := snapshot.New(s.logger, s.raft)
 		reply.Index = snap.Index()
 		return snap, err
 
@@ -92,7 +91,7 @@ func (s *Server) dispatchSnapshotRequest(args *structs.SnapshotRequest, in io.Re
 		}
 
 		// Restore the snapshot.
-		if err := snapshot.Restore(logging.ToSlog(s.logger), in, s.raft); err != nil {
+		if err := snapshot.Restore(s.logger, in, s.raft); err != nil {
 			return nil, err
 		}
 

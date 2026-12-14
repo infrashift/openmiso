@@ -115,7 +115,7 @@ type serverACLResolverBackend struct {
 func (s *serverACLResolverBackend) IsServerManagementToken(token string) bool {
 	mgmt, err := s.GetSystemMetadata(structs.ServerManagementTokenAccessorID)
 	if err != nil {
-		s.logger.Debug("failed to fetch server management token: %w", err)
+		s.logger.Debug("failed to fetch server management token", "error", err)
 		return false
 	}
 	if mgmt == "" {

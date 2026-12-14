@@ -7,10 +7,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/serf/serf"
 
@@ -57,12 +57,13 @@ func NewTestACLAgent(t *testing.T, name, cue string, resolveAuthz authzResolver,
 
 	logBuffer := testutil.NewLogBuffer(t)
 
-	logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{
+	level := new(slog.LevelVar)
+	level.Set(logging.SlogLevel(testutil.TestLogLevel))
+	logger := slog.New(logging.NewHandler(logBuffer, &logging.HandlerOptions{
 		Name:       name,
-		Level:      testutil.TestLogLevel,
-		Output:     logBuffer,
+		Level:      level,
 		TimeFormat: "04:05.000",
-	})
+	}))
 
 	loader := func(source config.Source) (config.LoadResult, error) {
 		dataDirCUE := fmt.Sprintf(`data_dir: %q`, dataDir)
@@ -91,7 +92,7 @@ func NewTestACLAgent(t *testing.T, name, cue string, resolveAuthz authzResolver,
 	require.NoError(t, err)
 
 	agent.delegate = a
-	agent.State = local.NewState(LocalConfig(bd.RuntimeConfig), logging.ToSlog(bd.Logger), bd.Tokens)
+	agent.State = local.NewState(LocalConfig(bd.RuntimeConfig), bd.Logger, bd.Tokens)
 	agent.State.TriggerSyncChanges = func() {}
 	a.Agent = agent
 	return a

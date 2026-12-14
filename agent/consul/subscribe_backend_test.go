@@ -404,7 +404,7 @@ func newClientWithGRPCPlumbing(t *testing.T, ops ...func(*Config)) (*Client, *re
 
 	deps := newDefaultDeps(t, config)
 	deps.Router = router.NewRouter(
-		logging.ToSlog(deps.Logger),
+		deps.Logger,
 		config.Datacenter,
 		fmt.Sprintf("%s.%s", config.NodeName, config.Datacenter),
 		grpc.NewTracker(resolverBuilder, balancerBuilder),

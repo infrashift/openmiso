@@ -315,6 +315,8 @@ change it.
 
 - When `telemetry.retry_failed_connection` retries the metrics sinks, the agent stop now stops the retries. Before, the retry loop tried again with no wait. It used the CPU and wrote two log lines for each try until the process stopped.
 - The error line for a peering that the server cannot mark as terminated gives the error with the key `error`. Before, the line showed the raw `%w` text.
+- The debug line for a management token that the server cannot read gives the error with the key `error`. Before, the line showed the raw `%w` text.
+- The error line for an RPC with an unknown negotiated protocol gives each value with its correct key. Before, a stray string moved each value to the wrong key.
 - The error line of `miso connect proxy` for a unix domain socket config gives its values with keys. Before, the line showed the raw `%+v` text.
 - A Connect service or `miso connect proxy` logs the error that stops a watch of the roots, the leaf certificate or the proxy configuration. Before, the watch goroutine dropped the error.
 - The access log warnings of the xDS listeners write the error with the key `error`. Before, the error had the key `EXTRA_VALUE_AT_END`.

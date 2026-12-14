@@ -6,11 +6,11 @@ package consul
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"golang.org/x/sync/singleflight"
@@ -155,7 +155,7 @@ func (e policyOrRoleTokenError) Error() string {
 type ACLResolverConfig struct {
 	// TODO: rename this field?
 	Config ACLResolverSettings
-	Logger hclog.Logger
+	Logger *slog.Logger
 
 	// CacheConfig is a pass through configuration for ACL cache limits
 	CacheConfig *structs.ACLCachesConfig
@@ -244,7 +244,7 @@ type ACLResolverSettings struct {
 //	upon.
 type ACLResolver struct {
 	config ACLResolverSettings
-	logger hclog.Logger
+	logger *slog.Logger
 
 	backend ACLResolverBackend
 	aclConf *acl.Config
@@ -300,7 +300,7 @@ func NewACLResolver(config *ACLResolverConfig) (*ACLResolver, error) {
 	}
 
 	if config.Logger == nil {
-		config.Logger = hclog.New(&hclog.LoggerOptions{})
+		config.Logger = logging.NewStderr()
 	}
 
 	cache, err := structs.NewACLCaches(config.CacheConfig)
@@ -327,7 +327,7 @@ func NewACLResolver(config *ACLResolverConfig) (*ACLResolver, error) {
 
 	return &ACLResolver{
 		config:             config.Config,
-		logger:             config.Logger.Named(logging.ACL),
+		logger:             logging.Named(config.Logger, logging.ACL),
 		backend:            config.Backend,
 		aclConf:            config.ACLConfig,
 		cache:              cache,
@@ -1111,8 +1111,8 @@ func (r *ACLResolver) ResolveTokenAndDefaultMeta(
 	return result, err
 }
 
-func filterACLWithAuthorizer(logger hclog.Logger, authorizer acl.Authorizer, subj interface{}) {
-	aclfilter.New(authorizer, logging.ToSlog(logger)).Filter(subj)
+func filterACLWithAuthorizer(logger *slog.Logger, authorizer acl.Authorizer, subj interface{}) {
+	aclfilter.New(authorizer, logger).Filter(subj)
 }
 
 // filterACL uses the ACLResolver to resolve the token in an acl.Authorizer,

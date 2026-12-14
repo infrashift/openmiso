@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/memberlist"
 	"github.com/hashicorp/raft"
@@ -148,17 +147,10 @@ func (s *Server) setupSerfConfig(opts setupSerfOptions) (*serf.Config, error) {
 		subLoggerName = logging.LAN
 	}
 
-	// Wrap hclog in a standard logger wrapper for serf and memberlist
-	// We use the Intercept variant here to ensure that serf and memberlist logs
-	// can be streamed via the monitor endpoint
-	serfLogger := s.logger.
-		NamedIntercept(logging.Serf).
-		NamedIntercept(subLoggerName).
-		StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true})
-	memberlistLogger := s.logger.
-		NamedIntercept(logging.Memberlist).
-		NamedIntercept(subLoggerName).
-		StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true})
+	// The sinks of the handler get the serf and memberlist lines too, so the
+	// monitor endpoint streams them.
+	serfLogger := logging.NewStdLogger(logging.Named(logging.Named(s.logger, logging.Serf), subLoggerName))
+	memberlistLogger := logging.NewStdLogger(logging.Named(logging.Named(s.logger, logging.Memberlist), subLoggerName))
 
 	conf.MemberlistConfig.Logger = memberlistLogger
 	conf.Logger = serfLogger
@@ -234,7 +226,7 @@ func (s *Server) setupSerfConfig(opts setupSerfOptions) (*serf.Config, error) {
 		return nil, err
 	}
 
-	conf.ReconnectTimeoutOverride = libserf.NewReconnectOverride(logging.ToSlog(s.logger))
+	conf.ReconnectTimeoutOverride = libserf.NewReconnectOverride(s.logger)
 
 	addSerfMetricsLabels(conf, opts.WAN, opts.Segment, s.config.AgentEnterpriseMeta().PartitionOrDefault(), "")
 

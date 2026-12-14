@@ -4,7 +4,7 @@
 package consul
 
 import (
-	"github.com/hashicorp/go-hclog"
+	"log/slog"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -21,7 +21,7 @@ func serverPartitionInfo(s *Server) acl.ExportFetcher {
 	return &partitionInfoNoop{}
 }
 
-func newACLConfig(_ acl.ExportFetcher, _ hclog.Logger) *acl.Config {
+func newACLConfig(_ acl.ExportFetcher, _ *slog.Logger) *acl.Config {
 	return &acl.Config{
 		WildcardName: structs.WildcardSpecifier,
 	}

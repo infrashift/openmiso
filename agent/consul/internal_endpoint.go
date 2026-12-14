@@ -5,11 +5,11 @@ package consul
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 
 	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-bexpr"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/serf/serf"
 
@@ -25,7 +25,7 @@ const MaximumManualVIPsPerService = 8
 // used to hold undocumented APIs that users should not rely on.
 type Internal struct {
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // NodeInfo is used to retrieve information about a specific node.

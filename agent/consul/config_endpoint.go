@@ -5,12 +5,12 @@ package consul
 
 import (
 	"fmt"
+	"log/slog"
 	"reflect"
 	"time"
 
 	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-bexpr"
-	"github.com/hashicorp/go-hclog"
 	memdb "github.com/hashicorp/go-memdb"
 	metrics "github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -19,7 +19,6 @@ import (
 	"github.com/infrashift/openmiso/agent/configentry"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 )
 
 var ConfigSummaries = []prometheus.SummaryDefinition{
@@ -52,7 +51,7 @@ var ConfigSummaries = []prometheus.SummaryDefinition{
 // The ConfigEntry endpoint is used to query centralized config information
 type ConfigEntry struct {
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // Apply does an upsert of the given config entry.
@@ -523,7 +522,7 @@ func (c *ConfigEntry) ResolveServiceConfig(args *structs.ServiceConfigRequest, r
 			thisReply, err := configentry.ComputeResolvedServiceConfig(
 				args,
 				entries,
-				logging.ToSlog(c.logger),
+				c.logger,
 			)
 			if err != nil {
 				return err

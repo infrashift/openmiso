@@ -6,9 +6,9 @@ package consul
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-multierror"
 
@@ -122,7 +122,10 @@ func (s *Server) fetchConfigEntries(lastRemoteIndex uint64) (*structs.IndexedGen
 	return &response, nil
 }
 
-func (s *Server) replicateConfig(ctx context.Context, lastRemoteIndex uint64, logger hclog.Logger) (uint64, bool, error) {
+// replicateConfig copies the config entries of the primary datacenter to the
+// local state. It returns the new remote index, and true when the leader must
+// stop.
+func (s *Server) replicateConfig(ctx context.Context, lastRemoteIndex uint64, logger *slog.Logger) (index uint64, exit bool, err error) {
 	remote, err := s.fetchConfigEntries(lastRemoteIndex)
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to retrieve remote config entries: %v", err)
@@ -130,19 +133,14 @@ func (s *Server) replicateConfig(ctx context.Context, lastRemoteIndex uint64, lo
 
 	logger.Debug("finished fetching config entries", "amount", len(remote.Entries))
 
-	// Need to check if we should be stopping. This will be common as the fetching process is a blocking
-	// RPC which could have been hanging around for a long time and during that time leadership could
-	// have been lost.
-	select {
-	case <-ctx.Done():
+	// The fetch RPC can block for a long time. The server can lose the
+	// leadership while it waits, so stop when ctx ends.
+	if ctx.Err() != nil {
 		return 0, true, nil
-	default:
-		// do nothing
 	}
 
-	// Measure everything after the remote query, which can block for long
-	// periods of time. This metric is a good measure of how expensive the
-	// replication process is.
+	// Measure the time after the remote query, because that query can block
+	// for a long time. The metric shows the cost of the replication.
 	defer metrics.MeasureSince([]string{"leader", "replication", "config", "apply"}, time.Now())
 
 	_, local, err := s.fsm.State().ConfigEntries(nil, s.replicationEnterpriseMeta())
@@ -150,19 +148,9 @@ func (s *Server) replicateConfig(ctx context.Context, lastRemoteIndex uint64, lo
 		return 0, false, fmt.Errorf("failed to retrieve local config entries: %v", err)
 	}
 
-	// If the remote index ever goes backwards, it's a good indication that
-	// the remote side was rebuilt and we should do a full sync since we
-	// can't make any assumptions about what's going on.
-	//
-	// Resetting lastRemoteIndex to 0 will work because we never consider local
-	// raft indices. Instead we compare the raft modify index in the response object
-	// with the lastRemoteIndex (only when we already have a config entry of the same kind/name)
-	// to determine if an update is needed. Resetting lastRemoteIndex to 0 then has the affect
-	// of making us think all the local state is out of date and any matching entries should
-	// still be updated.
-	//
-	// The lastRemoteIndex is not used when the entry exists either only in the local state or
-	// only in the remote state. In those situations we need to either delete it or create it.
+	// When the remote index goes back, the remote side was rebuilt. Then do a
+	// full sync: with an index of 0, each local entry with a remote match gets
+	// an update.
 	if remote.QueryMeta.Index < lastRemoteIndex {
 		logger.Warn("Config Entry replication remote index moved backwards, forcing a full Config Entry sync",
 			"from", lastRemoteIndex,
@@ -175,8 +163,6 @@ func (s *Server) replicateConfig(ctx context.Context, lastRemoteIndex uint64, lo
 		"local", len(local),
 		"remote", len(remote.Entries),
 	)
-	// Calculate the changes required to bring the state into sync and then
-	// apply them.
 	deletions, updates := diffConfigEntries(local, remote.Entries, lastRemoteIndex)
 
 	logger.Debug("Config Entry replication",
@@ -184,6 +170,19 @@ func (s *Server) replicateConfig(ctx context.Context, lastRemoteIndex uint64, lo
 		"updates", len(updates),
 	)
 
+	exit, err = s.applyConfigDiff(ctx, logger, deletions, updates)
+	if exit || err != nil {
+		return 0, exit, err
+	}
+
+	// The local state now has the remote state at remoteIndex.
+	return remote.Index, false, nil
+}
+
+// applyConfigDiff deletes and then updates the local config entries. It
+// returns true when the leader must stop. It does the updates also after a
+// failed delete, and returns both errors.
+func (s *Server) applyConfigDiff(ctx context.Context, logger *slog.Logger, deletions, updates []structs.ConfigEntry) (stop bool, applyErr error) {
 	var merr error
 	if len(deletions) > 0 {
 		logger.Debug("Deleting local config entries",
@@ -192,7 +191,7 @@ func (s *Server) replicateConfig(ctx context.Context, lastRemoteIndex uint64, lo
 
 		exit, err := s.reconcileLocalConfig(ctx, deletions, structs.ConfigEntryDelete)
 		if exit {
-			return 0, true, nil
+			return true, nil
 		}
 		if err != nil {
 			merr = multierror.Append(merr, err)
@@ -207,7 +206,7 @@ func (s *Server) replicateConfig(ctx context.Context, lastRemoteIndex uint64, lo
 		)
 		exit, err := s.reconcileLocalConfig(ctx, updates, structs.ConfigEntryUpsert)
 		if exit {
-			return 0, true, nil
+			return true, nil
 		}
 		if err != nil {
 			merr = multierror.Append(merr, err)
@@ -216,11 +215,5 @@ func (s *Server) replicateConfig(ctx context.Context, lastRemoteIndex uint64, lo
 		}
 	}
 
-	if merr != nil {
-		return 0, false, merr
-	}
-
-	// Return the index we got back from the remote side, since we've synced
-	// up with the remote state as of that index.
-	return remote.QueryMeta.Index, false, nil
+	return false, merr
 }

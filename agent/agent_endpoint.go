@@ -6,13 +6,13 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gohugoio/hashstructure"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
@@ -198,9 +198,7 @@ func (s *HTTPHandlers) AgentMetrics(resp http.ResponseWriter, req *http.Request)
 			}
 		}
 		handlerOptions := promhttp.HandlerOpts{
-			ErrorLog: s.agent.logger.StandardLogger(&hclog.StandardLoggerOptions{
-				InferLevels: true,
-			}),
+			ErrorLog:      logging.NewStdLogger(s.agent.logger),
 			ErrorHandling: promhttp.ContinueOnError,
 		}
 
@@ -250,7 +248,7 @@ func (s *HTTPHandlers) AgentMetricsStream(resp http.ResponseWriter, req *http.Re
 }
 
 type metricsEncoder struct {
-	logger  hclog.Logger
+	logger  *slog.Logger
 	encoder *json.Encoder
 	flusher http.Flusher
 }
@@ -1441,7 +1439,7 @@ func (s *HTTPHandlers) AgentMonitor(resp http.ResponseWriter, req *http.Request)
 		return nil, fmt.Errorf("Streaming not supported")
 	}
 
-	handler, ok := logging.HandlerOf(s.agent.logger)
+	handler, ok := s.agent.logger.Handler().(*logging.Handler)
 	if !ok {
 		return nil, fmt.Errorf("the agent logger does not support the monitor")
 	}

@@ -5,9 +5,9 @@ package consul
 
 import (
 	"fmt"
+	"log/slog"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 
@@ -31,7 +31,7 @@ var TxnSummaries = []prometheus.SummaryDefinition{
 // Txn endpoint is used to perform multi-object atomic transactions.
 type Txn struct {
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // preCheck is used to verify the incoming operations before any further

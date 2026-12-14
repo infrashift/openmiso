@@ -6,6 +6,7 @@ package consul
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"reflect"
 	"strconv"
@@ -14,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"github.com/hashicorp/go-uuid"
@@ -607,7 +607,8 @@ func (s *Server) startACLReplication(ctx context.Context) {
 	}
 }
 
-type replicateFunc func(ctx context.Context, logger hclog.Logger, lastRemoteIndex uint64) (uint64, bool, error)
+// semscope: allow(NASA-P10-09) the ACL replicator takes one function for each ACL type.
+type replicateFunc func(ctx context.Context, logger *slog.Logger, lastRemoteIndex uint64) (uint64, bool, error)
 
 // This function is only intended to be run as a managed go routine, it will block until
 // the context passed in indicates that it should exit.
@@ -637,7 +638,7 @@ func (s *Server) runACLTokenReplicator(ctx context.Context) error {
 // the context passed in indicates that it should exit.
 func (s *Server) runACLReplicator(
 	ctx context.Context,
-	logger hclog.Logger,
+	logger *slog.Logger,
 	replicationType structs.ACLReplicationType,
 	replicateFunc replicateFunc,
 	metricName string,
@@ -696,11 +697,8 @@ func (s *Server) runACLReplicator(
 	}
 }
 
-func (s *Server) aclReplicationLogger(singularNoun string) hclog.Logger {
-	return s.loggers.
-		Named(logging.Replication).
-		Named(logging.ACL).
-		Named(singularNoun)
+func (s *Server) aclReplicationLogger(singularNoun string) *slog.Logger {
+	return logging.Named(logging.Named(s.loggers.Named(logging.Replication), logging.ACL), singularNoun)
 }
 
 func (s *Server) stopACLReplication() {

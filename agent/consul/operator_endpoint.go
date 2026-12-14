@@ -3,10 +3,10 @@
 
 package consul
 
-import "github.com/hashicorp/go-hclog"
+import "log/slog"
 
 // Operator endpoint is used to perform low-level operator tasks for Consul.
 type Operator struct {
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }

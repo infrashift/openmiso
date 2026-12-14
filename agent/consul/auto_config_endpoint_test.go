@@ -484,8 +484,8 @@ func TestAutoConfig_updateTLSSettingsInConfig(t *testing.T) {
 
 	for name, tcase := range cases {
 		t.Run(name, func(t *testing.T) {
-			logger := testutil.Logger(t)
-			configurator, err := tlsutil.NewConfigurator(&tcase.tlsConfig, logging.ToSlog(logger))
+			logger := logging.ToSlog(testutil.Logger(t))
+			configurator, err := tlsutil.NewConfigurator(&tcase.tlsConfig, logger)
 			require.NoError(t, err)
 
 			ac := &AutoConfig{

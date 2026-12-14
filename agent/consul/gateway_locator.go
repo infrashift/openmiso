@@ -6,12 +6,12 @@ package consul
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"math/rand"
 	"sort"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	memdb "github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/agent/blockingquery"
@@ -42,7 +42,8 @@ import (
 // gateway to ultimately forward the request through a remote mesh gateway to
 // reach its destination.
 type GatewayLocator struct {
-	logger            hclog.Logger
+	logger            *slog.Logger
+	logCtx            context.Context // the context of the trace lines of the methods with no context
 	srv               serverDelegate
 	datacenter        string // THIS dc
 	primaryDatacenter string
@@ -198,7 +199,7 @@ func (g *GatewayLocator) PrimaryMeshGatewayAddressesReadyCh() <-chan struct{} {
 // provided datacenter.
 func (g *GatewayLocator) PickGateway(dc string) string {
 	item := g.pickGateway(dc == g.primaryDatacenter)
-	g.logger.Trace("picking gateway for transit", "gateway", item, "source_datacenter", g.datacenter, "dest_datacenter", dc)
+	logging.Trace(g.logCtx, g.logger, "picking gateway for transit", "gateway", item, "source_datacenter", g.datacenter, "dest_datacenter", dc)
 	return item
 }
 
@@ -281,13 +282,14 @@ type serverDelegate interface {
 }
 
 func NewGatewayLocator(
-	logger hclog.Logger,
+	logger *slog.Logger,
 	srv serverDelegate,
 	datacenter string,
 	primaryDatacenter string,
 ) *GatewayLocator {
 	g := &GatewayLocator{
-		logger:                 logger.Named(logging.GatewayLocator),
+		logger:                 logging.Named(logger, logging.GatewayLocator),
+		logCtx:                 context.Background(),
 		srv:                    srv,
 		datacenter:             datacenter,
 		primaryDatacenter:      primaryDatacenter,

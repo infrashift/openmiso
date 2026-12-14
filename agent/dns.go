@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net"
 	"regexp"
@@ -17,7 +18,6 @@ import (
 	"time"
 
 	"github.com/armon/go-radix"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"github.com/miekg/dns"
@@ -196,7 +196,8 @@ type DNSServer struct {
 	mux       *dns.ServeMux
 	domain    string
 	altDomain string
-	logger    hclog.Logger
+	logger    *slog.Logger
+	logCtx    context.Context // the context of the trace lines of the methods with no context
 
 	// config holds the configuration as an atomic value, so that a reload can
 	// change it. Its type is always *dnsConfig.
@@ -219,7 +220,8 @@ func NewDNSServer(a *Agent) (*DNSServer, error) {
 		agent:                 a,
 		domain:                domain,
 		altDomain:             altDomain,
-		logger:                a.logger.Named(logging.DNS),
+		logger:                logging.Named(a.logger, logging.DNS),
+		logCtx:                context.Background(),
 		defaultEnterpriseMeta: *a.AgentEnterpriseMeta(),
 		mux:                   dns.NewServeMux(),
 	}
@@ -1702,7 +1704,7 @@ func (d *DNSServer) fetchPreparedQuery(useCache bool, args *structs.PreparedQuer
 		return nil, errors.New("internal error: response type not correct")
 	}
 
-	d.logger.Trace("cache results for prepared query",
+	logging.Trace(d.logCtx, d.logger, "cache results for prepared query",
 		"cache_hit", m.Hit,
 		"prepared_query", args.QueryIDOrName,
 	)

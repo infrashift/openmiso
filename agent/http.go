@@ -309,7 +309,7 @@ var (
 
 // wrap is used to wrap functions to make them more convenient
 func (s *HTTPHandlers) wrap(handler endpoint, methods []string) http.HandlerFunc {
-	httpLogger := s.agent.logger.Named(logging.HTTP)
+	httpLogger := logging.Named(s.agent.logger, logging.HTTP)
 	return func(resp http.ResponseWriter, req *http.Request) {
 		setHeaders(resp, s.agent.config.HTTPResponseHeaders)
 		setTranslateAddr(resp, s.agent.config.TranslateWANAddrs)

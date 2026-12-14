@@ -89,7 +89,7 @@ func (s *Server) initAutopilot(config *Config) {
 	s.autopilot = autopilot.New(
 		s.raft,
 		apDelegate,
-		autopilot.WithLogger(s.logger),
+		autopilot.WithLogger(logging.ToHclog(s.logger)),
 		autopilot.WithReconcileInterval(config.AutopilotInterval),
 		autopilot.WithUpdateInterval(config.ServerHealthInterval),
 		autopilot.WithPromoter(s.autopilotPromoter()),

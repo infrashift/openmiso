@@ -10,13 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net"
 	"strings"
 	"time"
 
 	"github.com/hashicorp/go-connlimit"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -109,7 +109,7 @@ type partitionUnsetter interface {
 	UnsetPartition()
 }
 
-func (s *Server) rpcLogger() hclog.Logger {
+func (s *Server) rpcLogger() *slog.Logger {
 	return s.loggers.Named(logging.RPC)
 }
 
@@ -258,7 +258,7 @@ func (s *Server) handleConn(conn net.Conn, isTLS bool) {
 }
 
 func (s *Server) handleNativeTLS(conn net.Conn) {
-	s.rpcLogger().Trace(
+	logging.Trace(s.logCtx, s.rpcLogger(),
 		"detected actual TLS over RPC port",
 		"conn", logConn(conn),
 	)
@@ -291,7 +291,7 @@ func (s *Server) handleNativeTLS(conn net.Conn) {
 		transport = s.memberlistTransportWAN
 	)
 
-	s.rpcLogger().Trace(
+	logging.Trace(s.logCtx, s.rpcLogger(),
 		"accepted nativeTLS RPC",
 		"sni", sni,
 		"protocol", nextProto,
@@ -341,7 +341,6 @@ func (s *Server) handleNativeTLS(conn net.Conn) {
 		if !s.handleEnterpriseNativeTLSConn(nextProto, conn) {
 			s.rpcLogger().Error(
 				"discarding RPC for unknown negotiated protocol",
-				"failed to ingest RPC",
 				"protocol", nextProto,
 				"conn", logConn(conn),
 			)
@@ -358,7 +357,7 @@ func (s *Server) handleMultiplexV2(conn net.Conn) {
 	// override the default because LogOutput conflicts with Logger
 	conf.LogOutput = nil
 	// TODO: should this be created once and cached?
-	conf.Logger = s.logger.StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true})
+	conf.Logger = logging.NewStdLogger(s.logger)
 	server, _ := yamux.Server(conn, conf)
 	for {
 		sub, err := server.Accept()

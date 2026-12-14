@@ -5,10 +5,10 @@ package consul
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"sync"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/raft"
 	autopilot "github.com/hashicorp/raft-autopilot"
 
@@ -24,7 +24,7 @@ import (
 // a single in-flight RPC to any given server, so goroutines don't accumulate
 // as we run the health check fairly frequently.
 type StatsFetcher struct {
-	logger       hclog.Logger
+	logger       *slog.Logger
 	pool         *pool.ConnPool
 	datacenter   string
 	inflight     map[raft.ServerID]struct{}
@@ -32,10 +32,10 @@ type StatsFetcher struct {
 }
 
 // NewStatsFetcher returns a stats fetcher.
-func NewStatsFetcher(logger hclog.Logger, pool *pool.ConnPool, datacenter string) *StatsFetcher {
+func NewStatsFetcher(logger *slog.Logger, connPool *pool.ConnPool, datacenter string) *StatsFetcher {
 	return &StatsFetcher{
 		logger:     logger,
-		pool:       pool,
+		pool:       connPool,
 		datacenter: datacenter,
 		inflight:   make(map[raft.ServerID]struct{}),
 	}

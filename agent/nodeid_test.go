@@ -10,16 +10,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/infrashift/openmiso/agent/config"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 	"github.com/stretchr/testify/require"
 )
 
 func TestNewNodeIDFromConfig(t *testing.T) {
-	logger := hclog.New(nil)
+	logger := logging.NewStderr()
 	tmpDir := testutil.TempDir(t, "")
 	cfg := &config.RuntimeConfig{
 		DataDir: tmpDir,
@@ -83,7 +83,7 @@ func TestNewNodeIDFromConfig(t *testing.T) {
 }
 
 func TestMakeNodeID(t *testing.T) {
-	logger := hclog.New(nil)
+	logger := logging.NewStderr()
 
 	var randomID string
 	t.Run("Random ID when HostNodeID is disabled", func(t *testing.T) {

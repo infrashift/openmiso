@@ -9,10 +9,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/memberlist"
 	"github.com/hashicorp/serf/serf"
 	"github.com/infrashift/openmiso/agent/config"
@@ -25,25 +25,25 @@ const (
 	SerfWANKeyring = "serf/remote.keyring"
 )
 
-// setupKeyrings in config.SerfLANConfig and config.SerfWANConfig.
-func setupKeyrings(config *consul.Config, rtConfig *config.RuntimeConfig, logger hclog.Logger) error {
+// setupKeyrings sets up the keyrings of cfg.SerfLANConfig, of
+// cfg.SerfWANConfig and of each segment.
+func setupKeyrings(cfg *consul.Config, rtConfig *config.RuntimeConfig, logger *slog.Logger) error {
 	// First set up the LAN and WAN keyrings.
-	if err := setupBaseKeyrings(config, rtConfig, logger); err != nil {
+	if err := setupBaseKeyrings(cfg, rtConfig, logger); err != nil {
 		return err
 	}
 
-	// If there's no LAN keyring then there's nothing else to set up for
-	// any segments.
-	lanKeyring := config.SerfLANConfig.MemberlistConfig.Keyring
+	// With no LAN keyring, the segments have no keyring.
+	lanKeyring := cfg.SerfLANConfig.MemberlistConfig.Keyring
 	if lanKeyring == nil {
 		return nil
 	}
 
-	// Copy the initial state of the LAN keyring into each segment config.
-	// Segments don't have their own keyring file, they rely on the LAN
-	// holding the state so things can't get out of sync.
+	// Copy the LAN keyring into the config of each segment. A segment has no
+	// keyring file of its own. The LAN keyring keeps the state, so the two
+	// cannot get out of sync.
 	k, pk := lanKeyring.GetKeys(), lanKeyring.GetPrimaryKey()
-	for _, segment := range config.Segments {
+	for _, segment := range cfg.Segments {
 		keyring, err := memberlist.NewKeyring(k, pk)
 		if err != nil {
 			return err
@@ -53,90 +53,99 @@ func setupKeyrings(config *consul.Config, rtConfig *config.RuntimeConfig, logger
 	return nil
 }
 
-// setupBaseKeyrings configures the LAN and WAN keyrings.
-func setupBaseKeyrings(config *consul.Config, rtConfig *config.RuntimeConfig, logger hclog.Logger) error {
-	// If the keyring file is disabled then just poke the provided key
-	// into the in-memory keyring.
-	federationEnabled := config.SerfWANConfig != nil
+// setupBaseKeyrings sets up the LAN keyring, and for a server with WAN
+// federation also the WAN keyring.
+func setupBaseKeyrings(cfg *consul.Config, rtConfig *config.RuntimeConfig, logger *slog.Logger) error {
+	wan := rtConfig.ServerMode && cfg.SerfWANConfig != nil
 	if rtConfig.DisableKeyringFile {
-		if rtConfig.EncryptKey == "" {
-			return nil
-		}
-
-		keys := []string{rtConfig.EncryptKey}
-		if err := loadKeyring(config.SerfLANConfig, keys); err != nil {
-			return err
-		}
-		if rtConfig.ServerMode && federationEnabled {
-			if err := loadKeyring(config.SerfWANConfig, keys); err != nil {
-				return err
-			}
-		}
-		return nil
+		return loadEncryptKey(cfg, rtConfig.EncryptKey, wan)
 	}
 
-	// Otherwise, we need to deal with the keyring files.
 	fileLAN := filepath.Join(rtConfig.DataDir, SerfLANKeyring)
 	fileWAN := filepath.Join(rtConfig.DataDir, SerfWANKeyring)
 
 	var existingLANKeyring, existingWANKeyring bool
-	if rtConfig.EncryptKey == "" {
-		goto LOAD
-	}
-	if _, err := os.Stat(fileLAN); err != nil {
-		if err := initKeyring(fileLAN, rtConfig.EncryptKey); err != nil {
+	if rtConfig.EncryptKey != "" {
+		var err error
+		existingLANKeyring, existingWANKeyring, err = initKeyringFiles(fileLAN, fileWAN, rtConfig.EncryptKey, wan)
+		if err != nil {
 			return err
-		}
-	} else {
-		existingLANKeyring = true
-	}
-	if rtConfig.ServerMode && federationEnabled {
-		if _, err := os.Stat(fileWAN); err != nil {
-			if err := initKeyring(fileWAN, rtConfig.EncryptKey); err != nil {
-				return err
-			}
-		} else {
-			existingWANKeyring = true
 		}
 	}
 
-LOAD:
-	if _, err := os.Stat(fileLAN); err == nil {
-		config.SerfLANConfig.KeyringFile = fileLAN
-	}
-	if err := loadKeyringFile(config.SerfLANConfig); err != nil {
+	if err := loadKeyringFileAt(cfg.SerfLANConfig, fileLAN); err != nil {
 		return err
 	}
-	if rtConfig.ServerMode && federationEnabled {
-		if _, err := os.Stat(fileWAN); err == nil {
-			config.SerfWANConfig.KeyringFile = fileWAN
-		}
-		if err := loadKeyringFile(config.SerfWANConfig); err != nil {
+	if wan {
+		if err := loadKeyringFileAt(cfg.SerfWANConfig, fileWAN); err != nil {
 			return err
 		}
 	}
 
-	// Only perform the following checks if there was an encrypt_key
-	// provided in the configuration.
+	// Do the checks only when the configuration has an encrypt key.
 	if rtConfig.EncryptKey != "" {
-		msg := " keyring does not include the key in encrypt_file, the agent uses the keyring"
-		if existingLANKeyring &&
-			keyringIsMissingKey(
-				config.SerfLANConfig.MemberlistConfig.Keyring,
-				rtConfig.EncryptKey,
-			) {
-			logger.Warn(msg, "keyring", "LAN")
+		if existingLANKeyring {
+			warnIfKeyringMissesKey(logger, cfg.SerfLANConfig, rtConfig.EncryptKey, "LAN")
 		}
-		if existingWANKeyring &&
-			keyringIsMissingKey(
-				config.SerfWANConfig.MemberlistConfig.Keyring,
-				rtConfig.EncryptKey,
-			) {
-			logger.Warn(msg, "keyring", "WAN")
+		if existingWANKeyring {
+			warnIfKeyringMissesKey(logger, cfg.SerfWANConfig, rtConfig.EncryptKey, "WAN")
 		}
 	}
-
 	return nil
+}
+
+// initKeyringFiles makes the LAN keyring file, and when wan is true the WAN
+// keyring file, when they do not exist. It tells which files existed.
+func initKeyringFiles(fileLAN, fileWAN, key string, wan bool) (existingLAN, existingWAN bool, err error) {
+	existingLAN, err = initKeyringIfMissing(fileLAN, key)
+	if err != nil || !wan {
+		return existingLAN, false, err
+	}
+	existingWAN, err = initKeyringIfMissing(fileWAN, key)
+	return existingLAN, existingWAN, err
+}
+
+// loadEncryptKey puts the encrypt key in the in-memory LAN keyring, and when
+// wan is true also in the WAN keyring. It does this when the keyring file is
+// off. An empty key does nothing.
+func loadEncryptKey(cfg *consul.Config, key string, wan bool) error {
+	if key == "" {
+		return nil
+	}
+	keys := []string{key}
+	if err := loadKeyring(cfg.SerfLANConfig, keys); err != nil {
+		return err
+	}
+	if wan {
+		return loadKeyring(cfg.SerfWANConfig, keys)
+	}
+	return nil
+}
+
+// initKeyringIfMissing makes the keyring file path with key when the file
+// does not exist. It returns true when the file existed.
+func initKeyringIfMissing(path, key string) (existing bool, err error) {
+	if _, statErr := os.Stat(path); statErr == nil {
+		return true, nil
+	}
+	return false, initKeyring(path, key)
+}
+
+// loadKeyringFileAt sets the keyring file of c to path when the file exists,
+// and loads the keyring file of c.
+func loadKeyringFileAt(c *serf.Config, path string) error {
+	if _, err := os.Stat(path); err == nil {
+		c.KeyringFile = path
+	}
+	return loadKeyringFile(c)
+}
+
+// warnIfKeyringMissesKey logs a warning when the keyring of c does not have
+// key.
+func warnIfKeyringMissesKey(logger *slog.Logger, c *serf.Config, key, name string) {
+	if keyringIsMissingKey(c.MemberlistConfig.Keyring, key) {
+		logger.Warn(" keyring does not include the key in encrypt_file, the agent uses the keyring", "keyring", name)
+	}
 }
 
 // initKeyring will create a keyring file at a given path.

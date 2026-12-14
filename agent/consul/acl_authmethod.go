@@ -8,7 +8,6 @@ import (
 
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/logging"
 
 	// register these as a builtin auth method
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/awsauth"
@@ -30,7 +29,7 @@ func (s *Server) loadAuthMethodValidator(idx uint64, method *structs.ACLAuthMeth
 		return v, nil
 	}
 
-	v, err := authmethod.NewValidator(logging.ToSlog(s.logger), method)
+	v, err := authmethod.NewValidator(s.logger, method)
 	if err != nil {
 		return nil, fmt.Errorf("auth method validator for %q could not be initialized: %v", method.Name, err)
 	}

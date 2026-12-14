@@ -34,6 +34,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
@@ -344,7 +345,7 @@ func TestCAManager_Initialize(t *testing.T) {
 	conf.Datacenter = "dc2"
 	delegate := NewMockCAServerDelegate(t, conf)
 	delegate.secondaryIntermediate = delegate.primaryRoot.RootCert
-	manager := NewCAManager(delegate, nil, testutil.Logger(t), conf)
+	manager := NewCAManager(delegate, nil, logging.ToSlog(testutil.Logger(t)), conf)
 
 	manager.providerShim = &mockCAProvider{
 		callbackCh: delegate.callbackCh,
@@ -391,7 +392,7 @@ func TestCAManager_UpdateConfigWhileRenewIntermediate(t *testing.T) {
 	conf.Datacenter = "dc2"
 	delegate := NewMockCAServerDelegate(t, conf)
 	delegate.secondaryIntermediate = delegate.primaryRoot.RootCert
-	manager := NewCAManager(delegate, nil, testutil.Logger(t), conf)
+	manager := NewCAManager(delegate, nil, logging.ToSlog(testutil.Logger(t)), conf)
 	manager.providerShim = &mockCAProvider{
 		callbackCh: delegate.callbackCh,
 		rootPEM:    delegate.primaryRoot.RootCert,
@@ -483,7 +484,7 @@ func TestCAManager_SignCertificate_WithExpiredCert(t *testing.T) {
 			delegate := NewMockCAServerDelegate(t, conf)
 			delegate.primaryRoot.RootCert = rootPEM
 			delegate.secondaryIntermediate = intermediatePEM
-			manager := NewCAManager(delegate, nil, testutil.Logger(t), conf)
+			manager := NewCAManager(delegate, nil, logging.ToSlog(testutil.Logger(t)), conf)
 
 			manager.providerShim = &mockCAProvider{
 				callbackCh:      delegate.callbackCh,
@@ -564,9 +565,9 @@ func TestCAManager_Initialize_Logging(t *testing.T) {
 	logger := testutil.LoggerWithOutput(t, &buf)
 
 	deps := newDefaultDeps(t, conf1)
-	deps.Logger = logger
+	deps.Logger = logging.ToSlog(logger)
 
-	s1, err := NewServer(conf1, deps, grpc.NewServer(), nil, logger)
+	s1, err := NewServer(conf1, deps, grpc.NewServer(), nil, logging.ToSlog(logger))
 	require.NoError(t, err)
 	defer s1.Shutdown()
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
@@ -1300,7 +1301,7 @@ func TestCAManager_AuthorizeAndSignCertificate(t *testing.T) {
 	conf := DefaultConfig()
 	conf.PrimaryDatacenter = "dc1"
 	conf.Datacenter = "dc2"
-	manager := NewCAManager(nil, nil, testutil.Logger(t), conf)
+	manager := NewCAManager(nil, nil, logging.ToSlog(testutil.Logger(t)), conf)
 
 	agentURL := connect.SpiffeIDAgent{
 		Agent:      "test-agent",

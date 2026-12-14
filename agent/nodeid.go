@@ -6,11 +6,11 @@ package agent
 import (
 	"crypto/sha512"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/infrashift/openmiso/agent/config"
 	"github.com/infrashift/openmiso/lib"
@@ -20,9 +20,9 @@ import (
 
 // newNodeIDFromConfig will pull the persisted node ID, if any, or create a random one
 // and persist it.
-func newNodeIDFromConfig(config *config.RuntimeConfig, logger hclog.Logger) (types.NodeID, error) {
-	if config.NodeID != "" {
-		nodeID := strings.ToLower(string(config.NodeID))
+func newNodeIDFromConfig(runtimeCfg *config.RuntimeConfig, logger *slog.Logger) (types.NodeID, error) {
+	if runtimeCfg.NodeID != "" {
+		nodeID := strings.ToLower(string(runtimeCfg.NodeID))
 		if _, err := uuid.ParseUUID(nodeID); err != nil {
 			return "", fmt.Errorf("specified NodeID is invalid: %w", err)
 		}
@@ -30,13 +30,13 @@ func newNodeIDFromConfig(config *config.RuntimeConfig, logger hclog.Logger) (typ
 	}
 
 	// For dev mode we have no filesystem access so just make one.
-	if config.DataDir == "" {
-		id, err := makeNodeID(logger, config.DisableHostNodeID)
+	if runtimeCfg.DataDir == "" {
+		id, err := makeNodeID(logger, runtimeCfg.DisableHostNodeID)
 		return types.NodeID(id), err
 	}
 
 	// Load saved state, if any. Since a user could edit this, we also validate it.
-	filename := filepath.Join(config.DataDir, "node-id")
+	filename := filepath.Join(runtimeCfg.DataDir, "node-id")
 	if _, err := os.Stat(filename); err == nil {
 		rawID, err := os.ReadFile(filename)
 		if err != nil {
@@ -51,7 +51,7 @@ func newNodeIDFromConfig(config *config.RuntimeConfig, logger hclog.Logger) (typ
 		return types.NodeID(nodeID), nil
 	}
 
-	id, err := makeNodeID(logger, config.DisableHostNodeID)
+	id, err := makeNodeID(logger, runtimeCfg.DisableHostNodeID)
 	if err != nil {
 		return "", fmt.Errorf("failed to create a NodeID: %w", err)
 	}
@@ -69,7 +69,7 @@ func newNodeIDFromConfig(config *config.RuntimeConfig, logger hclog.Logger) (typ
 // the caller whether this ID is random or stable since the consequences are
 // high for us if this changes, so we will persist it either way. This will let
 // gopsutil change implementations without affecting in-place upgrades of nodes.
-func makeNodeID(logger hclog.Logger, disableHostNodeID bool) (string, error) {
+func makeNodeID(logger *slog.Logger, disableHostNodeID bool) (string, error) {
 	if disableHostNodeID {
 		return uuid.GenerateUUID()
 	}

@@ -4,30 +4,31 @@
 package consul
 
 import (
+	"log/slog"
 	"sync"
 
-	"github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/logging"
 )
 
 type loggerStore struct {
-	root  hclog.Logger
+	root  *slog.Logger
 	l     sync.Mutex
-	cache map[string]hclog.Logger
+	cache map[string]*slog.Logger
 }
 
-func newLoggerStore(root hclog.Logger) *loggerStore {
+func newLoggerStore(root *slog.Logger) *loggerStore {
 	return &loggerStore{
 		root:  root,
-		cache: make(map[string]hclog.Logger),
+		cache: make(map[string]*slog.Logger),
 	}
 }
 
-func (ls *loggerStore) Named(name string) hclog.Logger {
+func (ls *loggerStore) Named(name string) *slog.Logger {
 	ls.l.Lock()
 	defer ls.l.Unlock()
 	l, ok := ls.cache[name]
 	if !ok {
-		l = ls.root.Named(name)
+		l = logging.Named(ls.root, name)
 		ls.cache[name] = l
 	}
 	return l

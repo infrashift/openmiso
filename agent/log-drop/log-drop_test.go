@@ -4,53 +4,64 @@
 package logdrop
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"sync"
 	"testing"
-	"time"
 
-	"github.com/hashicorp/go-hclog"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 )
 
-func TestNewLogDrop(t *testing.T) {
-	mockLogger := NewMockLogger(t)
-	mockLogger.On("Log", hclog.Info, "hello", "test", 0).Return()
-	ld := NewLogDropSink(context.Background(), 10, mockLogger, func(_ Log) {})
-	require.NotNil(t, ld)
-	ld.Accept("test Log", hclog.Info, "hello", "test", 0)
-	retry.Run(t, func(r *retry.R) {
-		mockLogger.AssertNumberOfCalls(r, "Log", 1)
-	})
-
+// syncBuffer is a bytes.Buffer that the goroutine of the handler and the
+// test can use at the same time.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
 }
 
-func TestLogDroppedWhenChannelFilled(t *testing.T) {
-	mockLogger := NewMockLogger(t)
-	ctx, cancelFunc := context.WithCancel(context.Background())
-	defer cancelFunc()
-	block := make(chan interface{})
-	mockLogger.On("Log", hclog.Debug, "hello").Run(func(args mock.Arguments) {
-		<-block
-	})
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
 
-	var called = make(chan interface{})
-	ld := NewLogDropSink(ctx, 1, mockLogger, func(l Log) {
-		close(called)
-	})
-	for i := 0; i < 2; i++ {
-		ld.Accept("test", hclog.Debug, "hello")
-	}
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
 
-	select {
-	case <-called:
-		close(block)
-	case <-time.After(100 * time.Millisecond):
-		t.Fatal("timeout waiting for drop func to be called")
-	}
+func TestHandler_WritesToTheNextHandler(t *testing.T) {
+	var out syncBuffer
+	next := slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})
+	h := NewHandler(t.Context(), 10, next, func(slog.Record) { t.Error("the handler dropped a record") })
+
+	slog.New(h).With("test", 0).Info("hello")
+
 	retry.Run(t, func(r *retry.R) {
-		mockLogger.AssertNumberOfCalls(r, "Log", 1)
+		require.Contains(r, out.String(), "msg=hello test=0")
 	})
+}
+
+func TestHandler_DropsWhenTheChannelIsFull(t *testing.T) {
+	var dropped []string
+	h := newHandler(1, slog.NewTextHandler(&bytes.Buffer{}, nil), func(r slog.Record) {
+		dropped = append(dropped, r.Message)
+	})
+	l := slog.New(h)
+
+	l.Info("first")
+	l.Info("second")
+
+	require.Equal(t, []string{"second"}, dropped)
+	require.Len(t, h.logCh, 1)
+}
+
+func TestHandler_EnabledUsesTheNextHandler(t *testing.T) {
+	h := newHandler(1, slog.NewTextHandler(&bytes.Buffer{}, nil), func(slog.Record) {})
+	require.False(t, h.Enabled(context.Background(), slog.LevelDebug))
+	require.True(t, h.Enabled(context.Background(), slog.LevelWarn))
 }

@@ -7,11 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"strings"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 
@@ -38,7 +38,7 @@ var LeaderCertExpirationGauges = []prometheus.GaugeDefinition{
 func rootCAExpiryMonitor(s *Server) CertExpirationMonitor {
 	return CertExpirationMonitor{
 		Key:    metricsKeyMeshRootCAExpiry,
-		Logger: s.logger.Named(logging.Connect),
+		Logger: logging.Named(s.logger, logging.Connect),
 		Query: func() (time.Duration, time.Duration, error) {
 			return getRootCAExpiry(s)
 		},
@@ -62,7 +62,7 @@ func getRootCAExpiry(s *Server) (time.Duration, time.Duration, error) {
 func signingCAExpiryMonitor(s *Server) CertExpirationMonitor {
 	return CertExpirationMonitor{
 		Key:    metricsKeyMeshActiveSigningCAExpiry,
-		Logger: s.logger.Named(logging.Connect),
+		Logger: logging.Named(s.logger, logging.Connect),
 		Query: func() (time.Duration, time.Duration, error) {
 			if s.caManager.isIntermediateUsedToSignLeaf() {
 				return getActiveIntermediateExpiry(s)
@@ -103,7 +103,7 @@ type CertExpirationMonitor struct {
 	// telemetry.prometheus_retention_time is less than certExpirationMonitorInterval
 	// then the metrics will expire before they are emitted again.
 	Labels []metrics.Label
-	Logger hclog.Logger
+	Logger *slog.Logger
 	// Query is called at each interval. It should return 2 durations, the full
 	// lifespan of the certificate (NotBefore -> NotAfter) and the duration
 	// until the certificate expires (Now -> NotAfter), or an error if the

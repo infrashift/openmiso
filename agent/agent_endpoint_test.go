@@ -24,10 +24,10 @@ import (
 	"github.com/hashicorp/go-metrics"
 
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/version"
 
 	"github.com/gohugoio/hashstructure"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/hashicorp/serf/serf"
 	"github.com/stretchr/testify/assert"
@@ -1612,7 +1612,7 @@ func TestHTTPHandlers_AgentMetricsStream_ACLDeny(t *testing.T) {
 		delegate: d,
 		tokens:   bd.Tokens,
 		config:   &config.RuntimeConfig{NodeName: "the-node"},
-		logger:   hclog.NewInterceptLogger(nil),
+		logger:   logging.NewStderr(),
 	}
 	h := HTTPHandlers{agent: agent, denylist: NewDenylist(nil)}
 
@@ -1641,7 +1641,7 @@ func TestHTTPHandlers_AgentMetricsStream(t *testing.T) {
 		delegate: d,
 		tokens:   bd.Tokens,
 		config:   &config.RuntimeConfig{NodeName: "the-node"},
-		logger:   hclog.NewInterceptLogger(nil),
+		logger:   logging.NewStderr(),
 	}
 	h := HTTPHandlers{agent: agent, denylist: NewDenylist(nil)}
 
@@ -1714,7 +1714,7 @@ func TestAgent_Reload(t *testing.T) {
 		t.Fatal("missing redis service")
 	}
 
-	cfg2 := TestConfig(testutil.Logger(t), config.FileSource{
+	cfg2 := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{
 		Name:   "reload",
 		Format: "cue",
 		Data: `
@@ -1808,7 +1808,7 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 				break
 			}
 			time.Sleep(time.Duration(i) * time.Second)
-			testutil.Logger(t).Info("Watch not yet populated, retrying")
+			logging.ToSlog(testutil.Logger(t)).Info("Watch not yet populated, retrying")
 		}
 		if err := evaluator(contentsStr); err != nil {
 			r.Errorf("ERROR: Test failing: %s", err)
@@ -1833,7 +1833,7 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 	}
 
 	retry.RunWith(retriesWithDelay(), t, func(r *retry.R) {
-		testutil.Logger(t).Info("OpenMiso is now ready")
+		logging.ToSlog(testutil.Logger(t)).Info("OpenMiso is now ready")
 		// it should contain the output
 		checkStr(r, func(contentStr string) error {
 			if contentStr == "[]" {
@@ -1848,7 +1848,7 @@ func TestAgent_ReloadDoesNotTriggerWatch(t *testing.T) {
 	})
 
 	// Let's take almost the same config
-	cfg2 := TestConfig(testutil.Logger(t), config.FileSource{
+	cfg2 := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{
 		Name:   "reload",
 		Format: "cue",
 		Data: `
@@ -8038,15 +8038,15 @@ func TestAgent_Self_Reload(t *testing.T) {
 	val := &Self{}
 	require.NoError(t, dec.Decode(val))
 
-	logging, ok := val.DebugConfig["Logging"].(map[string]interface{})
+	loggingCfg, ok := val.DebugConfig["Logging"].(map[string]interface{})
 	require.True(t, ok)
-	logLevel := logging["LogLevel"]
+	logLevel := loggingCfg["LogLevel"]
 	require.Equal(t, float64(100), val.DebugConfig["RaftSnapshotThreshold"].(float64))
 
 	// reload with new config
 	shim := &delegateConfigReloadShim{delegate: a.delegate}
 	a.delegate = shim
-	newCfg := TestConfig(testutil.Logger(t), config.FileSource{
+	newCfg := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{
 		Name:   "Reload",
 		Format: "cue",
 		Data: `
@@ -8069,9 +8069,9 @@ func TestAgent_Self_Reload(t *testing.T) {
 	require.NoError(t, dec.Decode(val))
 	// The log level comes only from the -log-level flag, so a reload does not
 	// change it (ADR-0008).
-	logging, ok = val.DebugConfig["Logging"].(map[string]interface{})
+	loggingCfg, ok = val.DebugConfig["Logging"].(map[string]interface{})
 	require.True(t, ok)
-	require.Equal(t, logLevel, logging["LogLevel"])
+	require.Equal(t, logLevel, loggingCfg["LogLevel"])
 	require.Equal(t, float64(200), val.DebugConfig["RaftSnapshotThreshold"].(float64))
 
 }

@@ -8,11 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics/prometheus"
 	wal "github.com/hashicorp/raft-wal"
 	"github.com/hashicorp/raft-wal/verifier"
@@ -94,7 +94,10 @@ func (r *LazyNetRPC) RPC(ctx context.Context, method string, args any, reply any
 
 type ConfigLoader func(source config.Source) (config.LoadResult, error)
 
-func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hclog.InterceptLogger) (BaseDeps, error) {
+// NewBaseDeps loads the runtime configuration and makes the dependencies that
+// the agent and the Consul server or client share. A nil providedLogger makes
+// a logger from the configuration and writes it to logOut.
+func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger *slog.Logger) (BaseDeps, error) {
 	d := BaseDeps{}
 	result, err := configLoader(nil)
 	if err != nil {
@@ -102,75 +105,126 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 	}
 	d.WatchedFiles = result.WatchedFiles
 	cfg := result.RuntimeConfig
+
+	err = d.setupLogger(cfg, logOut, providedLogger, result.Warnings)
+	if err != nil {
+		return d, err
+	}
+	err = d.setupNodeAndTelemetry(cfg)
+	if err != nil {
+		return d, err
+	}
+	d.setupCachesAndPools(cfg)
+	d.setupGRPCAndRouter(cfg)
+
+	// Make the enterprise dependencies before auto-config, because auto-config
+	// uses some of them.
+	d, err = initEnterpriseBaseDeps(d, cfg)
+	if err != nil {
+		return d, err
+	}
+	err = d.setupAutoConfig(configLoader, cfg)
+	if err != nil {
+		return d, err
+	}
+
+	d.NewRequestRecorderFunc = middleware.NewRequestRecorder
+	d.GetNetRPCInterceptorFunc = middleware.GetNetRPCInterceptor
+
+	d.EventPublisher = stream.NewEventPublisher(10 * time.Second)
+
+	d.XDSStreamLimiter = limiter.NewSessionLimiter()
+
+	return d, nil
+}
+
+// setupLogger sets the logger of d: providedLogger, or else a logger from the
+// configuration. It also sets the gRPC logger one time, and logs the warnings
+// of the configuration.
+func (d *BaseDeps) setupLogger(cfg *config.RuntimeConfig, logOut io.Writer, providedLogger *slog.Logger, warnings []string) error {
 	logConf := cfg.Logging
 	logConf.Name = logging.Agent
 
 	if providedLogger != nil {
 		d.Logger = providedLogger
 	} else {
-		var logger *logging.HclogAdapter
-		logger, err = logging.Setup(&logConf, logOut)
+		logger, err := logging.Setup(&logConf, logOut)
 		if err != nil {
-			return d, err
+			return err
 		}
-		d.Logger = logger
+		d.Logger = logger.Slog()
 	}
 
 	grpcLogInitOnce.Do(func() {
-		grpclog.SetLoggerV2(logging.NewGRPCLogger(cfg.Logging.LogLevel, d.Logger))
+		grpclog.SetLoggerV2(logging.NewGRPCLogger(cfg.Logging.LogLevel, logging.ToHclog(d.Logger)))
 	})
 
-	for _, w := range result.Warnings {
+	for _, w := range warnings {
 		d.Logger.Warn(w)
 	}
+	return nil
+}
 
+// setupNodeAndTelemetry sets the node ID, the telemetry, the host metrics and
+// the TLS configurator.
+func (d *BaseDeps) setupNodeAndTelemetry(cfg *config.RuntimeConfig) error {
+	var err error
 	cfg.NodeID, err = newNodeIDFromConfig(cfg, d.Logger)
 	if err != nil {
-		return d, fmt.Errorf("failed to setup node ID: %w", err)
+		return fmt.Errorf("failed to setup node ID: %w", err)
 	}
 
-	isServer := result.RuntimeConfig.ServerMode
+	isServer := cfg.ServerMode
 	gauges, counters, summaries := getPrometheusDefs(cfg, isServer)
 	cfg.Telemetry.PrometheusOpts.GaugeDefinitions = gauges
 	cfg.Telemetry.PrometheusOpts.CounterDefinitions = counters
 	cfg.Telemetry.PrometheusOpts.SummaryDefinitions = summaries
 
-	d.MetricsConfig, err = lib.InitTelemetry(&cfg.Telemetry, logging.ToSlog(d.Logger))
+	d.MetricsConfig, err = lib.InitTelemetry(&cfg.Telemetry, d.Logger)
 	if err != nil {
-		return d, fmt.Errorf("failed to initialize telemetry: %w", err)
+		return fmt.Errorf("failed to initialize telemetry: %w", err)
 	}
 	if !cfg.Telemetry.Disable && cfg.Telemetry.EnableHostMetrics {
 		ctx, cancel := context.WithCancel(context.Background())
-		hoststats.NewCollector(ctx, logging.ToSlog(d.Logger), cfg.DataDir)
+		hoststats.NewCollector(ctx, d.Logger, cfg.DataDir)
 		d.stopHostCollector = cancel
 	}
 
-	d.TLSConfigurator, err = tlsutil.NewConfigurator(&cfg.TLS, logging.ToSlog(d.Logger))
+	d.TLSConfigurator, err = tlsutil.NewConfigurator(&cfg.TLS, d.Logger)
 	if err != nil {
-		return d, err
+		return err
 	}
+	return nil
+}
 
+// setupCachesAndPools sets the runtime config, the token store, the cache,
+// the view store, the connection pool and the leaf certificate manager.
+func (d *BaseDeps) setupCachesAndPools(cfg *config.RuntimeConfig) {
 	d.RuntimeConfig = cfg
 	d.Tokens = new(token.Store)
 
-	cfg.Cache.Logger = logging.ToSlog(d.Logger.Named("cache"))
-	// cache-types are not registered yet, but they won't be used until the components are started.
+	cfg.Cache.Logger = logging.Named(d.Logger, "cache")
+	// The cache types are not registered yet. The components use them only after they start.
 	d.Cache = cache.New(cfg.Cache)
-	d.ViewStore = submatview.NewStore(logging.ToSlog(d.Logger.Named("viewstore")))
+	d.ViewStore = submatview.NewStore(logging.Named(d.Logger, "viewstore"))
 	d.ConnPool = newConnPool(cfg, d.Logger, d.TLSConfigurator)
 
 	d.NetRPC = &LazyNetRPC{}
 
 	// TODO: create leafCertManager in BaseDeps once NetRPC is available without Agent
 	d.LeafCertManager = leafcert.NewManager(leafcert.Deps{
-		Logger:      logging.ToSlog(d.Logger.Named("leaf-certs")),
+		Logger:      logging.Named(d.Logger, "leaf-certs"),
 		CertSigner:  leafcert.NewNetRPCCertSigner(d.NetRPC),
 		RootsReader: leafcert.NewCachedRootsReader(d.Cache, cfg.Datacenter),
 		Config: leafcert.Config{
 			TestOverrideCAChangeInitialDelay: cfg.ConnectTestCALeafRootChangeSpread,
 		},
 	})
+}
 
+// setupGRPCAndRouter registers the gRPC resolver and balancer, and sets the
+// gRPC connection pool, the leader forwarder and the router.
+func (d *BaseDeps) setupGRPCAndRouter(cfg *config.RuntimeConfig) {
 	agentType := "client"
 	if cfg.ServerMode {
 		agentType = "server"
@@ -179,9 +233,8 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 	resolverBuilder := resolver.NewServerResolverBuilder(resolver.Config{
 		AgentType:  agentType,
 		Datacenter: cfg.Datacenter,
-		// Set the authority to something sufficiently unique so any usage in
-		// tests would be self-isolating in the global resolver map, while also
-		// not incurring a huge penalty for non-test code.
+		// The authority is unique for each node. So each test has its own
+		// entry in the global resolver map, at a small cost for other code.
 		Authority: cfg.Datacenter + "." + string(cfg.NodeID),
 	})
 	resolver.Register(resolverBuilder)
@@ -191,7 +244,7 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 
 	balancerBuilder := balancer.NewBuilder(
 		resolverBuilder.Authority(),
-		logging.ToSlog(d.Logger.Named("grpc.balancer")),
+		logging.Named(d.Logger, "grpc.balancer"),
 	)
 	balancerBuilder.Register()
 	d.deregisterBalancer = balancerBuilder.Deregister
@@ -208,22 +261,18 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 	d.LeaderForwarder = resolverBuilder
 
 	d.Router = router.NewRouter(
-		logging.ToSlog(d.Logger),
+		d.Logger,
 		cfg.Datacenter,
 		fmt.Sprintf("%s.%s", cfg.NodeName, cfg.Datacenter),
 		grpcInt.NewTracker(resolverBuilder, balancerBuilder),
 	)
+}
 
-	// this needs to happen prior to creating auto-config as some of the dependencies
-	// must also be passed to auto-config
-	d, err = initEnterpriseBaseDeps(d, cfg)
-	if err != nil {
-		return d, err
-	}
-
+// setupAutoConfig makes the auto-config of the agent.
+func (d *BaseDeps) setupAutoConfig(configLoader ConfigLoader, cfg *config.RuntimeConfig) error {
 	acConf := autoconf.Config{
 		DirectRPC:        d.ConnPool,
-		Logger:           logging.ToSlog(d.Logger),
+		Logger:           d.Logger,
 		Loader:           configLoader,
 		ServerProvider:   d.Router,
 		TLSConfigurator:  d.TLSConfigurator,
@@ -233,19 +282,12 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 		EnterpriseConfig: initEnterpriseAutoConfig(d.EnterpriseDeps, cfg),
 	}
 
+	var err error
 	d.AutoConfig, err = autoconf.New(acConf)
 	if err != nil {
-		return d, err
+		return err
 	}
-
-	d.NewRequestRecorderFunc = middleware.NewRequestRecorder
-	d.GetNetRPCInterceptorFunc = middleware.GetNetRPCInterceptor
-
-	d.EventPublisher = stream.NewEventPublisher(10 * time.Second)
-
-	d.XDSStreamLimiter = limiter.NewSessionLimiter()
-
-	return d, nil
+	return nil
 }
 
 // Close cleans up any state and goroutines associated to bd's members not
@@ -266,24 +308,24 @@ func (bd BaseDeps) Close() {
 // causes data races when it is re-initialized.
 var grpcLogInitOnce sync.Once
 
-func newConnPool(config *config.RuntimeConfig, logger hclog.Logger, tls *tlsutil.Configurator) *pool.ConnPool {
+func newConnPool(runtimeCfg *config.RuntimeConfig, logger *slog.Logger, tls *tlsutil.Configurator) *pool.ConnPool {
 	var rpcSrcAddr *net.TCPAddr
-	if !ipaddr.IsAny(config.RPCBindAddr) {
-		rpcSrcAddr = &net.TCPAddr{IP: config.RPCBindAddr.IP}
+	if !ipaddr.IsAny(runtimeCfg.RPCBindAddr) {
+		rpcSrcAddr = &net.TCPAddr{IP: runtimeCfg.RPCBindAddr.IP}
 	}
 
 	pool := &pool.ConnPool{
-		Server:           config.ServerMode,
+		Server:           runtimeCfg.ServerMode,
 		SrcAddr:          rpcSrcAddr,
-		Logger:           logger.StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true}),
+		Logger:           logging.NewStdLogger(logger),
 		TLSConfigurator:  tls,
-		Datacenter:       config.Datacenter,
-		RPCHoldTimeout:   config.RPCHoldTimeout,
-		MaxQueryTime:     config.MaxQueryTime,
-		DefaultQueryTime: config.DefaultQueryTime,
+		Datacenter:       runtimeCfg.Datacenter,
+		RPCHoldTimeout:   runtimeCfg.RPCHoldTimeout,
+		MaxQueryTime:     runtimeCfg.MaxQueryTime,
+		DefaultQueryTime: runtimeCfg.DefaultQueryTime,
 	}
-	pool.SetRPCClientTimeout(config.RPCClientTimeout)
-	if config.ServerMode {
+	pool.SetRPCClientTimeout(runtimeCfg.RPCClientTimeout)
+	if runtimeCfg.ServerMode {
 		pool.MaxTime = 2 * time.Minute
 		pool.MaxStreams = 64
 	} else {

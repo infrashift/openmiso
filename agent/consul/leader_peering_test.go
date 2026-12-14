@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/inetaf/tcpproxy"
 	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
@@ -31,6 +30,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbcommon"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/sdk/freeport"
@@ -146,7 +146,7 @@ func TestLeader_PeeringSync_Lifecycle_ClientDeletion(t *testing.T) {
 		DeletedAt:           timestamppb.New(time.Now()),
 	}
 	require.NoError(t, dialer.fsm.State().PeeringWrite(2000, &pbpeering.PeeringWriteRequest{Peering: deleted}))
-	dialer.logger.Trace("deleted peering for my-peer-acceptor")
+	logging.Trace(t.Context(), dialer.logger, "deleted peering for my-peer-acceptor")
 
 	retry.Run(t, func(r *retry.R) {
 		_, found := dialer.peerStreamServer.StreamStatus(p.Peering.ID)
@@ -457,7 +457,7 @@ func TestLeader_PeeringSync_Lifecycle_ServerDeletion(t *testing.T) {
 	}
 
 	require.NoError(t, acceptor.fsm.State().PeeringWrite(2000, &pbpeering.PeeringWriteRequest{Peering: deleted}))
-	acceptor.logger.Trace("deleted peering for my-peer-dialer")
+	logging.Trace(t.Context(), acceptor.logger, "deleted peering for my-peer-dialer")
 
 	retry.Run(t, func(r *retry.R) {
 		_, found := acceptor.peerStreamServer.StreamStatus(p.Peering.PeerID)
@@ -1664,7 +1664,7 @@ func TestLeader_Peering_peeringRetryTimeout_regularErrors(t *testing.T) {
 // This test exercises all the functionality of retryLoopBackoffPeering.
 func TestLeader_Peering_retryLoopBackoffPeering(t *testing.T) {
 	ctx := context.Background()
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	// loopCount counts how many times we executed loopFn.
 	loopCount := 0
@@ -1719,7 +1719,7 @@ func TestLeader_Peering_retryLoopBackoffPeering(t *testing.T) {
 // Test that if the context is cancelled the loop exits.
 func TestLeader_Peering_retryLoopBackoffPeering_cancelContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	// loopCount counts how many times we executed loopFn.
 	loopCount := 0

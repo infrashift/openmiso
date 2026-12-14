@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/api/watch"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +21,7 @@ func TestMakeWatchHandler(t *testing.T) {
 	defer os.Remove("handler_out")
 	defer os.Remove("handler_index_out")
 	script := "bash -c 'echo $MISO_INDEX >> handler_index_out && cat >> handler_out'"
-	handler := makeWatchHandler(testutil.Logger(t), script)
+	handler := makeWatchHandler(logging.ToSlog(testutil.Logger(t)), script)
 	handler(100, []string{"foo", "bar", "baz"})
 	raw, err := os.ReadFile("handler_out")
 	if err != nil {
@@ -65,7 +65,7 @@ func TestMakeHTTPWatchHandler(t *testing.T) {
 		Header:  map[string][]string{"X-Custom": {"abc", "def"}},
 		Timeout: time.Minute,
 	}
-	handler := makeHTTPWatchHandler(testutil.Logger(t), &config)
+	handler := makeHTTPWatchHandler(logging.ToSlog(testutil.Logger(t)), &config)
 	handler(100, []string{"foo", "bar", "baz"})
 }
 
@@ -79,7 +79,7 @@ func TestMakeWatchPlan(t *testing.T) {
 		expectedErr string
 	}
 	fn := func(t *testing.T, tc testCase) {
-		plan, err := makeWatchPlan(hclog.New(nil), tc.params)
+		plan, err := makeWatchPlan(logging.NewStderr(), tc.params)
 		if tc.expectedErr != "" {
 			require.Error(t, err)
 			require.Contains(t, err.Error(), tc.expectedErr)

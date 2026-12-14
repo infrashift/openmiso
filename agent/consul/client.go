@@ -7,12 +7,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"github.com/hashicorp/serf/serf"
@@ -86,7 +86,7 @@ type Client struct {
 	eventCh chan serf.Event
 
 	// Logger uses the provided LogOutput
-	logger hclog.InterceptLogger
+	logger *slog.Logger
 
 	// serf is the Serf cluster maintained inside the DC
 	// which contains all the DC nodes
@@ -118,7 +118,7 @@ func NewClient(config *Config, deps Deps) (*Client, error) {
 		config:          config,
 		connPool:        deps.ConnPool,
 		eventCh:         make(chan serf.Event, serfEventBacklog),
-		logger:          deps.Logger.NamedIntercept(logging.ConsulClient),
+		logger:          logging.Named(deps.Logger, logging.ConsulClient),
 		shutdownCh:      make(chan struct{}),
 		tlsConfigurator: deps.TLSConfigurator,
 	}

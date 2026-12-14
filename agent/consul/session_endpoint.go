@@ -5,9 +5,9 @@ package consul
 
 import (
 	"fmt"
+	"log/slog"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -32,7 +32,7 @@ var SessionEndpointSummaries = []prometheus.SummaryDefinition{
 // Session endpoint is used to manipulate sessions for KV
 type Session struct {
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // in v1.7.0 we renamed Session -> SessionID. While its more descriptive of what

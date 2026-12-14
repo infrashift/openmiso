@@ -84,8 +84,8 @@ func (s *Server) runConfigEntryControllers(ctx context.Context) error {
 			return err
 		},
 	}
-	logger := s.logger.Named(logging.APIGatewayController)
-	return gateways.NewAPIGatewayController(s.fsm, s.publisher, updater, logging.ToSlog(logger)).Run(ctx)
+	logger := logging.Named(s.logger, logging.APIGatewayController)
+	return gateways.NewAPIGatewayController(s.fsm, s.publisher, updater, logger).Run(ctx)
 }
 
 func (s *Server) runCARootPruning(ctx context.Context) error {

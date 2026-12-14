@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 func (s *Server) startLogVerification(ctx context.Context) error {
@@ -27,7 +28,7 @@ func (s *Server) runLogVerification(ctx context.Context) error {
 	ticker := time.NewTicker(s.config.LogStoreConfig.Verification.Interval)
 	defer ticker.Stop()
 
-	logger := s.logger.Named("raft.logstore.verifier")
+	logger := logging.Named(s.logger, "raft.logstore.verifier")
 	for {
 		select {
 		case <-ticker.C:

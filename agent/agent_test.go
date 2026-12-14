@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	mathrand "math/rand"
 	"net"
 	"net/http"
@@ -31,7 +32,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/coordinate"
 	"github.com/hashicorp/serf/serf"
 	"github.com/inetaf/tcpproxy"
@@ -56,6 +56,7 @@ import (
 	"github.com/infrashift/openmiso/internal/go-sso/oidcauth/oidcauthtest"
 	"github.com/infrashift/openmiso/ipaddr"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbautoconf"
 	"github.com/infrashift/openmiso/sdk/freeport"
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -313,7 +314,7 @@ func TestAgent_HTTPMaxHeaderBytes(t *testing.T) {
 
 			bd := BaseDeps{
 				Deps: consul.Deps{
-					Logger:          hclog.NewInterceptLogger(nil),
+					Logger:          logging.NewStderr(),
 					Tokens:          new(token.Store),
 					TLSConfigurator: tlsConf,
 					GRPCConnPool:    &fakeGRPCConnPool{},
@@ -4088,7 +4089,7 @@ func TestAgent_ReloadConfigOutgoingRPCConfig(t *testing.T) {
 			internal_rpc: verify_server_hostname: true
 		}
 	`
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 	tlsConf = a.tlsConfigurator.OutgoingRPCConfig()
 
@@ -4108,15 +4109,15 @@ func TestAgent_ReloadConfigLogLevel(t *testing.T) {
 
 	t.Parallel()
 	buf := &syncBuffer{b: new(bytes.Buffer)}
-	a := StartTestAgent(t, TestAgent{LogOutput: buf, LogLevel: hclog.Info})
+	a := StartTestAgent(t, TestAgent{LogOutput: buf, LogLevel: slog.LevelInfo})
 	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
-	named := a.logger.Named("reload-test")
+	named := logging.Named(a.logger, "reload-test")
 
 	reload := func(level string) {
 		t.Helper()
 		// Only the -log-level flag sets the level (ADR-0008), so the test
 		// sets it in the runtime configuration.
-		c := TestConfig(testutil.Logger(t), config.FileSource{
+		c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{
 			Name:   t.Name(),
 			Format: "cue",
 			Data:   `data_dir: "` + a.DataDir + `"`,
@@ -4127,11 +4128,12 @@ func TestAgent_ReloadConfigLogLevel(t *testing.T) {
 
 	named.Debug("debug before reload")
 	reload("debug")
-	require.Equal(t, hclog.Debug, a.logger.GetLevel())
+	require.True(t, a.logger.Enabled(t.Context(), slog.LevelDebug))
 	named.Debug("debug after reload")
 
 	reload("error")
-	require.Equal(t, hclog.Error, named.GetLevel())
+	require.False(t, named.Enabled(t.Context(), slog.LevelWarn))
+	require.True(t, named.Enabled(t.Context(), slog.LevelError))
 	named.Warn("warn after error reload")
 	named.Error("error after error reload")
 
@@ -4177,7 +4179,7 @@ func testAgent_ReloadConfigAndKeepChecksStatus(t *testing.T, extraHCL string) {
 		require.Equal(t, "passing", check.Status, "check %q is wrong", id)
 	}
 
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 
 	// After reload, should be passing directly (no critical state)
@@ -4229,7 +4231,7 @@ func TestAgent_ReloadConfigIncomingRPCConfig(t *testing.T) {
 			internal_rpc: verify_server_hostname: true
 		}
 	`
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 	tlsConf, err = tlsConf.GetConfigForClient(nil)
 	require.NoError(t, err)
@@ -4269,7 +4271,7 @@ func TestAgent_ReloadConfigTLSConfigFailure(t *testing.T) {
 			grpc: verify_incoming:     false
 		}
 	`
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.Error(t, a.reloadConfigInternal(c))
 	tlsConf, err := tlsConf.GetConfigForClient(nil)
 	require.NoError(t, err)
@@ -4291,7 +4293,7 @@ func TestAgent_ReloadConfig_XDSUpdateRateLimit(t *testing.T) {
 	defer a.Shutdown()
 
 	c := TestConfig(
-		testutil.Logger(t),
+		logging.ToSlog(testutil.Logger(t)),
 		config.FileSource{
 			Name:   t.Name(),
 			Format: "cue",
@@ -4313,7 +4315,7 @@ func TestAgent_ReloadConfig_EnableDebug(t *testing.T) {
 	defer a.Shutdown()
 
 	c := TestConfig(
-		testutil.Logger(t),
+		logging.ToSlog(testutil.Logger(t)),
 		config.FileSource{
 			Name:   t.Name(),
 			Format: "cue",
@@ -4324,7 +4326,7 @@ func TestAgent_ReloadConfig_EnableDebug(t *testing.T) {
 	require.Equal(t, true, a.enableDebug.Load())
 
 	c = TestConfig(
-		testutil.Logger(t),
+		logging.ToSlog(testutil.Logger(t)),
 		config.FileSource{
 			Name:   t.Name(),
 			Format: "cue",
@@ -4382,7 +4384,7 @@ func TestAgent_ReloadConfigRPCClientConfig(t *testing.T) {
 		bootstrap: false
 		limits: rpc_client_timeout: "2m"
 	`
-	c := TestConfig(testutil.Logger(t), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
+	c := TestConfig(logging.ToSlog(testutil.Logger(t)), config.FileSource{Name: t.Name(), Format: "cue", Data: hcl})
 	require.NoError(t, a.reloadConfigInternal(c))
 
 	require.Equal(t, 2*time.Minute, a.baseDeps.ConnPool.RPCClientTimeout())
@@ -5590,7 +5592,7 @@ func TestAgent_ListenHTTP_MultipleAddresses(t *testing.T) {
 	require.NoError(t, err)
 	bd := BaseDeps{
 		Deps: consul.Deps{
-			Logger:          hclog.NewInterceptLogger(nil),
+			Logger:          logging.NewStderr(),
 			Tokens:          new(token.Store),
 			TLSConfigurator: tlsConf,
 			GRPCConnPool:    &fakeGRPCConnPool{},
@@ -6225,7 +6227,7 @@ func TestAgent_startListeners(t *testing.T) {
 	ports := freeport.GetN(t, 3)
 	bd := BaseDeps{
 		Deps: consul.Deps{
-			Logger:       hclog.NewInterceptLogger(nil),
+			Logger:       logging.NewStderr(),
 			Tokens:       new(token.Store),
 			GRPCConnPool: &fakeGRPCConnPool{},
 		},
@@ -6352,7 +6354,7 @@ func TestAgent_ServerCertificate(t *testing.T) {
 func TestAgent_checkServerLastSeen(t *testing.T) {
 	bd := BaseDeps{
 		Deps: consul.Deps{
-			Logger:       hclog.NewInterceptLogger(nil),
+			Logger:       logging.NewStderr(),
 			Tokens:       new(token.Store),
 			GRPCConnPool: &fakeGRPCConnPool{},
 		},

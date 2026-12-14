@@ -5,11 +5,11 @@ package consul
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/acl"
@@ -24,7 +24,7 @@ type Coordinate struct {
 	// srv is a pointer back to the server.
 	srv *Server
 
-	logger hclog.Logger
+	logger *slog.Logger
 
 	// updates holds pending coordinate updates for the given nodes. This is
 	// keyed by partition/node:segment so we can get a coordinate for each
@@ -37,10 +37,10 @@ type Coordinate struct {
 }
 
 // NewCoordinate returns a new Coordinate endpoint.
-func NewCoordinate(srv *Server, logger hclog.Logger) *Coordinate {
+func NewCoordinate(srv *Server, logger *slog.Logger) *Coordinate {
 	c := &Coordinate{
 		srv:     srv,
-		logger:  logger.Named(logging.Coordinate),
+		logger:  logging.Named(logger, logging.Coordinate),
 		updates: make(map[string]*structs.CoordinateUpdateRequest),
 	}
 

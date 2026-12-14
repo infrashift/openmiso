@@ -6,10 +6,10 @@ package consul
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	metrics "github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"golang.org/x/time/rate"
@@ -76,7 +76,7 @@ const (
 )
 
 type ReplicatorDelegate interface {
-	Replicate(ctx context.Context, lastRemoteIndex uint64, logger hclog.Logger) (index uint64, exit bool, err error)
+	Replicate(ctx context.Context, lastRemoteIndex uint64, logger *slog.Logger) (index uint64, exit bool, err error)
 	MetricName() string
 }
 
@@ -94,7 +94,7 @@ type ReplicatorConfig struct {
 	// Maximum wait time between failing RPCs
 	MaxRetryWait time.Duration
 	// Where to send our logs
-	Logger hclog.Logger
+	Logger *slog.Logger
 	// Function to use for determining if an error should be suppressed
 	SuppressErrorLog func(err error) bool
 }
@@ -103,7 +103,7 @@ type Replicator struct {
 	limiter          *rate.Limiter
 	waiter           *retry.Waiter
 	delegate         ReplicatorDelegate
-	logger           hclog.Logger
+	logger           *slog.Logger
 	lastRemoteIndex  uint64
 	suppressErrorLog func(err error) bool
 }
@@ -116,7 +116,7 @@ func NewReplicator(config *ReplicatorConfig) (*Replicator, error) {
 		return nil, fmt.Errorf("Cannot create the Replicator without a Delegate set in the config")
 	}
 	if config.Logger == nil {
-		logger := hclog.New(&hclog.LoggerOptions{})
+		logger := logging.NewStderr()
 		config.Logger = logger
 	}
 	limiter := rate.NewLimiter(rate.Limit(config.Rate), config.Burst)
@@ -134,7 +134,7 @@ func NewReplicator(config *ReplicatorConfig) (*Replicator, error) {
 		limiter:          limiter,
 		waiter:           waiter,
 		delegate:         config.Delegate,
-		logger:           config.Logger.Named(logging.Replication).Named(config.Name),
+		logger:           logging.Named(logging.Named(config.Logger, logging.Replication), config.Name),
 		suppressErrorLog: config.SuppressErrorLog,
 	}, nil
 }
@@ -190,7 +190,10 @@ func (r *Replicator) Index() uint64 {
 	return atomic.LoadUint64(&r.lastRemoteIndex)
 }
 
-type ReplicatorFunc func(ctx context.Context, lastRemoteIndex uint64, logger hclog.Logger) (index uint64, exit bool, err error)
+// ReplicatorFunc replicates one round. It returns the new remote index, and
+// true when the leader must stop.
+// semscope: allow(NASA-P10-09) FunctionReplicator takes the replication function.
+type ReplicatorFunc func(ctx context.Context, lastRemoteIndex uint64, logger *slog.Logger) (index uint64, exit bool, err error)
 
 type FunctionReplicator struct {
 	ReplicateFn ReplicatorFunc
@@ -201,7 +204,8 @@ func (r *FunctionReplicator) MetricName() string {
 	return r.Name
 }
 
-func (r *FunctionReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64, logger hclog.Logger) (uint64, bool, error) {
+// Replicate calls the function of the replicator.
+func (r *FunctionReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64, logger *slog.Logger) (index uint64, exit bool, err error) {
 	return r.ReplicateFn(ctx, lastRemoteIndex, logger)
 }
 
@@ -239,14 +243,17 @@ type IndexReplicatorDelegate interface {
 
 type IndexReplicator struct {
 	Delegate IndexReplicatorDelegate
-	Logger   hclog.Logger
+	Logger   *slog.Logger
 }
 
 func (r *IndexReplicator) MetricName() string {
 	return r.Delegate.MetricName()
 }
 
-func (r *IndexReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64, _ hclog.Logger) (uint64, bool, error) {
+// Replicate fetches the remote and the local items, and applies the
+// difference to the local state. It returns the new remote index, and true
+// when the leader must stop.
+func (r *IndexReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64, _ *slog.Logger) (index uint64, exit bool, err error) {
 	fetchStart := time.Now()
 	lenRemote, remote, remoteIndex, err := r.Delegate.FetchRemote(lastRemoteIndex)
 	metrics.MeasureSince([]string{"leader", "replication", r.Delegate.MetricName(), "fetch"}, fetchStart)
@@ -257,19 +264,14 @@ func (r *IndexReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64,
 
 	r.Logger.Debug("finished fetching remote objects", "amount", lenRemote)
 
-	// Need to check if we should be stopping. This will be common as the fetching process is a blocking
-	// RPC which could have been hanging around for a long time and during that time leadership could
-	// have been lost.
-	select {
-	case <-ctx.Done():
+	// The fetch RPC can block for a long time. The server can lose the
+	// leadership while it waits, so stop when ctx ends.
+	if ctx.Err() != nil {
 		return 0, true, nil
-	default:
-		// do nothing
 	}
 
-	// Measure everything after the remote query, which can block for long
-	// periods of time. This metric is a good measure of how expensive the
-	// replication process is.
+	// Measure the time after the remote query, because that query can block
+	// for a long time. The metric shows the cost of the replication.
 	defer metrics.MeasureSince([]string{"leader", "replication", r.Delegate.MetricName(), "apply"}, time.Now())
 
 	lenLocal, local, err := r.Delegate.FetchLocal()
@@ -277,19 +279,9 @@ func (r *IndexReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64,
 		return 0, false, fmt.Errorf("failed to retrieve local %s: %v", r.Delegate.PluralNoun(), err)
 	}
 
-	// If the remote index ever goes backwards, it's a good indication that
-	// the remote side was rebuilt and we should do a full sync since we
-	// can't make any assumptions about what's going on.
-	//
-	// Resetting lastRemoteIndex to 0 will work because we never consider local
-	// raft indices. Instead we compare the raft modify index in the response object
-	// with the lastRemoteIndex (only when we already have a config entry of the same kind/name)
-	// to determine if an update is needed. Resetting lastRemoteIndex to 0 then has the affect
-	// of making us think all the local state is out of date and any matching entries should
-	// still be updated.
-	//
-	// The lastRemoteIndex is not used when the entry exists either only in the local state or
-	// only in the remote state. In those situations we need to either delete it or create it.
+	// When the remote index goes back, the remote side was rebuilt. Then do a
+	// full sync: with an index of 0, each local entry with a remote match gets
+	// an update.
 	if remoteIndex < lastRemoteIndex {
 		r.Logger.Warn("replication remote index moved backwards, forcing a full sync",
 			"from", lastRemoteIndex,
@@ -303,8 +295,6 @@ func (r *IndexReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64,
 		"remote_amount", lenRemote,
 	)
 
-	// Calculate the changes required to bring the state into sync and then
-	// apply them.
 	diff, err := r.Delegate.DiffRemoteAndLocalState(local, remote, lastRemoteIndex)
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to diff %s local and remote states: %v", r.Delegate.SingularNoun(), err)
@@ -315,6 +305,18 @@ func (r *IndexReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64,
 		"updates", diff.NumUpdates,
 	)
 
+	exit, err = r.applyDiff(ctx, diff)
+	if exit || err != nil {
+		return 0, exit, err
+	}
+
+	// The local state now has the remote state at remoteIndex.
+	return remoteIndex, false, nil
+}
+
+// applyDiff does the deletions and then the updates of diff. It returns true
+// when the leader must stop.
+func (r *IndexReplicator) applyDiff(ctx context.Context, diff *IndexReplicatorDiff) (stop bool, applyErr error) {
 	if diff.NumDeletions > 0 {
 		r.Logger.Debug("performing deletions",
 			"deletions", diff.NumDeletions,
@@ -322,11 +324,11 @@ func (r *IndexReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64,
 
 		exit, err := r.Delegate.PerformDeletions(ctx, diff.Deletions)
 		if exit {
-			return 0, true, nil
+			return true, nil
 		}
 
 		if err != nil {
-			return 0, false, fmt.Errorf("failed to apply local %s deletions: %v", r.Delegate.SingularNoun(), err)
+			return false, fmt.Errorf("failed to apply local %s deletions: %w", r.Delegate.SingularNoun(), err)
 		}
 		r.Logger.Debug("finished deletions")
 	}
@@ -338,16 +340,13 @@ func (r *IndexReplicator) Replicate(ctx context.Context, lastRemoteIndex uint64,
 
 		exit, err := r.Delegate.PerformUpdates(ctx, diff.Updates)
 		if exit {
-			return 0, true, nil
+			return true, nil
 		}
 
 		if err != nil {
-			return 0, false, fmt.Errorf("failed to apply local %s updates: %v", r.Delegate.SingularNoun(), err)
+			return false, fmt.Errorf("failed to apply local %s updates: %w", r.Delegate.SingularNoun(), err)
 		}
 		r.Logger.Debug("finished updates")
 	}
-
-	// Return the index we got back from the remote side, since we've synced
-	// up with the remote state as of that index.
-	return remoteIndex, false, nil
+	return false, nil
 }

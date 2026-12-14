@@ -8,13 +8,13 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"reflect"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"golang.org/x/time/rate"
 
@@ -60,7 +60,7 @@ type caServerDelegate interface {
 type CAManager struct {
 	delegate   caServerDelegate
 	serverConf *Config
-	logger     hclog.Logger
+	logger     *slog.Logger
 	// rate limiter to use when signing leaf certificates
 	caLeafLimiter connectSignRateLimiter
 
@@ -145,7 +145,8 @@ func (c *caDelegateWithState) ProviderState(id string) (*structs.CAConsulProvide
 	return s, err
 }
 
-func NewCAManager(delegate caServerDelegate, leaderRoutineManager *routine.Manager, logger hclog.Logger, config *Config) *CAManager {
+// NewCAManager returns a CAManager.
+func NewCAManager(delegate caServerDelegate, leaderRoutineManager *routine.Manager, logger *slog.Logger, config *Config) *CAManager {
 	return &CAManager{
 		delegate:             delegate,
 		logger:               logger,
@@ -469,7 +470,7 @@ func (c *CAManager) secondaryInitialize(provider ca.Provider, conf *structs.CACo
 
 // createProvider returns a connect CA provider from the given config.
 func (c *CAManager) newProvider(conf *structs.CAConfiguration) (ca.Provider, error) {
-	logger := logging.ToSlog(c.logger.Named(conf.Provider))
+	logger := logging.Named(c.logger, conf.Provider)
 	switch conf.Provider {
 	case structs.ConsulCAProvider:
 		return ca.NewConsulProvider(c.delegate, logger), nil

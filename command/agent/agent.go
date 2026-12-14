@@ -178,7 +178,7 @@ func (c *cmd) newAgent(logGate io.Writer) (*agent.Agent, *config.RuntimeConfig, 
 	if err != nil {
 		return nil, nil, err
 	}
-	c.logger = logging.ToSlog(bd.Logger)
+	c.logger = bd.Logger
 	a, err := agent.New(bd)
 	if err != nil {
 		return nil, nil, err

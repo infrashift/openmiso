@@ -6,31 +6,33 @@ package consul
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/usagemetrics"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 )
 
 type OverviewManager struct {
 	stateProvider usagemetrics.StateProvider
-	logger        hclog.Logger
+	logger        *slog.Logger
 	interval      time.Duration
 
 	currentSummary *structs.CatalogSummary
 	sync.RWMutex
 }
 
-func NewOverviewManager(logger hclog.Logger, sp usagemetrics.StateProvider, interval time.Duration) *OverviewManager {
+// NewOverviewManager returns an OverviewManager that updates the overview at
+// each interval.
+func NewOverviewManager(logger *slog.Logger, sp usagemetrics.StateProvider, interval time.Duration) *OverviewManager {
 	return &OverviewManager{
 		stateProvider:  sp,
-		logger:         logger.Named("catalog-overview"),
+		logger:         logging.Named(logger, "catalog-overview"),
 		interval:       interval,
 		currentSummary: &structs.CatalogSummary{},
 	}

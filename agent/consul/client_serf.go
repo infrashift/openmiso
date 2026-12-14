@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/serf"
 
 	"github.com/infrashift/openmiso/agent/metadata"
@@ -35,16 +34,10 @@ func (c *Client) setupSerf(conf *serf.Config, ch chan serf.Event, path string) (
 		conf.Tags[libserf.ReconnectTimeoutTag] = c.config.AdvertiseReconnectTimeout.String()
 	}
 
-	// We use the Intercept variant here to ensure that serf and memberlist logs
-	// can be streamed via the monitor endpoint
-	serfLogger := c.logger.
-		NamedIntercept(logging.Serf).
-		NamedIntercept(logging.LAN).
-		StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true})
-	memberlistLogger := c.logger.
-		NamedIntercept(logging.Memberlist).
-		NamedIntercept(logging.LAN).
-		StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true})
+	// The sinks of the handler get the serf and memberlist lines too, so the
+	// monitor endpoint streams them.
+	serfLogger := logging.NewStdLogger(logging.Named(logging.Named(c.logger, logging.Serf), logging.LAN))
+	memberlistLogger := logging.NewStdLogger(logging.Named(logging.Named(c.logger, logging.Memberlist), logging.LAN))
 
 	conf.MemberlistConfig.Logger = memberlistLogger
 	conf.Logger = serfLogger
@@ -69,7 +62,7 @@ func (c *Client) setupSerf(conf *serf.Config, ch chan serf.Event, path string) (
 
 	addEnterpriseSerfTags(conf.Tags, c.config.AgentEnterpriseMeta())
 
-	conf.ReconnectTimeoutOverride = libserf.NewReconnectOverride(logging.ToSlog(c.logger))
+	conf.ReconnectTimeoutOverride = libserf.NewReconnectOverride(c.logger)
 
 	enterpriseModifyClientSerfConfigLAN(c.config, conf)
 

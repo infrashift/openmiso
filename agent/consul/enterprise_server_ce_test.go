@@ -4,12 +4,11 @@
 package consul
 
 import (
+	"log/slog"
 	"testing"
-
-	hclog "github.com/hashicorp/go-hclog"
 )
 
-func newDefaultDepsEnterprise(t *testing.T, _ hclog.Logger, _ *Config) EnterpriseDeps {
+func newDefaultDepsEnterprise(t *testing.T, _ *slog.Logger, _ *Config) EnterpriseDeps { //nolint:unparam // the CE build has no enterprise deps; the enterprise build returns its deps.
 	t.Helper()
 	return EnterpriseDeps{}
 }

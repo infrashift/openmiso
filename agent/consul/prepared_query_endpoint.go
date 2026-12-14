@@ -5,10 +5,10 @@ package consul
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -43,7 +43,7 @@ var PreparedQuerySummaries = []prometheus.SummaryDefinition{
 // PreparedQuery manages the prepared query endpoint.
 type PreparedQuery struct {
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 // Apply is used to apply a modifying request to the data store. This should
@@ -683,7 +683,7 @@ type stateLookup struct {
 
 // queryServer is a wrapper that makes it easier to test the failover logic.
 type queryServer interface {
-	GetLogger() hclog.Logger
+	GetLogger() *slog.Logger
 	GetOtherDatacentersByDistance() ([]string, error)
 	GetLocalDC() string
 	ExecuteRemote(args *structs.PreparedQueryExecuteRemoteRequest, reply *structs.PreparedQueryExecuteResponse) error
@@ -716,7 +716,7 @@ func (q *queryServerWrapper) ExecuteRemote(args *structs.PreparedQueryExecuteRem
 }
 
 // GetLogger returns the server's logger.
-func (q *queryServerWrapper) GetLogger() hclog.Logger {
+func (q *queryServerWrapper) GetLogger() *slog.Logger {
 	return q.srv.loggers.Named(logging.PreparedQuery)
 }
 

@@ -6,11 +6,11 @@ package consul
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-bexpr"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -37,7 +37,7 @@ var (
 type Intention struct {
 	// srv is a pointer back to the server.
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 func (s *Intention) checkIntentionID(id string) (bool, error) {

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,6 @@ import (
 
 	"github.com/NYTimes/gziphandler"
 	"github.com/hashicorp/go-cleanhttp"
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/http2"
@@ -744,7 +744,7 @@ func TestHTTP_wrap_obfuscateLog(t *testing.T) {
 	buf := &syncBuffer{b: new(bytes.Buffer)}
 	a := StartTestAgent(t, TestAgent{
 		LogOutput: buf,
-		LogLevel:  hclog.Debug,
+		LogLevel:  slog.LevelDebug,
 	})
 	defer a.Shutdown()
 

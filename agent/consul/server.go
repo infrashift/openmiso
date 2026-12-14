@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -19,7 +20,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-connlimit"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/raft"
@@ -234,8 +234,11 @@ type Server struct {
 	fsm *fsm.FSM
 
 	// Logger uses the provided LogOutput
-	logger  hclog.InterceptLogger
+	logger  *slog.Logger
 	loggers *loggerStore
+
+	// logCtx is the context of the trace lines of the methods with no context.
+	logCtx context.Context
 
 	// The raft instance is used among Consul nodes within the DC to protect
 	// operations that require strong consistency.
@@ -430,27 +433,85 @@ type connHandler interface {
 	Shutdown() error
 }
 
-// NewServer is used to construct a new Consul server from the configuration
-// and extra options, potentially returning an error.
-func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incomingRPCLimiter rpcRate.RequestLimitsHandler, serverLogger hclog.InterceptLogger) (*Server, error) {
-	logger := flat.Logger
-	if err := config.CheckProtocolVersion(); err != nil {
+// NewServer makes a Consul server from the configuration and the
+// dependencies. It returns an error when a part of the server does not start.
+//
+//nolint:gocritic // hugeParam: the callers give Deps by value, and the helpers take a pointer.
+func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incomingRPCLimiter rpcRate.RequestLimitsHandler, serverLogger *slog.Logger) (*Server, error) {
+	if err := checkServerConfig(config); err != nil {
 		return nil, err
 	}
-	if config.DataDir == "" && !config.DevMode {
-		return nil, fmt.Errorf("Config must provide a DataDir")
+	s, err := newServerState(config, &flat, externalGRPCServer, incomingRPCLimiter, serverLogger)
+	if err != nil {
+		return nil, err
 	}
-	if err := config.CheckACL(); err != nil {
+	err = s.setupRPCServers(&flat)
+	if err != nil {
+		return nil, err
+	}
+	s.setupGatewayLocator()
+	err = s.setupEnterpriseAndLimits(config, &flat)
+	if err != nil {
+		return nil, err
+	}
+	err = s.setupReplicators()
+	if err != nil {
+		return nil, err
+	}
+	err = s.setupACLResolver(config, &flat)
+	if err != nil {
+		return nil, err
+	}
+	segmentListeners, err := s.setupLayers()
+	if err != nil {
+		return nil, err
+	}
+	err = s.setupSerfWAN(config)
+	if err != nil {
+		return nil, err
+	}
+	err = s.setupSerfLANAndRoutes(config, segmentListeners)
+	if err != nil {
+		return nil, err
+	}
+	err = s.startReporters(&flat)
+	if err != nil {
+		return nil, err
+	}
+	s.startServices(config, &flat, segmentListeners)
+
+	err = s.runEnterpriseRateLimiterConfigEntryController()
+	if err != nil {
 		return nil, err
 	}
 
-	// Create the tombstone GC.
+	return s, nil
+}
+
+// checkServerConfig checks the protocol version, the data directory and the
+// ACL settings of config.
+func checkServerConfig(config *Config) error {
+	if err := config.CheckProtocolVersion(); err != nil {
+		return err
+	}
+	if config.DataDir == "" && !config.DevMode {
+		return fmt.Errorf("Config must provide a DataDir")
+	}
+	if err := config.CheckACL(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// newServerState makes the Server struct, its tombstone GC and its FSM.
+func newServerState(config *Config, flat *Deps, externalGRPCServer *grpc.Server, incomingRPCLimiter rpcRate.RequestLimitsHandler, serverLogger *slog.Logger) (*Server, error) {
+	logger := flat.Logger
 	gc, err := state.NewTombstoneGC(config.TombstoneTTL, config.TombstoneTTLGranularity)
 	if err != nil {
 		return nil, err
 	}
 
-	// Create the shutdown channel - this is closed but never written to.
+	// The server closes the shutdown channel. It sends nothing on it.
 	shutdownCh := make(chan struct{})
 
 	loggers := newLoggerStore(serverLogger)
@@ -459,8 +520,8 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 		incomingRPCLimiter = rpcRate.NullRequestLimitsHandler()
 	}
 
-	// Create server.
 	s := &Server{
+		logCtx:                  context.Background(),
 		config:                  config,
 		tokens:                  flat.Tokens,
 		connPool:                flat.ConnPool,
@@ -479,34 +540,39 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 		tombstoneGC:             gc,
 		serverLookup:            NewServerLookup(),
 		shutdownCh:              shutdownCh,
-		leaderRoutineManager:    routine.NewManager(logging.ToSlog(logger.Named(logging.Leader))),
+		leaderRoutineManager:    routine.NewManager(logging.Named(logger, logging.Leader)),
 		aclAuthMethodValidators: authmethod.NewCache(),
 		publisher:               flat.EventPublisher,
 		incomingRPCLimiter:      incomingRPCLimiter,
-		routineManager:          routine.NewManager(logging.ToSlog(logger.Named(logging.ConsulServer))),
+		routineManager:          routine.NewManager(logging.Named(logger, logging.ConsulServer)),
 	}
 	incomingRPCLimiter.Register(s)
 
 	s.fsm = fsm.NewFromDeps(fsm.Deps{
-		Logger: logging.ToSlog(flat.Logger),
+		Logger: flat.Logger,
 		NewStateStore: func() *state.Store {
 			return state.NewStateStoreWithEventPublisher(gc, flat.EventPublisher)
 		},
 		Publisher: flat.EventPublisher,
 	})
+	return s, nil
+}
 
+// setupRPCServers makes the RPC servers with the request recorder and the
+// interceptors, and starts the rate limiter and the event publisher.
+func (s *Server) setupRPCServers(flat *Deps) error {
 	var recorder *middleware.RequestRecorder
 	if flat.NewRequestRecorderFunc != nil {
-		recorder = flat.NewRequestRecorderFunc(logging.ToSlog(serverLogger), s.IsLeader, s.config.Datacenter)
+		recorder = flat.NewRequestRecorderFunc(s.logger, s.IsLeader, s.config.Datacenter)
 	} else {
-		return nil, fmt.Errorf("cannot initialize server without an RPC request recorder provider")
+		return fmt.Errorf("cannot initialize server without an RPC request recorder provider")
 	}
 	if recorder == nil {
-		return nil, fmt.Errorf("cannot initialize server with a nil RPC request recorder")
+		return fmt.Errorf("cannot initialize server with a nil RPC request recorder")
 	}
 
 	rpcServerOpts := []func(*rpc.Server){
-		rpc.WithPreBodyInterceptor(middleware.GetNetRPCRateLimitingInterceptor(s.incomingRPCLimiter, middleware.NewPanicHandler(logging.ToSlog(s.logger)))),
+		rpc.WithPreBodyInterceptor(middleware.GetNetRPCRateLimitingInterceptor(s.incomingRPCLimiter, middleware.NewPanicHandler(s.logger))),
 	}
 
 	if flat.GetNetRPCInterceptorFunc != nil {
@@ -520,7 +586,12 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	s.incomingRPCLimiter.Run(&lib.StopChannelContext{StopCh: s.shutdownCh})
 
 	go s.publisher.Run(&lib.StopChannelContext{StopCh: s.shutdownCh})
+	return nil
+}
 
+// setupGatewayLocator makes the gateway locator when the WAN federation
+// through mesh gateways is on.
+func (s *Server) setupGatewayLocator() {
 	if s.config.ConnectMeshGatewayWANFederationEnabled {
 		s.gatewayLocator = NewGatewayLocator(
 			s.logger,
@@ -531,17 +602,25 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 		s.connPool.GatewayResolver = s.gatewayLocator.PickGateway
 		s.grpcConnPool.SetGatewayResolver(s.gatewayLocator.PickGateway)
 	}
+}
 
-	// Initialize enterprise specific server functionality
-	if err := s.initEnterprise(flat); err != nil {
+// setupEnterpriseAndLimits starts the enterprise parts, the leader metrics
+// and the RPC rate limiter. It stops the server when it returns an error.
+func (s *Server) setupEnterpriseAndLimits(config *Config, flat *Deps) error {
+	if err := s.initEnterprise(*flat); err != nil {
 		s.Shutdown()
-		return nil, err
+		return err
 	}
 
 	initLeaderMetrics()
 
 	s.rpcLimiter.Store(rate.NewLimiter(config.RPCRateLimit, config.RPCMaxBurst))
+	return nil
+}
 
+// setupReplicators makes the replicators of the config entries and of the
+// federation states. It stops the server when it returns an error.
+func (s *Server) setupReplicators() error {
 	configReplicatorConfig := ReplicatorConfig{
 		Name:     logging.ConfigEntry,
 		Delegate: &FunctionReplicator{ReplicateFn: s.replicateConfig, Name: "config-entries"},
@@ -549,10 +628,11 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 		Burst:    s.config.ConfigReplicationBurst,
 		Logger:   s.logger,
 	}
+	var err error
 	s.configReplicator, err = NewReplicator(&configReplicatorConfig)
 	if err != nil {
 		s.Shutdown()
-		return nil, err
+		return err
 	}
 
 	federationStateReplicatorConfig := ReplicatorConfig{
@@ -562,7 +642,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 				srv:            s,
 				gatewayLocator: s.gatewayLocator,
 			},
-			Logger: s.loggers.Named(logging.Replication).Named(logging.FederationState),
+			Logger: logging.Named(s.loggers.Named(logging.Replication), logging.FederationState),
 		},
 		Rate:             s.config.FederationStateReplicationRate,
 		Burst:            s.config.FederationStateReplicationBurst,
@@ -572,10 +652,16 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	s.federationStateReplicator, err = NewReplicator(&federationStateReplicatorConfig)
 	if err != nil {
 		s.Shutdown()
-		return nil, err
+		return err
 	}
+	return nil
+}
 
-	// Initialize the stats fetcher that autopilot will use.
+// setupACLResolver makes the stats fetcher, the ACL config and the ACL
+// resolver. It stops the server when it returns an error.
+func (s *Server) setupACLResolver(config *Config, flat *Deps) error {
+	logger := flat.Logger
+	// Autopilot uses the stats fetcher.
 	s.statsFetcher = NewStatsFetcher(logger, s.connPool, s.config.Datacenter)
 
 	partitionInfo := serverPartitionInfo(s)
@@ -588,32 +674,36 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 		ACLConfig:   s.aclConfig,
 		Tokens:      flat.Tokens,
 	}
-	// Initialize the ACL resolver.
+	var err error
 	if s.ACLResolver, err = NewACLResolver(&aclConfig); err != nil {
 		s.Shutdown()
-		return nil, fmt.Errorf("Failed to create ACL resolver: %v", err)
+		return fmt.Errorf("failed to create ACL resolver: %w", err)
 	}
+	return nil
+}
 
-	// Initialize the RPC layer.
+// setupLayers starts the RPC layer, the RPC listeners of the segments, Raft
+// and the CA manager. It returns the listeners of the segments. It stops the
+// server when it returns an error.
+func (s *Server) setupLayers() (map[string]net.Listener, error) {
 	if err := s.setupRPC(); err != nil {
 		s.Shutdown()
-		return nil, fmt.Errorf("Failed to start RPC layer: %v", err)
+		return nil, fmt.Errorf("failed to start RPC layer: %w", err)
 	}
 
-	// Initialize any extra RPC listeners for segments.
+	// Start the extra RPC listeners of the segments.
 	segmentListeners, err := s.setupSegmentRPC()
 	if err != nil {
 		s.Shutdown()
-		return nil, fmt.Errorf("Failed to start segment RPC layer: %v", err)
+		return nil, fmt.Errorf("failed to start segment RPC layer: %w", err)
 	}
 
-	// Initialize the Raft server.
 	if err := s.setupRaft(); err != nil {
 		s.Shutdown()
-		return nil, fmt.Errorf("Failed to start Raft: %v", err)
+		return nil, fmt.Errorf("failed to start Raft: %w", err)
 	}
 
-	s.caManager = NewCAManager(&caDelegateWithState{Server: s}, s.leaderRoutineManager, s.logger.ResetNamed("connect.ca"), s.config)
+	s.caManager = NewCAManager(&caDelegateWithState{Server: s}, s.leaderRoutineManager, logging.ResetNamed(s.logger, "connect.ca"), s.config)
 	if s.config.ConnectEnabled && (s.config.AutoEncryptAllowTLS || s.config.AutoConfigAuthzEnabled) {
 		go s.connectCARootsMonitor(&lib.StopChannelContext{StopCh: s.shutdownCh})
 	}
@@ -621,18 +711,18 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	if s.gatewayLocator != nil {
 		go s.gatewayLocator.Run(&lib.StopChannelContext{StopCh: s.shutdownCh})
 	}
+	return segmentListeners, nil
+}
 
-	// Serf and dynamic bind ports
-	//
-	// The LAN serf cluster announces the port of the WAN serf cluster
-	// which creates a race when the WAN cluster is supposed to bind to
-	// a dynamic port (port 0). The current memberlist implementation will
-	// update the bind port in the configuration after the memberlist is
-	// created, so we can pull it out from there reliably, even though it's
-	// a little gross to be reading the updated config.
-
-	// Initialize the WAN Serf if enabled
+// setupSerfWAN starts the WAN Serf when the config has one.
+//
+// The LAN Serf announces the port of the WAN Serf. When the WAN Serf binds
+// to a dynamic port (port 0), the order is important. Memberlist writes the
+// bound port to its config after it starts, so this function reads the port
+// from there.
+func (s *Server) setupSerfWAN(config *Config) error {
 	if config.SerfWANConfig != nil {
+		var err error
 		s.serfWAN, s.serfWANConfig, err = s.setupSerf(setupSerfOptions{
 			Config:       config.SerfWANConfig,
 			EventCh:      s.eventChWAN,
@@ -642,68 +732,76 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 		})
 		if err != nil {
 			s.Shutdown()
-			return nil, fmt.Errorf("Failed to start WAN Serf: %v", err)
+			return fmt.Errorf("failed to start WAN Serf: %w", err)
 		}
 
-		// This is always a *memberlist.NetTransport or something which wraps
-		// it which satisfies this interface.
+		// The transport is always a *memberlist.NetTransport or a wrapper of
+		// it. Both have this interface.
 		s.memberlistTransportWAN = config.SerfWANConfig.MemberlistConfig.Transport.(wanfed.IngestionAwareTransport)
 
-		// See big comment above why we are doing this.
+		// See the comment of setupSerfWAN.
 		serfBindPortWAN := config.SerfWANConfig.MemberlistConfig.BindPort
 		if serfBindPortWAN == 0 {
 			serfBindPortWAN = config.SerfWANConfig.MemberlistConfig.BindPort
 			if serfBindPortWAN == 0 {
-				return nil, fmt.Errorf("Failed to get dynamic bind port for WAN Serf")
+				return fmt.Errorf("failed to get dynamic bind port for WAN Serf")
 			}
 			s.logger.Info("Serf WAN TCP bound", "port", serfBindPortWAN)
 		}
 	}
+	return nil
+}
 
-	// Initialize the LAN segments before the default LAN Serf so we have
-	// updated port information to publish there.
+// setupSerfLANAndRoutes starts the LAN segments, the LAN Serf, the routes and
+// the flooders. It stops the server when it returns an error.
+func (s *Server) setupSerfLANAndRoutes(config *Config, segmentListeners map[string]net.Listener) error {
+	// Set up the LAN segments before the default LAN Serf, so that the LAN
+	// Serf publishes the updated ports.
 	if err := s.setupSegments(config, segmentListeners); err != nil {
 		s.Shutdown()
-		return nil, fmt.Errorf("Failed to setup network segments: %v", err)
+		return fmt.Errorf("failed to setup network segments: %w", err)
 	}
 
-	// Initialize the LAN Serf for the default network segment.
 	if err := s.setupSerfLAN(config); err != nil {
 		s.Shutdown()
-		return nil, fmt.Errorf("Failed to start LAN Serf: %v", err)
+		return fmt.Errorf("failed to start LAN Serf: %w", err)
 	}
 
 	if err := s.router.AddArea(types.AreaLAN, s.serfLAN, s.connPool); err != nil {
 		s.Shutdown()
-		return nil, fmt.Errorf("Failed to add LAN serf route: %w", err)
+		return fmt.Errorf("failed to add LAN serf route: %w", err)
 	}
 	go s.lanEventHandler()
 
-	// Start the flooders after the LAN event handler is wired up.
+	// Start the flooders after the LAN event handler.
 	s.floodSegments(config)
 
-	// Add a "static route" to the WAN Serf and hook it up to Serf events.
+	// Add a static route to the WAN Serf and connect it to the Serf events.
 	if s.serfWAN != nil {
 		if err := s.router.AddArea(types.AreaWAN, s.serfWAN, s.connPool); err != nil {
 			s.Shutdown()
-			return nil, fmt.Errorf("Failed to add WAN serf route: %v", err)
+			return fmt.Errorf("failed to add WAN serf route: %w", err)
 		}
-		go router.HandleSerfEvents(logging.ToSlog(s.logger), s.router, types.AreaWAN, s.serfWAN.ShutdownCh(), s.eventChWAN, s.wanMembershipNotifyCh)
+		go router.HandleSerfEvents(s.logger, s.router, types.AreaWAN, s.serfWAN.ShutdownCh(), s.eventChWAN, s.wanMembershipNotifyCh)
 
-		// Fire up the LAN <-> WAN join flooder.
+		// Start the flooder that joins the LAN servers to the WAN.
 		go s.Flood(wanFloodAddr, s.serfWAN)
 	}
+	return nil
+}
 
-	// Start enterprise specific functionality
+// startReporters starts the enterprise parts and the usage, overview and
+// report managers. It stops the server when it returns an error.
+func (s *Server) startReporters(flat *Deps) error {
 	if err := s.startEnterprise(); err != nil {
 		s.Shutdown()
-		return nil, err
+		return err
 	}
 
 	reporter, err := usagemetrics.NewUsageMetricsReporter(
 		new(usagemetrics.Config).
 			WithStateProvider(s.fsm).
-			WithLogger(logging.ToSlog(s.logger)).
+			WithLogger(s.logger).
 			WithDatacenter(s.config.Datacenter).
 			WithReportingInterval(s.config.MetricsReportingInterval).
 			WithGetMembersFunc(func() []serf.Member {
@@ -717,44 +815,47 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	)
 	if err != nil {
 		s.Shutdown()
-		return nil, fmt.Errorf("Failed to start usage metrics reporter: %v", err)
+		return fmt.Errorf("failed to start usage metrics reporter: %w", err)
 	}
 	go reporter.Run(&lib.StopChannelContext{StopCh: s.shutdownCh})
 
 	s.overviewManager = NewOverviewManager(s.logger, s.fsm, s.config.MetricsReportingInterval)
 	go s.overviewManager.Run(&lib.StopChannelContext{StopCh: s.shutdownCh})
 
-	s.reportingManager = reporting.NewReportingManager(logging.ToSlog(s.logger), getEnterpriseReportingDeps(flat), s, s.fsm.State())
+	s.reportingManager = reporting.NewReportingManager(s.logger, getEnterpriseReportingDeps(*flat), s, s.fsm.State())
 	go s.reportingManager.Run(&lib.StopChannelContext{StopCh: s.shutdownCh})
+	return nil
+}
 
-	// Initialize external gRPC server
+// startServices starts the gRPC servers, the leadership monitor, the RPC
+// listeners, autopilot and the metrics.
+func (s *Server) startServices(config *Config, flat *Deps, segmentListeners map[string]net.Listener) {
+	logger := flat.Logger
 	s.setupExternalGRPC(config, logger)
 
-	// Initialize internal gRPC server.
-	//
-	// Note: some "external" gRPC services are also exposed on the internal gRPC server
-	// to enable RPC forwarding.
-	s.grpcHandler = newGRPCHandlerFromConfig(flat, config, s)
+	// The internal gRPC server also serves some external gRPC services, for the
+	// RPC forward.
+	s.grpcHandler = newGRPCHandlerFromConfig(*flat, config, s)
 	s.grpcLeaderForwarder = flat.LeaderForwarder
 
 	go s.trackLeaderChanges()
 
 	s.xdsCapacityController = xdscapacity.NewController(xdscapacity.Config{
-		Logger:         logging.ToSlog(s.logger.Named(logging.XDSCapacityController)),
+		Logger:         logging.Named(s.logger, logging.XDSCapacityController),
 		GetStore:       func() xdscapacity.Store { return s.fsm.State() },
 		SessionLimiter: flat.XDSStreamLimiter,
 	})
 	go s.xdsCapacityController.Run(&lib.StopChannelContext{StopCh: s.shutdownCh})
 
-	// Initialize Autopilot. This must happen before starting leadership monitoring
-	// as establishing leadership could attempt to use autopilot and cause a panic.
+	// Set up autopilot before the leadership monitor. A new leader can use
+	// autopilot, and without it the server panics.
 	s.initAutopilot(config)
 
-	// Start monitoring leadership. This must happen after Serf is set up
-	// since it can fire events when leadership is obtained.
+	// Start the leadership monitor after the Serf setup, because a new leader
+	// can send Serf events.
 	go s.monitorLeadership()
 
-	// Start listening for RPC requests.
+	// Listen for RPC requests.
 	go func() {
 		if err := s.grpcHandler.Run(); err != nil {
 			s.logger.Error("gRPC server failed", "error", err)
@@ -762,24 +863,16 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	}()
 	go s.listen(s.Listener)
 
-	// Start listeners for any segments with separate RPC listeners.
+	// Start the listeners of the segments that have their own RPC listeners.
 	for _, listener := range segmentListeners {
 		go s.listen(listener)
 	}
 
-	// start autopilot - this must happen after the RPC listeners get setup
-	// or else it may block
+	// Start autopilot after the RPC listeners. Else it can block.
 	s.autopilot.Start(&lib.StopChannelContext{StopCh: s.shutdownCh})
 
 	// Start the metrics handlers.
 	go s.updateMetrics()
-
-	err = s.runEnterpriseRateLimiterConfigEntryController()
-	if err != nil {
-		return nil, err
-	}
-
-	return s, nil
 }
 
 func newGRPCHandlerFromConfig(deps Deps, config *Config, s *Server) connHandler {
@@ -790,7 +883,7 @@ func newGRPCHandlerFromConfig(deps Deps, config *Config, s *Server) connHandler 
 	p := peering.NewServer(peering.Config{
 		Backend: s.peeringBackend,
 		Tracker: s.peerStreamServer.Tracker,
-		Logger:  logging.ToSlog(deps.Logger.Named("grpc-api.peering")),
+		Logger:  logging.Named(deps.Logger, "grpc-api.peering"),
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
 			// Only forward the request if the dc in the request matches the server's datacenter.
 			if info.RequestDatacenter() != "" && info.RequestDatacenter() != config.Datacenter {
@@ -807,7 +900,7 @@ func newGRPCHandlerFromConfig(deps Deps, config *Config, s *Server) connHandler 
 	s.peeringServer = p
 	o := operator.NewServer(operator.Config{
 		Backend: s.operatorBackend,
-		Logger:  logging.ToSlog(deps.Logger.Named("grpc-api.operator")),
+		Logger:  logging.Named(deps.Logger, "grpc-api.operator"),
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
 			// Only forward the request if the dc in the request matches the server's datacenter.
 			if info.RequestDatacenter() != "" && info.RequestDatacenter() != config.Datacenter {
@@ -823,7 +916,7 @@ func newGRPCHandlerFromConfig(deps Deps, config *Config, s *Server) connHandler 
 		if config.RPCConfig.EnableStreaming {
 			pbsubscribe.RegisterStateChangeSubscriptionServer(srv, subscribe.NewServer(
 				&subscribeBackend{srv: s, connPool: deps.GRPCConnPool},
-				logging.ToSlog(deps.Logger.Named("grpc-api.subscription"))))
+				logging.Named(deps.Logger, "grpc-api.subscription")))
 		}
 		s.peeringServer.Register(srv)
 		s.operatorServer.Register(srv)
@@ -886,12 +979,12 @@ func (s *Server) setupRaft() error {
 		MaxPool:               3,
 		Timeout:               10 * time.Second,
 		ServerAddressProvider: serverAddressProvider,
-		Logger:                s.loggers.Named(logging.Raft),
+		Logger:                logging.ToHclog(s.loggers.Named(logging.Raft)),
 	}
 
 	trans := raft.NewNetworkTransportWithConfig(transConfig)
 	s.raftTransport = trans
-	s.config.RaftConfig.Logger = s.loggers.Named(logging.Raft)
+	s.config.RaftConfig.Logger = logging.ToHclog(s.loggers.Named(logging.Raft))
 
 	// Versions of the Raft protocol below 3 require the LocalID to match the network
 	// address of the transport.
@@ -972,7 +1065,7 @@ func (s *Server) setupRaft() error {
 		// See if log verification is enabled
 		if s.config.LogStoreConfig.Verification.Enabled {
 			mc := walmetrics.NewGoMetricsCollector([]string{"raft", "logstore", "verifier"}, nil, nil)
-			reportFn := makeLogVerifyReportFn(s.logger.Named("raft.logstore.verifier"))
+			reportFn := makeLogVerifyReportFn(logging.Named(s.logger, "raft.logstore.verifier"))
 			verifier := verifier.NewLogStore(log, isLogVerifyCheckpoint, reportFn, mc)
 			s.raftStore = verifier
 			log = verifier
@@ -986,7 +1079,7 @@ func (s *Server) setupRaft() error {
 		log = cacheStore
 
 		// Create the snapshot store.
-		snapshots, err := raft.NewFileSnapshotStoreWithLogger(path, snapshotsRetained, s.logger.Named("raft.snapshot"))
+		snapshots, err := raft.NewFileSnapshotStoreWithLogger(path, snapshotsRetained, logging.ToHclog(logging.Named(s.logger, "raft.snapshot")))
 		if err != nil {
 			return err
 		}
@@ -1028,7 +1121,7 @@ func (s *Server) setupRaft() error {
 			}
 
 			tmpFsm := fsm.NewFromDeps(fsm.Deps{
-				Logger: logging.ToSlog(s.logger),
+				Logger: s.logger,
 				NewStateStore: func() *state.Store {
 					return state.NewStateStore(s.tombstoneGC)
 				},
@@ -1110,7 +1203,7 @@ func (s *Server) setupRPC() error {
 	var authz AutoConfigAuthorizer
 	if s.config.AutoConfigAuthzEnabled {
 		// create the auto config authorizer from the JWT authmethod
-		validator, err := ssoauth.NewValidator(logging.ToSlog(s.logger), &s.config.AutoConfigAuthzAuthMethod)
+		validator, err := ssoauth.NewValidator(s.logger, &s.config.AutoConfigAuthzAuthMethod)
 		if err != nil {
 			return fmt.Errorf("Failed to initialize JWT Auto Config Authorizer: %w", err)
 		}
@@ -1163,7 +1256,9 @@ func (s *Server) setupRPC() error {
 }
 
 // Initialize and register services on external gRPC server.
-func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
+// setupExternalGRPC makes the services of the external gRPC server and
+// registers them.
+func (s *Server) setupExternalGRPC(config *Config, logger *slog.Logger) {
 	s.externalACLServer = aclgrpc.NewServer(aclgrpc.Config{
 		ACLsEnabled: s.config.ACLsEnabled,
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
@@ -1174,7 +1269,7 @@ func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
 			return s.loadAuthMethod(methodName, entMeta)
 		},
 		LocalTokensEnabled:        s.LocalTokensEnabled,
-		Logger:                    logging.ToSlog(logger.Named("grpc-api.acl")),
+		Logger:                    logging.Named(logger, "grpc-api.acl"),
 		NewLogin:                  func() aclgrpc.Login { return s.aclLogin() },
 		NewTokenWriter:            func() aclgrpc.TokenWriter { return s.aclTokenWriter() },
 		PrimaryDatacenter:         s.config.PrimaryDatacenter,
@@ -1185,7 +1280,7 @@ func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
 	s.externalConnectCAServer = connectca.NewServer(connectca.Config{
 		Publisher:   s.publisher,
 		GetStore:    func() connectca.StateStore { return s.FSM().State() },
-		Logger:      logging.ToSlog(logger.Named("grpc-api.connect-ca")),
+		Logger:      logging.Named(logger, "grpc-api.connect-ca"),
 		ACLResolver: s.ACLResolver,
 		CAManager:   s.caManager,
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
@@ -1197,7 +1292,7 @@ func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
 
 	dataplane.NewServer(dataplane.Config{
 		GetStore:    func() dataplane.StateStore { return s.FSM().State() },
-		Logger:      logging.ToSlog(logger.Named("grpc-api.dataplane")),
+		Logger:      logging.Named(logger, "grpc-api.dataplane"),
 		ACLResolver: s.ACLResolver,
 		Datacenter:  s.config.Datacenter,
 	}).Register(s.externalGRPCServer)
@@ -1205,21 +1300,26 @@ func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
 	serverdiscovery.NewServer(serverdiscovery.Config{
 		Publisher:   s.publisher,
 		ACLResolver: s.ACLResolver,
-		Logger:      logging.ToSlog(logger.Named("grpc-api.server-discovery")),
+		Logger:      logging.Named(logger, "grpc-api.server-discovery"),
 	}).Register(s.externalGRPCServer)
 
 	s.peeringBackend = NewPeeringBackend(s)
 	s.operatorBackend = NewOperatorBackend(s)
+	s.setupPeerStream(config, logger)
+}
 
+// setupPeerStream makes the peer stream server and registers it with the
+// external gRPC server.
+func (s *Server) setupPeerStream(config *Config, logger *slog.Logger) {
 	s.peerStreamServer = peerstream.NewServer(peerstream.Config{
 		Backend:        s.peeringBackend,
 		GetStore:       func() peerstream.StateStore { return s.FSM().State() },
-		Logger:         logging.ToSlog(logger.Named("grpc-api.peerstream")),
+		Logger:         logging.Named(logger, "grpc-api.peerstream"),
 		ACLResolver:    s.ACLResolver,
 		Datacenter:     s.config.Datacenter,
 		ConnectEnabled: s.config.ConnectEnabled,
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
-			// Only forward the request if the dc in the request matches the server's datacenter.
+			// Forward the request only when its datacenter is the datacenter of the server.
 			if info.RequestDatacenter() != "" && info.RequestDatacenter() != config.Datacenter {
 				return false, fmt.Errorf("requests to generate peering tokens cannot be forwarded to remote datacenters")
 			}
@@ -1897,7 +1997,10 @@ func fileExists(name string) (bool, error) {
 	return false, err
 }
 
-func ConfiguredIncomingRPCLimiter(ctx context.Context, serverLogger hclog.InterceptLogger, consulCfg *Config) *rpcRate.Handler {
+// ConfiguredIncomingRPCLimiter returns the rate limiter of the RPCs that the
+// server gets.
+// Its logger drops a record when 100 records wait. Cancel ctx to stop it.
+func ConfiguredIncomingRPCLimiter(ctx context.Context, serverLogger *slog.Logger, consulCfg *Config) *rpcRate.Handler {
 	mlCfg := &multilimiter.Config{ReconcileCheckLimit: 30 * time.Second, ReconcileCheckInterval: time.Second}
 	limitsConfig := &RequestLimits{
 		Mode:      rpcRate.RequestLimitsModeFromNameWithDefault(consulCfg.RequestLimitsMode),
@@ -1905,15 +2008,16 @@ func ConfiguredIncomingRPCLimiter(ctx context.Context, serverLogger hclog.Interc
 		WriteRate: consulCfg.RequestLimitsWriteRate,
 	}
 
-	sink := logdrop.NewLogDropSink(ctx, 100, serverLogger.Named("rpc-rate-limit"), func(l logdrop.Log) {
+	// The rate limiter logs from the RPC path. Its logger must not block, so
+	// it drops a record when 100 records wait.
+	dropHandler := logdrop.NewHandler(ctx, 100, logging.Named(serverLogger, "rpc-rate-limit").Handler(), func(slog.Record) {
 		metrics.IncrCounter([]string{"rpc", "rate_limit", "log_dropped"}, 1)
 	})
-	logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{Output: io.Discard})
-	logger.RegisterSink(sink)
+	logger := slog.New(dropHandler)
 
 	rateLimiterConfig := convertConsulConfigToRateLimitHandlerConfig(*limitsConfig, mlCfg)
 
-	return rpcRate.NewHandler(*rateLimiterConfig, logging.ToSlog(logger))
+	return rpcRate.NewHandler(*rateLimiterConfig, logger)
 }
 
 func convertConsulConfigToRateLimitHandlerConfig(limitsConfig RequestLimits, multilimiterConfig *multilimiter.Config) *rpcRate.HandlerConfig {

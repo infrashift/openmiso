@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -55,7 +56,7 @@ func TestAgentRetryJoinAddrs(t *testing.T) {
 			var buf bytes.Buffer
 			logger := testutil.LoggerWithOutput(t, &buf)
 
-			output := retryJoinAddrs(d, retryJoinSerfVariant, "LAN", test.input, logger)
+			output := retryJoinAddrs(d, retryJoinSerfVariant, "LAN", test.input, logging.ToSlog(logger))
 			bufout := buf.String()
 			require.Equal(t, test.expected, output, bufout)
 			if i == 4 {

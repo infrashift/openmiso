@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"strings"
@@ -14,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/serf"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
@@ -519,13 +519,11 @@ func newTestResolverConfig(t *testing.T, suffix string, dc, agentType string) re
 func newDefaultDeps(t *testing.T, c *Config) Deps {
 	t.Helper()
 
-	logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{
-		Name:   c.NodeName,
-		Level:  testutil.TestLogLevel,
-		Output: testutil.NewLogBuffer(t),
-	})
+	level := new(slog.LevelVar)
+	level.Set(logging.SlogLevel(testutil.TestLogLevel))
+	logger := slog.New(logging.NewHandler(testutil.NewLogBuffer(t), &logging.HandlerOptions{Name: c.NodeName, Level: level}))
 
-	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logging.ToSlog(logger))
+	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logger)
 	require.NoError(t, err, "failed to create tls configuration")
 
 	resolverBuilder := resolver.NewServerResolverBuilder(newTestResolverConfig(t, c.NodeName+"-"+c.Datacenter, c.Datacenter, "server"))
@@ -539,7 +537,7 @@ func newDefaultDeps(t *testing.T, c *Config) Deps {
 	t.Cleanup(balancerBuilder.Deregister)
 
 	r := router.NewRouter(
-		logging.ToSlog(logger),
+		logger,
 		c.Datacenter,
 		fmt.Sprintf("%s.%s", c.NodeName, c.Datacenter),
 		grpc.NewTracker(resolverBuilder, balancerBuilder),
@@ -548,7 +546,7 @@ func newDefaultDeps(t *testing.T, c *Config) Deps {
 	connPool := &pool.ConnPool{
 		Server:           false,
 		SrcAddr:          c.RPCSrcAddr,
-		Logger:           logger.StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true}),
+		Logger:           logging.NewStdLogger(logger),
 		MaxTime:          2 * time.Minute,
 		MaxStreams:       4,
 		TLSConfigurator:  tls,

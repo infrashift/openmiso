@@ -83,3 +83,26 @@ func TestNewStdLogger_InfersLevels(t *testing.T) {
 	std.Print("plain line")
 	require.Equal(t, "[WARN]  auto_config: discover-aws: no instances\n[INFO]  auto_config: plain line\n", stripTime(t, buf.String()))
 }
+
+func TestResetNamed_ReplacesTheName(t *testing.T) {
+	var buf bytes.Buffer
+	l := slog.New(NewHandler(&buf, &HandlerOptions{Name: "agent.server"}))
+	ResetNamed(l, "connect.ca").Info("hello")
+	require.Equal(t, "[INFO]  connect.ca: hello\n", stripTime(t, buf.String()))
+}
+
+func TestSetLevel_ChangesTheSharedLevel(t *testing.T) {
+	var buf bytes.Buffer
+	l := slog.New(NewHandler(&buf, &HandlerOptions{Name: "agent"}))
+	named := Named(l, "dns")
+	require.True(t, SetLevel(l, slog.LevelDebug))
+	named.Debug("visible")
+	require.True(t, SetLevel(l, slog.LevelError))
+	named.Warn("hidden")
+	require.Equal(t, "[DEBUG] agent.dns: visible\n", stripTime(t, buf.String()))
+}
+
+func TestSetLevel_OtherHandler(t *testing.T) {
+	l := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	require.False(t, SetLevel(l, slog.LevelDebug))
+}

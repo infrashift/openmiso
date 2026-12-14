@@ -8,9 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	metrics "github.com/hashicorp/go-metrics"
 
 	"github.com/infrashift/openmiso/agent/structs"
@@ -268,7 +268,7 @@ func (s *Server) deleteLocalACLType(ctx context.Context, tr aclTypeReplicator, d
 	return false, nil
 }
 
-func (s *Server) updateLocalACLType(ctx context.Context, logger hclog.Logger, tr aclTypeReplicator) (bool, error) {
+func (s *Server) updateLocalACLType(ctx context.Context, logger *slog.Logger, tr aclTypeReplicator) (bool, error) {
 	ticker := time.NewTicker(time.Second / time.Duration(s.config.ACLReplicationApplyLimit))
 	defer ticker.Stop()
 
@@ -356,22 +356,31 @@ func (s *Server) fetchACLTokens(lastRemoteIndex uint64) (*structs.ACLTokenListRe
 	return &response, nil
 }
 
-func (s *Server) replicateACLTokens(ctx context.Context, logger hclog.Logger, lastRemoteIndex uint64) (uint64, bool, error) {
+// replicateACLTokens replicates the ACL tokens. It returns the new remote
+// index, and true when the leader must stop.
+func (s *Server) replicateACLTokens(ctx context.Context, logger *slog.Logger, lastRemoteIndex uint64) (index uint64, exit bool, err error) {
 	tr := &aclTokenReplicator{}
 	return s.replicateACLType(ctx, logger, tr, lastRemoteIndex)
 }
 
-func (s *Server) replicateACLPolicies(ctx context.Context, logger hclog.Logger, lastRemoteIndex uint64) (uint64, bool, error) {
+// replicateACLPolicies replicates the ACL policies. It returns the new
+// remote index, and true when the leader must stop.
+func (s *Server) replicateACLPolicies(ctx context.Context, logger *slog.Logger, lastRemoteIndex uint64) (index uint64, exit bool, err error) {
 	tr := &aclPolicyReplicator{}
 	return s.replicateACLType(ctx, logger, tr, lastRemoteIndex)
 }
 
-func (s *Server) replicateACLRoles(ctx context.Context, logger hclog.Logger, lastRemoteIndex uint64) (uint64, bool, error) {
+// replicateACLRoles replicates the ACL roles. It returns the new remote
+// index, and true when the leader must stop.
+func (s *Server) replicateACLRoles(ctx context.Context, logger *slog.Logger, lastRemoteIndex uint64) (index uint64, exit bool, err error) {
 	tr := &aclRoleReplicator{}
 	return s.replicateACLType(ctx, logger, tr, lastRemoteIndex)
 }
 
-func (s *Server) replicateACLType(ctx context.Context, logger hclog.Logger, tr aclTypeReplicator, lastRemoteIndex uint64) (uint64, bool, error) {
+// replicateACLType copies the items of one ACL type from the primary
+// datacenter to the local state. It returns the new remote index, and true
+// when the leader must stop.
+func (s *Server) replicateACLType(ctx context.Context, logger *slog.Logger, tr aclTypeReplicator, lastRemoteIndex uint64) (index uint64, exit bool, err error) {
 	lenRemote, remoteIndex, err := tr.FetchRemote(s, lastRemoteIndex)
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to retrieve remote ACL %s: %v", tr.PluralNoun(), err)
@@ -379,19 +388,14 @@ func (s *Server) replicateACLType(ctx context.Context, logger hclog.Logger, tr a
 
 	logger.Debug("finished fetching acls", "amount", lenRemote)
 
-	// Need to check if we should be stopping. This will be common as the fetching process is a blocking
-	// RPC which could have been hanging around for a long time and during that time leadership could
-	// have been lost.
-	select {
-	case <-ctx.Done():
+	// The fetch RPC can block for a long time. The server can lose the
+	// leadership while it waits, so stop when ctx ends.
+	if ctx.Err() != nil {
 		return 0, true, nil
-	default:
-		// do nothing
 	}
 
-	// Measure everything after the remote query, which can block for long
-	// periods of time. This metric is a good measure of how expensive the
-	// replication process is.
+	// Measure the time after the remote query, because that query can block
+	// for a long time. The metric shows the cost of the replication.
 	defer metrics.MeasureSince([]string{"leader", "replication", "acl", tr.SingularNoun(), "apply"}, time.Now())
 
 	lenLocal, _, err := tr.FetchLocal(s)
@@ -399,9 +403,9 @@ func (s *Server) replicateACLType(ctx context.Context, logger hclog.Logger, tr a
 		return 0, false, fmt.Errorf("failed to retrieve local ACL %s: %v", tr.PluralNoun(), err)
 	}
 
-	// If the remote index ever goes backwards, it's a good indication that
-	// the remote side was rebuilt and we should do a full sync since we
-	// can't make any assumptions about what's going on.
+	// When the remote index goes back, the remote side was rebuilt. Then do a
+	// full sync: with an index of 0, each local entry with a remote match gets
+	// an update.
 	if remoteIndex < lastRemoteIndex {
 		logger.Warn(
 			"ACL replication remote index moved backwards, forcing a full ACL sync",
@@ -416,8 +420,21 @@ func (s *Server) replicateACLType(ctx context.Context, logger hclog.Logger, tr a
 		"local", lenLocal,
 		"remote", lenRemote,
 	)
-	// Calculate the changes required to bring the state into sync and then apply them.
 	res := diffACLType(tr, lastRemoteIndex)
+	logACLDiff(logger, &res)
+
+	exit, err = s.applyACLDiff(ctx, logger, tr, &res)
+	if exit || err != nil {
+		return 0, exit, err
+	}
+
+	// The local state now has the remote state at remoteIndex.
+	return remoteIndex, false, nil
+}
+
+// logACLDiff logs the numbers of the deletions, the updates and the skipped
+// items of res.
+func logACLDiff(logger *slog.Logger, res *itemDiffResults) {
 	if res.LocalSkipped > 0 || res.RemoteSkipped > 0 {
 		logger.Debug(
 			"acl replication",
@@ -433,13 +450,18 @@ func (s *Server) replicateACLType(ctx context.Context, logger hclog.Logger, tr a
 			"updates", len(res.LocalUpserts),
 		)
 	}
+}
 
+// applyACLDiff fetches the updated items, and applies the deletions and the
+// updates of res to the local state. It returns true when the leader must
+// stop.
+func (s *Server) applyACLDiff(ctx context.Context, logger *slog.Logger, tr aclTypeReplicator, res *itemDiffResults) (stop bool, applyErr error) {
 	if len(res.LocalUpserts) > 0 {
 		lenUpdated, err := tr.FetchUpdated(s, res.LocalUpserts)
-		if err == errContainsRedactedData {
-			return 0, false, fmt.Errorf("failed to retrieve unredacted %s - replication token in use does not grant acl:write", tr.PluralNoun())
+		if errors.Is(err, errContainsRedactedData) {
+			return false, fmt.Errorf("failed to retrieve unredacted %s - replication token in use does not grant acl:write", tr.PluralNoun())
 		} else if err != nil {
-			return 0, false, fmt.Errorf("failed to retrieve ACL %s updates: %v", tr.SingularNoun(), err)
+			return false, fmt.Errorf("failed to retrieve ACL %s updates: %w", tr.SingularNoun(), err)
 		}
 		logger.Debug(
 			"acl replication - downloaded updates",
@@ -455,10 +477,10 @@ func (s *Server) replicateACLType(ctx context.Context, logger hclog.Logger, tr a
 
 		exit, err := s.deleteLocalACLType(ctx, tr, res.LocalDeletes)
 		if exit {
-			return 0, true, nil
+			return true, nil
 		}
 		if err != nil {
-			return 0, false, fmt.Errorf("failed to delete local ACL %s: %v", tr.PluralNoun(), err)
+			return false, fmt.Errorf("failed to delete local ACL %s: %w", tr.PluralNoun(), err)
 		}
 		logger.Debug("acl replication - finished deletions")
 	}
@@ -467,17 +489,14 @@ func (s *Server) replicateACLType(ctx context.Context, logger hclog.Logger, tr a
 		logger.Debug("acl replication - performing updates")
 		exit, err := s.updateLocalACLType(ctx, logger, tr)
 		if exit {
-			return 0, true, nil
+			return true, nil
 		}
 		if err != nil {
-			return 0, false, fmt.Errorf("failed to update local ACL %s: %v", tr.PluralNoun(), err)
+			return false, fmt.Errorf("failed to update local ACL %s: %w", tr.PluralNoun(), err)
 		}
 		logger.Debug("acl replication - finished updates")
 	}
-
-	// Return the index we got back from the remote side, since we've synced
-	// up with the remote state as of that index.
-	return remoteIndex, false, nil
+	return false, nil
 }
 
 func (s *Server) updateACLReplicationStatusError(errorMsg string) {

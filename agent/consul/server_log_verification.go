@@ -6,8 +6,8 @@ package consul
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/raft"
 	"github.com/hashicorp/raft-wal/verifier"
 
@@ -32,7 +32,7 @@ func isLogVerifyCheckpoint(l *raft.Log) (bool, error) {
 	return typ == structs.RaftLogVerifierCheckpoint, nil
 }
 
-func makeLogVerifyReportFn(logger hclog.Logger) verifier.ReportFn {
+func makeLogVerifyReportFn(logger *slog.Logger) verifier.ReportFn {
 	return func(r verifier.VerificationReport) {
 		if r.SkippedRange != nil {
 			logger.Warn("verification skipped range, consider decreasing validation interval if this is frequent",

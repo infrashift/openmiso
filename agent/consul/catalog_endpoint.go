@@ -6,13 +6,13 @@ package consul
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/gohugoio/hashstructure"
 	"github.com/hashicorp/go-bexpr"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -24,7 +24,6 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/ipaddr"
-	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/types"
 )
 
@@ -77,7 +76,7 @@ var CatalogSummaries = []prometheus.SummaryDefinition{
 // Catalog endpoint is used to manipulate the service catalog
 type Catalog struct {
 	srv    *Server
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 func hasPeerNameInRequest(req *structs.RegisterRequest) bool {
@@ -784,7 +783,7 @@ func (c *Catalog) ServiceNodes(args *structs.ServiceSpecificRequest, reply *stru
 					mergedsn := sn
 					ns := sn.ToNodeService()
 					if ns.IsSidecarProxy() || ns.IsGateway() {
-						cfgIndex, mergedns, mergeErr := configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, logging.ToSlog(c.logger))
+						cfgIndex, mergedns, mergeErr := configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, c.logger)
 						if mergeErr != nil {
 							return mergeErr
 						}
@@ -988,7 +987,7 @@ func (c *Catalog) NodeServiceList(args *structs.NodeSpecificRequest, reply *stru
 				for _, ns := range services.Services {
 					mergedns := ns
 					if ns.IsSidecarProxy() || ns.IsGateway() {
-						cfgIndex, mergedns, err = configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, logging.ToSlog(c.logger))
+						cfgIndex, mergedns, err = configentry.MergeNodeServiceWithCentralConfig(ws, state, ns, c.logger)
 						if err != nil {
 							return err
 						}

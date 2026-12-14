@@ -71,6 +71,37 @@ func Named(l *slog.Logger, name string) *slog.Logger {
 	}
 }
 
+// ResetNamed returns a logger with the name name in place of the name of l.
+// A logger that has no name gets an attribute "@module" with the name.
+func ResetNamed(l *slog.Logger, name string) *slog.Logger {
+	assert.That(l != nil, "logging.ResetNamed: the logger cannot be nil")
+	switch h := l.Handler().(type) {
+	case *Handler:
+		return slog.New(h.ResetNamed(name))
+	case *hclogHandler:
+		return slog.New(&hclogHandler{l: h.l.ResetNamed(name), group: h.group})
+	default:
+		return l.With("@module", name)
+	}
+}
+
+// SetLevel sets the level of the handler of l. The change applies to each
+// logger that shares the handler. It returns false when the handler of l has
+// no level to set.
+func SetLevel(l *slog.Logger, level slog.Level) bool {
+	assert.That(l != nil, "logging.SetLevel: the logger cannot be nil")
+	switch h := l.Handler().(type) {
+	case *Handler:
+		h.Level().Set(level)
+		return true
+	case *hclogHandler:
+		h.l.SetLevel(HclogLevel(level))
+		return true
+	default:
+		return false
+	}
+}
+
 // Trace writes a record at LevelTrace. slog.Logger has no Trace method.
 func Trace(ctx context.Context, l *slog.Logger, msg string, args ...any) {
 	l.Log(ctx, LevelTrace, msg, args...)

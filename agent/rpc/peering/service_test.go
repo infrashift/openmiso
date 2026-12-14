@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"path"
@@ -15,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/inetaf/tcpproxy"
 	"github.com/stretchr/testify/require"
@@ -1907,23 +1907,21 @@ func newConfig(t *testing.T, dc, agentType string) resolver.Config {
 func newDefaultDeps(t *testing.T, c *consul.Config) consul.Deps {
 	t.Helper()
 
-	logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{
-		Name:   c.NodeName,
-		Level:  hclog.Debug,
-		Output: testutil.NewLogBuffer(t),
-	})
+	level := new(slog.LevelVar)
+	level.Set(slog.LevelDebug)
+	logger := slog.New(logging.NewHandler(testutil.NewLogBuffer(t), &logging.HandlerOptions{Name: c.NodeName, Level: level}))
 
-	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logging.ToSlog(logger))
+	tls, err := tlsutil.NewConfigurator(&c.TLSConfig, logger)
 	require.NoError(t, err, "failed to create tls configuration")
 
-	r := router.NewRouter(logging.ToSlog(logger), c.Datacenter, fmt.Sprintf("%s.%s", c.NodeName, c.Datacenter), nil)
+	r := router.NewRouter(logger, c.Datacenter, fmt.Sprintf("%s.%s", c.NodeName, c.Datacenter), nil)
 	builder := resolver.NewServerResolverBuilder(newConfig(t, c.Datacenter, "client"))
 	resolver.Register(builder)
 
 	connPool := &pool.ConnPool{
 		Server:          false,
 		SrcAddr:         c.RPCSrcAddr,
-		Logger:          logger.StandardLogger(&hclog.StandardLoggerOptions{InferLevels: true}),
+		Logger:          logging.NewStdLogger(logger),
 		MaxTime:         2 * time.Minute,
 		MaxStreams:      4,
 		TLSConfigurator: tls,

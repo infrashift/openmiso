@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"reflect"
 	"sort"
@@ -15,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/serf/coordinate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,6 +31,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 	tokenStore "github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/sdk/freeport"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
@@ -2810,7 +2811,7 @@ type mockQueryServer struct {
 	DatacentersError error
 	QueryLog         []string
 	QueryFn          func(args *structs.PreparedQueryExecuteRemoteRequest, reply *structs.PreparedQueryExecuteResponse) error
-	Logger           hclog.Logger
+	Logger           *slog.Logger
 	LogBuffer        *bytes.Buffer
 	SamenessGroup    map[string]*structs.SamenessGroupConfigEntry
 }
@@ -2819,15 +2820,13 @@ func (m *mockQueryServer) JoinQueryLog() string {
 	return strings.Join(m.QueryLog, "|")
 }
 
-func (m *mockQueryServer) GetLogger() hclog.Logger {
+func (m *mockQueryServer) GetLogger() *slog.Logger {
 	if m.Logger == nil {
 		m.LogBuffer = new(bytes.Buffer)
 
-		m.Logger = hclog.New(&hclog.LoggerOptions{
-			Name:   "mock_query",
-			Output: m.LogBuffer,
-			Level:  hclog.Debug,
-		})
+		level := new(slog.LevelVar)
+		level.Set(slog.LevelDebug)
+		m.Logger = slog.New(logging.NewHandler(m.LogBuffer, &logging.HandlerOptions{Name: "mock_query", Level: level}))
 	}
 	return m.Logger
 }

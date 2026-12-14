@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -23,7 +24,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-connlimit"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
@@ -66,6 +66,7 @@ import (
 	"github.com/infrashift/openmiso/api/watch"
 	"github.com/infrashift/openmiso/ipaddr"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/lib/assert"
 	"github.com/infrashift/openmiso/lib/file"
 	"github.com/infrashift/openmiso/lib/mutex"
 	"github.com/infrashift/openmiso/lib/routine"
@@ -223,7 +224,7 @@ type Agent struct {
 	config *config.RuntimeConfig
 
 	// Used for writing our logs
-	logger hclog.InterceptLogger
+	logger *slog.Logger
 
 	// delegate is either a *consul.Server or *consul.Client
 	// depending on the configuration
@@ -468,7 +469,7 @@ func New(bd BaseDeps) (*Agent, error) {
 		config:          bd.RuntimeConfig,
 		cache:           bd.Cache,
 		leafCertManager: bd.LeafCertManager,
-		routineManager:  routine.NewManager(logging.ToSlog(bd.Logger)),
+		routineManager:  routine.NewManager(bd.Logger),
 	}
 
 	// TODO: create rpcClientHealth in BaseDeps once NetRPC is available without Agent
@@ -485,7 +486,7 @@ func New(bd BaseDeps) (*Agent, error) {
 			ViewStore: bd.ViewStore,
 			MaterializerDeps: rpcclient.MaterializerDeps{
 				Conn:   conn,
-				Logger: logging.ToSlog(bd.Logger.Named("rpcclient.health")),
+				Logger: logging.Named(bd.Logger, "rpcclient.health"),
 			},
 			UseStreamingBackend: a.config.UseStreamingBackend,
 			QueryOptionDefaults: config.ApplyDefaultQueryOptions(a.config),
@@ -504,7 +505,7 @@ func New(bd BaseDeps) (*Agent, error) {
 			ViewStore: bd.ViewStore,
 			MaterializerDeps: rpcclient.MaterializerDeps{
 				Conn:   conn,
-				Logger: logging.ToSlog(bd.Logger.Named("rpcclient.configentry")),
+				Logger: logging.Named(bd.Logger, "rpcclient.configentry"),
 			},
 			QueryOptionDefaults: config.ApplyDefaultQueryOptions(a.config),
 		},
@@ -540,7 +541,7 @@ func New(bd BaseDeps) (*Agent, error) {
 		}
 	}
 	if a.baseDeps.RuntimeConfig.AutoReloadConfig && len(a.baseDeps.WatchedFiles) > 0 {
-		w, err := config.NewRateLimitedFileWatcher(a.baseDeps.WatchedFiles, logging.ToSlog(a.baseDeps.Logger), a.baseDeps.RuntimeConfig.AutoReloadConfigCoalesceInterval)
+		w, err := config.NewRateLimitedFileWatcher(a.baseDeps.WatchedFiles, a.baseDeps.Logger, a.baseDeps.RuntimeConfig.AutoReloadConfigCoalesceInterval)
 		if err != nil {
 			return nil, err
 		}
@@ -609,11 +610,11 @@ func (a *Agent) Start(ctx context.Context) error {
 	}
 
 	// create the local state
-	a.State = local.NewState(LocalConfig(c), logging.ToSlog(a.logger), a.tokens)
+	a.State = local.NewState(LocalConfig(c), a.logger, a.tokens)
 
 	// create the state synchronization manager which performs
 	// regular and on-demand state synchronizations (anti-entropy).
-	a.sync = ae.NewStateSyncer(a.State, c.AEInterval, a.shutdownCh, logging.ToSlog(a.logger))
+	a.sync = ae.NewStateSyncer(a.State, c.AEInterval, a.shutdownCh, a.logger)
 
 	err = validateFIPSConfig(a.config)
 	if err != nil {
@@ -647,7 +648,7 @@ func (a *Agent) Start(ctx context.Context) error {
 
 	// Setup either the client or the server.
 	if c.ServerMode {
-		serverLogger := a.baseDeps.Logger.NamedIntercept(logging.ConsulServer)
+		serverLogger := logging.Named(a.baseDeps.Logger, logging.ConsulServer)
 
 		// Check for a last seen timestamp and exit if deemed stale before attempting to join
 		// Serf/Raft or listen for requests.
@@ -672,7 +673,7 @@ func (a *Agent) Start(ctx context.Context) error {
 		)
 
 		a.externalGRPCServer = external.NewServer(
-			a.logger.Named("grpc.external"),
+			logging.Named(a.logger, "grpc.external"),
 			metrics.Default(),
 			a.tlsConfigurator,
 			incomingRPCLimiter,
@@ -692,7 +693,7 @@ func (a *Agent) Start(ctx context.Context) error {
 
 		if a.config.PeeringEnabled && a.config.ConnectEnabled {
 			d := servercert.Deps{
-				Logger: logging.ToSlog(a.logger.Named("server.cert-manager")),
+				Logger: logging.Named(a.logger, "server.cert-manager"),
 				Config: servercert.Config{
 					Datacenter:  a.config.Datacenter,
 					ACLsEnabled: a.config.ACLsEnabled,
@@ -708,7 +709,7 @@ func (a *Agent) Start(ctx context.Context) error {
 		}
 	} else {
 		a.externalGRPCServer = external.NewServer(
-			a.logger.Named("grpc.external"),
+			logging.Named(a.logger, "grpc.external"),
 			metrics.Default(),
 			a.tlsConfigurator,
 			rpcRate.NullRequestLimitsHandler(),
@@ -770,7 +771,7 @@ func (a *Agent) Start(ctx context.Context) error {
 	// Start the proxy config manager.
 	a.proxyConfig, err = proxycfg.NewManager(&proxycfg.ManagerConfig{
 		DataSources: a.proxyDataSources(),
-		Logger:      logging.ToSlog(a.logger.Named(logging.ProxyConfig)),
+		Logger:      logging.Named(a.logger, logging.ProxyConfig),
 		Source: &structs.QuerySource{
 			Datacenter:    a.config.Datacenter,
 			Segment:       a.config.SegmentName,
@@ -794,7 +795,7 @@ func (a *Agent) Start(ctx context.Context) error {
 		localproxycfg.SyncConfig{
 			Manager:         a.proxyConfig,
 			State:           a.State,
-			Logger:          logging.ToSlog(a.logger.Named(logging.ProxyConfig).Named("agent-state")),
+			Logger:          logging.Named(logging.Named(a.logger, logging.ProxyConfig), "agent-state"),
 			Tokens:          a.baseDeps.Tokens,
 			NodeName:        a.config.NodeName,
 			ResyncFrequency: a.config.LocalProxyConfigResyncInterval,
@@ -918,7 +919,7 @@ func (a *Agent) listenAndServeGRPC() error {
 			LocalConfigSource: cfg,
 			Manager:           a.proxyConfig,
 			GetStore:          func() catalogproxycfg.Store { return server.FSM().State() },
-			Logger:            logging.ToSlog(a.logger.Named(logging.ProxyConfig).Named("server-catalog")),
+			Logger:            logging.Named(logging.Named(a.logger, logging.ProxyConfig), "server-catalog"),
 			SessionLimiter:    a.baseDeps.XDSStreamLimiter,
 		})
 		go func() {
@@ -929,7 +930,7 @@ func (a *Agent) listenAndServeGRPC() error {
 	}
 	a.xdsServer = xds.NewServer(
 		a.config.NodeName,
-		logging.ToSlog(a.logger.Named(logging.Envoy)),
+		logging.Named(a.logger, logging.Envoy),
 		cfg,
 		func(id string) (acl.Authorizer, error) {
 			return a.delegate.ResolveTokenAndDefaultMeta(id, nil, nil)
@@ -949,7 +950,7 @@ func (a *Agent) listenAndServeGRPC() error {
 		if err != nil {
 			return err
 		}
-		grpcLogger := a.logger.Named("grpc.external")
+		grpcLogger := logging.Named(a.logger, "grpc.external")
 		for i := range ln {
 			limited := external.LimitListener(ln[i], &a.grpcConnLimiter, grpcLogger)
 			ln[i] = middleware.LabelledListener{Listener: limited, Protocol: protocol}
@@ -1013,7 +1014,7 @@ func (a *Agent) listenAndServeDNS() error {
 	s, _ := NewDNSServer(a)
 
 	grpcDNS.NewServer(grpcDNS.Config{
-		Logger:      logging.ToSlog(a.logger.Named("grpc-api.dns")),
+		Logger:      logging.Named(a.logger, "grpc-api.dns"),
 		DNSServeMux: s.mux,
 		LocalAddr:   grpcDNS.LocalAddr{IP: net.IPv4(127, 0, 0, 1), Port: a.config.GRPCPort},
 	}).Register(a.externalGRPCServer)
@@ -1292,7 +1293,7 @@ func (a *Agent) reloadWatches(cfg *config.RuntimeConfig) error {
 				httpConfig := wp.Exempt["http_handler_config"].(*watch.HttpHandlerConfig)
 				wp.Handler = makeHTTPWatchHandler(a.logger, httpConfig)
 			}
-			wp.Logger = logging.ToSlog(a.logger.Named("watch"))
+			wp.Logger = logging.Named(a.logger, "watch")
 
 			addr := config.Address
 			if config.Scheme == "https" {
@@ -1308,19 +1309,44 @@ func (a *Agent) reloadWatches(cfg *config.RuntimeConfig) error {
 }
 
 // newConsulConfig translates a RuntimeConfig into a consul.Config.
-// TODO: move this function to a different file, maybe config.go
-func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*consul.Config, error) {
+func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger *slog.Logger) (*consul.Config, error) {
+	assert.That(runtimeCfg != nil, "agent: newConsulConfig needs a runtime config")
 	cfg := consul.DefaultConfig()
+	applyBaseConsulConfig(cfg, runtimeCfg)
+	applySerfLANConfig(cfg, runtimeCfg)
+	applySerfWANConfig(cfg, runtimeCfg)
+	if err := applyClusterConfig(cfg, runtimeCfg); err != nil {
+		return nil, err
+	}
+	applyRaftAndACLConfig(cfg, runtimeCfg)
+	applyAutopilotConfig(cfg, runtimeCfg)
+	applyRPCConfig(cfg, runtimeCfg)
+	applyBuildAndTLSConfig(cfg, runtimeCfg)
+	if err := applyConnectConfig(cfg, runtimeCfg); err != nil {
+		return nil, err
+	}
+	applyAutoConfigConfig(cfg, runtimeCfg)
 
-	// This is set when the agent starts up
+	// Set up the LAN keyring, and for servers the WAN keyring and the keyring
+	// of each segment.
+	// TODO: move this near the code that uses the keyrings.
+	if err := setupKeyrings(cfg, runtimeCfg, logger); err != nil {
+		return nil, fmt.Errorf("Failed to configure keyring: %w", err)
+	}
+
+	applyTailConsulConfig(cfg, runtimeCfg)
+	enterpriseConsulConfig(cfg, runtimeCfg)
+
+	return cfg, nil
+}
+
+// applyBaseConsulConfig copies the node, datacenter, coordinate and Raft
+// timeout settings.
+func applyBaseConsulConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) {
 	cfg.NodeID = runtimeCfg.NodeID
 
-	// Apply dev mode
 	cfg.DevMode = runtimeCfg.DevMode
 
-	// Override with our runtimeCfg
-	// todo(fs): these are now always set in the runtime runtimeCfg so we can simplify this
-	// todo(fs): or is there a reason to keep it like that?
 	cfg.Datacenter = runtimeCfg.Datacenter
 	cfg.PrimaryDatacenter = runtimeCfg.PrimaryDatacenter
 	cfg.DataDir = runtimeCfg.DataDir
@@ -1335,7 +1361,10 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	cfg.RaftConfig.HeartbeatTimeout = runtimeCfg.ConsulRaftHeartbeatTimeout
 	cfg.RaftConfig.LeaderLeaseTimeout = runtimeCfg.ConsulRaftLeaderLeaseTimeout
 	cfg.RaftConfig.ElectionTimeout = runtimeCfg.ConsulRaftElectionTimeout
+}
 
+// applySerfLANConfig copies the settings of the LAN serf pool.
+func applySerfLANConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) {
 	cfg.SerfLANConfig.MemberlistConfig.BindAddr = runtimeCfg.SerfBindAddrLAN.IP.String()
 	cfg.SerfLANConfig.MemberlistConfig.BindPort = runtimeCfg.SerfBindAddrLAN.Port
 	cfg.SerfLANConfig.MemberlistConfig.CIDRsAllowed = runtimeCfg.SerfAllowedCIDRsLAN
@@ -1353,7 +1382,11 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	if runtimeCfg.ReconnectTimeoutLAN != 0 {
 		cfg.SerfLANConfig.ReconnectTimeout = runtimeCfg.ReconnectTimeoutLAN
 	}
+}
 
+// applySerfWANConfig copies the settings of the WAN serf pool. With no WAN
+// bind address, it turns off the WAN pool.
+func applySerfWANConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) {
 	if runtimeCfg.SerfBindAddrWAN != nil {
 		cfg.SerfWANConfig.MemberlistConfig.BindAddr = runtimeCfg.SerfBindAddrWAN.IP.String()
 		cfg.SerfWANConfig.MemberlistConfig.BindPort = runtimeCfg.SerfBindAddrWAN.Port
@@ -1371,10 +1404,14 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 			cfg.SerfWANConfig.ReconnectTimeout = runtimeCfg.ReconnectTimeoutWAN
 		}
 	} else {
-		// Disable serf WAN federation
+		// Turn off the serf WAN federation.
 		cfg.SerfWANConfig = nil
 	}
+}
 
+// applyClusterConfig copies the address, port, segment and bootstrap
+// settings.
+func applyClusterConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) error {
 	cfg.AdvertiseReconnectTimeout = runtimeCfg.AdvertiseReconnectTimeout
 
 	cfg.RPCAddr = runtimeCfg.RPCBindAddr
@@ -1387,7 +1424,7 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	if len(runtimeCfg.Segments) > 0 {
 		segments, err := segmentConfig(runtimeCfg)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		cfg.Segments = segments
 	}
@@ -1406,6 +1443,11 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	if runtimeCfg.RPCProtocol > 0 {
 		cfg.ProtocolVersion = uint8(runtimeCfg.RPCProtocol)
 	}
+	return nil
+}
+
+// applyRaftAndACLConfig copies the Raft, ACL and session settings.
+func applyRaftAndACLConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) {
 	if runtimeCfg.RaftProtocol != 0 {
 		cfg.RaftConfig.ProtocolVersion = raft.ProtocolVersion(runtimeCfg.RaftProtocol)
 	}
@@ -1432,9 +1474,11 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	if runtimeCfg.ReadReplica {
 		cfg.ReadReplica = runtimeCfg.ReadReplica
 	}
+}
 
-	// These are fully specified in the agent defaults, so we can simply
-	// copy them over.
+// applyAutopilotConfig copies the autopilot settings. The agent defaults
+// set each one, so it copies them all.
+func applyAutopilotConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) {
 	cfg.AutopilotConfig.CleanupDeadServers = runtimeCfg.AutopilotCleanupDeadServers
 	cfg.AutopilotConfig.LastContactThreshold = runtimeCfg.AutopilotLastContactThreshold
 	cfg.AutopilotConfig.MaxTrailingLogs = uint64(runtimeCfg.AutopilotMaxTrailingLogs)
@@ -1443,13 +1487,16 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	cfg.AutopilotConfig.RedundancyZoneTag = runtimeCfg.AutopilotRedundancyZoneTag
 	cfg.AutopilotConfig.DisableUpgradeMigration = runtimeCfg.AutopilotDisableUpgradeMigration
 	cfg.AutopilotConfig.UpgradeVersionTag = runtimeCfg.AutopilotUpgradeVersionTag
+}
 
-	// make sure the advertise address is always set
+// applyRPCConfig copies the RPC address, limit and timeout settings.
+func applyRPCConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) {
+	// The advertise address is always set.
 	if cfg.RPCAdvertise == nil {
 		cfg.RPCAdvertise = cfg.RPCAddr
 	}
 
-	// Rate limiting for RPC calls.
+	// The rate limit of the RPC calls.
 	if runtimeCfg.RPCRateLimit > 0 {
 		cfg.RPCRateLimit = runtimeCfg.RPCRateLimit
 	}
@@ -1457,7 +1504,7 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 		cfg.RPCMaxBurst = runtimeCfg.RPCMaxBurst
 	}
 
-	// RPC timeouts/limits.
+	// The RPC timeouts and limits.
 	if runtimeCfg.RPCHandshakeTimeout > 0 {
 		cfg.RPCHandshakeTimeout = runtimeCfg.RPCHandshakeTimeout
 	}
@@ -1465,8 +1512,7 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 		cfg.RPCMaxConnsPerClient = runtimeCfg.RPCMaxConnsPerClient
 	}
 
-	// RPC-related performance configs. We allow explicit zero value to disable so
-	// copy it whatever the value.
+	// A zero value turns off one of these RPC settings, so copy each value.
 	cfg.RPCHoldTimeout = runtimeCfg.RPCHoldTimeout
 	cfg.RPCClientTimeout = runtimeCfg.RPCClientTimeout
 
@@ -1476,13 +1522,17 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 		cfg.LeaveDrainTime = runtimeCfg.LeaveDrainTime
 	}
 
-	// set the src address for outgoing rpc connections
-	// Use port 0 so that outgoing connections use a random port.
+	// Set the source address of the RPC connections that the agent opens. With
+	// port 0, each connection gets a random port.
 	if !ipaddr.IsAny(cfg.RPCAddr.IP) {
 		cfg.RPCSrcAddr = &net.TCPAddr{IP: cfg.RPCAddr.IP}
 	}
+}
 
-	// Format the build string
+// applyBuildAndTLSConfig sets the build string, and copies the TLS, query
+// time and auto-encrypt settings.
+func applyBuildAndTLSConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) {
+	// Make the build string.
 	revision := runtimeCfg.Revision
 	if len(revision) > 8 {
 		revision = revision[:8]
@@ -1495,8 +1545,10 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	cfg.MaxQueryTime = runtimeCfg.MaxQueryTime
 
 	cfg.AutoEncryptAllowTLS = runtimeCfg.AutoEncryptAllowTLS
+}
 
-	// Copy the Connect CA bootstrap runtimeCfg
+// applyConnectConfig copies the Connect CA settings when Connect is on.
+func applyConnectConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) error {
 	if runtimeCfg.ConnectEnabled {
 		cfg.ConnectEnabled = true
 		cfg.ConnectMeshGatewayWANFederationEnabled = runtimeCfg.ConnectMeshGatewayWANFederationEnabled
@@ -1504,13 +1556,16 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 
 		ca, err := runtimeCfg.ConnectCAConfiguration()
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		cfg.CAConfig = ca
 	}
+	return nil
+}
 
-	// copy over auto runtimeCfg settings
+// applyAutoConfigConfig copies the auto-config settings.
+func applyAutoConfigConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) {
 	cfg.AutoConfigEnabled = runtimeCfg.AutoConfig.Enabled
 	cfg.AutoConfigIntroToken = runtimeCfg.AutoConfig.IntroToken
 	cfg.AutoConfigIntroTokenFile = runtimeCfg.AutoConfig.IntroTokenFile
@@ -1521,19 +1576,16 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	cfg.AutoConfigAuthzAuthMethod = runtimeCfg.AutoConfig.Authorizer.AuthMethod
 	cfg.AutoConfigAuthzClaimAssertions = runtimeCfg.AutoConfig.Authorizer.ClaimAssertions
 	cfg.AutoConfigAuthzAllowReuse = runtimeCfg.AutoConfig.Authorizer.AllowReuse
+}
 
-	// This will set up the LAN keyring, as well as the WAN and any segments
-	// for servers.
-	// TODO: move this closer to where the keyrings will be used.
-	if err := setupKeyrings(cfg, runtimeCfg, logger); err != nil {
-		return nil, fmt.Errorf("Failed to configure keyring: %v", err)
-	}
-
+// applyTailConsulConfig copies the config entry, log store, peering, request
+// limit, locality, report and rejoin settings.
+func applyTailConsulConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) {
 	cfg.ConfigEntryBootstrap = runtimeCfg.ConfigEntryBootstrap
 	cfg.LogStoreConfig = runtimeCfg.RaftLogStoreConfig
 
-	// Duplicate our own serf config once to make sure that the duplication
-	// function does not drift.
+	// Clone the serf config one time, so that a fault in the clone function
+	// shows.
 	cfg.SerfLANConfig = consul.CloneSerfLANConfig(cfg.SerfLANConfig)
 
 	cfg.PeeringEnabled = runtimeCfg.PeeringEnabled
@@ -1547,10 +1599,6 @@ func newConsulConfig(runtimeCfg *config.RuntimeConfig, logger hclog.Logger) (*co
 	cfg.Reporting.License.Enabled = runtimeCfg.Reporting.License.Enabled
 
 	cfg.ServerRejoinAgeMax = runtimeCfg.ServerRejoinAgeMax
-
-	enterpriseConsulConfig(cfg, runtimeCfg)
-
-	return cfg, nil
 }
 
 // Setup the serf and memberlist config for any defined network segments.
@@ -2923,7 +2971,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 			}
 		}
 
-		statusHandler := checks.NewStatusHandler(a.State, logging.ToSlog(a.logger), chkType.SuccessBeforePassing, chkType.FailuresBeforeWarning, chkType.FailuresBeforeCritical)
+		statusHandler := checks.NewStatusHandler(a.State, a.logger, chkType.SuccessBeforePassing, chkType.FailuresBeforeWarning, chkType.FailuresBeforeCritical)
 		sid := check.CompoundServiceID()
 
 		cid := check.CompoundCheckID()
@@ -2941,7 +2989,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				CheckID:       cid,
 				ServiceID:     sid,
 				TTL:           chkType.TTL,
-				Logger:        logging.ToSlog(a.logger),
+				Logger:        a.logger,
 				OutputMaxSize: maxOutputSize,
 			}
 
@@ -2981,7 +3029,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				DisableRedirects: chkType.DisableRedirects,
 				Interval:         chkType.Interval,
 				Timeout:          chkType.Timeout,
-				Logger:           logging.ToSlog(a.logger),
+				Logger:           a.logger,
 				OutputMaxSize:    maxOutputSize,
 				TLSClientConfig:  tlsClientConfig,
 				StatusHandler:    statusHandler,
@@ -3027,7 +3075,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				TCP:             chkType.TCP,
 				Interval:        chkType.Interval,
 				Timeout:         chkType.Timeout,
-				Logger:          logging.ToSlog(a.logger),
+				Logger:          a.logger,
 				TLSClientConfig: tlsClientConfig,
 				StatusHandler:   statusHandler,
 			}
@@ -3053,7 +3101,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				UDP:           chkType.UDP,
 				Interval:      chkType.Interval,
 				Timeout:       chkType.Timeout,
-				Logger:        logging.ToSlog(a.logger),
+				Logger:        a.logger,
 				StatusHandler: statusHandler,
 			}
 			udp.Start()
@@ -3083,7 +3131,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				GRPC:            chkType.GRPC,
 				Interval:        chkType.Interval,
 				Timeout:         chkType.Timeout,
-				Logger:          logging.ToSlog(a.logger),
+				Logger:          a.logger,
 				TLSClientConfig: tlsClientConfig,
 				StatusHandler:   statusHandler,
 			}
@@ -3134,7 +3182,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				Shell:             chkType.Shell,
 				ScriptArgs:        chkType.ScriptArgs,
 				Interval:          chkType.Interval,
-				Logger:            logging.ToSlog(a.logger),
+				Logger:            a.logger,
 				Client:            a.dockerClient,
 				StatusHandler:     statusHandler,
 			}
@@ -3170,7 +3218,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				OSService:     chkType.OSService,
 				Timeout:       chkType.Timeout,
 				Interval:      chkType.Interval,
-				Logger:        logging.ToSlog(a.logger),
+				Logger:        a.logger,
 				Client:        a.osServiceClient,
 				StatusHandler: statusHandler,
 			}
@@ -3196,7 +3244,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				ScriptArgs:    chkType.ScriptArgs,
 				Interval:      chkType.Interval,
 				Timeout:       chkType.Timeout,
-				Logger:        logging.ToSlog(a.logger),
+				Logger:        a.logger,
 				OutputMaxSize: maxOutputSize,
 				StatusHandler: statusHandler,
 			}
@@ -3227,7 +3275,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 				H2PING:          chkType.H2PING,
 				Interval:        chkType.Interval,
 				Timeout:         chkType.Timeout,
-				Logger:          logging.ToSlog(a.logger),
+				Logger:          a.logger,
 				TLSClientConfig: tlsClientConfig,
 				StatusHandler:   statusHandler,
 			}
@@ -4189,7 +4237,7 @@ func revertStaticConfig(oldCfg tlsutil.ProtocolConfig, newCfg tlsutil.ProtocolCo
 func (a *Agent) reloadConfigInternal(newCfg *config.RuntimeConfig) error {
 	// Change the log level and update it
 	if logging.ValidateLogLevel(newCfg.Logging.LogLevel) {
-		a.logger.SetLevel(logging.LevelFromString(newCfg.Logging.LogLevel))
+		logging.SetLevel(a.logger, logging.SlogLevel(logging.LevelFromString(newCfg.Logging.LogLevel)))
 	} else {
 		a.logger.Warn("Invalid log level in new configuration", "level", newCfg.Logging.LogLevel)
 		newCfg.Logging.LogLevel = a.config.Logging.LogLevel
@@ -4565,7 +4613,7 @@ func (a *Agent) proxyDataSources() proxycfg.DataSources {
 			Datacenter:     a.config.Datacenter,
 			EventPublisher: a.baseDeps.EventPublisher,
 			ViewStore:      a.baseDeps.ViewStore,
-			Logger:         logging.ToSlog(a.logger.Named("proxycfg.server-data-sources")),
+			Logger:         logging.Named(a.logger, "proxycfg.server-data-sources"),
 			ACLResolver:    a.delegate,
 			GetStore:       func() proxycfgglue.Store { return server.FSM().State() },
 		}

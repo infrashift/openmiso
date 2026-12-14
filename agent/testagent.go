@@ -16,7 +16,6 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	metrics "github.com/hashicorp/go-metrics"
 	uuid "github.com/hashicorp/go-uuid"
 
@@ -57,7 +56,7 @@ type TestAgent struct {
 	// The io.Writer must allow concurrent reads and writes. Note that
 	// bytes.Buffer is not safe for concurrent reads and writes.
 	LogOutput io.Writer
-	LogLevel  hclog.Level
+	LogLevel  slog.Leveler
 
 	// DataDir may be set to a directory which exists. If is it not set,
 	// TestAgent.Start will create one and set DataDir to the directory path.
@@ -177,13 +176,12 @@ func (a *TestAgent) Start(t *testing.T) error {
 		logOutput = testutil.NewLogBuffer(t)
 	}
 
-	if a.LogLevel == 0 {
-		a.LogLevel = testutil.TestLogLevel
-	}
-
 	level := new(slog.LevelVar)
-	level.Set(logging.SlogLevel(a.LogLevel))
-	logger := logging.NewHclogAdapter(logging.NewHandler(logOutput, &logging.HandlerOptions{
+	level.Set(logging.SlogLevel(testutil.TestLogLevel))
+	if a.LogLevel != nil {
+		level.Set(a.LogLevel.Level())
+	}
+	logger := slog.New(logging.NewHandler(logOutput, &logging.HandlerOptions{
 		Level:      level,
 		TimeFormat: "04:05.000",
 		Name:       name,
@@ -486,7 +484,7 @@ func NodeID() string {
 }
 
 // TestConfig returns a unique default configuration for testing an agent.
-func TestConfig(logger hclog.Logger, sources ...config.Source) *config.RuntimeConfig {
+func TestConfig(logger *slog.Logger, sources ...config.Source) *config.RuntimeConfig {
 	nodeID := NodeID()
 	testsrc := config.FileSource{
 		Name:   "test",

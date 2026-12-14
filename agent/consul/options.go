@@ -8,7 +8,6 @@ import (
 	"log/slog"
 
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/grpc-external/limiter"
@@ -21,7 +20,7 @@ import (
 
 type Deps struct {
 	EventPublisher   *stream.EventPublisher
-	Logger           hclog.InterceptLogger
+	Logger           *slog.Logger
 	TLSConfigurator  *tlsutil.Configurator
 	Tokens           *token.Store
 	Router           *router.Router

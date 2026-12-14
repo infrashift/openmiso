@@ -5,10 +5,12 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	osexec "os/exec"
@@ -16,10 +18,9 @@ import (
 
 	"github.com/armon/circbuf"
 	"github.com/hashicorp/go-cleanhttp"
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/exec"
 	"github.com/infrashift/openmiso/api/watch"
-	"golang.org/x/net/context"
+	"github.com/infrashift/openmiso/logging"
 )
 
 const (
@@ -29,8 +30,8 @@ const (
 	WatchBufSize = 4 * 1024 // 4KB
 )
 
-// makeWatchHandler returns a handler for the given watch
-func makeWatchHandler(logger hclog.Logger, handler interface{}) watch.HandlerFunc {
+// makeWatchHandler returns a handler for the given watch.
+func makeWatchHandler(logger *slog.Logger, handler interface{}) watch.HandlerFunc {
 	var args []string
 	var script string
 
@@ -45,15 +46,7 @@ func makeWatchHandler(logger hclog.Logger, handler interface{}) watch.HandlerFun
 	}
 
 	fn := func(idx uint64, data interface{}) {
-		// Create the command
-		var cmd *osexec.Cmd
-		var err error
-
-		if len(args) > 0 {
-			cmd, err = exec.Subprocess(args)
-		} else {
-			cmd, err = exec.Script(script)
-		}
+		cmd, err := newWatchCommand(args, script)
 		if err != nil {
 			logger.Error("Failed to setup watch", "error", err)
 			return
@@ -88,23 +81,37 @@ func makeWatchHandler(logger hclog.Logger, handler interface{}) watch.HandlerFun
 			)
 		}
 
-		// Get the output, add a message about truncation
-		outputStr := string(output.Bytes())
-		if output.TotalWritten() > output.Size() {
-			outputStr = fmt.Sprintf("Captured %d of %d bytes\n...\n%s",
-				output.Size(), output.TotalWritten(), outputStr)
-		}
-
-		// Log the output
 		logger.Debug("watch handler output",
 			"watch_handler", handler,
-			"output", outputStr,
+			"output", watchOutput(output),
 		)
 	}
 	return fn
 }
 
-func makeHTTPWatchHandler(logger hclog.Logger, config *watch.HttpHandlerConfig) watch.HandlerFunc {
+// newWatchCommand makes the command of a watch handler: a subprocess when
+// args is not empty, and else a shell script.
+func newWatchCommand(args []string, script string) (*osexec.Cmd, error) {
+	if len(args) > 0 {
+		return exec.Subprocess(args)
+	}
+	return exec.Script(script)
+}
+
+// watchOutput returns the output of a watch handler. When the buffer dropped
+// a part of the output, the text tells how much it kept.
+func watchOutput(output *circbuf.Buffer) string {
+	outputStr := string(output.Bytes())
+	if output.TotalWritten() > output.Size() {
+		outputStr = fmt.Sprintf("Captured %d of %d bytes\n...\n%s",
+			output.Size(), output.TotalWritten(), outputStr)
+	}
+	return outputStr
+}
+
+// makeHTTPWatchHandler returns a handler that sends each watch event to an
+// HTTP endpoint.
+func makeHTTPWatchHandler(logger *slog.Logger, config *watch.HttpHandlerConfig) watch.HandlerFunc {
 	fn := func(idx uint64, data interface{}) {
 		trans := cleanhttp.DefaultTransport()
 
@@ -126,29 +133,9 @@ func makeHTTPWatchHandler(logger hclog.Logger, config *watch.HttpHandlerConfig) 
 			Transport: trans,
 		}
 
-		// Setup the input
-		var inp bytes.Buffer
-		enc := json.NewEncoder(&inp)
-		if err := enc.Encode(data); err != nil {
-			logger.Error("Failed to encode data for http watch",
-				"watch", config.Path,
-				"error", err,
-			)
+		req, ok := newHTTPWatchRequest(ctx, logger, config, idx, data)
+		if !ok {
 			return
-		}
-
-		req, err := http.NewRequest(config.Method, config.Path, &inp)
-		if err != nil {
-			logger.Error("Failed to setup http watch", "error", err)
-			return
-		}
-		req = req.WithContext(ctx)
-		req.Header.Add("Content-Type", "application/json")
-		req.Header.Add("X-Miso-Index", strconv.FormatUint(idx, 10))
-		for key, values := range config.Header {
-			for _, val := range values {
-				req.Header.Add(key, val)
-			}
 		}
 		resp, err := httpClient.Do(req)
 		if err != nil {
@@ -164,16 +151,10 @@ func makeHTTPWatchHandler(logger hclog.Logger, config *watch.HttpHandlerConfig) 
 		output, _ := circbuf.NewBuffer(WatchBufSize)
 		io.Copy(output, resp.Body)
 
-		// Get the output, add a message about truncation
-		outputStr := string(output.Bytes())
-		if output.TotalWritten() > output.Size() {
-			outputStr = fmt.Sprintf("Captured %d of %d bytes\n...\n%s",
-				output.Size(), output.TotalWritten(), outputStr)
-		}
-
+		outputStr := watchOutput(output)
 		if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
 			// Log the output
-			logger.Trace("http watch handler output",
+			logging.Trace(ctx, logger, "http watch handler output",
 				"watch", config.Path,
 				"output", outputStr,
 			)
@@ -188,9 +169,37 @@ func makeHTTPWatchHandler(logger hclog.Logger, config *watch.HttpHandlerConfig) 
 	return fn
 }
 
+// newHTTPWatchRequest makes the request of an HTTP watch handler, with data
+// as the JSON body. It logs an error and returns false when it cannot.
+func newHTTPWatchRequest(ctx context.Context, logger *slog.Logger, config *watch.HttpHandlerConfig, idx uint64, data interface{}) (*http.Request, bool) {
+	var inp bytes.Buffer
+	enc := json.NewEncoder(&inp)
+	if err := enc.Encode(data); err != nil {
+		logger.Error("Failed to encode data for http watch",
+			"watch", config.Path,
+			"error", err,
+		)
+		return nil, false
+	}
+
+	req, err := http.NewRequestWithContext(ctx, config.Method, config.Path, &inp)
+	if err != nil {
+		logger.Error("Failed to setup http watch", "error", err)
+		return nil, false
+	}
+	req.Header.Add("Content-Type", "application/json")
+	req.Header.Add("X-Miso-Index", strconv.FormatUint(idx, 10))
+	for key, values := range config.Header {
+		for _, val := range values {
+			req.Header.Add(key, val)
+		}
+	}
+	return req, true
+}
+
 // TODO: return a fully constructed watch.Plan with a Plan.Handler, so that Exempt
 // can be ignored by the caller.
-func makeWatchPlan(logger hclog.Logger, params map[string]interface{}) (*watch.Plan, error) {
+func makeWatchPlan(logger *slog.Logger, params map[string]interface{}) (*watch.Plan, error) {
 	wp, err := watch.ParseExempt(params, []string{"handler", "args"})
 	if err != nil {
 		return nil, fmt.Errorf("Failed to parse watch (%#v): %v", params, err)

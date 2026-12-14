@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -33,7 +34,7 @@ func TestCAManager_Initialize_StopsProviderOnError(t *testing.T) {
 	conf.PrimaryDatacenter = "dc1"
 	conf.Datacenter = "dc1"
 	delegate := NewMockCAServerDelegate(t, conf)
-	manager := NewCAManager(delegate, nil, testutil.Logger(t), conf)
+	manager := NewCAManager(delegate, nil, logging.ToSlog(testutil.Logger(t)), conf)
 
 	provider := &stoppableCAProvider{}
 	manager.providerShim = provider

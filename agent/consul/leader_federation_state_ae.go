@@ -12,6 +12,7 @@ import (
 
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 const (
@@ -94,7 +95,7 @@ func (s *Server) federationStateAntiEntropyMaybeSync(ctx context.Context, lastFe
 	}
 
 	if prev != nil && prev.IsSame(curr) {
-		s.logger.Trace("federation state anti-entropy sync skipped; already up to date")
+		logging.Trace(ctx, s.logger, "federation state anti-entropy sync skipped; already up to date")
 		return idx, nil
 	}
 

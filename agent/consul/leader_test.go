@@ -9,13 +9,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/hashicorp/serf/serf"
 	"github.com/stretchr/testify/require"
@@ -27,6 +27,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	tokenStore "github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/freeport"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
@@ -1586,12 +1587,13 @@ func TestLeader_ConfigEntryBootstrap_Fail(t *testing.T) {
 				tc.serverCB(config)
 			}
 
-			logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{
-				Name:       config.NodeName,
-				Level:      testutil.TestLogLevel,
-				Output:     io.MultiWriter(pw, testutil.NewLogBuffer(t)),
-				JSONFormat: true,
-			})
+			level := new(slog.LevelVar)
+			level.Set(logging.SlogLevel(testutil.TestLogLevel))
+			logger := slog.New(logging.NewHandler(io.MultiWriter(pw, testutil.NewLogBuffer(t)), &logging.HandlerOptions{
+				Name:  config.NodeName,
+				Level: level,
+				JSON:  true,
+			}))
 
 			deps := newDefaultDeps(t, config)
 			deps.Logger = logger

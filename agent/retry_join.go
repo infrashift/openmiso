@@ -5,14 +5,15 @@ package agent
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	discover "github.com/hashicorp/go-discover"
 	discoverk8s "github.com/hashicorp/go-discover/provider/k8s"
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 )
 
 func (a *Agent) retryJoinLAN() {
@@ -122,47 +123,47 @@ func newDiscover() (*discover.Discover, error) {
 	)
 }
 
-func retryJoinAddrs(disco *discover.Discover, variant, cluster string, retryJoin []string, logger hclog.Logger) []string {
+func retryJoinAddrs(disco *discover.Discover, variant, cluster string, retryJoin []string, logger *slog.Logger) []string {
 	addrs := []string{}
 	if disco == nil {
 		return addrs
 	}
+	if logger == nil {
+		logger = logging.NewDiscard()
+	}
 	for _, addr := range retryJoin {
-		switch {
-		case strings.Contains(addr, "provider="):
-			servers, err := disco.Addrs(addr, logger.StandardLogger(&hclog.StandardLoggerOptions{
-				InferLevels: true,
-			}))
-			if err != nil {
-				if logger != nil {
-					logger.Error("Cannot discover address",
-						"address", addr,
-						"error", err,
-					)
-				}
-			} else {
-				addrs = append(addrs, servers...)
-				if logger != nil {
-					if variant == retryJoinMeshGatewayVariant {
-						logger.Info("Discovered mesh gateways",
-							"cluster", cluster,
-							"mesh_gateways", strings.Join(servers, " "),
-						)
-					} else {
-						logger.Info("Discovered servers",
-							"cluster", cluster,
-							"servers", strings.Join(servers, " "),
-						)
-					}
-				}
-			}
-
-		default:
+		if !strings.Contains(addr, "provider=") {
 			addrs = append(addrs, addr)
+			continue
 		}
+		servers, err := disco.Addrs(addr, logging.NewStdLogger(logger))
+		if err != nil {
+			logger.Error("Cannot discover address",
+				"address", addr,
+				"error", err,
+			)
+			continue
+		}
+		addrs = append(addrs, servers...)
+		logDiscovered(logger, variant, cluster, servers)
 	}
 
 	return addrs
+}
+
+// logDiscovered logs the addresses that go-discover found.
+func logDiscovered(logger *slog.Logger, variant, cluster string, servers []string) {
+	if variant == retryJoinMeshGatewayVariant {
+		logger.Info("Discovered mesh gateways",
+			"cluster", cluster,
+			"mesh_gateways", strings.Join(servers, " "),
+		)
+		return
+	}
+	logger.Info("Discovered servers",
+		"cluster", cluster,
+		"servers", strings.Join(servers, " "),
+	)
 }
 
 const (
@@ -198,7 +199,7 @@ type retryJoiner struct {
 	stopCh <-chan struct{}
 
 	// logger is the agent logger.
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 func (r *retryJoiner) retryJoin() error {
