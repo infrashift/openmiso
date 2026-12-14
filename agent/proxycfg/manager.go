@@ -5,10 +5,10 @@ package proxycfg
 
 import (
 	"errors"
+	"log/slog"
 	"runtime/debug"
 	"sync"
 
-	"github.com/hashicorp/go-hclog"
 	"golang.org/x/time/rate"
 
 	"github.com/infrashift/openmiso/agent/structs"
@@ -75,7 +75,7 @@ type ManagerConfig struct {
 	// DNSConfig is the agent's relevant DNS config for any proxies.
 	DNSConfig DNSConfig
 	// Logger is the logger of the agent.
-	Logger          hclog.Logger
+	Logger          *slog.Logger
 	TLSConfigurator *tlsutil.Configurator
 
 	// IntentionDefaultAllow comes from the agent. The manager gives it to the

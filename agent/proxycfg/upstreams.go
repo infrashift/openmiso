@@ -15,6 +15,7 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	cachetype "github.com/infrashift/openmiso/agent/cache-types"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
@@ -109,7 +110,7 @@ func (s *handlerUpstreams) handleDiscoveryChain(ctx context.Context, u UpdateEve
 		// The chain is not for a known explicit or implicit upstream, so
 		// remove it. The watch of the chain was probably canceled.
 		delete(us.DiscoveryChain, uid)
-		s.logger.Trace("discovery-chain watch fired for unknown upstream", "upstream", uid)
+		logging.Trace(ctx, s.logger, "discovery-chain watch fired for unknown upstream", "upstream", uid)
 		return nil
 	}
 
@@ -298,7 +299,7 @@ func (s *handlerUpstreams) resetWatchesFromChain(
 	chain *structs.CompiledDiscoveryChain,
 	snap *ConfigSnapshotUpstreams,
 ) error {
-	s.logger.Trace("resetting watches for discovery chain", "id", uid)
+	logging.Trace(ctx, s.logger, "resetting watches for discovery chain", "id", uid)
 	if chain == nil {
 		return errors.New("not possible to arrive here with no discovery chain")
 	}
@@ -311,7 +312,7 @@ func (s *handlerUpstreams) resetWatchesFromChain(
 	//
 	// TODO(rb): content hash based add/remove
 	for targetID, cancelFn := range snap.WatchedUpstreams[uid] {
-		s.logger.Trace("stopping watch of target",
+		logging.Trace(ctx, s.logger, "stopping watch of target",
 			"upstream", uid,
 			"chain", chain.ServiceName,
 			"target", targetID,
@@ -329,7 +330,7 @@ func (s *handlerUpstreams) resetWatchesFromChain(
 	if err := s.startGatewayWatches(ctx, uid, chain, snap, needGateways); err != nil {
 		return err
 	}
-	s.stopGatewayWatches(uid, chain, snap, needGateways)
+	s.stopGatewayWatches(ctx, uid, chain, snap, needGateways)
 	return nil
 }
 
@@ -470,7 +471,7 @@ func (s *handlerUpstreams) startGatewayWatches(
 		}
 		gwKey := gatewayKeyFromString(key)
 
-		s.logger.Trace("initializing watch of mesh gateway",
+		logging.Trace(ctx, s.logger, "initializing watch of mesh gateway",
 			"upstream", uid,
 			"chain", chain.ServiceName,
 			"datacenter", gwKey.Datacenter,
@@ -499,6 +500,7 @@ func (s *handlerUpstreams) startGatewayWatches(
 // stopGatewayWatches stops the watch of each mesh gateway of the upstream
 // that is not in needGateways.
 func (s *handlerUpstreams) stopGatewayWatches(
+	ctx context.Context,
 	uid UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 	snap *ConfigSnapshotUpstreams,
@@ -510,7 +512,7 @@ func (s *handlerUpstreams) stopGatewayWatches(
 		}
 		gwKey := gatewayKeyFromString(key)
 
-		s.logger.Trace("stopping watch of mesh gateway",
+		logging.Trace(ctx, s.logger, "stopping watch of mesh gateway",
 			"upstream", uid,
 			"chain", chain.ServiceName,
 			"datacenter", gwKey.Datacenter,
@@ -533,7 +535,7 @@ type targetWatchOpts struct {
 }
 
 func (s *handlerUpstreams) watchUpstreamTarget(ctx context.Context, snap *ConfigSnapshotUpstreams, opts *targetWatchOpts) error {
-	s.logger.Trace("initializing watch of target",
+	logging.Trace(ctx, s.logger, "initializing watch of target",
 		"upstream", opts.upstreamID,
 		"chain", opts.service,
 		"target", opts.chainID,

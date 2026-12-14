@@ -7,13 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"reflect"
 	"runtime/debug"
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"golang.org/x/time/rate"
 
 	cachetype "github.com/infrashift/openmiso/agent/cache-types"
@@ -65,7 +65,7 @@ const (
 )
 
 type stateConfig struct {
-	logger                hclog.Logger
+	logger                *slog.Logger
 	source                *structs.QuerySource
 	dataSources           DataSources
 	dnsConfig             DNSConfig
@@ -78,7 +78,7 @@ type stateConfig struct {
 // discards the whole state and makes a new one.
 type state struct {
 	source          ProxySource
-	logger          hclog.Logger
+	logger          *slog.Logger
 	serviceInstance serviceInstance
 	handler         kindHandler
 
@@ -211,10 +211,10 @@ func newKindHandler(config *stateConfig, s *serviceInstance, ch chan UpdateEvent
 	case structs.ServiceKindConnectProxy:
 		handler = &handlerConnectProxy{handlerState: h}
 	case structs.ServiceKindTerminatingGateway:
-		h.logger = config.logger.Named(logging.TerminatingGateway)
+		h.logger = logging.Named(config.logger, logging.TerminatingGateway)
 		handler = &handlerTerminatingGateway{handlerState: h}
 	case structs.ServiceKindMeshGateway:
-		h.logger = config.logger.Named(logging.MeshGateway)
+		h.logger = logging.Named(config.logger, logging.MeshGateway)
 		handler = &handlerMeshGateway{handlerState: h}
 	case structs.ServiceKindIngressGateway:
 		handler = &handlerIngressGateway{handlerState: h}
@@ -379,7 +379,7 @@ func (l *runLoop) step(ctx context.Context) bool {
 		l.send(ctx)
 		return true
 	case replyCh := <-l.s.reqCh:
-		l.reply(replyCh)
+		l.reply(ctx, replyCh)
 		return true
 	}
 }
@@ -387,7 +387,7 @@ func (l *runLoop) step(ctx context.Context) bool {
 // handleUpdate gives the update u to the kind handler. When the snapshot is
 // valid, it schedules a send. It returns false after a terminal error.
 func (l *runLoop) handleUpdate(ctx context.Context, u UpdateEvent) bool {
-	l.s.logger.Trace("Data source returned; handling snapshot update", "correlationID", u.CorrelationID)
+	logging.Trace(ctx, l.s.logger, "Data source returned; handling snapshot update", "correlationID", u.CorrelationID)
 
 	if IsTerminalError(u.Err) {
 		l.s.logger.Error("Data source in an irrecoverable state; exiting", "error", u.Err, "correlationID", u.CorrelationID)
@@ -432,22 +432,22 @@ func (l *runLoop) send(ctx context.Context) {
 	snapCopy := l.snap.Clone()
 	select {
 	case l.s.snapCh <- *snapCopy:
-		l.s.logger.Trace("Delivered new snapshot to proxy config watchers")
+		logging.Trace(ctx, l.s.logger, "Delivered new snapshot to proxy config watchers")
 	default:
 		// A snapshot is in the buffer of snapCh. A send that blocks here can
 		// cause a deadlock (see PR #9689). So try again soon, with a new timer.
-		l.s.logger.Trace("Failed to deliver new snapshot to proxy config watchers")
+		logging.Trace(ctx, l.s.logger, "Failed to deliver new snapshot to proxy config watchers")
 		l.scheduleUpdate(ctx)
 	}
 }
 
 // reply sends a deep copy of the snapshot on replyCh, or nil when the
 // snapshot is not valid yet.
-func (l *runLoop) reply(replyCh chan *ConfigSnapshot) {
-	l.s.logger.Trace("A proxy config snapshot was requested")
+func (l *runLoop) reply(ctx context.Context, replyCh chan *ConfigSnapshot) {
+	logging.Trace(ctx, l.s.logger, "A proxy config snapshot was requested")
 	if !l.snap.Valid() {
 		replyCh <- nil
-		l.s.logger.Trace("The proxy's config snapshot is not valid yet")
+		logging.Trace(ctx, l.s.logger, "The proxy's config snapshot is not valid yet")
 		return
 	}
 	replyCh <- l.snap.Clone()
@@ -496,7 +496,7 @@ func (s *state) Changed(ns *structs.NodeService, token string) bool {
 // Envoy cannot resolve hostnames provided through EDS, so we exclusively use CDS for these clusters.
 // If there is a mix of hostnames and addresses we exclusively use the hostnames, since clusters cannot discover
 // services with both EDS and DNS.
-func hostnameEndpoints(logger hclog.Logger, localKey GatewayKey, nodes structs.CheckServiceNodes) structs.CheckServiceNodes {
+func hostnameEndpoints(logger *slog.Logger, localKey GatewayKey, nodes structs.CheckServiceNodes) structs.CheckServiceNodes {
 	var (
 		hasIP       bool
 		hasHostname bool

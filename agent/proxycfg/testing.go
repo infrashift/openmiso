@@ -14,7 +14,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	testing "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/stretchr/testify/require"
 
@@ -24,6 +23,7 @@ import (
 	"github.com/infrashift/openmiso/agent/leafcert"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
@@ -740,7 +740,7 @@ func testConfigSnapshotFixture(
 	}
 
 	config := stateConfig{
-		logger: hclog.NewNullLogger(),
+		logger: logging.NewDiscard(),
 		source: &structs.QuerySource{
 			Datacenter: "dc1",
 		},

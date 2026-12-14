@@ -6,9 +6,8 @@ package proxycfg
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
-
-	"github.com/hashicorp/go-hclog"
 
 	cachetype "github.com/infrashift/openmiso/agent/cache-types"
 	"github.com/infrashift/openmiso/agent/leafcert"
@@ -370,7 +369,7 @@ func (s *handlerTerminatingGateway) startServiceWatch(
 
 // removeOldGatewayServices stops the watches and removes the data of the
 // services that are not in keep.
-func removeOldGatewayServices(logger hclog.Logger, tg *configSnapshotTerminatingGateway, keep map[structs.ServiceName]struct{}) {
+func removeOldGatewayServices(logger *slog.Logger, tg *configSnapshotTerminatingGateway, keep map[structs.ServiceName]struct{}) {
 	deleteOldServices(tg.GatewayServices, keep)
 	deleteOldServices(tg.DestinationServices, keep)
 	deleteOldServices(tg.HostnameServices, keep)
@@ -406,7 +405,7 @@ func deleteOldServices[V any](m map[structs.ServiceName]V, keep map[structs.Serv
 
 // cancelOldServiceWatches cancels and removes each watch of watched that is
 // not for a service in keep.
-func cancelOldServiceWatches(logger hclog.Logger, watched map[structs.ServiceName]context.CancelFunc, keep map[structs.ServiceName]struct{}, what string) {
+func cancelOldServiceWatches(logger *slog.Logger, watched map[structs.ServiceName]context.CancelFunc, keep map[structs.ServiceName]struct{}, what string) {
 	for sn, cancelFn := range watched {
 		if _, ok := keep[sn]; ok {
 			continue

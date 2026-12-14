@@ -6,11 +6,11 @@ package proxycfg
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
 
@@ -21,6 +21,7 @@ import (
 	"github.com/infrashift/openmiso/agent/leafcert"
 	"github.com/infrashift/openmiso/agent/structs"
 	apimod "github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/proto/private/prototest"
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -113,7 +114,7 @@ func TestStateChanged(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			proxyID := ProxyID{ServiceID: tt.ns.CompoundServiceID()}
-			state, err := newState(proxyID, tt.ns, testSource, tt.token, &stateConfig{logger: hclog.New(nil)}, rate.NewLimiter(rate.Inf, 1))
+			state, err := newState(proxyID, tt.ns, testSource, tt.token, &stateConfig{logger: slog.Default()}, rate.NewLimiter(rate.Inf, 1))
 			require.NoError(t, err)
 			otherNS, otherToken := tt.mutate(*tt.ns, tt.token)
 			require.Equal(t, tt.want, state.Changed(otherNS, otherToken))
@@ -3791,7 +3792,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			proxyID := ProxyID{ServiceID: tc.ns.CompoundServiceID()}
 
 			sc := stateConfig{
-				logger: testutil.Logger(t),
+				logger: logging.ToSlog(testutil.Logger(t)),
 				source: &structs.QuerySource{
 					Datacenter: tc.sourceDC,
 				},
@@ -3809,7 +3810,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			require.NotNil(t, state)
 
 			// setup the test logger to use the t.Log
-			state.logger = testutil.Logger(t)
+			state.logger = logging.ToSlog(testutil.Logger(t))
 
 			// setup the ctx as initWatches expects this to be there
 			var ctx context.Context
@@ -3859,7 +3860,7 @@ func Test_hostnameEndpoints(t *testing.T) {
 		want     structs.CheckServiceNodes
 	}
 	run := func(t *testing.T, tc testCase) {
-		logger := hclog.New(nil)
+		logger := slog.Default()
 		got := hostnameEndpoints(logger, tc.localKey, tc.nodes)
 		require.Equal(t, tc.want, got)
 	}

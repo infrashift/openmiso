@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
 
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -40,7 +41,7 @@ func TestState_StopAfterPanicCancelsWatches(t *testing.T) {
 
 	handler := &panicHandler{}
 	s := &state{
-		logger:      testutil.Logger(t),
+		logger:      logging.ToSlog(testutil.Logger(t)),
 		handler:     handler,
 		ch:          make(chan UpdateEvent, 1),
 		snapCh:      make(chan ConfigSnapshot, 1),

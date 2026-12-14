@@ -6,10 +6,9 @@ package proxycfg
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/connect"
@@ -778,7 +777,7 @@ type configSnapshotAPIGateway struct {
 	BoundListeners map[string]structs.BoundAPIGatewayListener
 }
 
-func (c *configSnapshotAPIGateway) synthesizeChains(logger hclog.Logger, datacenter string, listener *structs.APIGatewayListener, boundListener structs.BoundAPIGatewayListener) ([]structs.IngressService, structs.Upstreams, []*structs.CompiledDiscoveryChain, error) {
+func (c *configSnapshotAPIGateway) synthesizeChains(logger *slog.Logger, datacenter string, listener *structs.APIGatewayListener, boundListener structs.BoundAPIGatewayListener) ([]structs.IngressService, structs.Upstreams, []*structs.CompiledDiscoveryChain, error) {
 	chains := []*structs.CompiledDiscoveryChain{}
 	trustDomain := c.synthesisTrustDomain()
 
@@ -865,7 +864,7 @@ func chainsOfServices[S routeService](c *configSnapshotAPIGateway, services []S)
 // returns the discovery chains of the route. It leaves out a route that does
 // not compile, because a bad route must not stop the other routes.
 func (c *configSnapshotAPIGateway) addHTTPRoute(
-	logger hclog.Logger,
+	logger *slog.Logger,
 	synthesizer *discoverychain.GatewayChainSynthesizer,
 	datacenter, trustDomain string,
 	listener *structs.APIGatewayListener,

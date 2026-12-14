@@ -8,10 +8,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // countingConfigEntry is a fake `ConfigEntry` data source. It counts the
@@ -35,7 +35,7 @@ func newTestAPIGateway(t *testing.T, ctx context.Context) (*handlerAPIGateway, *
 
 	h := &handlerAPIGateway{handlerState: handlerState{
 		stateConfig: stateConfig{
-			logger:      hclog.NewNullLogger(),
+			logger:      logging.NewDiscard(),
 			source:      &structs.QuerySource{Datacenter: "dc1"},
 			dataSources: srcs,
 		},

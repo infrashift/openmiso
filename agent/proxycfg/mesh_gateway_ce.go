@@ -5,14 +5,13 @@ package proxycfg
 
 import (
 	"context"
-
-	"github.com/hashicorp/go-hclog"
+	"log/slog"
 )
 
 func (s *handlerMeshGateway) initializeEntWatches(_ context.Context) error {
 	return nil
 }
 
-func (s *handlerMeshGateway) handleEntUpdate(_ hclog.Logger, _ context.Context, _ UpdateEvent, _ *ConfigSnapshot) error {
+func (s *handlerMeshGateway) handleEntUpdate(_ *slog.Logger, _ context.Context, _ UpdateEvent, _ *ConfigSnapshot) error {
 	return nil
 }

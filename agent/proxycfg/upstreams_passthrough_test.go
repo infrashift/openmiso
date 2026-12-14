@@ -6,10 +6,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // passthroughNode returns a node of an upstream target that a transparent
@@ -40,7 +40,7 @@ func TestHandleUpdateUpstreams_PassthroughsOfEachTarget(t *testing.T) {
 	uid := NewUpstreamIDFromServiceName(structs.NewServiceName("db", nil))
 
 	h := &handlerUpstreams{handlerState: handlerState{
-		stateConfig: stateConfig{logger: hclog.NewNullLogger()},
+		stateConfig: stateConfig{logger: logging.NewDiscard()},
 		serviceInstance: serviceInstance{
 			kind:     structs.ServiceKindConnectProxy,
 			proxyCfg: structs.ConnectProxyConfig{Mode: structs.ProxyModeTransparent},

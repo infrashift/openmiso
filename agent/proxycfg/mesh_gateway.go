@@ -7,14 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/acl"
 
@@ -122,7 +121,7 @@ func (s *handlerMeshGateway) watchMeshBasics(ctx context.Context) error {
 		EnterpriseMeta: *wildcardEntMeta,
 	}, serviceResolversWatchID, s.ch)
 	if err != nil {
-		s.logger.Named(logging.MeshGateway).
+		logging.Named(s.logger, logging.MeshGateway).
 			Error("failed to register watch for service-resolver config entries", "error", err)
 		return err
 	}
@@ -265,13 +264,13 @@ func (s *handlerMeshGateway) handleUpdateByPrefix(ctx context.Context, u UpdateE
 		svc := structs.ServiceNameFromString(strings.TrimPrefix(u.CorrelationID, "discovery-chain:"))
 		if !snap.MeshGateway.IsServiceExported(svc) {
 			delete(snap.MeshGateway.DiscoveryChain, svc)
-			s.logger.Trace("discovery-chain watch fired for unknown service", "service", svc)
+			logging.Trace(ctx, s.logger, "discovery-chain watch fired for unknown service", "service", svc)
 			return nil
 		}
 		snap.MeshGateway.DiscoveryChain[svc] = resp.Chain
 		return nil
 	default:
-		return s.handleEntUpdate(s.logger.Named(logging.MeshGateway), ctx, u, snap)
+		return s.handleEntUpdate(logging.Named(s.logger, logging.MeshGateway), ctx, u, snap)
 	}
 }
 
@@ -286,7 +285,7 @@ func (s *handlerMeshGateway) setFedStateGateways(u UpdateEvent, snap *ConfigSnap
 	mg.FedStateGateways = dcIndexedNodes.DatacenterNodes
 
 	for dc, nodes := range dcIndexedNodes.DatacenterNodes {
-		mg.HostnameDatacenters[dc] = hostnameEndpoints(s.logger.Named(logging.MeshGateway), snap.Locality, nodes)
+		mg.HostnameDatacenters[dc] = hostnameEndpoints(logging.Named(s.logger, logging.MeshGateway), snap.Locality, nodes)
 	}
 	for dc := range mg.HostnameDatacenters {
 		if _, ok := dcIndexedNodes.DatacenterNodes[dc]; !ok {
@@ -305,7 +304,7 @@ func (s *handlerMeshGateway) handleServiceList(ctx context.Context, u UpdateEven
 	}
 
 	mg := &snap.MeshGateway
-	meshLogger := s.logger.Named(logging.MeshGateway)
+	meshLogger := logging.Named(s.logger, logging.MeshGateway)
 	svcMap := make(map[structs.ServiceName]struct{})
 	for _, svc := range services.Services {
 		// Add each service to this map. The cleanup below uses it.
@@ -399,7 +398,7 @@ func (s *handlerMeshGateway) watchDatacenterGateways(ctx context.Context, snap *
 		EnterpriseMeta: *entMeta,
 	}, "mesh-gateway:"+gk.String(), s.ch)
 	if err != nil {
-		s.logger.Named(logging.MeshGateway).Error("failed to register watch for mesh-gateway",
+		logging.Named(s.logger, logging.MeshGateway).Error("failed to register watch for mesh-gateway",
 			"datacenter", dc,
 			"partition", entMeta.PartitionOrDefault(),
 			"error", err,
@@ -546,7 +545,7 @@ func (s *handlerMeshGateway) watchExportedChains(ctx context.Context, mg *config
 			EvaluateInPartition:  svc.PartitionOrDefault(),
 		}, "discovery-chain:"+svc.String(), s.ch)
 		if err != nil {
-			s.logger.Named(logging.MeshGateway).Error("failed to register watch for discovery chain",
+			logging.Named(s.logger, logging.MeshGateway).Error("failed to register watch for discovery chain",
 				"service", svc.String(),
 				"error", err,
 			)
@@ -607,7 +606,7 @@ func (s *handlerMeshGateway) watchPeerServiceList(ctx context.Context, mg *confi
 		EnterpriseMeta: *s.proxyID.WithWildcardNamespace(),
 	}, peeringServiceListWatchID+peerName, s.ch)
 	if err != nil {
-		s.logger.Named(logging.MeshGateway).Error("failed to register watch for mesh-gateway",
+		logging.Named(s.logger, logging.MeshGateway).Error("failed to register watch for mesh-gateway",
 			"peer", peerName,
 			"partition", structs.DefaultEnterpriseMetaInDefaultPartition().PartitionOrDefault(),
 			"error", err,
@@ -689,7 +688,7 @@ func (s *handlerMeshGateway) watchPeerServers(ctx context.Context, snap *ConfigS
 		QueryOptions: structs.QueryOptions{Token: s.token},
 	}, peerServersWatchID, s.ch)
 	if err != nil {
-		s.logger.Named(logging.MeshGateway).Error("failed to register watch for peering list", "error", err)
+		logging.Named(s.logger, logging.MeshGateway).Error("failed to register watch for peering list", "error", err)
 		cancel()
 		return err
 	}
@@ -705,7 +704,7 @@ func (s *handlerMeshGateway) setPeerServers(u UpdateEvent, snap *ConfigSnapshot)
 		return fmt.Errorf("invalid type for response: %T", u.Result)
 	}
 
-	meshLogger := s.logger.Named(logging.MeshGateway)
+	meshLogger := logging.Named(s.logger, logging.MeshGateway)
 	peerServers := make(map[string]PeerServersValue)
 	for _, peering := range resp.Peerings {
 		// Keep only the outbound connections. A check of the peering status
@@ -751,7 +750,7 @@ func (s *handlerMeshGateway) handlePeeringServiceList(ctx context.Context, u Upd
 	}
 
 	mg := &snap.MeshGateway
-	meshLogger := s.logger.Named(logging.MeshGateway)
+	meshLogger := logging.Named(s.logger, logging.MeshGateway)
 	peerName := strings.TrimPrefix(u.CorrelationID, peeringServiceListWatchID)
 	if _, ok := mg.WatchedPeeringServices[peerName]; !ok {
 		mg.WatchedPeeringServices[peerName] = make(map[structs.ServiceName]context.CancelFunc)
@@ -842,7 +841,7 @@ func (s *handlerMeshGateway) setGatewayGroup(u UpdateEvent, snap *ConfigSnapshot
 	delete(mg.HostnameDatacenters, key)
 	if len(resp.Nodes) > 0 {
 		mg.GatewayGroups[key] = resp.Nodes
-		mg.HostnameDatacenters[key] = hostnameEndpoints(s.logger.Named(logging.MeshGateway), snap.Locality, resp.Nodes)
+		mg.HostnameDatacenters[key] = hostnameEndpoints(logging.Named(s.logger, logging.MeshGateway), snap.Locality, resp.Nodes)
 	}
 	return nil
 }
@@ -851,7 +850,7 @@ func (s *handlerMeshGateway) setGatewayGroup(u UpdateEvent, snap *ConfigSnapshot
 // a peer, in sorted order. It skips each address that does not parse. It
 // sorts a copy, because the slice of the caller is a field of the peering
 // that other readers share.
-func peerHostnamesAndIPs(logger hclog.Logger, peerName string, addresses []string) (hostnames, ips []structs.ServiceAddress) {
+func peerHostnamesAndIPs(logger *slog.Logger, peerName string, addresses []string) (hostnames, ips []structs.ServiceAddress) {
 	sorted := slices.Clone(addresses)
 	slices.Sort(sorted)
 

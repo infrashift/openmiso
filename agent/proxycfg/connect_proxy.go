@@ -19,6 +19,7 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg/internal/watch"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
@@ -270,7 +271,7 @@ func (s *handlerConnectProxy) setupWatchesForPeeredUpstream(
 	uid UpstreamID,
 	dc string,
 ) error {
-	s.logger.Trace("initializing watch of peered upstream", "upstream", uid)
+	logging.Trace(ctx, s.logger, "initializing watch of peered upstream", "upstream", uid)
 
 	// NOTE: An upstream to a peer watches only one catalog query. So the
 	// "UID" alone is enough as the map key of the peer data watches here.

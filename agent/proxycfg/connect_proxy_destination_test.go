@@ -6,11 +6,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/proxycfg/internal/watch"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // TestHandleUpdate_DeletedDestinationConfig verifies that a connect proxy
@@ -23,7 +23,7 @@ func TestHandleUpdate_DeletedDestinationConfig(t *testing.T) {
 	uid := NewUpstreamIDFromServiceName(svc)
 
 	h := &handlerConnectProxy{handlerState: handlerState{
-		stateConfig:     stateConfig{logger: hclog.NewNullLogger()},
+		stateConfig:     stateConfig{logger: logging.NewDiscard()},
 		serviceInstance: serviceInstance{kind: structs.ServiceKindConnectProxy},
 	}}
 	snap := &ConfigSnapshot{Kind: structs.ServiceKindConnectProxy}

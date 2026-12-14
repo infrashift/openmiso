@@ -6,13 +6,13 @@ package proxycfg
 import (
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/consul/discoverychain"
 	"github.com/infrashift/openmiso/agent/proxycfg/internal/watch"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // TestSynthesizeChains_BadRoute checks that a route that does not compile
@@ -56,7 +56,7 @@ func TestSynthesizeChains_BadRoute(t *testing.T) {
 			connect.TestClusterID+".miso", nil, nil)
 	}
 
-	services, upstreams, compiled, err := snap.synthesizeChains(hclog.NewNullLogger(), "dc1", &listener, bound)
+	services, upstreams, compiled, err := snap.synthesizeChains(logging.NewDiscard(), "dc1", &listener, bound)
 	require.NoError(t, err)
 	require.Len(t, services, 1)
 	require.Len(t, upstreams, 1)

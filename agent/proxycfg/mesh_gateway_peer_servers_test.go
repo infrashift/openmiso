@@ -5,10 +5,10 @@ package proxycfg
 import (
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // TestPeerHostnamesAndIPs_BadAddressAndInput verifies two things. First, an
@@ -20,7 +20,7 @@ func TestPeerHostnamesAndIPs_BadAddressAndInput(t *testing.T) {
 	addresses := []string{"10.0.0.2:8503", "no-port", "10.0.0.1:8503", "10.0.0.3:bad"}
 	input := append([]string(nil), addresses...)
 
-	hostnames, ips := peerHostnamesAndIPs(hclog.NewNullLogger(), "peer1", addresses)
+	hostnames, ips := peerHostnamesAndIPs(logging.NewDiscard(), "peer1", addresses)
 
 	require.Empty(t, hostnames)
 	require.Equal(t, []structs.ServiceAddress{
@@ -33,7 +33,7 @@ func TestPeerHostnamesAndIPs_BadAddressAndInput(t *testing.T) {
 // TestPeerHostnamesAndIPs_Hostnames verifies that a hostname address goes
 // to the hostname list, in sorted order.
 func TestPeerHostnamesAndIPs_Hostnames(t *testing.T) {
-	hostnames, ips := peerHostnamesAndIPs(hclog.NewNullLogger(), "peer1",
+	hostnames, ips := peerHostnamesAndIPs(logging.NewDiscard(), "peer1",
 		[]string{"b.example.com:8503", "a.example.com:8503"})
 
 	require.Empty(t, ips)
