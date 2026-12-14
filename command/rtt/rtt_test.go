@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/infrashift/openmiso/testrpc"
+	"github.com/stretchr/testify/require"
 
 	"github.com/hashicorp/cli"
 	"github.com/hashicorp/serf/coordinate"
@@ -58,7 +59,7 @@ func TestRTTCommand_LAN(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		consul: coordinate: update_period: "10ms"
 	`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Inject some known coordinates.
@@ -115,7 +116,7 @@ func TestRTTCommand_LAN(t *testing.T) {
 			r.Fatalf("bad: %d: %#v", code, ui.ErrorWriter.String())
 		}
 
-		// Make sure the proper RTT was reported in the output.
+		// Make sure that the output shows the correct RTT.
 		expected := fmt.Sprintf("rtt: %s", distStr)
 		if !strings.Contains(ui.OutputWriter.String(), expected) {
 			r.Fatalf("bad: %#v", ui.OutputWriter.String())
@@ -135,7 +136,7 @@ func TestRTTCommand_LAN(t *testing.T) {
 			t.Fatalf("bad: %d: %#v", code, ui.ErrorWriter.String())
 		}
 
-		// Make sure the proper RTT was reported in the output.
+		// Make sure that the output shows the correct RTT.
 		expected := fmt.Sprintf("rtt: %s", distStr)
 		if !strings.Contains(ui.OutputWriter.String(), expected) {
 			t.Fatalf("bad: %#v", ui.OutputWriter.String())
@@ -165,7 +166,7 @@ func TestRTTCommand_WAN(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	var (
@@ -174,8 +175,8 @@ func TestRTTCommand_WAN(t *testing.T) {
 		nodeLower = fmt.Sprintf("%s.%s", strings.ToLower(a.Config.NodeName), a.Config.Datacenter)
 	)
 
-	// We can't easily inject WAN coordinates, so we will just query the
-	// node with itself.
+	// The test cannot set WAN coordinates. So it gets the RTT between the
+	// node and itself.
 	t.Run("query self", func(t *testing.T) {
 		ui := cli.NewMockUi()
 		c := New(ui)

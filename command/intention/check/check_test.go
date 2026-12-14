@@ -49,10 +49,9 @@ func TestIntentionCheck_Validation(t *testing.T) {
 
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-
 			c.init()
 
-			// Ensure our buffer is always clear
+			// Clear the buffers before each case.
 			if ui.ErrorWriter != nil {
 				ui.ErrorWriter.Reset()
 			}
@@ -75,14 +74,14 @@ func TestIntentionCheck(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	// Create the intention
 	{
-		//nolint:staticcheck
+		//nolint:staticcheck // SA1019: the test needs the intention ID from the old API.
 		_, _, err := client.Connect().IntentionCreate(&api.Intention{
 			SourceName:      "web",
 			DestinationName: "db",

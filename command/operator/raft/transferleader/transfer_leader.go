@@ -1,9 +1,12 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package transferleader contains the "miso operator raft transfer-leader"
+// command. It moves the Raft leadership to another server.
 package transferleader
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 
@@ -12,12 +15,15 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso operator raft transfer-leader" command. It writes
+// its output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
 	return c
 }
 
+// cmd is the "miso operator raft transfer-leader" command.
 type cmd struct {
 	UI    cli.Ui
 	flags *flag.FlagSet
@@ -36,9 +42,11 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run moves the Raft leadership to another server. It returns 0 on success
+// and 1 on an error.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
@@ -52,42 +60,40 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Fetch the current configuration.
-	result, err := raftTransferLeader(client, c.http.Stale())
+	// Transfer the leadership. Without -id, the server selects the new
+	// leader.
+	q := &api.QueryOptions{
+		AllowStale: c.http.Stale(),
+	}
+	reply, err := client.Operator().RaftLeaderTransferToID(c.id, q)
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error transfering leadership: %v", err))
+		c.UI.Error(fmt.Sprintf("Error transferring leadership: Failed to transfer leadership %v", err))
+		return 1
+	}
+	if !reply.Success {
+		c.UI.Error("Error transferring leadership: Failed to transfer leadership")
 		return 1
 	}
 
-	c.UI.Output(result)
+	c.UI.Output("Success")
 	return 0
 }
 
-func raftTransferLeader(client *api.Client, stale bool) (string, error) {
-	q := &api.QueryOptions{
-		AllowStale: stale,
-	}
-	reply, err := client.Operator().RaftLeaderTransfer(q)
-	if err != nil {
-		return "", fmt.Errorf("Failed to transfer leadership %w", err)
-	}
-	if !reply.Success {
-		return "", fmt.Errorf("Failed to transfer leadership")
-	}
-	return "Success", nil
-}
-
+// Synopsis returns a short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Transfer raft leadership to another node"
-const help = `
+const (
+	synopsis = "Transfer raft leadership to another node"
+	help     = `
 Usage: miso operator raft transfer-leader [options]
 
   Transfer raft leadership to another node.
 `
+)

@@ -26,7 +26,7 @@ func TestKVImportCommand_EmptyDir(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	const json = `[
@@ -67,7 +67,7 @@ func TestKVImportCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	const json = `[
@@ -123,7 +123,7 @@ func TestKVImportPrefixCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	const json = `[

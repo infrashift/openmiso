@@ -12,6 +12,7 @@ import (
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMonitorCommand_exitsOnSignalBeforeLinesArrive(t *testing.T) {
@@ -21,45 +22,44 @@ func TestMonitorCommand_exitsOnSignalBeforeLinesArrive(t *testing.T) {
 
 	t.Parallel()
 	a := agent.StartTestAgent(t, agent.TestAgent{})
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	shutdownCh := make(chan struct{})
 
 	ui := cli.NewMockUi()
 	c := New(ui, shutdownCh)
-	// Only wait for ERR which shouldn't happen so should leave logs empty for a
-	// while
+	// Show only the ERR logs. The agent writes no such logs in this test, so
+	// the log stream stays empty for some time.
 	args := []string{"-http-addr=" + a.HTTPAddr(), "-log-level=ERR"}
 
-	// Buffer it so we don't deadlock when blocking send on shutdownCh triggers
-	// Run to return before we can select on it.
+	// Use a buffer. The send on shutdownCh can make Run return before the test
+	// gets to its select. Without a buffer, the test can then deadlock.
 	exitCode := make(chan int, 1)
 
-	// Run the monitor in another go routine. If this doesn't exit on our "signal"
-	// then the whole test will hang and we'll panic (to not blow up if people run
-	// the suite without -timeout)
+	// Run the monitor in a different goroutine. If it does not stop on the
+	// signal of the test, the test stops it with a panic. So the test suite
+	// does not hang without -timeout.
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
-		wg.Done() // Signal that this goroutine is at least running now
+		wg.Done() // Tell the test that this goroutine started.
 		exitCode <- c.Run(args)
 	}()
 
-	// Wait for that routine to at least be running
+	// Wait until that goroutine starts.
 	wg.Wait()
 
-	// Simulate signal in a few milliseconds without blocking this thread
+	// Send a signal after a few milliseconds. Do not stop this goroutine.
 	go func() {
 		time.Sleep(5 * time.Millisecond)
 		shutdownCh <- struct{}{}
 	}()
 
-	// Wait for a second - shouldn't take long to handle the signal before we
-	// panic. We simulate inside the select since the other goroutine might
-	// already have exited if there was some error and we'd block forever trying
-	// to write to unbuffered shutdownCh. We don't just buffer it because then it
-	// doesn't model the real shutdownCh we use for signal watching and could mask
-	// bugs in the handling.
+	// Wait for one second, then panic. The monitor needs much less time for
+	// the signal. The select is necessary, because the other goroutine can
+	// stop early after an error. Then a send to the shutdownCh without a
+	// buffer blocks for all time. The test uses no buffer, because the real
+	// shutdownCh of the signals has no buffer. A buffer can hide faults.
 	select {
 	case ret := <-exitCode:
 		if ret != 0 {
@@ -78,7 +78,7 @@ func TestMonitorCommand_LogJSONValidFlag(t *testing.T) {
 
 	t.Parallel()
 	a := agent.StartTestAgent(t, agent.TestAgent{})
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	shutdownCh := make(chan struct{})
 
@@ -86,35 +86,34 @@ func TestMonitorCommand_LogJSONValidFlag(t *testing.T) {
 	c := New(ui, shutdownCh)
 	args := []string{"-http-addr=" + a.HTTPAddr(), "-log-json"}
 
-	// Buffer it so we don't deadlock when blocking send on shutdownCh triggers
-	// Run to return before we can select on it.
+	// Use a buffer. The send on shutdownCh can make Run return before the test
+	// gets to its select. Without a buffer, the test can then deadlock.
 	exitCode := make(chan int, 1)
 
-	// Run the monitor in another go routine. If this doesn't exit on our "signal"
-	// then the whole test will hang and we'll panic (to not blow up if people run
-	// the suite without -timeout)
+	// Run the monitor in a different goroutine. If it does not stop on the
+	// signal of the test, the test stops it with a panic. So the test suite
+	// does not hang without -timeout.
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
-		wg.Done() // Signal that this goroutine is at least running now
+		wg.Done() // Tell the test that this goroutine started.
 		exitCode <- c.Run(args)
 	}()
 
-	// Wait for that routine to at least be running
+	// Wait until that goroutine starts.
 	wg.Wait()
 
-	// Simulate signal in a few milliseconds without blocking this thread
+	// Send a signal after a few milliseconds. Do not stop this goroutine.
 	go func() {
 		time.Sleep(5 * time.Millisecond)
 		shutdownCh <- struct{}{}
 	}()
 
-	// Wait for a second - shouldn't take long to handle the signal before we
-	// panic. We simulate inside the select since the other goroutine might
-	// already have exited if there was some error and we'd block forever trying
-	// to write to unbuffered shutdownCh. We don't just buffer it because then it
-	// doesn't model the real shutdownCh we use for signal watching and could mask
-	// bugs in the handling.
+	// Wait for one second, then panic. The monitor needs much less time for
+	// the signal. The select is necessary, because the other goroutine can
+	// stop early after an error. Then a send to the shutdownCh without a
+	// buffer blocks for all time. The test uses no buffer, because the real
+	// shutdownCh of the signals has no buffer. A buffer can hide faults.
 	select {
 	case ret := <-exitCode:
 		if ret != 0 {
@@ -133,7 +132,7 @@ func TestMonitorCommand_LogJSONValidFormat(t *testing.T) {
 
 	t.Parallel()
 	a := agent.StartTestAgent(t, agent.TestAgent{})
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	shutdownCh := make(chan struct{})
 
@@ -141,21 +140,21 @@ func TestMonitorCommand_LogJSONValidFormat(t *testing.T) {
 	c := New(ui, shutdownCh)
 	args := []string{"-http-addr=" + a.HTTPAddr(), "-log-json"}
 
-	// Buffer it so we don't deadlock when blocking send on shutdownCh triggers
-	// Run to return before we can select on it.
+	// Use a buffer. The send on shutdownCh can make Run return before the test
+	// gets to its select. Without a buffer, the test can then deadlock.
 	exitCode := make(chan int, 1)
 
-	// Run the monitor in another go routine. If this doesn't exit on our "signal"
-	// then the whole test will hang and we'll panic (to not blow up if people run
-	// the suite without -timeout)
+	// Run the monitor in a different goroutine. If it does not stop on the
+	// signal of the test, the test stops it with a panic. So the test suite
+	// does not hang without -timeout.
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
-		wg.Done() // Signal that this goroutine is at least running now
+		wg.Done() // Tell the test that this goroutine started.
 		exitCode <- c.Run(args)
 	}()
 
-	// Wait for that routine to at least be running
+	// Wait until that goroutine starts.
 	wg.Wait()
 
 	// Read the logs and try to json marshall it
@@ -169,13 +168,12 @@ func TestMonitorCommand_LogJSONValidFormat(t *testing.T) {
 				if err != nil {
 					exitCode <- -1
 				}
-				if len(*jsonLog) <= 0 {
+				if len(*jsonLog) == 0 {
 					exitCode <- 1
 				}
 			}
 		}
 		shutdownCh <- struct{}{}
-
 	}()
 
 	select {

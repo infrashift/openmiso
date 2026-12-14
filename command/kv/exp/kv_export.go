@@ -1,12 +1,14 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package exp holds the "miso kv export" command.
 package exp
 
 import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
@@ -14,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/command/kv/impexp"
 )
 
+// New returns the "miso kv export" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -36,29 +39,15 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	key := ""
-	// Check for arg validation
-	args = c.flags.Args()
-	switch len(args) {
-	case 0:
-		key = ""
-	case 1:
-		key = args[0]
-	default:
-		c.UI.Error(fmt.Sprintf("Too many arguments (expected 1, got %d)", len(args)))
+	key, ok := c.keyFromArgs(c.flags.Args())
+	if !ok {
 		return 1
-	}
-
-	// This is just a "nice" thing to do. Since pairs cannot start with a /, but
-	// users will likely put "/" or "/foo", lets go ahead and strip that for them
-	// here.
-	if len(key) > 0 && key[0] == '/' {
-		key = key[1:]
 	}
 
 	// Create and test the HTTP client
@@ -90,6 +79,21 @@ func (c *cmd) Run(args []string) int {
 	c.UI.Info(string(marshaled))
 
 	return 0
+}
+
+// keyFromArgs returns the key from the arguments. It removes one slash at
+// the start, because a key cannot start with a slash. If the arguments are
+// not correct, it shows an error and returns false.
+func (c *cmd) keyFromArgs(args []string) (key string, ok bool) {
+	switch len(args) {
+	case 0:
+		return "", true
+	case 1:
+		return strings.TrimPrefix(args[0], "/"), true
+	default:
+		c.UI.Error(fmt.Sprintf("Too many arguments (expected 1, got %d)", len(args)))
+		return "", false
+	}
 }
 
 func (c *cmd) Synopsis() string {

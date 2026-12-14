@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package maint contains the "miso maint" command. It sets or clears the maintenance mode of a node or a service.
 package maint
 
 import (
@@ -8,12 +9,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/infrashift/openmiso/api"
+
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/command/flags"
 )
 
-// cmd is a Command implementation that enables or disables
-// node or service maintenance mode.
+// cmd is the "miso maint" command. It sets or clears the maintenance mode of
+// a node or a service.
 type cmd struct {
 	UI    cli.Ui
 	help  string
@@ -27,6 +30,7 @@ type cmd struct {
 	serviceID string
 }
 
+// New returns the "miso maint" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -49,12 +53,13 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run lists, sets or clears the maintenance mode. It returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	// Ensure we don't have conflicting args
+	// Make sure that the flags do not conflict.
 	if c.enable && c.disable {
 		c.UI.Error("Only one of -enable or -disable may be provided")
 		return 1
@@ -68,7 +73,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Create and test the HTTP client
+	// Make the HTTP client.
 	client, err := c.http.APIClient()
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
@@ -76,75 +81,61 @@ func (c *cmd) Run(args []string) int {
 	}
 	a := client.Agent()
 
-	if !c.enable && !c.disable {
-		nodeName, err := a.NodeName()
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
-			return 1
-		}
+	switch {
+	case c.enable && c.serviceID == "":
+		return c.result(a.EnableNodeMaintenance(c.reason), "enabling node maintenance", "Node maintenance is now enabled")
+	case c.enable:
+		return c.result(a.EnableServiceMaintenance(c.serviceID, c.reason), "enabling service maintenance",
+			fmt.Sprintf("Service maintenance is now enabled for %q", c.serviceID))
+	case c.disable && c.serviceID == "":
+		return c.result(a.DisableNodeMaintenance(), "disabling node maintenance", "Node maintenance is now disabled")
+	case c.disable:
+		return c.result(a.DisableServiceMaintenance(c.serviceID), "disabling service maintenance",
+			fmt.Sprintf("Service maintenance is now disabled for %q", c.serviceID))
+	default:
+		return c.list(a)
+	}
+}
 
-		// List mode - list nodes/services in maintenance mode
-		checks, err := a.Checks()
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error getting checks: %s", err))
-			return 1
-		}
+// result shows the error of the action, or the message msg if no error
+// occurred. It returns the exit code.
+func (c *cmd) result(err error, action, msg string) int {
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error %s: %s", action, err))
+		return 1
+	}
+	c.UI.Output(msg)
+	return 0
+}
 
-		for _, check := range checks {
-			if check.CheckID == "_node_maintenance" {
-				c.UI.Output("Node:")
-				c.UI.Output("  Name:   " + nodeName)
-				c.UI.Output("  Reason: " + check.Notes)
-				c.UI.Output("")
-			} else if strings.HasPrefix(check.CheckID, "_service_maintenance:") {
-				c.UI.Output("Service:")
-				c.UI.Output("  ID:     " + check.ServiceID)
-				c.UI.Output("  Reason: " + check.Notes)
-				c.UI.Output("")
-			}
-		}
-
-		return 0
+// list writes the node and the services that are in maintenance mode. It
+// returns the exit code.
+func (c *cmd) list(a *api.Agent) int {
+	nodeName, err := a.NodeName()
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
+		return 1
 	}
 
-	if c.enable {
-		// Enable node maintenance
-		if c.serviceID == "" {
-			if err := a.EnableNodeMaintenance(c.reason); err != nil {
-				c.UI.Error(fmt.Sprintf("Error enabling node maintenance: %s", err))
-				return 1
-			}
-			c.UI.Output("Node maintenance is now enabled")
-			return 0
-		}
-
-		// Enable service maintenance
-		if err := a.EnableServiceMaintenance(c.serviceID, c.reason); err != nil {
-			c.UI.Error(fmt.Sprintf("Error enabling service maintenance: %s", err))
-			return 1
-		}
-		c.UI.Output(fmt.Sprintf("Service maintenance is now enabled for %q", c.serviceID))
-		return 0
+	checks, err := a.Checks()
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error getting checks: %s", err))
+		return 1
 	}
 
-	if c.disable {
-		// Disable node maintenance
-		if c.serviceID == "" {
-			if err := a.DisableNodeMaintenance(); err != nil {
-				c.UI.Error(fmt.Sprintf("Error disabling node maintenance: %s", err))
-				return 1
-			}
-			c.UI.Output("Node maintenance is now disabled")
-			return 0
+	for _, check := range checks {
+		switch {
+		case check.CheckID == "_node_maintenance":
+			c.UI.Output("Node:")
+			c.UI.Output("  Name:   " + nodeName)
+			c.UI.Output("  Reason: " + check.Notes)
+			c.UI.Output("")
+		case strings.HasPrefix(check.CheckID, "_service_maintenance:"):
+			c.UI.Output("Service:")
+			c.UI.Output("  ID:     " + check.ServiceID)
+			c.UI.Output("  Reason: " + check.Notes)
+			c.UI.Output("")
 		}
-
-		// Disable service maintenance
-		if err := a.DisableServiceMaintenance(c.serviceID); err != nil {
-			c.UI.Error(fmt.Sprintf("Error disabling service maintenance: %s", err))
-			return 1
-		}
-		c.UI.Output(fmt.Sprintf("Service maintenance is now disabled for %q", c.serviceID))
-		return 0
 	}
 
 	return 0
@@ -158,8 +149,9 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Controls node or service maintenance mode"
-const help = `
+const (
+	synopsis = "Controls node or service maintenance mode"
+	help     = `
 Usage: miso maint [options]
 
   Places a node or service into maintenance mode. During maintenance mode,
@@ -183,3 +175,4 @@ Usage: miso maint [options]
   If no arguments are given, the agent's maintenance status will be shown.
   This will return blank if nothing is currently under maintenance.
 `
+)

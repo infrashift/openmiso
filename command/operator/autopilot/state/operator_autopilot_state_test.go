@@ -18,21 +18,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// update allows golden files to be updated based on the current output.
+// update makes the test write the current output to the golden files.
 var update = flag.Bool("update", false, "update golden files")
 
-// golden reads and optionally writes the expected data to the golden file,
-// returning the contents as a string.
+// golden reads the expected data from the golden file and returns it as a
+// string. With the -update flag, it first writes got to the golden file.
 func golden(t *testing.T, name, got string) string {
 	t.Helper()
 
 	golden := filepath.Join("testdata", name+".golden")
 	if *update && got != "" {
-		err := os.WriteFile(golden, []byte(got), 0644)
+		err := os.WriteFile(golden, []byte(got), 0o600)
 		require.NoError(t, err)
 	}
 
-	expected, err := os.ReadFile(golden)
+	expected, err := os.ReadFile(golden) //nolint:gosec // G304: the path is a fixed file in testdata.
 	require.NoError(t, err)
 
 	return string(expected)
@@ -56,7 +56,7 @@ func TestStateCommand_Pretty(t *testing.T) {
 		node_id: "f0427127-7531-455a-b651-f1ea1d8451f0"
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -71,8 +71,8 @@ func TestStateCommand_Pretty(t *testing.T) {
 	require.Equal(t, code, 0)
 	output := ui.OutputWriter.String()
 
-	// Just a few quick checks to ensure we got output
-	// the output formatter will be tested in another test.
+	// Do some quick checks of the output. TestStateCommand_Formatter checks
+	// the formatter.
 	require.Regexp(t, `^Healthy:`, output)
 	require.Regexp(t, `(?m)^Leader:`, output)
 }
@@ -85,7 +85,7 @@ func TestStateCommand_JSON(t *testing.T) {
 	t.Parallel()
 	a := agent.NewTestAgent(t, "")
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -114,7 +114,7 @@ func TestStateCommand_Formatter(t *testing.T) {
 	for _, name := range cases {
 		t.Run(name, func(t *testing.T) {
 			statePath := filepath.Join("testdata", name, "state.json")
-			input, err := os.ReadFile(statePath)
+			input, err := os.ReadFile(statePath) //nolint:gosec // G304: the path is a fixed file in testdata.
 			require.NoError(t, err)
 
 			var state api.AutopilotState

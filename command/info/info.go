@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package info contains the "miso info" command. It shows the debug information of the agent.
 package info
 
 import (
@@ -12,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso info" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -94,9 +96,11 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Provides debugging information for operators."
-const help = `
+const (
+	synopsis = "Provides debugging information for operators."
+	help     = `
 Usage: miso info [options]
 
   Provides debugging information for operators.
 `
+)

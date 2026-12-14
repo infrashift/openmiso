@@ -4,6 +4,7 @@
 package state
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -13,12 +14,15 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso operator autopilot state" command. It writes its
+// output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
 	return c
 }
 
+// cmd is the "miso operator autopilot state" command.
 type cmd struct {
 	UI    cli.Ui
 	flags *flag.FlagSet
@@ -42,9 +46,11 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run shows the current Autopilot state in the format of the -format flag.
+// It returns 0 on success and 1 on an error.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
@@ -58,7 +64,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Fetch the current configuration.
+	// Fetch the current state.
 	opts := &api.QueryOptions{
 		AllowStale: c.http.Stale(),
 	}
@@ -68,15 +74,16 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
+	// NewFormatter fails only for an unknown format.
 	formatter, err := NewFormatter(c.format)
 	if err != nil {
-		c.UI.Error(err.Error())
+		c.UI.Error(fmt.Sprintf("Unknown format: %s", c.format))
 		return 1
 	}
 
 	out, err := formatter.FormatState(state)
 	if err != nil {
-		c.UI.Error(err.Error())
+		c.UI.Error(fmt.Sprintf("Failed to format the Autopilot state: %v", err))
 		return 1
 	}
 
@@ -86,17 +93,21 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
+// Synopsis returns a short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Display the current Autopilot configuration"
-const help = `
-Usage: miso operator autopilot get-config [options]
+const (
+	synopsis = "Display the current Autopilot state"
+	help     = `
+Usage: miso operator autopilot state [options]
 
-  Displays the current Autopilot configuration.
+  Displays the current Autopilot state.
 `
+)

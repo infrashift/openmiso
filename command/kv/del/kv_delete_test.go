@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
+	"github.com/stretchr/testify/require"
 )
 
 func TestKVDeleteCommand_noTabs(t *testing.T) {
@@ -53,7 +54,7 @@ func TestKVDeleteCommand_Validation(t *testing.T) {
 
 	for name, tc := range cases {
 		c.init()
-		// Ensure our buffer is always clear
+		// Clear the buffers before each case.
 		if ui.ErrorWriter != nil {
 			ui.ErrorWriter.Reset()
 		}
@@ -80,7 +81,7 @@ func TestKVDeleteCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -121,7 +122,7 @@ func TestKVDeleteCommand_Recurse(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -169,7 +170,7 @@ func TestKVDeleteCommand_CAS(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()

@@ -6,15 +6,21 @@ package put
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/sdk/testutil"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestKVPutCommand_noTabs(t *testing.T) {
@@ -53,7 +59,7 @@ func TestKVPutCommand_Validation(t *testing.T) {
 
 	for name, tc := range cases {
 		c.init()
-		// Ensure our buffer is always clear
+		// Clear the buffers before each case.
 		if ui.ErrorWriter != nil {
 			ui.ErrorWriter.Reset()
 		}
@@ -80,7 +86,7 @@ func TestKVPutCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -113,7 +119,7 @@ func TestKVPutCommand_EmptyDataQuoted(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -146,7 +152,7 @@ func TestKVPutCommand_Base64(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -187,7 +193,7 @@ func TestKVPutCommand_File(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -245,7 +251,7 @@ func TestKVPutCommand_Stdin(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	stdinR, stdinW := io.Pipe()
@@ -254,9 +260,10 @@ func TestKVPutCommand_Stdin(t *testing.T) {
 	c := New(ui)
 	c.testStdin = stdinR
 
+	writeErr := make(chan error, 1)
 	go func() {
-		stdinW.Write([]byte("bar"))
-		stdinW.Close()
+		_, err := stdinW.Write([]byte("bar"))
+		writeErr <- errors.Join(err, stdinW.Close())
 	}()
 
 	args := []string{
@@ -268,6 +275,7 @@ func TestKVPutCommand_Stdin(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
+	require.NoError(t, <-writeErr)
 
 	data, _, err := client.KV().Get("foo", nil)
 	if err != nil {
@@ -286,7 +294,7 @@ func TestKVPutCommand_NegativeVal(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -319,7 +327,7 @@ func TestKVPutCommand_Flags(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -353,7 +361,7 @@ func TestKVPutCommand_CAS(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	// Create the initial pair so it has a ModifyIndex.
@@ -409,4 +417,58 @@ func TestKVPutCommand_CAS(t *testing.T) {
 	if !bytes.Equal(data.Value, []byte("a")) {
 		t.Errorf("bad: %#v", data.Value)
 	}
+}
+
+// TestKVPutCommand_Base64Invalid makes sure that the command does not write
+// a key when it cannot decode the -base64 data. The old command showed the
+// error, but wrote the part of the data that it decoded and returned 0.
+func TestKVPutCommand_Base64Invalid(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_, err := w.Write([]byte("true"))
+		assert.NoError(t, err)
+	}))
+	t.Cleanup(srv.Close)
+
+	ui := cli.NewMockUi()
+	c := New(ui)
+
+	args := []string{
+		"-http-addr=" + srv.Listener.Addr().String(),
+		"-base64",
+		"foo", "aGVsbG8!!!",
+	}
+
+	code := c.Run(args)
+	require.Equal(t, 1, code)
+	require.Contains(t, ui.ErrorWriter.String(), "Cannot base 64 decode data")
+	require.Empty(t, ui.OutputWriter.String())
+	require.Zero(t, calls.Load())
+}
+
+// TestKVPutCommand_ReleaseError makes sure that the -release error line
+// shows the error. The old command showed the key in place of the error.
+func TestKVPutCommand_ReleaseError(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "release failed on the server", http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+
+	ui := cli.NewMockUi()
+	c := New(ui)
+
+	args := []string{
+		"-http-addr=" + srv.Listener.Addr().String(),
+		"-release",
+		"-session", "abc",
+		"foo", "bar",
+	}
+
+	code := c.Run(args)
+	require.Equal(t, 1, code)
+	require.Contains(t, ui.ErrorWriter.String(), "Error! Failed writing data: ")
+	require.Contains(t, ui.ErrorWriter.String(), "release failed on the server")
 }

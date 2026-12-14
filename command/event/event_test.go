@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
+	"github.com/stretchr/testify/require"
 )
 
 func TestEventCommand_noTabs(t *testing.T) {
@@ -25,7 +26,7 @@ func TestEventCommand(t *testing.T) {
 
 	t.Parallel()
 	a1 := agent.NewTestAgent(t, ``)
-	defer a1.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a1.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	cmd := New(ui)

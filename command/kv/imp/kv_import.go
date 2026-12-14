@@ -1,18 +1,19 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package imp holds the "miso kv import" command.
 package imp
 
 import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path"
+	"strings"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
@@ -20,6 +21,7 @@ import (
 	"github.com/infrashift/openmiso/command/kv/impexp"
 )
 
+// New returns the "miso kv import" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -33,7 +35,7 @@ type cmd struct {
 	help   string
 	prefix string
 
-	// testStdin is the input for testing.
+	// testStdin is the input for the tests.
 	testStdin io.Reader
 }
 
@@ -47,16 +49,14 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	// Check for arg validation
-	args = c.flags.Args()
-	data, err := c.dataFromArgs(args)
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error! %s", err))
+	data, ok := c.dataFromArgs(c.flags.Args())
+	if !ok {
 		return 1
 	}
 
@@ -74,74 +74,97 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	for _, entry := range entries {
-		value, err := base64.StdEncoding.DecodeString(entry.Value)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error base 64 decoding value for key %s: %s", entry.Key, err))
+		if !c.importEntry(client.KV(), entry) {
 			return 1
 		}
-
-		pair := &api.KVPair{
-			Key:   path.Join(c.prefix, entry.Key),
-			Flags: entry.Flags,
-			Value: value,
-		}
-
-		// if the key is a directory, we need to append /
-		if len(entry.Key) > 0 && entry.Key[len(entry.Key)-1] == '/' {
-			pair.Key += "/"
-		}
-
-		w := api.WriteOptions{Namespace: entry.Namespace}
-		if _, err := client.KV().Put(pair, &w); err != nil {
-			c.UI.Error(fmt.Sprintf("Error! Failed writing data for key %s: %s", pair.Key, err))
-			return 1
-		}
-
-		c.UI.Info(fmt.Sprintf("Imported: %s", pair.Key))
 	}
 
 	return 0
 }
 
-func (c *cmd) dataFromArgs(args []string) (string, error) {
+// importEntry writes one entry to the key-value store. If it cannot write
+// the entry, it shows an error and returns false.
+func (c *cmd) importEntry(kv *api.KV, entry *impexp.Entry) bool {
+	value, err := base64.StdEncoding.DecodeString(entry.Value)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error base 64 decoding value for key %s: %s", entry.Key, err))
+		return false
+	}
+
+	pair := &api.KVPair{
+		Key:   path.Join(c.prefix, entry.Key),
+		Flags: entry.Flags,
+		Value: value,
+	}
+
+	// `path.Join` removes the slash at the end of a directory key. Put it back.
+	if strings.HasSuffix(entry.Key, "/") {
+		pair.Key += "/"
+	}
+
+	w := api.WriteOptions{Namespace: entry.Namespace}
+	if _, err := kv.Put(pair, &w); err != nil {
+		c.UI.Error(fmt.Sprintf("Error! Failed writing data for key %s: %s", pair.Key, err))
+		return false
+	}
+
+	c.UI.Info(fmt.Sprintf("Imported: %s", pair.Key))
+	return true
+}
+
+// dataFromArgs returns the JSON data from the arguments. It reads the data
+// from a file or from stdin if the argument tells it to. If the arguments
+// are not correct, it shows an error and returns false.
+func (c *cmd) dataFromArgs(args []string) (string, bool) {
+	switch len(args) {
+	case 0:
+		c.UI.Error("Error! Missing DATA argument")
+		return "", false
+	case 1:
+	default:
+		c.UI.Error(fmt.Sprintf("Error! Too many arguments (expected 1, got %d)", len(args)))
+		return "", false
+	}
+
+	data := args[0]
+	switch {
+	case data == "":
+		c.UI.Error("Error! Empty DATA argument")
+		return "", false
+	case data[0] == '@':
+		return c.readFile(data[1:])
+	case data == "-":
+		return c.readStdin()
+	default:
+		return data, true
+	}
+}
+
+// readFile returns the content of the file. If it cannot read the file, it
+// shows an error and returns false.
+func (c *cmd) readFile(name string) (string, bool) {
+	data, err := os.ReadFile(name) //nolint:gosec // G304: the user names the file to read.
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error! Failed to read file: %s", err))
+		return "", false
+	}
+	return string(data), true
+}
+
+// readStdin returns all of stdin. If it cannot read stdin, it shows an
+// error and returns false.
+func (c *cmd) readStdin() (string, bool) {
 	var stdin io.Reader = os.Stdin
 	if c.testStdin != nil {
 		stdin = c.testStdin
 	}
 
-	switch len(args) {
-	case 0:
-		return "", errors.New("Missing DATA argument")
-	case 1:
-	default:
-		return "", fmt.Errorf("Too many arguments (expected 1, got %d)", len(args))
+	var b bytes.Buffer
+	if _, err := io.Copy(&b, stdin); err != nil {
+		c.UI.Error(fmt.Sprintf("Error! Failed to read stdin: %s", err))
+		return "", false
 	}
-
-	data := args[0]
-
-	if len(data) == 0 {
-		return "", errors.New("Empty DATA argument")
-	}
-
-	switch data[0] {
-	case '@':
-		data, err := os.ReadFile(data[1:])
-		if err != nil {
-			return "", fmt.Errorf("Failed to read file: %s", err)
-		}
-		return string(data), nil
-	case '-':
-		if len(data) > 1 {
-			return data, nil
-		}
-		var b bytes.Buffer
-		if _, err := io.Copy(&b, stdin); err != nil {
-			return "", fmt.Errorf("Failed to read stdin: %s", err)
-		}
-		return b.String(), nil
-	default:
-		return data, nil
-	}
+	return b.String(), true
 }
 
 func (c *cmd) Synopsis() string {

@@ -4,7 +4,6 @@
 package members
 
 import (
-	"encoding/csv"
 	"fmt"
 	"math/rand"
 	"sort"
@@ -34,7 +33,7 @@ func TestMembersCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -70,7 +69,7 @@ func TestMembersCommand_WAN(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -95,7 +94,7 @@ func TestMembersCommand_statusFilter(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -123,7 +122,7 @@ func TestMembersCommand_statusFilter_failed(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -157,7 +156,7 @@ func TestMembersCommand_verticalBar(t *testing.T) {
 
 	nodeName := "name|with|bars"
 	a := agent.NewTestAgent(t, `node_name: "`+nodeName+`"`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -172,46 +171,17 @@ func TestMembersCommand_verticalBar(t *testing.T) {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
 
-	// Check for nodeName presense because it should not be parsed by columnize
+	// The output must have the node name. The columns must not split it.
 	if !strings.Contains(ui.OutputWriter.String(), nodeName) {
 		t.Fatalf("bad: %#v", ui.OutputWriter.String())
 	}
 }
 
-func decodeOutput(t *testing.T, data string) []map[string]string {
-	r := csv.NewReader(strings.NewReader(data))
-	r.Comma = ' '
-	r.TrimLeadingSpace = true
-
-	lines, err := r.ReadAll()
-	require.NoError(t, err)
-	if len(lines) < 2 {
-		return nil
-	}
-
-	var out []map[string]string
-	for i := 1; i < len(lines); i++ {
-		m := zip(t, lines[0], lines[i])
-		out = append(out, m)
-	}
-	return out
-}
-
-func zip(t *testing.T, k, v []string) map[string]string {
-	require.Equal(t, len(k), len(v))
-
-	m := make(map[string]string)
-	for i := 0; i < len(k); i++ {
-		m[k[i]] = v[i]
-	}
-	return m
-}
-
 func TestSortByMemberNamePartitionAndSegment(t *testing.T) {
-	// For the test data we'll give them names that would sort them backwards
-	// if we only sorted by name.
+	// The names of the test data are in the opposite order. So a sort by name
+	// only gives a different result.
 	newData := func() []*consulapi.AgentMember {
-		// NOTE: This should be sorted for assertions.
+		// NOTE: The checks need this data in the sorted order.
 		return []*consulapi.AgentMember{
 			// servers
 			{Name: "p-betty", Tags: map[string]string{"role": "miso"}},
@@ -241,7 +211,7 @@ func TestSortByMemberNamePartitionAndSegment(t *testing.T) {
 	}
 
 	stringify := func(data []*consulapi.AgentMember) []string {
-		var out []string
+		out := make([]string, 0, len(data))
 		for _, m := range data {
 			out = append(out, fmt.Sprintf("<%s, %s, %s, %s>",
 				m.Tags["role"],

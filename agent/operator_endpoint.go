@@ -40,7 +40,6 @@ func (s *HTTPHandlers) OperatorRaftConfiguration(resp http.ResponseWriter, req *
 
 // OperatorRaftTransferLeader is used to transfer raft cluster leadership to another node
 func (s *HTTPHandlers) OperatorRaftTransferLeader(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
-
 	var entMeta acl.EnterpriseMeta
 	if err := s.parseEntMetaPartition(req, &entMeta); err != nil {
 		return nil, err
@@ -67,8 +66,10 @@ func (s *HTTPHandlers) OperatorRaftTransferLeader(resp http.ResponseWriter, req 
 	if err != nil {
 		return nil, err
 	}
-	if result.Success != true {
-		return nil, HTTPError{StatusCode: http.StatusNotFound, Reason: fmt.Sprintf("Failed to transfer Leader: %s", err.Error())}
+	// The backend returns an error when the transfer fails. So err is nil
+	// here, and the reason has no error text.
+	if !result.Success {
+		return nil, HTTPError{StatusCode: http.StatusNotFound, Reason: "Failed to transfer Leader"}
 	}
 	reply := new(api.TransferLeaderResponse)
 	pboperator.TransferLeaderResponseToAPI(result, reply)

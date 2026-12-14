@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package watch contains the "miso watch" command. It watches a view of the data and runs a handler when the view changes.
 package watch
 
 import (
@@ -21,6 +22,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso watch" command.
 func New(ui cli.Ui, shutdownCh <-chan struct{}) *cmd {
 	c := &cmd{UI: ui, shutdownCh: shutdownCh}
 	c.init()
@@ -91,12 +93,14 @@ func (c *cmd) loadToken() (string, error) {
 	return httpCfg.Token, nil
 }
 
+// Run watches the view and runs the handler at each change. It returns the
+// exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	// Check for a type
+	// The command needs a type.
 	if c.watchType == "" {
 		c.UI.Error("Watch type must be specified")
 		c.UI.Error("")
@@ -110,54 +114,15 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Compile the watch parameters
-	params := make(map[string]interface{})
-	if c.watchType != "" {
-		params["type"] = c.watchType
-	}
-	if c.http.Datacenter() != "" {
-		params["datacenter"] = c.http.Datacenter()
-	}
-	if token != "" {
-		params["token"] = token
-	}
-	if c.key != "" {
-		params["key"] = c.key
-	}
-	if c.prefix != "" {
-		params["prefix"] = c.prefix
-	}
-	if c.service != "" {
-		params["service"] = c.service
-	}
-	if c.filter != "" {
-		params["filter"] = c.filter
-	}
-	if len(c.tag) > 0 {
-		params["tag"] = c.tag
-	}
-	if c.http.Stale() {
-		params["stale"] = c.http.Stale()
-	}
-	if c.state != "" {
-		params["state"] = c.state
-	}
-	if c.name != "" {
-		params["name"] = c.name
-	}
-	if c.passingOnly != "" {
-		b, err := strconv.ParseBool(c.passingOnly)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Failed to parse passingonly flag: %s", err))
-			return 1
-		}
-		params["passingonly"] = b
+	params, ok := c.watchParams(token)
+	if !ok {
+		return 1
 	}
 
-	// Create the watch
+	// Make the watch.
 	wp, err := consulwatch.Parse(params)
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("%s", err))
+		c.UI.Error(err.Error())
 		return 1
 	}
 
@@ -166,109 +131,167 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Create and test that the API is accessible before starting a blocking
-	// loop for the watch.
-	//
-	// Consul does not have a /ping endpoint, so the /status/leader endpoint
-	// will be used as a substitute since it does not require an ACL token to
-	// query, and will always return a response to the client, unless there is a
-	// network communication error.
-	client, err := c.http.APIClient()
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
-		return 1
-	}
-	_, err = client.Status().Leader()
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
+	if !c.pingAgent() {
 		return 1
 	}
 
-	// Setup handler
-
-	// errExit:
-	//	0: false
-	//	1: true
+	// errExit is the exit code of the handler: 0 or 1.
 	errExit := 0
-	if len(c.flags.Args()) == 0 {
-		wp.Handler = func(idx uint64, data interface{}) {
-			defer wp.Stop()
-			buf, err := json.MarshalIndent(data, "", "    ")
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error encoding output: %s", err))
-				errExit = 1
-			}
-			c.UI.Output(string(buf))
-		}
-	} else {
-		wp.Handler = func(idx uint64, data interface{}) {
-			doneCh := make(chan struct{})
-			defer close(doneCh)
-			logFn := func(err error) {
-				c.UI.Error(fmt.Sprintf("Warning, could not forward signal: %s", err))
-			}
+	wp.Handler = c.handler(wp, &errExit)
 
-			// Create the command
-			var buf bytes.Buffer
-			var err error
-			var cmd *osexec.Cmd
-			if !c.shell {
-				cmd, err = exec.Subprocess(c.flags.Args())
-			} else {
-				cmd, err = exec.Script(strings.Join(c.flags.Args(), " "))
-			}
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error executing handler: %s", err))
-				goto ERR
-			}
-			cmd.Env = append(os.Environ(),
-				"MISO_INDEX="+strconv.FormatUint(idx, 10),
-			)
-
-			// Encode the input
-			if err = json.NewEncoder(&buf).Encode(data); err != nil {
-				c.UI.Error(fmt.Sprintf("Error encoding output: %s", err))
-				goto ERR
-			}
-			cmd.Stdin = &buf
-			cmd.Stdout = os.Stdout
-			cmd.Stderr = os.Stderr
-
-			// Run the handler.
-			if err := cmd.Start(); err != nil {
-				c.UI.Error(fmt.Sprintf("Error starting handler: %s", err))
-				goto ERR
-			}
-
-			// Set up signal forwarding.
-			agent.ForwardSignals(cmd, logFn, doneCh)
-
-			// Wait for the handler to complete.
-			if err := cmd.Wait(); err != nil {
-				c.UI.Error(fmt.Sprintf("Error executing handler: %s", err))
-				goto ERR
-			}
-			return
-		ERR:
-			wp.Stop()
-			errExit = 1
-		}
-	}
-
-	// Watch for a shutdown
+	// Stop at a shutdown signal.
 	go func() {
 		<-c.shutdownCh
 		wp.Stop()
 		os.Exit(0)
 	}()
 
-	// Run the watch
+	// Run the watch.
 	if err := wp.Run(c.http.Addr()); err != nil {
 		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
 		return 1
 	}
 
 	return errExit
+}
+
+// pingAgent makes sure that the API answers before the loop of the watch
+// starts. The API has no /ping endpoint. So pingAgent uses the
+// /status/leader endpoint. It needs no ACL token, and it always answers the
+// client if the network operates correctly. If an error occurs, it shows the
+// error and returns false.
+func (c *cmd) pingAgent() bool {
+	client, err := c.http.APIClient()
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
+		return false
+	}
+	if _, err = client.Status().Leader(); err != nil {
+		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
+		return false
+	}
+	return true
+}
+
+// handler returns the handler of the watch. Without arguments, the handler
+// writes the data one time and stops the watch. With arguments, it runs them
+// as a command at each change. If the handler fails, it stops the watch and
+// sets errExit to 1.
+func (c *cmd) handler(wp *consulwatch.Plan, errExit *int) consulwatch.HandlerFunc {
+	if len(c.flags.Args()) == 0 {
+		return func(_ uint64, data interface{}) {
+			defer wp.Stop()
+			if !c.writeData(data) {
+				*errExit = 1
+			}
+		}
+	}
+	return func(idx uint64, data interface{}) {
+		if !c.runHandler(idx, data) {
+			wp.Stop()
+			*errExit = 1
+		}
+	}
+}
+
+// watchParams returns the parameters of the watch from the flags. If a flag
+// is not correct, it shows an error and returns false.
+func (c *cmd) watchParams(token string) (map[string]interface{}, bool) {
+	params := map[string]interface{}{"type": c.watchType}
+	strParams := []struct{ key, value string }{
+		{"datacenter", c.http.Datacenter()},
+		{"token", token},
+		{"key", c.key},
+		{"prefix", c.prefix},
+		{"service", c.service},
+		{"filter", c.filter},
+		{"state", c.state},
+		{"name", c.name},
+	}
+	for _, p := range strParams {
+		if p.value != "" {
+			params[p.key] = p.value
+		}
+	}
+	if len(c.tag) > 0 {
+		params["tag"] = c.tag
+	}
+	if c.http.Stale() {
+		params["stale"] = true
+	}
+	if c.passingOnly != "" {
+		b, err := strconv.ParseBool(c.passingOnly)
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Failed to parse passingonly flag: %s", err))
+			return nil, false
+		}
+		params["passingonly"] = b
+	}
+	return params, true
+}
+
+// writeData writes the data of the watch as indented JSON. If the encoding
+// fails, it shows an error and returns false.
+func (c *cmd) writeData(data interface{}) bool {
+	buf, err := json.MarshalIndent(data, "", "    ")
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error encoding output: %s", err))
+		return false
+	}
+	c.UI.Output(string(buf))
+	return true
+}
+
+// runHandler runs the handler command with the data of the watch as JSON on
+// its stdin. If the handler fails, it shows an error and returns false.
+func (c *cmd) runHandler(idx uint64, data interface{}) bool {
+	doneCh := make(chan struct{})
+	defer close(doneCh)
+	logFn := func(err error) {
+		c.UI.Error(fmt.Sprintf("Warning, could not forward signal: %s", err))
+	}
+
+	// Make the command.
+	var cmd *osexec.Cmd
+	var err error
+	if c.shell {
+		cmd, err = exec.Script(strings.Join(c.flags.Args(), " "))
+	} else {
+		cmd, err = exec.Subprocess(c.flags.Args())
+	}
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error executing handler: %s", err))
+		return false
+	}
+	cmd.Env = append(os.Environ(),
+		"MISO_INDEX="+strconv.FormatUint(idx, 10),
+	)
+
+	// Encode the input.
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(data); err != nil {
+		c.UI.Error(fmt.Sprintf("Error encoding output: %s", err))
+		return false
+	}
+	cmd.Stdin = &buf
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+
+	// Start the handler.
+	if err := cmd.Start(); err != nil {
+		c.UI.Error(fmt.Sprintf("Error starting handler: %s", err))
+		return false
+	}
+
+	// Forward the signals to the handler.
+	agent.ForwardSignals(cmd, logFn, doneCh)
+
+	// Wait until the handler stops.
+	if err := cmd.Wait(); err != nil {
+		c.UI.Error(fmt.Sprintf("Error executing handler: %s", err))
+		return false
+	}
+	return true
 }
 
 func (c *cmd) Synopsis() string {

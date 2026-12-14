@@ -6,6 +6,8 @@ package api
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestAPI_OperatorRaftGetConfiguration(t *testing.T) {
@@ -53,4 +55,15 @@ func TestAPI_OperatorRaftLeaderTransfer(t *testing.T) {
 	if transfer != nil {
 		t.Fatalf("err:%v", transfer)
 	}
+}
+
+// TestAPI_OperatorRaftLeaderTransferToID makes sure that the client sends the
+// ID. The server knows no server with the ID "nope", and its error names it.
+func TestAPI_OperatorRaftLeaderTransferToID(t *testing.T) {
+	t.Parallel()
+	c, _ := makeClient(t)
+
+	transfer, err := c.Operator().RaftLeaderTransferToID("nope", nil)
+	require.ErrorContains(t, err, "server id nope")
+	require.Nil(t, transfer)
 }

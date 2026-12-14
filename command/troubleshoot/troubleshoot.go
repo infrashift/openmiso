@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package troubleshoot contains the "miso troubleshoot" command. Its subcommands find faults in the service mesh.
 package troubleshoot
 
 import (
@@ -8,13 +9,15 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso troubleshoot" command.
 func New() *cmd {
 	return &cmd{}
 }
 
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+// Run shows the help.
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 

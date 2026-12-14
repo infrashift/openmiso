@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
+	"github.com/stretchr/testify/require"
 )
 
 func TestKVGetCommand_noTabs(t *testing.T) {
@@ -40,7 +41,7 @@ func TestKVGetCommand_Validation(t *testing.T) {
 	}
 
 	for name, tc := range cases {
-		// Ensure our buffer is always clear
+		// Clear the buffers before each case.
 		if ui.ErrorWriter != nil {
 			ui.ErrorWriter.Reset()
 		}
@@ -67,7 +68,7 @@ func TestKVGetCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -105,7 +106,7 @@ func TestKVGetCommand_Base64(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -144,7 +145,7 @@ func TestKVGetCommand_Missing(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -167,7 +168,7 @@ func TestKVGetCommand_Empty(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -200,7 +201,7 @@ func TestKVGetCommand_Detailed(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -248,7 +249,7 @@ func TestKVGetCommand_Keys(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -287,7 +288,7 @@ func TestKVGetCommand_Recurse(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -331,7 +332,7 @@ func TestKVGetCommand_RecurseBase64(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -376,7 +377,7 @@ func TestKVGetCommand_DetailedBase64(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -429,7 +430,7 @@ func TestKVGetCommand_KeysRecurse(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -472,6 +473,7 @@ func TestKVGetCommand_KeysRecurse(t *testing.T) {
 		}
 	}
 }
+
 func TestKVGetCommand_DetailedKeysRecurse(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
@@ -479,7 +481,7 @@ func TestKVGetCommand_DetailedKeysRecurse(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()

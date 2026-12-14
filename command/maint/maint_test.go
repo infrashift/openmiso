@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/cli"
+	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -50,7 +51,7 @@ func TestMaintCommand_NoArgs(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	// Register the service and put it into maintenance mode
 	addReq := agent.AddServiceRequest{
@@ -81,7 +82,7 @@ func TestMaintCommand_NoArgs(t *testing.T) {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
 
-	// Ensure the service shows up in the list
+	// Make sure that the list shows the service.
 	out := ui.OutputWriter.String()
 	if !strings.Contains(out, "test") {
 		t.Fatalf("bad:\n%s", out)
@@ -90,7 +91,7 @@ func TestMaintCommand_NoArgs(t *testing.T) {
 		t.Fatalf("bad:\n%s", out)
 	}
 
-	// Ensure the node shows up in the list
+	// Make sure that the list shows the node.
 	if !strings.Contains(out, a.Config.NodeName) {
 		t.Fatalf("bad:\n%s", out)
 	}
@@ -106,7 +107,7 @@ func TestMaintCommand_EnableNodeMaintenance(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -134,7 +135,7 @@ func TestMaintCommand_DisableNodeMaintenance(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -161,7 +162,7 @@ func TestMaintCommand_EnableServiceMaintenance(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	// Register the service
 	addReq := agent.AddServiceRequest{
@@ -202,7 +203,7 @@ func TestMaintCommand_DisableServiceMaintenance(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	// Register the service
 	addReq := agent.AddServiceRequest{
@@ -242,7 +243,7 @@ func TestMaintCommand_ServiceMaintenance_NoService(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)

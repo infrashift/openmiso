@@ -11,6 +11,7 @@ import (
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
+	"github.com/stretchr/testify/require"
 )
 
 func TestOperatorAutopilotGetConfigCommand_noTabs(t *testing.T) {
@@ -27,7 +28,7 @@ func TestOperatorAutopilotGetConfigCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()

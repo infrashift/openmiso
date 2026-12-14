@@ -1,24 +1,29 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package set contains the "miso operator autopilot set-config" command. It
+// changes the current Autopilot configuration.
 package set
 
 import (
+	"errors"
 	"flag"
 	"fmt"
-	"time"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso operator autopilot set-config" command. It writes
+// its output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
 	return c
 }
 
+// cmd is the "miso operator autopilot set-config" command.
 type cmd struct {
 	UI    cli.Ui
 	flags *flag.FlagSet
@@ -72,9 +77,12 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run reads the current Autopilot configuration, merges the set flags into
+// it and writes it back with a check-and-set. It returns 0 on success and 1
+// on an error.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
@@ -107,13 +115,15 @@ func (c *cmd) Run(args []string) int {
 	c.maxTrailingLogs.Merge(&trailing)
 	conf.MaxTrailingLogs = uint64(trailing)
 
-	last := time.Duration(*conf.LastContactThreshold)
+	// Duration returns 0 for a nil value. So a field that is not set does not
+	// cause a panic.
+	last := conf.LastContactThreshold.Duration()
 	c.lastContactThreshold.Merge(&last)
 	conf.LastContactThreshold = api.NewReadableDuration(last)
 
-	stablization := time.Duration(*conf.ServerStabilizationTime)
-	c.serverStabilizationTime.Merge(&stablization)
-	conf.ServerStabilizationTime = api.NewReadableDuration(stablization)
+	stabilization := conf.ServerStabilizationTime.Duration()
+	c.serverStabilizationTime.Merge(&stabilization)
+	conf.ServerStabilizationTime = api.NewReadableDuration(stabilization)
 
 	// Check-and-set the new configuration.
 	result, err := operator.AutopilotCASConfiguration(conf, nil)
@@ -129,17 +139,21 @@ func (c *cmd) Run(args []string) int {
 	return 1
 }
 
+// Synopsis returns a short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Modify the current Autopilot configuration"
-const help = `
+const (
+	synopsis = "Modify the current Autopilot configuration"
+	help     = `
 Usage: miso operator autopilot set-config [options]
 
   Modifies the current Autopilot configuration.
 `
+)

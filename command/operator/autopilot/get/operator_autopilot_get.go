@@ -1,9 +1,12 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package get contains the "miso operator autopilot get-config" command. It
+// shows the current Autopilot configuration.
 package get
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 
@@ -12,12 +15,15 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso operator autopilot get-config" command. It writes
+// its output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
 	return c
 }
 
+// cmd is the "miso operator autopilot get-config" command.
 type cmd struct {
 	UI    cli.Ui
 	flags *flag.FlagSet
@@ -33,9 +39,11 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run shows the current Autopilot configuration. It returns 0 on success
+// and 1 on an error.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
@@ -70,17 +78,21 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
+// Synopsis returns a short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Display the current Autopilot configuration"
-const help = `
+const (
+	synopsis = "Display the current Autopilot configuration"
+	help     = `
 Usage: miso operator autopilot get-config [options]
 
   Displays the current Autopilot configuration.
 `
+)

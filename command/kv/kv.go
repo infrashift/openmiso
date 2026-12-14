@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package kv holds the parent command of the key-value store commands.
 package kv
 
 import (
@@ -8,13 +9,14 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the parent command of the key-value store commands.
 func New() *cmd {
 	return &cmd{}
 }
 
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 
@@ -26,8 +28,9 @@ func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }
 
-const synopsis = "Interact with the key-value store"
-const help = `
+const (
+	synopsis = "Interact with the key-value store"
+	help     = `
 Usage: miso kv <subcommand> [options] [args]
 
   This command has subcommands for interacting with OpenMiso's key-value
@@ -52,3 +55,4 @@ Usage: miso kv <subcommand> [options] [args]
 
   For more examples, ask for subcommand help or view the documentation.
 `
+)

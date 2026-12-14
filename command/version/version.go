@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package version contains the "miso version" command. It shows the version of the binary and the protocol.
 package version
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/version"
 )
 
+// New returns the "miso version" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -37,16 +39,17 @@ func (c *cmd) init() {
 		PrettyFormat,
 		fmt.Sprintf("Output format {%s}", strings.Join(GetSupportedFormats(), "|")))
 	c.help = flags.Usage(help, c.flags)
-
 }
 
+// RPCVersionInfo gives the RPC protocol versions of the agent.
 type RPCVersionInfo struct {
 	Default int
 	Min     int
 	Max     int
 }
 
-type VersionInfo struct {
+// Info gives the version information that the command writes.
+type Info struct {
 	HumanVersion string `json:"-"`
 	Version      string
 	Revision     string
@@ -67,14 +70,15 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// We parse this here because consul version is used in our 'smoke' tests and we want to fail early
+	// Parse the build date here. The smoke tests use the version command, and
+	// they must fail early.
 	buildDate, err := time.Parse(time.RFC3339, version.BuildDate)
 	if err != nil {
 		c.UI.Error(err.Error())
 		return 1
 	}
 
-	out, err := formatter.Format(&VersionInfo{
+	out, err := formatter.Format(&Info{
 		HumanVersion: version.GetHumanVersion(),
 		Version:      version.Version,
 		Revision:     version.GitCommit,

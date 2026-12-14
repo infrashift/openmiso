@@ -10,19 +10,23 @@ import (
 	"time"
 )
 
+// The output formats of the version command.
 const (
 	PrettyFormat string = "pretty"
 	JSONFormat   string = "json"
 )
 
+// Formatter writes the version information in an output format.
 type Formatter interface {
-	Format(info *VersionInfo) (string, error)
+	Format(info *Info) (string, error)
 }
 
+// GetSupportedFormats returns the supported output formats.
 func GetSupportedFormats() []string {
 	return []string{PrettyFormat, JSONFormat}
 }
 
+// NewFormatter returns the Formatter of the output format format.
 func NewFormatter(format string) (Formatter, error) {
 	switch format {
 	case PrettyFormat:
@@ -30,27 +34,30 @@ func NewFormatter(format string) (Formatter, error) {
 	case JSONFormat:
 		return newJSONFormatter(), nil
 	default:
-		return nil, fmt.Errorf("Unknown format: %s", format)
+		return nil, fmt.Errorf("unknown format: %s", format)
 	}
 }
 
+// prettyFormatter writes the version information as text.
 type prettyFormatter struct{}
 
+// newPrettyFormatter returns the Formatter of the pretty format.
 func newPrettyFormatter() Formatter {
 	return &prettyFormatter{}
 }
 
-func (_ *prettyFormatter) Format(info *VersionInfo) (string, error) {
+// Format writes the version information as text.
+func (*prettyFormatter) Format(info *Info) (string, error) {
 	var buffer bytes.Buffer
 	fmt.Fprintf(&buffer, "OpenMiso v%s\n", info.HumanVersion)
 	if info.Revision != "" {
-		buffer.WriteString(fmt.Sprintf("Revision %s\n", info.Revision))
+		fmt.Fprintf(&buffer, "Revision %s\n", info.Revision)
 	}
 
-	buffer.WriteString(fmt.Sprintf("Build Date %s\n", info.BuildDate.Format(time.RFC3339)))
+	fmt.Fprintf(&buffer, "Build Date %s\n", info.BuildDate.Format(time.RFC3339))
 
 	if info.FIPS != "" {
-		buffer.WriteString(fmt.Sprintf("FIPS: %s\n", info.FIPS))
+		fmt.Fprintf(&buffer, "FIPS: %s\n", info.FIPS)
 	}
 
 	var supplement string
@@ -58,22 +65,25 @@ func (_ *prettyFormatter) Format(info *VersionInfo) (string, error) {
 		supplement = fmt.Sprintf(" (agent will automatically use protocol >%d when speaking to compatible agents)",
 			info.RPC.Default)
 	}
-	buffer.WriteString(fmt.Sprintf("Protocol %d spoken by default, understands %d to %d%s\n",
-		info.RPC.Default, info.RPC.Min, info.RPC.Max, supplement))
+	fmt.Fprintf(&buffer, "Protocol %d spoken by default, understands %d to %d%s\n",
+		info.RPC.Default, info.RPC.Min, info.RPC.Max, supplement)
 
 	return buffer.String(), nil
 }
 
+// jsonFormatter writes the version information as indented JSON.
 type jsonFormatter struct{}
 
+// newJSONFormatter returns the Formatter of the JSON format.
 func newJSONFormatter() Formatter {
 	return &jsonFormatter{}
 }
 
-func (_ *jsonFormatter) Format(info *VersionInfo) (string, error) {
+// Format writes the version information as JSON.
+func (*jsonFormatter) Format(info *Info) (string, error) {
 	b, err := json.MarshalIndent(info, "", "   ")
 	if err != nil {
-		return "", fmt.Errorf("Failed to marshal version info: %v", err)
+		return "", fmt.Errorf("failed to marshal version info: %w", err)
 	}
 	return string(b), nil
 }

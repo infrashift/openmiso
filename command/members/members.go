@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package members contains the "miso members" command. It lists the members of the cluster.
 package members
 
 import (
@@ -20,8 +21,8 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
-// cmd is a Command implementation that queries a running
-// Consul agent what members are part of the cluster currently.
+// cmd is the "miso members" command. It asks an agent for the current
+// members of the cluster.
 type cmd struct {
 	UI    cli.Ui
 	help  string
@@ -36,6 +37,7 @@ type cmd struct {
 	filter       string
 }
 
+// New returns the "miso members" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -68,7 +70,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Compile the regexp
+	// Compile the regexp.
 	statusRe, err := regexp.Compile(c.statusFilter)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Failed to compile status regexp: %v", err))
@@ -93,40 +95,16 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Filter the results
-	n := len(members)
-	for i := 0; i < n; i++ {
-		member := members[i]
-		if member.Tags[consulapi.MemberTagKeyPartition] == "" {
-			member.Tags[consulapi.MemberTagKeyPartition] = "default"
-		}
-		if acl.IsDefaultPartition(member.Tags[consulapi.MemberTagKeyPartition]) {
-			if c.segment == consulapi.AllSegments && member.Tags[consulapi.MemberTagKeyRole] == consulapi.MemberTagValueRoleServer {
-				member.Tags[consulapi.MemberTagKeySegment] = "<all>"
-			} else if member.Tags[consulapi.MemberTagKeySegment] == "" {
-				member.Tags[consulapi.MemberTagKeySegment] = "<default>"
-			}
-		} else {
-			member.Tags[consulapi.MemberTagKeySegment] = ""
-		}
-		statusString := serf.MemberStatus(member.Status).String()
-		if !statusRe.MatchString(statusString) {
-			members[i], members[n-1] = members[n-1], members[i]
-			i--
-			n--
-			continue
-		}
-	}
-	members = members[:n]
+	members = filterMembers(members, statusRe, c.segment)
 
-	// No matching members
+	// No member matches.
 	if len(members) == 0 {
 		return 2
 	}
 
 	sort.Sort(ByMemberNamePartitionAndSegment(members))
 
-	// Generate the output
+	// Make the output.
 	var result []string
 	if c.detailed {
 		result = c.detailedOutput(members)
@@ -134,55 +112,85 @@ func (c *cmd) Run(args []string) int {
 		result = c.standardOutput(members)
 	}
 
-	// Generate the columnized version
+	// Make the columns.
 	output := columnize.Format(result, &columnize.Config{Delim: string([]byte{0x1f})})
 	c.UI.Output(output)
 
 	return 0
 }
 
+// filterMembers returns the members whose status matches statusRe. It also
+// sets the partition tag and the segment tag that the output shows.
+func filterMembers(members []*consulapi.AgentMember, statusRe *regexp.Regexp, segment string) []*consulapi.AgentMember {
+	out := make([]*consulapi.AgentMember, 0, len(members))
+	for _, member := range members {
+		setDisplayTags(member, segment)
+		if statusRe.MatchString(serf.MemberStatus(member.Status).String()) {
+			out = append(out, member)
+		}
+	}
+	return out
+}
+
+// setDisplayTags sets the partition tag and the segment tag of member for the
+// output. segment is the value of the -segment flag.
+func setDisplayTags(member *consulapi.AgentMember, segment string) {
+	tags := member.Tags
+	if tags[consulapi.MemberTagKeyPartition] == "" {
+		tags[consulapi.MemberTagKeyPartition] = "default"
+	}
+	switch {
+	case !acl.IsDefaultPartition(tags[consulapi.MemberTagKeyPartition]):
+		tags[consulapi.MemberTagKeySegment] = ""
+	case segment == consulapi.AllSegments && tags[consulapi.MemberTagKeyRole] == consulapi.MemberTagValueRoleServer:
+		tags[consulapi.MemberTagKeySegment] = "<all>"
+	case tags[consulapi.MemberTagKeySegment] == "":
+		tags[consulapi.MemberTagKeySegment] = "<default>"
+	}
+}
+
 // ByMemberNamePartitionAndSegment sorts members by name with a stable sort.
 //
 // 1. servers go at the top
-// 2. members of the default partition go next (including segments)
+// 2. members of the default partition go next, with their segments
 // 3. members of partitions follow
 type ByMemberNamePartitionAndSegment []*consulapi.AgentMember
 
 func (m ByMemberNamePartitionAndSegment) Len() int      { return len(m) }
 func (m ByMemberNamePartitionAndSegment) Swap(i, j int) { m[i], m[j] = m[j], m[i] }
 func (m ByMemberNamePartitionAndSegment) Less(i, j int) bool {
-	tags_i := parseTags(m[i].Tags)
-	tags_j := parseTags(m[j].Tags)
+	tagsI := parseTags(m[i].Tags)
+	tagsJ := parseTags(m[j].Tags)
 
 	// put role=consul first
 	switch {
-	case tags_i.role == consulapi.MemberTagValueRoleServer && tags_j.role != consulapi.MemberTagValueRoleServer:
+	case tagsI.role == consulapi.MemberTagValueRoleServer && tagsJ.role != consulapi.MemberTagValueRoleServer:
 		return true
-	case tags_i.role != consulapi.MemberTagValueRoleServer && tags_j.role == consulapi.MemberTagValueRoleServer:
+	case tagsI.role != consulapi.MemberTagValueRoleServer && tagsJ.role == consulapi.MemberTagValueRoleServer:
 		return false
 	}
 
 	// then the default partitions
 	switch {
-	case isDefault(tags_i.partition) && !isDefault(tags_j.partition):
+	case isDefault(tagsI.partition) && !isDefault(tagsJ.partition):
 		return true
-	case !isDefault(tags_i.partition) && isDefault(tags_j.partition):
+	case !isDefault(tagsI.partition) && isDefault(tagsJ.partition):
 		return false
 	}
 
 	// then by segments within the default
 	switch {
-	case tags_i.segment < tags_j.segment:
+	case tagsI.segment < tagsJ.segment:
 		return true
-	case tags_i.segment > tags_j.segment:
+	case tagsI.segment > tagsJ.segment:
 		return false
 	}
 
 	// then by partitions
 	switch {
-	case tags_i.partition < tags_j.partition:
+	case tagsI.partition < tagsJ.partition:
 		return true
-	case tags_i.partition > tags_j.partition:
+	case tagsI.partition > tagsJ.partition:
 		return false
 	}
 
@@ -195,8 +203,8 @@ func isDefault(s string) bool {
 	return s == "" || s == "default"
 }
 
-// standardOutput is used to dump the most useful information about nodes
-// in a more human-friendly format
+// standardOutput returns the most useful information about the members in a
+// format that is easy to read.
 func (c *cmd) standardOutput(members []*consulapi.AgentMember) []string {
 	result := make([]string, 0, len(members))
 	header := "Node\x1fAddress\x1fStatus\x1fType\x1fBuild\x1fProtocol\x1fDC\x1fPartition\x1fSegment"
@@ -250,8 +258,8 @@ func parseTags(tags map[string]string) decodedTags {
 	}
 }
 
-// detailedOutput is used to dump all known information about nodes in
-// their raw format
+// detailedOutput returns all the known information about the members in
+// their raw format.
 func (c *cmd) detailedOutput(members []*consulapi.AgentMember) []string {
 	result := make([]string, 0, len(members))
 	header := "Node\x1fAddress\x1fStatus\x1fTags"
@@ -265,7 +273,7 @@ func (c *cmd) detailedOutput(members []*consulapi.AgentMember) []string {
 		sort.Strings(tagKeys)
 
 		// Format the tags as tag1=v1,tag2=v2,...
-		var tagPairs []string
+		tagPairs := make([]string, 0, len(tagKeys))
 		for _, key := range tagKeys {
 			tagPairs = append(tagPairs, fmt.Sprintf("%s=%s", key, member.Tags[key]))
 		}

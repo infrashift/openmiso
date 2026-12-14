@@ -20,14 +20,14 @@ func TestGetFromArgs(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	// Create some intentions.
 
-	//nolint:staticcheck
+	//nolint:staticcheck // SA1019: the test needs the intention ID from the old API.
 	id0, _, err := client.Connect().IntentionCreate(&api.Intention{
 		SourceName:      "a",
 		DestinationName: "b",
@@ -35,7 +35,7 @@ func TestGetFromArgs(t *testing.T) {
 	}, nil)
 	require.NoError(t, err)
 
-	// Ensure "y" is L7
+	// Make "y" an L7 intention.
 	_, _, err = client.ConfigEntries().Set(&api.ServiceConfigEntry{
 		Kind:     api.ServiceDefaults,
 		Name:     "y",

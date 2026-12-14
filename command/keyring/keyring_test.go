@@ -33,9 +33,9 @@ func TestKeyringCommand(t *testing.T) {
 
 	// Begin with a single key
 	a1 := agent.NewTestAgent(t, `encrypt_file: "`+testutil.SecretFile(t, key1)+`"`)
-	defer a1.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a1.Shutdown()) })
 
-	// The LAN and WAN keyrings were initialized with key1
+	// The test agent starts the LAN and WAN keyrings with key1.
 	out := listKeys(t, a1.HTTPAddr())
 	if !strings.Contains(out, "dc1 (LAN):\n  "+key1) {
 		t.Fatalf("bad: %#v", out)
@@ -50,7 +50,7 @@ func TestKeyringCommand(t *testing.T) {
 	// Install the second key onto the keyring
 	installKey(t, a1.HTTPAddr(), key2)
 
-	// Both keys should be present
+	// The output must have the two keys.
 	out = listKeys(t, a1.HTTPAddr())
 	for _, key := range []string{key1, key2} {
 		if !strings.Contains(out, key) {
@@ -61,7 +61,7 @@ func TestKeyringCommand(t *testing.T) {
 	// Rotate to key2, remove key1
 	useKey(t, a1.HTTPAddr(), key2)
 
-	// New key should be present
+	// The output must have the new key.
 	out = listPrimaryKeys(t, a1.HTTPAddr())
 	if strings.Contains(out, key1) {
 		t.Fatalf("bad: %#v", out)
@@ -164,7 +164,7 @@ func listPrimaryKeys(t *testing.T, addr string) string {
 	return ui.OutputWriter.String()
 }
 
-func installKey(t *testing.T, addr string, key string) {
+func installKey(t *testing.T, addr, key string) {
 	ui := cli.NewMockUi()
 	c := New(ui)
 
@@ -175,7 +175,7 @@ func installKey(t *testing.T, addr string, key string) {
 	}
 }
 
-func useKey(t *testing.T, addr string, key string) {
+func useKey(t *testing.T, addr, key string) {
 	ui := cli.NewMockUi()
 	c := New(ui)
 
@@ -186,7 +186,7 @@ func useKey(t *testing.T, addr string, key string) {
 	}
 }
 
-func removeKey(t *testing.T, addr string, key string) {
+func removeKey(t *testing.T, addr, key string) {
 	ui := cli.NewMockUi()
 	c := New(ui)
 

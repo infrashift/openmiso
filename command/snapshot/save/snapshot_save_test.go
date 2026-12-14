@@ -4,6 +4,7 @@
 package save
 
 import (
+	"bytes"
 	"crypto/rand"
 	"fmt"
 	"io"
@@ -52,7 +53,7 @@ func TestSnapshotSaveCommand_Validation(t *testing.T) {
 		ui := cli.NewMockUi()
 		c := New(ui)
 
-		// Ensure our buffer is always clear
+		// Clear the buffers before each case.
 		if ui.ErrorWriter != nil {
 			ui.ErrorWriter.Reset()
 		}
@@ -72,6 +73,65 @@ func TestSnapshotSaveCommand_Validation(t *testing.T) {
 	}
 }
 
+// TestSnapshotSaveCommand_AppendFileNameBadClient verifies that the command
+// shows the client error and does not panic. Before the fix, the command used
+// the nil client to get the datacenter.
+func TestSnapshotSaveCommand_AppendFileNameBadClient(t *testing.T) {
+	t.Parallel()
+
+	dir := testutil.TempDir(t, "snapshot")
+	file := filepath.Join(dir, "backup.tgz")
+
+	for _, value := range []string{"dc", "version"} {
+		ui := cli.NewMockUi()
+		c := New(ui)
+		args := []string{
+			"-token-file=" + filepath.Join(dir, "no-such-token-file"),
+			"-append-filename=" + value,
+			file,
+		}
+
+		code := c.Run(args)
+		require.Equal(t, 1, code, value)
+		require.Contains(t, ui.ErrorWriter.String(), "Error connecting to OpenMiso agent", value)
+
+		entries, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		require.Empty(t, entries, value)
+	}
+}
+
+// TestSnapshotSaveCommand_AppendFileNameBadDatacenter verifies that the
+// command does not panic when the datacenter of the agent is not a string.
+// Before the fix, an unchecked type assertion caused a panic.
+func TestSnapshotSaveCommand_AppendFileNameBadDatacenter(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/v1/agent/self" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if _, err := w.Write([]byte(`{"Config": {"Datacenter": 5}}`)); err != nil {
+			t.Errorf("write of the fake response failed: %v", err)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	ui := cli.NewMockUi()
+	c := New(ui)
+	dir := testutil.TempDir(t, "snapshot")
+	args := []string{
+		"-http-addr=" + srv.Listener.Addr().String(),
+		"-append-filename=dc",
+		filepath.Join(dir, "backup.tgz"),
+	}
+
+	code := c.Run(args)
+	require.Equal(t, 1, code)
+	require.Contains(t, ui.ErrorWriter.String(), "Error saving snapshot")
+}
+
 func TestSnapshotSaveCommandWithAppendFileNameFlag(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
@@ -79,7 +139,7 @@ func TestSnapshotSaveCommandWithAppendFileNameFlag(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -103,15 +163,16 @@ func TestSnapshotSaveCommandWithAppendFileNameFlag(t *testing.T) {
 	dc, ok := cfg["Datacenter"]
 	require.True(t, ok)
 
-	datacenter := dc.(string)
+	datacenter, ok := dc.(string)
+	require.True(t, ok)
 
-	operatorHealth, error := client.Operator().AutopilotServerHealth(nil)
-	require.NoError(t, error)
+	operatorHealth, err := client.Operator().AutopilotServerHealth(nil)
+	require.NoError(t, err)
 
 	var version string
-	for _, server := range operatorHealth.Servers {
-		if server.Leader {
-			version = server.Version
+	for i := range operatorHealth.Servers {
+		if operatorHealth.Servers[i].Leader {
+			version = operatorHealth.Servers[i].Version
 		}
 	}
 
@@ -124,17 +185,18 @@ func TestSnapshotSaveCommandWithAppendFileNameFlag(t *testing.T) {
 
 	fi, err := os.Stat(newFilePath)
 	require.NoError(t, err)
-	require.Equal(t, fi.Mode(), os.FileMode(0600))
+	require.Equal(t, os.FileMode(0o600), fi.Mode())
 
-	f, err := os.Open(newFilePath)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
-	defer f.Close()
+	restoreFile(t, client, newFilePath)
+}
 
-	if err := client.Snapshot().Restore(nil, f); err != nil {
-		t.Fatalf("err: %v", err)
-	}
+// restoreFile sends the snapshot in the file to the agent of the client.
+func restoreFile(t *testing.T, client *api.Client, file string) {
+	t.Helper()
+	data, err := os.ReadFile(file) //nolint:gosec // G304: the test makes the path.
+	require.NoError(t, err)
+
+	require.NoError(t, client.Snapshot().Restore(nil, bytes.NewReader(data)))
 }
 
 func TestSnapshotSaveCommand(t *testing.T) {
@@ -144,7 +206,7 @@ func TestSnapshotSaveCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -164,17 +226,9 @@ func TestSnapshotSaveCommand(t *testing.T) {
 
 	fi, err := os.Stat(file)
 	require.NoError(t, err)
-	require.Equal(t, fi.Mode(), os.FileMode(0600))
+	require.Equal(t, os.FileMode(0o600), fi.Mode())
 
-	f, err := os.Open(file)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
-	defer f.Close()
-
-	if err := client.Snapshot().Restore(nil, f); err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	restoreFile(t, client, file)
 }
 
 func TestSnapshotSaveCommand_TruncatedStream(t *testing.T) {
@@ -184,10 +238,10 @@ func TestSnapshotSaveCommand_TruncatedStream(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
-	// Seed it with 64K of random data just so we have something to work with.
+	// Put 64K of random data in the KV store. The snapshot then has data in it.
 	{
 		blob := make([]byte, 64*1024)
 		_, err := rand.Read(blob)
@@ -202,10 +256,10 @@ func TestSnapshotSaveCommand_TruncatedStream(t *testing.T) {
 	{
 		rc, _, err := client.Snapshot().Save(nil)
 		require.NoError(t, err)
-		defer rc.Close()
 
 		inputData, err = io.ReadAll(rc)
 		require.NoError(t, err)
+		require.NoError(t, rc.Close())
 	}
 
 	var fakeResult atomic.Value
@@ -216,7 +270,7 @@ func TestSnapshotSaveCommand_TruncatedStream(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		if req.Method != "GET" {
+		if req.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
@@ -227,15 +281,24 @@ func TestSnapshotSaveCommand_TruncatedStream(t *testing.T) {
 			return
 		}
 
-		data := raw.([]byte)
-		_, _ = w.Write(data)
+		data, ok := raw.([]byte)
+		if !ok {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Errorf("write of the fake snapshot failed: %v", err)
+		}
 	}))
 	t.Cleanup(srv.Close)
 
-	// Wait until the server is actually listening.
+	// Wait until the server accepts connections.
 	retry.Run(t, func(r *retry.R) {
-		resp, err := srv.Client().Get(srv.URL + "/not-real")
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/not-real", http.NoBody)
 		require.NoError(r, err)
+		resp, err := srv.Client().Do(req)
+		require.NoError(r, err)
+		require.NoError(r, resp.Body.Close())
 		require.Equal(r, http.StatusNotFound, resp.StatusCode)
 	})
 
@@ -264,8 +327,7 @@ func TestSnapshotSaveCommand_TruncatedStream(t *testing.T) {
 			require.Contains(t, output, "Error verifying snapshot file")
 			require.Contains(t, output, "EOF")
 
-			// file should not have been created
-
+			// The command must not make the file.
 			_, err := os.Stat(file)
 			require.Error(t, err, "file is not supposed to exist")
 			require.True(t, os.IsNotExist(err), "file is not supposed to exist")

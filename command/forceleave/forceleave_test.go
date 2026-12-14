@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/cli"
 	"github.com/hashicorp/serf/serf"
+	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
@@ -30,8 +31,8 @@ func TestForceLeaveCommand(t *testing.T) {
 	t.Parallel()
 	a1 := agent.NewTestAgent(t, ``)
 	a2 := agent.NewTestAgent(t, ``)
-	defer a1.Shutdown()
-	defer a2.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a1.Shutdown()) })
+	t.Cleanup(func() { require.NoError(t, a2.Shutdown()) })
 
 	_, err := a2.JoinLAN([]string{a1.Config.SerfBindAddrLAN.String()}, nil)
 	if err != nil {
@@ -39,7 +40,7 @@ func TestForceLeaveCommand(t *testing.T) {
 	}
 
 	// Forcibly shutdown a2 so that it appears "failed" in a1
-	a2.Shutdown()
+	require.NoError(t, a2.Shutdown())
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -72,7 +73,7 @@ func TestForceLeaveCommand_NoNodeWithName(t *testing.T) {
 
 	t.Parallel()
 	a1 := agent.NewTestAgent(t, ``)
-	defer a1.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a1.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -94,9 +95,9 @@ func TestForceLeaveCommand_prune(t *testing.T) {
 
 	t.Parallel()
 	a1 := agent.StartTestAgent(t, agent.TestAgent{Name: "Agent1"})
-	defer a1.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a1.Shutdown()) })
 	a2 := agent.StartTestAgent(t, agent.TestAgent{Name: "Agent2"})
-	defer a2.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a2.Shutdown()) })
 
 	_, err := a2.JoinLAN([]string{a1.Config.SerfBindAddrLAN.String()}, nil)
 	if err != nil {
@@ -104,7 +105,7 @@ func TestForceLeaveCommand_prune(t *testing.T) {
 	}
 
 	// Forcibly shutdown a2 so that it appears "failed" in a1
-	a2.Shutdown()
+	require.NoError(t, a2.Shutdown())
 
 	ui := cli.NewMockUi()
 	c := New(ui)
@@ -126,7 +127,6 @@ func TestForceLeaveCommand_prune(t *testing.T) {
 			r.Fatalf("should have 1 members, got %#v", m)
 		}
 	})
-
 }
 
 func TestForceLeaveCommand_noAddrs(t *testing.T) {

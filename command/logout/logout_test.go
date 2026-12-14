@@ -43,7 +43,7 @@ func TestLogoutCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -172,7 +172,7 @@ func TestLogoutCommand_k8s(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -248,7 +248,7 @@ func TestLogoutCommand_k8s(t *testing.T) {
 				Config: map[string]interface{}{
 					"Host":   testSrv.Addr(),
 					"CACert": testSrv.CACert(),
-					// the "A" jwt will be the one with token review privs
+					// The "A" JWT has the token review permissions.
 					"ServiceAccountJWT": acl.TestKubernetesJWT_A,
 				},
 			},

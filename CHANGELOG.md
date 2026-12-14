@@ -40,6 +40,7 @@ change it.
 
 ### Added
 
+- The Go API has `Operator.RaftLeaderTransferToID`. It moves the Raft leadership to the server with a given ID.
 - `miso agent -version` prints the version and stops.
 - `miso agent --tag key=value` sets each field with a `@tag(key)` attribute in the configuration files. The attribute can give a type: `@tag(port,type=int)`. A tag that no file declares is an error.
 - `miso agent --validate-only` unifies the configuration, prints it as CUE and stops. The agent does not start.
@@ -57,6 +58,7 @@ change it.
 
 ### Changed
 
+- `miso keyring` and `miso troubleshoot upstreams` write their lists in sorted order. Before, the order changed from one run to the next.
 - The ID errors of the `miso acl` commands start with a lowercase letter, for example "no such policy ID with prefix" and "malformed -service-identity argument".
 - The errors of `DiscoveryChain.Get` for an empty name and of `Txn.Txn` for an unexpected response start with a lowercase letter.
 - `Operator.LicenseReset` and `Operator.LicensePut` of the Go API have the standard `Deprecated:` marker. Consul 1.10 removed their endpoint.
@@ -304,6 +306,17 @@ change it.
 
 ### Fixed
 
+- `miso kv put -base64` with data that does not decode writes nothing and exits with 1. Before, it wrote a part of the data over the key, said "Success!" and exited with 0.
+- `miso debug -output dir/` with a final slash writes `dir.tar.gz`. Before, the command deleted the archive after it wrote it, and still said that it saved the archive.
+- `miso debug` stops when `-capture=pprof` is the last target and the agent has no pprof. Before, the command wrote the same warning for all time.
+- `miso debug` says "interval must be longer than 5s" for an interval that is too short. Before, the error gave the minimum duration.
+- `miso operator raft transfer-leader -id` sends the ID to the server. Before, the command ignored the flag, and the server selected the new leader.
+- `miso operator raft list-peers` shows 0 commits when a follower has a higher index than the leader. Before, it showed about 1.8e19 commits.
+- `miso operator autopilot state` shows its own help. Before, it showed the help of `get-config`.
+- `miso snapshot save -append-filename` and `miso snapshot inspect -kvdetails` show an error for a bad client, a negative `-kvdepth` or a bad KV entry. Before, they stopped with a panic.
+- `miso intention create -file -` reads the intention from stdin, as the help says.
+- `miso kv put -release` shows the error when the release fails. Before, it showed the key.
+- Some usage texts and error texts of `miso kv`, `miso operator`, `miso debug` and `miso snapshot` have corrected words.
 - `miso connect envoy` applies the Prometheus TLS flags only to the Prometheus listener, as the flag help says. Before, the `/stats` listener and the ready listener also got TLS and a copy of the secrets, and Envoy did not start.
 - `miso connect envoy -register -gateway` with `-sidecar-for` keeps the locality of the sidecar proxy in the gateway registration.
 - `miso connect proxy -pprof-addr` sets a timeout for the request headers.
@@ -507,6 +520,8 @@ change it.
 
 ### Security
 
+- `miso debug` writes its files with the mode 0600 and makes its directories with the mode 0700. Before, other users could read the configuration, the logs and the profiles in the debug output. The command also makes the output directory in one step, so it does not use a directory that already exists.
+- `snapshot.Read`, which `miso snapshot inspect` and the restore of a server use, removes its temp file when the snapshot is not correct. Before, the temp file kept a part of the snapshot data, with secrets.
 - The public listener of a connect proxy does not go out without its
   authorization filter and its TLS context. Before, a failure of one of
   these steps sent the listener without them. Now the listener update fails.

@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package proxy contains the "miso troubleshoot proxy" command. It finds faults in the configuration of an Envoy proxy.
 package proxy
 
 import (
@@ -14,6 +15,7 @@ import (
 	troubleshoot "github.com/infrashift/openmiso/troubleshoot/proxy"
 )
 
+// New returns the "miso troubleshoot proxy" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -51,7 +53,6 @@ func (c *cmd) init() {
 }
 
 func (c *cmd) Run(args []string) int {
-
 	if err := c.flags.Parse(args); err != nil {
 		c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
 		return 1
@@ -69,8 +70,8 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Envoy requires IP addresses to bind too when using static so resolve DNS or
-	// localhost here.
+	// With a static configuration, Envoy needs IP addresses to bind to. So
+	// resolve the DNS name or localhost here.
 	adminBindIP, err := net.ResolveIPAddr("ip", adminAddr)
 	if err != nil {
 		c.UI.Error("Failed to resolve Envoy admin endpoint: " + err.Error())

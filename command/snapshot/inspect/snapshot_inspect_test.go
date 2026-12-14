@@ -5,30 +5,32 @@ package inspect
 
 import (
 	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/hashicorp/cli"
 	"github.com/stretchr/testify/require"
 )
 
-// update allows golden files to be updated based on the current output.
+// update makes the tests write the current output to the golden files.
 var update = flag.Bool("update", false, "update golden files")
 
-// golden reads and optionally writes the expected data to the golden file,
-// returning the contents as a string.
+// golden returns the expected data from the golden file. With the -update
+// flag, it writes the data to the golden file first.
 func golden(t *testing.T, name, got string) string {
 	t.Helper()
 
 	golden := filepath.Join("testdata", name+".golden")
 	if *update && got != "" {
-		err := os.WriteFile(golden, []byte(got), 0644)
+		err := os.WriteFile(golden, []byte(got), 0o600)
 		require.NoError(t, err)
 	}
 
-	expected, err := os.ReadFile(golden)
+	expected, err := os.ReadFile(golden) //nolint:gosec // G304: the test makes the path from the test name.
 	require.NoError(t, err)
 
 	return string(expected)
@@ -61,7 +63,7 @@ func TestSnapshotInspectCommand_Validation(t *testing.T) {
 	}
 
 	for name, tc := range cases {
-		// Ensure our buffer is always clear
+		// Clear the buffers before each case.
 		if ui.ErrorWriter != nil {
 			ui.ErrorWriter.Reset()
 		}
@@ -82,13 +84,12 @@ func TestSnapshotInspectCommand_Validation(t *testing.T) {
 }
 
 func TestSnapshotInspectCommand(t *testing.T) {
-
-	filepath := "./testdata/backup.snap"
+	snapFile := "./testdata/backup.snap"
 
 	// Inspect the snapshot
 	ui := cli.NewMockUi()
 	c := New(ui)
-	args := []string{filepath}
+	args := []string{snapFile}
 
 	code := c.Run(args)
 	if code != 0 {
@@ -100,13 +101,12 @@ func TestSnapshotInspectCommand(t *testing.T) {
 }
 
 func TestSnapshotInspectKVDetailsCommand(t *testing.T) {
-
-	filepath := "./testdata/backupWithKV.snap"
+	snapFile := "./testdata/backupWithKV.snap"
 
 	// Inspect the snapshot
 	ui := cli.NewMockUi()
 	c := New(ui)
-	args := []string{"-kvdetails", filepath}
+	args := []string{"-kvdetails", snapFile}
 
 	code := c.Run(args)
 	if code != 0 {
@@ -118,13 +118,12 @@ func TestSnapshotInspectKVDetailsCommand(t *testing.T) {
 }
 
 func TestSnapshotInspectKVDetailsDepthCommand(t *testing.T) {
-
-	filepath := "./testdata/backupWithKV.snap"
+	snapFile := "./testdata/backupWithKV.snap"
 
 	// Inspect the snapshot
 	ui := cli.NewMockUi()
 	c := New(ui)
-	args := []string{"-kvdetails", "-kvdepth", "3", filepath}
+	args := []string{"-kvdetails", "-kvdepth", "3", snapFile}
 
 	code := c.Run(args)
 	if code != 0 {
@@ -136,13 +135,12 @@ func TestSnapshotInspectKVDetailsDepthCommand(t *testing.T) {
 }
 
 func TestSnapshotInspectKVDetailsDepthFilterCommand(t *testing.T) {
-
-	filepath := "./testdata/backupWithKV.snap"
+	snapFile := "./testdata/backupWithKV.snap"
 
 	// Inspect the snapshot
 	ui := cli.NewMockUi()
 	c := New(ui)
-	args := []string{"-kvdetails", "-kvdepth", "3", "-kvfilter", "vault/logical", filepath}
+	args := []string{"-kvdetails", "-kvdepth", "3", "-kvfilter", "vault/logical", snapFile}
 
 	code := c.Run(args)
 	if code != 0 {
@@ -153,14 +151,14 @@ func TestSnapshotInspectKVDetailsDepthFilterCommand(t *testing.T) {
 	require.Equal(t, want, ui.OutputWriter.String())
 }
 
-// TestSnapshotInspectCommandRaw test reading a snaphost directly from a raft
-// data dir.
+// TestSnapshotInspectCommandRaw tests a snapshot that the command reads
+// directly from a raft data directory.
 func TestSnapshotInspectCommandRaw(t *testing.T) {
-	filepath := "./testdata/raw/state.bin"
+	snapFile := "./testdata/raw/state.bin"
 
 	ui := cli.NewMockUi()
 	c := New(ui)
-	args := []string{filepath}
+	args := []string{snapFile}
 
 	code := c.Run(args)
 	if code != 0 {
@@ -172,18 +170,64 @@ func TestSnapshotInspectCommandRaw(t *testing.T) {
 }
 
 func TestSnapshotInspectInvalidFile(t *testing.T) {
-	// Attempt to open a non-snapshot file.
-	filepath := "./testdata/TestSnapshotInspectCommand.golden"
+	// Try to open a file that is not a snapshot.
+	snapFile := "./testdata/TestSnapshotInspectCommand.golden"
 
 	// Inspect the snapshot
 	ui := cli.NewMockUi()
 	c := New(ui)
-	args := []string{filepath}
+	args := []string{snapFile}
 
 	code := c.Run(args)
-	// Just check it was an error code returned and not a panic - originally this
-	// would panic.
+	// Make sure that the command returns an error code and does not panic.
+	// The old code had a panic here.
 	if code == 0 {
-		t.Fatalf("should return an error code")
+		t.Fatalf("expected an error code")
 	}
+}
+
+// TestSnapshotInspectNegativeKVDepth verifies that the command rejects a
+// negative -kvdepth value. Before the fix, the value caused a panic.
+func TestSnapshotInspectNegativeKVDepth(t *testing.T) {
+	t.Parallel()
+	ui := cli.NewMockUi()
+	c := New(ui)
+	args := []string{"-kvdetails", "-kvdepth", "-1", "./testdata/backupWithKV.snap"}
+
+	code := c.Run(args)
+	require.Equal(t, 1, code)
+	require.Contains(t, ui.ErrorWriter.String(), "Invalid -kvdepth value -1")
+	require.Empty(t, ui.OutputWriter.String())
+}
+
+// TestSnapshotInspectKVEnhanceBadEntry verifies that a KV entry with an
+// unexpected structure gives an error. Before the fix, it caused a panic.
+func TestSnapshotInspectKVEnhanceBadEntry(t *testing.T) {
+	t.Parallel()
+	cases := map[string]interface{}{
+		"entry is not a map": "not a map",
+		"key is not a text":  map[string]interface{}{"Key": 5},
+	}
+	for name, val := range cases {
+		c := New(cli.NewMockUi())
+		c.kvDetails = true
+		info := SnapshotInfo{StatsKV: make(map[string]typeStats)}
+
+		err := c.kvEnhance("KVS", val, 1, &info)
+		require.Error(t, err, name)
+		require.Empty(t, info.StatsKV, name)
+		require.Zero(t, info.TotalSizeKV, name)
+	}
+}
+
+// TestCountingReaderDataWithEOF verifies that the reader counts the bytes
+// that a read returns together with an error.
+func TestCountingReaderDataWithEOF(t *testing.T) {
+	t.Parallel()
+	cr := &countingReader{wrappedReader: iotest.DataErrReader(strings.NewReader("abcdef"))}
+
+	data, err := io.ReadAll(cr)
+	require.NoError(t, err)
+	require.Equal(t, "abcdef", string(data))
+	require.Equal(t, 6, cr.read)
 }

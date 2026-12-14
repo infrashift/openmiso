@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package intention holds the parent command of the intention commands and
+// the helpers that the subcommands use.
 package intention
 
 import (
@@ -8,13 +10,14 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the parent command of the intention commands.
 func New() *cmd {
 	return &cmd{}
 }
 
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 
@@ -26,8 +29,9 @@ func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }
 
-const synopsis = "Interact with Connect service intentions"
-const help = `
+const (
+	synopsis = "Interact with Connect service intentions"
+	help     = `
 Usage: miso intention <subcommand> [options] [args]
 
   This command has subcommands for interacting with intentions. Intentions
@@ -53,3 +57,4 @@ Usage: miso intention <subcommand> [options] [args]
 
   For more examples, ask for subcommand help or view the documentation.
 `
+)

@@ -1,17 +1,18 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package delete holds the "miso intention delete" command.
 package delete
 
 import (
 	"flag"
 	"fmt"
-	"io"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso intention delete" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -23,9 +24,6 @@ type cmd struct {
 	flags *flag.FlagSet
 	http  *flags.HTTPFlags
 	help  string
-
-	// testStdin is the input for testing.
-	testStdin io.Reader
 }
 
 func (c *cmd) init() {
@@ -37,6 +35,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -53,7 +52,7 @@ func (c *cmd) Run(args []string) int {
 	case 1:
 		// old-style
 		id := args[0]
-		//nolint:staticcheck
+		//nolint:staticcheck // SA1019: the CLI keeps the ID form of the old API.
 		_, err = client.Connect().IntentionDelete(id, nil)
 
 	case 2:
@@ -71,7 +70,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	c.UI.Output(fmt.Sprintf("Intention deleted."))
+	c.UI.Output("Intention deleted.")
 	return 0
 }
 

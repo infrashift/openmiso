@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package raft contains the "miso operator raft" command. Its subcommands operate on the Raft peers.
 package raft
 
 import (
@@ -8,20 +9,26 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso operator raft" command. It only shows the help of its
+// subcommands.
 func New() *cmd {
 	return &cmd{}
 }
 
+// cmd is the "miso operator raft" command.
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+// Run shows the help.
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 
+// Synopsis returns a short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }

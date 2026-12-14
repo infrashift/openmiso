@@ -14,7 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TODO(intentions): add test for viewing permissions and ID-less
+// TODO(intentions): add a test that shows the permissions and a test for an
+// intention with no ID.
 
 func TestIntentionGet_noTabs(t *testing.T) {
 	t.Parallel()
@@ -46,10 +47,9 @@ func TestIntentionGet_Validation(t *testing.T) {
 
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-
 			c.init()
 
-			// Ensure our buffer is always clear
+			// Clear the buffers before each case.
 			if ui.ErrorWriter != nil {
 				ui.ErrorWriter.Reset()
 			}
@@ -72,7 +72,7 @@ func TestIntentionGet_id(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -81,7 +81,7 @@ func TestIntentionGet_id(t *testing.T) {
 	var id string
 	{
 		var err error
-		//nolint:staticcheck
+		//nolint:staticcheck // SA1019: the test needs the intention ID from the old API.
 		id, _, err = client.Connect().IntentionCreate(&api.Intention{
 			SourceName:      "web",
 			DestinationName: "db",
@@ -110,7 +110,7 @@ func TestIntentionGet_srcDst(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -119,7 +119,7 @@ func TestIntentionGet_srcDst(t *testing.T) {
 	var id string
 	{
 		var err error
-		//nolint:staticcheck
+		//nolint:staticcheck // SA1019: the test needs the intention ID from the old API.
 		id, _, err = client.Connect().IntentionCreate(&api.Intention{
 			SourceName:      "web",
 			DestinationName: "db",
@@ -148,7 +148,7 @@ func TestIntentionGet_verticalBar(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
@@ -159,7 +159,7 @@ func TestIntentionGet_verticalBar(t *testing.T) {
 	var id string
 	{
 		var err error
-		//nolint:staticcheck
+		//nolint:staticcheck // SA1019: the test needs the intention ID from the old API.
 		id, _, err = client.Connect().IntentionCreate(&api.Intention{
 			SourceName:      sourceName,
 			DestinationName: "db",
@@ -178,7 +178,7 @@ func TestIntentionGet_verticalBar(t *testing.T) {
 	}
 	require.Equal(t, 0, c.Run(args), ui.ErrorWriter.String())
 
-	// Check for sourceName presense because it should not be parsed by
-	// columnize
+	// Make sure that the output contains sourceName. Columnize must not
+	// parse it.
 	require.Contains(t, ui.OutputWriter.String(), sourceName)
 }

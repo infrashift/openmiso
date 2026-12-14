@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
+	"github.com/stretchr/testify/require"
 )
 
 func TestOperatorRaftTransferLeaderCommand_noTabs(t *testing.T) {
@@ -18,8 +19,8 @@ func TestOperatorRaftTransferLeaderCommand_noTabs(t *testing.T) {
 	}
 }
 
-// This only test that the command behave correctly when only one agent is present
-// and no leadership transfer is possible, testing for the functionality will be done at the RPC level.
+// This test checks the command with only one agent. No leadership transfer is
+// possible then. The RPC tests check the transfer itself.
 func TestOperatorRaftTransferLeaderWithSingleNode(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
@@ -27,7 +28,7 @@ func TestOperatorRaftTransferLeaderWithSingleNode(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	expected := "cannot find peer"
 

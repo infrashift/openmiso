@@ -46,7 +46,7 @@ func TestSnapshotRestoreCommand_Validation(t *testing.T) {
 	}
 
 	for name, tc := range cases {
-		// Ensure our buffer is always clear
+		// Clear the buffers before each case.
 		if ui.ErrorWriter != nil {
 			ui.ErrorWriter.Reset()
 		}
@@ -73,7 +73,7 @@ func TestSnapshotRestoreCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -86,23 +86,12 @@ func TestSnapshotRestoreCommand(t *testing.T) {
 		file,
 	}
 
-	f, err := os.Create(file)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
-
 	snap, _, err := client.Snapshot().Save(nil)
-	if err != nil {
-		f.Close()
-		t.Fatalf("err: %v", err)
-	}
-	if _, err := io.Copy(f, snap); err != nil {
-		f.Close()
-		t.Fatalf("err: %v", err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	require.NoError(t, err)
+	data, err := io.ReadAll(snap)
+	require.NoError(t, err)
+	require.NoError(t, snap.Close())
+	require.NoError(t, os.WriteFile(file, data, 0o600))
 
 	code := c.Run(args)
 	if code != 0 {
@@ -117,10 +106,10 @@ func TestSnapshotRestoreCommand_TruncatedSnapshot(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
-	// Seed it with 64K of random data just so we have something to work with.
+	// Put 64K of random data in the KV store. The snapshot then has data in it.
 	{
 		blob := make([]byte, 64*1024)
 		_, err := rand.Read(blob)
@@ -135,10 +124,10 @@ func TestSnapshotRestoreCommand_TruncatedSnapshot(t *testing.T) {
 	{
 		rc, _, err := client.Snapshot().Save(nil)
 		require.NoError(t, err)
-		defer rc.Close()
 
 		inputData, err = io.ReadAll(rc)
 		require.NoError(t, err)
+		require.NoError(t, rc.Close())
 	}
 
 	dir := testutil.TempDir(t, "snapshot")
@@ -152,7 +141,7 @@ func TestSnapshotRestoreCommand_TruncatedSnapshot(t *testing.T) {
 			c := New(ui)
 
 			file := filepath.Join(dir, "backup.tgz")
-			require.NoError(t, os.WriteFile(file, data, 0644))
+			require.NoError(t, os.WriteFile(file, data, 0o600))
 			args := []string{
 				"-http-addr=" + a.HTTPAddr(),
 				file,

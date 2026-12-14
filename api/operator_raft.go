@@ -64,10 +64,20 @@ func (op *Operator) RaftGetConfiguration(q *QueryOptions) (*RaftConfiguration, e
 	return &out, nil
 }
 
-// RaftLeaderTransfer moves the Raft leadership to another node.
+// RaftLeaderTransfer moves the Raft leadership to another node. The server
+// selects the new leader.
 func (op *Operator) RaftLeaderTransfer(q *QueryOptions) (*TransferLeaderResponse, error) {
+	return op.RaftLeaderTransferToID("", q)
+}
+
+// RaftLeaderTransferToID moves the Raft leadership to the server with the
+// Raft ID id. If id is empty, the server selects the new leader.
+func (op *Operator) RaftLeaderTransferToID(id string, q *QueryOptions) (*TransferLeaderResponse, error) {
 	r := op.c.newRequest("POST", "/v1/operator/raft/transfer-leader")
 	r.setQueryOptions(q)
+	if id != "" {
+		r.params.Set("id", id)
+	}
 	_, resp, err := op.c.doRequest(r)
 	if err != nil {
 		return nil, err

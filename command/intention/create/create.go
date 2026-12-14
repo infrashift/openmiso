@@ -1,10 +1,12 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package create holds the "miso intention create" command.
 package create
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -16,6 +18,7 @@ import (
 	"github.com/infrashift/openmiso/command/intention"
 )
 
+// New returns the "miso intention create" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -35,7 +38,7 @@ type cmd struct {
 	flagReplace bool
 	flagMeta    map[string]string
 
-	// testStdin is the input for testing.
+	// testStdin is the input for the tests.
 	testStdin io.Reader
 }
 
@@ -60,27 +63,25 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	// Default to allow
+	// The default action is allow.
 	if !c.flagAllow && !c.flagDeny {
 		c.flagAllow = true
 	}
 
-	// If both are specified it is an error
+	// The two flags together are an error.
 	if c.flagAllow && c.flagDeny {
 		c.UI.Error("Only one of -allow or -deny may be specified.")
 		return 1
 	}
 
-	// Check for arg validation
-	args = c.flags.Args()
-	ixns, err := c.ixnsFromArgs(args)
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error: %s", err))
+	ixns, ok := c.ixnsFromArgs(c.flags.Args())
+	if !ok {
 		return 1
 	}
 
@@ -91,79 +92,93 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Go through and create each intention
 	for _, ixn := range ixns {
-		// If replace is set to true, then perform an update operation.
-		if c.flagReplace {
-			oldIxn, _, err := client.Connect().IntentionGetExact(
-				intention.FormatSource(ixn),
-				intention.FormatDestination(ixn),
-				nil,
-			)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf(
-					"Error looking up intention for replacement with source %q "+
-						"and destination %q: %s",
-					intention.FormatSource(ixn),
-					intention.FormatDestination(ixn),
-					err))
-				return 1
-			}
-			if oldIxn != nil {
-				// We set the ID of our intention so we overwrite it
-				ixn.ID = oldIxn.ID
-
-				//nolint:staticcheck
-				if _, err := client.Connect().IntentionUpdate(ixn, nil); err != nil {
-					c.UI.Error(fmt.Sprintf(
-						"Error replacing intention with source %q "+
-							"and destination %q: %s",
-						intention.FormatSource(ixn),
-						intention.FormatDestination(ixn),
-						err))
-					return 1
-				}
-
-				// Continue since we don't want to try to insert a new intention
-				continue
-			}
-		}
-
-		//nolint:staticcheck
-		_, _, err := client.Connect().IntentionCreate(ixn, nil)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error creating intention %q: %s", ixn, err))
+		if !c.createOne(client.Connect(), ixn) {
 			return 1
 		}
-
-		c.UI.Output(fmt.Sprintf("Created: %s", ixn))
 	}
 
 	return 0
 }
 
-// ixnsFromArgs returns the set of intentions to create based on the arguments
-// given and the flags set. This will call ixnsFromFiles if the -file flag
-// was set.
-func (c *cmd) ixnsFromArgs(args []string) ([]*api.Intention, error) {
-	// If we're in file mode, load from files
-	if c.flagFile {
-		return c.ixnsFromFiles(args)
+// createOne creates one intention. With the `-replace` flag, it replaces
+// the intention that has the same source and destination. If an operation
+// fails, it shows an error and returns false.
+func (c *cmd) createOne(connect *api.Connect, ixn *api.Intention) bool {
+	if c.flagReplace {
+		replaced, ok := c.replaceOne(connect, ixn)
+		if !ok || replaced {
+			return ok
+		}
 	}
 
-	// From args we require exactly two
+	//nolint:staticcheck // SA1019: the old API fails on a duplicate intention. IntentionUpsert does not fail.
+	if _, _, err := connect.IntentionCreate(ixn, nil); err != nil {
+		c.UI.Error(fmt.Sprintf("Error creating intention %q: %s", ixn, err))
+		return false
+	}
+
+	c.UI.Output(fmt.Sprintf("Created: %s", ixn))
+	return true
+}
+
+// replaceOne updates the intention that has the same source and
+// destination as ixn. If no such intention exists, replaced is false. If an
+// operation fails, it shows an error and ok is false.
+func (c *cmd) replaceOne(connect *api.Connect, ixn *api.Intention) (replaced, ok bool) {
+	src, dst := intention.FormatSource(ixn), intention.FormatDestination(ixn)
+	oldIxn, _, err := connect.IntentionGetExact(src, dst, nil)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf(
+			"Error looking up intention for replacement with source %q "+
+				"and destination %q: %s", src, dst, err))
+		return false, false
+	}
+	if oldIxn == nil {
+		return false, true
+	}
+
+	// Use the ID of the old intention to write over it.
+	ixn.ID = oldIxn.ID
+
+	//nolint:staticcheck // SA1019: the update keeps the ID of the old intention.
+	if _, err := connect.IntentionUpdate(ixn, nil); err != nil {
+		c.UI.Error(fmt.Sprintf(
+			"Error replacing intention with source %q "+
+				"and destination %q: %s", src, dst, err))
+		return false, false
+	}
+	return true, true
+}
+
+// ixnsFromArgs returns the intentions to create from the arguments and the
+// flags. With the `-file` flag, it reads the intentions from files. If the
+// arguments are not correct, it shows an error and returns false.
+func (c *cmd) ixnsFromArgs(args []string) ([]*api.Intention, bool) {
+	if c.flagFile {
+		ixns, err := c.ixnsFromFiles(args)
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Error: %s", err))
+			return nil, false
+		}
+		return ixns, true
+	}
+
 	if len(args) != 2 {
-		return nil, fmt.Errorf("Must specify two arguments: source and destination")
+		c.UI.Error("Error: Must specify two arguments: source and destination")
+		return nil, false
 	}
 
 	srcName, srcNS, srcPart, err := intention.ParseIntentionTarget(args[0])
 	if err != nil {
-		return nil, fmt.Errorf("Invalid intention source: %v", err)
+		c.UI.Error(fmt.Sprintf("Error: Invalid intention source: %v", err))
+		return nil, false
 	}
 
 	dstName, dstNS, dstPart, err := intention.ParseIntentionTarget(args[1])
 	if err != nil {
-		return nil, fmt.Errorf("Invalid intention destination: %v", err)
+		c.UI.Error(fmt.Sprintf("Error: Invalid intention destination: %v", err))
+		return nil, false
 	}
 
 	return []*api.Intention{{
@@ -176,11 +191,12 @@ func (c *cmd) ixnsFromArgs(args []string) ([]*api.Intention, error) {
 		SourceType:           api.IntentionSourceConsul,
 		Action:               c.ixnAction(),
 		Meta:                 c.flagMeta,
-	}}, nil
+	}}, true
 }
 
+// ixnsFromFiles reads one intention from each file.
 func (c *cmd) ixnsFromFiles(args []string) ([]*api.Intention, error) {
-	var result []*api.Intention
+	result := make([]*api.Intention, 0, len(args))
 	for _, path := range args {
 		ixn, err := c.ixnFromFile(path)
 		if err != nil {
@@ -193,20 +209,43 @@ func (c *cmd) ixnsFromFiles(args []string) ([]*api.Intention, error) {
 	return result, nil
 }
 
+// ixnFromFile reads one intention from the file. The path "-" reads the
+// intention from stdin.
 func (c *cmd) ixnFromFile(path string) (*api.Intention, error) {
-	f, err := os.Open(path)
+	if path == "-" {
+		return decodeIntention(c.stdin(), path)
+	}
+
+	f, err := os.Open(path) //nolint:gosec // G304: the user names the file to read.
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 
+	ixn, err := decodeIntention(f, path)
+	if joined := errors.Join(err, f.Close()); joined != nil {
+		return nil, joined
+	}
+	return ixn, nil
+}
+
+// stdin returns the input for the "-" path.
+func (c *cmd) stdin() io.Reader {
+	if c.testStdin != nil {
+		return c.testStdin
+	}
+	return os.Stdin
+}
+
+// decodeIntention decodes one JSON intention from r. The name identifies
+// the input in the error text.
+func decodeIntention(r io.Reader, name string) (*api.Intention, error) {
 	var ixn api.Intention
-	if err := json.NewDecoder(f).Decode(&ixn); err != nil {
+	if err := json.NewDecoder(r).Decode(&ixn); err != nil {
 		return nil, err
 	}
 
 	if len(ixn.Permissions) > 0 {
-		return nil, fmt.Errorf("cannot create L7 intention from file %q using this CLI; use 'miso config write' instead", path)
+		return nil, fmt.Errorf("cannot create L7 intention from file %q using this CLI; use 'miso config write' instead", name)
 	}
 
 	return &ixn, nil

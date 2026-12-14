@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package monitor contains the "miso monitor" command. It streams the logs of the agent.
 package monitor
 
 import (
@@ -13,8 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
-// cmd is a Command implementation that queries a running
-// Consul agent what members are part of the cluster currently.
+// cmd is the "miso monitor" command. It streams the logs of an agent.
 type cmd struct {
 	UI    cli.Ui
 	help  string
@@ -31,6 +31,7 @@ type cmd struct {
 	logJSON  bool
 }
 
+// New returns the "miso monitor" command.
 func New(ui cli.Ui, shutdownCh <-chan struct{}) *cmd {
 	c := &cmd{UI: ui, shutdownCh: shutdownCh}
 	c.init()
@@ -49,57 +50,26 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run streams the logs of the agent until the agent ends the stream or the
+// command gets a stop signal. It returns the exit code.
 func (c *cmd) Run(args []string) int {
-	var logCh chan string
-	var err error
-	var client *api.Client
-
-	if err = c.flags.Parse(args); err != nil {
+	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	client, err = c.http.APIClient()
+	client, err := c.http.APIClient()
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
 	eventDoneCh := make(chan struct{})
-	if c.logJSON {
-		logCh, err = client.Agent().MonitorJSON(c.logLevel, eventDoneCh, nil)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error starting JSON monitor: %s", err))
-			return 1
-		}
-	} else {
-		logCh, err = client.Agent().Monitor(c.logLevel, eventDoneCh, nil)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error starting monitor: %s", err))
-			return 1
-		}
+	logCh, ok := c.startMonitor(client, eventDoneCh)
+	if !ok {
+		return 1
 	}
 
-	go func() {
-		defer close(eventDoneCh)
-	OUTER:
-		for {
-			select {
-			case log := <-logCh:
-				if log == "" {
-					break OUTER
-				}
-				c.UI.Info(log)
-			}
-		}
-
-		c.lock.Lock()
-		defer c.lock.Unlock()
-		if !c.quitting {
-			c.UI.Info("")
-			c.UI.Output("Remote side ended the monitor! This usually means that the\n" +
-				"remote side has exited or crashed.")
-		}
-	}()
+	go c.writeLogs(logCh, eventDoneCh)
 
 	select {
 	case <-eventDoneCh:
@@ -111,6 +81,46 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	return 0
+}
+
+// startMonitor starts the log stream in the format of the -log-json flag. If
+// the start fails, it shows an error and returns false.
+func (c *cmd) startMonitor(client *api.Client, stopCh chan struct{}) (<-chan string, bool) {
+	if c.logJSON {
+		logCh, err := client.Agent().MonitorJSON(c.logLevel, stopCh, nil)
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Error starting JSON monitor: %s", err))
+			return nil, false
+		}
+		return logCh, true
+	}
+
+	logCh, err := client.Agent().Monitor(c.logLevel, stopCh, nil)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error starting monitor: %s", err))
+		return nil, false
+	}
+	return logCh, true
+}
+
+// writeLogs writes each log line until the stream ends. An empty line or a
+// closed channel ends the stream. Then writeLogs closes doneCh.
+func (c *cmd) writeLogs(logCh <-chan string, doneCh chan struct{}) {
+	defer close(doneCh)
+	for log := range logCh {
+		if log == "" {
+			break
+		}
+		c.UI.Info(log)
+	}
+
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if !c.quitting {
+		c.UI.Info("")
+		c.UI.Output("Remote side ended the monitor! This usually means that the\n" +
+			"remote side has exited or crashed.")
+	}
 }
 
 func (c *cmd) Synopsis() string {

@@ -9,8 +9,11 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -46,8 +49,7 @@ func TestDebugCommand(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		enable_debug: true
 	`)
-
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -72,27 +74,42 @@ func TestDebugCommand(t *testing.T) {
 	require.Equal(t, 0, code)
 	require.Equal(t, "", ui.ErrorWriter.String())
 
+	// The command sets the mode of each file and directory. The umask of the
+	// process does not change the expected modes.
 	expected := fs.Expected(t,
-		fs.WithDir("debug",
-			fs.WithFile("index.json", "", fs.MatchFileContent(validIndexJSON)),
-			fs.WithFile("agent.json", "", fs.MatchFileContent(validJSON)),
-			fs.WithFile("host.json", "", fs.MatchFileContent(validJSON)),
-			fs.WithFile("members.json", "", fs.MatchFileContent(validJSON)),
-			fs.WithFile("metrics.json", "", fs.MatchAnyFileContent),
-			fs.WithFile("miso.log", "", fs.MatchFileContent(validLogFile)),
-			fs.WithFile("profile.prof", "", fs.MatchFileContent(validProfileData)),
-			fs.WithFile("trace.out", "", fs.MatchAnyFileContent),
-			fs.WithDir("2021-07-08T09-10-12Z",
-				fs.WithFile("goroutine.prof", "", fs.MatchFileContent(validProfileData)),
-				fs.WithFile("heap.prof", "", fs.MatchFileContent(validProfileData))),
-			fs.WithDir("2021-07-08T09-10-13Z",
-				fs.WithFile("goroutine.prof", "", fs.MatchFileContent(validProfileData)),
-				fs.WithFile("heap.prof", "", fs.MatchFileContent(validProfileData))),
-			// Ignore the extra directories, they should be the same as the first two
+		wantDir("debug",
+			wantFile("index.json", fs.MatchFileContent(validIndexJSON)),
+			wantFile("agent.json", fs.MatchFileContent(validJSON)),
+			wantFile("host.json", fs.MatchFileContent(validJSON)),
+			wantFile("members.json", fs.MatchFileContent(validJSON)),
+			wantFile("metrics.json", fs.MatchAnyFileContent),
+			wantFile("miso.log", fs.MatchFileContent(validLogFile)),
+			wantFile("profile.prof", fs.MatchFileContent(validProfileData)),
+			wantFile("trace.out", fs.MatchAnyFileContent),
+			wantDir("2021-07-08T09-10-12Z",
+				wantFile("goroutine.prof", fs.MatchFileContent(validProfileData)),
+				wantFile("heap.prof", fs.MatchFileContent(validProfileData))),
+			wantDir("2021-07-08T09-10-13Z",
+				wantFile("goroutine.prof", fs.MatchFileContent(validProfileData)),
+				wantFile("heap.prof", fs.MatchFileContent(validProfileData))),
+			// Ignore the other interval directories. They are the same as
+			// the first two.
 			fs.MatchExtraFiles))
 	assert.Assert(t, fs.Equal(testDir, expected))
 
 	require.Equal(t, "", ui.ErrorWriter.String(), "expected no error output")
+}
+
+// wantFile returns the expected file name with the mode debugFileMode and the
+// content check ops.
+func wantFile(name string, ops ...fs.PathOp) fs.PathOp {
+	return fs.WithFile(name, "", append([]fs.PathOp{fs.WithMode(debugFileMode)}, ops...)...)
+}
+
+// wantDir returns the expected directory name with the mode debugDirMode and
+// the content ops.
+func wantDir(name string, ops ...fs.PathOp) fs.PathOp {
+	return fs.WithDir(name, append([]fs.PathOp{fs.WithMode(debugDirMode)}, ops...)...)
 }
 
 func validLogFile(raw []byte) fs.CompareResult {
@@ -137,7 +154,7 @@ func validProfileData(raw []byte) fs.CompareResult {
 
 type incrementalTime struct {
 	base time.Time
-	next uint64
+	next int64
 }
 
 func (t *incrementalTime) Now() time.Time {
@@ -155,8 +172,7 @@ func TestDebugCommand_Archive(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		enable_debug: true
 	`)
-
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -175,8 +191,14 @@ func TestDebugCommand_Archive(t *testing.T) {
 	require.Equal(t, "", ui.ErrorWriter.String())
 
 	archivePath := outputPath + debugArchiveExtension
-	file, err := os.Open(archivePath)
+	file, err := os.Open(archivePath) //nolint:gosec // G304: the test makes the path in its own temporary directory.
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, file.Close()) })
+
+	// The archive can contain sensitive data, so only the owner can read it.
+	info, err := file.Stat()
+	require.NoError(t, err)
+	require.Equal(t, debugFileMode, info.Mode().Perm())
 
 	gz, err := gzip.NewReader(file)
 	require.NoError(t, err)
@@ -185,7 +207,7 @@ func TestDebugCommand_Archive(t *testing.T) {
 	for {
 		h, err := tr.Next()
 		switch {
-		case err == io.EOF:
+		case errors.Is(err, io.EOF):
 			return
 		case err != nil:
 			t.Fatalf("failed to read file in archive: %s", err)
@@ -196,7 +218,7 @@ func TestDebugCommand_Archive(t *testing.T) {
 			continue
 		}
 
-		// should only contain this one capture target
+		// The archive contains only the one capture target and the index.
 		if h.Name != "debug/agent.json" && h.Name != "debug/index.json" {
 			t.Fatalf("archive contents do not match: %s", h.Name)
 		}
@@ -250,7 +272,7 @@ func TestDebugCommand_OutputPathBad(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, "")
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -283,7 +305,7 @@ func TestDebugCommand_OutputPathExists(t *testing.T) {
 	testDir := testutil.TempDir(t, "debug")
 
 	a := agent.NewTestAgent(t, "")
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -299,7 +321,7 @@ func TestDebugCommand_OutputPathExists(t *testing.T) {
 	}
 
 	// Make a directory that conflicts with the output path
-	err := os.Mkdir(outputPath, 0755)
+	err := os.Mkdir(outputPath, 0o700)
 	if err != nil {
 		t.Fatalf("duplicate test directory creation failed: %s", err)
 	}
@@ -320,11 +342,11 @@ func TestDebugCommand_CaptureTargets(t *testing.T) {
 	}
 
 	cases := map[string]struct {
-		// used in -target param
+		// targets are the values of the -capture flag.
 		targets []string
-		// existence verified after execution
+		// files must exist after the command runs.
 		files []string
-		// non-existence verified after execution
+		// excludedFiles must not exist after the command runs.
 		excludedFiles []string
 	}{
 		"single": {
@@ -368,7 +390,7 @@ func TestDebugCommand_CaptureTargets(t *testing.T) {
 			enable_debug: true
 		`)
 
-		defer a.Shutdown()
+		t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 		testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 		ui := cli.NewMockUi()
@@ -376,13 +398,14 @@ func TestDebugCommand_CaptureTargets(t *testing.T) {
 		cmd.validateTiming = false
 
 		outputPath := fmt.Sprintf("%s/debug-%s", testDir, name)
-		args := []string{
-			"-http-addr=" + a.HTTPAddr(),
-			"-output=" + outputPath,
+		args := make([]string, 0, 5+len(tc.targets))
+		args = append(args,
+			"-http-addr="+a.HTTPAddr(),
+			"-output="+outputPath,
 			"-archive=false",
 			"-duration=100ms",
 			"-interval=50ms",
-		}
+		)
 		for _, t := range tc.targets {
 			args = append(args, "-capture="+t)
 		}
@@ -396,28 +419,26 @@ func TestDebugCommand_CaptureTargets(t *testing.T) {
 			t.Errorf("expected no error output, got %q", errOutput)
 		}
 
-		// Ensure the debug data was written
+		// Verify that the command wrote the debug data.
 		_, err := os.Stat(outputPath)
 		if err != nil {
 			t.Fatalf("output path should exist: %s", err)
 		}
 
-		// Ensure the captured static files exist
+		// Verify that the captured static files exist.
 		for _, f := range tc.files {
-			path := fmt.Sprintf("%s/%s", outputPath, f)
-			// Glob ignores file system errors
-			fs, _ := filepath.Glob(path)
-			if len(fs) <= 0 {
+			matches, err := filepath.Glob(fmt.Sprintf("%s/%s", outputPath, f))
+			require.NoError(t, err)
+			if len(matches) == 0 {
 				t.Fatalf("%s: output data should exist for %s", name, f)
 			}
 		}
 
-		// Ensure any excluded files do not exist
+		// Verify that the excluded files do not exist.
 		for _, f := range tc.excludedFiles {
-			path := fmt.Sprintf("%s/%s", outputPath, f)
-			// Glob ignores file system errors
-			fs, _ := filepath.Glob(path)
-			if len(fs) > 0 {
+			matches, err := filepath.Glob(fmt.Sprintf("%s/%s", outputPath, f))
+			require.NoError(t, err)
+			if len(matches) > 0 {
 				t.Fatalf("%s: output data should not exist for %s", name, f)
 			}
 		}
@@ -436,8 +457,7 @@ func validateLogLine(content []byte) bool {
 		return false
 	}
 	re := regexp.MustCompile(`(\[(ERROR|WARN|INFO|DEBUG|TRACE)]) (.*?): (.*)`)
-	valid := re.Match([]byte(fields[1]))
-	return valid
+	return re.MatchString(fields[1])
 }
 
 func TestDebugCommand_Prepare_ValidateTiming(t *testing.T) {
@@ -493,7 +513,7 @@ func TestDebugCommand_DebugDisabled(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		enable_debug: false
 	`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -515,12 +535,135 @@ func TestDebugCommand_DebugDisabled(t *testing.T) {
 	}
 
 	profiles := []string{"heap.prof", "profile.prof", "goroutine.prof", "trace.out"}
-	// Glob ignores file system errors
 	for _, v := range profiles {
-		fs, _ := filepath.Glob(fmt.Sprintf("%s/*r/%s", outputPath, v))
-		require.True(t, len(fs) == 0)
+		matches, err := filepath.Glob(fmt.Sprintf("%s/*r/%s", outputPath, v))
+		require.NoError(t, err)
+		require.Empty(t, matches)
 	}
 
 	errOutput := ui.ErrorWriter.String()
 	require.Contains(t, errOutput, "Unable to capture pprof")
+}
+
+// newFakeAgent starts an HTTP server that serves /v1/agent/self like an
+// agent that does not serve pprof. It returns the address of the server. The
+// tests that use it need no real agent, so they are fast.
+func newFakeAgent(t *testing.T) string {
+	t.Helper()
+	self := map[string]map[string]interface{}{
+		"Config":      {"Version": "1.16.3"},
+		"DebugConfig": {"EnableDebug": false, "ACLsEnabled": false},
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/agent/self", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(self); err != nil {
+			t.Errorf("encode the agent data: %s", err)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return strings.TrimPrefix(srv.URL, "http://")
+}
+
+// TestDebugCommand_Prepare_PprofLast is a regression test. The old code did
+// not stop when pprof was the last target and the agent did not serve pprof.
+func TestDebugCommand_Prepare_PprofLast(t *testing.T) {
+	t.Parallel()
+
+	ui := cli.NewMockUi()
+	cmd := New(ui)
+	args := []string{
+		"-http-addr=" + newFakeAgent(t),
+		"-output=" + filepath.Join(t.TempDir(), "debug"),
+		"-capture=agent",
+		"-capture=pprof",
+	}
+	require.NoError(t, cmd.flags.Parse(args))
+	client, err := cmd.http.APIClient()
+	require.NoError(t, err)
+	cmd.client = client
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := cmd.prepare()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("prepare did not return")
+	}
+
+	require.Equal(t, []string{"agent"}, cmd.capture)
+	require.Equal(t, 1, strings.Count(ui.ErrorWriter.String(), "Unable to capture pprof"))
+}
+
+// TestDebugCommand_Prepare_IntervalMinimum is a regression test. The old
+// error message gave the minimum duration as the minimum interval.
+func TestDebugCommand_Prepare_IntervalMinimum(t *testing.T) {
+	t.Parallel()
+
+	cmd := New(cli.NewMockUi())
+	require.NoError(t, cmd.flags.Parse([]string{"-duration=1m", "-interval=1s"}))
+
+	_, err := cmd.prepare()
+	testutil.RequireErrorContains(t, err, "interval must be longer than "+debugMinInterval.String())
+}
+
+// TestDebugCommand_FileModes is a regression test. The old code wrote the
+// files and directories with modes that let other users read them. The data
+// can contain the configuration and the logs of the agent.
+func TestDebugCommand_FileModes(t *testing.T) {
+	t.Parallel()
+
+	ui := cli.NewMockUi()
+	cmd := New(ui)
+	outputPath := filepath.Join(t.TempDir(), "parent", "debug")
+	args := []string{
+		"-http-addr=" + newFakeAgent(t),
+		"-output=" + outputPath,
+		"-capture=agent",
+		"-archive=false",
+	}
+
+	require.Equal(t, 0, cmd.Run(args), ui.ErrorWriter.String())
+
+	for _, dir := range []string{filepath.Dir(outputPath), outputPath} {
+		info, err := os.Stat(dir)
+		require.NoError(t, err)
+		require.Equal(t, debugDirMode, info.Mode().Perm(), dir)
+	}
+	for _, name := range []string{"agent.json", "index.json"} {
+		info, err := os.Stat(filepath.Join(outputPath, name))
+		require.NoError(t, err)
+		require.Equal(t, debugFileMode, info.Mode().Perm(), name)
+	}
+}
+
+// TestDebugCommand_OutputTrailingSlash is a regression test. With a slash at
+// the end of -output, the old code wrote the archive into the output
+// directory. Then it removed the directory and the archive with it.
+func TestDebugCommand_OutputTrailingSlash(t *testing.T) {
+	t.Parallel()
+
+	ui := cli.NewMockUi()
+	cmd := New(ui)
+	outputPath := filepath.Join(t.TempDir(), "debug")
+	args := []string{
+		"-http-addr=" + newFakeAgent(t),
+		"-output=" + outputPath + "/",
+		"-capture=agent",
+	}
+
+	require.Equal(t, 0, cmd.Run(args), ui.ErrorWriter.String())
+	require.Contains(t, ui.OutputWriter.String(), "Saved debug archive: "+outputPath+debugArchiveExtension)
+
+	info, err := os.Stat(outputPath + debugArchiveExtension)
+	require.NoError(t, err)
+	require.Equal(t, debugFileMode, info.Mode().Perm())
+
+	_, err = os.Stat(outputPath)
+	require.ErrorIs(t, err, os.ErrNotExist)
 }

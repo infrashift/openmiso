@@ -71,3 +71,8 @@ terraform.rc
 
 # OpenMiso: the pinned toolchain (scripts/install-tools.sh)
 /.tools/
+
+# Output of hcdiag and of "miso debug". It can hold logs and secrets.
+hcdiag-*.tar.gz
+consul-debug-*/
+miso-debug-*/

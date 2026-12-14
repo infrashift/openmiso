@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package keygen contains the "miso keygen" command. It makes a new gossip encryption key.
 package keygen
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso keygen" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -42,7 +44,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 	if n != 32 {
-		c.UI.Error(fmt.Sprintf("Couldn't read enough entropy. Generate more entropy!"))
+		c.UI.Error("Couldn't read enough entropy. Generate more entropy!")
 		return 1
 	}
 
@@ -58,11 +60,13 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Generates a new encryption key"
-const help = `
+const (
+	synopsis = "Generates a new encryption key"
+	help     = `
 Usage: miso keygen
 
   Generates a new 32-byte encryption key that can be used to configure the
   agent to encrypt traffic. The output of this command is already
   in the proper format that the agent expects.
 `
+)

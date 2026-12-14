@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
+	"github.com/stretchr/testify/require"
 )
 
 func TestReloadCommand_noTabs(t *testing.T) {
@@ -25,7 +26,7 @@ func TestReloadCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	// Setup a dummy response to errCh to simulate a successful reload
 	ui := cli.NewMockUi()

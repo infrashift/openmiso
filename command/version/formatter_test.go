@@ -5,7 +5,6 @@ package version
 
 import (
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,29 +13,30 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// update allows golden files to be updated based on the current output.
+// update tells the tests to write the current output to the golden files.
 var update = flag.Bool("update", false, "update golden files")
 
-// golden reads and optionally writes the expected data to the golden file,
-// returning the contents as a string.
+// golden returns the expected data of the golden file name. With -update, it
+// first writes got to the golden file.
 func golden(t *testing.T, name, got string) string {
 	t.Helper()
 
 	golden := filepath.Join("testdata", name+".golden")
 	if *update && got != "" {
-		err := os.WriteFile(golden, []byte(got), 0644)
+		err := os.WriteFile(golden, []byte(got), 0o600)
 		require.NoError(t, err)
 	}
 
-	expected, err := os.ReadFile(golden)
+	expected, err := os.ReadFile(golden) //nolint:gosec // G304: the test reads its own golden file.
 	require.NoError(t, err)
 
 	return string(expected)
 }
 
 func TestFormat(t *testing.T) {
-	buildDate, _ := time.Parse(time.RFC3339, "2022-06-01T13:18:45Z")
-	info := VersionInfo{
+	buildDate, err := time.Parse(time.RFC3339, "2022-06-01T13:18:45Z")
+	require.NoError(t, err)
+	info := Info{
 		HumanVersion: "1.99.3-beta1",
 		Version:      "1.99.3",
 		Prerelease:   "beta1",
@@ -51,8 +51,7 @@ func TestFormat(t *testing.T) {
 
 	formatters := map[string]Formatter{
 		"pretty": newPrettyFormatter(),
-		// the JSON formatter ignores the showMeta
-		"json": newJSONFormatter(),
+		"json":   newJSONFormatter(),
 	}
 
 	for fmtName, formatter := range formatters {
@@ -60,9 +59,7 @@ func TestFormat(t *testing.T) {
 			actual, err := formatter.Format(&info)
 			require.NoError(t, err)
 
-			gName := fmt.Sprintf("%s", fmtName)
-
-			expected := golden(t, gName, actual)
+			expected := golden(t, fmtName, actual)
 			require.Equal(t, expected, actual)
 		})
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/cli"
+	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent"
 )
@@ -27,8 +28,8 @@ func TestJoinCommandJoin_LAN(t *testing.T) {
 	t.Parallel()
 	a1 := agent.NewTestAgent(t, ``)
 	a2 := agent.NewTestAgent(t, ``)
-	defer a1.Shutdown()
-	defer a2.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a1.Shutdown()) })
+	t.Cleanup(func() { require.NoError(t, a2.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	cmd := New(ui)
@@ -55,8 +56,8 @@ func TestJoinCommand_wan(t *testing.T) {
 	t.Parallel()
 	a1 := agent.NewTestAgent(t, ``)
 	a2 := agent.NewTestAgent(t, ``)
-	defer a1.Shutdown()
-	defer a2.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a1.Shutdown()) })
+	t.Cleanup(func() { require.NoError(t, a2.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	cmd := New(ui)

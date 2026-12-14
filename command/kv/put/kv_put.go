@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package put holds the "miso kv put" command.
 package put
 
 import (
@@ -15,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/command/helpers"
 )
 
+// New returns the "miso kv put" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -36,7 +38,7 @@ type cmd struct {
 	acquire       bool
 	release       bool
 
-	// testStdin is the input for testing.
+	// testStdin is the input for the tests.
 	testStdin io.Reader
 }
 
@@ -56,7 +58,7 @@ func (c *cmd) init() {
 		"Unsigned integer representing the ModifyIndex of the key. This is "+
 			"used in combination with the -cas flag.")
 	c.flags.StringVar(&c.session, "session", "",
-		"User-defined identifer for this session as a string. This is commonly "+
+		"User-defined identifier for this session as a string. This is commonly "+
 			"used with the -acquire and -release operations to build robust locking, "+
 			"but it can be set on any key. The default value is empty (no session).")
 	c.flags.BoolVar(&c.acquire, "acquire", false,
@@ -75,28 +77,23 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	// Check for arg validation
-	args = c.flags.Args()
-	key, data, err := c.dataFromArgs(args)
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error! %s", err))
+	key, data, ok := c.dataFromArgs(c.flags.Args())
+	if !ok {
 		return 1
 	}
 
-	dataBytes := []byte(data)
-	if c.base64encoded {
-		dataBytes, err = base64.StdEncoding.DecodeString(data)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error! Cannot base 64 decode data: %s", err))
-		}
+	dataBytes, ok := c.decodeData(data)
+	if !ok {
+		return 1
 	}
 
-	// Session is required for release or acquire
+	// The `-acquire` and `-release` operations must have a session.
 	if (c.release || c.acquire) && c.session == "" {
 		c.UI.Error("Error! Missing -session (required with -acquire and -release)")
 		return 1
@@ -119,48 +116,11 @@ func (c *cmd) Run(args []string) int {
 
 	switch {
 	case c.cas:
-		ok, _, err := client.KV().CAS(pair, nil)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error! Did not write to %s: %s", key, err))
-			return 1
-		}
-		if !ok && c.modifyIndex == 0 {
-			c.UI.Error(fmt.Sprintf("Error! Did not write to %s: CAS performed with index=0 and key already exists.", key))
-			return 1
-		}
-		if !ok {
-			c.UI.Error(fmt.Sprintf("Error! Did not write to %s: CAS failed", key))
-			return 1
-		}
-
-		c.UI.Info(fmt.Sprintf("Success! Data written to: %s", key))
-		return 0
+		return c.writeCAS(client.KV(), pair)
 	case c.acquire:
-		ok, _, err := client.KV().Acquire(pair, nil)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error! Failed writing data: %s", err))
-			return 1
-		}
-		if !ok {
-			c.UI.Error("Error! Did not acquire lock")
-			return 1
-		}
-
-		c.UI.Info(fmt.Sprintf("Success! Lock acquired on: %s", key))
-		return 0
+		return c.lock(client.KV(), pair)
 	case c.release:
-		ok, _, err := client.KV().Release(pair, nil)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error! Failed writing data: %s", key))
-			return 1
-		}
-		if !ok {
-			c.UI.Error("Error! Did not release lock")
-			return 1
-		}
-
-		c.UI.Info(fmt.Sprintf("Success! Lock released on: %s", key))
-		return 0
+		return c.unlock(client.KV(), pair)
 	default:
 		if _, err := client.KV().Put(pair, nil); err != nil {
 			c.UI.Error(fmt.Sprintf("Error! Failed writing data: %s", err))
@@ -172,25 +132,98 @@ func (c *cmd) Run(args []string) int {
 	}
 }
 
-func (c *cmd) dataFromArgs(args []string) (string, string, error) {
+// decodeData returns the data as bytes. If the user gives the `-base64` flag, it
+// decodes the data first. If the decode fails, it shows an error and
+// returns false. The command must then stop, because the decoded data is
+// not complete.
+func (c *cmd) decodeData(data string) ([]byte, bool) {
+	if !c.base64encoded {
+		return []byte(data), true
+	}
+
+	dataBytes, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error! Cannot base 64 decode data: %s", err))
+		return nil, false
+	}
+	return dataBytes, true
+}
+
+// writeCAS writes the pair only if its ModifyIndex is the `-modify-index`
+// value.
+func (c *cmd) writeCAS(kv *api.KV, pair *api.KVPair) int {
+	ok, _, err := kv.CAS(pair, nil)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error! Did not write to %s: %s", pair.Key, err))
+		return 1
+	}
+	if !ok && c.modifyIndex == 0 {
+		c.UI.Error(fmt.Sprintf("Error! Did not write to %s: CAS performed with index=0 and key already exists.", pair.Key))
+		return 1
+	}
+	if !ok {
+		c.UI.Error(fmt.Sprintf("Error! Did not write to %s: CAS failed", pair.Key))
+		return 1
+	}
+
+	c.UI.Info(fmt.Sprintf("Success! Data written to: %s", pair.Key))
+	return 0
+}
+
+// lock writes the pair and gets the lock on the key for the session.
+func (c *cmd) lock(kv *api.KV, pair *api.KVPair) int {
+	ok, _, err := kv.Acquire(pair, nil)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error! Failed writing data: %s", err))
+		return 1
+	}
+	if !ok {
+		c.UI.Error("Error! Did not acquire lock")
+		return 1
+	}
+
+	c.UI.Info(fmt.Sprintf("Success! Lock acquired on: %s", pair.Key))
+	return 0
+}
+
+// unlock writes the pair and releases the lock of the session on the key.
+func (c *cmd) unlock(kv *api.KV, pair *api.KVPair) int {
+	ok, _, err := kv.Release(pair, nil)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error! Failed writing data: %s", err))
+		return 1
+	}
+	if !ok {
+		c.UI.Error("Error! Did not release lock")
+		return 1
+	}
+
+	c.UI.Info(fmt.Sprintf("Success! Lock released on: %s", pair.Key))
+	return 0
+}
+
+// dataFromArgs returns the key and the data from the arguments. It reads
+// the data from a file or from stdin if the argument tells it to. If the
+// arguments are not correct, it shows an error and returns false.
+func (c *cmd) dataFromArgs(args []string) (key, data string, ok bool) {
 	switch len(args) {
 	case 0:
-		return "", "", fmt.Errorf("Missing KEY argument")
+		c.UI.Error("Error! Missing KEY argument")
+		return "", "", false
 	case 1:
-		return args[0], "", nil
+		return args[0], "", true
 	case 2:
 	default:
-		return "", "", fmt.Errorf("Too many arguments (expected 1 or 2, got %d)", len(args))
+		c.UI.Error(fmt.Sprintf("Error! Too many arguments (expected 1 or 2, got %d)", len(args)))
+		return "", "", false
 	}
 
-	key := args[0]
 	data, err := helpers.LoadDataSource(args[1], c.testStdin)
-
 	if err != nil {
-		return "", "", err
-	} else {
-		return key, data, nil
+		c.UI.Error(fmt.Sprintf("Error! %s", err))
+		return "", "", false
 	}
+	return args[0], data, true
 }
 
 func (c *cmd) Synopsis() string {

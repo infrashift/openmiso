@@ -1,13 +1,13 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package get holds the "miso intention get" command.
 package get
 
 import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
 	"sort"
 	"time"
 
@@ -17,6 +17,7 @@ import (
 	"github.com/ryanuber/columnize"
 )
 
+// New returns the "miso intention get" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -28,9 +29,6 @@ type cmd struct {
 	flags *flag.FlagSet
 	http  *flags.HTTPFlags
 	help  string
-
-	// testStdin is the input for testing.
-	testStdin io.Reader
 }
 
 func (c *cmd) init() {
@@ -42,6 +40,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1

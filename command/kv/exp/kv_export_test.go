@@ -13,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/kv/impexp"
+	"github.com/stretchr/testify/require"
 )
 
 func TestKVExportCommand_noTabs(t *testing.T) {
@@ -29,7 +30,7 @@ func TestKVExportCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()

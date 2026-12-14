@@ -25,17 +25,17 @@ func TestIntentionListCommand_noTabs(t *testing.T) {
 func TestIntentionListCommand(t *testing.T) {
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	// Create the intention
 	var id string
 	{
 		var err error
-		// This needs to be in a retry in 1.9+ due to the potential to get errors about
-		// intentions being read only during intention -> config entry migration.
+		// Use a retry in 1.9 and later. The server can refuse an intention
+		// write while it moves the intentions to config entries.
 		retry.Run(t, func(r *retry.R) {
-			//nolint:staticcheck
+			//nolint:staticcheck // SA1019: the test needs the intention ID from the old API.
 			id, _, err = client.Connect().IntentionCreate(&api.Intention{
 				SourceName:      "web",
 				DestinationName: "db",

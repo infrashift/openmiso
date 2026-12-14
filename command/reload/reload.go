@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package reload contains the "miso reload" command. It tells the agent to read its configuration files again.
 package reload
 
 import (
@@ -11,6 +12,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso reload" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -59,10 +61,12 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Triggers the agent to reload configuration files"
-const help = `
+const (
+	synopsis = "Triggers the agent to reload configuration files"
+	help     = `
 Usage: miso reload
 
   Causes the agent to reload configurations. This can be used instead
   of sending the SIGHUP signal to the agent.
 `
+)

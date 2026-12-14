@@ -46,7 +46,7 @@ func TestIntentionDelete_Validation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c.init()
 
-			// Ensure our buffer is always clear
+			// Clear the buffers before each case.
 			if ui.ErrorWriter != nil {
 				ui.ErrorWriter.Reset()
 			}
@@ -69,14 +69,14 @@ func TestIntentionDelete(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	// Create some intentions.
 
-	//nolint:staticcheck
+	//nolint:staticcheck // SA1019: the test needs the intention ID from the old API.
 	id0, _, err := client.Connect().IntentionCreate(&api.Intention{
 		SourceName:      "web",
 		DestinationName: "db",
@@ -84,7 +84,7 @@ func TestIntentionDelete(t *testing.T) {
 	}, nil)
 	require.NoError(t, err)
 
-	//nolint:staticcheck
+	//nolint:staticcheck // SA1019: the test needs the intention ID from the old API.
 	_, _, err = client.Connect().IntentionCreate(&api.Intention{
 		SourceName:      "web",
 		DestinationName: "queue",
@@ -92,7 +92,7 @@ func TestIntentionDelete(t *testing.T) {
 	}, nil)
 	require.NoError(t, err)
 
-	// Ensure "api" is L7
+	// Make "api" an L7 intention.
 	_, _, err = client.ConfigEntries().Set(&api.ServiceConfigEntry{
 		Kind:     api.ServiceDefaults,
 		Name:     "api",
@@ -153,7 +153,7 @@ func TestIntentionDelete(t *testing.T) {
 		})
 	})
 
-	// They should all be gone.
+	// Make sure that no intention remains.
 	{
 		ixns, _, err := client.Connect().Intentions(nil)
 		require.NoError(t, err)

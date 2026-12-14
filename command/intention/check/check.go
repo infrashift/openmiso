@@ -1,18 +1,19 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package check holds the "miso intention check" command.
 package check
 
 import (
 	"flag"
 	"fmt"
-	"io"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso intention check" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -24,9 +25,6 @@ type cmd struct {
 	flags *flag.FlagSet
 	http  *flags.HTTPFlags
 	help  string
-
-	// testStdin is the input for testing.
-	testStdin io.Reader
 }
 
 func (c *cmd) init() {
@@ -38,6 +36,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 2
@@ -45,7 +44,7 @@ func (c *cmd) Run(args []string) int {
 
 	args = c.flags.Args()
 	if len(args) != 2 {
-		c.UI.Error(fmt.Sprintf("Error: command requires exactly two arguments: src and dst"))
+		c.UI.Error("Error: command requires exactly two arguments: src and dst")
 		return 2
 	}
 

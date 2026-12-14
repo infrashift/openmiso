@@ -1,11 +1,14 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package keyring contains the "miso keyring" command. It manages the gossip encryption keys.
 package keyring
 
 import (
 	"flag"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/cli"
@@ -16,6 +19,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso keyring" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -76,7 +80,7 @@ func numberActions(listKeys, listPrimaryKeys bool, installKey, useKey, removeKey
 		count++
 	}
 	for _, arg := range []string{installKey, useKey, removeKey} {
-		if len(arg) > 0 {
+		if arg != "" {
 			count++
 		}
 	}
@@ -105,85 +109,83 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Validate the relay factor
+	// Verify the relay factor.
 	relayFactor, err := agent.ParseRelayFactor(c.relay)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error parsing relay factor: %s", err))
 		return 1
 	}
 
-	// Validate local-only
+	// Verify the -local-only flag.
 	err = agent.ValidateLocalOnly(c.local, c.listKeys)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error validating local-only: %s", err))
 		return 1
 	}
 
-	// All other operations will require a client connection
+	// All other operations need a client connection.
 	client, err := c.http.APIClient()
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
-	if c.listKeys {
-		c.UI.Info("Gathering installed encryption keys...")
-		responses, err := client.Operator().KeyringList(&consulapi.QueryOptions{RelayFactor: relayFactor, LocalOnly: c.local})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("error: %s", err))
-			return 1
-		}
-		for _, response := range responses {
-			c.UI.Output(formatResponse(response, response.Keys))
-		}
-		return 0
+	if c.listKeys || c.listPrimaryKeys {
+		return c.list(client, relayFactor)
 	}
+	return c.change(client, &consulapi.WriteOptions{RelayFactor: relayFactor})
+}
 
+// list writes the installed keys, or with -list-primary only the primary
+// keys. It returns the exit code.
+func (c *cmd) list(client *consulapi.Client, relayFactor uint8) int {
+	msg := "Gathering installed encryption keys..."
 	if c.listPrimaryKeys {
-		c.UI.Info("Gathering installed primary encryption keys...")
-		responses, err := client.Operator().KeyringList(&consulapi.QueryOptions{RelayFactor: relayFactor, LocalOnly: c.local})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("error: %s", err))
-			return 1
+		msg = "Gathering installed primary encryption keys..."
+	}
+	c.UI.Info(msg)
+	responses, err := client.Operator().KeyringList(&consulapi.QueryOptions{RelayFactor: relayFactor, LocalOnly: c.local})
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("error: %s", err))
+		return 1
+	}
+	for _, response := range responses {
+		keys := response.Keys
+		if c.listPrimaryKeys {
+			keys = response.PrimaryKeys
 		}
-		for _, response := range responses {
-			c.UI.Output(formatResponse(response, response.PrimaryKeys))
-		}
+		c.UI.Output(formatResponse(response, keys))
+	}
+	return 0
+}
+
+// change installs, uses or removes a key, as the flags tell. It returns the
+// exit code.
+func (c *cmd) change(client *consulapi.Client, opts *consulapi.WriteOptions) int {
+	operator := client.Operator()
+	var msg string
+	var err error
+	switch {
+	case c.installKey != "":
+		msg = "Installing new gossip encryption key..."
+		c.UI.Info(msg)
+		err = operator.KeyringInstall(c.installKey, opts)
+	case c.useKey != "":
+		msg = "Changing primary gossip encryption key..."
+		c.UI.Info(msg)
+		err = operator.KeyringUse(c.useKey, opts)
+	case c.removeKey != "":
+		msg = "Removing gossip encryption key..."
+		c.UI.Info(msg)
+		err = operator.KeyringRemove(c.removeKey, opts)
+	default:
+		// Run counts the actions, so this case does not occur.
 		return 0
 	}
-
-	opts := &consulapi.WriteOptions{RelayFactor: relayFactor}
-	if c.installKey != "" {
-		c.UI.Info("Installing new gossip encryption key...")
-		err := client.Operator().KeyringInstall(c.installKey, opts)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("error: %s", err))
-			return 1
-		}
-		return 0
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("error: %s", err))
+		return 1
 	}
-
-	if c.useKey != "" {
-		c.UI.Info("Changing primary gossip encryption key...")
-		err := client.Operator().KeyringUse(c.useKey, opts)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("error: %s", err))
-			return 1
-		}
-		return 0
-	}
-
-	if c.removeKey != "" {
-		c.UI.Info("Removing gossip encryption key...")
-		err := client.Operator().KeyringRemove(c.removeKey, opts)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("error: %s", err))
-			return 1
-		}
-		return 0
-	}
-
-	// Should never make it here
 	return 0
 }
 
@@ -213,16 +215,19 @@ func poolName(dc string, wan bool, partition, segment string) string {
 
 func formatMessages(messages map[string]string) string {
 	b := new(strings.Builder)
-	for from, msg := range messages {
-		b.WriteString(fmt.Sprintf("  ===> %s: %s\n", from, msg))
+	// Sort the senders. A map has no order, so else the output changes from
+	// one run to the next.
+	for _, from := range slices.Sorted(maps.Keys(messages)) {
+		fmt.Fprintf(b, "  ===> %s: %s\n", from, messages[from])
 	}
 	return b.String()
 }
 
 func formatKeys(keys map[string]int, total int) string {
 	b := new(strings.Builder)
-	for key, num := range keys {
-		b.WriteString(fmt.Sprintf("  %s [%d/%d]\n", key, num, total))
+	// Sort the keys, for the same reason as in formatMessages.
+	for _, key := range slices.Sorted(maps.Keys(keys)) {
+		fmt.Fprintf(b, "  %s [%d/%d]\n", key, keys[key], total)
 	}
 	return b.String()
 }
@@ -235,8 +240,9 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Manages gossip layer encryption keys"
-const help = `
+const (
+	synopsis = "Manages gossip layer encryption keys"
+	help     = `
 Usage: miso keyring [options]
 
   Manages encryption keys used for gossip messages. Gossip encryption is
@@ -252,3 +258,4 @@ Usage: miso keyring [options]
   are no errors. If any node fails to reply or reports failure, the exit code
   will be 1.
 `
+)

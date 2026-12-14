@@ -1,17 +1,20 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package del holds the "miso kv delete" command.
 package del
 
 import (
 	"flag"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso kv delete" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -46,54 +49,14 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	key := ""
-
-	// Check for arg validation
-	args = c.flags.Args()
-	switch len(args) {
-	case 0:
-		key = ""
-	case 1:
-		key = args[0]
-	default:
-		c.UI.Error(fmt.Sprintf("Too many arguments (expected 1, got %d)", len(args)))
-		return 1
-	}
-
-	// This is just a "nice" thing to do. Since pairs cannot start with a /, but
-	// users will likely put "/" or "/foo", lets go ahead and strip that for them
-	// here.
-	if len(key) > 0 && key[0] == '/' {
-		key = key[1:]
-	}
-
-	// If the key is empty and we are not doing a recursive delete, this is an
-	// error.
-	if key == "" && !c.recurse {
-		c.UI.Error("Error! Missing KEY argument")
-		return 1
-	}
-
-	// ModifyIndex is required for CAS
-	if c.cas && c.modifyIndex == 0 {
-		c.UI.Error("Cannot delete a key that does not exist. Provide a -modify-index greater than than 0.")
-		return 1
-	}
-
-	// Specifying a ModifyIndex for a non-CAS operation is not possible.
-	if c.modifyIndex != 0 && !c.cas {
-		c.UI.Error("Cannot specify -modify-index without -cas!")
-		return 1
-	}
-
-	// It is not valid to use a CAS and recurse in the same call
-	if c.recurse && c.cas {
-		c.UI.Error("Cannot specify both -cas and -recurse!")
+	key, ok := c.keyFromArgs(c.flags.Args())
+	if !ok || !c.validFlags(key) {
 		return 1
 	}
 
@@ -106,31 +69,9 @@ func (c *cmd) Run(args []string) int {
 
 	switch {
 	case c.recurse:
-		if _, err := client.KV().DeleteTree(key, nil); err != nil {
-			c.UI.Error(fmt.Sprintf("Error! Did not delete prefix %s: %s", key, err))
-			return 1
-		}
-
-		c.UI.Info(fmt.Sprintf("Success! Deleted keys with prefix: %s", key))
-		return 0
+		return c.deleteTree(client.KV(), key)
 	case c.cas:
-		pair := &api.KVPair{
-			Key:         key,
-			ModifyIndex: c.modifyIndex,
-		}
-
-		success, _, err := client.KV().DeleteCAS(pair, nil)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error! Did not delete key %s: %s", key, err))
-			return 1
-		}
-		if !success {
-			c.UI.Error(fmt.Sprintf("Error! Did not delete key %s: CAS failed", key))
-			return 1
-		}
-
-		c.UI.Info(fmt.Sprintf("Success! Deleted key: %s", key))
-		return 0
+		return c.deleteCAS(client.KV(), key)
 	default:
 		if _, err := client.KV().Delete(key, nil); err != nil {
 			c.UI.Error(fmt.Sprintf("Error deleting key %s: %s", key, err))
@@ -140,6 +81,83 @@ func (c *cmd) Run(args []string) int {
 		c.UI.Info(fmt.Sprintf("Success! Deleted key: %s", key))
 		return 0
 	}
+}
+
+// keyFromArgs returns the key from the arguments. It removes one slash at
+// the start, because a key cannot start with a slash. If the arguments are
+// not correct, it shows an error and returns false.
+func (c *cmd) keyFromArgs(args []string) (key string, ok bool) {
+	switch len(args) {
+	case 0:
+		return "", true
+	case 1:
+		return strings.TrimPrefix(args[0], "/"), true
+	default:
+		c.UI.Error(fmt.Sprintf("Too many arguments (expected 1, got %d)", len(args)))
+		return "", false
+	}
+}
+
+// validFlags makes sure that the key and the flags agree. If they do not
+// agree, it shows an error and returns false.
+func (c *cmd) validFlags(key string) bool {
+	// An empty key is an error, but not for a recursive delete.
+	if key == "" && !c.recurse {
+		c.UI.Error("Error! Missing KEY argument")
+		return false
+	}
+
+	// A CAS operation must have a ModifyIndex.
+	if c.cas && c.modifyIndex == 0 {
+		c.UI.Error("Cannot delete a key that does not exist. Provide a -modify-index greater than 0.")
+		return false
+	}
+
+	// A ModifyIndex is not possible without a CAS operation.
+	if c.modifyIndex != 0 && !c.cas {
+		c.UI.Error("Cannot specify -modify-index without -cas!")
+		return false
+	}
+
+	// A CAS operation and a recursive delete cannot occur in the same call.
+	if c.recurse && c.cas {
+		c.UI.Error("Cannot specify both -cas and -recurse!")
+		return false
+	}
+	return true
+}
+
+// deleteTree deletes all keys that start with the prefix.
+func (c *cmd) deleteTree(kv *api.KV, prefix string) int {
+	if _, err := kv.DeleteTree(prefix, nil); err != nil {
+		c.UI.Error(fmt.Sprintf("Error! Did not delete prefix %s: %s", prefix, err))
+		return 1
+	}
+
+	c.UI.Info(fmt.Sprintf("Success! Deleted keys with prefix: %s", prefix))
+	return 0
+}
+
+// deleteCAS deletes the key only if its ModifyIndex is the `-modify-index`
+// value.
+func (c *cmd) deleteCAS(kv *api.KV, key string) int {
+	pair := &api.KVPair{
+		Key:         key,
+		ModifyIndex: c.modifyIndex,
+	}
+
+	success, _, err := kv.DeleteCAS(pair, nil)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error! Did not delete key %s: %s", key, err))
+		return 1
+	}
+	if !success {
+		c.UI.Error(fmt.Sprintf("Error! Did not delete key %s: CAS failed", key))
+		return 1
+	}
+
+	c.UI.Info(fmt.Sprintf("Success! Deleted key: %s", key))
+	return 0
 }
 
 func (c *cmd) Synopsis() string {

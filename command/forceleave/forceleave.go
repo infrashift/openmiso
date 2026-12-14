@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package forceleave contains the "miso force-leave" command. It forces a node of the cluster to the left state.
 package forceleave
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso force-leave" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -81,8 +83,9 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Forces a member of the cluster to enter the \"left\" state"
-const help = `
+const (
+	synopsis = "Forces a member of the cluster to enter the \"left\" state"
+	help     = `
 Usage: miso force-leave [options] name
 
   Forces a member of an OpenMiso cluster to enter the "left" state. Note
@@ -95,3 +98,4 @@ Usage: miso force-leave [options] name
   -prune    Remove agent completely from list of members
   -wan      Exclusively leave the agent from the WAN serf pool.
 `
+)

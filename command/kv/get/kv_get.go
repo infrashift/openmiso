@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package get holds the "miso kv get" command.
 package get
 
 import (
@@ -9,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/hashicorp/cli"
@@ -16,6 +18,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso kv get" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -61,35 +64,19 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	key := ""
-
-	// Check for arg validation
-	args = c.flags.Args()
-	switch len(args) {
-	case 0:
-		key = ""
-	case 1:
-		key = args[0]
-	default:
-		c.UI.Error(fmt.Sprintf("Too many arguments (expected 1, got %d)", len(args)))
+	key, ok := c.keyFromArgs(c.flags.Args())
+	if !ok {
 		return 1
 	}
 
-	// This is just a "nice" thing to do. Since pairs cannot start with a /, but
-	// users will likely put "/" or "/foo", lets go ahead and strip that for them
-	// here.
-	if len(key) > 0 && key[0] == '/' {
-		key = key[1:]
-	}
-
-	// If the key is empty and we are not doing a recursive or key-based lookup,
-	// this is an error.
-	if key == "" && !(c.recurse || c.keys) {
+	// An empty key is an error, but not for a recursive or a key-based lookup.
+	if key == "" && !c.recurse && !c.keys {
 		c.UI.Error("Error! Missing KEY argument")
 		return 1
 	}
@@ -101,111 +88,127 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
+	opts := &api.QueryOptions{AllowStale: c.http.Stale()}
 	switch {
 	case c.keys && c.recurse:
-		pairs, _, err := client.KV().List(key, &api.QueryOptions{
-			AllowStale: c.http.Stale(),
-		})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
-			return 1
-		}
-
-		for i, pair := range pairs {
-			if c.detailed {
-				var b bytes.Buffer
-				if err := prettyKVPair(&b, pair, false, true); err != nil {
-					c.UI.Error(fmt.Sprintf("Error rendering KV key: %s", err))
-					return 1
-				}
-				c.UI.Info(b.String())
-
-				if i < len(pairs)-1 {
-					c.UI.Info("")
-				}
-			} else {
-				c.UI.Info(fmt.Sprintf("%s", pair.Key))
-			}
-		}
-		return 0
+		return c.listPairs(client.KV(), key, opts, true)
 	case c.keys:
-		keys, _, err := client.KV().Keys(key, c.separator, &api.QueryOptions{
-			AllowStale: c.http.Stale(),
-		})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
-			return 1
-		}
-
-		for _, k := range keys {
-			c.UI.Info(k)
-		}
-
-		return 0
+		return c.listKeys(client.KV(), key, opts)
 	case c.recurse:
-		pairs, _, err := client.KV().List(key, &api.QueryOptions{
-			AllowStale: c.http.Stale(),
-		})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
-			return 1
-		}
-
-		for i, pair := range pairs {
-			if c.detailed {
-				var b bytes.Buffer
-				if err := prettyKVPair(&b, pair, c.base64encode, false); err != nil {
-					c.UI.Error(fmt.Sprintf("Error rendering KV pair: %s", err))
-					return 1
-				}
-
-				c.UI.Info(b.String())
-
-				if i < len(pairs)-1 {
-					c.UI.Info("")
-				}
-			} else {
-				if c.base64encode {
-					c.UI.Info(fmt.Sprintf("%s:%s", pair.Key, base64.StdEncoding.EncodeToString(pair.Value)))
-				} else {
-					c.UI.Info(fmt.Sprintf("%s:%s", pair.Key, pair.Value))
-				}
-			}
-		}
-
-		return 0
+		return c.listPairs(client.KV(), key, opts, false)
 	default:
-		pair, _, err := client.KV().Get(key, &api.QueryOptions{
-			AllowStale: c.http.Stale(),
-		})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
+		return c.getPair(client.KV(), key, opts)
+	}
+}
+
+// keyFromArgs returns the key from the arguments. It removes one slash at
+// the start, because a key cannot start with a slash. If the arguments are
+// not correct, it shows an error and returns false.
+func (c *cmd) keyFromArgs(args []string) (key string, ok bool) {
+	switch len(args) {
+	case 0:
+		return "", true
+	case 1:
+		return strings.TrimPrefix(args[0], "/"), true
+	default:
+		c.UI.Error(fmt.Sprintf("Too many arguments (expected 1, got %d)", len(args)))
+		return "", false
+	}
+}
+
+// listKeys shows the keys that start with the prefix, up to the separator.
+func (c *cmd) listKeys(kv *api.KV, prefix string, opts *api.QueryOptions) int {
+	keys, _, err := kv.Keys(prefix, c.separator, opts)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
+		return 1
+	}
+
+	for _, k := range keys {
+		c.UI.Info(k)
+	}
+	return 0
+}
+
+// listPairs shows each pair that starts with the prefix. If keysOnly is
+// true, it shows the keys and not the values.
+func (c *cmd) listPairs(kv *api.KV, prefix string, opts *api.QueryOptions, keysOnly bool) int {
+	pairs, _, err := kv.List(prefix, opts)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
+		return 1
+	}
+
+	for i, pair := range pairs {
+		if !c.detailed {
+			c.UI.Info(c.pairLine(pair, keysOnly))
+			continue
+		}
+		if !c.showDetailed(pair, keysOnly) {
 			return 1
 		}
+		if i < len(pairs)-1 {
+			c.UI.Info("")
+		}
+	}
+	return 0
+}
 
-		if pair == nil {
-			c.UI.Error(fmt.Sprintf("Error! No key exists at: %s", key))
+// getPair shows the value of one key.
+func (c *cmd) getPair(kv *api.KV, key string, opts *api.QueryOptions) int {
+	pair, _, err := kv.Get(key, opts)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
+		return 1
+	}
+
+	if pair == nil {
+		c.UI.Error(fmt.Sprintf("Error! No key exists at: %s", key))
+		return 1
+	}
+
+	if c.detailed {
+		if !c.showDetailed(pair, false) {
 			return 1
-		}
-
-		if c.detailed {
-			var b bytes.Buffer
-			if err := prettyKVPair(&b, pair, c.base64encode, false); err != nil {
-				c.UI.Error(fmt.Sprintf("Error rendering KV pair: %s", err))
-				return 1
-			}
-
-			c.UI.Info(b.String())
-			return 0
-		}
-
-		if c.base64encode {
-			c.UI.Info(base64.StdEncoding.EncodeToString(pair.Value))
-		} else {
-			c.UI.Info(string(pair.Value))
 		}
 		return 0
 	}
+
+	if c.base64encode {
+		c.UI.Info(base64.StdEncoding.EncodeToString(pair.Value))
+	} else {
+		c.UI.Info(string(pair.Value))
+	}
+	return 0
+}
+
+// pairLine returns the line for one pair in a list that is not detailed.
+func (c *cmd) pairLine(pair *api.KVPair, keysOnly bool) string {
+	switch {
+	case keysOnly:
+		return pair.Key
+	case c.base64encode:
+		return pair.Key + ":" + base64.StdEncoding.EncodeToString(pair.Value)
+	default:
+		return pair.Key + ":" + string(pair.Value)
+	}
+}
+
+// showDetailed shows the metadata of one pair. If it cannot format the
+// pair, it shows an error and returns false.
+func (c *cmd) showDetailed(pair *api.KVPair, keysOnly bool) bool {
+	var b bytes.Buffer
+	if err := prettyKVPair(&b, pair, c.base64encode, keysOnly); err != nil {
+		noun := "pair"
+		if keysOnly {
+			noun = "key"
+		}
+		c.UI.Error(fmt.Sprintf("Error rendering KV %s: %s", noun, err))
+		return false
+	}
+
+	c.UI.Info(b.String())
+	return true
 }
 
 func (c *cmd) Synopsis() string {
@@ -216,28 +219,37 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-func prettyKVPair(w io.Writer, pair *api.KVPair, base64EncodeValue bool, keysOnly bool) error {
-	tw := tabwriter.NewWriter(w, 0, 2, 6, ' ', 0)
-	fmt.Fprintf(tw, "CreateIndex\t%d\n", pair.CreateIndex)
-	fmt.Fprintf(tw, "Flags\t%d\n", pair.Flags)
-	fmt.Fprintf(tw, "Key\t%s\n", pair.Key)
-	fmt.Fprintf(tw, "LockIndex\t%d\n", pair.LockIndex)
-	fmt.Fprintf(tw, "ModifyIndex\t%d\n", pair.ModifyIndex)
+// prettyKVPair writes the metadata of the pair as a table to w. If keysOnly
+// is true, it does not write the value.
+func prettyKVPair(w io.Writer, pair *api.KVPair, base64EncodeValue, keysOnly bool) error {
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "CreateIndex\t%d\n", pair.CreateIndex)
+	fmt.Fprintf(&b, "Flags\t%d\n", pair.Flags)
+	fmt.Fprintf(&b, "Key\t%s\n", pair.Key)
+	fmt.Fprintf(&b, "LockIndex\t%d\n", pair.LockIndex)
+	fmt.Fprintf(&b, "ModifyIndex\t%d\n", pair.ModifyIndex)
 	if pair.Session == "" {
-		fmt.Fprint(tw, "Session\t-\n")
+		b.WriteString("Session\t-\n")
 	} else {
-		fmt.Fprintf(tw, "Session\t%s\n", pair.Session)
+		fmt.Fprintf(&b, "Session\t%s\n", pair.Session)
 	}
 	if pair.Partition != "" {
-		fmt.Fprintf(tw, "Partition\t%s\n", pair.Partition)
+		fmt.Fprintf(&b, "Partition\t%s\n", pair.Partition)
 	}
 	if pair.Namespace != "" {
-		fmt.Fprintf(tw, "Namespace\t%s\n", pair.Namespace)
+		fmt.Fprintf(&b, "Namespace\t%s\n", pair.Namespace)
 	}
-	if !keysOnly && base64EncodeValue {
-		fmt.Fprintf(tw, "Value\t%s", base64.StdEncoding.EncodeToString(pair.Value))
-	} else if !keysOnly {
-		fmt.Fprintf(tw, "Value\t%s", pair.Value)
+	switch {
+	case keysOnly:
+	case base64EncodeValue:
+		fmt.Fprintf(&b, "Value\t%s", base64.StdEncoding.EncodeToString(pair.Value))
+	default:
+		fmt.Fprintf(&b, "Value\t%s", pair.Value)
+	}
+
+	tw := tabwriter.NewWriter(w, 0, 2, 6, ' ', 0)
+	if _, err := tw.Write(b.Bytes()); err != nil {
+		return err
 	}
 	return tw.Flush()
 }

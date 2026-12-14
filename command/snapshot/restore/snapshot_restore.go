@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package restore contains the "miso snapshot restore" command. The command
+// sends a snapshot file to the servers.
 package restore
 
 import (
@@ -12,12 +14,14 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso snapshot restore" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
 	return c
 }
 
+// cmd is the "miso snapshot restore" command.
 type cmd struct {
 	UI    cli.Ui
 	flags *flag.FlagSet
@@ -33,6 +37,8 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run sends the snapshot file to the servers. It returns 0 when the servers
+// restore the snapshot.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -52,7 +58,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Create and test the HTTP client
+	// Make the HTTP client.
 	client, err := c.http.APIClient()
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
@@ -60,12 +66,14 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	// Open the file.
-	f, err := os.Open(file)
+	f, err := os.Open(file) //nolint:gosec // G304: the operator gives the path of the snapshot file.
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error opening snapshot file: %s", err))
 		return 1
 	}
-	defer f.Close()
+	defer func() {
+		_ = f.Close() //nolint:errcheck // the command only reads the file. semscope: allow(NASA-P10-07) the command only reads the file.
+	}()
 
 	// Restore the snapshot.
 	err = client.Snapshot().Restore(nil, f)
@@ -78,10 +86,12 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
+// Synopsis returns the one-line description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }

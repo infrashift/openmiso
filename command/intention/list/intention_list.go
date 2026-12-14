@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package list holds the "miso intention list" command.
 package list
 
 import (
@@ -12,6 +13,7 @@ import (
 	"github.com/ryanuber/columnize"
 )
 
+// New returns the "miso intention list" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -35,6 +37,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -53,7 +56,7 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	if len(ixns) == 0 {
-		c.UI.Error(fmt.Sprintf("There are no intentions."))
+		c.UI.Error("There are no intentions.")
 		return 2
 	}
 

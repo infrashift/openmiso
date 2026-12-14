@@ -1,18 +1,19 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package match holds the "miso intention match" command.
 package match
 
 import (
 	"flag"
 	"fmt"
-	"io"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso intention match" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -28,9 +29,6 @@ type cmd struct {
 	// flags
 	flagSource      bool
 	flagDestination bool
-
-	// testStdin is the input for testing.
-	testStdin io.Reader
 }
 
 func (c *cmd) init() {
@@ -47,6 +45,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 2
@@ -54,12 +53,12 @@ func (c *cmd) Run(args []string) int {
 
 	args = c.flags.Args()
 	if len(args) != 1 {
-		c.UI.Error(fmt.Sprintf("Error: command requires exactly one argument: src or dst"))
+		c.UI.Error("Error: command requires exactly one argument: src or dst")
 		return 1
 	}
 
 	if c.flagSource && c.flagDestination {
-		c.UI.Error(fmt.Sprintf("Error: only one of -source or -destination may be specified"))
+		c.UI.Error("Error: only one of -source or -destination may be specified")
 		return 1
 	}
 

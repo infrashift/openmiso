@@ -5,15 +5,18 @@ package snapshot
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/rand"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-msgpack/v2/codec"
 	"github.com/hashicorp/raft"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -355,4 +358,27 @@ func TestSnapshot_BadRestore(t *testing.T) {
 			t.Fatalf("bad: log %d doesn't match", i)
 		}
 	}
+}
+
+// TestRead_RemovesTempFileOnError makes sure that Read removes its temp file
+// when the archive is not correct. The temp file can hold secrets.
+func TestRead_RemovesTempFileOnError(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+
+	// Write a gzip stream that holds no tar archive.
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, err := zw.Write([]byte("this is not a tar archive"))
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+
+	snap, meta, err := Read(hclog.NewNullLogger(), &buf)
+	require.Error(t, err)
+	require.Nil(t, snap)
+	require.Nil(t, meta)
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, entries)
 }

@@ -183,24 +183,46 @@ func Read(logger hclog.Logger, in io.Reader) (*os.File, *raft.SnapshotMeta, erro
 		return nil, nil, fmt.Errorf("failed to create temp snapshot file: %v", err)
 	}
 
-	// Read the archive.
+	metadata, err := fillTempSnapshot(decomp, snap)
+	if err != nil {
+		// The temp file can hold a part of the snapshot data, with secrets.
+		// So remove it.
+		removeTempSnapshot(logger, snap)
+		return nil, nil, err
+	}
+	return snap, metadata, nil
+}
+
+// fillTempSnapshot reads the archive from decomp into the temp file snap.
+// Then it syncs snap and rewinds it, so the caller can read it again.
+func fillTempSnapshot(decomp *gzip.Reader, snap *os.File) (*raft.SnapshotMeta, error) {
 	var metadata raft.SnapshotMeta
 	if err := read(decomp, &metadata, snap); err != nil {
-		return nil, nil, fmt.Errorf("failed to read snapshot file: %v", err)
+		return nil, fmt.Errorf("failed to read snapshot file: %w", err)
 	}
 
 	if err := concludeGzipRead(decomp); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
-	// Sync and rewind the file so it's ready to be read again.
 	if err := snap.Sync(); err != nil {
-		return nil, nil, fmt.Errorf("failed to sync temp snapshot: %v", err)
+		return nil, fmt.Errorf("failed to sync temp snapshot: %w", err)
 	}
-	if _, err := snap.Seek(0, 0); err != nil {
-		return nil, nil, fmt.Errorf("failed to rewind temp snapshot: %v", err)
+	if _, err := snap.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("failed to rewind temp snapshot: %w", err)
 	}
-	return snap, &metadata, nil
+	return &metadata, nil
+}
+
+// removeTempSnapshot closes the temp file snap and removes it. It logs each
+// error, because the caller already returns a different error.
+func removeTempSnapshot(logger hclog.Logger, snap *os.File) {
+	if err := snap.Close(); err != nil {
+		logger.Error("Failed to close temp snapshot", "error", err)
+	}
+	if err := os.Remove(snap.Name()); err != nil {
+		logger.Error("Failed to clean up temp snapshot", "error", err)
+	}
 }
 
 // Restore takes the snapshot from the reader and attempts to apply it to the

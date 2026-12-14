@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -23,12 +23,14 @@ import (
 	"github.com/infrashift/openmiso/snapshot"
 )
 
+// New returns the "miso snapshot inspect" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
 	return c
 }
 
+// cmd is the "miso snapshot inspect" command.
 type cmd struct {
 	UI     cli.Ui
 	flags  *flag.FlagSet
@@ -58,8 +60,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
-// MetadataInfo is used for passing information
-// through the formatter
+// MetadataInfo holds the metadata of the snapshot for the formatter.
 type MetadataInfo struct {
 	ID      string
 	Size    int64
@@ -68,8 +69,7 @@ type MetadataInfo struct {
 	Version raft.SnapshotVersion
 }
 
-// SnapshotInfo is used for passing snapshot stat
-// information between functions
+// SnapshotInfo holds the stats of the snapshot while the command reads it.
 type SnapshotInfo struct {
 	Meta        MetadataInfo
 	Stats       map[structs.MessageType]typeStats
@@ -78,8 +78,7 @@ type SnapshotInfo struct {
 	TotalSizeKV int
 }
 
-// OutputFormat is used for passing information
-// through the formatter
+// OutputFormat holds the sorted stats of the snapshot for the formatter.
 type OutputFormat struct {
 	Meta        *MetadataInfo
 	Stats       []typeStats
@@ -88,69 +87,38 @@ type OutputFormat struct {
 	TotalSizeKV int
 }
 
+// Run reads the snapshot file and shows a summary of the data in it.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		c.UI.Error(err.Error())
 		return 1
 	}
 
-	var file string
-	args = c.flags.Args()
-
-	switch len(args) {
-	case 0:
-		c.UI.Error("Missing FILE argument")
+	file, ok := c.fileArg()
+	if !ok {
 		return 1
-	case 1:
-		file = args[0]
-	default:
-		c.UI.Error(fmt.Sprintf("Too many arguments (expected 1, got %d)", len(args)))
+	}
+	if c.kvDetails && c.kvDepth < 0 {
+		c.UI.Error(fmt.Sprintf("Invalid -kvdepth value %d: the value must be 0 or more", c.kvDepth))
 		return 1
 	}
 
 	// Open the file.
-	f, err := os.Open(file)
+	f, err := os.Open(file) //nolint:gosec // G304: the operator gives the path of the snapshot file.
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error opening snapshot file: %s", err))
 		return 1
 	}
-	defer f.Close()
+	defer func() {
+		_ = f.Close() //nolint:errcheck // the command only reads the file. semscope: allow(NASA-P10-07) the command only reads the file.
+	}()
 
-	var readFile *os.File
-	var meta *raft.SnapshotMeta
-
-	if strings.ToLower(path.Base(file)) == "state.bin" {
-		// This is an internal raw raft snapshot not a gzipped archive one
-		// downloaded from the API, we can read it directly
-		readFile = f
-
-		// Assume the meta is colocated and error if not.
-		metaRaw, err := os.ReadFile(path.Join(path.Dir(file), "meta.json"))
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error reading meta.json from internal snapshot dir: %s", err))
-			return 1
-		}
-		var metaDecoded raft.SnapshotMeta
-		err = json.Unmarshal(metaRaw, &metaDecoded)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error parsing meta.json from internal snapshot dir: %s", err))
-			return 1
-		}
-		meta = &metaDecoded
-	} else {
-		readFile, meta, err = snapshot.Read(hclog.New(nil), f)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error reading snapshot: %s", err))
-			return 1
-		}
-		defer func() {
-			if err := readFile.Close(); err != nil {
-				c.UI.Error(fmt.Sprintf("Failed to close temp snapshot: %v", err))
-			}
-			if err := os.Remove(readFile.Name()); err != nil {
-				c.UI.Error(fmt.Sprintf("Failed to clean up temp snapshot: %v", err))
-			}
-		}()
+	readFile, tempFile, meta, ok := c.openSnapshot(file, f)
+	if !ok {
+		return 1
+	}
+	if tempFile != nil {
+		defer c.removeTempFile(tempFile)
 	}
 
 	info, err := c.enhance(readFile)
@@ -159,28 +127,94 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
+	return c.output(meta, &info)
+}
+
+// fileArg returns the FILE argument. It shows an error and returns false
+// when the number of arguments is not 1.
+func (c *cmd) fileArg() (string, bool) {
+	args := c.flags.Args()
+	switch len(args) {
+	case 0:
+		c.UI.Error("Missing FILE argument")
+		return "", false
+	case 1:
+		return args[0], true
+	default:
+		c.UI.Error(fmt.Sprintf("Too many arguments (expected 1, got %d)", len(args)))
+		return "", false
+	}
+}
+
+// openSnapshot returns the reader of the raft snapshot data and the
+// metadata of the snapshot. For an archive, it also returns the temporary
+// file that the caller must remove. The function shows an error and returns
+// false when it cannot read the snapshot.
+func (c *cmd) openSnapshot(file string, f *os.File) (io.Reader, *os.File, *raft.SnapshotMeta, bool) {
+	if strings.ToLower(filepath.Base(file)) == "state.bin" {
+		// This file is an internal raw raft snapshot. It is not a gzipped
+		// archive from the API. The command reads it directly.
+		meta, ok := c.readRawMeta(file)
+		return f, nil, meta, ok
+	}
+
+	readFile, meta, err := snapshot.Read(hclog.New(nil), f)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error reading snapshot: %s", err))
+		return nil, nil, nil, false
+	}
+	return readFile, readFile, meta, true
+}
+
+// removeTempFile closes and removes the temporary file of the snapshot data.
+// The file has secrets in it, so the function shows an error when it cannot
+// remove the file.
+func (c *cmd) removeTempFile(tempFile *os.File) {
+	if err := tempFile.Close(); err != nil {
+		c.UI.Error(fmt.Sprintf("Failed to close temp snapshot: %v", err))
+	}
+	if err := os.Remove(tempFile.Name()); err != nil {
+		c.UI.Error(fmt.Sprintf("Failed to clean up temp snapshot: %v", err))
+	}
+}
+
+// readRawMeta reads the meta.json file in the directory of the raw state.bin
+// file. It shows an error and returns false when the file is not there or
+// is not good.
+func (c *cmd) readRawMeta(file string) (*raft.SnapshotMeta, bool) {
+	metaRaw, err := os.ReadFile(filepath.Join(filepath.Dir(file), "meta.json"))
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error reading meta.json from internal snapshot dir: %s", err))
+		return nil, false
+	}
+	var metaDecoded raft.SnapshotMeta
+	if err := json.Unmarshal(metaRaw, &metaDecoded); err != nil {
+		c.UI.Error(fmt.Sprintf("Error parsing meta.json from internal snapshot dir: %s", err))
+		return nil, false
+	}
+	return &metaDecoded, true
+}
+
+// output formats the summary and shows it. It returns the exit code of the
+// command.
+func (c *cmd) output(meta *raft.SnapshotMeta, info *SnapshotInfo) int {
 	formatter, err := NewFormatter(c.format)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error outputting enhanced snapshot data: %s", err))
 		return 1
 	}
-	//Generate structs for the formatter with information we read in
-	metaformat := &MetadataInfo{
-		ID:      meta.ID,
-		Size:    meta.Size,
-		Index:   meta.Index,
-		Term:    meta.Term,
-		Version: meta.Version,
-	}
-
-	//Restructures stats given above to be human readable
-	formattedStats := generateStats(info)
-	formattedStatsKV := generateKVStats(info)
 
 	in := &OutputFormat{
-		Meta:        metaformat,
-		Stats:       formattedStats,
-		StatsKV:     formattedStatsKV,
+		Meta: &MetadataInfo{
+			ID:      meta.ID,
+			Size:    meta.Size,
+			Index:   meta.Index,
+			Term:    meta.Term,
+			Version: meta.Version,
+		},
+		// Sort the stats to make them easy for a person to read.
+		Stats:       generateStats(info),
+		StatsKV:     generateKVStats(info),
 		TotalSize:   info.TotalSize,
 		TotalSizeKV: info.TotalSizeKV,
 	}
@@ -203,7 +237,7 @@ type typeStats struct {
 
 // generateStats formats the stats for the output struct
 // that's used to produce the printed output the user sees.
-func generateStats(info SnapshotInfo) []typeStats {
+func generateStats(info *SnapshotInfo) []typeStats {
 	ss := make([]typeStats, 0, len(info.Stats))
 
 	for _, s := range info.Stats {
@@ -218,7 +252,7 @@ func generateStats(info SnapshotInfo) []typeStats {
 // generateKVStats reformats the KV stats to work with
 // the output struct that's used to produce the printed
 // output the user sees.
-func generateKVStats(info SnapshotInfo) []typeStats {
+func generateKVStats(info *SnapshotInfo) []typeStats {
 	kvLen := len(info.StatsKV)
 	if kvLen > 0 {
 		ks := make([]typeStats, 0, kvLen)
@@ -250,23 +284,22 @@ func sortTypeStats(stats []typeStats) []typeStats {
 	return stats
 }
 
-// countingReader helps keep track of the bytes we have read
-// when reading snapshots
+// countingReader counts the bytes that the command reads from the snapshot.
 type countingReader struct {
 	wrappedReader io.Reader
 	read          int
 }
 
+// Read reads from the wrapped reader and adds the number of bytes to the
+// count. A reader can return data and an error together, so the function
+// always adds n.
 func (r *countingReader) Read(p []byte) (n int, err error) {
 	n, err = r.wrappedReader.Read(p)
-	if err == nil {
-		r.read += n
-	}
+	r.read += n
 	return n, err
 }
 
-// enhance utilizes ReadSnapshot to populate the struct with
-// all of the snapshot's itemized data
+// `enhance` reads each item of the snapshot and puts its size in the stats.
 func (c *cmd) enhance(file io.Reader) (SnapshotInfo, error) {
 	info := SnapshotInfo{
 		Stats:       make(map[structs.MessageType]typeStats),
@@ -275,17 +308,16 @@ func (c *cmd) enhance(file io.Reader) (SnapshotInfo, error) {
 		TotalSizeKV: 0,
 	}
 	cr := &countingReader{wrappedReader: file}
-	handler := func(header *fsm.SnapshotHeader, msg structs.MessageType, dec *codec.Decoder) error {
-		name := structs.MessageType.String(msg)
+	handler := func(_ *fsm.SnapshotHeader, msg structs.MessageType, dec *codec.Decoder) error {
+		name := msg.String()
 		s := info.Stats[msg]
 		if s.Name == "" {
 			s.Name = name
 		}
 
 		var val interface{}
-		err := dec.Decode(&val)
-		if err != nil {
-			return fmt.Errorf("failed to decode msg type %v, error %v", name, err)
+		if err := dec.Decode(&val); err != nil {
+			return fmt.Errorf("failed to decode msg type %v, error %w", name, err)
 		}
 
 		size := cr.read - info.TotalSize
@@ -294,66 +326,63 @@ func (c *cmd) enhance(file io.Reader) (SnapshotInfo, error) {
 		info.TotalSize = cr.read
 		info.Stats[msg] = s
 
-		c.kvEnhance(s.Name, val, size, &info)
-
-		return nil
+		return c.kvEnhance(s.Name, val, size, &info)
 	}
 	if err := fsm.ReadSnapshot(cr, handler); err != nil {
 		return info, err
 	}
 	return info, nil
-
 }
 
-// kvEnhance populates the struct with all of the snapshot's
-// size information for KV data stored in it
-func (c *cmd) kvEnhance(keyType string, val interface{}, size int, info *SnapshotInfo) {
-	if c.kvDetails {
-		if keyType != "KVS" {
-			return
-		}
-
-		// have to coerce this into a usable type here or this won't work
-		keyVal := val.(map[string]interface{})
-		for k, v := range keyVal {
-			// we only care about the entry on the key specifically
-			// related to the key name, so skip all others
-			if k != "Key" {
-				continue
-			}
-
-			// check for whether a filter is specified. if it is, skip
-			// any keys that don't match.
-			if len(c.kvFilter) > 0 && !strings.HasPrefix(v.(string), c.kvFilter) {
-				break
-			}
-
-			split := strings.Split(v.(string), "/")
-
-			// handle the situation where the key is shorter than
-			// the specified depth.
-			actualDepth := c.kvDepth
-			if c.kvDepth > len(split) {
-				actualDepth = len(split)
-			}
-			prefix := strings.Join(split[0:actualDepth], "/")
-			kvs := info.StatsKV[prefix]
-			if kvs.Name == "" {
-				kvs.Name = prefix
-			}
-
-			kvs.Sum += size
-			kvs.Count++
-			info.TotalSizeKV += size
-			info.StatsKV[prefix] = kvs
-		}
+// kvEnhance adds the size of a KV entry to the KV stats. It does nothing when
+// the -kvdetails flag is not set or when the item is not a KV entry. It
+// returns an error when the KV entry does not have the expected structure.
+func (c *cmd) kvEnhance(keyType string, val interface{}, size int, info *SnapshotInfo) error {
+	if !c.kvDetails || keyType != "KVS" {
+		return nil
 	}
+
+	// The decoder returns a generic map. Only the "Key" field is necessary.
+	keyVal, ok := val.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected KVS entry of type %T", val)
+	}
+	rawKey, ok := keyVal["Key"]
+	if !ok {
+		return nil
+	}
+	key, ok := rawKey.(string)
+	if !ok {
+		return fmt.Errorf("unexpected KVS key of type %T", rawKey)
+	}
+
+	// When the operator gives a filter, skip each key that does not match.
+	if c.kvFilter != "" && !strings.HasPrefix(key, c.kvFilter) {
+		return nil
+	}
+
+	// The key can have fewer parts than the depth.
+	split := strings.Split(key, "/")
+	actualDepth := max(min(c.kvDepth, len(split)), 0)
+	prefix := strings.Join(split[0:actualDepth], "/")
+	kvs := info.StatsKV[prefix]
+	if kvs.Name == "" {
+		kvs.Name = prefix
+	}
+
+	kvs.Sum += size
+	kvs.Count++
+	info.TotalSizeKV += size
+	info.StatsKV[prefix] = kvs
+	return nil
 }
 
+// Synopsis returns the one-line description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
