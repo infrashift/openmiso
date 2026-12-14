@@ -486,7 +486,7 @@ func (s *handlerConnectProxy) handleUpdate(ctx context.Context, u UpdateEvent, s
 				meshGateway: meshGateway,
 			}
 			up := &handlerUpstreams{handlerState: s.handlerState}
-			err = up.watchDiscoveryChain(ctx, snap, watchOpts)
+			err = up.watchDiscoveryChain(ctx, snap, &watchOpts)
 			if err != nil {
 				return fmt.Errorf("failed to watch discovery chain for %s: %v", uid, err)
 			}

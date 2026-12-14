@@ -267,3 +267,5 @@ agent/proxycfg/testing_upstreams_ce.go
 agent/proxycfg/state.go
 agent/proxycfg/manager.go
 agent/proxycfg/manager_test.go
+agent/proxycfg/upstreams.go
+agent/proxycfg/upstreams_passthrough_test.go

@@ -344,7 +344,7 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 				}
 
 				handler := &handlerUpstreams{handlerState: h.handlerState}
-				if err := handler.watchDiscoveryChain(ctx, snap, watchOpts); err != nil {
+				if err := handler.watchDiscoveryChain(ctx, snap, &watchOpts); err != nil {
 					return fmt.Errorf("failed to watch discovery chain for %s: %w", upstreamID, err)
 				}
 			}
@@ -395,7 +395,7 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 			}
 
 			handler := &handlerUpstreams{handlerState: h.handlerState}
-			if err := handler.watchDiscoveryChain(ctx, snap, watchOpts); err != nil {
+			if err := handler.watchDiscoveryChain(ctx, snap, &watchOpts); err != nil {
 				return fmt.Errorf("failed to watch discovery chain for %s: %w", upstreamID, err)
 			}
 		}

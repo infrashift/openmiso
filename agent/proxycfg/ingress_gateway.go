@@ -183,7 +183,7 @@ func (s *handlerIngressGateway) watchUpstreamChain(ctx context.Context, snap *Co
 		datacenter: s.source.Datacenter,
 	}
 	hu := &handlerUpstreams{handlerState: s.handlerState}
-	if err := hu.watchDiscoveryChain(ctx, snap, watchOpts); err != nil {
+	if err := hu.watchDiscoveryChain(ctx, snap, &watchOpts); err != nil {
 		return uid, fmt.Errorf("failed to watch discovery chain for %s: %w", uid, err)
 	}
 	return uid, nil
