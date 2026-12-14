@@ -225,8 +225,7 @@ func TestStructsToAgentService(t *testing.T) {
 	}
 
 	for _, tt := range cases {
-		// Capture the loop variable locally otherwise parallel will cause us to run
-		// N copies of the last test case but with different names!!
+		// Keep a local copy of the loop variable for the parallel subtest.
 		tc := tt
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()

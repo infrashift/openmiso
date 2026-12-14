@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package ca holds the "miso tls ca" command.
 package ca
 
 import (
@@ -9,25 +10,32 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso tls ca" command. It only shows the help of its
+// subcommands.
 func New() *cmd {
 	return &cmd{}
 }
 
+// cmd is the "miso tls ca" command.
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+// Run shows the help.
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 
+// Synopsis returns the one-line description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }
 
 const synopsis = `Helpers for CAs`
+
 const help = `
 Usage: miso tls ca <subcommand> [options]
 
@@ -39,8 +47,8 @@ Usage: miso tls ca <subcommand> [options]
   Create a CA
 
     $ miso tls ca create
-    ==> saved miso-agent-ca.pem
-    ==> saved miso-agent-ca-key.pem
+    ==> Saved miso-agent-ca.pem
+    ==> Saved miso-agent-ca-key.pem
 
   For more examples, ask for subcommand help or view the documentation.
 `

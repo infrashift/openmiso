@@ -5,12 +5,12 @@ package register
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
-	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,16 +37,15 @@ func TestCommand_Validation(t *testing.T) {
 		},
 		"args and -name": {
 			[]string{"-name", "web", "foo.json"},
-			"not both",
+			"arguments or -name, not both",
 		},
 	}
 
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-
 			c.init()
 
-			// Ensure our buffer is always clear
+			// Clear the buffers before each case.
 			if ui.ErrorWriter != nil {
 				ui.ErrorWriter.Reset()
 			}
@@ -69,22 +68,18 @@ func TestCommand_File(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
 	c := New(ui)
 
 	contents := `{ "services": { "web": {} } }`
-	f := testFile(t, "json")
-	defer os.Remove(f.Name())
-	if _, err := f.WriteString(contents); err != nil {
-		t.Fatalf("err: %#v", err)
-	}
+	f := testFile(t, "json", contents)
 
 	args := []string{
 		"-http-addr=" + a.HTTPAddr(),
-		f.Name(),
+		f,
 	}
 
 	require.Equal(t, 0, c.Run(args), ui.ErrorWriter.String())
@@ -105,7 +100,7 @@ func TestCommand_Flags(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -134,7 +129,7 @@ func TestCommand_Flags_TaggedAddresses(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -172,22 +167,18 @@ func TestCommand_FileWithUnnamedCheck(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
 	c := New(ui)
 
 	contents := `{ "services": { "web": { "Check": { "TTL": "10s" } } } }`
-	f := testFile(t, "json")
-	defer os.Remove(f.Name())
-	if _, err := f.WriteString(contents); err != nil {
-		t.Fatalf("err: %#v", err)
-	}
+	f := testFile(t, "json", contents)
 
 	args := []string{
 		"-http-addr=" + a.HTTPAddr(),
-		f.Name(),
+		f,
 	}
 
 	require.Equal(t, 0, c.Run(args), ui.ErrorWriter.String())
@@ -204,23 +195,13 @@ func TestCommand_FileWithUnnamedCheck(t *testing.T) {
 	require.Len(t, checks, 1)
 }
 
-func testFile(t *testing.T, suffix string) *os.File {
-	f := testutil.TempFile(t, "register-test-file")
-	if err := f.Close(); err != nil {
+// testFile writes the contents to a new file with the suffix as its
+// extension. It returns the path of the file.
+func testFile(t *testing.T, suffix, contents string) string {
+	t.Helper()
+	name := filepath.Join(t.TempDir(), "register-test-file."+suffix)
+	if err := os.WriteFile(name, []byte(contents), 0o600); err != nil {
 		t.Fatalf("err: %s", err)
 	}
-
-	newName := f.Name() + "." + suffix
-	if err := os.Rename(f.Name(), newName); err != nil {
-		os.Remove(f.Name())
-		t.Fatalf("err: %s", err)
-	}
-
-	f, err := os.Create(newName)
-	if err != nil {
-		os.Remove(newName)
-		t.Fatalf("err: %s", err)
-	}
-
-	return f
+	return name
 }

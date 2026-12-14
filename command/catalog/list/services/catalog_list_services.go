@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package services holds the "miso catalog services" command.
 package services
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso catalog services" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -70,29 +72,9 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	var services map[string][]string
-	if c.node != "" {
-		catalogNode, _, err := client.Catalog().Node(c.node, &api.QueryOptions{
-			NodeMeta: c.nodeMeta,
-		})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error listing services for node: %s", err))
-			return 1
-		}
-		if catalogNode != nil {
-			services = make(map[string][]string, len(catalogNode.Services))
-			for _, s := range catalogNode.Services {
-				services[s.Service] = append(services[s.Service], s.Tags...)
-			}
-		}
-	} else {
-		services, _, err = client.Catalog().Services(&api.QueryOptions{
-			NodeMeta: c.nodeMeta,
-		})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error listing services: %s", err))
-			return 1
-		}
+	services, ok := c.listServices(client)
+	if !ok {
+		return 1
 	}
 
 	// Handle the edge case where there are no services that match the query.
@@ -108,25 +90,67 @@ func (c *cmd) Run(args []string) int {
 	}
 	sort.Strings(order)
 
-	if c.tags {
-		var b bytes.Buffer
-		tw := tabwriter.NewWriter(&b, 0, 2, 6, ' ', 0)
-		for _, s := range order {
-			sort.Strings(services[s])
-			fmt.Fprintf(tw, "%s\t%s\n", s, strings.Join(services[s], ","))
-		}
-		if err := tw.Flush(); err != nil {
-			c.UI.Error(fmt.Sprintf("Error flushing tabwriter: %s", err))
-			return 1
-		}
-		c.UI.Output(strings.TrimSpace(b.String()))
-	} else {
+	if !c.tags {
 		for _, s := range order {
 			c.UI.Output(s)
 		}
+		return 0
 	}
 
+	out, err := tagTable(services, order)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error flushing tabwriter: %s", err))
+		return 1
+	}
+	c.UI.Output(out)
 	return 0
+}
+
+// listServices gets the service names and their tags. When the request
+// fails, it shows the error and returns false.
+func (c *cmd) listServices(client *api.Client) (map[string][]string, bool) {
+	opts := &api.QueryOptions{
+		NodeMeta: c.nodeMeta,
+	}
+	if c.node == "" {
+		services, _, err := client.Catalog().Services(opts)
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Error listing services: %s", err))
+			return nil, false
+		}
+		return services, true
+	}
+
+	catalogNode, _, err := client.Catalog().Node(c.node, opts)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error listing services for node: %s", err))
+		return nil, false
+	}
+	if catalogNode == nil {
+		return nil, true
+	}
+	services := make(map[string][]string, len(catalogNode.Services))
+	for _, s := range catalogNode.Services {
+		services[s.Service] = append(services[s.Service], s.Tags...)
+	}
+	return services, true
+}
+
+// tagTable returns a table with one row for each service in order. The row
+// holds the service name and its sorted tags, separated by commas.
+func tagTable(services map[string][]string, order []string) (string, error) {
+	var b bytes.Buffer
+	tw := tabwriter.NewWriter(&b, 0, 2, 6, ' ', 0)
+	for _, s := range order {
+		sort.Strings(services[s])
+		if _, err := fmt.Fprintf(tw, "%s\t%s\n", s, strings.Join(services[s], ",")); err != nil {
+			return "", err
+		}
+	}
+	if err := tw.Flush(); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(b.String()), nil
 }
 
 func (c *cmd) Synopsis() string {
@@ -142,7 +166,7 @@ const (
 	help     = `
 Usage: miso catalog services [options]
 
-  Retrieves the list services registered in a given datacenter. By default, the
+  Retrieves the list of services registered in a given datacenter. By default, the
   datacenter of the local agent is queried.
 
   To retrieve the list of services:

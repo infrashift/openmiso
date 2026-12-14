@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCatalogListServicesCommand_noTabs(t *testing.T) {
@@ -42,10 +43,10 @@ func TestCatalogListServicesCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
-	// Add another service with tags for testing
+	// Add one more service with tags for the test
 	if err := a.Client().Agent().ServiceRegister(&api.AgentServiceRegistration{
 		Name:    "testing",
 		Tags:    []string{"foo", "bar"},

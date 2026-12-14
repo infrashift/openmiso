@@ -3016,7 +3016,6 @@ func TestParseConfigEntry(t *testing.T) {
 			},
 		},
 	} {
-		tc := tc
 
 		testbody := func(t *testing.T, body string, expect api.ConfigEntry) {
 			t.Helper()

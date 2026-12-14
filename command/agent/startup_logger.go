@@ -9,14 +9,13 @@ import (
 	"github.com/hashicorp/go-hclog"
 )
 
-// startupLogger is a shim that allows signal handling (and anything else) to
-// log to an appropriate output throughout several startup phases. Initially
-// when bootstrapping from HCP we need to log caught signals direct to the UI
-// output since logging is not setup yet and won't be if we are interrupted
-// before we try to start the agent itself. Later, during agent.Start we could
-// block retrieving auto TLS or auto-config from servers so need to handle
-// signals, but in this case logging has already started so we should log the
-// signal event to the logger.
+// startupLogger is a shim. It lets the signal handler (and other code) write
+// log lines to the correct output during the startup phases. At first, the
+// logging configuration is not ready. So, the shim writes the caught signals
+// to the UI output. A signal can stop the startup before the agent starts.
+// Later, agent.Start can block while it gets auto TLS or auto-config data from
+// the servers. Then the logging configuration is ready, and the shim writes
+// the signals to the real logger.
 type startupLogger struct {
 	mu     sync.Mutex
 	logger hclog.Logger
@@ -24,20 +23,20 @@ type startupLogger struct {
 
 func newStartupLogger() *startupLogger {
 	return &startupLogger{
-		// Start off just using defaults for hclog since this is too early to have
-		// parsed logging config even and we just want to get _something_ out to the
-		// user.
+		// At this time, the logging configuration is not parsed. Use the hclog
+		// defaults to show at least some output to the user.
 		logger: hclog.New(&hclog.LoggerOptions{
 			Name: "agent.startup",
-			// Nothing else output in UI has a time prefix until logging is properly
-			// setup so use the same prefix as other "Info" lines to make it look less
-			// strange. Note one less space than in PrefixedUI since hclog puts a
-			// space between the time prefix and log line already.
+			// Until the logging configuration is ready, no UI line has a time
+			// prefix. So, use the prefix of the "Info" lines. This prefix has one
+			// space less than PrefixedUI, because hclog adds a space after the
+			// time prefix.
 			TimeFormat: "   ",
 		}),
 	}
 }
 
+// SetLogger replaces the logger of the shim.
 func (l *startupLogger) SetLogger(logger hclog.Logger) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -45,6 +44,7 @@ func (l *startupLogger) SetLogger(logger hclog.Logger) {
 	l.logger = logger
 }
 
+// Info writes an info log line.
 func (l *startupLogger) Info(msg string, args ...interface{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -52,6 +52,7 @@ func (l *startupLogger) Info(msg string, args ...interface{}) {
 	l.logger.Info(msg, args...)
 }
 
+// Warn writes a warning log line.
 func (l *startupLogger) Warn(msg string, args ...interface{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -59,6 +60,7 @@ func (l *startupLogger) Warn(msg string, args ...interface{}) {
 	l.logger.Warn(msg, args...)
 }
 
+// Error writes an error log line.
 func (l *startupLogger) Error(msg string, args ...interface{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +30,7 @@ func TestValidateCommand_noTabs(t *testing.T) {
 func TestCACreateCommand(t *testing.T) {
 	testDir := testutil.TempDir(t, "ca-create")
 
-	defer switchToTempDir(t, testDir)()
+	t.Chdir(testDir)
 
 	type testcase struct {
 		name       string
@@ -38,9 +39,10 @@ func TestCACreateCommand(t *testing.T) {
 		keyPath    string
 		extraCheck func(t *testing.T, cert *x509.Certificate)
 	}
-	// The following subtests must run serially.
+	// These subtests must run one after the other.
 	cases := []testcase{
-		{"ca defaults",
+		{
+			"ca defaults",
 			nil,
 			"miso-agent-ca.pem",
 			"miso-agent-ca-key.pem",
@@ -50,7 +52,8 @@ func TestCACreateCommand(t *testing.T) {
 				require.Len(t, cert.PermittedDNSDomains, 0)
 			},
 		},
-		{"ca options",
+		{
+			"ca options",
 			[]string{
 				"-days=365",
 				"-name-constraint=true",
@@ -66,7 +69,8 @@ func TestCACreateCommand(t *testing.T) {
 				require.ElementsMatch(t, cert.PermittedDNSDomains, []string{"foo", "localhost", "bar"})
 			},
 		},
-		{"with cluster-id",
+		{
+			"with cluster-id",
 			[]string{
 				"-domain=foo",
 				"-cluster-id=uuid",
@@ -78,7 +82,8 @@ func TestCACreateCommand(t *testing.T) {
 				require.Equal(t, cert.URIs[0].String(), "spiffe://uuid.foo")
 			},
 		},
-		{"with common-name",
+		{
+			"with common-name",
 			[]string{
 				"-common-name=foo",
 			},
@@ -88,7 +93,8 @@ func TestCACreateCommand(t *testing.T) {
 				require.Equal(t, cert.Subject.CommonName, "foo")
 			},
 		},
-		{"without common-name",
+		{
+			"without common-name",
 			[]string{},
 			"miso-agent-ca.pem",
 			"miso-agent-ca-key.pem",
@@ -98,7 +104,6 @@ func TestCACreateCommand(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		tc := tc
 		require.True(t, t.Run(tc.name, func(t *testing.T) {
 			ui := cli.NewMockUi()
 			cmd := New(ui)
@@ -115,7 +120,6 @@ func TestCACreateCommand(t *testing.T) {
 			require.NoError(t, os.Remove(tc.keyPath))
 		}))
 	}
-
 }
 
 func expectFiles(t *testing.T, caPath, keyPath string) (*x509.Certificate, crypto.Signer) {
@@ -128,13 +132,13 @@ func expectFiles(t *testing.T, caPath, keyPath string) (*x509.Certificate, crypt
 	if err != nil {
 		t.Fatal("should not happen", err)
 	}
-	if want, have := fs.FileMode(0600), fi.Mode().Perm(); want != have {
+	if want, have := fs.FileMode(0o600), fi.Mode().Perm(); want != have {
 		t.Fatalf("private key file %s: permissions: want: %o; have: %o", keyPath, want, have)
 	}
 
-	caData, err := os.ReadFile(caPath)
+	caData, err := os.ReadFile(filepath.Clean(caPath))
 	require.NoError(t, err)
-	keyData, err := os.ReadFile(keyPath)
+	keyData, err := os.ReadFile(filepath.Clean(keyPath))
 	require.NoError(t, err)
 
 	ca, err := connect.ParseCert(string(caData))
@@ -148,21 +152,39 @@ func expectFiles(t *testing.T, caPath, keyPath string) (*x509.Certificate, crypt
 	return ca, signer
 }
 
-// switchToTempDir is meant to be used in a defer statement like:
-//
-//	defer switchToTempDir(t, testDir)()
-//
-// This exploits the fact that the body of a defer is evaluated
-// EXCEPT for the final function call invocation inline with the code
-// where it is found. Only the final evaluation happens in the defer
-// at a later time. In this case it means we switch to the temp
-// directory immediately and defer switching back in one line of test
-// code.
-func switchToTempDir(t *testing.T, testDir string) func() {
-	previousDirectory, err := os.Getwd()
+// TestCACreateCommand_KeepsSymlink makes sure that the command does not
+// replace a symbolic link at the name of the key file. A symbolic link
+// that points to no file is also a file that exists.
+func TestCACreateCommand_KeepsSymlink(t *testing.T) {
+	testDir := testutil.TempDir(t, "ca-create-symlink")
+	t.Chdir(testDir)
+
+	target := filepath.Join(testDir, "missing-target")
+	require.NoError(t, os.Symlink(target, "miso-agent-ca-key.pem"))
+
+	ui := cli.NewMockUi()
+	require.Equal(t, 1, New(ui).Run(nil))
+	require.Contains(t, ui.ErrorWriter.String(), "miso-agent-ca-key.pem already exists.")
+
+	got, err := os.Readlink("miso-agent-ca-key.pem")
 	require.NoError(t, err)
-	require.NoError(t, os.Chdir(testDir))
-	return func() {
-		os.Chdir(previousDirectory)
-	}
+	require.Equal(t, target, got)
+	require.NoFileExists(t, "miso-agent-ca.pem")
+	require.NoFileExists(t, target)
+}
+
+// TestCACreateCommand_KeyMode makes sure that only the owner can read the
+// key file, also when the umask lets other users read new files.
+func TestCACreateCommand_KeyMode(t *testing.T) {
+	testDir := testutil.TempDir(t, "ca-create-mode")
+	t.Chdir(testDir)
+
+	ui := cli.NewMockUi()
+	require.Equal(t, 0, New(ui).Run(nil), ui.ErrorWriter.String())
+	require.Equal(t, "==> Saved miso-agent-ca.pem\n==> Saved miso-agent-ca-key.pem\n", ui.OutputWriter.String())
+
+	fi, err := os.Lstat("miso-agent-ca-key.pem")
+	require.NoError(t, err)
+	require.Zero(t, fi.Mode().Perm()&0o077, "mode %o", fi.Mode().Perm())
+	require.True(t, fi.Mode().IsRegular())
 }

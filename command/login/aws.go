@@ -6,8 +6,8 @@ package login
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
-	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -18,13 +18,15 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/authmethod/awsauth"
 )
 
+// AWSLogin holds the flags of the aws-iam auth method. It makes a bearer
+// token from the AWS credentials.
 type AWSLogin struct {
 	autoBearerToken     bool
 	includeEntity       bool
 	stsEndpoint         string
 	region              string
 	serverIDHeaderValue string
-	accessKeyId         string
+	accessKeyID         string
 	secretAccessKey     string
 	sessionToken        string
 }
@@ -34,7 +36,7 @@ func (a *AWSLogin) flags() *flag.FlagSet {
 	fs.BoolVar(&a.autoBearerToken, "aws-auto-bearer-token", false,
 		"Construct a bearer token and login to the AWS IAM auth method. This requires AWS credentials. "+
 			"AWS credentials are automatically discovered from standard sources supported by the Go SDK for "+
-			"AWS. Alternatively, explicit credentials can be passed using the -aws-acesss-key-id and "+
+			"AWS. Alternatively, explicit credentials can be passed using the -aws-access-key-id and "+
 			"-aws-secret-access-key flags. [aws-iam only]")
 
 	fs.BoolVar(&a.includeEntity, "aws-include-entity", false,
@@ -53,7 +55,7 @@ func (a *AWSLogin) flags() *flag.FlagSet {
 			"the bearer token. This value must match the server-side configured value for the auth method "+
 			"in order to login. This is optional and helps protect against replay attacks. [aws-iam only]")
 
-	fs.StringVar(&a.accessKeyId, "aws-access-key-id", "",
+	fs.StringVar(&a.accessKeyID, "aws-access-key-id", "",
 		"AWS access key id to use. Requires -aws-secret-access-key if specified. [aws-iam only]")
 
 	fs.StringVar(&a.secretAccessKey, "aws-secret-access-key", "",
@@ -65,41 +67,41 @@ func (a *AWSLogin) flags() *flag.FlagSet {
 	return fs
 }
 
-// checkFlags validates flags for the aws-iam auth method.
+// checkFlags makes sure that the flags of the aws-iam auth method agree.
 func (a *AWSLogin) checkFlags() error {
 	if !a.autoBearerToken {
 		if a.includeEntity || a.stsEndpoint != "" || a.region != "" || a.serverIDHeaderValue != "" ||
-			a.accessKeyId != "" || a.secretAccessKey != "" || a.sessionToken != "" {
-			return fmt.Errorf("Missing '-aws-auto-bearer-token' flag")
+			a.accessKeyID != "" || a.secretAccessKey != "" || a.sessionToken != "" {
+			return errors.New("Missing '-aws-auto-bearer-token' flag") //nolint:staticcheck // ST1005: the command writes this text as its error line.
 		}
 	}
-	if a.accessKeyId != "" && a.secretAccessKey == "" {
-		return fmt.Errorf("Missing '-aws-secret-access-key' flag")
+	if a.accessKeyID != "" && a.secretAccessKey == "" {
+		return errors.New("Missing '-aws-secret-access-key' flag") //nolint:staticcheck // ST1005: the command writes this text as its error line.
 	}
-	if a.secretAccessKey != "" && a.accessKeyId == "" {
-		return fmt.Errorf("Missing '-aws-access-key-id' flag")
+	if a.secretAccessKey != "" && a.accessKeyID == "" {
+		return errors.New("Missing '-aws-access-key-id' flag") //nolint:staticcheck // ST1005: the command writes this text as its error line.
 	}
-	if a.sessionToken != "" && (a.accessKeyId == "" || a.secretAccessKey == "") {
-		return fmt.Errorf("Missing '-aws-access-key-id' and '-aws-secret-access-key' flags")
+	if a.sessionToken != "" && (a.accessKeyID == "" || a.secretAccessKey == "") {
+		return errors.New("Missing '-aws-access-key-id' and '-aws-secret-access-key' flags") //nolint:staticcheck // ST1005: the command writes this text as its error line.
 	}
 	return nil
 }
 
-// createAWSBearerToken generates a bearer token string for the AWS IAM auth method.
-// It will discover AWS credentials which are used to sign AWS API requests.
-// Alternatively, static credentials can be passed as flags.
+// createAWSBearerToken makes a bearer token for the AWS IAM auth method. It
+// finds the AWS credentials in the standard sources, or it uses the
+// credentials of the flags. The credentials sign the AWS API requests.
 //
-// The bearer token contains a signed sts:GetCallerIdentity request.
-// If aws-include-entity is specified, a signed iam:GetRole or iam:GetUser request is
-// also included. The AWS credentials are used to retrieve the current user's role
-// or user name for the iam:GetRole or iam:GetUser request.
+// The bearer token contains a signed `sts:GetCallerIdentity` request. If the
+// operator sets `-aws-include-entity`, the token also contains a signed
+// `iam:GetRole` or `iam:GetUser` request. The AWS credentials give the role
+// name or the user name for that request.
 func (a *AWSLogin) createAWSBearerToken() (string, error) {
 	ctx := context.Background()
 
 	// Use the credentials from the flags if the operator gives them.
 	var creds aws.CredentialsProvider
-	if a.accessKeyId != "" {
-		creds = credentials.NewStaticCredentialsProvider(a.accessKeyId, a.secretAccessKey, a.sessionToken)
+	if a.accessKeyID != "" {
+		creds = credentials.NewStaticCredentialsProvider(a.accessKeyID, a.secretAccessKey, a.sessionToken)
 	}
 
 	// LoadDefaultConfig gets the region and the credentials from the standard
@@ -114,10 +116,10 @@ func (a *AWSLogin) createAWSBearerToken() (string, error) {
 		return "", err
 	}
 	if cfg.Region == "" {
-		return "", fmt.Errorf("AWS region not found")
+		return "", errors.New("AWS region not found")
 	}
 	if cfg.Credentials == nil {
-		return "", fmt.Errorf("AWS credentials not found")
+		return "", errors.New("AWS credentials not found")
 	}
 
 	loginData, err := iamauth.GenerateLoginData(&iamauth.LoginInput{

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,30 +38,51 @@ func TestTlsCertCreateCommand_InvalidArgs(t *testing.T) {
 	}
 
 	cases := map[string]testcase{
-		"no args (ca/key inferred)": {[]string{},
-			"Please provide either -server, -client, or -cli"},
-		"no ca": {[]string{"-ca", "", "-key", ""},
-			"Please provide the ca"},
-		"no key": {[]string{"-ca", "foo.pem", "-key", ""},
-			"Please provide the key"},
+		"no args (ca/key inferred)": {
+			[]string{},
+			"Please provide either -server, -client, or -cli",
+		},
+		"no ca": {
+			[]string{"-ca", "", "-key", ""},
+			"Please provide the ca",
+		},
+		"no key": {
+			[]string{"-ca", "foo.pem", "-key", ""},
+			"Please provide the key",
+		},
 
-		"server+client+cli": {[]string{"-server", "-client", "-cli"},
-			"Please provide either -server, -client, or -cli"},
-		"server+client": {[]string{"-server", "-client"},
-			"Please provide either -server, -client, or -cli"},
-		"server+cli": {[]string{"-server", "-cli"},
-			"Please provide either -server, -client, or -cli"},
-		"client+cli": {[]string{"-client", "-cli"},
-			"Please provide either -server, -client, or -cli"},
+		"server+client+cli": {
+			[]string{"-server", "-client", "-cli"},
+			"Please provide either -server, -client, or -cli",
+		},
+		"server+client": {
+			[]string{"-server", "-client"},
+			"Please provide either -server, -client, or -cli",
+		},
+		"server+cli": {
+			[]string{"-server", "-cli"},
+			"Please provide either -server, -client, or -cli",
+		},
+		"client+cli": {
+			[]string{"-client", "-cli"},
+			"Please provide either -server, -client, or -cli",
+		},
 
-		"client+node": {[]string{"-client", "-node", "foo"},
-			"-node requires -server"},
-		"cli+node": {[]string{"-cli", "-node", "foo"},
-			"-node requires -server"},
+		"client+node": {
+			[]string{"-client", "-node", "foo"},
+			"-node requires -server",
+		},
+		"cli+node": {
+			[]string{"-cli", "-node", "foo"},
+			"-node requires -server",
+		},
+		"bad ip": {
+			[]string{"-server", "-additional-ipaddress", "not-an-ip"},
+			`Invalid IP address for -additional-ipaddress: "not-an-ip"`,
+		},
 	}
 
 	for name, tc := range cases {
-		tc := tc
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ui := cli.NewMockUi()
@@ -79,7 +101,7 @@ func TestTlsCertCreateCommand_InvalidArgs(t *testing.T) {
 func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 	testDir := testutil.TempDir(t, "tls")
 
-	defer switchToTempDir(t, testDir)()
+	t.Chdir(testDir)
 
 	// Setup CA keys
 	createCA(t, "miso")
@@ -96,9 +118,10 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 		expectIP  []net.IP
 	}
 
-	// The following subtests must run serially.
+	// These subtests must run one after the other.
 	cases := []testcase{
-		{"server0",
+		{
+			"server0",
 			"server",
 			[]string{"-server"},
 			"dc1-server-miso-0.pem",
@@ -110,7 +133,8 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 			},
 			[]net.IP{{127, 0, 0, 1}},
 		},
-		{"server1-with-node",
+		{
+			"server1-with-node",
 			"server",
 			[]string{"-server", "-node", "mysrv"},
 			"dc1-server-miso-1.pem",
@@ -123,7 +147,8 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 			},
 			[]net.IP{{127, 0, 0, 1}},
 		},
-		{"server0-dc2-altdomain",
+		{
+			"server0-dc2-altdomain",
 			"server",
 			[]string{"-server", "-dc", "dc2", "-domain", "nomad"},
 			"dc2-server-nomad-0.pem",
@@ -135,7 +160,8 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 			},
 			[]net.IP{{127, 0, 0, 1}},
 		},
-		{"client0",
+		{
+			"client0",
 			"client",
 			[]string{"-client"},
 			"dc1-client-miso-0.pem",
@@ -147,7 +173,8 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 			},
 			[]net.IP{{127, 0, 0, 1}},
 		},
-		{"client1",
+		{
+			"client1",
 			"client",
 			[]string{"-client"},
 			"dc1-client-miso-1.pem",
@@ -159,7 +186,8 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 			},
 			[]net.IP{{127, 0, 0, 1}},
 		},
-		{"client0-dc2-altdomain",
+		{
+			"client0-dc2-altdomain",
 			"client",
 			[]string{"-client", "-dc", "dc2", "-domain", "nomad"},
 			"dc2-client-nomad-0.pem",
@@ -171,7 +199,8 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 			},
 			[]net.IP{{127, 0, 0, 1}},
 		},
-		{"cli0",
+		{
+			"cli0",
 			"cli",
 			[]string{"-cli"},
 			"dc1-cli-miso-0.pem",
@@ -183,7 +212,8 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 			},
 			nil,
 		},
-		{"cli1",
+		{
+			"cli1",
 			"cli",
 			[]string{"-cli"},
 			"dc1-cli-miso-1.pem",
@@ -195,7 +225,8 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 			},
 			nil,
 		},
-		{"cli0-dc2-altdomain",
+		{
+			"cli0-dc2-altdomain",
 			"cli",
 			[]string{"-cli", "-dc", "dc2", "-domain", "nomad"},
 			"dc2-cli-nomad-0.pem",
@@ -210,7 +241,6 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		require.True(t, t.Run(tc.name, func(t *testing.T) {
 			ui := cli.NewMockUi()
 			cmd := New(ui)
@@ -250,13 +280,13 @@ func expectFiles(t *testing.T, certPath, keyPath string) (*x509.Certificate, cry
 	if err != nil {
 		t.Fatal("should not happen", err)
 	}
-	if want, have := fs.FileMode(0600), fi.Mode().Perm(); want != have {
+	if want, have := fs.FileMode(0o600), fi.Mode().Perm(); want != have {
 		t.Fatalf("private key file %s: permissions: want: %o; have: %o", keyPath, want, have)
 	}
 
-	certData, err := os.ReadFile(certPath)
+	certData, err := os.ReadFile(filepath.Clean(certPath))
 	require.NoError(t, err)
-	keyData, err := os.ReadFile(keyPath)
+	keyData, err := os.ReadFile(filepath.Clean(keyPath))
 	require.NoError(t, err)
 
 	cert, err := connect.ParseCert(string(certData))
@@ -286,21 +316,25 @@ func createCA(t *testing.T, domain string) {
 	require.FileExists(t, "miso-agent-ca.pem")
 }
 
-// switchToTempDir is meant to be used in a defer statement like:
-//
-//	defer switchToTempDir(t, testDir)()
-//
-// This exploits the fact that the body of a defer is evaluated
-// EXCEPT for the final function call invocation inline with the code
-// where it is found. Only the final evaluation happens in the defer
-// at a later time. In this case it means we switch to the temp
-// directory immediately and defer switching back in one line of test
-// code.
-func switchToTempDir(t *testing.T, testDir string) func() {
-	previousDirectory, err := os.Getwd()
+// TestTlsCertCreateCommand_KeepsSymlink makes sure that the command does
+// not replace a symbolic link at the name of a key file. It uses the next
+// free index.
+func TestTlsCertCreateCommand_KeepsSymlink(t *testing.T) {
+	testDir := testutil.TempDir(t, "tls-symlink")
+	t.Chdir(testDir)
+	createCA(t, "miso")
+
+	target := filepath.Join(testDir, "missing-target")
+	require.NoError(t, os.Symlink(target, "dc1-cli-miso-0-key.pem"))
+
+	ui := cli.NewMockUi()
+	require.Equal(t, 0, New(ui).Run([]string{"-cli"}), ui.ErrorWriter.String())
+	require.Contains(t, ui.OutputWriter.String(), "==> Saved dc1-cli-miso-1-key.pem")
+
+	got, err := os.Readlink("dc1-cli-miso-0-key.pem")
 	require.NoError(t, err)
-	require.NoError(t, os.Chdir(testDir))
-	return func() {
-		os.Chdir(previousDirectory)
-	}
+	require.Equal(t, target, got)
+	require.NoFileExists(t, target)
+	require.NoFileExists(t, "dc1-cli-miso-0.pem")
+	expectFiles(t, "dc1-cli-miso-1.pem", "dc1-cli-miso-1-key.pem")
 }

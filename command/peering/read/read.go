@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package read holds the "miso peering read" command.
 package read
 
 import (
@@ -9,6 +10,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +22,7 @@ import (
 	"github.com/infrashift/openmiso/command/peering"
 )
 
+// New returns the "miso peering read" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -53,6 +57,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run reads the peering with the -name flag and shows it.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -70,7 +75,7 @@ func (c *cmd) Run(args []string) int {
 
 	client, err := c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connect to OpenMiso agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -102,54 +107,57 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
-func formatPeering(peering *api.Peering) string {
+// formatPeering returns the text of the pretty format of p.
+func formatPeering(p *api.Peering) string {
 	var buffer bytes.Buffer
 
-	buffer.WriteString(fmt.Sprintf("Name:         %s\n", peering.Name))
-	buffer.WriteString(fmt.Sprintf("ID:           %s\n", peering.ID))
-	if peering.Partition != "" {
-		buffer.WriteString(fmt.Sprintf("Partition:    %s\n", peering.Partition))
+	fmt.Fprintf(&buffer, "Name:         %s\n", p.Name)
+	fmt.Fprintf(&buffer, "ID:           %s\n", p.ID)
+	if p.Partition != "" {
+		fmt.Fprintf(&buffer, "Partition:    %s\n", p.Partition)
 	}
-	if peering.DeletedAt != nil {
-		buffer.WriteString(fmt.Sprintf("DeletedAt:    %s\n", peering.DeletedAt.Format(time.RFC3339)))
+	if p.DeletedAt != nil {
+		fmt.Fprintf(&buffer, "DeletedAt:    %s\n", p.DeletedAt.Format(time.RFC3339))
 	}
-	buffer.WriteString(fmt.Sprintf("State:        %s\n", peering.State))
-	if peering.Meta != nil && len(peering.Meta) > 0 {
+	fmt.Fprintf(&buffer, "State:        %s\n", p.State)
+	if len(p.Meta) > 0 {
 		buffer.WriteString("Meta:\n")
-		for k, v := range peering.Meta {
-			buffer.WriteString(fmt.Sprintf("    %s=%s\n", k, v))
+		for _, k := range slices.Sorted(maps.Keys(p.Meta)) {
+			fmt.Fprintf(&buffer, "    %s=%s\n", k, p.Meta[k])
 		}
 	}
 
 	buffer.WriteString("\n")
-	buffer.WriteString(fmt.Sprintf("Peer ID:               %s\n", peering.PeerID))
-	buffer.WriteString(fmt.Sprintf("Peer Server Name:      %s\n", peering.PeerServerName))
-	buffer.WriteString(fmt.Sprintf("Peer CA Pems:          %d\n", len(peering.PeerCAPems)))
-	if peering.PeerServerAddresses != nil && len(peering.PeerServerAddresses) > 0 {
+	fmt.Fprintf(&buffer, "Peer ID:               %s\n", p.PeerID)
+	fmt.Fprintf(&buffer, "Peer Server Name:      %s\n", p.PeerServerName)
+	fmt.Fprintf(&buffer, "Peer CA Pems:          %d\n", len(p.PeerCAPems))
+	if len(p.PeerServerAddresses) > 0 {
 		buffer.WriteString("Peer Server Addresses:\n")
-		for _, v := range peering.PeerServerAddresses {
-			buffer.WriteString(fmt.Sprintf("    %s", v))
+		for _, v := range p.PeerServerAddresses {
+			fmt.Fprintf(&buffer, "    %s\n", v)
 		}
 	}
 
 	buffer.WriteString("\n")
-	buffer.WriteString(fmt.Sprintf("Imported Services: %d\n", len(peering.StreamStatus.ImportedServices)))
-	buffer.WriteString(fmt.Sprintf("Exported Services: %d\n", len(peering.StreamStatus.ExportedServices)))
+	fmt.Fprintf(&buffer, "Imported Services: %d\n", len(p.StreamStatus.ImportedServices))
+	fmt.Fprintf(&buffer, "Exported Services: %d\n", len(p.StreamStatus.ExportedServices))
 	buffer.WriteString("\n")
-	buffer.WriteString(fmt.Sprintf("Last Heartbeat:    %v\n", peering.StreamStatus.LastHeartbeat))
-	buffer.WriteString(fmt.Sprintf("Last Send:         %v\n", peering.StreamStatus.LastSend))
-	buffer.WriteString(fmt.Sprintf("Last Receive:      %v\n", peering.StreamStatus.LastReceive))
+	fmt.Fprintf(&buffer, "Last Heartbeat:    %v\n", p.StreamStatus.LastHeartbeat)
+	fmt.Fprintf(&buffer, "Last Send:         %v\n", p.StreamStatus.LastSend)
+	fmt.Fprintf(&buffer, "Last Receive:      %v\n", p.StreamStatus.LastReceive)
 	buffer.WriteString("\n")
-	buffer.WriteString(fmt.Sprintf("Create Index: %d\n", peering.CreateIndex))
-	buffer.WriteString(fmt.Sprintf("Modify Index: %d\n", peering.ModifyIndex))
+	fmt.Fprintf(&buffer, "Create Index: %d\n", p.CreateIndex)
+	fmt.Fprintf(&buffer, "Modify Index: %d\n", p.ModifyIndex)
 
 	return buffer.String()
 }
 
+// Synopsis returns the one-line description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }

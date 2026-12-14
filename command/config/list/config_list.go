@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package list holds the "miso config list" command.
 package list
 
 import (
@@ -12,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso config list" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -39,6 +41,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run shows the names of the config entries of the -kind flag.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -51,7 +54,7 @@ func (c *cmd) Run(args []string) int {
 
 	client, err := c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connect to OpenMiso agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -69,10 +72,12 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
+// Synopsis returns the one-line description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }

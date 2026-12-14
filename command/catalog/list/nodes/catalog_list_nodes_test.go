@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/hashicorp/cli"
+	"github.com/stretchr/testify/require"
+
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/testrpc"
 )
@@ -40,7 +42,7 @@ func TestCatalogListNodesCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 	t.Run("simple", func(t *testing.T) {
@@ -180,7 +182,7 @@ func TestCatalogListNodesCommand_verticalBar(t *testing.T) {
 
 	nodeName := "name|with|bars"
 	a := agent.NewTestAgent(t, `node_name: "`+nodeName+`"`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -197,7 +199,8 @@ func TestCatalogListNodesCommand_verticalBar(t *testing.T) {
 		t.Fatalf("bad exit code: %d. %q", code, ui.ErrorWriter.String())
 	}
 
-	// Check for nodeName presense because it should not be parsed by columnize
+	// Columnize must not split the node name at the bars. Check that the output
+	// holds the full node name.
 	if !strings.Contains(ui.OutputWriter.String(), nodeName) {
 		t.Fatalf("expected %q to contain %q", ui.OutputWriter.String(), nodeName)
 	}

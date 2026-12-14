@@ -1,9 +1,12 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package lock implements the `miso lock` command. The command holds a lock
+// or a semaphore in the KV store while it runs a child process.
 package lock
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -22,17 +25,15 @@ import (
 )
 
 const (
-	// lockKillGracePeriod is how long we allow a child between
-	// a SIGTERM and a SIGKILL. This is to let the child cleanup
-	// any necessary state. We have to balance this with the risk
-	// of a split-brain where multiple children may be acting as if
-	// they hold a lock. This value is currently based on the default
-	// lock-delay value of 15 seconds. This only affects locks and not
-	// semaphores.
+	// lockKillGracePeriod is the time between the SIGTERM and the SIGKILL
+	// to the child. In this time, the child can clean up its state. A long
+	// time increases the risk of a split brain, where more than one child
+	// acts as the lock holder. The value agrees with the default lock delay
+	// of 15 seconds. The value applies to locks only, not to semaphores.
 	lockKillGracePeriod = 5 * time.Second
 
-	// defaultMonitorRetry is the number of 500 errors we will tolerate
-	// before declaring the lock gone.
+	// defaultMonitorRetry is the number of 500 errors that the lock monitor
+	// accepts before it stops and the command loses the lock.
 	defaultMonitorRetry = 3
 
 	// defaultMonitorRetryTime is the amount of time to wait between
@@ -40,8 +41,8 @@ const (
 	defaultMonitorRetryTime = 1 * time.Second
 )
 
-// LockCommand is a Command implementation that is used to setup
-// a "lock" which manages lock acquisition and invokes a sub-process
+// cmd is the `miso lock` command. It gets a lock or a semaphore and then
+// runs a child process.
 type cmd struct {
 	UI    cli.Ui
 	flags *flag.FlagSet
@@ -62,8 +63,14 @@ type cmd struct {
 	propagateChildCode bool
 	shell              bool
 	timeout            time.Duration
+
+	// lu is the lock or the semaphore of the last run. The tests examine
+	// its options.
+	lu *lockUnlock
 }
 
+// New returns the `miso lock` command. The command stops when shutdownCh
+// closes.
 func New(ui cli.Ui, shutdownCh <-chan struct{}) *cmd {
 	c := &cmd{UI: ui, ShutdownCh: shutdownCh}
 	c.init()
@@ -85,9 +92,9 @@ func (c *cmd) init() {
 			"the lock. This allows riding out brief periods of unavailability "+
 			"without causing leader elections, but increases the amount of time "+
 			"required to detect a lost lock in some cases. The default value is 3, "+
-			"with a 1s wait between retries. Set this value to 0 to disable retires.")
+			"with a 1s wait between retries. Set this value to 0 to disable retries.")
 	c.flags.StringVar(&c.name, "name", "",
-		"Optional name to associate with the lock session. It not provided, one "+
+		"Optional name to associate with the lock session. If not provided, one "+
 			"is generated based on the provided child command.")
 	c.flags.BoolVar(&c.passStdin, "pass-stdin", false,
 		"Pass stdin to the child process.")
@@ -110,47 +117,10 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command with the given arguments and returns the exit code.
 func (c *cmd) Run(args []string) int {
-	var lu *LockUnlock
-	return c.run(args, &lu)
-}
-
-func (c *cmd) run(args []string, lu **LockUnlock) int {
-	if err := c.flags.Parse(args); err != nil {
-		return 1
-	}
-
-	// Check the limit
-	if c.limit <= 0 {
-		c.UI.Error(fmt.Sprintf("Lock holder limit must be positive"))
-		return 1
-	}
-
-	// Verify the prefix and child are provided
-	extra := c.flags.Args()
-	if len(extra) < 2 {
-		c.UI.Error("Key prefix and child command must be specified")
-		return 1
-	}
-	prefix := extra[0]
-	prefix = strings.TrimPrefix(prefix, "/")
-
-	if c.timeout < 0 {
-		c.UI.Error("Timeout must be positive")
-		return 1
-	}
-
-	// Calculate a session name if none provided
-	if c.name == "" {
-		c.name = fmt.Sprintf("OpenMiso lock for '%s' at '%s'", strings.Join(extra[1:], " "), prefix)
-	}
-
-	// Calculate oneshot
-	oneshot := c.timeout > 0
-
-	// Check the retry parameter
-	if c.monitorRetry < 0 {
-		c.UI.Error("Number for 'monitor-retry' must be >= 0")
+	prefix, ok := c.parseArgs(args)
+	if !ok {
 		return 1
 	}
 
@@ -166,22 +136,26 @@ func (c *cmd) run(args []string, lu **LockUnlock) int {
 		return 1
 	}
 
-	// Setup the lock or semaphore
+	// Set up the lock or the semaphore. With a timeout, the command tries
+	// one time only.
+	oneshot := c.timeout > 0
+	var lu *lockUnlock
 	if c.limit == 1 {
-		*lu, err = c.setupLock(client, prefix, c.name, oneshot, c.timeout, c.monitorRetry)
+		lu, err = c.setupLock(client, prefix, c.name, oneshot, c.timeout, c.monitorRetry)
 	} else {
-		*lu, err = c.setupSemaphore(client, c.limit, prefix, c.name, oneshot, c.timeout, c.monitorRetry)
+		lu, err = c.setupSemaphore(client, c.limit, prefix, c.name, oneshot, c.timeout, c.monitorRetry)
 	}
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Lock setup failed: %s", err))
 		return 1
 	}
+	c.lu = lu
 
-	// Attempt the acquisition
+	// Get the lock or the semaphore.
 	if c.verbose {
 		c.UI.Info("Attempting lock acquisition")
 	}
-	lockCh, err := (*lu).lockFn(c.ShutdownCh)
+	lockCh, err := lu.lockFn(c.ShutdownCh)
 	if lockCh == nil {
 		if err == nil {
 			c.UI.Error("Shutdown triggered or timeout during lock acquisition")
@@ -191,23 +165,68 @@ func (c *cmd) run(args []string, lu **LockUnlock) int {
 		return 1
 	}
 
-	// Check if we were shutdown but managed to still acquire the lock
-	var childCode int
-	var childErr chan error
+	childCode := c.holdLock(lockCh)
+	return c.release(lu, childCode)
+}
+
+// parseArgs parses and checks the arguments. It returns the key prefix. It
+// shows an error and returns false if an argument is not correct.
+func (c *cmd) parseArgs(args []string) (string, bool) {
+	if err := c.flags.Parse(args); err != nil {
+		return "", false
+	}
+
+	// Check the limit
+	if c.limit <= 0 {
+		c.UI.Error("Lock holder limit must be positive")
+		return "", false
+	}
+
+	// Make sure that the operator gives the prefix and the child command.
+	extra := c.flags.Args()
+	if len(extra) < 2 {
+		c.UI.Error("Key prefix and child command must be specified")
+		return "", false
+	}
+	prefix := strings.TrimPrefix(extra[0], "/")
+
+	if c.timeout < 0 {
+		c.UI.Error("Timeout must be positive")
+		return "", false
+	}
+
+	// Make a session name if the operator gives no name.
+	if c.name == "" {
+		c.name = fmt.Sprintf("OpenMiso lock for '%s' at '%s'", strings.Join(extra[1:], " "), prefix)
+	}
+
+	// Check the retry parameter
+	if c.monitorRetry < 0 {
+		c.UI.Error("Number for 'monitor-retry' must be >= 0")
+		return "", false
+	}
+	return prefix, true
+}
+
+// holdLock runs the child process while the command holds the lock. It
+// returns 2 if the child process fails, else 0. It stops the child process
+// if a shutdown occurs or if the command loses the lock.
+func (c *cmd) holdLock(lockCh <-chan struct{}) int {
+	// A shutdown can occur while the command gets the lock.
 	select {
 	case <-c.ShutdownCh:
 		c.UI.Error("Shutdown triggered during lock acquisition")
-		goto RELEASE
+		return 0
 	default:
 	}
 
 	// Start the child process
-	childErr = make(chan error, 1)
+	childErr := make(chan error, 1)
 	go func() {
 		childErr <- c.startChild(c.flags.Args()[1:], c.passStdin, c.shell)
 	}()
 
-	// Monitor for shutdown, child termination, or lock loss
+	// Wait for a shutdown, for the end of the child or for the loss of the lock.
 	select {
 	case <-c.ShutdownCh:
 		if c.verbose {
@@ -218,45 +237,46 @@ func (c *cmd) run(args []string, lu **LockUnlock) int {
 			c.UI.Info("Lock lost, killing child")
 		}
 	case err := <-childErr:
-		if err != nil {
-			childCode = 2
-		}
 		if c.verbose {
 			c.UI.Info("Child terminated, releasing lock")
 		}
-		goto RELEASE
+		if err != nil {
+			return 2
+		}
+		return 0
 	}
 
-	// Prevent starting a new child.  The lock is never released
-	// after this point.
+	// Prevent the start of a new child. The command keeps this mutex until
+	// it exits, so that startChild cannot start a child after this point.
 	c.childLock.Lock()
 
-	// Kill any existing child
-	if err := c.killChild(childErr); err != nil {
-		c.UI.Error(fmt.Sprintf("%s", err))
-	}
+	// Stop the child if it runs.
+	c.killChild(childErr)
+	return 0
+}
 
-RELEASE:
-	// Release the lock before termination
-	if err := (*lu).unlockFn(); err != nil {
+// release releases the lock or the semaphore, and then removes it if no
+// other holder uses it. It returns the exit code of the command.
+func (c *cmd) release(lu *lockUnlock, childCode int) int {
+	// Release the lock before the command exits.
+	if err := lu.unlockFn(); err != nil {
 		c.UI.Error(fmt.Sprintf("Lock release failed: %s", err))
 		return 1
 	}
 
-	// Cleanup the lock if no longer in use
-	if err := (*lu).cleanupFn(); err != nil {
-		if err != (*lu).inUseErr {
-			c.UI.Error(fmt.Sprintf("Lock cleanup failed: %s", err))
-			return 1
-		} else if c.verbose {
-			c.UI.Info("Cleanup aborted, lock in use")
-		}
-	} else if c.verbose {
+	// Remove the lock if no other holder uses it.
+	err := lu.cleanupFn()
+	switch {
+	case err != nil && !errors.Is(err, lu.inUseErr):
+		c.UI.Error(fmt.Sprintf("Lock cleanup failed: %s", err))
+		return 1
+	case err != nil && c.verbose:
+		c.UI.Info("Cleanup aborted, lock in use")
+	case err == nil && c.verbose:
 		c.UI.Info("Cleanup succeeded")
 	}
 
-	// If we detected an error from the child process then we propagate
-	// that.
+	// Give the exit code of the child process if the operator asks for it.
 	if c.propagateChildCode {
 		return childCode
 	}
@@ -264,16 +284,15 @@ RELEASE:
 	return 0
 }
 
-// setupLock is used to setup a new Lock given the API client, the key prefix to
-// operate on, and an optional session name. If oneshot is true then we will set
-// up for a single attempt at acquisition, using the given wait time. The retry
-// parameter sets how many 500 errors the lock monitor will tolerate before
-// giving up the lock.
+// setupLock sets up a lock at the key prefix with the API client. The session
+// name is optional. If oneshot is true, the lock tries one time only and waits
+// for the time wait. The retry parameter is the number of 500 errors that the
+// lock monitor accepts before it stops.
 func (c *cmd) setupLock(client *api.Client, prefix, name string,
-	oneshot bool, wait time.Duration, retry int) (*LockUnlock, error) {
-	// Use the DefaultSemaphoreKey extension, this way if a lock and
-	// semaphore are both used at the same prefix, we will get a conflict
-	// which we can report to the user.
+	oneshot bool, wait time.Duration, retry int,
+) (*lockUnlock, error) {
+	// Use the DefaultSemaphoreKey extension. Then a lock and a semaphore at
+	// the same prefix cause a conflict, and the command can tell the user.
 	key := path.Join(prefix, api.DefaultSemaphoreKey)
 	if c.verbose {
 		c.UI.Info(fmt.Sprintf("Setting up lock at path: %s", key))
@@ -292,7 +311,7 @@ func (c *cmd) setupLock(client *api.Client, prefix, name string,
 	if err != nil {
 		return nil, err
 	}
-	lu := &LockUnlock{
+	lu := &lockUnlock{
 		lockFn:    l.Lock,
 		unlockFn:  l.Unlock,
 		cleanupFn: l.Destroy,
@@ -302,13 +321,14 @@ func (c *cmd) setupLock(client *api.Client, prefix, name string,
 	return lu, nil
 }
 
-// setupSemaphore is used to setup a new Semaphore given the API client, key
-// prefix, session name, and slot holder limit. If oneshot is true then we will
-// set up for a single attempt at acquisition, using the given wait time. The
-// retry parameter sets how many 500 errors the lock monitor will tolerate
-// before giving up the semaphore.
+// setupSemaphore sets up a semaphore at the key prefix with the API client.
+// The limit is the maximum number of holders. The session name is optional.
+// If oneshot is true, the semaphore tries one time only and waits for the time
+// wait. The retry parameter is the number of 500 errors that the monitor
+// accepts before it stops.
 func (c *cmd) setupSemaphore(client *api.Client, limit int, prefix, name string,
-	oneshot bool, wait time.Duration, retry int) (*LockUnlock, error) {
+	oneshot bool, wait time.Duration, retry int,
+) (*lockUnlock, error) {
 	if c.verbose {
 		c.UI.Info(fmt.Sprintf("Setting up semaphore (limit %d) at prefix: %s", limit, prefix))
 	}
@@ -327,7 +347,7 @@ func (c *cmd) setupSemaphore(client *api.Client, limit int, prefix, name string,
 	if err != nil {
 		return nil, err
 	}
-	lu := &LockUnlock{
+	lu := &lockUnlock{
 		lockFn:    s.Acquire,
 		unlockFn:  s.Release,
 		cleanupFn: s.Destroy,
@@ -337,8 +357,8 @@ func (c *cmd) setupSemaphore(client *api.Client, limit int, prefix, name string,
 	return lu, nil
 }
 
-// startChild is a long running routine used to start and
-// wait for the child process to exit.
+// startChild starts the child process and waits for its end. It returns the
+// error of the child process.
 func (c *cmd) startChild(args []string, passStdin, shell bool) error {
 	if c.verbose {
 		c.UI.Info("Starting handler")
@@ -380,7 +400,7 @@ func (c *cmd) startChild(args []string, passStdin, shell bool) error {
 		return err
 	}
 
-	// Set up signal forwarding.
+	// Send the signals of the command to the child.
 	doneCh := make(chan struct{})
 	defer close(doneCh)
 	logFn := func(err error) {
@@ -400,75 +420,87 @@ func (c *cmd) startChild(args []string, passStdin, shell bool) error {
 	return nil
 }
 
-// killChild is used to forcefully kill the child, first using SIGTERM
-// to allow for a graceful cleanup and then using SIGKILL for a hard
-// termination.
-// On Windows, the child is always hard terminated with a SIGKILL, even
-// on the first attempt.
-func (c *cmd) killChild(childErr chan error) error {
+// killChild stops the child process. First it sends SIGTERM, so that the
+// child can clean up. If the child does not stop in the grace period, it
+// sends SIGKILL. On Windows, the first signal is always SIGKILL. The function
+// shows an error if it cannot send a signal.
+func (c *cmd) killChild(childErr <-chan error) {
 	// Get the child process
 	child := c.child
 
-	// If there is no child process (failed to start), we can quit early
+	// If the child process did not start, there is nothing to stop.
 	if child == nil {
 		if c.verbose {
 			c.UI.Info("No child process to kill")
 		}
-		return nil
+		return
 	}
 
-	// Attempt termination first
+	// First, ask the child to stop.
 	if c.verbose {
 		c.UI.Info(fmt.Sprintf("Terminating child pid %d", child.Pid))
 	}
-	if err := signalPid(child.Pid, syscall.SIGTERM); err != nil {
-		return fmt.Errorf("Failed to terminate %d: %v", child.Pid, err)
+	if err := signalProcess(child, syscall.SIGTERM); err != nil {
+		c.UI.Error(fmt.Sprintf("Failed to terminate %d: %v", child.Pid, err))
+		return
 	}
 
-	// Wait for termination, or until a timeout
-	select {
-	case <-childErr:
-		if c.verbose {
-			c.UI.Info("Child terminated")
-		}
-		return nil
-	case <-time.After(lockKillGracePeriod):
-		if c.verbose {
-			c.UI.Info(fmt.Sprintf("Child did not exit after grace period of %v",
-				lockKillGracePeriod))
-		}
+	if c.waitChild(childErr) {
+		return
 	}
 
 	// Send a final SIGKILL
 	if c.verbose {
 		c.UI.Info(fmt.Sprintf("Killing child pid %d", child.Pid))
 	}
-	if err := signalPid(child.Pid, syscall.SIGKILL); err != nil {
-		return fmt.Errorf("Failed to kill %d: %v", child.Pid, err)
+	if err := signalProcess(child, syscall.SIGKILL); err != nil {
+		c.UI.Error(fmt.Sprintf("Failed to kill %d: %v", child.Pid, err))
 	}
-	return nil
 }
 
+// waitChild waits for the end of the child process for the grace period. It
+// returns true if the child process stops in the grace period.
+func (c *cmd) waitChild(childErr <-chan error) bool {
+	timer := time.NewTimer(lockKillGracePeriod)
+	defer timer.Stop()
+
+	select {
+	case <-childErr: //nolint:errcheck // startChild already shows the error of the child. semscope: allow(NASA-P10-07) startChild already shows the error of the child.
+		if c.verbose {
+			c.UI.Info("Child terminated")
+		}
+		return true
+	case <-timer.C:
+		if c.verbose {
+			c.UI.Info(fmt.Sprintf("Child did not exit after grace period of %v",
+				lockKillGracePeriod))
+		}
+		return false
+	}
+}
+
+// Synopsis returns a short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
 
-// LockUnlock is used to abstract over the differences between
-// a lock and a semaphore.
-type LockUnlock struct {
-	lockFn    func(<-chan struct{}) (<-chan struct{}, error)
-	unlockFn  func() error
-	cleanupFn func() error
+// lockUnlock hides the differences of a lock and a semaphore.
+type lockUnlock struct {
+	lockFn    func(<-chan struct{}) (<-chan struct{}, error) // semscope: allow(NASA-P10-09) the field holds the lock method of a lock or a semaphore.
+	unlockFn  func() error                                   // semscope: allow(NASA-P10-09) the field holds the release method of a lock or a semaphore.
+	cleanupFn func() error                                   // semscope: allow(NASA-P10-09) the field holds the destroy method of a lock or a semaphore.
 	inUseErr  error
-	rawOpts   interface{}
+	rawOpts   any
 }
 
-const synopsis = "Execute a command holding a lock"
-const help = `
+const (
+	synopsis = "Execute a command holding a lock"
+	help     = `
 Usage: miso lock [options] prefix child...
 
   Acquires a lock or semaphore at a given path, and invokes a child process
@@ -486,3 +518,4 @@ Usage: miso lock [options] prefix child...
 
   The prefix provided must have write privileges.
 `
+)

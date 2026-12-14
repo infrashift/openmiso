@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package register holds the "miso services register" command.
 package register
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/services"
 )
 
+// New returns the "miso services register" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -27,7 +29,7 @@ type cmd struct {
 
 	// flags
 	flagKind            string
-	flagId              string
+	flagID              string
 	flagName            string
 	flagAddress         string
 	flagPort            int
@@ -39,7 +41,7 @@ type cmd struct {
 
 func (c *cmd) init() {
 	c.flags = flag.NewFlagSet("", flag.ContinueOnError)
-	c.flags.StringVar(&c.flagId, "id", "",
+	c.flags.StringVar(&c.flagID, "id", "",
 		"ID of the service to register for arg-based registration. If this "+
 			"isn't set, it will default to the -name value.")
 	c.flags.StringVar(&c.flagName, "name", "",
@@ -73,22 +75,14 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	var taggedAddrs map[string]api.ServiceAddress
-	if len(c.flagTaggedAddresses) > 0 {
-		taggedAddrs = make(map[string]api.ServiceAddress)
-		for k, v := range c.flagTaggedAddresses {
-			addr, err := api.ParseServiceAddr(v)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Invalid Tagged Address: %v", err))
-				return 1
-			}
-			taggedAddrs[k] = addr
-		}
+	taggedAddrs, ok := c.taggedAddresses()
+	if !ok {
+		return 1
 	}
 
 	svcs := []*api.AgentServiceRegistration{{
 		Kind:            api.ServiceKind(c.flagKind),
-		ID:              c.flagId,
+		ID:              c.flagID,
 		Name:            c.flagName,
 		Address:         c.flagAddress,
 		Port:            c.flagPort,
@@ -104,19 +98,43 @@ func (c *cmd) Run(args []string) int {
 		c.UI.Error("Service registration requires at least one argument or flags.")
 		return 1
 	} else if len(args) > 0 && c.flagName != "" {
-		c.UI.Error("Service registration requires arguments or -id, not both.")
+		c.UI.Error("Service registration requires arguments or -name, not both.")
 		return 1
 	}
 
 	if len(args) > 0 {
 		var err error
-		svcs, err = services.ServicesFromFiles(c.UI, args)
+		svcs, err = services.FromFiles(c.UI, args)
 		if err != nil {
 			c.UI.Error(fmt.Sprintf("Error: %s", err))
 			return 1
 		}
 	}
 
+	return c.register(svcs)
+}
+
+// taggedAddresses parses the -tagged-address flags. When a value is not
+// valid, it shows the error and returns false.
+func (c *cmd) taggedAddresses() (map[string]api.ServiceAddress, bool) {
+	if len(c.flagTaggedAddresses) == 0 {
+		return nil, true
+	}
+	taggedAddrs := make(map[string]api.ServiceAddress, len(c.flagTaggedAddresses))
+	for k, v := range c.flagTaggedAddresses {
+		addr, err := api.ParseServiceAddr(v)
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Invalid Tagged Address: %v", err))
+			return nil, false
+		}
+		taggedAddrs[k] = addr
+	}
+	return taggedAddrs, true
+}
+
+// register registers each service with the local agent. It returns the exit
+// code.
+func (c *cmd) register(svcs []*api.AgentServiceRegistration) int {
 	// Create and test the HTTP client
 	client, err := c.http.APIClient()
 	if err != nil {

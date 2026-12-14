@@ -10,9 +10,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	mcli "github.com/hashicorp/cli"
+	"github.com/hashicorp/go-hclog"
+	"github.com/stretchr/testify/require"
+
 	"github.com/infrashift/openmiso/command/cli"
 
 	"github.com/infrashift/openmiso/agent"
@@ -21,7 +26,7 @@ import (
 	"github.com/infrashift/openmiso/testrpc"
 )
 
-// TestConfigFail should test command line flags that lead to an immediate error.
+// TestConfigFail tests the command line flags that cause an immediate error.
 func TestConfigFail(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
@@ -99,14 +104,14 @@ func TestRetryJoin(t *testing.T) {
 	}
 
 	a := agent.NewTestAgent(t, "")
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	b := agent.NewTestAgent(t, `
 		retry_join:     ["`+a.Config.SerfBindAddrLAN.String()+`"]
 		retry_join_wan: ["`+a.Config.SerfBindAddrWAN.String()+`"]
 		retry_interval: "100ms"
 	`)
-	defer b.Shutdown()
+	t.Cleanup(func() { require.NoError(t, b.Shutdown()) })
 
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
@@ -176,27 +181,21 @@ func TestProtectDataDir(t *testing.T) {
 	t.Parallel()
 	dir := testutil.TempDir(t, "consul")
 
-	if err := os.MkdirAll(filepath.Join(dir, "mdb"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "mdb"), 0o700); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
 	cfgDir := testutil.TempDir(t, "consul-config")
 
 	cfgFilePath := filepath.Join(cfgDir, "consul.json")
-	cfgFile, err := os.Create(cfgFilePath)
-	if err != nil {
-		t.Fatalf("Unable to create file %v, got error:%v", cfgFilePath, err)
-	}
-
-	content := fmt.Sprintf(`{"server": true, "bind_addr" : "10.0.0.1", "data_dir": "%s"}`, dir)
-	_, err = cfgFile.Write([]byte(content))
-	if err != nil {
-		t.Fatalf("err: %v", err)
+	content := fmt.Sprintf(`{"server": true, "bind_addr" : "10.0.0.1", "data_dir": %q}`, dir)
+	if err := os.WriteFile(cfgFilePath, []byte(content), 0o600); err != nil {
+		t.Fatalf("Unable to write file %v, got error:%v", cfgFilePath, err)
 	}
 
 	ui := newCaptureUI()
 	cmd := New(ui)
-	args := []string{"-config=" + cfgFile.Name()}
+	args := []string{"-config=" + cfgFilePath}
 	if code := cmd.Run(args); code == 0 {
 		t.Fatalf("should fail")
 	}
@@ -209,7 +208,7 @@ func TestBadDataDirPermissions(t *testing.T) {
 	t.Parallel()
 	dir := testutil.TempDir(t, "consul")
 	dataDir := filepath.Join(dir, "mdb")
-	if err := os.MkdirAll(dataDir, 0400); err != nil {
+	if err := os.MkdirAll(dataDir, 0o400); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -233,29 +232,29 @@ type captureUI struct {
 }
 
 func (c *captureUI) Stdout() io.Writer {
-	return c.MockUi.OutputWriter
+	return c.OutputWriter
 }
 
 func (c *captureUI) Stderr() io.Writer {
-	return c.MockUi.ErrorWriter
+	return c.ErrorWriter
 }
 
-func (c *captureUI) HeaderOutput(s string) {
+func (c *captureUI) HeaderOutput(_ string) {
 }
 
-func (c *captureUI) ErrorOutput(s string) {
+func (c *captureUI) ErrorOutput(_ string) {
 }
 
-func (c *captureUI) WarnOutput(s string) {
+func (c *captureUI) WarnOutput(_ string) {
 }
 
-func (c *captureUI) SuccessOutput(s string) {
+func (c *captureUI) SuccessOutput(_ string) {
 }
 
-func (c *captureUI) UnchangedOutput(s string) {
+func (c *captureUI) UnchangedOutput(_ string) {
 }
 
-func (c *captureUI) Table(tbl *cli.Table) {
+func (c *captureUI) Table(_ *cli.Table) {
 }
 
 // writeCUEFile writes the CUE text to a new file and returns its path.
@@ -331,4 +330,38 @@ func TestVersionFlag(t *testing.T) {
 	if got := ui.OutputWriter.String(); got != c.versionHuman+"\n" {
 		t.Fatalf("got %q, want %q", got, c.versionHuman)
 	}
+}
+
+// TestWaitLeave verifies the exit code and the log line of each end of the
+// graceful leave. The old code logged the first signal, not the second signal.
+func TestWaitLeave(t *testing.T) {
+	t.Parallel()
+
+	newCmd := func() (*cmd, *strings.Builder) {
+		var buf strings.Builder
+		logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{Output: &buf})
+		return &cmd{logger: logger}, &buf
+	}
+
+	t.Run("second signal", func(t *testing.T) {
+		c, buf := newCmd()
+		signalCh := make(chan os.Signal, 1)
+		signalCh <- syscall.SIGTERM
+		require.Equal(t, 1, c.waitLeave(signalCh, make(chan struct{}), time.Hour))
+		require.Contains(t, buf.String(), "Caught second signal, Exiting: signal=terminated")
+	})
+
+	t.Run("timeout", func(t *testing.T) {
+		c, buf := newCmd()
+		require.Equal(t, 1, c.waitLeave(make(chan os.Signal), make(chan struct{}), time.Millisecond))
+		require.Contains(t, buf.String(), "Timeout on graceful leave. Exiting")
+	})
+
+	t.Run("graceful", func(t *testing.T) {
+		c, buf := newCmd()
+		gracefulCh := make(chan struct{})
+		close(gracefulCh)
+		require.Equal(t, 0, c.waitLeave(make(chan os.Signal), gracefulCh, time.Hour))
+		require.Contains(t, buf.String(), "Graceful exit completed")
+	})
 }

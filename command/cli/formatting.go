@@ -7,48 +7,30 @@ import (
 	"github.com/fatih/color"
 )
 
-// Functions to set up colorized output.
+// The colors of the output lines. None of them is bold.
 const (
-	noColor = -1
+	colorNone   color.Attribute = -1
+	colorRed                    = color.FgHiRed
+	colorGreen                  = color.FgHiGreen
+	colorYellow                 = color.FgHiYellow
 )
 
-func colorize(message string, uc UiColor) string {
-	if uc.Code == noColor {
+// colorize returns message in the color c. For colorNone, it returns message
+// with no change.
+func colorize(message string, c color.Attribute) string {
+	if c == colorNone {
 		return message
 	}
-
-	attr := []color.Attribute{color.Attribute(uc.Code)}
-	if uc.Bold {
-		attr = append(attr, color.Bold)
-	}
-
-	return color.New(attr...).SprintFunc()(message)
+	return color.New(c).SprintFunc()(message)
 }
 
-// UiColor is a posix shell color code to use.
-type UiColor struct {
-	Code int
-	Bold bool
-}
-
-// A list of colors that are useful. These are all non-bolded by default.
-var (
-	UiColorNone    UiColor = UiColor{noColor, false}
-	UiColorRed             = UiColor{int(color.FgHiRed), false}
-	UiColorGreen           = UiColor{int(color.FgHiGreen), false}
-	UiColorYellow          = UiColor{int(color.FgHiYellow), false}
-	UiColorBlue            = UiColor{int(color.FgHiBlue), false}
-	UiColorMagenta         = UiColor{int(color.FgHiMagenta), false}
-	UiColorCyan            = UiColor{int(color.FgHiCyan), false}
-)
-
-// Table is passed to UI.Table to provide a nicely formatted table.
+// Table holds the headers and the rows that UI.Table writes as a table.
 type Table struct {
 	Headers []string
 	Rows    [][]string
 }
 
-// NewTable creates a new Table structure that can be used with UI.Table.
+// NewTable returns a new Table with the headers headers.
 func NewTable(headers ...string) *Table {
 	return &Table{
 		Headers: headers,

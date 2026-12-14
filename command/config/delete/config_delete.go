@@ -1,10 +1,10 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package delete holds the "miso config delete" command.
 package delete
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 
@@ -13,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/command/helpers"
 )
 
+// New returns the "miso config delete" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -52,38 +53,26 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run deletes one config entry. The -kind and -name flags or the -filename
+// file identify the entry.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	if err := c.validateArgs(); err != nil {
-		c.UI.Error(err.Error())
+	if msg := c.argsError(); msg != "" {
+		c.UI.Error(msg)
 		return 1
 	}
 
-	kind := c.kind
-	name := c.name
-	var err error
-	if c.filename != "" {
-		data, err := helpers.LoadDataSourceNoRaw(c.filename, nil)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Failed to load data: %v", err))
-			return 1
-		}
-
-		entry, err := helpers.ParseConfigEntry(data)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Failed to decode config entry input: %v", err))
-			return 1
-		}
-		kind = entry.GetKind()
-		name = entry.GetName()
+	kind, name, ok := c.target()
+	if !ok {
+		return 1
 	}
 
 	client, err := c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connect to OpenMiso agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 	entries := client.ConfigEntries()
@@ -110,63 +99,61 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
-func (c *cmd) validateArgs() error {
-	count := 0
-	if c.filename != "" {
-		count++
+// target returns the kind and the name of the config entry to delete. With
+// -filename it reads them from the file. It shows an error and returns
+// false when it cannot read or decode the file.
+func (c *cmd) target() (kind, name string, ok bool) {
+	if c.filename == "" {
+		return c.kind, c.name, true
 	}
-
-	if c.kind != "" {
-		count++
+	data, err := helpers.LoadDataSourceNoRaw(c.filename, nil)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Failed to load data: %v", err))
+		return "", "", false
 	}
-
-	if c.name != "" {
-		count++
+	entry, err := helpers.ParseConfigEntry(data)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Failed to decode config entry input: %v", err))
+		return "", "", false
 	}
-
-	if count >= 3 {
-		return errors.New("filename can't be used with kind or name")
-	} else if count == 0 {
-		return errors.New("Must specify the -kind or -filename parameter")
-	}
-
-	if c.filename != "" {
-		if count == 2 {
-			return errors.New("filename can't be used with kind or name")
-		}
-	} else {
-		if c.kind == "" {
-			return errors.New("Must specify the -kind parameter")
-		}
-
-		if c.name == "" {
-			return errors.New("Must specify the -name parameter")
-		}
-	}
-
-	if c.cas && c.modifyIndex == 0 {
-		return errors.New("Must specify a -modify-index greater than 0 with -cas")
-	}
-
-	if c.modifyIndex != 0 && !c.cas {
-		return errors.New("Cannot specify -modify-index without -cas")
-	}
-
-	return nil
+	return entry.GetKind(), entry.GetName(), true
 }
 
+// argsError returns the error text for flags that are not valid. It
+// returns an empty string when the flags are valid.
+func (c *cmd) argsError() string {
+	noFile := c.filename == ""
+	switch {
+	case !noFile && (c.kind != "" || c.name != ""):
+		return "filename can't be used with kind or name"
+	case noFile && c.kind == "" && c.name == "":
+		return "Must specify the -kind or -filename parameter"
+	case noFile && c.kind == "":
+		return "Must specify the -kind parameter"
+	case noFile && c.name == "":
+		return "Must specify the -name parameter"
+	case c.cas && c.modifyIndex == 0:
+		return "Must specify a -modify-index greater than 0 with -cas"
+	case c.modifyIndex != 0 && !c.cas:
+		return "Cannot specify -modify-index without -cas"
+	}
+	return ""
+}
+
+// Synopsis returns the one-line description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
-	return flags.Usage(help, nil)
+	return flags.Usage(c.help, nil)
 }
 
 const (
 	synopsis = "Delete a centralized config entry"
 	help     = `
-Usage: miso config delete [options] ([-kind <config kind> -name <config name>] | [-f FILENAME])
+Usage: miso config delete [options] ([-kind <config kind> -name <config name>] | [-filename FILENAME])
 
   Deletes the configuration entry specified by the kind and name.
 

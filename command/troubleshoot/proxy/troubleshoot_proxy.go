@@ -16,14 +16,14 @@ import (
 )
 
 // New returns the "miso troubleshoot proxy" command.
-func New(ui cli.Ui) *cmd {
+func New(ui cli.UI) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
 	return c
 }
 
 type cmd struct {
-	UI    cli.Ui
+	UI    cli.UI
 	flags *flag.FlagSet
 	http  *flags.HTTPFlags
 	help  string

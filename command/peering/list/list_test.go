@@ -33,7 +33,7 @@ func TestListCommand(t *testing.T) {
 	t.Parallel()
 
 	acceptor := agent.NewTestAgent(t, ``)
-	t.Cleanup(func() { _ = acceptor.Shutdown() })
+	t.Cleanup(func() { require.NoError(t, acceptor.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, acceptor.RPC, "dc1")
 
@@ -84,7 +84,6 @@ func TestListCommand(t *testing.T) {
 	})
 
 	t.Run("two results for pretty print", func(t *testing.T) {
-
 		generateReq := api.PeeringGenerateTokenRequest{PeerName: "foo"}
 		_, _, err := acceptingClient.Peerings().GenerateToken(context.Background(), generateReq, &api.WriteOptions{})
 		require.NoError(t, err, "Could not generate peering token at acceptor for \"foo\"")
@@ -103,7 +102,7 @@ func TestListCommand(t *testing.T) {
 		code := cmd.Run(args)
 		require.Equal(t, 0, code)
 		output := ui.OutputWriter.String()
-		require.Equal(t, 3, strings.Count(output, "\n")) // There should be three lines including the header
+		require.Equal(t, 3, strings.Count(output, "\n")) // The output has three lines with the header.
 
 		lines := strings.Split(output, "\n")
 
@@ -113,7 +112,6 @@ func TestListCommand(t *testing.T) {
 	})
 
 	t.Run("two results for JSON print", func(t *testing.T) {
-
 		ui := cli.NewMockUi()
 		cmd := New(ui)
 
@@ -133,4 +131,21 @@ func TestListCommand(t *testing.T) {
 		require.Equal(t, "bar", outputList[0].Name)
 		require.Equal(t, "foo", outputList[1].Name)
 	})
+}
+
+// TestFormatTable makes sure that the meta pairs of a peering are in
+// sorted order.
+func TestFormatTable(t *testing.T) {
+	t.Parallel()
+
+	out := formatTable(peeringList{{
+		Name:  "foo",
+		State: api.PeeringStateActive,
+		Meta:  map[string]string{"zone": "b", "env": "prod", "app": "web"},
+	}})
+
+	lines := strings.Split(out, "\n")
+	require.Len(t, lines, 2)
+	require.Contains(t, lines[0], "Name")
+	require.True(t, strings.HasSuffix(lines[1], "app=web,env=prod,zone=b"), lines[1])
 }

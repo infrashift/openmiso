@@ -7,12 +7,13 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
-	"io"
 	"strings"
 
 	text "github.com/kr/text"
 )
 
+// Usage returns the help text txt with the help of each flag in flags. It
+// puts the HTTP API flags and the command flags in two groups.
 func Usage(txt string, flags *flag.FlagSet) string {
 	u := &Usager{
 		Usage: txt,
@@ -21,11 +22,13 @@ func Usage(txt string, flags *flag.FlagSet) string {
 	return u.String()
 }
 
+// Usager makes the help text of a command.
 type Usager struct {
 	Usage string
 	Flags *flag.FlagSet
 }
 
+// String returns the help text with the help of each flag.
 func (u *Usager) String() string {
 	out := new(bytes.Buffer)
 	out.WriteString(strings.TrimSpace(u.Usage))
@@ -33,51 +36,54 @@ func (u *Usager) String() string {
 	out.WriteString("\n")
 
 	if u.Flags != nil {
-		f := &HTTPFlags{}
-		clientFlags := f.ClientFlags()
-		serverFlags := f.ServerFlags()
-
-		var httpFlags, cmdFlags *flag.FlagSet
-		u.Flags.VisitAll(func(f *flag.Flag) {
-			if contains(clientFlags, f) || contains(serverFlags, f) {
-				if httpFlags == nil {
-					httpFlags = flag.NewFlagSet("", flag.ContinueOnError)
-				}
-				httpFlags.Var(f.Value, f.Name, f.Usage)
-			} else {
-				if cmdFlags == nil {
-					cmdFlags = flag.NewFlagSet("", flag.ContinueOnError)
-				}
-				cmdFlags.Var(f.Value, f.Name, f.Usage)
-			}
-		})
-
-		if httpFlags != nil {
-			printTitle(out, "HTTP API Options")
-			httpFlags.VisitAll(func(f *flag.Flag) {
-				printFlag(out, f)
-			})
-		}
-
-		if cmdFlags != nil {
-			printTitle(out, "Command Options")
-			cmdFlags.VisitAll(func(f *flag.Flag) {
-				printFlag(out, f)
-			})
-		}
+		httpFlags, cmdFlags := splitFlags(u.Flags)
+		printFlagSet(out, "HTTP API Options", httpFlags)
+		printFlagSet(out, "Command Options", cmdFlags)
 	}
 
 	return strings.TrimRight(out.String(), "\n")
 }
 
-// printTitle prints a consistently-formatted title to the given writer.
-func printTitle(w io.Writer, s string) {
+// splitFlags puts each flag of flags in one of two new flag sets: the HTTP
+// API flags or the command flags. A flag set with no flags is nil.
+func splitFlags(flags *flag.FlagSet) (httpFlags, cmdFlags *flag.FlagSet) {
+	f := &HTTPFlags{}
+	clientFlags := f.ClientFlags()
+	serverFlags := f.ServerFlags()
+
+	flags.VisitAll(func(f *flag.Flag) {
+		target := &cmdFlags
+		if contains(clientFlags, f) || contains(serverFlags, f) {
+			target = &httpFlags
+		}
+		if *target == nil {
+			*target = flag.NewFlagSet("", flag.ContinueOnError)
+		}
+		(*target).Var(f.Value, f.Name, f.Usage)
+	})
+	return httpFlags, cmdFlags
+}
+
+// printFlagSet writes the title and the help of each flag in fs. It writes
+// nothing if fs is nil.
+func printFlagSet(out *bytes.Buffer, title string, fs *flag.FlagSet) {
+	if fs == nil {
+		return
+	}
+	printTitle(out, title)
+	fs.VisitAll(func(f *flag.Flag) {
+		printFlag(out, f)
+	})
+}
+
+// printTitle writes a title in the same format each time.
+func printTitle(w *bytes.Buffer, s string) {
 	fmt.Fprintf(w, "%s\n\n", s)
 }
 
-// printFlag prints a single flag to the given writer.
-func printFlag(w io.Writer, f *flag.Flag) {
-	example, _ := flag.UnquoteUsage(f)
+// printFlag writes the help of one flag.
+func printFlag(w *bytes.Buffer, f *flag.Flag) {
+	example, _ := flag.UnquoteUsage(f) // semscope: allow(NASA-P10-07) the second result is the usage text, not an error.
 	if example != "" {
 		fmt.Fprintf(w, "  -%s=<%s>\n", f.Name, example)
 	} else {
@@ -88,8 +94,7 @@ func printFlag(w io.Writer, f *flag.Flag) {
 	fmt.Fprintf(w, "%s\n\n", indented)
 }
 
-// contains returns true if the given flag is contained in the given flag
-// set or false otherwise.
+// contains returns true if the flag set fs has a flag with the name of f.
 func contains(fs *flag.FlagSet, f *flag.Flag) bool {
 	if fs == nil {
 		return false
@@ -105,8 +110,8 @@ func contains(fs *flag.FlagSet, f *flag.Flag) bool {
 // maxLineLength is the maximum width of any line.
 const maxLineLength int = 72
 
-// wrapAtLength wraps the given text at the maxLineLength, taking into account
-// any provided left padding.
+// wrapAtLength wraps the text s at maxLineLength. pad is the number of
+// spaces on the left of each line.
 func wrapAtLength(s string, pad int) string {
 	wrapped := text.Wrap(s, maxLineLength-pad)
 	lines := strings.Split(wrapped, "\n")

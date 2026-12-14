@@ -25,7 +25,7 @@ func TestConfigList(t *testing.T) {
 	}
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	_, _, err := client.ConfigEntries().Set(&api.ServiceConfigEntry{
@@ -79,7 +79,6 @@ func TestConfigList(t *testing.T) {
 		},
 	}
 	for name, c := range cases {
-		c := c
 		t.Run(name, func(t *testing.T) {
 			ui := cli.NewMockUi()
 			cmd := New(ui)
@@ -94,7 +93,6 @@ func TestConfigList(t *testing.T) {
 				require.NotEqual(t, 0, code)
 				require.Contains(t, ui.ErrorWriter.String(), c.errMsg)
 			}
-
 		})
 	}
 }

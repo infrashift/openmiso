@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package list holds the "miso peering list" command.
 package list
 
 import (
@@ -8,6 +9,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,6 +22,7 @@ import (
 	"github.com/infrashift/openmiso/command/peering"
 )
 
+// New returns the "miso peering list" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -50,6 +54,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run lists the peerings and shows them in the format of the -format flag.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -62,7 +67,7 @@ func (c *cmd) Run(args []string) int {
 
 	client, err := c.http.APIClient()
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connect to OpenMiso agent: %s", err))
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
@@ -88,18 +93,25 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	if len(res) == 0 {
-		c.UI.Info(fmt.Sprintf("There are no peering connections."))
+		c.UI.Info("There are no peering connections.")
 		return 0
 	}
 
-	result := make([]string, 0, len(list))
-	// TODO(peering): consider adding more StreamStatus fields here
+	c.UI.Output(formatTable(list))
+	return 0
+}
+
+// formatTable returns the text of the pretty format of list. It has one
+// header line and one line for each peering.
+func formatTable(list peeringList) string {
+	result := make([]string, 0, len(list)+1)
+	// TODO(peering): Think about more StreamStatus fields here.
 	header := "Name\x1fState\x1fImported Svcs\x1fExported Svcs\x1fMeta"
 	result = append(result, header)
 	for _, peer := range list {
 		metaPairs := make([]string, 0, len(peer.Meta))
-		for k, v := range peer.Meta {
-			metaPairs = append(metaPairs, fmt.Sprintf("%s=%s", k, v))
+		for _, k := range slices.Sorted(maps.Keys(peer.Meta)) {
+			metaPairs = append(metaPairs, fmt.Sprintf("%s=%s", k, peer.Meta[k]))
 		}
 		meta := strings.Join(metaPairs, ",")
 		line := fmt.Sprintf("%s\x1f%s\x1f%d\x1f%d\x1f%s",
@@ -107,16 +119,15 @@ func (c *cmd) Run(args []string) int {
 		result = append(result, line)
 	}
 
-	output := columnize.Format(result, &columnize.Config{Delim: string([]byte{0x1f})})
-	c.UI.Output(output)
-
-	return 0
+	return columnize.Format(result, &columnize.Config{Delim: string([]byte{0x1f})})
 }
 
+// Synopsis returns the one-line description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }
@@ -135,9 +146,15 @@ Usage: miso peering list [options]
 `
 )
 
-// peeringList applies sort.Interface to a list of peering connections for sorting by name.
+// peeringList is a list of peering connections. Its sort.Interface sorts
+// the peerings by name.
 type peeringList []*api.Peering
 
-func (d peeringList) Len() int           { return len(d) }
+// Len returns the number of peerings.
+func (d peeringList) Len() int { return len(d) }
+
+// Less reports whether peering i sorts before peering j.
 func (d peeringList) Less(i, j int) bool { return d[i].Name < d[j].Name }
-func (d peeringList) Swap(i, j int)      { d[i], d[j] = d[j], d[i] }
+
+// Swap swaps peerings i and j.
+func (d peeringList) Swap(i, j int) { d[i], d[j] = d[j], d[i] }

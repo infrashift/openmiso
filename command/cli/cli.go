@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package cli contains the UI of the commands. The UI adds tables, colors
+// and the output writers to `hashicorp/cli`.
 package cli
 
 import (
@@ -12,10 +14,9 @@ import (
 	mcli "github.com/hashicorp/cli"
 )
 
-// Ui implements the `hashicorp/cli.Ui` interface. It also gives the io.Writer
+// UI implements the `hashicorp/cli.Ui` interface. It also gives the io.Writer
 // that the UI uses for stdout and stderr.
-// TODO: rename to UI to match golang style guide
-type Ui interface {
+type UI interface {
 	mcli.Ui
 	Stdout() io.Writer
 	Stderr() io.Writer
@@ -32,35 +33,43 @@ type BasicUI struct {
 	mcli.BasicUi
 }
 
+// Stdout returns the writer of the normal output.
 func (b *BasicUI) Stdout() io.Writer {
-	return b.BasicUi.Writer
+	return b.Writer
 }
 
+// Stderr returns the writer of the error output.
 func (b *BasicUI) Stderr() io.Writer {
-	return b.BasicUi.ErrorWriter
+	return b.ErrorWriter
 }
 
+// HeaderOutput writes a header line.
 func (b *BasicUI) HeaderOutput(s string) {
-	b.Output(colorize(fmt.Sprintf("==> %s", s), UiColorNone))
+	b.Output(colorize(fmt.Sprintf("==> %s", s), colorNone))
 }
 
+// ErrorOutput writes an error line in red.
 func (b *BasicUI) ErrorOutput(s string) {
-	b.Output(colorize(fmt.Sprintf(" ! %s", s), UiColorRed))
+	b.Output(colorize(fmt.Sprintf(" ! %s", s), colorRed))
 }
 
+// WarnOutput writes a warning line in yellow.
 func (b *BasicUI) WarnOutput(s string) {
-	b.Output(colorize(fmt.Sprintf(" * %s", s), UiColorYellow))
+	b.Output(colorize(fmt.Sprintf(" * %s", s), colorYellow))
 }
 
+// SuccessOutput writes a success line in green.
 func (b *BasicUI) SuccessOutput(s string) {
-	b.Output(colorize(fmt.Sprintf(" ✓ %s", s), UiColorGreen))
+	b.Output(colorize(fmt.Sprintf(" ✓ %s", s), colorGreen))
 }
 
+// UnchangedOutput writes a line for an item that did not change.
 func (b *BasicUI) UnchangedOutput(s string) {
-	b.Output(colorize(fmt.Sprintf("  %s", s), UiColorNone))
+	b.Output(colorize(fmt.Sprintf("  %s", s), colorNone))
 }
 
-// Command is an alias to reduce the diff. It can be removed at any time.
+// Command is an alias of the `hashicorp/cli` command type. It makes the
+// changes smaller. A later change can remove it.
 type Command mcli.Command
 
 // Table implements UI. It writes the headers and the rows in columns that

@@ -26,7 +26,7 @@ func TestConfigRead(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()

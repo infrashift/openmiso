@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/hashicorp/cli"
+	"github.com/stretchr/testify/require"
+
 	"github.com/infrashift/openmiso/agent"
 )
 
@@ -34,7 +36,7 @@ func TestCatalogListDatacentersCommand_Validation(t *testing.T) {
 	}
 
 	for name, tc := range cases {
-		// Ensure our buffer is always clear
+		// Clear the buffers before each case.
 		if ui.ErrorWriter != nil {
 			ui.ErrorWriter.Reset()
 		}
@@ -61,7 +63,7 @@ func TestCatalogListDatacentersCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui)

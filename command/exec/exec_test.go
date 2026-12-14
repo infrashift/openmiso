@@ -4,16 +4,20 @@
 package exec
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/infrashift/openmiso/testrpc"
-
 	"github.com/hashicorp/cli"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/infrashift/openmiso/agent"
 	consulapi "github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
+	"github.com/infrashift/openmiso/testrpc"
 )
 
 func TestExecCommand_noTabs(t *testing.T) {
@@ -32,7 +36,7 @@ func TestExecCommand(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		disable_remote_exec: false
 	`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -59,7 +63,7 @@ func TestExecCommand_NoShell(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		disable_remote_exec: false
 	`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -86,7 +90,7 @@ func TestExecCommand_CrossDC(t *testing.T) {
 	a1 := agent.NewTestAgent(t, `
 		disable_remote_exec: false
 	`)
-	defer a1.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a1.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a1.RPC, "dc1")
 
@@ -94,7 +98,7 @@ func TestExecCommand_CrossDC(t *testing.T) {
 		datacenter:          "dc2"
 		disable_remote_exec: false
 	`)
-	defer a2.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a2.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a2.RPC, "dc2")
 
@@ -129,38 +133,62 @@ func TestExecCommand_CrossDC(t *testing.T) {
 
 func TestExecCommand_Validate(t *testing.T) {
 	t.Parallel()
+	ui := cli.NewMockUi()
 	conf := &rExecConf{}
-	err := conf.validate()
-	if err != nil {
-		t.Fatalf("err: %v", err)
+	if !conf.checkFilters(ui) {
+		t.Fatalf("err: %s", ui.ErrorWriter.String())
 	}
 
 	conf.node = "("
-	err = conf.validate()
-	if err == nil {
-		t.Fatalf("err: %v", err)
+	if conf.checkFilters(ui) {
+		t.Fatalf("bad node filter is valid")
 	}
 
 	conf.node = ""
 	conf.service = "("
-	err = conf.validate()
-	if err == nil {
-		t.Fatalf("err: %v", err)
+	if conf.checkFilters(ui) {
+		t.Fatalf("bad service filter is valid")
 	}
 
 	conf.service = "()"
 	conf.tag = "("
-	err = conf.validate()
-	if err == nil {
-		t.Fatalf("err: %v", err)
+	if conf.checkFilters(ui) {
+		t.Fatalf("bad tag filter is valid")
 	}
 
 	conf.service = ""
 	conf.tag = "foo"
-	err = conf.validate()
-	if err == nil {
-		t.Fatalf("err: %v", err)
+	if conf.checkFilters(ui) {
+		t.Fatalf("tag filter without service filter is valid")
 	}
+	require.Contains(t, ui.ErrorWriter.String(), "Failed to compile node filter regexp")
+	require.Contains(t, ui.ErrorWriter.String(), "Failed to compile service filter regexp")
+	require.Contains(t, ui.ErrorWriter.String(), "Failed to compile tag filter regexp")
+	require.Contains(t, ui.ErrorWriter.String(), "Cannot provide tag filter without service filter.")
+}
+
+func TestExecCommand_ForeignDCNoAgentConfig(t *testing.T) {
+	t.Parallel()
+
+	// The fake agent returns a configuration with no datacenter and no node
+	// name. The command must show an error and must not panic.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/agent/self" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, err := w.Write([]byte(`{"Config": {}}`))
+		assert.NoError(t, err)
+	}))
+	t.Cleanup(srv.Close)
+
+	ui := cli.NewMockUi()
+	c := New(ui, nil)
+	args := []string{"-http-addr=" + srv.URL, "-datacenter=dc2", "uptime"}
+	code := c.Run(args)
+	require.Equal(t, 1, code, ui.ErrorWriter.String())
+	require.Contains(t, ui.ErrorWriter.String(), "Error querying OpenMiso agent")
 }
 
 func TestExecCommand_Sessions(t *testing.T) {
@@ -172,7 +200,7 @@ func TestExecCommand_Sessions(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		disable_remote_exec: false
 	`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -216,7 +244,7 @@ func TestExecCommand_Sessions_Foreign(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		disable_remote_exec: false
 	`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	ui := cli.NewMockUi()
 	c := New(ui, nil)
@@ -270,7 +298,7 @@ func TestExecCommand_UploadDestroy(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		disable_remote_exec: false
 	`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -331,7 +359,7 @@ func TestExecCommand_StreamResults(t *testing.T) {
 	a := agent.NewTestAgent(t, `
 		disable_remote_exec: false
 	`)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -346,14 +374,9 @@ func TestExecCommand_StreamResults(t *testing.T) {
 	}
 	c.sessionID = id
 
-	ackCh := make(chan rExecAck, 128)
-	heartCh := make(chan rExecHeart, 128)
-	outputCh := make(chan rExecOutput, 128)
-	exitCh := make(chan rExecExit, 128)
-	doneCh := make(chan struct{})
-	errCh := make(chan struct{}, 1)
-	defer close(doneCh)
-	go c.streamResults(doneCh, ackCh, heartCh, outputCh, exitCh, errCh)
+	streams := newResultStreams()
+	t.Cleanup(func() { close(streams.doneCh) })
+	go c.streamResults(streams)
 
 	prefix := "_rexec/" + id + "/"
 	ok, _, err := a.Client().KV().Acquire(&consulapi.KVPair{
@@ -369,7 +392,7 @@ func TestExecCommand_StreamResults(t *testing.T) {
 
 	retry.Run(t, func(r *retry.R) {
 		select {
-		case a := <-ackCh:
+		case a := <-streams.ackCh:
 			if a.Node != "foo" {
 				r.Fatalf("bad: %#v", a)
 			}
@@ -392,7 +415,7 @@ func TestExecCommand_StreamResults(t *testing.T) {
 
 	retry.Run(t, func(r *retry.R) {
 		select {
-		case e := <-exitCh:
+		case e := <-streams.exitCh:
 			if e.Node != "foo" || e.Code != 127 {
 				r.Fatalf("bad: %#v", e)
 			}
@@ -401,7 +424,7 @@ func TestExecCommand_StreamResults(t *testing.T) {
 		}
 	})
 
-	// Random key, should ignore
+	// The command ignores a random key.
 	ok, _, err = a.Client().KV().Acquire(&consulapi.KVPair{
 		Key:     prefix + "foo/random",
 		Session: id,
@@ -427,7 +450,7 @@ func TestExecCommand_StreamResults(t *testing.T) {
 
 	retry.Run(t, func(r *retry.R) {
 		select {
-		case h := <-heartCh:
+		case h := <-streams.heartCh:
 			if h.Node != "foo" {
 				r.Fatalf("bad: %#v", h)
 			}
@@ -451,7 +474,7 @@ func TestExecCommand_StreamResults(t *testing.T) {
 
 	retry.Run(t, func(r *retry.R) {
 		select {
-		case o := <-outputCh:
+		case o := <-streams.outputCh:
 			if o.Node != "foo" || string(o.Output) != "test" {
 				r.Fatalf("bad: %#v", o)
 			}

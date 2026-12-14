@@ -14,7 +14,6 @@ func TestFlagMapValueSet(t *testing.T) {
 	t.Parallel()
 
 	t.Run("missing =", func(t *testing.T) {
-
 		f := new(FlagMapValue)
 		if err := f.Set("foo"); err == nil {
 			t.Fatal("expected error, got nil")
@@ -22,7 +21,6 @@ func TestFlagMapValueSet(t *testing.T) {
 	})
 
 	t.Run("sets", func(t *testing.T) {
-
 		f := new(FlagMapValue)
 		if err := f.Set("foo=bar"); err != nil {
 			t.Fatal(err)
@@ -38,7 +36,6 @@ func TestFlagMapValueSet(t *testing.T) {
 	})
 
 	t.Run("sets multiple", func(t *testing.T) {
-
 		f := new(FlagMapValue)
 
 		r := map[string]string{
@@ -65,7 +62,6 @@ func TestFlagMapValueSet(t *testing.T) {
 	})
 
 	t.Run("overwrites", func(t *testing.T) {
-
 		f := new(FlagMapValue)
 		if err := f.Set("foo=bar"); err != nil {
 			t.Fatal(err)

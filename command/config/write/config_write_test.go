@@ -5,7 +5,6 @@ package write
 
 import (
 	"bytes"
-	"io"
 	"strings"
 	"testing"
 
@@ -32,7 +31,7 @@ func TestConfigWrite(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	t.Run("File", func(t *testing.T) {
@@ -69,23 +68,16 @@ func TestConfigWrite(t *testing.T) {
 	})
 
 	t.Run("Stdin", func(t *testing.T) {
-		stdinR, stdinW := io.Pipe()
-
 		ui := cli.NewMockUi()
 		c := New(ui)
-		c.testStdin = stdinR
-
-		go func() {
-			stdinW.Write([]byte(`{
+		c.testStdin = strings.NewReader(`{
             "Kind": "proxy-defaults",
             "Name": "global",
             "Config": {
                "foo": "bar",
                "bar": 1.0
             }
-         }`))
-			stdinW.Close()
-		}()
+         }`)
 
 		args := []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -148,8 +140,9 @@ func TestConfigWrite(t *testing.T) {
 		require.True(t, proxy.HTTP.SanitizeXForwardedClientCert)
 	})
 
-	// Test that if name isn't set (which isn't required for proxy-defaults because the name defaults to
-	// "global"), the CLI response still says "config entry written proxy-defaults/global".
+	// A proxy-defaults entry does not need a name. The name is "global" by
+	// default. Make sure that the CLI still writes "config entry written
+	// proxy-defaults/global" when the entry has no name.
 	t.Run("proxy defaults config entry without name set", func(t *testing.T) {
 		stdin := new(bytes.Buffer)
 		stdin.WriteString(`
@@ -176,7 +169,7 @@ func TestConfigWrite_Warning(t *testing.T) {
 	}
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	cases := map[string]struct {
@@ -228,9 +221,8 @@ func TestConfigWrite_Warning(t *testing.T) {
 		},
 	}
 	for name, c := range cases {
-		c := c
 		t.Run(name, func(t *testing.T) {
-			// Always reset this setting to avoid causing validation errors.
+			// Reset this setting each time. Then the server does not reject the entry.
 			_, _, err := client.ConfigEntries().Set(&api.MeshConfigEntry{
 				AllowEnablingPermissiveMutualTLS: true,
 			}, nil)
@@ -257,9 +249,4 @@ func TestConfigWrite_Warning(t *testing.T) {
 			}
 		})
 	}
-}
-
-func requireContainsLower(t *testing.T, haystack, needle string) {
-	t.Helper()
-	require.Contains(t, strings.ToLower(haystack), strings.ToLower(needle))
 }

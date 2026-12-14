@@ -32,7 +32,7 @@ func TestDeleteCommand(t *testing.T) {
 	t.Parallel()
 
 	acceptor := agent.NewTestAgent(t, ``)
-	t.Cleanup(func() { _ = acceptor.Shutdown() })
+	t.Cleanup(func() { require.NoError(t, acceptor.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, acceptor.RPC, "dc1")
 
@@ -52,7 +52,6 @@ func TestDeleteCommand(t *testing.T) {
 	})
 
 	t.Run("delete connection", func(t *testing.T) {
-
 		req := api.PeeringGenerateTokenRequest{PeerName: "foo"}
 		_, _, err := acceptingClient.Peerings().GenerateToken(context.Background(), req, &api.WriteOptions{})
 		require.NoError(t, err, "Could not generate peering token at acceptor")

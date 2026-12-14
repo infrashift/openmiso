@@ -15,12 +15,11 @@ import (
 	"github.com/infrashift/openmiso/api"
 )
 
-// ServicesFromFiles returns the list of agent service registration structs
+// FromFiles returns the list of agent service registration structs
 // from a set of file arguments.
-func ServicesFromFiles(ui cli.Ui, files []string) ([]*api.AgentServiceRegistration, error) {
-	// We set devMode to true so we can get the basic valid default
-	// configuration. devMode doesn't set any services by default so this
-	// is okay since we only look at services.
+func FromFiles(ui cli.Ui, files []string) ([]*api.AgentServiceRegistration, error) {
+	// Set devMode to true to get a basic valid default configuration.
+	// devMode does not add services, and this function reads only the services.
 	devMode := true
 	r, err := config.Load(config.LoadOpts{
 		ConfigFiles: files,
@@ -33,8 +32,8 @@ func ServicesFromFiles(ui cli.Ui, files []string) ([]*api.AgentServiceRegistrati
 		ui.Warn(w)
 	}
 
-	// The services are now in "structs.ServiceDefinition" form and we need
-	// them in "api.AgentServiceRegistration" form so do the conversion.
+	// The services are now in the "structs.ServiceDefinition" form. Convert
+	// them to the "api.AgentServiceRegistration" form.
 	services := r.RuntimeConfig.Services
 	result := make([]*api.AgentServiceRegistration, 0, len(services))
 	for _, svc := range services {
@@ -67,16 +66,16 @@ func serviceToAgentService(svc *structs.ServiceDefinition) (*api.AgentServiceReg
 		return nil, err
 	}
 
-	// The structs version has non-pointer checks and the destination
-	// has pointers, so we need to set the destination to nil if there
-	// is a zero-value Check field.
+	// The structs version has non-pointer checks. The destination has
+	// pointers. So, set the destination to nil when the Check field has the
+	// zero value.
 	if result.Check != nil && reflect.DeepEqual(*result.Check, api.AgentServiceCheck{}) {
 		result.Check = nil
 	}
 
-	// The structs version has non-pointer Proxy.TransparentProxy and Proxy.AccessLogs
-	// The destination has pointers, so we need to set the destination to nil if there
-	// is a zero-value field.
+	// The structs version has non-pointer Proxy.TransparentProxy and
+	// Proxy.AccessLogs fields. The destination has pointers. So, set each
+	// destination field to nil when it has the zero value.
 	if result.Proxy != nil && result.Proxy.TransparentProxy != nil && reflect.DeepEqual(*result.Proxy.TransparentProxy, api.TransparentProxyConfig{}) {
 		result.Proxy.TransparentProxy = nil
 	}
@@ -91,9 +90,10 @@ func serviceToAgentService(svc *structs.ServiceDefinition) (*api.AgentServiceReg
 // time.Duration to string.
 func timeDurationToStringHookFunc() mapstructure.DecodeHookFunc {
 	return func(
-		f reflect.Type,
+		_ reflect.Type,
 		t reflect.Type,
-		data interface{}) (interface{}, error) {
+		data interface{},
+	) (interface{}, error) {
 		dur, ok := data.(time.Duration)
 		if !ok {
 			return data, nil
@@ -105,7 +105,6 @@ func timeDurationToStringHookFunc() mapstructure.DecodeHookFunc {
 			return "", nil
 		}
 
-		// Convert it by parsing
-		return data.(time.Duration).String(), nil
+		return dur.String(), nil
 	}
 }

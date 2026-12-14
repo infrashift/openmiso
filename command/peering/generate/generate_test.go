@@ -34,7 +34,7 @@ func TestGenerateCommand(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	t.Cleanup(func() { _ = a.Shutdown() })
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -120,7 +120,6 @@ func TestGenerateCommand(t *testing.T) {
 	})
 
 	t.Run("read with json", func(t *testing.T) {
-
 		ui := cli.NewMockUi()
 		cmd := New(ui)
 

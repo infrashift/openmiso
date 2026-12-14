@@ -11,6 +11,8 @@ import (
 	"github.com/infrashift/openmiso/api"
 )
 
+// HTTPFlags holds the flags that tell a command how to connect to the HTTP
+// API of an agent.
 type HTTPFlags struct {
 	// client api flags
 	address       StringValue
@@ -31,6 +33,8 @@ type HTTPFlags struct {
 	partition StringValue
 }
 
+// ClientFlags returns the flags of the address, the token and the TLS
+// settings of the client.
 func (f *HTTPFlags) ClientFlags() *flag.FlagSet {
 	fs := flag.NewFlagSet("", flag.ContinueOnError)
 	fs.Var(&f.address, "http-addr",
@@ -65,6 +69,7 @@ func (f *HTTPFlags) ClientFlags() *flag.FlagSet {
 	return fs
 }
 
+// ServerFlags returns the flags of the datacenter and the stale reads.
 func (f *HTTPFlags) ServerFlags() *flag.FlagSet {
 	fs := flag.NewFlagSet("", flag.ContinueOnError)
 	fs.Var(&f.datacenter, "datacenter",
@@ -78,6 +83,7 @@ func (f *HTTPFlags) ServerFlags() *flag.FlagSet {
 	return fs
 }
 
+// MultiTenancyFlags returns the flags of the namespace and the partition.
 func (f *HTTPFlags) MultiTenancyFlags() *flag.FlagSet {
 	fs := flag.NewFlagSet("", flag.ContinueOnError)
 	fs.Var(&f.namespace, "namespace",
@@ -88,27 +94,35 @@ func (f *HTTPFlags) MultiTenancyFlags() *flag.FlagSet {
 	return fs
 }
 
+// PartitionFlag returns a flag set with only the partition flag.
 func (f *HTTPFlags) PartitionFlag() *flag.FlagSet {
 	fs := flag.NewFlagSet("", flag.ContinueOnError)
 	f.AddPartitionFlag(fs)
 	return fs
 }
+
+// Addr returns the value of the -http-addr flag.
 func (f *HTTPFlags) Addr() string {
 	return f.address.String()
 }
 
+// Datacenter returns the value of the -datacenter flag.
 func (f *HTTPFlags) Datacenter() string {
 	return f.datacenter.String()
 }
 
+// Namespace returns the value of the -namespace flag.
 func (f *HTTPFlags) Namespace() string {
 	return f.namespace.String()
 }
 
+// Partition returns the value of the -partition flag.
 func (f *HTTPFlags) Partition() string {
 	return f.partition.String()
 }
 
+// Stale returns the value of the -stale flag. It is false if the user did
+// not set the flag.
 func (f *HTTPFlags) Stale() bool {
 	if f.stale.v == nil {
 		return false
@@ -116,29 +130,36 @@ func (f *HTTPFlags) Stale() bool {
 	return *f.stale.v
 }
 
+// Token returns the value of the -token flag.
 func (f *HTTPFlags) Token() string {
 	return f.token.String()
 }
 
+// SetToken sets the value of the -token flag.
 func (f *HTTPFlags) SetToken(v string) error {
 	return f.token.Set(v)
 }
 
+// TokenFile returns the value of the -token-file flag.
 func (f *HTTPFlags) TokenFile() string {
 	return f.tokenFile.String()
 }
 
+// SetTokenFile sets the value of the -token-file flag.
 func (f *HTTPFlags) SetTokenFile(v string) error {
 	return f.tokenFile.Set(v)
 }
 
+// ReadTokenFile returns the token in the file of the -token-file flag,
+// without the white space at the two ends. It returns an empty token if the
+// flag is not set.
 func (f *HTTPFlags) ReadTokenFile() (string, error) {
 	tokenFile := f.tokenFile.String()
 	if tokenFile == "" {
 		return "", nil
 	}
 
-	data, err := os.ReadFile(tokenFile)
+	data, err := os.ReadFile(tokenFile) //nolint:gosec // G304: the user gives the token file.
 	if err != nil {
 		return "", err
 	}
@@ -146,6 +167,8 @@ func (f *HTTPFlags) ReadTokenFile() (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
+// APIClient returns an API client with the default configuration and the
+// values of the flags.
 func (f *HTTPFlags) APIClient() (*api.Client, error) {
 	c := api.DefaultConfig()
 
@@ -154,6 +177,7 @@ func (f *HTTPFlags) APIClient() (*api.Client, error) {
 	return api.NewClient(c)
 }
 
+// MergeOntoConfig puts the value of each flag that the user set into c.
 func (f *HTTPFlags) MergeOntoConfig(c *api.Config) {
 	f.address.Merge(&c.Address)
 	f.token.Merge(&c.Token)
@@ -168,6 +192,7 @@ func (f *HTTPFlags) MergeOntoConfig(c *api.Config) {
 	f.partition.Merge(&c.Partition)
 }
 
+// AddPartitionFlag adds the -partition flag to fs.
 func (f *HTTPFlags) AddPartitionFlag(fs *flag.FlagSet) {
 	fs.Var(&f.partition, "partition",
 		"Specifies the admin partition to query. If not provided, the admin partition will be inferred "+

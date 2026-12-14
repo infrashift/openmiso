@@ -1,23 +1,27 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package create holds the "miso tls cert create" command.
 package create
 
 import (
+	"crypto"
 	"crypto/x509"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/command/flags"
 	"github.com/infrashift/openmiso/command/tls"
-	"github.com/infrashift/openmiso/lib/file"
 	"github.com/infrashift/openmiso/tlsutil"
 )
 
+// New returns the "miso tls cert create" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -39,7 +43,6 @@ type cmd struct {
 	node        string
 	dnsnames    flags.AppendSliceValue
 	ipaddresses flags.AppendSliceValue
-	prefix      string
 }
 
 func (c *cmd) init() {
@@ -60,163 +63,208 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run creates a certificate and its private key in the current directory.
+// The CA signs the certificate. Run does not replace a file that exists.
 func (c *cmd) Run(args []string) int {
-	if err := c.flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return 0
-		}
-		c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
+	if code, ok := c.parse(args); !ok {
+		return code
+	}
+	if !c.check() {
 		return 1
 	}
-	if c.ca == "" {
+	profile, ok := c.profile()
+	if !ok {
+		return 1
+	}
+	certFileName, pkFileName, ok := freeFileNames(profile.prefix)
+	if !ok {
+		c.UI.Error("Could not find a filename that doesn't already exist")
+		return 1
+	}
+	caPEM, signer, ok := c.loadCA()
+	if !ok {
+		return 1
+	}
+	pub, priv, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
+		Signer: signer, CA: caPEM, Name: profile.name, Days: c.days,
+		DNSNames: profile.dnsNames, IPAddresses: profile.ipAddresses, ExtKeyUsage: profile.extKeyUsage,
+	})
+	if err == nil {
+		err = tlsutil.Verify(caPEM, pub, profile.name)
+	}
+	if err == nil {
+		err = tls.WriteNewPair(certFileName, []byte(pub), pkFileName, []byte(priv))
+	}
+	if err != nil {
+		c.UI.Error(err.Error())
+		return 1
+	}
+	c.UI.Output("==> Saved " + certFileName)
+	c.UI.Output("==> Saved " + pkFileName)
+	return 0
+}
+
+// parse parses the flags. When it returns false, Run must stop and return
+// the code.
+func (c *cmd) parse(args []string) (int, bool) {
+	err := c.flags.Parse(args)
+	if err == nil {
+		return 0, true
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		return 0, false
+	}
+	c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
+	return 1, false
+}
+
+// check shows an error and returns false when the flags are not valid.
+func (c *cmd) check() bool {
+	kinds := 0
+	for _, set := range []bool{c.server, c.client, c.cli} {
+		if set {
+			kinds++
+		}
+	}
+	switch {
+	case c.ca == "":
 		c.UI.Error("Please provide the ca")
-		return 1
-	}
-	if c.key == "" {
+	case c.key == "":
 		c.UI.Error("Please provide the key")
-		return 1
-	}
-
-	if !((c.server && !c.client && !c.cli) ||
-		(!c.server && c.client && !c.cli) ||
-		(!c.server && !c.client && c.cli)) {
+	case kinds != 1:
 		c.UI.Error("Please provide either -server, -client, or -cli")
-		return 1
-	}
-
-	if c.node != "" && !c.server {
+	case c.node != "" && !c.server:
 		c.UI.Error("-node requires -server")
-		return 1
+	default:
+		return true
 	}
+	return false
+}
 
-	var DNSNames []string
-	var IPAddresses []net.IP
-	var extKeyUsage []x509.ExtKeyUsage
-	var name, prefix string
+// certProfile holds the parts of a certificate that its kind sets.
+type certProfile struct {
+	name        string
+	prefix      string
+	dnsNames    []string
+	ipAddresses []net.IP
+	extKeyUsage []x509.ExtKeyUsage
+}
 
+// profile returns the certificate profile of the -server, -client or -cli
+// flag. It shows an error and returns false when an additional IP address
+// is not valid.
+func (c *cmd) profile() (certProfile, bool) {
+	var p certProfile
 	for _, d := range c.dnsnames {
-		if len(d) > 0 {
-			DNSNames = append(DNSNames, strings.TrimSpace(d))
+		if d != "" {
+			p.dnsNames = append(p.dnsNames, strings.TrimSpace(d))
 		}
 	}
-
 	for _, i := range c.ipaddresses {
-		if len(i) > 0 {
-			IPAddresses = append(IPAddresses, net.ParseIP(strings.TrimSpace(i)))
+		if i == "" {
+			continue
 		}
+		ip := net.ParseIP(strings.TrimSpace(i))
+		if ip == nil {
+			c.UI.Error(fmt.Sprintf("Invalid IP address for -additional-ipaddress: %q", i))
+			return p, false
+		}
+		p.ipAddresses = append(p.ipAddresses, ip)
 	}
-
-	if c.server {
-		name = fmt.Sprintf("server.%s.%s", c.dc, c.domain)
-
+	localIP := net.ParseIP("127.0.0.1")
+	switch {
+	case c.server:
+		p.name = fmt.Sprintf("server.%s.%s", c.dc, c.domain)
 		if c.node != "" {
-			nodeName := fmt.Sprintf("%s.server.%s.%s", c.node, c.dc, c.domain)
-			DNSNames = append(DNSNames, nodeName)
+			p.dnsNames = append(p.dnsNames, fmt.Sprintf("%s.server.%s.%s", c.node, c.dc, c.domain))
 		}
-		DNSNames = append(DNSNames, name)
-		DNSNames = append(DNSNames, "localhost")
-
-		IPAddresses = append(IPAddresses, net.ParseIP("127.0.0.1"))
-		extKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
-		prefix = fmt.Sprintf("%s-server-%s", c.dc, c.domain)
-
-	} else if c.client {
-		name = fmt.Sprintf("client.%s.%s", c.dc, c.domain)
-		DNSNames = append(DNSNames, []string{name, "localhost"}...)
-		IPAddresses = append(IPAddresses, net.ParseIP("127.0.0.1"))
-		extKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth}
-		prefix = fmt.Sprintf("%s-client-%s", c.dc, c.domain)
-	} else if c.cli {
-		name = fmt.Sprintf("cli.%s.%s", c.dc, c.domain)
-		DNSNames = []string{name, "localhost"}
-		prefix = fmt.Sprintf("%s-cli-%s", c.dc, c.domain)
-	} else {
+		p.dnsNames = append(p.dnsNames, p.name, "localhost")
+		p.ipAddresses = append(p.ipAddresses, localIP)
+		p.extKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
+		p.prefix = fmt.Sprintf("%s-server-%s", c.dc, c.domain)
+	case c.client:
+		p.name = fmt.Sprintf("client.%s.%s", c.dc, c.domain)
+		p.dnsNames = append(p.dnsNames, p.name, "localhost")
+		p.ipAddresses = append(p.ipAddresses, localIP)
+		p.extKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth}
+		p.prefix = fmt.Sprintf("%s-client-%s", c.dc, c.domain)
+	case c.cli:
+		// A CLI certificate does not keep the additional DNS names.
+		p.name = fmt.Sprintf("cli.%s.%s", c.dc, c.domain)
+		p.dnsNames = []string{p.name, "localhost"}
+		p.prefix = fmt.Sprintf("%s-cli-%s", c.dc, c.domain)
+	default:
 		c.UI.Error("Neither client, cli nor server - should not happen")
-		return 1
+		return p, false
 	}
+	return p, true
+}
 
-	var pkFileName, certFileName string
-	max := 10000
-	for i := 0; i <= max; i++ {
-		tmpCert := fmt.Sprintf("%s-%d.pem", prefix, i)
-		tmpPk := fmt.Sprintf("%s-%d-key.pem", prefix, i)
-		if tls.FileDoesNotExist(tmpCert) && tls.FileDoesNotExist(tmpPk) {
-			certFileName = tmpCert
-			pkFileName = tmpPk
-			break
+// maxFileIndex is the largest index that freeFileNames tries.
+const maxFileIndex = 10000
+
+// freeFileNames returns the first pair of certificate and key file names
+// with the prefix that do not exist. It returns false when all the names
+// up to maxFileIndex exist.
+func freeFileNames(prefix string) (certFile, keyFile string, ok bool) {
+	for i := 0; i <= maxFileIndex; i++ {
+		certFile = fmt.Sprintf("%s-%d.pem", prefix, i)
+		keyFile = fmt.Sprintf("%s-%d-key.pem", prefix, i)
+		if tls.FileDoesNotExist(certFile) && tls.FileDoesNotExist(keyFile) {
+			return certFile, keyFile, true
 		}
-		if i == max {
-			c.UI.Error("Could not find a filename that doesn't already exist")
-			return 1
-		}
 	}
+	return "", "", false
+}
 
-	caFile := strings.Replace(c.ca, "#DOMAIN#", c.domain, 1)
-	keyFile := strings.Replace(c.key, "#DOMAIN#", c.domain, 1)
-	cert, err := os.ReadFile(caFile)
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error reading CA: %s", err))
-		return 1
-	}
-	key, err := os.ReadFile(keyFile)
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error reading CA key: %s", err))
-		return 1
-	}
-
-	if c.server {
-		c.UI.Info(
-			`==> WARNING: Server Certificates grants authority to become a
+// serverWarning is the warning that Run shows before it creates a server
+// certificate.
+const serverWarning = `==> WARNING: Server Certificates grants authority to become a
     server and access all state in the cluster including root keys
     and all ACL tokens. Do not distribute them to production hosts
-    that are not server nodes. Store them as securely as CA keys.`)
+    that are not server nodes. Store them as securely as CA keys.`
+
+// loadCA reads the CA certificate and the CA key. It returns the PEM text
+// of the certificate and the signer of the key. It shows an error and
+// returns false when it cannot read or parse a file.
+func (c *cmd) loadCA() (string, crypto.Signer, bool) {
+	caFile := strings.Replace(c.ca, "#DOMAIN#", c.domain, 1)
+	keyFile := strings.Replace(c.key, "#DOMAIN#", c.domain, 1)
+	cert, err := os.ReadFile(filepath.Clean(caFile))
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error reading CA: %s", err))
+		return "", nil, false
+	}
+	key, err := os.ReadFile(filepath.Clean(keyFile))
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error reading CA key: %s", err))
+		return "", nil, false
+	}
+	if c.server {
+		c.UI.Info(serverWarning)
 	}
 	c.UI.Info("==> Using " + caFile + " and " + keyFile)
 
 	signer, err := tlsutil.ParseSigner(string(key))
 	if err != nil {
 		c.UI.Error(err.Error())
-		return 1
+		return "", nil, false
 	}
-
-	pub, priv, err := tlsutil.GenerateCert(&tlsutil.CertOpts{
-		Signer: signer, CA: string(cert), Name: name, Days: c.days,
-		DNSNames: DNSNames, IPAddresses: IPAddresses, ExtKeyUsage: extKeyUsage,
-	})
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-
-	if err = tlsutil.Verify(string(cert), pub, name); err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-
-	if err := file.WriteAtomicWithPerms(certFileName, []byte(pub), 0755, 0666); err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-	c.UI.Output("==> Saved " + certFileName)
-
-	if err := file.WriteAtomicWithPerms(pkFileName, []byte(priv), 0755, 0600); err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-	c.UI.Output("==> Saved " + pkFileName)
-
-	return 0
+	return string(cert), signer, true
 }
 
+// Synopsis returns the one-line description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
 
 const synopsis = "Create a new certificate"
+
 const help = `
 Usage: miso tls cert create [options]
 

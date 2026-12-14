@@ -1,11 +1,14 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package exec implements the `miso exec` command. The command runs a command
+// on remote nodes through the KV store and a user event.
 package exec
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -22,6 +25,8 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the `miso exec` command. The command stops when shutdownCh
+// closes.
 func New(ui cli.Ui, shutdownCh <-chan struct{}) *cmd {
 	c := &cmd{UI: ui, shutdownCh: shutdownCh}
 	c.init()
@@ -66,71 +71,19 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command with the given arguments and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
-
-	// Join the commands to execute
-	c.conf.cmd = strings.Join(c.flags.Args(), " ")
-
-	// If there is no command, read stdin for a script input
-	if c.conf.cmd == "-" {
-		if !c.conf.shell {
-			c.UI.Error("Cannot configure -shell=false when reading from stdin")
-			return 1
-		}
-
-		c.conf.cmd = ""
-		var buf bytes.Buffer
-		_, err := io.Copy(&buf, os.Stdin)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Failed to read stdin: %v", err))
-			c.UI.Error("")
-			c.UI.Error(c.Help())
-			return 1
-		}
-		c.conf.script = buf.Bytes()
-	} else if !c.conf.shell {
-		c.conf.cmd = ""
-		c.conf.args = c.flags.Args()
-	}
-
-	// Ensure we have a command or script
-	if c.conf.cmd == "" && len(c.conf.script) == 0 && len(c.conf.args) == 0 {
-		c.UI.Error("Must specify a command to execute")
-		c.UI.Error("")
-		c.UI.Error(c.Help())
+	if !c.readCommand() {
 		return 1
 	}
-
-	// Validate the configuration
-	if err := c.conf.validate(); err != nil {
-		c.UI.Error(err.Error())
+	if !c.conf.checkFilters(c.UI) {
 		return 1
 	}
-
-	// Create and test the HTTP client
-	client, err := c.http.APIClient()
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
+	if !c.connect() {
 		return 1
-	}
-	info, err := client.Agent().Self()
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
-		return 1
-	}
-	c.apiclient = client
-
-	// Check if this is a foreign datacenter
-	if c.http.Datacenter() != "" && c.http.Datacenter() != info["Config"]["Datacenter"] {
-		if c.conf.verbose {
-			c.UI.Info("Remote exec in foreign datacenter, using Session TTL")
-		}
-		c.conf.foreignDC = true
-		c.conf.localDC = info["Config"]["Datacenter"].(string)
-		c.conf.localNode = info["Config"]["NodeName"].(string)
 	}
 
 	// Create the job spec
@@ -139,34 +92,123 @@ func (c *cmd) Run(args []string) int {
 		c.UI.Error(fmt.Sprintf("Failed to create job spec: %s", err))
 		return 1
 	}
+	return c.runJob(spec)
+}
 
-	// Create a session for this
+// readCommand sets the command, the arguments or the script of the job. It
+// shows an error and returns false if it fails.
+func (c *cmd) readCommand() bool {
+	// Join the arguments into one command.
+	c.conf.cmd = strings.Join(c.flags.Args(), " ")
+
+	switch {
+	case c.conf.cmd == "-":
+		// The command "-" tells the command to read a script from stdin.
+		if !c.readScript() {
+			return false
+		}
+	case !c.conf.shell:
+		c.conf.cmd = ""
+		c.conf.args = c.flags.Args()
+	}
+
+	// Make sure that there is a command or a script.
+	if c.conf.cmd == "" && len(c.conf.script) == 0 && len(c.conf.args) == 0 {
+		c.UI.Error("Must specify a command to execute")
+		c.UI.Error("")
+		c.UI.Error(c.Help())
+		return false
+	}
+	return true
+}
+
+// readScript reads the script of the job from stdin. It shows an error and
+// returns false if it fails.
+func (c *cmd) readScript() bool {
+	if !c.conf.shell {
+		c.UI.Error("Cannot configure -shell=false when reading from stdin")
+		return false
+	}
+
+	c.conf.cmd = ""
+	var buf bytes.Buffer
+	if _, err := io.Copy(&buf, os.Stdin); err != nil {
+		c.UI.Error(fmt.Sprintf("Failed to read stdin: %v", err))
+		c.UI.Error("")
+		c.UI.Error(c.Help())
+		return false
+	}
+	c.conf.script = buf.Bytes()
+	return true
+}
+
+// connect makes the API client and reads the configuration of the agent. It
+// shows an error and returns false if it fails.
+func (c *cmd) connect() bool {
+	client, err := c.http.APIClient()
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
+		return false
+	}
+	info, err := client.Agent().Self()
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error querying OpenMiso agent: %s", err))
+		return false
+	}
+	c.apiclient = client
+
+	// Find out if the job runs in a foreign datacenter.
+	if c.http.Datacenter() == "" || c.http.Datacenter() == info["Config"]["Datacenter"] {
+		return true
+	}
+	if c.conf.verbose {
+		c.UI.Info("Remote exec in foreign datacenter, using Session TTL")
+	}
+	localDC, okDC := info["Config"]["Datacenter"].(string)
+	localNode, okNode := info["Config"]["NodeName"].(string)
+	if !okDC || !okNode {
+		c.UI.Error("Error querying OpenMiso agent: the agent configuration has no datacenter or node name")
+		return false
+	}
+	c.conf.foreignDC = true
+	c.conf.localDC = localDC
+	c.conf.localNode = localNode
+	return true
+}
+
+// runJob runs the job. It creates the session, uploads the job, fires the
+// event and waits for the results. Before it returns, it destroys the data of
+// the job and the session.
+func (c *cmd) runJob(spec []byte) int {
+	var err error
 	c.sessionID, err = c.createSession()
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Failed to create session: %s", err))
 		return 1
 	}
-	defer c.destroySession()
+	defer c.cleanupSession()
 	if c.conf.verbose {
 		c.UI.Info(fmt.Sprintf("Created remote execution session: %s", c.sessionID))
 	}
 
 	// Upload the payload
-	if err := c.uploadPayload(spec); err != nil {
+	err = c.uploadPayload(spec)
+	if err != nil {
 		c.UI.Error(fmt.Sprintf("Failed to create job file: %s", err))
 		return 1
 	}
-	defer c.destroyData()
+	defer c.cleanupData()
 	if c.conf.verbose {
-		c.UI.Info(fmt.Sprintf("Uploaded remote execution spec"))
+		c.UI.Info("Uploaded remote execution spec")
 	}
 
-	// Wait for replication. This is done so that when the event is
-	// received, the job file can be read using a stale read. If the
-	// stale read fails, we expect a consistent read to be done, so
-	// largely this is a heuristic.
+	// Wait for the replication. Then the agents that get the event can read
+	// the job file with a stale read. If the stale read fails, the agents do
+	// a consistent read. So the wait only makes the job faster.
+	timer := time.NewTimer(c.conf.replWait)
+	defer timer.Stop()
 	select {
-	case <-time.After(c.conf.replWait):
+	case <-timer.C:
 	case <-c.shutdownCh:
 		return 1
 	}
@@ -181,14 +223,26 @@ func (c *cmd) Run(args []string) int {
 		c.UI.Info(fmt.Sprintf("Fired remote execution event: %s", id))
 	}
 
-	// Wait for the job to finish now
+	// Wait for the end of the job.
 	return c.waitForJob()
 }
 
+// cleanupSession destroys the session at the end of the command.
+func (c *cmd) cleanupSession() {
+	_ = c.destroySession() //nolint:errcheck // the session has a TTL, so the servers remove it after a failed destroy. semscope: allow(NASA-P10-07) the session has a TTL, so the servers remove it after a failed destroy.
+}
+
+// cleanupData deletes the data of the job at the end of the command.
+func (c *cmd) cleanupData() {
+	_ = c.destroyData() //nolint:errcheck // the session has the delete behavior, so the servers delete its keys when the session ends. semscope: allow(NASA-P10-07) the servers delete the keys of the session when the session ends.
+}
+
+// Synopsis returns a short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
@@ -204,201 +258,252 @@ Usage: miso exec [options] [-|command...]
   and used as a script input.
 `
 
-// waitForJob is used to poll for results and wait until the job is terminated
+// jobState is the state of a job while waitForJob waits for its results.
+type jobState int
+
+const (
+	// jobRunning tells that the job continues.
+	jobRunning jobState = iota
+
+	// jobDone tells that no node sent a result in the quiet period.
+	jobDone
+
+	// jobAborted tells that a read failed or that a shutdown occurred.
+	jobAborted
+)
+
+// jobWait holds the counters of waitForJob.
+type jobWait struct {
+	target    *TargetedUI
+	start     time.Time
+	ackCount  int
+	exitCount int
+	badExit   int
+}
+
+// waitForJob reads the results of the job until the job ends. It returns the
+// exit code of the command.
 func (c *cmd) waitForJob() int {
-	// Although the session destroy is already deferred, we do it again here,
-	// because invalidation of the session before destroyData() ensures there is
-	// no race condition allowing an agent to upload data (the acquire will fail).
-	defer c.destroySession()
-	start := time.Now()
-	ackCh := make(chan rExecAck, 128)
-	heartCh := make(chan rExecHeart, 128)
-	outputCh := make(chan rExecOutput, 128)
-	exitCh := make(chan rExecExit, 128)
-	doneCh := make(chan struct{})
-	errCh := make(chan struct{}, 1)
-	defer close(doneCh)
-	go c.streamResults(doneCh, ackCh, heartCh, outputCh, exitCh, errCh)
-	target := &TargetedUI{UI: c.UI}
+	// Run also destroys the session. This function destroys the session
+	// before Run deletes the data of the job. Then no agent can upload data
+	// after the delete, because the agent cannot get the lock on its keys.
+	defer c.cleanupSession()
+	s := newResultStreams()
+	defer close(s.doneCh)
+	go c.streamResults(s)
 
-	var ackCount, exitCount, badExit int
-OUTER:
-	for {
-		// Determine wait time. We provide a larger window if we know about
-		// nodes which are still working.
-		waitIntv := c.conf.wait
-		if ackCount > exitCount {
-			waitIntv *= 2
-		}
-
-		select {
-		case e := <-ackCh:
-			ackCount++
-			if c.conf.verbose {
-				target.Target = e.Node
-				target.Info("acknowledged")
-			}
-
-		case h := <-heartCh:
-			if c.conf.verbose {
-				target.Target = h.Node
-				target.Info("heartbeat received")
-			}
-
-		case e := <-outputCh:
-			target.Target = e.Node
-			target.Output(string(e.Output))
-
-		case e := <-exitCh:
-			exitCount++
-			target.Target = e.Node
-			target.Info(fmt.Sprintf("finished with exit code %d", e.Code))
-			if e.Code != 0 {
-				badExit++
-			}
-
-		case <-time.After(waitIntv):
-			c.UI.Info(fmt.Sprintf("%d / %d node(s) completed / acknowledged", exitCount, ackCount))
-			if c.conf.verbose {
-				c.UI.Info(fmt.Sprintf("Completed in %0.2f seconds",
-					float64(time.Since(start))/float64(time.Second)))
-			}
-			if exitCount < ackCount {
-				badExit++
-			}
-			break OUTER
-
-		case <-errCh:
-			return 1
-
-		case <-c.shutdownCh:
-			return 1
-		}
+	w := &jobWait{target: &TargetedUI{UI: c.UI}, start: time.Now()}
+	state := jobRunning
+	for state == jobRunning {
+		state = c.waitEvent(s, w)
 	}
 
-	if badExit > 0 {
+	if state == jobAborted {
+		return 1
+	}
+	if w.badExit > 0 {
 		return 2
 	}
 	return 0
 }
 
-// streamResults is used to perform blocking queries against the KV endpoint and stream in
-// notice of various events into waitForJob
-func (c *cmd) streamResults(doneCh chan struct{}, ackCh chan rExecAck, heartCh chan rExecHeart,
-	outputCh chan rExecOutput, exitCh chan rExecExit, errCh chan struct{}) {
+// waitEvent waits for one event of the job and handles it. It returns the
+// state of the job after the event.
+func (c *cmd) waitEvent(s *resultStreams, w *jobWait) jobState {
+	// Wait longer if some nodes did not finish the job.
+	waitIntv := c.conf.wait
+	if w.ackCount > w.exitCount {
+		waitIntv *= 2
+	}
+	timer := time.NewTimer(waitIntv)
+	defer timer.Stop()
+
+	select {
+	case e := <-s.ackCh:
+		w.ackCount++
+		c.verboseInfo(w.target, e.Node, "acknowledged")
+	case h := <-s.heartCh:
+		c.verboseInfo(w.target, h.Node, "heartbeat received")
+	case e := <-s.outputCh:
+		w.target.Target = e.Node
+		w.target.Output(string(e.Output))
+	case e := <-s.exitCh:
+		w.exitCount++
+		w.target.Target = e.Node
+		w.target.Info(fmt.Sprintf("finished with exit code %d", e.Code))
+		if e.Code != 0 {
+			w.badExit++
+		}
+	case <-timer.C:
+		c.showSummary(w)
+		return jobDone
+	case <-s.errCh:
+		return jobAborted
+	case <-c.shutdownCh:
+		return jobAborted
+	}
+	return jobRunning
+}
+
+// verboseInfo shows the message for the node in the verbose mode.
+func (c *cmd) verboseInfo(target *TargetedUI, node, message string) {
+	if !c.conf.verbose {
+		return
+	}
+	target.Target = node
+	target.Info(message)
+}
+
+// showSummary shows the counts of the nodes at the end of the job. A node that
+// acknowledged the job but did not exit counts as a bad exit.
+func (c *cmd) showSummary(w *jobWait) {
+	c.UI.Info(fmt.Sprintf("%d / %d node(s) completed / acknowledged", w.exitCount, w.ackCount))
+	if c.conf.verbose {
+		c.UI.Info(fmt.Sprintf("Completed in %0.2f seconds",
+			float64(time.Since(w.start))/float64(time.Second)))
+	}
+	if w.exitCount < w.ackCount {
+		w.badExit++
+	}
+}
+
+// resultStreams holds the channels from streamResults to waitForJob.
+type resultStreams struct {
+	doneCh   chan struct{}
+	ackCh    chan rExecAck
+	heartCh  chan rExecHeart
+	outputCh chan rExecOutput
+	exitCh   chan rExecExit
+	errCh    chan struct{}
+}
+
+// newResultStreams makes the channels for streamResults.
+func newResultStreams() *resultStreams {
+	return &resultStreams{
+		doneCh:   make(chan struct{}),
+		ackCh:    make(chan rExecAck, 128),
+		heartCh:  make(chan rExecHeart, 128),
+		outputCh: make(chan rExecOutput, 128),
+		exitCh:   make(chan rExecExit, 128),
+		errCh:    make(chan struct{}, 1),
+	}
+}
+
+// done returns true after waitForJob closes doneCh.
+func (s *resultStreams) done() bool {
+	select {
+	case <-s.doneCh:
+		return true
+	default:
+		return false
+	}
+}
+
+// signalErr tells waitForJob that a read failed.
+func (s *resultStreams) signalErr() {
+	select {
+	case s.errCh <- struct{}{}:
+	default:
+	}
+}
+
+// streamResults does blocked queries on the KV store and sends the events of
+// the job to waitForJob. It stops when doneCh closes or when a read fails.
+func (c *cmd) streamResults(s *resultStreams) {
 	kv := c.apiclient.KV()
 	opts := api.QueryOptions{WaitTime: c.conf.wait}
 	dir := path.Join(c.conf.prefix, c.sessionID) + "/"
 	seen := make(map[string]struct{})
 
-	for {
-		// Check if we've been signaled to exit
-		select {
-		case <-doneCh:
-			return
-		default:
-		}
-
-		// Block on waiting for new keys
+	for !s.done() {
+		// Wait for new keys.
 		keys, qm, err := kv.Keys(dir, "", &opts)
 		if err != nil {
 			c.UI.Error(fmt.Sprintf("Failed to read results: %s", err))
-			goto ERR_EXIT
+			s.signalErr()
+			return
 		}
 
-		// Fast-path the no-change case
+		// Do nothing if the index did not change.
 		if qm.LastIndex == opts.WaitIndex {
 			continue
 		}
 		opts.WaitIndex = qm.LastIndex
 
-		// Handle each key
+		// Handle each key one time only.
 		for _, key := range keys {
-			// Ignore if we've seen it
 			if _, ok := seen[key]; ok {
 				continue
 			}
 			seen[key] = struct{}{}
-
-			// Trim the directory
-			full := key
-			key = strings.TrimPrefix(key, dir)
-
-			// Handle the key type
-			switch {
-			case key == rExecFileName:
-				continue
-			case strings.HasSuffix(key, rExecAckSuffix):
-				ackCh <- rExecAck{Node: strings.TrimSuffix(key, rExecAckSuffix)}
-
-			case strings.HasSuffix(key, rExecExitSuffix):
-				pair, _, err := kv.Get(full, nil)
-				if err != nil || pair == nil {
-					c.UI.Error(fmt.Sprintf("Failed to read key '%s': %v", full, err))
-					continue
-				}
-				code, err := strconv.ParseInt(string(pair.Value), 10, 32)
-				if err != nil {
-					c.UI.Error(fmt.Sprintf("Failed to parse exit code '%s': %v", pair.Value, err))
-					continue
-				}
-				exitCh <- rExecExit{
-					Node: strings.TrimSuffix(key, rExecExitSuffix),
-					Code: int(code),
-				}
-
-			case strings.LastIndex(key, rExecOutputDivider) != -1:
-				pair, _, err := kv.Get(full, nil)
-				if err != nil || pair == nil {
-					c.UI.Error(fmt.Sprintf("Failed to read key '%s': %v", full, err))
-					continue
-				}
-				idx := strings.LastIndex(key, rExecOutputDivider)
-				node := key[:idx]
-				if len(pair.Value) == 0 {
-					heartCh <- rExecHeart{Node: node}
-				} else {
-					outputCh <- rExecOutput{Node: node, Output: pair.Value}
-				}
-
-			default:
-				c.UI.Error(fmt.Sprintf("Unknown key '%s', ignoring.", key))
-			}
+			c.handleKey(kv, dir, key, s)
 		}
 	}
+}
 
-ERR_EXIT:
-	select {
-	case errCh <- struct{}{}:
+// handleKey sends the event of the key full to waitForJob. The key is in the
+// directory dir of the job.
+func (c *cmd) handleKey(kv *api.KV, dir, full string, s *resultStreams) {
+	key := strings.TrimPrefix(full, dir)
+	switch {
+	case key == rExecFileName:
+		return
+	case strings.HasSuffix(key, rExecAckSuffix):
+		s.ackCh <- rExecAck{Node: strings.TrimSuffix(key, rExecAckSuffix)}
+	case strings.HasSuffix(key, rExecExitSuffix):
+		c.handleExit(kv, full, key, s)
+	case strings.Contains(key, rExecOutputDivider):
+		c.handleOutput(kv, full, key, s)
 	default:
+		c.UI.Error(fmt.Sprintf("Unknown key '%s', ignoring.", key))
 	}
 }
 
-// validate checks that the configuration is reasonable
-func (conf *rExecConf) validate() error {
-	// Validate the filters
-	if conf.node != "" {
-		if _, err := regexp.Compile(conf.node); err != nil {
-			return fmt.Errorf("Failed to compile node filter regexp: %v", err)
-		}
+// handleExit reads the exit code of a node and sends it to waitForJob.
+func (c *cmd) handleExit(kv *api.KV, full, key string, s *resultStreams) {
+	pair, ok := c.readKey(kv, full)
+	if !ok {
+		return
 	}
-	if conf.service != "" {
-		if _, err := regexp.Compile(conf.service); err != nil {
-			return fmt.Errorf("Failed to compile service filter regexp: %v", err)
-		}
+	code, err := strconv.ParseInt(string(pair.Value), 10, 32)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Failed to parse exit code '%s': %v", pair.Value, err))
+		return
 	}
-	if conf.tag != "" {
-		if _, err := regexp.Compile(conf.tag); err != nil {
-			return fmt.Errorf("Failed to compile tag filter regexp: %v", err)
-		}
+	s.exitCh <- rExecExit{
+		Node: strings.TrimSuffix(key, rExecExitSuffix),
+		Code: int(code),
 	}
-	if conf.tag != "" && conf.service == "" {
-		return fmt.Errorf("Cannot provide tag filter without service filter.")
-	}
-	return nil
 }
 
-// createSession is used to create a new session for this command
+// handleOutput reads a part of the output of a node and sends it to
+// waitForJob. An empty part is a heartbeat.
+func (c *cmd) handleOutput(kv *api.KV, full, key string, s *resultStreams) {
+	pair, ok := c.readKey(kv, full)
+	if !ok {
+		return
+	}
+	node := key[:strings.LastIndex(key, rExecOutputDivider)]
+	if len(pair.Value) == 0 {
+		s.heartCh <- rExecHeart{Node: node}
+		return
+	}
+	s.outputCh <- rExecOutput{Node: node, Output: pair.Value}
+}
+
+// readKey reads the key full. It shows an error and returns false if the read
+// fails or if the key does not exist.
+func (c *cmd) readKey(kv *api.KV, full string) (*api.KVPair, bool) {
+	pair, _, err := kv.Get(full, nil)
+	if err != nil || pair == nil {
+		c.UI.Error(fmt.Sprintf("Failed to read key '%s': %v", full, err))
+		return nil, false
+	}
+	return pair, true
+}
+
+// createSession creates a session for the command. It also starts the
+// renewal of the session.
 func (c *cmd) createSession() (string, error) {
 	var id string
 	var err error
@@ -414,8 +519,8 @@ func (c *cmd) createSession() (string, error) {
 	return id, err
 }
 
-// createSessionLocal is used to create a new session in a local datacenter
-// This is simpler since we can use the local agent to create the session.
+// createSessionLocal creates a session in the local datacenter. The local
+// agent can create this session.
 func (c *cmd) createSessionLocal() (string, error) {
 	session := c.apiclient.Session()
 	se := api.SessionEntry{
@@ -427,18 +532,18 @@ func (c *cmd) createSessionLocal() (string, error) {
 	return id, err
 }
 
-// createSessionLocal is used to create a new session in a foreign datacenter
-// This is more complex since the local agent cannot be used to create
-// a session, and we must associate with a node in the remote datacenter.
+// createSessionForeign creates a session in a foreign datacenter. The local
+// agent cannot create this session. So the session uses a server node of
+// the remote datacenter.
 func (c *cmd) createSessionForeign() (string, error) {
-	// Look for a remote node to bind to
+	// Find a remote node for the session.
 	health := c.apiclient.Health()
 	services, _, err := health.Service("miso", "", true, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to find an OpenMiso server in the remote datacenter: %w", err)
 	}
 	if len(services) == 0 {
-		return "", fmt.Errorf("failed to find an OpenMiso server in the remote datacenter")
+		return "", errors.New("failed to find an OpenMiso server in the remote datacenter")
 	}
 	node := services[0].Node.Node
 	if c.conf.verbose {
@@ -457,11 +562,12 @@ func (c *cmd) createSessionForeign() (string, error) {
 	return id, err
 }
 
-// renewSession is a long running routine that periodically renews
-// the session TTL. This is used for foreign sessions where we depend
-// on TTLs.
+// renewSession renews the TTL of the session at an interval. It stops when
+// stopCh closes or when a renewal fails. A session in a foreign datacenter
+// needs the renewal, because it has no health checks.
 func (c *cmd) renewSession(id string, stopCh chan struct{}) {
 	session := c.apiclient.Session()
+	// semscope: allow(NASA-P10-02) the loop runs until stopCh closes or a renewal fails.
 	for {
 		select {
 		case <-time.After(rExecRenewInterval):
@@ -476,23 +582,22 @@ func (c *cmd) renewSession(id string, stopCh chan struct{}) {
 	}
 }
 
-// destroySession is used to destroy the associated session
+// destroySession stops the renewal and destroys the session.
 func (c *cmd) destroySession() error {
-	// Stop the session renew if any
+	// Stop the renewal of the session.
 	if c.stopCh != nil {
 		close(c.stopCh)
 		c.stopCh = nil
 	}
 
-	// Destroy the session explicitly
+	// Destroy the session.
 	session := c.apiclient.Session()
 	_, err := session.Destroy(c.sessionID, nil)
 	return err
 }
 
-// makeRExecSpec creates a serialized job specification
-// that can be uploaded which will be parsed by agents to
-// determine what to do.
+// makeRExecSpec makes the serialized job specification. The agents read this
+// specification to know what to do.
 func (c *cmd) makeRExecSpec() ([]byte, error) {
 	spec := &rExecSpec{
 		Command: c.conf.cmd,
@@ -503,7 +608,8 @@ func (c *cmd) makeRExecSpec() ([]byte, error) {
 	return json.Marshal(spec)
 }
 
-// uploadPayload is used to upload the request payload
+// uploadPayload writes the job specification to the KV store. The session
+// holds the key.
 func (c *cmd) uploadPayload(payload []byte) error {
 	kv := c.apiclient.KV()
 	pair := api.KVPair{
@@ -521,9 +627,8 @@ func (c *cmd) uploadPayload(payload []byte) error {
 	return nil
 }
 
-// destroyData is used to nuke all the data associated with
-// this remote exec. We just do a recursive delete of our
-// data directory.
+// destroyData deletes all the data of the job. It deletes the data directory
+// of the job recursively.
 func (c *cmd) destroyData() error {
 	kv := c.apiclient.KV()
 	dir := path.Join(c.conf.prefix, c.sessionID)
@@ -531,8 +636,8 @@ func (c *cmd) destroyData() error {
 	return err
 }
 
-// fireEvent is used to fire the event that will notify nodes
-// about the remote execution. Returns the event ID or error
+// fireEvent fires the event that tells the nodes about the job. It returns
+// the ID of the event.
 func (c *cmd) fireEvent() (string, error) {
 	// Create the user event payload
 	msg := &rExecEvent{
@@ -568,31 +673,31 @@ const (
 	// the path, e.g. _rexec/session_id/job
 	rExecFileName = "job"
 
-	// rExecAck is the suffix added to an ack path
+	// rExecAckSuffix is the suffix of the key that a node writes when it gets the job.
 	rExecAckSuffix = "/ack"
 
-	// rExecAck is the suffix added to an exit code
+	// rExecExitSuffix is the suffix of the key of an exit code.
 	rExecExitSuffix = "/exit"
 
-	// rExecOutputDivider is used to namespace the output
+	// rExecOutputDivider separates the node name from the output part in a key.
 	rExecOutputDivider = "/out/"
 
-	// rExecReplicationWait is how long we wait for replication
+	// rExecReplicationWait is the default time to wait for the replication.
 	rExecReplicationWait = 200 * time.Millisecond
 
-	// rExecQuietWait is how long we wait for no responses
-	// before assuming the job is done.
+	// rExecQuietWait is the default quiet period. If no node sends a result
+	// in this period, the command stops the wait.
 	rExecQuietWait = 2 * time.Second
 
-	// rExecTTL is how long we default the session TTL to
+	// rExecTTL is the TTL of the session.
 	rExecTTL = "15s"
 
-	// rExecRenewInterval is how often we renew the session TTL
-	// when doing an exec in a foreign DC.
+	// rExecRenewInterval is the interval between two renewals of the
+	// session.
 	rExecRenewInterval = 5 * time.Second
 )
 
-// rExecConf is used to pass around configuration
+// rExecConf holds the configuration of the command.
 type rExecConf struct {
 	prefix string
 	shell  bool
@@ -615,72 +720,101 @@ type rExecConf struct {
 	verbose bool
 }
 
-// rExecEvent is the event we broadcast using a user-event
+// checkFilters checks the filters of the configuration. It shows an error and
+// returns false if a filter is not correct.
+func (conf *rExecConf) checkFilters(ui cli.Ui) bool {
+	filters := []struct {
+		name  string
+		value string
+	}{
+		{"node", conf.node},
+		{"service", conf.service},
+		{"tag", conf.tag},
+	}
+	for _, f := range filters {
+		if f.value == "" {
+			continue
+		}
+		if _, err := regexp.Compile(f.value); err != nil {
+			ui.Error(fmt.Sprintf("Failed to compile %s filter regexp: %v", f.name, err))
+			return false
+		}
+	}
+	if conf.tag != "" && conf.service == "" {
+		ui.Error("Cannot provide tag filter without service filter.")
+		return false
+	}
+	return true
+}
+
+// rExecEvent is the payload of the user event that starts the job.
 type rExecEvent struct {
 	Prefix  string
 	Session string
 }
 
-// rExecSpec is the file we upload to specify the parameters
-// of the remote execution.
+// rExecSpec is the job file. It holds the parameters of the remote command.
 type rExecSpec struct {
-	// Command is a single command to run directly in the shell
+	// Command is a single command for the shell.
 	Command string `json:",omitempty"`
 
-	// Args is the list of arguments to run the subprocess directly
+	// Args is the list of arguments of a subprocess. No shell runs them.
 	Args []string `json:",omitempty"`
 
-	// Script should be spilled to a file and executed
+	// Script is a script. The agent writes it to a file and runs the file.
 	Script []byte `json:",omitempty"`
 
-	// Wait is how long we are waiting on a quiet period to terminate
+	// Wait is the quiet period. After this period with no output, the job stops.
 	Wait time.Duration
 }
 
-// rExecAck is used to transmit an acknowledgement
+// rExecAck tells that a node acknowledged the job.
 type rExecAck struct {
 	Node string
 }
 
-// rExecHeart is used to transmit a heartbeat
+// rExecHeart is a heartbeat of a node.
 type rExecHeart struct {
 	Node string
 }
 
-// rExecOutput is used to transmit a chunk of output
+// rExecOutput is a part of the output of a node.
 type rExecOutput struct {
 	Node   string
 	Output []byte
 }
 
-// rExecExit is used to transmit an exit code
+// rExecExit is the exit code of a node.
 type rExecExit struct {
 	Node string
 	Code int
 }
 
-// TargetedUI is a UI that wraps another UI implementation and modifies
-// the output to indicate a specific target. Specifically, all Say output
-// is prefixed with the target name. Message output is not prefixed but
-// is offset by the length of the target so that output is lined up properly
-// with Say output. Machine-readable output has the proper target set.
+// TargetedUI wraps a different UI and adds the name of the target to each
+// line. Info, Error and Ask lines start with an arrow and the target name.
+// Output lines start with spaces instead of the arrow, so that they align
+// with the other lines.
 type TargetedUI struct {
 	Target string
 	UI     cli.Ui
 }
 
+// Ask asks the query with the target prefix and returns the answer.
 func (u *TargetedUI) Ask(query string) (string, error) {
 	return u.UI.Ask(u.prefixLines(true, query))
 }
 
+// Info shows the message with the target prefix.
 func (u *TargetedUI) Info(message string) {
 	u.UI.Info(u.prefixLines(true, message))
 }
 
+// Output shows the message with the target name and no arrow.
 func (u *TargetedUI) Output(message string) {
 	u.UI.Output(u.prefixLines(false, message))
 }
 
+// Error shows the error message with the target prefix.
 func (u *TargetedUI) Error(message string) {
 	u.UI.Error(u.prefixLines(true, message))
 }
@@ -694,7 +828,7 @@ func (u *TargetedUI) prefixLines(arrow bool, message string) string {
 	var result bytes.Buffer
 
 	for _, line := range strings.Split(message, "\n") {
-		result.WriteString(fmt.Sprintf("%s %s: %s\n", arrowText, u.Target, line))
+		fmt.Fprintf(&result, "%s %s: %s\n", arrowText, u.Target, line)
 	}
 
 	return strings.TrimRightFunc(result.String(), unicode.IsSpace)

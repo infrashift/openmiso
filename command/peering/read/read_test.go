@@ -33,7 +33,7 @@ func TestReadCommand(t *testing.T) {
 	t.Parallel()
 
 	acceptor := agent.NewTestAgent(t, ``)
-	t.Cleanup(func() { _ = acceptor.Shutdown() })
+	t.Cleanup(func() { require.NoError(t, acceptor.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, acceptor.RPC, "dc1")
 
@@ -83,7 +83,6 @@ func TestReadCommand(t *testing.T) {
 	})
 
 	t.Run("read with pretty print", func(t *testing.T) {
-
 		generateReq := api.PeeringGenerateTokenRequest{
 			PeerName: "foo",
 			Meta: map[string]string{
@@ -104,7 +103,7 @@ func TestReadCommand(t *testing.T) {
 		code := cmd.Run(args)
 		require.Equal(t, 0, code)
 		output := ui.OutputWriter.String()
-		require.Greater(t, strings.Count(output, "\n"), 0) // Checking for some kind of empty output
+		require.Greater(t, strings.Count(output, "\n"), 0) // The output is not empty.
 
 		// Spot check some fields and values
 		require.Contains(t, output, "foo")
@@ -118,7 +117,6 @@ func TestReadCommand(t *testing.T) {
 	})
 
 	t.Run("read with json", func(t *testing.T) {
-
 		ui := cli.NewMockUi()
 		cmd := New(ui)
 
@@ -138,4 +136,21 @@ func TestReadCommand(t *testing.T) {
 		require.Equal(t, "foo", outputPeering.Name)
 		require.Equal(t, "production", outputPeering.Meta["env"])
 	})
+}
+
+// TestFormatPeering makes sure that each peer server address has its own
+// line and that the meta keys are in sorted order.
+func TestFormatPeering(t *testing.T) {
+	t.Parallel()
+
+	out := formatPeering(&api.Peering{
+		Name:                "foo",
+		State:               api.PeeringStateActive,
+		Meta:                map[string]string{"zone": "b", "env": "prod", "app": "web"},
+		PeerServerAddresses: []string{"10.0.0.1:8503", "10.0.0.2:8503"},
+	})
+
+	require.Contains(t, out, "Meta:\n    app=web\n    env=prod\n    zone=b\n")
+	require.Contains(t, out,
+		"Peer Server Addresses:\n    10.0.0.1:8503\n    10.0.0.2:8503\n\nImported Services: 0\n")
 }

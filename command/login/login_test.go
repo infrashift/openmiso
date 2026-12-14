@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,7 +79,7 @@ func TestLoginCommand(t *testing.T) {
 	})
 
 	t.Run("bearer-token-file is required", func(t *testing.T) {
-		defer os.Remove(tokenSinkFile)
+		removeSinkFile(t, tokenSinkFile)
 
 		ui := cli.NewMockUi()
 		cmd := New(ui)
@@ -96,7 +97,7 @@ func TestLoginCommand(t *testing.T) {
 	})
 
 	t.Run("bearer-token-file disallowed with aws-auto-bearer-token", func(t *testing.T) {
-		defer os.Remove(tokenSinkFile)
+		removeSinkFile(t, tokenSinkFile)
 
 		ui := cli.NewMockUi()
 		cmd := New(ui)
@@ -116,7 +117,7 @@ func TestLoginCommand(t *testing.T) {
 	})
 
 	t.Run("aws flags require aws-auto-bearer-token", func(t *testing.T) {
-		defer os.Remove(tokenSinkFile)
+		removeSinkFile(t, tokenSinkFile)
 
 		baseArgs := []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -142,7 +143,7 @@ func TestLoginCommand(t *testing.T) {
 	})
 
 	t.Run("aws-access-key-id and aws-secret-access-key require each other", func(t *testing.T) {
-		defer os.Remove(tokenSinkFile)
+		removeSinkFile(t, tokenSinkFile)
 
 		baseArgs := []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -167,15 +168,14 @@ func TestLoginCommand(t *testing.T) {
 		require.Equal(t, code, 1, "err: %s", ui.ErrorWriter.String())
 		require.Contains(t, ui.ErrorWriter.String(),
 			"Missing '-aws-access-key-id' and '-aws-secret-access-key' flags")
-
 	})
 
 	bearerTokenFile := filepath.Join(testDir, "bearer.token")
 
 	t.Run("bearer-token-file is empty", func(t *testing.T) {
-		defer os.Remove(tokenSinkFile)
+		removeSinkFile(t, tokenSinkFile)
 
-		require.NoError(t, os.WriteFile(bearerTokenFile, []byte(""), 0600))
+		require.NoError(t, os.WriteFile(bearerTokenFile, []byte(""), 0o600))
 
 		ui := cli.NewMockUi()
 		cmd := New(ui)
@@ -193,10 +193,10 @@ func TestLoginCommand(t *testing.T) {
 		require.Contains(t, ui.ErrorWriter.String(), "No bearer token found in")
 	})
 
-	require.NoError(t, os.WriteFile(bearerTokenFile, []byte("demo-token"), 0600))
+	require.NoError(t, os.WriteFile(bearerTokenFile, []byte("demo-token"), 0o600))
 
 	t.Run("try login with no method configured", func(t *testing.T) {
-		defer os.Remove(tokenSinkFile)
+		removeSinkFile(t, tokenSinkFile)
 
 		ui := cli.NewMockUi()
 		cmd := New(ui)
@@ -238,7 +238,7 @@ func TestLoginCommand(t *testing.T) {
 	}
 
 	t.Run("try login with method configured but no binding rules", func(t *testing.T) {
-		defer os.Remove(tokenSinkFile)
+		removeSinkFile(t, tokenSinkFile)
 
 		ui := cli.NewMockUi()
 		cmd := New(ui)
@@ -269,7 +269,7 @@ func TestLoginCommand(t *testing.T) {
 	}
 
 	t.Run("try login with method configured and binding rules", func(t *testing.T) {
-		defer os.Remove(tokenSinkFile)
+		removeSinkFile(t, tokenSinkFile)
 
 		ui := cli.NewMockUi()
 		cmd := New(ui)
@@ -287,10 +287,7 @@ func TestLoginCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 		require.Empty(t, ui.OutputWriter.String())
 
-		raw, err := os.ReadFile(tokenSinkFile)
-		require.NoError(t, err)
-
-		token := strings.TrimSpace(string(raw))
+		token := readSinkFile(t, tokenSinkFile)
 		require.Len(t, token, 36, "must be a valid uid: %s", token)
 	})
 }
@@ -310,8 +307,8 @@ func TestLoginCommand_k8s(t *testing.T) {
 	tokenSinkFile := filepath.Join(testDir, "test.token")
 	bearerTokenFile := filepath.Join(testDir, "bearer.token")
 
-	// the "B" jwt will be the one being reviewed
-	require.NoError(t, os.WriteFile(bearerTokenFile, []byte(acl.TestKubernetesJWT_B), 0600))
+	// The test API server reviews the "B" JWT.
+	require.NoError(t, os.WriteFile(bearerTokenFile, []byte(acl.TestKubernetesJWT_B), 0o600))
 
 	// spin up a fake api server
 	testSrv := kubeauth.StartTestAPIServer(t)
@@ -334,7 +331,7 @@ func TestLoginCommand_k8s(t *testing.T) {
 				Config: map[string]interface{}{
 					"Host":   testSrv.Addr(),
 					"CACert": testSrv.CACert(),
-					// the "A" jwt will be the one with token review privs
+					// The "A" JWT has the permission to review tokens.
 					"ServiceAccountJWT": acl.TestKubernetesJWT_A,
 				},
 			},
@@ -356,7 +353,7 @@ func TestLoginCommand_k8s(t *testing.T) {
 	}
 
 	t.Run("try login with method configured and binding rules", func(t *testing.T) {
-		defer os.Remove(tokenSinkFile)
+		removeSinkFile(t, tokenSinkFile)
 
 		ui := cli.NewMockUi()
 		cmd := New(ui)
@@ -374,10 +371,7 @@ func TestLoginCommand_k8s(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 		require.Empty(t, ui.OutputWriter.String())
 
-		raw, err := os.ReadFile(tokenSinkFile)
-		require.NoError(t, err)
-
-		token := strings.TrimSpace(string(raw))
+		token := readSinkFile(t, tokenSinkFile)
 		require.Len(t, token, 36, "must be a valid uid: %s", token)
 	})
 }
@@ -407,28 +401,33 @@ func TestLoginCommand_jwt(t *testing.T) {
 		issuer    string
 		expectErr string
 	}{
-		"success - jwt static keys": {func(config mConfig) {
-			config["BoundIssuer"] = "https://legit.issuer.internal/"
-			config["JWTValidationPubKeys"] = []string{pubKey}
-		},
+		"success - jwt static keys": {
+			func(config mConfig) {
+				config["BoundIssuer"] = "https://legit.issuer.internal/"
+				config["JWTValidationPubKeys"] = []string{pubKey}
+			},
 			"https://legit.issuer.internal/",
-			""},
-		"success - jwt jwks": {func(config mConfig) {
-			config["JWKSURL"] = oidcServer.Addr() + "/certs"
-			config["JWKSCACert"] = oidcServer.CACert()
+			"",
 		},
+		"success - jwt jwks": {
+			func(config mConfig) {
+				config["JWKSURL"] = oidcServer.Addr() + "/certs"
+				config["JWKSCACert"] = oidcServer.CACert()
+			},
 			"https://legit.issuer.internal/",
-			""},
-		"success - jwt oidc discovery": {func(config mConfig) {
-			config["OIDCDiscoveryURL"] = oidcServer.Addr()
-			config["OIDCDiscoveryCACert"] = oidcServer.CACert()
+			"",
 		},
+		"success - jwt oidc discovery": {
+			func(config mConfig) {
+				config["OIDCDiscoveryURL"] = oidcServer.Addr()
+				config["OIDCDiscoveryCACert"] = oidcServer.CACert()
+			},
 			oidcServer.Addr(),
-			""},
+			"",
+		},
 	}
 
 	for name, tc := range cases {
-		tc := tc
 		t.Run(name, func(t *testing.T) {
 			method := &api.ACLAuthMethod{
 				Name: "jwt",
@@ -489,9 +488,9 @@ func TestLoginCommand_jwt(t *testing.T) {
 			// Drop a JWT on disk.
 			jwtData, err := oidcauthtest.SignJWT(privKey, cl, privateCl)
 			require.NoError(t, err)
-			require.NoError(t, os.WriteFile(bearerTokenFile, []byte(jwtData), 0600))
+			require.NoError(t, os.WriteFile(bearerTokenFile, []byte(jwtData), 0o600))
 
-			defer os.Remove(tokenSinkFile)
+			removeSinkFile(t, tokenSinkFile)
 			ui := cli.NewMockUi()
 			cmd := New(ui)
 
@@ -508,10 +507,7 @@ func TestLoginCommand_jwt(t *testing.T) {
 			require.Empty(t, ui.ErrorWriter.String())
 			require.Empty(t, ui.OutputWriter.String())
 
-			raw, err := os.ReadFile(tokenSinkFile)
-			require.NoError(t, err)
-
-			token := strings.TrimSpace(string(raw))
+			token := readSinkFile(t, tokenSinkFile)
 			require.Len(t, token, 36, "must be a valid uid: %s", token)
 		})
 	}
@@ -528,7 +524,7 @@ func TestLoginCommand_aws_iam(t *testing.T) {
 	// Input:   string{"a", "b"}, []string{"1", "2"}
 	// Return: "${entity_tags.a}-${entity_tags.b}",  "1-2"
 	entityTagsBind := func(keys, values []string) (string, string) {
-		parts := []string{}
+		parts := make([]string, 0, len(keys))
 		for _, k := range keys {
 			parts = append(parts, fmt.Sprintf("${entity_tags.%s}", k))
 		}
@@ -550,7 +546,7 @@ func TestLoginCommand_aws_iam(t *testing.T) {
 			awsServer: f.ServerForRole,
 			cmdArgs:   []string{"-aws-auto-bearer-token"},
 			config: map[string]interface{}{
-				// Test that an assumed-role arn is translated to the canonical role arn.
+				// Make sure that the login changes an assumed-role ARN to the canonical role ARN.
 				"BoundIAMPrincipalARNs": []string{f.CanonicalRoleARN},
 			},
 			bindingRule: &api.ACLBindingRule{
@@ -573,7 +569,7 @@ func TestLoginCommand_aws_iam(t *testing.T) {
 			},
 			bindingRule: &api.ACLBindingRule{
 				BindType: api.BindingRuleBindTypeService,
-				// TODO: Path cannot be used as service name if it contains a '/'
+				// TODO: A service name cannot contain the path if the path contains a '/'.
 				BindName: "${entity_name}",
 				Selector: fmt.Sprintf(`entity_name==%q and entity_path==%q`, f.RoleName, f.RolePath),
 			},
@@ -644,11 +640,11 @@ func TestLoginCommand_aws_iam(t *testing.T) {
 
 			testDir := testutil.TempDir(t, "acl")
 			tokenSinkFile := filepath.Join(testDir, "test.token")
-			t.Cleanup(func() { _ = os.Remove(tokenSinkFile) })
+			removeSinkFile(t, tokenSinkFile)
 
 			ui := cli.NewMockUi()
 			cmd := New(ui)
-			args := []string{
+			args := slices.Concat([]string{
 				"-http-addr=" + a.HTTPAddr(),
 				"-token=root",
 				"-method=iam-test",
@@ -657,25 +653,60 @@ func TestLoginCommand_aws_iam(t *testing.T) {
 				"-aws-region", "fake-region",
 				"-aws-access-key-id", "fake-key-id",
 				"-aws-secret-access-key", "fake-secret-key",
-			}
-			args = append(args, c.cmdArgs...)
+			}, c.cmdArgs)
 			code := cmd.Run(args)
 			require.Equal(t, 0, code, ui.ErrorWriter.String())
 
-			raw, err := os.ReadFile(tokenSinkFile)
-			require.NoError(t, err)
-
-			token := strings.TrimSpace(string(raw))
+			token := readSinkFile(t, tokenSinkFile)
 			require.Len(t, token, 36, "must be a valid uid: %s", token)
 
-			// Validate correct BindName was interpolated.
+			// Make sure that the login put the correct values into BindName.
 			tokenRead, _, err := client.ACL().TokenReadSelf(&api.QueryOptions{Token: token})
 			require.NoError(t, err)
 			require.Len(t, tokenRead.ServiceIdentities, 1)
 			require.Equal(t, c.expServiceIdentity, tokenRead.ServiceIdentities[0])
-
 		})
 	}
+}
+
+func TestLoginCommand_writeToSinkMode(t *testing.T) {
+	t.Parallel()
+
+	// The sink file holds a secret. The command must replace an old file
+	// that other users can read with a file that only the owner can read.
+	tokenSinkFile := filepath.Join(testutil.TempDir(t, "acl"), "test.token")
+	require.NoError(t, os.WriteFile(tokenSinkFile, []byte("old-token"), 0o600))
+	require.NoError(t, os.Chmod(tokenSinkFile, 0o644)) //nolint:gosec // G302: the test makes a sink file that other users can read.
+
+	c := New(cli.NewMockUi())
+	c.tokenSinkFile = tokenSinkFile
+	require.NoError(t, c.writeToSink(&api.ACLToken{SecretID: "new-token"}))
+	require.Equal(t, "new-token", readSinkFile(t, tokenSinkFile))
+}
+
+// removeSinkFile removes the sink file at the end of the test. The file can
+// be absent, because some tests stop before the command writes it.
+func removeSinkFile(t *testing.T, path string) {
+	t.Helper()
+	t.Cleanup(func() {
+		err := os.Remove(path)
+		if err != nil && !os.IsNotExist(err) {
+			t.Errorf("remove the sink file: %v", err)
+		}
+	})
+}
+
+// readSinkFile returns the token in the sink file. It also makes sure that
+// only the owner can read or write the file, because the token is a secret.
+func readSinkFile(t *testing.T, path string) string {
+	t.Helper()
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the test reads the sink file in its own temporary directory.
+	require.NoError(t, err)
+	return strings.TrimSpace(string(raw))
 }
 
 func newTestAgent(t *testing.T) *agent.TestAgent {
@@ -686,7 +717,7 @@ func newTestAgent(t *testing.T) *agent.TestAgent {
 			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
 		}
 	`)
-	t.Cleanup(func() { _ = a.Shutdown() })
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 	return a
 }

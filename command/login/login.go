@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package login implements the `miso login` command. The command exchanges a
+// bearer token for an ACL token and writes the ACL token to a sink file.
 package login
 
 import (
@@ -15,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/lib/file"
 )
 
+// New returns the `miso login` command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -27,8 +30,6 @@ type cmd struct {
 	http  *flags.HTTPFlags
 	help  string
 
-	shutdownCh <-chan struct{}
-
 	bearerToken string
 
 	// flags
@@ -40,8 +41,6 @@ type cmd struct {
 	meta            map[string]string
 
 	aws AWSLogin
-
-	enterpriseCmd
 }
 
 func (c *cmd) init() {
@@ -72,66 +71,44 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run runs the command with the given arguments and returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 	if len(c.flags.Args()) > 0 {
-		c.UI.Error(fmt.Sprintf("Should have no non-flag arguments."))
+		c.UI.Error("Should have no non-flag arguments.")
 		return 1
 	}
 
 	if c.authMethodName == "" {
-		c.UI.Error(fmt.Sprintf("Missing required '-method' flag"))
+		c.UI.Error("Missing required '-method' flag")
 		return 1
 	}
 	if c.tokenSinkFile == "" {
-		c.UI.Error(fmt.Sprintf("Missing required '-token-sink-file' flag"))
+		c.UI.Error("Missing required '-token-sink-file' flag")
 		return 1
 	}
 
 	return c.login()
 }
 
+// bearerTokenLogin exchanges the bearer token for an ACL token. It writes
+// the SecretID of the ACL token to the sink file.
 func (c *cmd) bearerTokenLogin() int {
-	if err := c.aws.checkFlags(); err != nil {
-		c.UI.Error(err.Error())
+	if !c.readBearerToken() {
 		return 1
 	}
 
-	if c.aws.autoBearerToken {
-		if c.bearerTokenFile != "" {
-			c.UI.Error("Cannot use '-bearer-token-file' flag with '-aws-auto-bearer-token'")
-			return 1
-		}
-
-		if token, err := c.aws.createAWSBearerToken(); err != nil {
-			c.UI.Error(fmt.Sprintf("Error with aws-iam auth method: %s", err))
-			return 1
-		} else {
-			c.bearerToken = token
-		}
-	} else if c.bearerTokenFile == "" {
-		c.UI.Error("Missing required '-bearer-token-file' flag")
+	// Make sure that the login request sends no ACL token.
+	if err := c.http.SetToken(""); err != nil {
+		c.UI.Error(fmt.Sprintf("Error clearing the ACL token: %s", err))
 		return 1
-	} else {
-		data, err := os.ReadFile(c.bearerTokenFile)
-		if err != nil {
-			c.UI.Error(err.Error())
-			return 1
-		}
-		c.bearerToken = strings.TrimSpace(string(data))
-
-		if c.bearerToken == "" {
-			c.UI.Error(fmt.Sprintf("No bearer token found in %s", c.bearerTokenFile))
-			return 1
-		}
 	}
-
-	// Ensure that we don't try to use a token when performing a login
-	// operation.
-	c.http.SetToken("")
-	c.http.SetTokenFile("")
+	if err := c.http.SetTokenFile(""); err != nil {
+		c.UI.Error(fmt.Sprintf("Error clearing the ACL token file: %s", err))
+		return 1
+	}
 
 	client, err := c.http.APIClient()
 	if err != nil {
@@ -159,15 +136,57 @@ func (c *cmd) bearerTokenLogin() int {
 	return 0
 }
 
+// readBearerToken sets c.bearerToken from the AWS credentials or from the
+// bearer token file. It shows an error and returns false if it fails.
+func (c *cmd) readBearerToken() bool {
+	if err := c.aws.checkFlags(); err != nil {
+		c.UI.Error(err.Error())
+		return false
+	}
+
+	switch {
+	case c.aws.autoBearerToken:
+		if c.bearerTokenFile != "" {
+			c.UI.Error("Cannot use '-bearer-token-file' flag with '-aws-auto-bearer-token'")
+			return false
+		}
+		token, err := c.aws.createAWSBearerToken()
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Error with aws-iam auth method: %s", err))
+			return false
+		}
+		c.bearerToken = token
+	case c.bearerTokenFile == "":
+		c.UI.Error("Missing required '-bearer-token-file' flag")
+		return false
+	default:
+		data, err := os.ReadFile(c.bearerTokenFile)
+		if err != nil {
+			c.UI.Error(err.Error())
+			return false
+		}
+		c.bearerToken = strings.TrimSpace(string(data))
+		if c.bearerToken == "" {
+			c.UI.Error(fmt.Sprintf("No bearer token found in %s", c.bearerTokenFile))
+			return false
+		}
+	}
+	return true
+}
+
+// writeToSink writes the SecretID of tok to the sink file. The SecretID is a
+// secret, so the file gets the mode 0o600.
 func (c *cmd) writeToSink(tok *api.ACLToken) error {
 	payload := []byte(tok.SecretID)
 	return file.WriteAtomicWithPerms(c.tokenSinkFile, payload, 0o755, 0o600)
 }
 
+// Synopsis returns a short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }
@@ -182,3 +201,16 @@ Usage: miso login [options]
   command 'miso logout' should be used to destroy any tokens created this way
   to avoid a resource leak.
 `
+
+// initEnterpriseFlags adds the Enterprise flags. It adds no flags.
+//
+// TODO(ADR-0013): this function is the seam for the Enterprise flags.
+func (c *cmd) initEnterpriseFlags() {
+}
+
+// login logs in with the bearer token.
+//
+// TODO(ADR-0013): this function is the seam for the Enterprise login methods.
+func (c *cmd) login() int {
+	return c.bearerTokenLogin()
+}

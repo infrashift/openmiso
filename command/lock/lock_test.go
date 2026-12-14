@@ -5,12 +5,15 @@ package lock
 
 import (
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/cli"
+	"github.com/stretchr/testify/require"
+
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/testrpc"
@@ -26,7 +29,13 @@ func argFail(t *testing.T, args []string, expected string) {
 	if reason := ui.ErrorWriter.String(); !strings.Contains(reason, expected) {
 		t.Fatalf("bad reason: got='%s', expected='%s'", reason, expected)
 	}
+}
 
+// requireFile makes sure that the child process made the file at path.
+func requireFile(t *testing.T, path string) {
+	t.Helper()
+	_, err := os.Stat(path)
+	require.NoError(t, err)
 }
 
 func TestLockCommand_noTabs(t *testing.T) {
@@ -50,7 +59,7 @@ func TestLockCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -66,10 +75,7 @@ func TestLockCommand(t *testing.T) {
 	}
 
 	// Check for the file
-	_, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	requireFile(t, filePath)
 }
 
 func TestLockCommand_NoShell(t *testing.T) {
@@ -79,7 +85,7 @@ func TestLockCommand_NoShell(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -95,10 +101,7 @@ func TestLockCommand_NoShell(t *testing.T) {
 	}
 
 	// Check for the file
-	_, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	requireFile(t, filePath)
 }
 
 func TestLockCommand_TryLock(t *testing.T) {
@@ -108,7 +111,7 @@ func TestLockCommand_TryLock(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -119,17 +122,14 @@ func TestLockCommand_TryLock(t *testing.T) {
 	args := []string{"-http-addr=" + a.HTTPAddr(), "-try=10s", "test/prefix", "touch", filePath}
 
 	// Run the command.
-	var lu *LockUnlock
-	code := c.run(args, &lu)
+	code := c.Run(args)
+	lu := c.lu
 	if code != 0 {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
-	_, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	requireFile(t, filePath)
 
-	// Make sure the try options were set correctly.
+	// Make sure the try options have the correct values.
 	opts, ok := lu.rawOpts.(*api.LockOptions)
 	if !ok {
 		t.Fatalf("bad type")
@@ -146,7 +146,7 @@ func TestLockCommand_TrySemaphore(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -157,17 +157,14 @@ func TestLockCommand_TrySemaphore(t *testing.T) {
 	args := []string{"-http-addr=" + a.HTTPAddr(), "-n=3", "-try=10s", "test/prefix", "touch", filePath}
 
 	// Run the command.
-	var lu *LockUnlock
-	code := c.run(args, &lu)
+	code := c.Run(args)
+	lu := c.lu
 	if code != 0 {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
-	_, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	requireFile(t, filePath)
 
-	// Make sure the try options were set correctly.
+	// Make sure the try options have the correct values.
 	opts, ok := lu.rawOpts.(*api.SemaphoreOptions)
 	if !ok {
 		t.Fatalf("bad type")
@@ -184,7 +181,7 @@ func TestLockCommand_MonitorRetry_Lock_Default(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -195,17 +192,14 @@ func TestLockCommand_MonitorRetry_Lock_Default(t *testing.T) {
 	args := []string{"-http-addr=" + a.HTTPAddr(), "test/prefix", "touch", filePath}
 
 	// Run the command.
-	var lu *LockUnlock
-	code := c.run(args, &lu)
+	code := c.Run(args)
+	lu := c.lu
 	if code != 0 {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
-	_, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	requireFile(t, filePath)
 
-	// Make sure the monitor options were set correctly.
+	// Make sure the monitor options have the correct values.
 	opts, ok := lu.rawOpts.(*api.LockOptions)
 	if !ok {
 		t.Fatalf("bad type")
@@ -223,7 +217,7 @@ func TestLockCommand_MonitorRetry_Semaphore_Default(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -234,17 +228,14 @@ func TestLockCommand_MonitorRetry_Semaphore_Default(t *testing.T) {
 	args := []string{"-http-addr=" + a.HTTPAddr(), "-n=3", "test/prefix", "touch", filePath}
 
 	// Run the command.
-	var lu *LockUnlock
-	code := c.run(args, &lu)
+	code := c.Run(args)
+	lu := c.lu
 	if code != 0 {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
-	_, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	requireFile(t, filePath)
 
-	// Make sure the monitor options were set correctly.
+	// Make sure the monitor options have the correct values.
 	opts, ok := lu.rawOpts.(*api.SemaphoreOptions)
 	if !ok {
 		t.Fatalf("bad type")
@@ -262,7 +253,7 @@ func TestLockCommand_MonitorRetry_Lock_Arg(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -273,17 +264,14 @@ func TestLockCommand_MonitorRetry_Lock_Arg(t *testing.T) {
 	args := []string{"-http-addr=" + a.HTTPAddr(), "-monitor-retry=9", "test/prefix", "touch", filePath}
 
 	// Run the command.
-	var lu *LockUnlock
-	code := c.run(args, &lu)
+	code := c.Run(args)
+	lu := c.lu
 	if code != 0 {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
-	_, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	requireFile(t, filePath)
 
-	// Make sure the monitor options were set correctly.
+	// Make sure the monitor options have the correct values.
 	opts, ok := lu.rawOpts.(*api.LockOptions)
 	if !ok {
 		t.Fatalf("bad type")
@@ -301,7 +289,7 @@ func TestLockCommand_MonitorRetry_Semaphore_Arg(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -312,17 +300,14 @@ func TestLockCommand_MonitorRetry_Semaphore_Arg(t *testing.T) {
 	args := []string{"-http-addr=" + a.HTTPAddr(), "-n=3", "-monitor-retry=9", "test/prefix", "touch", filePath}
 
 	// Run the command.
-	var lu *LockUnlock
-	code := c.run(args, &lu)
+	code := c.Run(args)
+	lu := c.lu
 	if code != 0 {
 		t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 	}
-	_, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
+	requireFile(t, filePath)
 
-	// Make sure the monitor options were set correctly.
+	// Make sure the monitor options have the correct values.
 	opts, ok := lu.rawOpts.(*api.SemaphoreOptions)
 	if !ok {
 		t.Fatalf("bad type")
@@ -340,7 +325,7 @@ func TestLockCommand_ChildExitCode(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
@@ -376,4 +361,22 @@ func TestLockCommand_ChildExitCode(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLockCommand_killChildAfterExit(t *testing.T) {
+	t.Parallel()
+
+	// Start a child and wait for its end. After the end, the system can give
+	// the process ID of the child to a new process.
+	child := osexec.CommandContext(t.Context(), "sh", "-c", "exit 0") //nolint:gosec // G204: the test runs a fixed shell command.
+	require.NoError(t, child.Start())
+	require.NoError(t, child.Wait())
+
+	// killChild must not send a signal to the old process ID.
+	ui := cli.NewMockUi()
+	c := New(ui, nil)
+	c.child = child.Process
+	c.killChild(make(chan error))
+	require.Contains(t, ui.ErrorWriter.String(), "Failed to terminate")
+	require.Contains(t, ui.ErrorWriter.String(), os.ErrProcessDone.Error())
 }

@@ -74,7 +74,7 @@ func TestConfigUtil_Values(t *testing.T) {
 
 		var r config
 		msdec, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
-			DecodeHook:  ConfigDecodeHook,
+			DecodeHook:  ConfigDecodeHook(),
 			Result:      &r,
 			ErrorUnused: true,
 		})

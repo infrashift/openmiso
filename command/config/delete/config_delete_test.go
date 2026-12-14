@@ -20,6 +20,18 @@ func TestConfigDelete_noTabs(t *testing.T) {
 	require.NotContains(t, New(cli.NewMockUi()).Help(), "\t")
 }
 
+// TestConfigDelete_HelpFlags makes sure that the help text lists the flags
+// and shows the correct name of the -filename flag.
+func TestConfigDelete_HelpFlags(t *testing.T) {
+	t.Parallel()
+
+	help := New(cli.NewMockUi()).Help()
+	require.Contains(t, help, "-filename=<string>")
+	require.Contains(t, help, "-modify-index=<uint>")
+	require.Contains(t, help, "[-filename FILENAME]")
+	require.NotContains(t, help, "[-f FILENAME]")
+}
+
 func TestConfigDelete(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")
@@ -28,7 +40,7 @@ func TestConfigDelete(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	ui := cli.NewMockUi()
@@ -71,7 +83,7 @@ func TestConfigDelete_CAS(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	err := createEntry(client)

@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package main is the miso binary. It runs the subcommands of the command
+// package.
 package main
 
 import (
@@ -27,12 +29,12 @@ func realMain() int {
 		BasicUi: mcli.BasicUi{Writer: os.Stdout, ErrorWriter: os.Stderr},
 	}
 	cmds := command.RegisteredCommands(ui)
-	var names []string
+	names := make([]string, 0, len(cmds))
 	for c := range cmds {
 		names = append(names, c)
 	}
 
-	cli := &mcli.CLI{
+	app := &mcli.CLI{
 		Args:         os.Args[1:],
 		Commands:     cmds,
 		Autocomplete: true,
@@ -42,12 +44,12 @@ func realMain() int {
 		ErrorWriter:  os.Stderr,
 	}
 
-	if cli.IsVersion() {
+	if app.IsVersion() {
 		cmd := version.New(ui)
 		return cmd.Run(nil)
 	}
 
-	exitCode, err := cli.Run()
+	exitCode, err := app.Run()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error executing CLI: %v\n", err)
 		return 1

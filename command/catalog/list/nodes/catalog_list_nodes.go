@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package nodes holds the "miso catalog nodes" command.
 package nodes
 
 import (
@@ -17,6 +18,7 @@ import (
 	"github.com/ryanuber/columnize"
 )
 
+// New returns the "miso catalog nodes" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -87,41 +89,9 @@ func (c *cmd) Run(args []string) int {
 		c.filter = data
 	}
 
-	var nodes []*api.Node
-	if c.service != "" {
-		services, _, err := client.Catalog().Service(c.service, "", &api.QueryOptions{
-			Near:     c.near,
-			NodeMeta: c.nodeMeta,
-			Filter:   c.filter,
-		})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error listing nodes for service: %s", err))
-			return 1
-		}
-
-		nodes = make([]*api.Node, len(services))
-		for i, s := range services {
-			nodes[i] = &api.Node{
-				ID:              s.ID,
-				Node:            s.Node,
-				Address:         s.Address,
-				Datacenter:      s.Datacenter,
-				TaggedAddresses: s.TaggedAddresses,
-				Meta:            s.NodeMeta,
-				CreateIndex:     s.CreateIndex,
-				ModifyIndex:     s.ModifyIndex,
-			}
-		}
-	} else {
-		nodes, _, err = client.Catalog().Nodes(&api.QueryOptions{
-			Near:     c.near,
-			NodeMeta: c.nodeMeta,
-			Filter:   c.filter,
-		})
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error listing nodes: %s", err))
-			return 1
-		}
+	nodes, ok := c.listNodes(client)
+	if !ok {
+		return 1
 	}
 
 	// Handle the edge case where there are no nodes that match the query.
@@ -130,25 +100,60 @@ func (c *cmd) Run(args []string) int {
 		return 0
 	}
 
-	output, err := printNodes(nodes, c.detailed)
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error printing nodes: %s", err))
-		return 1
-	}
-
-	c.UI.Info(output)
+	c.UI.Info(printNodes(nodes, c.detailed))
 
 	return 0
 }
 
-// printNodes accepts a list of nodes and prints information in a tabular
-// format about the nodes.
-func printNodes(nodes []*api.Node, detailed bool) (string, error) {
-	var result []string
+// listNodes gets the nodes that match the flags. When the request fails, it
+// shows the error and returns false.
+func (c *cmd) listNodes(client *api.Client) ([]*api.Node, bool) {
+	opts := &api.QueryOptions{
+		Near:     c.near,
+		NodeMeta: c.nodeMeta,
+		Filter:   c.filter,
+	}
+	if c.service != "" {
+		services, _, err := client.Catalog().Service(c.service, "", opts)
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Error listing nodes for service: %s", err))
+			return nil, false
+		}
+		return serviceNodes(services), true
+	}
 
-	result = detailedNodes(nodes, detailed)
+	nodes, _, err := client.Catalog().Nodes(opts)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error listing nodes: %s", err))
+		return nil, false
+	}
+	return nodes, true
+}
 
-	return columnize.Format(result, &columnize.Config{Delim: string([]byte{0x1f})}), nil
+// serviceNodes returns one node for each service instance.
+func serviceNodes(services []*api.CatalogService) []*api.Node {
+	nodes := make([]*api.Node, len(services))
+	for i, s := range services {
+		nodes[i] = &api.Node{
+			ID:              s.ID,
+			Node:            s.Node,
+			Address:         s.Address,
+			Datacenter:      s.Datacenter,
+			TaggedAddresses: s.TaggedAddresses,
+			Meta:            s.NodeMeta,
+			CreateIndex:     s.CreateIndex,
+			ModifyIndex:     s.ModifyIndex,
+		}
+	}
+	return nodes
+}
+
+// printNodes accepts a list of nodes and returns information about the nodes
+// in a table.
+func printNodes(nodes []*api.Node, detailed bool) string {
+	result := detailedNodes(nodes, detailed)
+
+	return columnize.Format(result, &columnize.Config{Delim: string([]byte{0x1f})})
 }
 
 func detailedNodes(nodes []*api.Node, detailed bool) []string {
@@ -171,11 +176,12 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Lists all nodes in the given datacenter"
-const help = `
+const (
+	synopsis = "Lists all nodes in the given datacenter"
+	help     = `
 Usage: miso catalog nodes [options]
 
-  Retrieves the list nodes registered in a given datacenter. By default, the
+  Retrieves the list of nodes registered in a given datacenter. By default, the
   datacenter of the local agent is queried.
 
   To retrieve the list of nodes:
@@ -201,3 +207,4 @@ Usage: miso catalog nodes [options]
 
   For a full list of options and examples, please see the OpenMiso documentation.
 `
+)

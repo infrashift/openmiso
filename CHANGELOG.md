@@ -58,6 +58,8 @@ change it.
 
 ### Changed
 
+- `miso peering list` and `miso peering read` write the Meta values sorted by key. `miso peering read` writes each server address on its own line.
+- `miso tls ca create` and `miso tls cert create` do not make parent directories, and they write a certificate file with the mode 0644.
 - `miso keyring` and `miso troubleshoot upstreams` write their lists in sorted order. Before, the order changed from one run to the next.
 - The ID errors of the `miso acl` commands start with a lowercase letter, for example "no such policy ID with prefix" and "malformed -service-identity argument".
 - The errors of `DiscoveryChain.Get` for an empty name and of `Txn.Txn` for an unexpected response start with a lowercase letter.
@@ -306,6 +308,13 @@ change it.
 
 ### Fixed
 
+- `miso exec -datacenter` shows an error when the agent configuration has no datacenter or node name. Before, it stopped with a panic.
+- `miso lock` signals its child process through the process handle. Before, a kill after the child stopped could signal a different process with the same ID.
+- `miso services export` stores each consumer peer or partition one time. Before, a value that the user gave two times gave two consumers. The read error names the correct partition.
+- `miso services register` says that the arguments conflict with `-name`, and `miso services deregister -id` shows the ID in its error.
+- `miso config delete -h` shows the flags of the command. The warning of `AllowEnablingPermissiveMutualTLS` names the `miso config list` command.
+- `miso agent` logs the second signal and the error of the shutdown.
+- Some help texts of `miso catalog`, `miso tls`, `miso login`, `miso lock` and `miso peering` have corrected words.
 - `miso kv put -base64` with data that does not decode writes nothing and exits with 1. Before, it wrote a part of the data over the key, said "Success!" and exited with 0.
 - `miso debug -output dir/` with a final slash writes `dir.tar.gz`. Before, the command deleted the archive after it wrote it, and still said that it saved the archive.
 - `miso debug` stops when `-capture=pprof` is the last target and the agent has no pprof. Before, the command wrote the same warning for all time.
@@ -520,6 +529,7 @@ change it.
 
 ### Security
 
+- `miso tls ca create` and `miso tls cert create` make each file with `O_EXCL`. They do not replace a file that appears after the check, and they do not write through a symlink. The key file has the mode 0600.
 - `miso debug` writes its files with the mode 0600 and makes its directories with the mode 0700. Before, other users could read the configuration, the logs and the profiles in the debug output. The command also makes the output directory in one step, so it does not use a directory that already exists.
 - `snapshot.Read`, which `miso snapshot inspect` and the restore of a server use, removes its temp file when the snapshot is not correct. Before, the temp file kept a part of the snapshot data, with secrets.
 - The public listener of a connect proxy does not go out without its

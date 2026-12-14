@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package dc holds the "miso catalog datacenters" command.
 package dc
 
 import (
@@ -11,6 +12,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso catalog datacenters" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -70,11 +72,12 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Lists all known datacenters"
-const help = `
+const (
+	synopsis = "Lists all known datacenters"
+	help     = `
 Usage: miso catalog datacenters [options]
 
-  Retrieves the list of all known datacenters. This datacenters are sorted in
+  Retrieves the list of all known datacenters. The datacenters are sorted in
   ascending order based on the estimated median round trip time from the servers
   in this datacenter to the servers in the other datacenters.
 
@@ -84,3 +87,4 @@ Usage: miso catalog datacenters [options]
 
   For a full list of options and examples, please see the OpenMiso documentation.
 `
+)

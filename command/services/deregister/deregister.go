@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package deregister holds the "miso services deregister" command.
 package deregister
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/services"
 )
 
+// New returns the "miso services deregister" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -24,12 +26,12 @@ type cmd struct {
 	flags  *flag.FlagSet
 	http   *flags.HTTPFlags
 	help   string
-	flagId string
+	flagID string
 }
 
 func (c *cmd) init() {
 	c.flags = flag.NewFlagSet("", flag.ContinueOnError)
-	c.flags.StringVar(&c.flagId, "id", "",
+	c.flags.StringVar(&c.flagID, "id", "",
 		"ID to delete. This must not be set if arguments are given.")
 
 	c.http = &flags.HTTPFlags{}
@@ -46,26 +48,32 @@ func (c *cmd) Run(args []string) int {
 
 	// Check for arg validation
 	args = c.flags.Args()
-	if len(args) == 0 && c.flagId == "" {
+	if len(args) == 0 && c.flagID == "" {
 		c.UI.Error("Service deregistration requires at least one argument or -id.")
 		return 1
-	} else if len(args) > 0 && c.flagId != "" {
+	} else if len(args) > 0 && c.flagID != "" {
 		c.UI.Error("Service deregistration requires arguments or -id, not both.")
 		return 1
 	}
 
 	svcs := []*api.AgentServiceRegistration{{
-		ID: c.flagId,
+		ID: c.flagID,
 	}}
 	if len(args) > 0 {
 		var err error
-		svcs, err = services.ServicesFromFiles(c.UI, args)
+		svcs, err = services.FromFiles(c.UI, args)
 		if err != nil {
 			c.UI.Error(fmt.Sprintf("Error: %s", err))
 			return 1
 		}
 	}
 
+	return c.deregister(svcs)
+}
+
+// deregister removes each service from the local agent. It uses the service
+// ID, or the service name when the ID is empty. It returns the exit code.
+func (c *cmd) deregister(svcs []*api.AgentServiceRegistration) int {
 	// Create and test the HTTP client
 	client, err := c.http.APIClient()
 	if err != nil {
@@ -73,7 +81,6 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Create all the services
 	for _, svc := range svcs {
 		id := svc.ID
 		if id == "" {
@@ -85,7 +92,7 @@ func (c *cmd) Run(args []string) int {
 
 		if err := client.Agent().ServiceDeregister(id); err != nil {
 			c.UI.Error(fmt.Sprintf("Error deregistering service %q: %s",
-				svc.Name, err))
+				id, err))
 			return 1
 		}
 
