@@ -44,12 +44,12 @@ func TestAPI_ConfigEntries_JWTProvider(t *testing.T) {
 		_, wm, err := entries.Set(jwtProvider, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		entry, qm, err := entries.Get(JWTProvider, "okta", nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 
 		result, ok := entry.(*JWTProviderConfigEntry)
 		require.True(t, ok)

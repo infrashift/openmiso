@@ -1113,9 +1113,24 @@ func (c *Client) doRequest(r *request) (time.Duration, *http.Response, error) {
 
 // query sends a GET request to endpoint and decodes the response into out.
 func (c *Client) query(endpoint string, out interface{}, q *QueryOptions) (*QueryMeta, error) {
+	return c.queryWithParams(q.Context(), endpoint, nil, out, q)
+}
+
+// doRequestContext sends r with the context ctx.
+func (c *Client) doRequestContext(ctx context.Context, r *request) (time.Duration, *http.Response, error) {
+	r.ctx = ctx
+	return c.doRequest(r) //nolint:contextcheck // r.ctx gives ctx to the request.
+}
+
+// queryWithParams sends a GET request to endpoint with the query parameters
+// params and the context ctx, and decodes the response into out.
+func (c *Client) queryWithParams(ctx context.Context, endpoint string, params map[string]string, out interface{}, q *QueryOptions) (*QueryMeta, error) {
 	r := c.newRequest(http.MethodGet, endpoint)
+	for name, value := range params {
+		r.params.Set(name, value)
+	}
 	r.setQueryOptions(q)
-	rtt, resp, err := c.doRequest(r)
+	rtt, resp, err := c.doRequestContext(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -1133,13 +1148,84 @@ func (c *Client) query(endpoint string, out interface{}, q *QueryOptions) (*Quer
 	return qm, nil
 }
 
+// queryOptional sends a GET request to endpoint with the context ctx. For a
+// 200 response, it decodes the response into out and returns true. For a 404
+// response, it returns false and no error.
+func (c *Client) queryOptional(ctx context.Context, endpoint string, out interface{}, q *QueryOptions) (bool, *QueryMeta, error) {
+	r := c.newRequest(http.MethodGet, endpoint)
+	r.setQueryOptions(q)
+	rtt, resp, err := c.doRequestContext(ctx, r)
+	if err != nil {
+		return false, nil, err
+	}
+	defer closeResponseBody(resp)
+	found, err := requireNotFoundOrOK(resp)
+	if err != nil {
+		return false, nil, err
+	}
+	qm := &QueryMeta{}
+	parseQueryMeta(resp, qm)
+	qm.RequestTime = rtt
+	if !found {
+		return false, qm, nil
+	}
+
+	if err := decodeBody(resp, out); err != nil {
+		return false, nil, err
+	}
+	return true, qm, nil
+}
+
+// queryValue sends a GET request to endpoint with the query parameters
+// params and returns the decoded response.
+func queryValue[T any](ctx context.Context, c *Client, endpoint string, params map[string]string, q *QueryOptions) (T, *QueryMeta, error) {
+	var out T
+	qm, err := c.queryWithParams(ctx, endpoint, params, &out, q)
+	if err != nil {
+		var zero T
+		return zero, nil, err
+	}
+	return out, qm, nil
+}
+
+// queryPointer is queryValue, but it returns a pointer to the decoded
+// response.
+func queryPointer[T any](ctx context.Context, c *Client, endpoint string, params map[string]string, q *QueryOptions) (*T, *QueryMeta, error) {
+	out, qm, err := queryValue[T](ctx, c, endpoint, params, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &out, qm, nil
+}
+
+// queryOptionalPointer sends a GET request to endpoint and returns a pointer
+// to the decoded response. For a 404 response, it returns nil and no error.
+func queryOptionalPointer[T any](ctx context.Context, c *Client, endpoint string, q *QueryOptions) (*T, *QueryMeta, error) {
+	var out T
+	found, qm, err := c.queryOptional(ctx, endpoint, &out, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !found {
+		return nil, qm, nil
+	}
+	return &out, qm, nil
+}
+
 // write sends a PUT request with the body in to endpoint. If out is not nil,
 // it decodes the response into out.
 func (c *Client) write(endpoint string, in, out interface{}, q *WriteOptions) (*WriteMeta, error) {
-	r := c.newRequest(http.MethodPut, endpoint)
+	return c.send(q.Context(), http.MethodPut, endpoint, in, out, q)
+}
+
+// send sends a request with the method method, the body in and the context
+// ctx to endpoint. If in is nil, the request has no body. If out is not nil,
+// it decodes the response into out.
+func (c *Client) send(ctx context.Context, method, endpoint string, in, out interface{}, q *WriteOptions) (*WriteMeta, error) {
+	r := c.newRequest(method, endpoint)
 	r.setWriteOptions(q)
 	r.obj = in
-	rtt, resp, err := c.doRequest(r)
+	rtt, resp, err := c.doRequestContext(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -1157,6 +1243,17 @@ func (c *Client) write(endpoint string, in, out interface{}, q *WriteOptions) (*
 		return nil, err
 	}
 	return wm, nil
+}
+
+// sendPointer sends a request with the method method and the body in to
+// endpoint, and returns a pointer to the decoded response.
+func sendPointer[T any](ctx context.Context, c *Client, method, endpoint string, in interface{}, q *WriteOptions) (*T, *WriteMeta, error) {
+	var out T
+	wm, err := c.send(ctx, method, endpoint, in, &out, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &out, wm, nil
 }
 
 // parseQueryMeta reads the query metadata from the headers of resp into q.
@@ -1286,13 +1383,13 @@ func generateUnexpectedResponseCodeError(resp *http.Response) error {
 
 // requireNotFoundOrOK returns true for a 200 response and false for a 404
 // response. For another status, it returns an error.
-func requireNotFoundOrOK(resp *http.Response) (bool, *http.Response, error) {
+func requireNotFoundOrOK(resp *http.Response) (bool, error) {
 	switch resp.StatusCode {
 	case http.StatusOK:
-		return true, resp, nil
+		return true, nil
 	case http.StatusNotFound:
-		return false, resp, nil
+		return false, nil
 	default:
-		return false, nil, generateUnexpectedResponseCodeError(resp)
+		return false, generateUnexpectedResponseCodeError(resp)
 	}
 }

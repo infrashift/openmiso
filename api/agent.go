@@ -12,54 +12,51 @@ import (
 	"net/http"
 )
 
-// ServiceKind is the kind of service being registered.
+// ServiceKind is the kind of a service that the agent registers.
 type ServiceKind string
 
 const (
-	// ServiceKindTypical is a typical, classic Consul service. This is
-	// represented by the absence of a value. This was chosen for ease of
-	// backwards compatibility: existing services in the catalog would
-	// default to the typical service.
+	// ServiceKindTypical is a typical service. Its value is empty, so a
+	// service in the catalog that has no kind is a typical service.
 	ServiceKindTypical ServiceKind = ""
 
-	// ServiceKindConnectProxy is a proxy for the Connect feature. This
-	// service proxies another service within Consul and speaks the connect
-	// protocol.
+	// ServiceKindConnectProxy is a proxy of the Connect feature. This service
+	// is a proxy for a different service and uses the Connect protocol.
 	ServiceKindConnectProxy ServiceKind = "connect-proxy"
 
-	// ServiceKindMeshGateway is a Mesh Gateway for the Connect feature. This
-	// service will proxy connections based off the SNI header set by other
-	// connect proxies
+	// ServiceKindMeshGateway is a mesh gateway of the Connect feature. This
+	// service sends connections to their destination. It uses the SNI header
+	// that other Connect proxies set.
 	ServiceKindMeshGateway ServiceKind = "mesh-gateway"
 
-	// ServiceKindTerminatingGateway is a Terminating Gateway for the Connect
-	// feature. This service will proxy connections to services outside the mesh.
+	// ServiceKindTerminatingGateway is a terminating gateway of the Connect
+	// feature. This service sends connections to services outside the mesh.
 	ServiceKindTerminatingGateway ServiceKind = "terminating-gateway"
 
-	// ServiceKindIngressGateway is an Ingress Gateway for the Connect feature.
-	// This service will ingress connections based of configuration defined in
-	// the ingress-gateway config entry.
+	// ServiceKindIngressGateway is an ingress gateway of the Connect feature.
+	// This service accepts connections into the mesh. The `ingress-gateway`
+	// configuration entry sets its configuration.
 	ServiceKindIngressGateway ServiceKind = "ingress-gateway"
 
-	// ServiceKindAPIGateway is an API Gateway for the Connect feature.
-	// This service will ingress connections based of configuration defined in
-	// the api-gateway config entry.
+	// ServiceKindAPIGateway is an API gateway of the Connect feature. This
+	// service accepts connections into the mesh. The `api-gateway`
+	// configuration entry sets its configuration.
 	ServiceKindAPIGateway ServiceKind = "api-gateway"
 )
 
-// UpstreamDestType is the type of upstream discovery mechanism.
+// UpstreamDestType is the type of the discovery of an upstream.
 type UpstreamDestType string
 
 const (
-	// UpstreamDestTypeService discovers instances via healthy service lookup.
+	// UpstreamDestTypeService finds the instances with a lookup of the healthy
+	// services.
 	UpstreamDestTypeService UpstreamDestType = "service"
 
-	// UpstreamDestTypePreparedQuery discovers instances via prepared query
-	// execution.
+	// UpstreamDestTypePreparedQuery finds the instances with a prepared query.
 	UpstreamDestTypePreparedQuery UpstreamDestType = "prepared_query"
 )
 
-// AgentCheck represents a check known to the agent
+// AgentCheck is a check that the agent knows.
 type AgentCheck struct {
 	Node        string
 	CheckID     string
@@ -76,13 +73,13 @@ type AgentCheck struct {
 	Partition   string `json:",omitempty"`
 }
 
-// AgentWeights represent optional weights for a service
+// AgentWeights are the optional weights of a service.
 type AgentWeights struct {
 	Passing int
 	Warning int
 }
 
-// AgentService represents a service known to the agent
+// AgentService is a service that the agent knows.
 type AgentService struct {
 	Kind              ServiceKind `json:",omitempty"`
 	ID                string
@@ -101,31 +98,32 @@ type AgentService struct {
 	Proxy             *AgentServiceConnectProxyConfig `json:",omitempty"`
 	Connect           *AgentServiceConnect            `json:",omitempty"`
 	PeerName          string                          `json:",omitempty"`
-	// NOTE: If we ever set the ContentHash outside of singular service lookup then we may need
-	// to include the Namespace in the hash. When we do, then we are in for lots of fun with tests.
-	// For now though, ignoring it works well enough.
+	// The hash does not include the namespace. Only the lookup of one service
+	// sets ContentHash. If a different lookup sets ContentHash, add the
+	// namespace to the hash.
 	Namespace string `json:",omitempty" bexpr:"-" hash:"ignore"`
 	Partition string `json:",omitempty" bexpr:"-" hash:"ignore"`
-	// Datacenter is only ever returned and is ignored if presented.
+	// Datacenter is only in a response. The agent ignores it in a request.
 	Datacenter string    `json:",omitempty" bexpr:"-" hash:"ignore"`
 	Locality   *Locality `json:",omitempty" bexpr:"-" hash:"ignore"`
 }
 
-// AgentServiceChecksInfo returns information about a Service and its checks
+// AgentServiceChecksInfo holds a service, its checks and their combined
+// status.
 type AgentServiceChecksInfo struct {
 	AggregatedStatus string
 	Service          *AgentService
 	Checks           HealthChecks
 }
 
-// AgentServiceConnect represents the Connect configuration of a service.
+// AgentServiceConnect is the Connect configuration of a service.
 type AgentServiceConnect struct {
 	Native         bool                      `json:",omitempty"`
 	SidecarService *AgentServiceRegistration `json:",omitempty" bexpr:"-"`
 }
 
-// AgentServiceConnectProxyConfig is the proxy configuration in a connect-proxy
-// ServiceDefinition or response.
+// AgentServiceConnectProxyConfig is the proxy configuration in the definition
+// or the response of a `connect-proxy` service.
 type AgentServiceConnectProxyConfig struct {
 	EnvoyExtensions        []EnvoyExtension        `json:",omitempty"`
 	DestinationServiceName string                  `json:",omitempty"`
@@ -143,89 +141,87 @@ type AgentServiceConnectProxyConfig struct {
 }
 
 const (
-	// MemberTagKeyACLMode is the key used to indicate what ACL mode the agent is
-	// operating in. The values of this key will be one of the MemberACLMode constants
-	// with the key not being present indicating ACLModeUnknown.
+	// MemberTagKeyACLMode is the tag key that shows the ACL mode of the agent.
+	// Its value is one of the MemberACLMode constants. If the key is not
+	// there, the mode is ACLModeUnknown.
 	MemberTagKeyACLMode = "acls"
 
-	// MemberTagRole is the key used to indicate that the member is a server or not.
+	// MemberTagKeyRole is the tag key that shows if the member is a server.
 	MemberTagKeyRole = "role"
 
-	// MemberTagValueRoleServer is the value of the MemberTagKeyRole used to indicate
-	// that the member represents a Consul server.
+	// MemberTagValueRoleServer is the value of MemberTagKeyRole that shows
+	// that the member is a server.
 	MemberTagValueRoleServer = "miso"
 
-	// MemberTagValueRoleClient is the value of the MemberTagKeyRole used to indicate
-	// that the member represents a Consul client.
+	// MemberTagValueRoleClient is the value of MemberTagKeyRole that shows
+	// that the member is a client.
 	MemberTagValueRoleClient = "node"
 
-	// MemberTagKeyDatacenter is the key used to indicate which datacenter this member is in.
+	// MemberTagKeyDatacenter is the tag key that shows the datacenter of the
+	// member.
 	MemberTagKeyDatacenter = "dc"
 
-	// MemberTagKeySegment is the key name of the tag used to indicate which network
-	// segment this member is in.
-	// Network Segments are a Consul Enterprise feature.
+	// MemberTagKeySegment is the tag key that shows the network segment of the
+	// member. Only Consul Enterprise has network segments.
 	MemberTagKeySegment = "segment"
 
-	// MemberTagKeyPartition is the key name of the tag used to indicate which partition
-	// this member is in.
-	// Partitions are a Consul Enterprise feature.
+	// MemberTagKeyPartition is the tag key that shows the partition of the
+	// member. Only Consul Enterprise has partitions.
 	MemberTagKeyPartition = "ap"
 
-	// MemberTagKeyBootstrap is the key name of the tag used to indicate whether this
-	// agent was started with the "bootstrap" configuration enabled
+	// MemberTagKeyBootstrap is the tag key that shows if the agent started
+	// with the `bootstrap` configuration.
 	MemberTagKeyBootstrap = "bootstrap"
-	// MemberTagValueBootstrap is the value of the MemberTagKeyBootstrap key when the
-	// agent was started with the "bootstrap" configuration enabled.
+	// MemberTagValueBootstrap is the value of MemberTagKeyBootstrap when the
+	// agent started with the `bootstrap` configuration.
 	MemberTagValueBootstrap = "1"
 
-	// MemberTagKeyBootstrapExpect is the key name of the tag used to indicate whether
-	// this agent was started with the "bootstrap_expect" configuration set to a non-zero
-	// value. The value of this key will be the string for of that configuration value.
+	// MemberTagKeyBootstrapExpect is the tag key that shows if the agent
+	// started with a `bootstrap_expect` configuration that is not zero. Its
+	// value is that configuration value as a string.
 	MemberTagKeyBootstrapExpect = "expect"
 
-	// MemberTagKeyUseTLS is the key name of the tag used to indicate whther this agent
-	// was configured to use TLS.
+	// MemberTagKeyUseTLS is the tag key that shows if the agent uses TLS.
 	MemberTagKeyUseTLS = "use_tls"
-	// MemberTagValueUseTLS is the value of the MemberTagKeyUseTLS when the agent was
-	// configured to use TLS. Any other value indicates that it was not setup in
-	// that manner.
+	// MemberTagValueUseTLS is the value of MemberTagKeyUseTLS when the agent
+	// uses TLS. A different value shows that the agent does not use TLS.
 	MemberTagValueUseTLS = "1"
 
-	// MemberTagKeyReadReplica is the key used to indicate that the member is a read
-	// replica server (will remain a Raft non-voter).
-	// Read Replicas are a Consul Enterprise feature.
+	// MemberTagKeyReadReplica is the tag key that shows if the member is a
+	// read replica server. A read replica does not vote in Raft. Only Consul
+	// Enterprise has read replicas.
 	MemberTagKeyReadReplica = "read_replica"
-	// MemberTagValueReadReplica is the value of the MemberTagKeyReadReplica key when
-	// the member is in fact a read-replica. Any other value indicates that it is not.
-	// Read Replicas are a Consul Enterprise feature.
+	// MemberTagValueReadReplica is the value of MemberTagKeyReadReplica when
+	// the member is a read replica. A different value shows that it is not a
+	// read replica. Only Consul Enterprise has read replicas.
 	MemberTagValueReadReplica = "1"
 )
 
+// MemberACLMode is the ACL mode of a member.
 type MemberACLMode string
 
 const (
-	// ACLModeDisables indicates that ACLs are disabled for this agent
+	// ACLModeDisabled shows that the agent has no ACLs.
 	ACLModeDisabled MemberACLMode = "0"
-	// ACLModeEnabled indicates that ACLs are enabled and operating in new ACL
-	// mode (v1.4.0+ ACLs)
+	// ACLModeEnabled shows that the agent uses the ACL system of v1.4.0 and
+	// later.
 	ACLModeEnabled MemberACLMode = "1"
-	// ACLModeLegacy has been deprecated, and will be treated as ACLModeUnknown.
-	ACLModeLegacy MemberACLMode = "2" // DEPRECATED
-	// ACLModeUnkown is used to indicate that the AgentMember.Tags didn't advertise
-	// an ACL mode at all. This is the case for Consul versions before v1.4.0 and
-	// should be treated the same as ACLModeLegacy.
+	// ACLModeLegacy is an old mode. Do not use it. The ACLMode method
+	// returns ACLModeUnknown for this value.
+	ACLModeLegacy MemberACLMode = "2"
+	// ACLModeUnknown shows that the tags of the member have no ACL mode.
+	// Consul versions before v1.4.0 do not set the mode.
 	ACLModeUnknown MemberACLMode = "3"
 )
 
-// AgentMember represents a cluster member known to the agent
+// AgentMember is a cluster member that the agent knows.
 type AgentMember struct {
 	Name string
 	Addr string
 	Port uint16
 	Tags map[string]string
-	// Status of the Member which corresponds to  github.com/hashicorp/serf/serf.MemberStatus
-	// Value is one of:
+	// Status is the status of the member. It is the same as the
+	// `MemberStatus` type of `github.com/hashicorp/serf/serf`. The values are:
 	//
 	// 	  AgentMemberNone    = 0
 	//	  AgentMemberAlive   = 1
@@ -241,13 +237,11 @@ type AgentMember struct {
 	DelegateCur uint8
 }
 
-// ACLMode returns the ACL mode this agent is operating in.
+// ACLMode returns the ACL mode of the agent.
 func (m *AgentMember) ACLMode() MemberACLMode {
+	// If the key is not there, mode is empty and the default case applies.
 	mode := m.Tags[MemberTagKeyACLMode]
 
-	// the key may not have existed but then an
-	// empty string will be returned and we will
-	// handle that in the default case of the switch
 	switch MemberACLMode(mode) {
 	case ACLModeDisabled:
 		return ACLModeDisabled
@@ -258,27 +252,27 @@ func (m *AgentMember) ACLMode() MemberACLMode {
 	}
 }
 
-// IsConsulServer returns true when this member is a Consul server.
+// IsConsulServer returns true when this member is a server.
 func (m *AgentMember) IsConsulServer() bool {
 	return m.Tags[MemberTagKeyRole] == MemberTagValueRoleServer
 }
 
-// AllSegments is used to select for all segments in MembersOpts.
+// AllSegments selects all the segments in MembersOpts.
 const AllSegments = "_all"
 
-// MembersOpts is used for querying member information.
+// MembersOpts holds the options of a query for members.
 type MembersOpts struct {
-	// WAN is whether to show members from the WAN.
+	// WAN shows the members of the WAN.
 	WAN bool
 
-	// Segment is the LAN segment to show members for. Setting this to the
-	// AllSegments value above will show members in all segments.
+	// Segment is the LAN segment of the members. Set it to AllSegments to
+	// show the members of all the segments.
 	Segment string
 
 	Filter string
 }
 
-// AgentServiceRegistration is used to register a new service
+// AgentServiceRegistration holds the data to register a new service.
 type AgentServiceRegistration struct {
 	Kind              ServiceKind               `json:",omitempty"`
 	ID                string                    `json:",omitempty"`
@@ -300,26 +294,26 @@ type AgentServiceRegistration struct {
 	Locality          *Locality                       `json:",omitempty" bexpr:"-" hash:"ignore"`
 }
 
-// ServiceRegisterOpts is used to pass extra options to the service register.
+// ServiceRegisterOpts holds more options for the registration of a service.
 type ServiceRegisterOpts struct {
-	// Missing healthchecks will be deleted from the agent.
-	// Using this parameter allows to idempotently register a service and its checks without
-	// having to manually deregister checks.
+	// ReplaceExistingChecks tells the agent to delete the checks that the
+	// registration does not include. So you can register a service and its
+	// checks again, and you do not deregister the old checks manually.
 	ReplaceExistingChecks bool
 
-	// ctx is an optional context pass through to the underlying HTTP
-	// request layer. Use WithContext() to set the context.
+	// ctx is an optional context for the HTTP request. Use WithContext to set
+	// it.
 	ctx context.Context
 }
 
-// WithContext sets the context to be used for the request on a new ServiceRegisterOpts,
-// and returns the opts.
+// WithContext returns a copy of the options with the context ctx for the
+// request.
 func (o ServiceRegisterOpts) WithContext(ctx context.Context) ServiceRegisterOpts {
 	o.ctx = ctx
 	return o
 }
 
-// AgentCheckRegistration is used to register a new check
+// AgentCheckRegistration holds the data to register a new check.
 type AgentCheckRegistration struct {
 	ID        string `json:",omitempty"`
 	Name      string `json:",omitempty"`
@@ -330,7 +324,7 @@ type AgentCheckRegistration struct {
 	Partition string `json:",omitempty"`
 }
 
-// AgentServiceCheck is used to define a node or service level check
+// AgentServiceCheck is the definition of a check of a node or a service.
 type AgentServiceCheck struct {
 	CheckID                string              `json:",omitempty"`
 	Name                   string              `json:",omitempty"`
@@ -361,22 +355,22 @@ type AgentServiceCheck struct {
 	FailuresBeforeWarning  int                 `json:",omitempty"`
 	FailuresBeforeCritical int                 `json:",omitempty"`
 
-	// In Consul 0.7 and later, checks that are associated with a service
-	// may also contain this optional DeregisterCriticalServiceAfter field,
-	// which is a timeout in the same Go time format as Interval and TTL. If
-	// a check is in the critical state for more than this configured value,
-	// then its associated service (and all of its associated checks) will
-	// automatically be deregistered.
+	// DeregisterCriticalServiceAfter is an optional time limit for a check of
+	// a service. It uses the Go duration format, as Interval and TTL do. If
+	// the check stays critical for more time than this limit, the agent
+	// deregisters the service and all its checks.
 	DeregisterCriticalServiceAfter string `json:",omitempty"`
 }
+
+// AgentServiceChecks is a list of service checks.
 type AgentServiceChecks []*AgentServiceCheck
 
-// AgentToken is used when updating ACL tokens for an agent.
+// AgentToken holds an ACL token to set on an agent.
 type AgentToken struct {
 	Token string
 }
 
-// Metrics info is used to store different types of metric values from the agent.
+// MetricsInfo holds the metric values of the agent.
 type MetricsInfo struct {
 	Timestamp string
 	Gauges    []GaugeValue
@@ -385,22 +379,22 @@ type MetricsInfo struct {
 	Samples   []SampledValue
 }
 
-// GaugeValue stores one value that is updated as time goes on, such as
-// the amount of memory allocated.
+// GaugeValue holds one value that changes with time, for example the
+// quantity of allocated memory.
 type GaugeValue struct {
 	Name   string
 	Value  float32
 	Labels map[string]string
 }
 
-// PointValue holds a series of points for a metric.
+// PointValue holds a series of points of a metric.
 type PointValue struct {
 	Name   string
 	Points []float32
 }
 
-// SampledValue stores info about a metric that is incremented over time,
-// such as the number of requests to an HTTP endpoint.
+// SampledValue holds the data of a metric that increases with time, for
+// example the number of requests to an HTTP endpoint.
 type SampledValue struct {
 	Name   string
 	Count  int
@@ -412,21 +406,21 @@ type SampledValue struct {
 	Labels map[string]string
 }
 
-// AgentAuthorizeParams are the request parameters for authorizing a request.
+// AgentAuthorizeParams are the parameters of a Connect authorization request.
 type AgentAuthorizeParams struct {
 	Target           string
 	ClientCertURI    string
 	ClientCertSerial string
 }
 
-// AgentAuthorize is the response structure for Connect authorization.
+// AgentAuthorize is the response of a Connect authorization request.
 type AgentAuthorize struct {
 	Authorized bool
 	Reason     string
 }
 
-// ConnectProxyConfig is the response structure for agent-local proxy
-// configuration.
+// ConnectProxyConfig is the response that holds the proxy configuration of
+// the local agent.
 type ConnectProxyConfig struct {
 	ProxyServiceID    string
 	TargetServiceID   string
@@ -436,7 +430,7 @@ type ConnectProxyConfig struct {
 	Upstreams         []Upstream
 }
 
-// Upstream is the response structure for a proxy upstream configuration.
+// Upstream is the configuration of an upstream of a proxy.
 type Upstream struct {
 	DestinationType      UpstreamDestType `json:",omitempty"`
 	DestinationPartition string           `json:",omitempty"`
@@ -453,23 +447,22 @@ type Upstream struct {
 	CentrallyConfigured  bool                   `json:",omitempty" bexpr:"-"`
 }
 
-// Agent can be used to query the Agent endpoints
+// Agent gives access to the agent endpoints.
 type Agent struct {
 	c *Client
 
-	// cache the node name
+	// nodeName is the cached node name of the agent.
 	nodeName string
 }
 
-// Agent returns a handle to the agent endpoints
+// Agent returns a handle to the agent endpoints.
 func (c *Client) Agent() *Agent {
 	return &Agent{c: c}
 }
 
-// Self is used to query the agent we are speaking to for
-// information about itself
+// Self returns the data that the agent has about itself.
 func (a *Agent) Self() (map[string]map[string]interface{}, error) {
-	r := a.c.newRequest("GET", "/v1/agent/self")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/self")
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return nil, err
@@ -486,11 +479,10 @@ func (a *Agent) Self() (map[string]map[string]interface{}, error) {
 	return out, nil
 }
 
-// Host is used to retrieve information about the host the
-// agent is running on such as CPU, memory, and disk. Requires
-// a operator:read ACL token.
+// Host returns data about the host of the agent, for example the CPU, the
+// memory and the disk. It needs an ACL token with `operator:read`.
 func (a *Agent) Host() (map[string]interface{}, error) {
-	r := a.c.newRequest("GET", "/v1/agent/host")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/host")
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return nil, err
@@ -506,9 +498,9 @@ func (a *Agent) Host() (map[string]interface{}, error) {
 	return out, nil
 }
 
-// Version is used to retrieve information about the running Consul version and build.
+// Version returns data about the version and the build of the agent.
 func (a *Agent) Version() (map[string]interface{}, error) {
-	r := a.c.newRequest("GET", "/v1/agent/version")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/version")
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return nil, err
@@ -524,10 +516,9 @@ func (a *Agent) Version() (map[string]interface{}, error) {
 	return out, nil
 }
 
-// Metrics is used to query the agent we are speaking to for
-// its current internal metric data
+// Metrics returns the current internal metrics of the agent.
 func (a *Agent) Metrics() (*MetricsInfo, error) {
-	r := a.c.newRequest("GET", "/v1/agent/metrics")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/metrics")
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return nil, err
@@ -543,13 +534,11 @@ func (a *Agent) Metrics() (*MetricsInfo, error) {
 	return out, nil
 }
 
-// MetricsStream returns an io.ReadCloser which will emit a stream of metrics
-// until the context is cancelled. The metrics are json encoded.
-// The caller is responsible for closing the returned io.ReadCloser.
+// MetricsStream returns a reader with a stream of metrics in JSON. The stream
+// continues until ctx ends. The caller must close the reader.
 func (a *Agent) MetricsStream(ctx context.Context) (io.ReadCloser, error) {
-	r := a.c.newRequest("GET", "/v1/agent/metrics/stream")
-	r.ctx = ctx
-	_, resp, err := a.c.doRequest(r)
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/metrics/stream")
+	_, resp, err := a.c.doRequestContext(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -559,9 +548,9 @@ func (a *Agent) MetricsStream(ctx context.Context) (io.ReadCloser, error) {
 	return resp.Body, nil
 }
 
-// Reload triggers a configuration reload for the agent we are connected to.
+// Reload tells the agent to load its configuration again.
 func (a *Agent) Reload() error {
-	r := a.c.newRequest("PUT", "/v1/agent/reload")
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/reload")
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return err
@@ -573,7 +562,7 @@ func (a *Agent) Reload() error {
 	return nil
 }
 
-// NodeName is used to get the node name of the agent
+// NodeName returns the node name of the agent.
 func (a *Agent) NodeName() (string, error) {
 	if a.nodeName != "" {
 		return a.nodeName, nil
@@ -582,26 +571,29 @@ func (a *Agent) NodeName() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	name := info["Config"]["NodeName"].(string)
+	name, ok := info["Config"]["NodeName"].(string)
+	if !ok {
+		return "", errors.New("the agent response has no NodeName string in Config")
+	}
 	a.nodeName = name
 	return name, nil
 }
 
-// Checks returns the locally registered checks
+// Checks returns the checks that the agent has.
 func (a *Agent) Checks() (map[string]*AgentCheck, error) {
 	return a.ChecksWithFilter("")
 }
 
-// ChecksWithFilter returns a subset of the locally registered checks that match
-// the given filter expression
+// ChecksWithFilter returns the checks of the agent that match the filter
+// expression.
 func (a *Agent) ChecksWithFilter(filter string) (map[string]*AgentCheck, error) {
 	return a.ChecksWithFilterOpts(filter, nil)
 }
 
-// ChecksWithFilterOpts returns a subset of the locally registered checks that match
-// the given filter expression and QueryOptions.
+// ChecksWithFilterOpts returns the checks of the agent that match the filter
+// expression. It uses the query options q.
 func (a *Agent) ChecksWithFilterOpts(filter string, q *QueryOptions) (map[string]*AgentCheck, error) {
-	r := a.c.newRequest("GET", "/v1/agent/checks")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/checks")
 	r.setQueryOptions(q)
 	r.filterQuery(filter)
 	_, resp, err := a.c.doRequest(r)
@@ -619,21 +611,21 @@ func (a *Agent) ChecksWithFilterOpts(filter string, q *QueryOptions) (map[string
 	return out, nil
 }
 
-// Services returns the locally registered services
+// Services returns the services that the agent has.
 func (a *Agent) Services() (map[string]*AgentService, error) {
 	return a.ServicesWithFilter("")
 }
 
-// ServicesWithFilter returns a subset of the locally registered services that match
-// the given filter expression
+// ServicesWithFilter returns the services of the agent that match the filter
+// expression.
 func (a *Agent) ServicesWithFilter(filter string) (map[string]*AgentService, error) {
 	return a.ServicesWithFilterOpts(filter, nil)
 }
 
-// ServicesWithFilterOpts returns a subset of the locally registered services that match
-// the given filter expression and QueryOptions.
+// ServicesWithFilterOpts returns the services of the agent that match the
+// filter expression. It uses the query options q.
 func (a *Agent) ServicesWithFilterOpts(filter string, q *QueryOptions) (map[string]*AgentService, error) {
-	r := a.c.newRequest("GET", "/v1/agent/services")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/services")
 	r.setQueryOptions(q)
 	r.filterQuery(filter)
 	_, resp, err := a.c.doRequest(r)
@@ -652,17 +644,20 @@ func (a *Agent) ServicesWithFilterOpts(filter string, q *QueryOptions) (map[stri
 	return out, nil
 }
 
-// AgentHealthServiceByID returns for a given serviceID: the aggregated health status, the service definition or an error if any
-// - If the service is not found, will return status (critical, nil, nil)
-// - If the service is found, will return (critical|passing|warning), AgentServiceChecksInfo, nil)
-// - In all other cases, will return an error
+// AgentHealthServiceByID returns the combined health status and the data of
+// the service with the ID serviceID. The results are:
+//   - The service is not there: (critical, nil, nil).
+//   - The service is there: (critical, passing or warning, data, nil).
+//   - Other cases: an error.
 func (a *Agent) AgentHealthServiceByID(serviceID string) (string, *AgentServiceChecksInfo, error) {
 	return a.AgentHealthServiceByIDOpts(serviceID, nil)
 }
 
+// AgentHealthServiceByIDOpts is the same as AgentHealthServiceByID. It uses
+// the query options q.
 func (a *Agent) AgentHealthServiceByIDOpts(serviceID string, q *QueryOptions) (string, *AgentServiceChecksInfo, error) {
 	path := fmt.Sprintf("/v1/agent/health/service/id/%v", serviceID)
-	r := a.c.newRequest("GET", path)
+	r := a.c.newRequest(http.MethodGet, path)
 	r.setQueryOptions(q)
 	r.params.Add("format", "json")
 	r.header.Set("Accept", "application/json")
@@ -673,7 +668,7 @@ func (a *Agent) AgentHealthServiceByIDOpts(serviceID string, q *QueryOptions) (s
 		return "", nil, err
 	}
 	defer closeResponseBody(resp)
-	// Service not Found
+	// The agent does not have the service.
 	if resp.StatusCode == http.StatusNotFound {
 		return HealthCritical, nil, nil
 	}
@@ -689,21 +684,23 @@ func (a *Agent) AgentHealthServiceByIDOpts(serviceID string, q *QueryOptions) (s
 	case http.StatusServiceUnavailable:
 		return HealthCritical, out, nil
 	}
-	return HealthCritical, out, fmt.Errorf("Unexpected Error Code %v for %s", resp.StatusCode, path)
+	return HealthCritical, out, fmt.Errorf("unexpected error code %v for %s", resp.StatusCode, path)
 }
 
-// AgentHealthServiceByName returns for a given service name: the aggregated health status for all services
-// having the specified name.
-// - If no service is not found, will return status (critical, [], nil)
-// - If the service is found, will return (critical|passing|warning), []api.AgentServiceChecksInfo, nil)
-// - In all other cases, will return an error
+// AgentHealthServiceByName returns the combined health status of all the
+// services with the name service, and their data. The results are:
+//   - No service is there: (critical, empty, nil).
+//   - A service is there: (critical, passing or warning, data, nil).
+//   - Other cases: an error.
 func (a *Agent) AgentHealthServiceByName(service string) (string, []AgentServiceChecksInfo, error) {
 	return a.AgentHealthServiceByNameOpts(service, nil)
 }
 
+// AgentHealthServiceByNameOpts is the same as AgentHealthServiceByName. It
+// uses the query options q.
 func (a *Agent) AgentHealthServiceByNameOpts(service string, q *QueryOptions) (string, []AgentServiceChecksInfo, error) {
 	path := fmt.Sprintf("/v1/agent/health/service/name/%v", service)
-	r := a.c.newRequest("GET", path)
+	r := a.c.newRequest(http.MethodGet, path)
 	r.setQueryOptions(q)
 	r.params.Add("format", "json")
 	r.header.Set("Accept", "application/json")
@@ -714,7 +711,7 @@ func (a *Agent) AgentHealthServiceByNameOpts(service string, q *QueryOptions) (s
 		return "", nil, err
 	}
 	defer closeResponseBody(resp)
-	// Service not Found
+	// The agent does not have a service with this name.
 	if resp.StatusCode == http.StatusNotFound {
 		return HealthCritical, nil, nil
 	}
@@ -730,17 +727,16 @@ func (a *Agent) AgentHealthServiceByNameOpts(service string, q *QueryOptions) (s
 	case http.StatusServiceUnavailable:
 		return HealthCritical, out, nil
 	}
-	return HealthCritical, out, fmt.Errorf("Unexpected Error Code %v for %s", resp.StatusCode, path)
+	return HealthCritical, out, fmt.Errorf("unexpected error code %v for %s", resp.StatusCode, path)
 }
 
-// Service returns a locally registered service instance and allows for
-// hash-based blocking.
+// Service returns a service of the agent. It can block on the hash of the
+// service.
 //
-// Note that this uses an unconventional blocking mechanism since it's
-// agent-local state. That means there is no persistent raft index so we block
-// based on object hash instead.
+// This query is not usual. The data is local to the agent, so it has no Raft
+// index. So the query blocks on the hash of the object, not on an index.
 func (a *Agent) Service(serviceID string, q *QueryOptions) (*AgentService, *QueryMeta, error) {
-	r := a.c.newRequest("GET", "/v1/agent/service/"+serviceID)
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/service/"+serviceID)
 	r.setQueryOptions(q)
 	rtt, resp, err := a.c.doRequest(r)
 	if err != nil {
@@ -762,10 +758,10 @@ func (a *Agent) Service(serviceID string, q *QueryOptions) (*AgentService, *Quer
 	return out, qm, nil
 }
 
-// Members returns the known gossip members. The WAN
-// flag can be used to query a server for WAN members.
+// Members returns the gossip members that the agent knows. Set wan to get the
+// WAN members from a server.
 func (a *Agent) Members(wan bool) ([]*AgentMember, error) {
-	r := a.c.newRequest("GET", "/v1/agent/members")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/members")
 	if wan {
 		r.params.Set("wan", "1")
 	}
@@ -784,10 +780,10 @@ func (a *Agent) Members(wan bool) ([]*AgentMember, error) {
 	return out, nil
 }
 
-// MembersOpts returns the known gossip members and can be passed
-// additional options for WAN/segment filtering.
+// MembersOpts returns the gossip members that the agent knows. The options
+// select the WAN, a segment or a filter.
 func (a *Agent) MembersOpts(opts MembersOpts) ([]*AgentMember, error) {
-	r := a.c.newRequest("GET", "/v1/agent/members")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/members")
 	r.params.Set("segment", opts.Segment)
 	if opts.WAN {
 		r.params.Set("wan", "1")
@@ -812,8 +808,7 @@ func (a *Agent) MembersOpts(opts MembersOpts) ([]*AgentMember, error) {
 	return out, nil
 }
 
-// ServiceRegister is used to register a new service with
-// the local agent
+// ServiceRegister registers a new service on the local agent.
 func (a *Agent) ServiceRegister(service *AgentServiceRegistration) error {
 	opts := ServiceRegisterOpts{
 		ReplaceExistingChecks: false,
@@ -822,14 +817,15 @@ func (a *Agent) ServiceRegister(service *AgentServiceRegistration) error {
 	return a.serviceRegister(service, opts)
 }
 
-// ServiceRegister is used to register a new service with
-// the local agent and can be passed additional options.
+// ServiceRegisterOpts registers a new service on the local agent with more
+// options.
 func (a *Agent) ServiceRegisterOpts(service *AgentServiceRegistration, opts ServiceRegisterOpts) error {
 	return a.serviceRegister(service, opts)
 }
 
+// serviceRegister sends the registration of service to the local agent.
 func (a *Agent) serviceRegister(service *AgentServiceRegistration, opts ServiceRegisterOpts) error {
-	r := a.c.newRequest("PUT", "/v1/agent/service/register")
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/service/register")
 	r.obj = service
 	r.ctx = opts.ctx
 	if opts.ReplaceExistingChecks {
@@ -846,10 +842,9 @@ func (a *Agent) serviceRegister(service *AgentServiceRegistration, opts ServiceR
 	return nil
 }
 
-// ServiceDeregister is used to deregister a service with
-// the local agent
+// ServiceDeregister deregisters a service from the local agent.
 func (a *Agent) ServiceDeregister(serviceID string) error {
-	r := a.c.newRequest("PUT", "/v1/agent/service/deregister/"+serviceID)
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/service/deregister/"+serviceID)
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return err
@@ -861,10 +856,10 @@ func (a *Agent) ServiceDeregister(serviceID string) error {
 	return nil
 }
 
-// ServiceDeregisterOpts is used to deregister a service with
-// the local agent with QueryOptions.
+// ServiceDeregisterOpts deregisters a service from the local agent. It uses
+// the query options q.
 func (a *Agent) ServiceDeregisterOpts(serviceID string, q *QueryOptions) error {
-	r := a.c.newRequest("PUT", "/v1/agent/service/deregister/"+serviceID)
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/service/deregister/"+serviceID)
 	r.setQueryOptions(q)
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
@@ -877,52 +872,43 @@ func (a *Agent) ServiceDeregisterOpts(serviceID string, q *QueryOptions) error {
 	return nil
 }
 
-// PassTTL is used to set a TTL check to the passing state.
+// PassTTL sets a TTL check to the `passing` state.
 //
-// DEPRECATION NOTICE: This interface is deprecated in favor of UpdateTTL().
-// The client interface will be removed in 0.8 or changed to use
-// UpdateTTL()'s endpoint and the server endpoints will be removed in 0.9.
+// This method is old. Use UpdateTTL. The old endpoint of this method can go
+// away in a later version.
 func (a *Agent) PassTTL(checkID, note string) error {
 	return a.updateTTL(checkID, note, "pass")
 }
 
-// WarnTTL is used to set a TTL check to the warning state.
+// WarnTTL sets a TTL check to the `warning` state.
 //
-// DEPRECATION NOTICE: This interface is deprecated in favor of UpdateTTL().
-// The client interface will be removed in 0.8 or changed to use
-// UpdateTTL()'s endpoint and the server endpoints will be removed in 0.9.
+// This method is old. Use UpdateTTL. The old endpoint of this method can go
+// away in a later version.
 func (a *Agent) WarnTTL(checkID, note string) error {
 	return a.updateTTL(checkID, note, "warn")
 }
 
-// FailTTL is used to set a TTL check to the failing state.
+// FailTTL sets a TTL check to the `critical` state.
 //
-// DEPRECATION NOTICE: This interface is deprecated in favor of UpdateTTL().
-// The client interface will be removed in 0.8 or changed to use
-// UpdateTTL()'s endpoint and the server endpoints will be removed in 0.9.
+// This method is old. Use UpdateTTL. The old endpoint of this method can go
+// away in a later version.
 func (a *Agent) FailTTL(checkID, note string) error {
 	return a.updateTTL(checkID, note, "fail")
 }
 
-// updateTTL is used to update the TTL of a check. This is the internal
-// method that uses the old API that's present in Consul versions prior to
-// 0.6.4. Since Consul didn't have an analogous "update" API before it seemed
-// ok to break this (former) UpdateTTL in favor of the new UpdateTTL below,
-// but keep the old Pass/Warn/Fail methods using the old API under the hood.
-//
-// DEPRECATION NOTICE: This interface is deprecated in favor of UpdateTTL().
-// The client interface will be removed in 0.8 and the server endpoints will
-// be removed in 0.9.
+// updateTTL updates the TTL of a check. It uses the old endpoint that Consul
+// versions before 0.6.4 have. PassTTL, WarnTTL and FailTTL use it. Do not use
+// it for new code. Use UpdateTTL.
 func (a *Agent) updateTTL(checkID, note, status string) error {
 	switch status {
 	case "pass":
 	case "warn":
 	case "fail":
 	default:
-		return fmt.Errorf("Invalid status: %s", status)
+		return fmt.Errorf("invalid status: %s", status)
 	}
 	endpoint := fmt.Sprintf("/v1/agent/check/%s/%s", status, checkID)
-	r := a.c.newRequest("PUT", endpoint)
+	r := a.c.newRequest(http.MethodPut, endpoint)
 	r.params.Set("note", note)
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
@@ -935,28 +921,25 @@ func (a *Agent) updateTTL(checkID, note, status string) error {
 	return nil
 }
 
-// checkUpdate is the payload for a PUT for a check update.
+// checkUpdate is the body of a PUT request that updates a check.
 type checkUpdate struct {
-	// Status is one of the api.Health* states: HealthPassing
-	// ("passing"), HealthWarning ("warning"), or HealthCritical
-	// ("critical").
+	// Status is one of the health states: HealthPassing (`passing`),
+	// HealthWarning (`warning`) or HealthCritical (`critical`).
 	Status string
 
-	// Output is the information to post to the UI for operators as the
-	// output of the process that decided to hit the TTL check. This is
-	// different from the note field that's associated with the check
-	// itself.
+	// Output is the output of the process that updated the TTL check. The UI
+	// shows it to operators. It is different from the note of the check.
 	Output string
 }
 
-// UpdateTTL is used to update the TTL of a check. This uses the newer API
-// that was introduced in Consul 0.6.4 and later. We translate the old status
-// strings for compatibility (though a newer version of Consul will still be
-// required to use this API).
+// UpdateTTL updates the TTL of a check. It uses the endpoint that Consul
+// 0.6.4 added. It also accepts the old status texts `pass`, `warn` and
+// `fail`.
 func (a *Agent) UpdateTTL(checkID, output, status string) error {
 	return a.UpdateTTLOpts(checkID, output, status, nil)
 }
 
+// UpdateTTLOpts is the same as UpdateTTL. It uses the query options q.
 func (a *Agent) UpdateTTLOpts(checkID, output, status string, q *QueryOptions) error {
 	switch status {
 	case "pass", HealthPassing:
@@ -966,11 +949,11 @@ func (a *Agent) UpdateTTLOpts(checkID, output, status string, q *QueryOptions) e
 	case "fail", HealthCritical:
 		status = HealthCritical
 	default:
-		return fmt.Errorf("Invalid status: %s", status)
+		return fmt.Errorf("invalid status: %s", status)
 	}
 
 	endpoint := fmt.Sprintf("/v1/agent/check/update/%s", checkID)
-	r := a.c.newRequest("PUT", endpoint)
+	r := a.c.newRequest(http.MethodPut, endpoint)
 	r.setQueryOptions(q)
 	r.obj = &checkUpdate{
 		Status: status,
@@ -988,10 +971,9 @@ func (a *Agent) UpdateTTLOpts(checkID, output, status string, q *QueryOptions) e
 	return nil
 }
 
-// CheckRegister is used to register a new check with
-// the local agent
+// CheckRegister registers a new check on the local agent.
 func (a *Agent) CheckRegister(check *AgentCheckRegistration) error {
-	r := a.c.newRequest("PUT", "/v1/agent/check/register")
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/check/register")
 	r.obj = check
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
@@ -1004,16 +986,15 @@ func (a *Agent) CheckRegister(check *AgentCheckRegistration) error {
 	return nil
 }
 
-// CheckDeregister is used to deregister a check with
-// the local agent
+// CheckDeregister deregisters a check from the local agent.
 func (a *Agent) CheckDeregister(checkID string) error {
 	return a.CheckDeregisterOpts(checkID, nil)
 }
 
-// CheckDeregisterOpts is used to deregister a check with
-// the local agent using query options
+// CheckDeregisterOpts deregisters a check from the local agent. It uses the
+// query options q.
 func (a *Agent) CheckDeregisterOpts(checkID string, q *QueryOptions) error {
-	r := a.c.newRequest("PUT", "/v1/agent/check/deregister/"+checkID)
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/check/deregister/"+checkID)
 	r.setQueryOptions(q)
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
@@ -1026,10 +1007,9 @@ func (a *Agent) CheckDeregisterOpts(checkID string, q *QueryOptions) error {
 	return nil
 }
 
-// Join is used to instruct the agent to attempt a join to
-// another cluster member
+// Join tells the agent to try to join a different cluster member.
 func (a *Agent) Join(addr string, wan bool) error {
-	r := a.c.newRequest("PUT", "/v1/agent/join/"+addr)
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/join/"+addr)
 	if wan {
 		r.params.Set("wan", "1")
 	}
@@ -1044,9 +1024,9 @@ func (a *Agent) Join(addr string, wan bool) error {
 	return nil
 }
 
-// Leave is used to have the agent gracefully leave the cluster and shutdown
+// Leave tells the agent to leave the cluster correctly and to stop.
 func (a *Agent) Leave() error {
-	r := a.c.newRequest("PUT", "/v1/agent/leave")
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/leave")
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return err
@@ -1058,38 +1038,39 @@ func (a *Agent) Leave() error {
 	return nil
 }
 
+// ForceLeaveOpts holds the options of a forced leave.
 type ForceLeaveOpts struct {
-	// Prune indicates if we should remove a failed agent from the list of
-	// members in addition to ejecting it.
+	// Prune also removes the failed agent from the list of members.
 	Prune bool
 
-	// WAN indicates that the request should exclusively target the WAN pool.
+	// WAN sends the request only to the WAN pool.
 	WAN bool
 }
 
-// ForceLeave is used to have the agent eject a failed node
+// ForceLeave tells the agent to remove a failed node.
 func (a *Agent) ForceLeave(node string) error {
 	return a.ForceLeaveOpts(node, ForceLeaveOpts{})
 }
 
-// ForceLeavePrune is used to have an a failed agent removed
-// from the list of members
+// ForceLeavePrune tells the agent to remove a failed node from the list of
+// members.
 func (a *Agent) ForceLeavePrune(node string) error {
 	return a.ForceLeaveOpts(node, ForceLeaveOpts{Prune: true})
 }
 
-// ForceLeaveOpts is used to have the agent eject a failed node or remove it
-// completely from the list of members.
+// ForceLeaveOpts tells the agent to remove a failed node. It can also remove
+// the node fully from the list of members.
 //
-// DEPRECATED - Use ForceLeaveOptions instead.
+// This method is old. Use ForceLeaveOptions.
 func (a *Agent) ForceLeaveOpts(node string, opts ForceLeaveOpts) error {
 	return a.ForceLeaveOptions(node, opts, nil)
 }
 
-// ForceLeaveOptions is used to have the agent eject a failed node or remove it
-// completely from the list of members. Allows usage of QueryOptions on-top of ForceLeaveOpts
+// ForceLeaveOptions tells the agent to remove a failed node. It can also
+// remove the node fully from the list of members. It uses the query options
+// q.
 func (a *Agent) ForceLeaveOptions(node string, opts ForceLeaveOpts, q *QueryOptions) error {
-	r := a.c.newRequest("PUT", "/v1/agent/force-leave/"+node)
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/force-leave/"+node)
 	r.setQueryOptions(q)
 	if opts.Prune {
 		r.params.Set("prune", "1")
@@ -1108,10 +1089,10 @@ func (a *Agent) ForceLeaveOptions(node string, opts ForceLeaveOpts, q *QueryOpti
 	return nil
 }
 
-// ConnectAuthorize is used to authorize an incoming connection
-// to a natively integrated Connect service.
+// ConnectAuthorize examines if a Connect service that has native Connect
+// support can accept a connection from a client.
 func (a *Agent) ConnectAuthorize(auth *AgentAuthorizeParams) (*AgentAuthorize, error) {
-	r := a.c.newRequest("POST", "/v1/agent/connect/authorize")
+	r := a.c.newRequest(http.MethodPost, "/v1/agent/connect/authorize")
 	r.obj = auth
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
@@ -1128,9 +1109,9 @@ func (a *Agent) ConnectAuthorize(auth *AgentAuthorizeParams) (*AgentAuthorize, e
 	return &out, nil
 }
 
-// ConnectCARoots returns the list of roots.
+// ConnectCARoots returns the list of CA roots.
 func (a *Agent) ConnectCARoots(q *QueryOptions) (*CARootList, *QueryMeta, error) {
-	r := a.c.newRequest("GET", "/v1/agent/connect/ca/roots")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/connect/ca/roots")
 	r.setQueryOptions(q)
 	rtt, resp, err := a.c.doRequest(r)
 	if err != nil {
@@ -1152,9 +1133,10 @@ func (a *Agent) ConnectCARoots(q *QueryOptions) (*CARootList, *QueryMeta, error)
 	return &out, qm, nil
 }
 
-// ConnectCALeaf gets the leaf certificate for the given service ID.
+// ConnectCALeaf returns the leaf certificate of the service with the ID
+// serviceID.
 func (a *Agent) ConnectCALeaf(serviceID string, q *QueryOptions) (*LeafCert, *QueryMeta, error) {
-	r := a.c.newRequest("GET", "/v1/agent/connect/ca/leaf/"+serviceID)
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/connect/ca/leaf/"+serviceID)
 	r.setQueryOptions(q)
 	rtt, resp, err := a.c.doRequest(r)
 	if err != nil {
@@ -1175,14 +1157,16 @@ func (a *Agent) ConnectCALeaf(serviceID string, q *QueryOptions) (*LeafCert, *Qu
 	return &out, qm, nil
 }
 
-// EnableServiceMaintenance toggles service maintenance mode on
-// for the given service ID.
+// EnableServiceMaintenance starts the maintenance mode of the service with
+// the ID serviceID.
 func (a *Agent) EnableServiceMaintenance(serviceID, reason string) error {
 	return a.EnableServiceMaintenanceOpts(serviceID, reason, nil)
 }
 
+// EnableServiceMaintenanceOpts is the same as EnableServiceMaintenance. It
+// uses the query options q.
 func (a *Agent) EnableServiceMaintenanceOpts(serviceID, reason string, q *QueryOptions) error {
-	r := a.c.newRequest("PUT", "/v1/agent/service/maintenance/"+serviceID)
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/service/maintenance/"+serviceID)
 	r.setQueryOptions(q)
 	r.params.Set("enable", "true")
 	r.params.Set("reason", reason)
@@ -1197,14 +1181,16 @@ func (a *Agent) EnableServiceMaintenanceOpts(serviceID, reason string, q *QueryO
 	return nil
 }
 
-// DisableServiceMaintenance toggles service maintenance mode off
-// for the given service ID.
+// DisableServiceMaintenance stops the maintenance mode of the service with
+// the ID serviceID.
 func (a *Agent) DisableServiceMaintenance(serviceID string) error {
 	return a.DisableServiceMaintenanceOpts(serviceID, nil)
 }
 
+// DisableServiceMaintenanceOpts is the same as DisableServiceMaintenance. It
+// uses the query options q.
 func (a *Agent) DisableServiceMaintenanceOpts(serviceID string, q *QueryOptions) error {
-	r := a.c.newRequest("PUT", "/v1/agent/service/maintenance/"+serviceID)
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/service/maintenance/"+serviceID)
 	r.setQueryOptions(q)
 	r.params.Set("enable", "false")
 	_, resp, err := a.c.doRequest(r)
@@ -1218,10 +1204,9 @@ func (a *Agent) DisableServiceMaintenanceOpts(serviceID string, q *QueryOptions)
 	return nil
 }
 
-// EnableNodeMaintenance toggles node maintenance mode on for the
-// agent we are connected to.
+// EnableNodeMaintenance starts the maintenance mode of the node of the agent.
 func (a *Agent) EnableNodeMaintenance(reason string) error {
-	r := a.c.newRequest("PUT", "/v1/agent/maintenance")
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/maintenance")
 	r.params.Set("enable", "true")
 	r.params.Set("reason", reason)
 	_, resp, err := a.c.doRequest(r)
@@ -1235,10 +1220,9 @@ func (a *Agent) EnableNodeMaintenance(reason string) error {
 	return nil
 }
 
-// DisableNodeMaintenance toggles node maintenance mode off for the
-// agent we are connected to.
+// DisableNodeMaintenance stops the maintenance mode of the node of the agent.
 func (a *Agent) DisableNodeMaintenance() error {
-	r := a.c.newRequest("PUT", "/v1/agent/maintenance")
+	r := a.c.newRequest(http.MethodPut, "/v1/agent/maintenance")
 	r.params.Set("enable", "false")
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
@@ -1251,21 +1235,22 @@ func (a *Agent) DisableNodeMaintenance() error {
 	return nil
 }
 
-// Monitor returns a channel which will receive streaming logs from the agent
-// Providing a non-nil stopCh can be used to close the connection and stop the
-// log stream. An empty string will be sent down the given channel when there's
-// nothing left to stream, after which the caller should close the stopCh.
+// Monitor returns a channel that gets the log lines of the agent. Close
+// stopCh to stop the log stream and the connection. When the stream ends, the
+// channel gets an empty string. Then the caller must close stopCh.
 func (a *Agent) Monitor(loglevel string, stopCh <-chan struct{}, q *QueryOptions) (chan string, error) {
 	return a.monitor(loglevel, false, stopCh, q)
 }
 
-// MonitorJSON is like Monitor except it returns logs in JSON format.
+// MonitorJSON is the same as Monitor, but the log lines are in JSON.
 func (a *Agent) MonitorJSON(loglevel string, stopCh <-chan struct{}, q *QueryOptions) (chan string, error) {
 	return a.monitor(loglevel, true, stopCh, q)
 }
 
+// monitor starts the log stream of the agent. A goroutine sends the lines to
+// the returned channel until stopCh closes.
 func (a *Agent) monitor(loglevel string, logJSON bool, stopCh <-chan struct{}, q *QueryOptions) (chan string, error) {
-	r := a.c.newRequest("GET", "/v1/agent/monitor")
+	r := a.c.newRequest(http.MethodGet, "/v1/agent/monitor")
 	r.setQueryOptions(q)
 	if loglevel != "" {
 		r.params.Add("loglevel", loglevel)
@@ -1273,88 +1258,129 @@ func (a *Agent) monitor(loglevel string, logJSON bool, stopCh <-chan struct{}, q
 	if logJSON {
 		r.params.Set("logjson", "true")
 	}
-	_, resp, err := a.c.doRequest(r)
+	// When stopCh closes, cancel stops the request. This also stops a read
+	// that waits for the next line, and lets the goroutine close the body.
+	ctx, cancel := context.WithCancel(q.Context())
+	r.ctx = ctx
+	_, resp, err := a.c.doRequest(r) //nolint:bodyclose // streamLogs closes the body.
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 	if err := requireOK(resp); err != nil {
+		cancel()
 		return nil, err
 	}
 	logCh := make(chan string, 64)
-	go func() {
-		defer closeResponseBody(resp)
-		scanner := bufio.NewScanner(resp.Body)
-		for {
-			select {
-			case <-stopCh:
-				close(logCh)
-				return
-			default:
-			}
-			if scanner.Scan() {
-				// An empty string signals to the caller that
-				// the scan is done, so make sure we only emit
-				// that when the scanner says it's done, not if
-				// we happen to ingest an empty line.
-				if text := scanner.Text(); text != "" {
-					logCh <- text
-				} else {
-					logCh <- " "
-				}
-			} else {
-				logCh <- ""
-			}
-		}
-	}()
+	go cancelOnStop(ctx, cancel, stopCh)
+	go streamLogs(resp, logCh, stopCh, cancel)
 	return logCh, nil
 }
 
-// UpdateDefaultACLToken updates the agent's "default" token. See updateToken
-// for more details
+// cancelOnStop calls cancel when stopCh closes. It returns when stopCh closes
+// or when ctx ends.
+func cancelOnStop(ctx context.Context, cancel context.CancelFunc, stopCh <-chan struct{}) {
+	select {
+	case <-stopCh:
+		cancel()
+	case <-ctx.Done():
+	}
+}
+
+// streamLogs sends each line of the body of resp to logCh until stopCh
+// closes. After the end of the stream, it sends empty strings. At the end, it
+// closes logCh, calls cancel and closes the body.
+func streamLogs(resp *http.Response, logCh chan<- string, stopCh <-chan struct{}, cancel context.CancelFunc) {
+	defer closeResponseBody(resp)
+	defer cancel()
+	defer close(logCh)
+	scanner := bufio.NewScanner(resp.Body)
+	// semscope: allow(NASA-P10-02) the loop runs until stopCh closes.
+	for {
+		select {
+		case <-stopCh:
+			return
+		default:
+		}
+		if !sendLog(logCh, stopCh, nextLogLine(scanner)) {
+			return
+		}
+	}
+}
+
+// nextLogLine returns the next line of the log stream. It returns an empty
+// string at the end of the stream. It changes an empty line to " ", because
+// the empty string tells the caller that the stream ended.
+func nextLogLine(scanner *bufio.Scanner) string {
+	if !scanner.Scan() {
+		return ""
+	}
+	if text := scanner.Text(); text != "" {
+		return text
+	}
+	return " "
+}
+
+// sendLog sends line to logCh. It returns false if stopCh closes before the
+// send.
+func sendLog(logCh chan<- string, stopCh <-chan struct{}, line string) bool {
+	select {
+	case <-stopCh:
+		return false
+	case logCh <- line:
+		return true
+	}
+}
+
+// UpdateDefaultACLToken sets the `default` token of the agent. Refer to
+// updateToken.
 func (a *Agent) UpdateDefaultACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
 	return a.updateToken("default", token, q)
 }
 
-// UpdateAgentACLToken updates the agent's "agent" token. See updateToken
-// for more details
+// UpdateAgentACLToken sets the `agent` token of the agent. Refer to
+// updateToken.
 func (a *Agent) UpdateAgentACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
 	return a.updateToken("agent", token, q)
 }
 
-// UpdateAgentRecoveryACLToken updates the agent's "agent_recovery" token. See updateToken
-// for more details.
+// UpdateAgentRecoveryACLToken sets the `agent_recovery` token of the agent.
+// Refer to updateToken.
 func (a *Agent) UpdateAgentRecoveryACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
 	return a.updateToken("agent_recovery", token, q)
 }
 
-// UpdateReplicationACLToken updates the agent's "replication" token. See updateToken
-// for more details
+// UpdateReplicationACLToken sets the `replication` token of the agent. Refer
+// to updateToken.
 func (a *Agent) UpdateReplicationACLToken(token string, q *WriteOptions) (*WriteMeta, error) {
 	return a.updateToken("replication", token, q)
 }
 
-// UpdateConfigFileRegistrationToken updates the agent's "replication" token. See updateToken
-// for more details
+// UpdateConfigFileRegistrationToken sets the
+// `config_file_service_registration` token of the agent. Refer to
+// updateToken.
 func (a *Agent) UpdateConfigFileRegistrationToken(token string, q *WriteOptions) (*WriteMeta, error) {
 	return a.updateToken("config_file_service_registration", token, q)
 }
 
-// updateToken can be used to update one of an agent's ACL tokens after the agent has
-// started. The tokens are may not be persisted, so will need to be updated again if
-// the agent is restarted unless the agent is configured to persist them.
+// updateToken sets one of the ACL tokens of an agent that runs. The agent can
+// keep the tokens only in memory. In that case, set the tokens again after a
+// restart of the agent.
 func (a *Agent) updateToken(target, token string, q *WriteOptions) (*WriteMeta, error) {
 	meta, _, err := a.updateTokenOnce(target, token, q)
 	return meta, err
 }
 
+// updateTokenOnce sends one request to set the ACL token target. It also
+// returns the HTTP status code.
 func (a *Agent) updateTokenOnce(target, token string, q *WriteOptions) (*WriteMeta, int, error) {
-	r := a.c.newRequest("PUT", fmt.Sprintf("/v1/agent/token/%s", target))
+	r := a.c.newRequest(http.MethodPut, fmt.Sprintf("/v1/agent/token/%s", target))
 	r.setWriteOptions(q)
 	r.obj = &AgentToken{Token: token}
 
 	rtt, resp, err := a.c.doRequest(r)
 	if err != nil {
-		return nil, 500, err
+		return nil, http.StatusInternalServerError, err
 	}
 	defer closeResponseBody(resp)
 	wm := &WriteMeta{RequestTime: rtt}

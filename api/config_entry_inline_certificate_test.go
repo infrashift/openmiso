@@ -84,7 +84,7 @@ func TestAPI_ConfigEntries_InlineCertificate(t *testing.T) {
 	entry, qm, err := configEntries.Get(InlineCertificate, "cert1", nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
-	assert.NotEqual(t, 0, qm.RequestTime)
+	assert.NotZero(t, qm.RequestTime)
 
 	readCert, ok := entry.(*InlineCertificateConfigEntry)
 	require.True(t, ok)
@@ -98,14 +98,14 @@ func TestAPI_ConfigEntries_InlineCertificate(t *testing.T) {
 	written, wm, err := configEntries.CAS(cert1, readCert.ModifyIndex, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	assert.NotEqual(t, 0, wm.RequestTime)
+	assert.NotZero(t, wm.RequestTime)
 	assert.True(t, written)
 
 	// list it
 	entries, qm, err := configEntries.List(InlineCertificate, nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
-	assert.NotEqual(t, 0, qm.RequestTime)
+	assert.NotZero(t, qm.RequestTime)
 
 	require.Len(t, entries, 1)
 	assert.Equal(t, cert1.Kind, entries[0].GetKind())
@@ -120,7 +120,7 @@ func TestAPI_ConfigEntries_InlineCertificate(t *testing.T) {
 	wm, err = configEntries.Delete(InlineCertificate, cert1.Name, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	assert.NotEqual(t, 0, wm.RequestTime)
+	assert.NotZero(t, wm.RequestTime)
 
 	// try to get it
 	_, _, err = configEntries.Get(InlineCertificate, cert1.Name, nil)

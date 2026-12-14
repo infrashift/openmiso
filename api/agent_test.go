@@ -27,8 +27,7 @@ import (
 
 func TestAPI_AgentSelf(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -37,7 +36,8 @@ func TestAPI_AgentSelf(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	name := info["Config"]["NodeName"].(string)
+	name, ok := info["Config"]["NodeName"].(string)
+	require.True(t, ok, "NodeName is not a string")
 	if name == "" {
 		t.Fatalf("bad: %v", info)
 	}
@@ -46,7 +46,6 @@ func TestAPI_AgentSelf(t *testing.T) {
 func TestAPI_AgentMetrics(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	s.WaitForSerfCheck(t)
@@ -68,8 +67,7 @@ func TestAPI_AgentMetrics(t *testing.T) {
 
 func TestAPI_AgentHost(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 	timer := &retry.Timer{}
@@ -79,7 +77,7 @@ func TestAPI_AgentHost(t *testing.T) {
 			r.Fatalf("err: %v", err)
 		}
 
-		// CollectionTime should exist on all responses
+		// Each response must have CollectionTime.
 		if host["CollectionTime"] == nil {
 			r.Fatalf("missing host response")
 		}
@@ -89,25 +87,24 @@ func TestAPI_AgentHost(t *testing.T) {
 func TestAPI_AgentReload(t *testing.T) {
 	t.Parallel()
 
-	// Create our initial empty config file, to be overwritten later
+	// Make an empty configuration file. The test writes to it later.
 	cfgDir := testutil.TempDir(t, "consul-config")
 
 	cfgFilePath := filepath.Join(cfgDir, "reload.json")
-	configFile, err := os.Create(cfgFilePath)
+	err := os.WriteFile(cfgFilePath, nil, 0o600)
 	if err != nil {
 		t.Fatalf("Unable to create file %v, got error:%v", cfgFilePath, err)
 	}
 
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
-		conf.Args = []string{"-config", configFile.Name()}
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+		conf.Args = []string{"-config", cfgFilePath}
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 
-	// Update the config file with a service definition
+	// Write a service definition to the configuration file.
 	config := `{"services":{"redis":{"port":1234, "Meta": {"some": "meta"}}}}`
-	err = os.WriteFile(configFile.Name(), []byte(config), 0o644)
+	err = os.WriteFile(cfgFilePath, []byte(config), 0o600)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
@@ -139,8 +136,6 @@ func TestAPI_AgentMembersOpts(t *testing.T) {
 	_, s2 := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
 		c.Datacenter = "dc2"
 	})
-	defer s1.Stop()
-	defer s2.Stop()
 
 	agent := c.Agent()
 
@@ -168,8 +163,7 @@ func TestAPI_AgentMembersOpts(t *testing.T) {
 
 func TestAPI_AgentMembers(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -186,7 +180,6 @@ func TestAPI_AgentMembers(t *testing.T) {
 func TestAPI_AgentServiceAndReplaceChecks(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	s.WaitForSerfCheck(t)
@@ -282,8 +275,8 @@ func TestAgent_ServiceRegisterOpts_WithContextTimeout(t *testing.T) {
 }
 
 func TestAPI_NewClient_TokenFileCLIFirstPriority(t *testing.T) {
-	os.Setenv("MISO_HTTP_TOKEN_FILE", "httpTokenFile.txt")
-	os.Setenv("MISO_HTTP_TOKEN", "httpToken")
+	t.Setenv("MISO_HTTP_TOKEN_FILE", "httpTokenFile.txt")
+	t.Setenv("MISO_HTTP_TOKEN", "httpToken")
 	nonExistentTokenFile := "randomTokenFile.txt"
 	config := Config{
 		Token:     "randomToken",
@@ -293,13 +286,11 @@ func TestAPI_NewClient_TokenFileCLIFirstPriority(t *testing.T) {
 	_, err := NewClient(&config)
 	errorMessage := fmt.Sprintf("Error loading token file %s : open %s: no such file or directory", nonExistentTokenFile, nonExistentTokenFile)
 	assert.EqualError(t, err, errorMessage)
-	os.Unsetenv("MISO_HTTP_TOKEN_FILE")
-	os.Unsetenv("MISO_HTTP_TOKEN")
 }
 
 func TestAPI_NewClient_TokenCLISecondPriority(t *testing.T) {
-	os.Setenv("MISO_HTTP_TOKEN_FILE", "httpTokenFile.txt")
-	os.Setenv("MISO_HTTP_TOKEN", "httpToken")
+	t.Setenv("MISO_HTTP_TOKEN_FILE", "httpTokenFile.txt")
+	t.Setenv("MISO_HTTP_TOKEN", "httpToken")
 	tokenString := "randomToken"
 	config := Config{
 		Token: tokenString,
@@ -310,38 +301,32 @@ func TestAPI_NewClient_TokenCLISecondPriority(t *testing.T) {
 		t.Fatalf("Error Initializing new client: %v", err)
 	}
 	assert.Equal(t, c.config.Token, tokenString)
-	os.Unsetenv("MISO_HTTP_TOKEN_FILE")
-	os.Unsetenv("MISO_HTTP_TOKEN")
 }
 
 func TestAPI_NewClient_HttpTokenFileEnvVarThirdPriority(t *testing.T) {
 	nonExistentTokenFileEnvVar := "httpTokenFile.txt"
-	os.Setenv("MISO_HTTP_TOKEN_FILE", nonExistentTokenFileEnvVar)
-	os.Setenv("MISO_HTTP_TOKEN", "httpToken")
+	t.Setenv("MISO_HTTP_TOKEN_FILE", nonExistentTokenFileEnvVar)
+	t.Setenv("MISO_HTTP_TOKEN", "httpToken")
 
 	_, err := NewClient(DefaultConfig())
 	errorMessage := fmt.Sprintf("Error loading token file %s : open %s: no such file or directory", nonExistentTokenFileEnvVar, nonExistentTokenFileEnvVar)
 	assert.EqualError(t, err, errorMessage)
-	os.Unsetenv("MISO_HTTP_TOKEN_FILE")
-	os.Unsetenv("MISO_HTTP_TOKEN")
 }
 
 func TestAPI_NewClient_TokenEnvVarFinalPriority(t *testing.T) {
 	httpTokenEnvVar := "httpToken"
-	os.Setenv("MISO_HTTP_TOKEN", httpTokenEnvVar)
+	t.Setenv("MISO_HTTP_TOKEN", httpTokenEnvVar)
 
 	c, err := NewClient(DefaultConfig())
 	if err != nil {
 		t.Fatalf("Error Initializing new client: %v", err)
 	}
 	assert.Equal(t, c.config.Token, httpTokenEnvVar)
-	os.Unsetenv("MISO_HTTP_TOKEN")
 }
 
 func TestAPI_AgentServices(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	s.WaitForSerfCheck(t)
@@ -383,7 +368,7 @@ func TestAPI_AgentServices(t *testing.T) {
 		t.Fatalf("missing check: %v", checks)
 	}
 
-	// Checks should default to critical
+	// The default status of a check is critical.
 	if chk.Status != HealthCritical {
 		t.Fatalf("Bad: %#v", chk)
 	}
@@ -413,8 +398,7 @@ func TestAPI_AgentServices(t *testing.T) {
 
 func TestAPI_AgentServicesWithFilterOpts(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -450,8 +434,7 @@ func TestAPI_AgentServicesWithFilterOpts(t *testing.T) {
 
 func TestAPI_AgentServices_SidecarService(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -478,11 +461,11 @@ func TestAPI_AgentServices_SidecarService(t *testing.T) {
 		t.Fatalf("missing sidecar service: %v", services)
 	}
 
-	if err := agent.ServiceDeregister("foo"); err != nil {
+	if err = agent.ServiceDeregister("foo"); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Deregister should have removed both service and it's sidecar
+	// The deregistration removes the service and its sidecar.
 	services, err = agent.Services()
 	require.NoError(t, err)
 
@@ -496,8 +479,7 @@ func TestAPI_AgentServices_SidecarService(t *testing.T) {
 
 func TestAPI_AgentServices_ExternalConnectProxy(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -547,8 +529,7 @@ func TestAPI_AgentServices_ExternalConnectProxy(t *testing.T) {
 
 func TestAPI_AgentServices_CheckPassing(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 	reg := &AgentServiceRegistration{
@@ -591,8 +572,7 @@ func TestAPI_AgentServices_CheckPassing(t *testing.T) {
 
 func TestAPI_AgentServices_CheckBadStatus(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 	reg := &AgentServiceRegistration{
@@ -611,8 +591,7 @@ func TestAPI_AgentServices_CheckBadStatus(t *testing.T) {
 
 func TestAPI_AgentServices_CheckID(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 	reg := &AgentServiceRegistration{
@@ -639,8 +618,7 @@ func TestAPI_AgentServices_CheckID(t *testing.T) {
 
 func TestAPI_AgentServiceAddress(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -707,8 +685,7 @@ func TestAPI_AgentServiceAddress(t *testing.T) {
 
 func TestAPI_AgentServiceSocket(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -748,8 +725,7 @@ func TestAPI_AgentServiceSocket(t *testing.T) {
 
 func TestAPI_AgentEnableTagOverride(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -791,8 +767,7 @@ func TestAPI_AgentEnableTagOverride(t *testing.T) {
 
 func TestAPI_AgentServices_MultipleChecks(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -835,8 +810,7 @@ func TestAPI_AgentServices_MultipleChecks(t *testing.T) {
 
 func TestAPI_AgentService(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -876,12 +850,11 @@ func TestAPI_AgentService(t *testing.T) {
 	require.Equal(t, expect, got)
 	require.Equal(t, expect.ContentHash, qm.LastContentHash)
 
-	// Sanity check blocking behavior - this is more thoroughly tested in the
-	// agent endpoint tests but this ensures that the API package is at least
-	// passing the hash param properly.
+	// Do a basic check of the query that blocks. The agent endpoint tests examine
+	// it fully. This test makes sure that the API package sends the hash.
 	opts := QueryOptions{
 		WaitHash: qm.LastContentHash,
-		WaitTime: 100 * time.Millisecond, // Just long enough to be reliably measurable
+		WaitTime: 100 * time.Millisecond, // A time that the test can measure.
 	}
 	start := time.Now()
 	_, _, err = agent.Service("foo", &opts)
@@ -893,7 +866,6 @@ func TestAPI_AgentService(t *testing.T) {
 func TestAPI_AgentSetTTLStatus(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	s.WaitForSerfCheck(t)
@@ -978,7 +950,6 @@ func TestAPI_AgentSetTTLStatus(t *testing.T) {
 func TestAPI_AgentUpdateTTLOpts(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	s.WaitForSerfCheck(t)
@@ -1034,8 +1005,7 @@ func TestAPI_AgentUpdateTTLOpts(t *testing.T) {
 
 func TestAPI_AgentChecks(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -1069,8 +1039,7 @@ func TestAPI_AgentChecks(t *testing.T) {
 
 func TestAPI_AgentChecksWithFilterOpts(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -1095,10 +1064,9 @@ func TestAPI_AgentChecksWithFilterOpts(t *testing.T) {
 
 func TestAPI_AgentScriptCheck(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
 		c.EnableScriptChecks = true
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 
@@ -1158,8 +1126,7 @@ func TestAPI_AgentScriptCheck(t *testing.T) {
 
 func TestAPI_AgentCheckStartPassing(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -1194,7 +1161,6 @@ func TestAPI_AgentCheckStartPassing(t *testing.T) {
 func TestAPI_AgentChecks_serviceBound(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	s.WaitForSerfCheck(t)
@@ -1220,7 +1186,7 @@ func TestAPI_AgentChecks_serviceBound(t *testing.T) {
 	}
 
 	reg.DeregisterCriticalServiceAfter = "90m"
-	if err := agent.CheckRegister(reg); err != nil {
+	if err = agent.CheckRegister(reg); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -1243,10 +1209,9 @@ func TestAPI_AgentChecks_serviceBound(t *testing.T) {
 
 func TestAPI_AgentChecks_Docker(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
 		c.EnableScriptChecks = true
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 
@@ -1292,8 +1257,7 @@ func TestAPI_AgentChecks_Docker(t *testing.T) {
 
 func TestAPI_AgentJoin(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -1302,10 +1266,12 @@ func TestAPI_AgentJoin(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Join ourself
-	addr := info["DebugConfig"]["SerfAdvertiseAddrLAN"].(string)
-	// strip off 'tcp://'
-	addr = addr[len("tcp://"):]
+	// The agent joins itself.
+	addr, ok := info["DebugConfig"]["SerfAdvertiseAddrLAN"].(string)
+	require.True(t, ok, "SerfAdvertiseAddrLAN is not a string")
+	// Remove the `tcp://` prefix.
+	require.True(t, strings.HasPrefix(addr, "tcp://"), "bad address: %q", addr)
+	addr = strings.TrimPrefix(addr, "tcp://")
 	err = agent.Join(addr, false)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -1315,29 +1281,29 @@ func TestAPI_AgentJoin(t *testing.T) {
 func TestAPI_AgentLeave(t *testing.T) {
 	t.Parallel()
 	c1, s1 := makeClient(t)
-	defer s1.Stop()
 
-	c2, s2 := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c2, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.Server = false
 		conf.Bootstrap = false
 	})
-	defer s2.Stop()
 
 	if err := c2.Agent().Join(s1.LANAddr, false); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// We sometimes see an EOF response to this one, depending on timing.
+	// Sometimes this request gets an EOF response. The time of the events
+	// changes the result.
 	err := c2.Agent().Leave()
 	if err != nil && !strings.Contains(err.Error(), "EOF") {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Make sure the second agent's status is 'Left'
+	// Make sure that the status of the second agent is `Left`.
 	members, err := c1.Agent().Members(false)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
+	require.Len(t, members, 2)
 	member := members[0]
 	if member.Name == s1.Config.NodeName {
 		member = members[1]
@@ -1350,7 +1316,6 @@ func TestAPI_AgentLeave(t *testing.T) {
 func TestAPI_AgentForceLeave(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 
@@ -1364,7 +1329,6 @@ func TestAPI_AgentForceLeave(t *testing.T) {
 func TestAPI_AgentForceLeavePrune(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 
@@ -1378,7 +1342,6 @@ func TestAPI_AgentForceLeavePrune(t *testing.T) {
 func TestAPI_AgentForceLeaveOptions(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 
@@ -1391,19 +1354,20 @@ func TestAPI_AgentForceLeaveOptions(t *testing.T) {
 
 func TestAPI_AgentMonitor(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
-	logCh, err := agent.Monitor("debug", nil, nil)
+	stopCh := make(chan struct{})
+	t.Cleanup(func() { close(stopCh) })
+	logCh, err := agent.Monitor("debug", stopCh, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
 	retry.Run(t, func(r *retry.R) {
 		{
-			// Register a service to be sure something happens in secs
+			// Register a service, so that the agent writes a log line soon.
 			serviceReg := &AgentServiceRegistration{
 				Name: "redis",
 			}
@@ -1411,10 +1375,10 @@ func TestAPI_AgentMonitor(t *testing.T) {
 				r.Fatalf("err: %v", err)
 			}
 		}
-		// Wait for the first log message and validate it
+		// Wait for the first log message and verify it.
 		select {
 		case log := <-logCh:
-			if !(strings.Contains(log, "[INFO]") || strings.Contains(log, "[DEBUG]")) {
+			if !strings.Contains(log, "[INFO]") && !strings.Contains(log, "[DEBUG]") {
 				r.Fatalf("bad: %q", log)
 			}
 		case <-time.After(10 * time.Second):
@@ -1425,19 +1389,20 @@ func TestAPI_AgentMonitor(t *testing.T) {
 
 func TestAPI_AgentMonitorJSON(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
-	logCh, err := agent.MonitorJSON("debug", nil, nil)
+	stopCh := make(chan struct{})
+	t.Cleanup(func() { close(stopCh) })
+	logCh, err := agent.MonitorJSON("debug", stopCh, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
 	retry.Run(t, func(r *retry.R) {
 		{
-			// Register a service to be sure something happens in secs
+			// Register a service, so that the agent writes a log line soon.
 			serviceReg := &AgentServiceRegistration{
 				Name: "redis",
 			}
@@ -1445,7 +1410,7 @@ func TestAPI_AgentMonitorJSON(t *testing.T) {
 				r.Fatalf("err: %v", err)
 			}
 		}
-		// Wait for the first log message and validate it is valid JSON
+		// Wait for the first log message and verify that it is valid JSON.
 		select {
 		case log := <-logCh:
 			var output map[string]interface{}
@@ -1458,10 +1423,76 @@ func TestAPI_AgentMonitorJSON(t *testing.T) {
 	})
 }
 
+// TestAPI_AgentMonitor_Stop makes sure that a close of stopCh stops the log
+// stream. The server sends one line and then waits. The monitor must close
+// the channel and the connection.
+func TestAPI_AgentMonitor_Stop(t *testing.T) {
+	t.Parallel()
+	reqDone := make(chan struct{})
+	handler := func(w http.ResponseWriter, req *http.Request) {
+		_, err := w.Write([]byte("line one\n"))
+		assert.NoError(t, err)
+		flusher, ok := w.(http.Flusher)
+		assert.True(t, ok, "the writer is not a flusher")
+		flusher.Flush()
+		<-req.Context().Done()
+		close(reqDone)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(handler))
+	t.Cleanup(srv.Close)
+
+	c, err := NewClient(&Config{Address: srv.Listener.Addr().String()})
+	require.NoError(t, err)
+
+	stopCh := make(chan struct{})
+	logCh, err := c.Agent().Monitor("debug", stopCh, nil)
+	require.NoError(t, err)
+
+	select {
+	case line := <-logCh:
+		require.Equal(t, "line one", line)
+	case <-time.After(10 * time.Second):
+		t.Fatal("no log line")
+	}
+	close(stopCh)
+
+	// Read until the monitor closes the channel.
+	deadline := time.After(10 * time.Second)
+	for open := true; open; {
+		select {
+		case _, open = <-logCh:
+		case <-deadline:
+			t.Fatal("the monitor did not close the channel")
+		}
+	}
+	select {
+	case <-reqDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the monitor did not stop the request")
+	}
+}
+
+// TestAPI_AgentNodeName_Missing makes sure that NodeName returns an error
+// when the response has no node name.
+func TestAPI_AgentNodeName_Missing(t *testing.T) {
+	t.Parallel()
+	handler := func(w http.ResponseWriter, _ *http.Request) {
+		_, err := w.Write([]byte(`{"Config":{}}`))
+		assert.NoError(t, err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(handler))
+	t.Cleanup(srv.Close)
+
+	c, err := NewClient(&Config{Address: srv.Listener.Addr().String()})
+	require.NoError(t, err)
+
+	_, err = c.Agent().NodeName()
+	require.Error(t, err)
+}
+
 func TestAPI_ServiceMaintenanceOpts(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -1481,7 +1512,7 @@ func TestAPI_ServiceMaintenanceOpts(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Ensure a critical check was added
+	// Make sure that the agent added a critical check.
 	checks, err := agent.Checks()
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -1493,6 +1524,9 @@ func TestAPI_ServiceMaintenanceOpts(t *testing.T) {
 			if check.Status != HealthCritical || check.Notes != "broken" {
 				t.Fatalf("bad: %#v", checks)
 			}
+			if check.Type != "maintenance" {
+				t.Fatalf("expected type 'maintenance', got %s", check.Type)
+			}
 		}
 	}
 	if !found {
@@ -1500,11 +1534,11 @@ func TestAPI_ServiceMaintenanceOpts(t *testing.T) {
 	}
 
 	// Disable maintenance mode
-	if err := agent.DisableServiceMaintenanceOpts("redis", opts); err != nil {
+	if err = agent.DisableServiceMaintenanceOpts("redis", opts); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Ensure the critical health check was removed
+	// Make sure that the agent removed the critical health check.
 	checks, err = agent.Checks()
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -1513,16 +1547,12 @@ func TestAPI_ServiceMaintenanceOpts(t *testing.T) {
 		if strings.Contains(check.CheckID, "maintenance") {
 			t.Fatalf("should have removed health check")
 		}
-		if check.Type != "maintenance" {
-			t.Fatalf("expected type 'maintenance', got %s", check.Type)
-		}
 	}
 }
 
 func TestAPI_NodeMaintenance(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	s.WaitForSerfCheck(t)
@@ -1532,7 +1562,7 @@ func TestAPI_NodeMaintenance(t *testing.T) {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Check that a critical check was added
+	// Make sure that the agent added a critical check.
 	checks, err := agent.Checks()
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -1544,6 +1574,9 @@ func TestAPI_NodeMaintenance(t *testing.T) {
 			if check.Status != HealthCritical || check.Notes != "broken" {
 				t.Fatalf("bad: %#v", checks)
 			}
+			if check.Type != "maintenance" {
+				t.Fatalf("expected type 'maintenance', got %s", check.Type)
+			}
 		}
 	}
 	if !found {
@@ -1551,11 +1584,11 @@ func TestAPI_NodeMaintenance(t *testing.T) {
 	}
 
 	// Disable maintenance mode
-	if err := agent.DisableNodeMaintenance(); err != nil {
+	if err = agent.DisableNodeMaintenance(); err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Ensure the check was removed
+	// Make sure that the agent removed the check.
 	checks, err = agent.Checks()
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -1564,16 +1597,12 @@ func TestAPI_NodeMaintenance(t *testing.T) {
 		if strings.Contains(check.CheckID, "maintenance") {
 			t.Fatalf("should have removed health check")
 		}
-		if check.Type != "maintenance" {
-			t.Fatalf("expected type 'maintenance', got %s", check.Type)
-		}
 	}
 }
 
 func TestAPI_AgentUpdateToken(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	t.Run("update each token", func(t *testing.T) {
 		agent := c.Agent()
@@ -1599,8 +1628,8 @@ func TestAPI_AgentUpdateToken(t *testing.T) {
 	})
 
 	t.Run("new with 403s", func(t *testing.T) {
-		failer := func(w http.ResponseWriter, req *http.Request) {
-			w.WriteHeader(403)
+		failer := func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
 		}
 		authdeny := httptest.NewServer(http.HandlerFunc(failer))
 		defer authdeny.Close()
@@ -1636,13 +1665,12 @@ func TestAPI_AgentUpdateToken(t *testing.T) {
 func TestAPI_AgentConnectCARoots_empty(t *testing.T) {
 	t.Parallel()
 
-	c, s := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
-		// Explicitly disable Connect to prevent CA being bootstrapped
+	c, _ := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
+		// Disable Connect, so that the server does not make a CA.
 		c.Connect = map[string]interface{}{
 			"enabled": false,
 		}
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 	_, _, err := agent.ConnectCARoots(nil)
@@ -1654,7 +1682,6 @@ func TestAPI_AgentConnectCARoots_list(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	s.WaitForSerfCheck(t)
@@ -1668,9 +1695,9 @@ func TestAPI_AgentConnectCALeaf(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t)
-	defer s.Stop()
 
-	// ensure we don't try to sign a leaf cert before connect has been initialized
+	// Wait for the CA root, so that the test does not sign a leaf certificate
+	// before Connect starts.
 	s.WaitForActiveCARoot(t)
 
 	agent := c.Agent()
@@ -1700,14 +1727,13 @@ func TestAPI_AgentConnectCALeaf(t *testing.T) {
 func TestAPI_AgentConnectAuthorize(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	s.WaitForSerfCheck(t)
 	params := &AgentAuthorizeParams{
 		Target:           "foo",
 		ClientCertSerial: "fake",
-		// Importing connect.TestSpiffeIDService creates an import cycle
+		// An import of `connect.TestSpiffeIDService` makes an import cycle.
 		ClientCertURI: "spiffe://11111111-2222-3333-4444-555555555555.miso/ns/default/dc/ny1/svc/web",
 	}
 	auth, err := agent.ConnectAuthorize(params)
@@ -1718,8 +1744,7 @@ func TestAPI_AgentConnectAuthorize(t *testing.T) {
 
 func TestAPI_AgentHealthServiceOpts(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -1837,11 +1862,9 @@ func TestAgentService_JSON_OmitTaggedAdddresses(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		name := tc.name
-		as := tc.as
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			data, err := json.Marshal(as)
+			data, err := json.Marshal(tc.as)
 			require.NoError(t, err)
 			var raw map[string]interface{}
 			err = json.Unmarshal(data, &raw)
@@ -1854,8 +1877,7 @@ func TestAgentService_JSON_OmitTaggedAdddresses(t *testing.T) {
 
 func TestAgentService_Register_MeshGateway(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -1885,8 +1907,7 @@ func TestAgentService_Register_MeshGateway(t *testing.T) {
 
 func TestAgentService_Register_TerminatingGateway(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 
@@ -1916,8 +1937,7 @@ func TestAgentService_Register_TerminatingGateway(t *testing.T) {
 
 func TestAgentService_ExposeChecks(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 

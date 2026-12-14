@@ -59,14 +59,14 @@ func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 		_, setWM, setErr := configEntries.Set(entry, nil)
 		require.NoError(t, setErr)
 		require.NotNil(t, setWM)
-		require.NotEqual(t, 0, setWM.RequestTime)
+		require.NotZero(t, setWM.RequestTime)
 	}
 
 	// get one
 	entry, qm, err := configEntries.Get(ServiceIntentions, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
-	require.NotEqual(t, 0, qm.RequestTime)
+	require.NotZero(t, qm.RequestTime)
 
 	// verify it
 	readIxn, ok := entry.(*ServiceIntentionsConfigEntry)
@@ -87,7 +87,7 @@ func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 	written, wm, err := configEntries.CAS(entries[0], readIxn.ModifyIndex, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 	require.True(t, written)
 
 	// update no cas
@@ -96,13 +96,13 @@ func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 	_, wm, err = configEntries.Set(entries[0], nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// list them
 	gotEntries, qm, err := configEntries.List(ServiceIntentions, nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
-	require.NotEqual(t, 0, qm.RequestTime)
+	require.NotZero(t, qm.RequestTime)
 	require.Len(t, gotEntries, 2)
 
 	for _, entry = range gotEntries {
@@ -130,7 +130,7 @@ func TestAPI_ConfigEntries_ServiceIntentions(t *testing.T) {
 	wm, err = configEntries.Delete(ServiceIntentions, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// verify deletion
 	_, _, err = configEntries.Get(ServiceIntentions, "foo", nil)

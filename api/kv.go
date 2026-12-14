@@ -12,62 +12,60 @@ import (
 	"strings"
 )
 
-// KVPair is used to represent a single K/V entry
+// KVPair is one entry of the key/value store.
 type KVPair struct {
-	// Key is the name of the key. It is also part of the URL path when accessed
-	// via the API.
+	// Key is the name of the key. An API request puts it in the URL path.
 	Key string
 
-	// CreateIndex holds the index corresponding the creation of this KVPair. This
-	// is a read-only field.
+	// CreateIndex is the index at which the server made the entry. Only the
+	// server sets this field.
 	CreateIndex uint64
 
-	// ModifyIndex is used for the Check-And-Set operations and can also be fed
-	// back into the WaitIndex of the QueryOptions in order to perform blocking
-	// queries.
+	// ModifyIndex is the index for the check-and-set operations. You can also
+	// put it in the WaitIndex of the QueryOptions to make a query that waits
+	// for a change.
 	ModifyIndex uint64
 
-	// LockIndex holds the index corresponding to a lock on this key, if any. This
-	// is a read-only field.
+	// LockIndex is the number of times that a session got the lock of the
+	// key. Only the server sets this field.
 	LockIndex uint64
 
-	// Flags are any user-defined flags on the key. It is up to the implementer
-	// to check these values, since Consul does not treat them specially.
+	// Flags is a value that the user sets. Consul does not read the flags.
+	// The application must examine them.
 	Flags uint64
 
-	// Value is the value for the key. This can be any value, but it will be
-	// base64 encoded upon transport.
+	// Value is the value of the key. It can be any data. The transport encodes
+	// it as base64.
 	Value []byte
 
-	// Session is a string representing the ID of the session. Any other
-	// interactions with this key over the same session must specify the same
-	// session ID.
+	// Session is the ID of the session that holds the lock of the key. Each
+	// other lock operation on this key must use the same session ID.
 	Session string
 
-	// Namespace is the namespace the KVPair is associated with
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the KVPair. Only Consul Enterprise has
+	// namespaces.
 	Namespace string `json:",omitempty"`
 
-	// Partition is the partition the KVPair is associated with
-	// Admin Partition is a Consul Enterprise feature.
+	// Partition is the admin partition of the KVPair. Only Consul Enterprise
+	// has admin partitions.
 	Partition string `json:",omitempty"`
 }
 
-// KVPairs is a list of KVPair objects
+// KVPairs is a list of KVPair entries.
 type KVPairs []*KVPair
 
-// KV is used to manipulate the K/V API
+// KV gives access to the key/value endpoints.
 type KV struct {
 	c *Client
 }
 
-// KV is used to return a handle to the K/V apis
+// KV returns a handle to the key/value endpoints.
 func (c *Client) KV() *KV {
 	return &KV{c}
 }
 
-// Get is used to lookup a single key. The returned pointer
-// to the KVPair will be nil if the key does not exist.
+// Get returns the entry of one key. If the key does not exist, the KVPair is
+// nil and the error is nil.
 func (k *KV) Get(key string, q *QueryOptions) (*KVPair, *QueryMeta, error) {
 	resp, qm, err := k.getInternal(key, nil, q)
 	if err != nil {
@@ -88,7 +86,7 @@ func (k *KV) Get(key string, q *QueryOptions) (*KVPair, *QueryMeta, error) {
 	return nil, qm, nil
 }
 
-// List is used to lookup all keys under a prefix
+// List returns all the entries with the prefix.
 func (k *KV) List(prefix string, q *QueryOptions) (KVPairs, *QueryMeta, error) {
 	resp, qm, err := k.getInternal(prefix, map[string]string{"recurse": ""}, q)
 	if err != nil {
@@ -106,8 +104,8 @@ func (k *KV) List(prefix string, q *QueryOptions) (KVPairs, *QueryMeta, error) {
 	return entries, qm, nil
 }
 
-// Keys is used to list all the keys under a prefix. Optionally,
-// a separator can be used to limit the responses.
+// Keys returns all the keys with the prefix. If separator is not empty, the
+// server returns only the keys up to the first separator after the prefix.
 func (k *KV) Keys(prefix, separator string, q *QueryOptions) ([]string, *QueryMeta, error) {
 	params := map[string]string{"keys": ""}
 	if separator != "" {
@@ -129,8 +127,11 @@ func (k *KV) Keys(prefix, separator string, q *QueryOptions) ([]string, *QueryMe
 	return entries, qm, nil
 }
 
+// getInternal sends a GET request for key with the query parameters params.
+// For a 404 response, it closes the body and returns a nil response. Else,
+// the caller must close the body of the response.
 func (k *KV) getInternal(key string, params map[string]string, q *QueryOptions) (*http.Response, *QueryMeta, error) {
-	r := k.c.newRequest("GET", "/v1/kv/"+strings.TrimPrefix(key, "/"))
+	r := k.c.newRequest(http.MethodGet, "/v1/kv/"+strings.TrimPrefix(key, "/"))
 	r.setQueryOptions(q)
 	for param, val := range params {
 		r.params.Set(param, val)
@@ -140,8 +141,7 @@ func (k *KV) getInternal(key string, params map[string]string, q *QueryOptions) 
 		return nil, nil, err
 	}
 
-	err = requireHTTPCodes(resp, 200, 404)
-	if err != nil {
+	if err := requireHTTPCodes(resp, http.StatusOK, http.StatusNotFound); err != nil {
 		return nil, nil, err
 	}
 
@@ -149,7 +149,7 @@ func (k *KV) getInternal(key string, params map[string]string, q *QueryOptions) 
 	parseQueryMeta(resp, qm)
 	qm.RequestTime = rtt
 
-	if resp.StatusCode == 404 {
+	if resp.StatusCode == http.StatusNotFound {
 		closeResponseBody(resp)
 		return nil, qm, nil
 	}
@@ -157,112 +157,103 @@ func (k *KV) getInternal(key string, params map[string]string, q *QueryOptions) 
 	return resp, qm, nil
 }
 
-// Put is used to write a new value. Only the
-// Key, Flags and Value is respected.
+// Put writes the value of a key. It uses only the Key, Flags and Value of p.
 func (k *KV) Put(p *KVPair, q *WriteOptions) (*WriteMeta, error) {
-	params := make(map[string]string, 1)
-	if p.Flags != 0 {
-		params["flags"] = strconv.FormatUint(p.Flags, 10)
-	}
-	_, wm, err := k.put(p.Key, params, p.Value, q)
+	_, wm, err := k.put(p.Key, flagParams(p, 0), p.Value, q)
 	return wm, err
 }
 
-// CAS is used for a Check-And-Set operation. The Key,
-// ModifyIndex, Flags and Value are respected. Returns true
-// on success or false on failures.
+// CAS is a check-and-set operation. It uses only the Key, ModifyIndex, Flags
+// and Value of p. It returns true if the write succeeded, and false if the
+// index did not agree.
 func (k *KV) CAS(p *KVPair, q *WriteOptions) (bool, *WriteMeta, error) {
-	params := make(map[string]string, 2)
-	if p.Flags != 0 {
-		params["flags"] = strconv.FormatUint(p.Flags, 10)
-	}
-	params["cas"] = strconv.FormatUint(p.ModifyIndex, 10)
+	params := flagParams(p, 1)
+	params[string(KVCAS)] = strconv.FormatUint(p.ModifyIndex, 10)
 	return k.put(p.Key, params, p.Value, q)
 }
 
-// Acquire is used for a lock acquisition operation. The Key,
-// Flags, Value and Session are respected. Returns true
-// on success or false on failures.
+// `Acquire` tries to get the lock of a key for a session. It uses only the
+// Key, Flags, Value and Session of p. It returns true if the session got the
+// lock, and false if not.
+//
+//nolint:revive // exported: STE does not permit the public name, so it is in backticks (ADR-0023).
 func (k *KV) Acquire(p *KVPair, q *WriteOptions) (bool, *WriteMeta, error) {
-	params := make(map[string]string, 2)
-	if p.Flags != 0 {
-		params["flags"] = strconv.FormatUint(p.Flags, 10)
-	}
+	params := flagParams(p, 1)
 	params["acquire"] = p.Session
 	return k.put(p.Key, params, p.Value, q)
 }
 
-// Release is used for a lock release operation. The Key,
-// Flags, Value and Session are respected. Returns true
-// on success or false on failures.
+// Release releases the lock of a key that the session holds. It uses only
+// the Key, Flags, Value and Session of p. It returns true if the operation
+// succeeded, and false if not.
 func (k *KV) Release(p *KVPair, q *WriteOptions) (bool, *WriteMeta, error) {
-	params := make(map[string]string, 2)
-	if p.Flags != 0 {
-		params["flags"] = strconv.FormatUint(p.Flags, 10)
-	}
+	params := flagParams(p, 1)
 	params["release"] = p.Session
 	return k.put(p.Key, params, p.Value, q)
 }
 
+// flagParams returns the query parameters with the flags of p. The map has
+// space for `extra` more parameters.
+func flagParams(p *KVPair, extra int) map[string]string {
+	params := make(map[string]string, 1+extra)
+	if p.Flags != 0 {
+		params["flags"] = strconv.FormatUint(p.Flags, 10)
+	}
+	return params
+}
+
+// put sends a PUT request with body for key. It returns true if the response
+// body has `true`.
 func (k *KV) put(key string, params map[string]string, body []byte, q *WriteOptions) (bool, *WriteMeta, error) {
-	if len(key) > 0 && key[0] == '/' {
-		return false, nil, fmt.Errorf("Invalid key. Key must not begin with a '/': %s", key)
+	if strings.HasPrefix(key, "/") {
+		return false, nil, fmt.Errorf("invalid key. Key must not begin with a '/': %s", key)
 	}
 
-	r := k.c.newRequest("PUT", "/v1/kv/"+key)
+	r := k.c.newRequest(http.MethodPut, "/v1/kv/"+key)
 	r.setWriteOptions(q)
 	for param, val := range params {
 		r.params.Set(param, val)
 	}
 	r.body = bytes.NewReader(body)
 	r.header.Set("Content-Type", "application/octet-stream")
-	rtt, resp, err := k.c.doRequest(r)
-	if err != nil {
-		return false, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return false, nil, err
-	}
-
-	qm := &WriteMeta{}
-	qm.RequestTime = rtt
-
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, resp.Body); err != nil {
-		return false, nil, fmt.Errorf("Failed to read response: %v", err)
-	}
-	res := strings.Contains(buf.String(), "true")
-	return res, qm, nil
+	return k.doBoolRequest(r)
 }
 
-// Delete is used to delete a single key
+// Delete deletes one key.
 func (k *KV) Delete(key string, w *WriteOptions) (*WriteMeta, error) {
 	_, qm, err := k.deleteInternal(key, nil, w)
 	return qm, err
 }
 
-// DeleteCAS is used for a Delete Check-And-Set operation. The Key
-// and ModifyIndex are respected. Returns true on success or false on failures.
+// DeleteCAS is a check-and-set delete operation. It uses only the Key and
+// ModifyIndex of p. It returns true if the delete succeeded, and false if
+// the index did not agree.
 func (k *KV) DeleteCAS(p *KVPair, q *WriteOptions) (bool, *WriteMeta, error) {
 	params := map[string]string{
-		"cas": strconv.FormatUint(p.ModifyIndex, 10),
+		string(KVCAS): strconv.FormatUint(p.ModifyIndex, 10),
 	}
 	return k.deleteInternal(p.Key, params, q)
 }
 
-// DeleteTree is used to delete all keys under a prefix
+// DeleteTree deletes all the keys with the prefix.
 func (k *KV) DeleteTree(prefix string, w *WriteOptions) (*WriteMeta, error) {
 	_, qm, err := k.deleteInternal(prefix, map[string]string{"recurse": ""}, w)
 	return qm, err
 }
 
+// deleteInternal sends a DELETE request for key with the query parameters
+// params. It returns true if the response body has `true`.
 func (k *KV) deleteInternal(key string, params map[string]string, q *WriteOptions) (bool, *WriteMeta, error) {
-	r := k.c.newRequest("DELETE", "/v1/kv/"+strings.TrimPrefix(key, "/"))
+	r := k.c.newRequest(http.MethodDelete, "/v1/kv/"+strings.TrimPrefix(key, "/"))
 	r.setWriteOptions(q)
 	for param, val := range params {
 		r.params.Set(param, val)
 	}
+	return k.doBoolRequest(r)
+}
+
+// doBoolRequest sends r and returns true if the response body has `true`.
+func (k *KV) doBoolRequest(r *request) (bool, *WriteMeta, error) {
 	rtt, resp, err := k.c.doRequest(r)
 	if err != nil {
 		return false, nil, err
@@ -272,21 +263,20 @@ func (k *KV) deleteInternal(key string, params map[string]string, q *WriteOption
 		return false, nil, err
 	}
 
-	qm := &WriteMeta{}
-	qm.RequestTime = rtt
-
 	var buf bytes.Buffer
 	if _, err := io.Copy(&buf, resp.Body); err != nil {
-		return false, nil, fmt.Errorf("Failed to read response: %v", err)
+		return false, nil, fmt.Errorf("Failed to read response: %w", err) //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023).
 	}
 	res := strings.Contains(buf.String(), "true")
-	return res, qm, nil
+
+	wm := &WriteMeta{RequestTime: rtt}
+	return res, wm, nil
 }
 
-// The Txn function has been deprecated from the KV object; please see the Txn
-// object for more information about Transactions.
+// Txn runs a transaction of key/value operations. It is an old method. Use
+// the Txn type, which permits more types of operations.
 func (k *KV) Txn(txn KVTxnOps, q *QueryOptions) (bool, *KVTxnResponse, *QueryMeta, error) {
-	var ops TxnOps
+	ops := make(TxnOps, 0, len(txn))
 	for _, op := range txn {
 		ops = append(ops, &TxnOp{KV: op})
 	}
@@ -296,7 +286,7 @@ func (k *KV) Txn(txn KVTxnOps, q *QueryOptions) (bool, *KVTxnResponse, *QueryMet
 		return false, nil, nil, err
 	}
 
-	// Convert from the internal format.
+	// Change the results from the internal format.
 	kvResp := KVTxnResponse{
 		Errors: txnResp.Errors,
 	}

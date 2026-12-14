@@ -10,18 +10,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAPI_ClientPutGetDelete(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	kv := c.KV()
 
 	s.WaitForSerfCheck(t)
-	// Get a get without a key
+	// Get a key that does not exist.
 	key := testKey()
 	pair, _, err := kv.Get(key, nil)
 	if err != nil {
@@ -33,20 +33,20 @@ func TestAPI_ClientPutGetDelete(t *testing.T) {
 
 	value := []byte("test")
 
-	// Put a key that begins with a '/', this should fail
+	// Put a key that begins with a '/'. This must fail.
 	invalidKey := "/test"
 	p := &KVPair{Key: invalidKey, Flags: 42, Value: value}
-	if _, err := kv.Put(p, nil); err == nil {
+	if _, err = kv.Put(p, nil); err == nil {
 		t.Fatalf("Invalid key not detected: %s", invalidKey)
 	}
 
-	// Put the key
+	// Put the key.
 	p = &KVPair{Key: key, Flags: 42, Value: value}
-	if _, err := kv.Put(p, nil); err != nil {
+	if _, err = kv.Put(p, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Get should work
+	// Get must succeed.
 	pair, meta, err := kv.Get(key, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -64,12 +64,12 @@ func TestAPI_ClientPutGetDelete(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta)
 	}
 
-	// Delete
-	if _, err := kv.Delete(key, nil); err != nil {
+	// Delete the key.
+	if _, err = kv.Delete(key, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Get should fail
+	// Get must not find the key.
 	pair, _, err = kv.Get(key, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -81,19 +81,18 @@ func TestAPI_ClientPutGetDelete(t *testing.T) {
 
 func TestAPI_ClientList_DeleteRecurse(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	kv := c.KV()
 
-	// Generate some test keys
+	// Make some test keys.
 	prefix := testKey()
 	var keys []string
 	for i := 0; i < 100; i++ {
 		keys = append(keys, path.Join(prefix, testKey()))
 	}
 
-	// Set values
+	// Set the values.
 	value := []byte("test")
 	for _, key := range keys {
 		p := &KVPair{Key: key, Value: value}
@@ -102,7 +101,7 @@ func TestAPI_ClientList_DeleteRecurse(t *testing.T) {
 		}
 	}
 
-	// List the values
+	// List the values.
 	pairs, meta, err := kv.List(prefix, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -119,12 +118,12 @@ func TestAPI_ClientList_DeleteRecurse(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta)
 	}
 
-	// Delete all
-	if _, err := kv.DeleteTree(prefix, nil); err != nil {
+	// Delete all the keys.
+	if _, err = kv.DeleteTree(prefix, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// List the values
+	// List the values.
 	pairs, _, err = kv.List(prefix, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -136,12 +135,11 @@ func TestAPI_ClientList_DeleteRecurse(t *testing.T) {
 
 func TestAPI_ClientDeleteCAS(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	kv := c.KV()
 
-	// Put the key
+	// Put the key.
 	key := testKey()
 	value := []byte("test")
 	p := &KVPair{Key: key, Value: value}
@@ -151,7 +149,7 @@ func TestAPI_ClientDeleteCAS(t *testing.T) {
 		t.Fatalf("CAS failure")
 	}
 
-	// Get should work
+	// Get must succeed.
 	pair, meta, err := kv.Get(key, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -163,7 +161,7 @@ func TestAPI_ClientDeleteCAS(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta)
 	}
 
-	// CAS update with bad index
+	// A CAS update with an incorrect index.
 	p.ModifyIndex = 1
 	if work, _, err := kv.DeleteCAS(p, nil); err != nil {
 		t.Fatalf("err: %v", err)
@@ -171,7 +169,7 @@ func TestAPI_ClientDeleteCAS(t *testing.T) {
 		t.Fatalf("unexpected CAS")
 	}
 
-	// CAS update with valid index
+	// A CAS update with the correct index.
 	p.ModifyIndex = meta.LastIndex
 	if work, _, err := kv.DeleteCAS(p, nil); err != nil {
 		t.Fatalf("err: %v", err)
@@ -182,12 +180,11 @@ func TestAPI_ClientDeleteCAS(t *testing.T) {
 
 func TestAPI_ClientCAS(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	kv := c.KV()
 
-	// Put the key
+	// Put the key.
 	key := testKey()
 	value := []byte("test")
 	p := &KVPair{Key: key, Value: value}
@@ -197,7 +194,7 @@ func TestAPI_ClientCAS(t *testing.T) {
 		t.Fatalf("CAS failure")
 	}
 
-	// Get should work
+	// Get must succeed.
 	pair, meta, err := kv.Get(key, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -209,7 +206,7 @@ func TestAPI_ClientCAS(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta)
 	}
 
-	// CAS update with bad index
+	// A CAS update with an incorrect index.
 	newVal := []byte("foo")
 	p.Value = newVal
 	p.ModifyIndex = 1
@@ -219,7 +216,7 @@ func TestAPI_ClientCAS(t *testing.T) {
 		t.Fatalf("unexpected CAS")
 	}
 
-	// CAS update with valid index
+	// A CAS update with the correct index.
 	p.ModifyIndex = meta.LastIndex
 	if work, _, err := kv.CAS(p, nil); err != nil {
 		t.Fatalf("err: %v", err)
@@ -231,12 +228,11 @@ func TestAPI_ClientCAS(t *testing.T) {
 func TestAPI_ClientWatchGet(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	kv := c.KV()
 
 	s.WaitForSerfCheck(t)
-	// Get a get without a key
+	// Get a key that does not exist.
 	key := testKey()
 	pair, meta, err := kv.Get(key, nil)
 	if err != nil {
@@ -249,19 +245,19 @@ func TestAPI_ClientWatchGet(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta)
 	}
 
-	// Put the key
+	// Put the key.
 	value := []byte("test")
-	doneCh := make(chan error)
+	// The channel has a buffer, so the goroutine does not block if the test
+	// stops early.
+	doneCh := make(chan error, 1)
 	go func() {
-		kv := c.KV()
-
 		time.Sleep(100 * time.Millisecond)
 		p := &KVPair{Key: key, Flags: 42, Value: value}
-		_, err := kv.Put(p, nil)
-		doneCh <- err
+		_, putErr := c.KV().Put(p, nil)
+		doneCh <- putErr
 	}()
 
-	// Get should work
+	// Get must succeed.
 	options := &QueryOptions{WaitIndex: meta.LastIndex}
 	pair, meta2, err := kv.Get(key, options)
 	if err != nil {
@@ -280,19 +276,18 @@ func TestAPI_ClientWatchGet(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta2)
 	}
 
-	// Block until put finishes to avoid a race between it and deferred s.Stop()
+	// Wait for the put. Then the put and the stop of the server do not race.
 	err = <-doneCh
 	require.NoError(t, err)
 }
 
 func TestAPI_ClientWatchList(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	kv := c.KV()
 
-	// Get a get without a key
+	// Get a key that does not exist.
 	prefix := testKey()
 	key := path.Join(prefix, testKey())
 	pairs, meta, err := kv.List(prefix, nil)
@@ -306,19 +301,19 @@ func TestAPI_ClientWatchList(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta)
 	}
 
-	// Put the key
+	// Put the key.
 	value := []byte("test")
-	doneCh := make(chan error)
+	// The channel has a buffer, so the goroutine does not block if the test
+	// stops early.
+	doneCh := make(chan error, 1)
 	go func() {
-		kv := c.KV()
-
 		time.Sleep(100 * time.Millisecond)
 		p := &KVPair{Key: key, Flags: 42, Value: value}
-		_, err := kv.Put(p, nil)
-		doneCh <- err
+		_, putErr := c.KV().Put(p, nil)
+		doneCh <- putErr
 	}()
 
-	// Get should work
+	// Get must succeed.
 	options := &QueryOptions{WaitIndex: meta.LastIndex}
 	pairs, meta2, err := kv.List(prefix, options)
 	if err != nil {
@@ -337,26 +332,25 @@ func TestAPI_ClientWatchList(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta2)
 	}
 
-	// Block until put finishes to avoid a race between it and deferred s.Stop()
+	// Wait for the put. Then the put and the stop of the server do not race.
 	err = <-doneCh
 	require.NoError(t, err)
 }
 
 func TestAPI_ClientKeys_DeleteRecurse(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	kv := c.KV()
 
-	// Generate some test keys
+	// Make some test keys.
 	prefix := testKey()
 	var keys []string
 	for i := 0; i < 100; i++ {
 		keys = append(keys, path.Join(prefix, testKey()))
 	}
 
-	// Set values
+	// Set the values.
 	value := []byte("test")
 	for _, key := range keys {
 		p := &KVPair{Key: key, Value: value}
@@ -365,7 +359,7 @@ func TestAPI_ClientKeys_DeleteRecurse(t *testing.T) {
 		}
 	}
 
-	// List the values
+	// List the keys.
 	out, meta, err := kv.Keys(prefix, "", nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -377,12 +371,12 @@ func TestAPI_ClientKeys_DeleteRecurse(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta)
 	}
 
-	// Delete all
-	if _, err := kv.DeleteTree(prefix, nil); err != nil {
+	// Delete all the keys.
+	if _, err = kv.DeleteTree(prefix, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	// List the values
+	// List the keys.
 	out, _, err = kv.Keys(prefix, "", nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -395,31 +389,34 @@ func TestAPI_ClientKeys_DeleteRecurse(t *testing.T) {
 func TestAPI_ClientAcquireRelease(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
 	session := c.Session()
 	kv := c.KV()
 
-	// Make a session
+	// Make a session.
 	id, _, err := session.CreateNoChecks(nil, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	t.Cleanup(func() {
+		_, destroyErr := session.Destroy(id, nil)
+		assert.NoError(t, destroyErr)
+	})
 
-	// Acquire the key
+	// Get the lock of the key.
 	key := testKey()
 	value := []byte("test")
 	p := &KVPair{Key: key, Value: value, Session: id}
-	if work, _, err := kv.Acquire(p, nil); err != nil {
+	work, _, err := kv.Acquire(p, nil)
+	if err != nil {
 		t.Fatalf("err: %v", err)
 	} else if !work {
 		t.Fatalf("Lock failure")
 	}
 
-	// Get should work
+	// Get must succeed.
 	pair, meta, err := kv.Get(key, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -437,14 +434,14 @@ func TestAPI_ClientAcquireRelease(t *testing.T) {
 		t.Fatalf("unexpected value: %#v", meta)
 	}
 
-	// Release
-	if work, _, err := kv.Release(p, nil); err != nil {
+	// Release the lock.
+	if work, _, err = kv.Release(p, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	} else if !work {
 		t.Fatalf("Release fail")
 	}
 
-	// Get should work
+	// Get must succeed.
 	pair, meta, err = kv.Get(key, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)
@@ -466,7 +463,6 @@ func TestAPI_ClientAcquireRelease(t *testing.T) {
 func TestAPI_KVClientTxn(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -478,9 +474,12 @@ func TestAPI_KVClientTxn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	t.Cleanup(func() {
+		_, destroyErr := session.Destroy(id, nil)
+		assert.NoError(t, destroyErr)
+	})
 
-	// Acquire and get the key via a transaction, but don't supply a valid
+	// Lock and get the key in a transaction, but do not give a valid
 	// session.
 	key := testKey()
 	value := []byte("test")
@@ -499,7 +498,7 @@ func TestAPI_KVClientTxn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	} else if ok {
-		t.Fatalf("transaction should have failed")
+		t.Fatalf("transaction did not fail")
 	}
 
 	if ret == nil || len(ret.Errors) != 2 || len(ret.Results) != 0 {
@@ -511,7 +510,7 @@ func TestAPI_KVClientTxn(t *testing.T) {
 		t.Fatalf("bad: %v", ret.Errors[0])
 	}
 
-	// Now poke in a real session and try again.
+	// Now set a real session and try again.
 	txn[0].Session = id
 	ok, ret, _, err = kv.Txn(txn, nil)
 	if err != nil {
@@ -563,7 +562,7 @@ func TestAPI_KVClientTxn(t *testing.T) {
 		}
 	}
 
-	// Sanity check using the regular GET API.
+	// Do a check with the usual GET API.
 	pair, meta, err := kv.Get(key, nil)
 	if err != nil {
 		t.Fatalf("err: %v", err)

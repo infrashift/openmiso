@@ -17,8 +17,7 @@ import (
 
 func TestAPI_CatalogDatacenters(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 	retry.Run(t, func(r *retry.R) {
@@ -35,7 +34,6 @@ func TestAPI_CatalogDatacenters(t *testing.T) {
 func TestAPI_CatalogNodes(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 	catalog := c.Catalog()
@@ -75,21 +73,20 @@ func TestAPI_CatalogNodes(t *testing.T) {
 func TestAPI_CatalogNodes_MetaFilter(t *testing.T) {
 	t.Parallel()
 	meta := map[string]string{"somekey": "somevalue"}
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeMeta = meta
 	})
-	defer s.Stop()
 
 	catalog := c.Catalog()
-	// Make sure we get the node back when filtering by its metadata
+	// Make sure that the node metadata filter returns the node.
 	retry.Run(t, func(r *retry.R) {
-		nodes, meta, err := catalog.Nodes(&QueryOptions{NodeMeta: meta})
+		nodes, qm, err := catalog.Nodes(&QueryOptions{NodeMeta: meta})
 		if err != nil {
 			r.Fatal(err)
 		}
 
-		if meta.LastIndex == 0 {
-			r.Fatalf("Bad: %v", meta)
+		if qm.LastIndex == 0 {
+			r.Fatalf("Bad: %v", qm)
 		}
 
 		if len(nodes) == 0 {
@@ -110,14 +107,14 @@ func TestAPI_CatalogNodes_MetaFilter(t *testing.T) {
 	})
 
 	retry.Run(t, func(r *retry.R) {
-		// Get nothing back when we use an invalid filter
-		nodes, meta, err := catalog.Nodes(&QueryOptions{NodeMeta: map[string]string{"nope": "nope"}})
+		// A filter that agrees with no node returns no node.
+		nodes, qm, err := catalog.Nodes(&QueryOptions{NodeMeta: map[string]string{"nope": "nope"}})
 		if err != nil {
 			r.Fatal(err)
 		}
 
-		if meta.LastIndex == 0 {
-			r.Fatalf("Bad: %v", meta)
+		if qm.LastIndex == 0 {
+			r.Fatalf("Bad: %v", qm)
 		}
 
 		if len(nodes) != 0 {
@@ -128,29 +125,28 @@ func TestAPI_CatalogNodes_MetaFilter(t *testing.T) {
 
 func TestAPI_CatalogNodes_Filter(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	// this sets up the catalog entries with things we can filter on
+	// Add catalog entries for the filters.
 	testNodeServiceCheckRegistrations(t, c, "dc1")
 
 	catalog := c.Catalog()
 	nodes, _, err := catalog.Nodes(nil)
 	require.NoError(t, err)
-	// 3 nodes inserted by the setup func above plus the agent itself
+	// The setup function adds 3 nodes. The agent is the fourth node.
 	require.Len(t, nodes, 4)
 
-	// now filter down to just a couple nodes with a specific meta entry
+	// Filter for the 2 nodes with a specific meta entry.
 	nodes, _, err = catalog.Nodes(&QueryOptions{Filter: "Meta.env == production"})
 	require.NoError(t, err)
 	require.Len(t, nodes, 2)
 
-	// filter out everything that isn't bar or baz
+	// Filter for the nodes bar and baz.
 	nodes, _, err = catalog.Nodes(&QueryOptions{Filter: "Node == bar or Node == baz"})
 	require.NoError(t, err)
 	require.Len(t, nodes, 2)
 
-	// check for non-existent ip for the node addr
+	// Filter for a node address that does not exist.
 	nodes, _, err = catalog.Nodes(&QueryOptions{Filter: "Address == `10.0.0.1`"})
 	require.NoError(t, err)
 	require.Empty(t, nodes)
@@ -158,8 +154,7 @@ func TestAPI_CatalogNodes_Filter(t *testing.T) {
 
 func TestAPI_CatalogServices(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 	retry.Run(t, func(r *retry.R) {
@@ -181,21 +176,20 @@ func TestAPI_CatalogServices(t *testing.T) {
 func TestAPI_CatalogServices_NodeMetaFilter(t *testing.T) {
 	t.Parallel()
 	meta := map[string]string{"somekey": "somevalue"}
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeMeta = meta
 	})
-	defer s.Stop()
 
 	catalog := c.Catalog()
-	// Make sure we get the service back when filtering by the node's metadata
+	// Make sure that the node metadata filter returns the service.
 	retry.Run(t, func(r *retry.R) {
-		services, meta, err := catalog.Services(&QueryOptions{NodeMeta: meta})
+		services, qm, err := catalog.Services(&QueryOptions{NodeMeta: meta})
 		if err != nil {
 			r.Fatal(err)
 		}
 
-		if meta.LastIndex == 0 {
-			r.Fatalf("Bad: %v", meta)
+		if qm.LastIndex == 0 {
+			r.Fatalf("Bad: %v", qm)
 		}
 
 		if len(services) == 0 {
@@ -204,7 +198,7 @@ func TestAPI_CatalogServices_NodeMetaFilter(t *testing.T) {
 	})
 
 	retry.Run(t, func(r *retry.R) {
-		// Get nothing back when using an invalid filter
+		// A filter that agrees with no node returns no service.
 		services, meta, err := catalog.Services(&QueryOptions{NodeMeta: map[string]string{"nope": "nope"}})
 		if err != nil {
 			r.Fatal(err)
@@ -223,13 +217,12 @@ func TestAPI_CatalogServices_NodeMetaFilter(t *testing.T) {
 func TestAPI_CatalogServices_FilterExpr_NodeMeta(t *testing.T) {
 	t.Parallel()
 	meta := map[string]string{"somekey": "somevalue", "synthetic": "true"}
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeMeta = meta
 	})
-	defer s.Stop()
 
 	catalog := c.Catalog()
-	// Make sure we get the service back when filtering by filter expression
+	// Make sure that the filter expression returns the service.
 	retry.Run(t, func(r *retry.R) {
 		services, meta, err := catalog.Services(&QueryOptions{Filter: "NodeMeta[\"synthetic\"] == true and NodeMeta[\"somekey\"] == somevalue"})
 		if err != nil {
@@ -289,8 +282,7 @@ func TestAPI_CatalogServices_FilterExpr_NodeMeta(t *testing.T) {
 
 func TestAPI_CatalogService(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 
@@ -316,12 +308,11 @@ func TestAPI_CatalogService(t *testing.T) {
 
 func TestAPI_CatalogServiceUnmanagedProxy(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 
-	proxyReg := testUnmanagedProxyRegistration(t)
+	proxyReg := testUnmanagedProxyRegistration()
 
 	retry.Run(t, func(r *retry.R) {
 		_, err := catalog.Register(proxyReg, nil)
@@ -353,8 +344,7 @@ func TestAPI_CatalogServiceUnmanagedProxy(t *testing.T) {
 
 func TestAPI_CatalogServiceCached(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 
@@ -381,7 +371,7 @@ func TestAPI_CatalogServiceCached(t *testing.T) {
 		}
 	})
 
-	// Got success, next hit must be cache hit
+	// The query succeeded, so the next query must be a cache hit.
 	_, meta, err := catalog.Service("miso", "", q)
 	require.NoError(t, err)
 	require.True(t, meta.CacheHit)
@@ -390,10 +380,9 @@ func TestAPI_CatalogServiceCached(t *testing.T) {
 
 func TestAPI_CatalogService_SingleTag(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeName = "node123"
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 	catalog := c.Catalog()
@@ -405,12 +394,12 @@ func TestAPI_CatalogService_SingleTag(t *testing.T) {
 		Locality: locality,
 	}
 	require.NoError(t, agent.ServiceRegister(reg))
-	defer agent.ServiceDeregister("foo1")
+	t.Cleanup(func() { assert.NoError(t, agent.ServiceDeregister("foo1")) })
 
 	retry.Run(t, func(r *retry.R) {
 		services, meta, err := catalog.Service("foo", "bar", nil)
 		require.NoError(r, err)
-		require.NotEqual(r, meta.LastIndex, 0)
+		require.NotZero(r, meta.LastIndex)
 		require.Len(r, services, 1)
 		require.Equal(r, services[0].ServiceID, "foo1")
 		require.Equal(r, locality, services[0].ServiceLocality)
@@ -419,22 +408,21 @@ func TestAPI_CatalogService_SingleTag(t *testing.T) {
 
 func TestAPI_CatalogService_MultipleTags(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeName = "node123"
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 	catalog := c.Catalog()
 
-	// Make two services with a check
+	// Make two services.
 	reg := &AgentServiceRegistration{
 		Name: "foo",
 		ID:   "foo1",
 		Tags: []string{"bar"},
 	}
 	require.NoError(t, agent.ServiceRegister(reg))
-	defer agent.ServiceDeregister("foo1")
+	t.Cleanup(func() { assert.NoError(t, agent.ServiceDeregister("foo1")) })
 
 	reg2 := &AgentServiceRegistration{
 		Name: "foo",
@@ -442,27 +430,27 @@ func TestAPI_CatalogService_MultipleTags(t *testing.T) {
 		Tags: []string{"bar", "v2"},
 	}
 	require.NoError(t, agent.ServiceRegister(reg2))
-	defer agent.ServiceDeregister("foo2")
+	t.Cleanup(func() { assert.NoError(t, agent.ServiceDeregister("foo2")) })
 
-	// Test searching with one tag (two results)
+	// Search with one tag. The result has two services.
 	retry.Run(t, func(r *retry.R) {
 		services, meta, err := catalog.ServiceMultipleTags("foo", []string{"bar"}, nil)
 
 		require.NoError(r, err)
-		require.NotEqual(r, meta.LastIndex, 0)
+		require.NotZero(r, meta.LastIndex)
 
-		// Should be 2 services with the `bar` tag
+		// 2 services have the `bar` tag.
 		require.Len(r, services, 2)
 	})
 
-	// Test searching with two tags (one result)
+	// Search with two tags. The result has one service.
 	retry.Run(t, func(r *retry.R) {
 		services, meta, err := catalog.ServiceMultipleTags("foo", []string{"bar", "v2"}, nil)
 
 		require.NoError(r, err)
-		require.NotEqual(r, meta.LastIndex, 0)
+		require.NotZero(r, meta.LastIndex)
 
-		// Should be exactly 1 service, named "foo2"
+		// Only the service `foo2` has the two tags.
 		require.Len(r, services, 1)
 		require.Equal(r, services[0].ServiceID, "foo2")
 	})
@@ -471,20 +459,19 @@ func TestAPI_CatalogService_MultipleTags(t *testing.T) {
 func TestAPI_CatalogService_NodeMetaFilter(t *testing.T) {
 	t.Parallel()
 	meta := map[string]string{"somekey": "somevalue"}
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeMeta = meta
 	})
-	defer s.Stop()
 
 	catalog := c.Catalog()
 	retry.Run(t, func(r *retry.R) {
-		services, meta, err := catalog.Service("miso", "", &QueryOptions{NodeMeta: meta})
+		services, qm, err := catalog.Service("miso", "", &QueryOptions{NodeMeta: meta})
 		if err != nil {
 			r.Fatal(err)
 		}
 
-		if meta.LastIndex == 0 {
-			r.Fatalf("Bad: %v", meta)
+		if qm.LastIndex == 0 {
+			r.Fatalf("Bad: %v", qm)
 		}
 
 		if len(services) == 0 {
@@ -499,17 +486,16 @@ func TestAPI_CatalogService_NodeMetaFilter(t *testing.T) {
 
 func TestAPI_CatalogService_Filter(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	// this sets up the catalog entries with things we can filter on
+	// Add catalog entries for the filters.
 	testNodeServiceCheckRegistrations(t, c, "dc1")
 
 	catalog := c.Catalog()
 
 	services, _, err := catalog.Service("redis", "", &QueryOptions{Filter: "ServiceMeta.version == 1"})
 	require.NoError(t, err)
-	// finds it on both foo and bar nodes
+	// The service is on the nodes foo and bar.
 	require.Len(t, services, 2)
 
 	require.Condition(t, func() bool {
@@ -519,7 +505,7 @@ func TestAPI_CatalogService_Filter(t *testing.T) {
 
 	services, _, err = catalog.Service("redis", "", &QueryOptions{Filter: "NodeMeta.os != windows"})
 	require.NoError(t, err)
-	// finds both service instances on foo
+	// The two service instances are on the node foo.
 	require.Len(t, services, 2)
 	require.Equal(t, "foo", services[0].Node)
 	require.Equal(t, "foo", services[1].Node)
@@ -529,7 +515,7 @@ func TestAPI_CatalogService_Filter(t *testing.T) {
 	require.Empty(t, services)
 }
 
-func testUpstreams(t *testing.T) []Upstream {
+func testUpstreams() []Upstream {
 	return []Upstream{
 		{
 			DestinationName: "db",
@@ -546,21 +532,10 @@ func testUpstreams(t *testing.T) []Upstream {
 	}
 }
 
-func testExpectUpstreamsWithDefaults(t *testing.T, upstreams []Upstream) []Upstream {
-	ups := make([]Upstream, len(upstreams))
-	for i := range upstreams {
-		ups[i] = upstreams[i]
-		// Fill in default fields we expect to have back explicitly in a response
-		if ups[i].DestinationType == "" {
-			ups[i].DestinationType = UpstreamDestTypeService
-		}
-	}
-	return ups
-}
-
-// testUnmanagedProxy returns a fully configured external proxy service suitable
-// for checking that all the config fields make it back in a response intact.
-func testUnmanagedProxy(t *testing.T) *AgentService {
+// testUnmanagedProxy returns an external proxy service with all the
+// configuration fields set. A test can make sure that a response has all
+// the fields without a change.
+func testUnmanagedProxy() *AgentService {
 	return &AgentService{
 		Kind: ServiceKindConnectProxy,
 		Proxy: &AgentServiceConnectProxyConfig{
@@ -568,7 +543,7 @@ func testUnmanagedProxy(t *testing.T) *AgentService {
 			DestinationServiceID:   "web1",
 			LocalServiceAddress:    "127.0.0.2",
 			LocalServicePort:       8080,
-			Upstreams:              testUpstreams(t),
+			Upstreams:              testUpstreams(),
 			Mode:                   ProxyModeTransparent,
 			TransparentProxy: &TransparentProxyConfig{
 				OutboundListenerPort: 808,
@@ -580,26 +555,25 @@ func testUnmanagedProxy(t *testing.T) *AgentService {
 	}
 }
 
-// testUnmanagedProxyRegistration returns a *CatalogRegistration for a fully
-// configured external proxy.
-func testUnmanagedProxyRegistration(t *testing.T) *CatalogRegistration {
+// testUnmanagedProxyRegistration returns a *CatalogRegistration for the
+// external proxy of testUnmanagedProxy.
+func testUnmanagedProxyRegistration() *CatalogRegistration {
 	return &CatalogRegistration{
 		Datacenter: "dc1",
 		Node:       "foobar",
 		Address:    "192.168.10.10",
-		Service:    testUnmanagedProxy(t),
+		Service:    testUnmanagedProxy(),
 	}
 }
 
 func TestAPI_CatalogConnect(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 
 	// Register service and proxy instances to test against.
-	proxyReg := testUnmanagedProxyRegistration(t)
+	proxyReg := testUnmanagedProxyRegistration()
 
 	proxy := proxyReg.Service
 
@@ -663,8 +637,7 @@ func TestAPI_CatalogConnect(t *testing.T) {
 
 func TestAPI_CatalogConnectNative(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 
@@ -722,10 +695,9 @@ func TestAPI_CatalogConnectNative(t *testing.T) {
 
 func TestAPI_CatalogConnect_Filter(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	// this sets up the catalog entries with things we can filter on
+	// Add catalog entries for the filters.
 	testNodeServiceCheckRegistrations(t, c, "dc1")
 
 	catalog := c.Catalog()
@@ -738,7 +710,7 @@ func TestAPI_CatalogConnect_Filter(t *testing.T) {
 			(services[0].Node == "baz" && services[1].Node == "bar")
 	})
 
-	// All the web-connect services are native
+	// All the web-connect services are native.
 	services, _, err = catalog.Connect("web", "", &QueryOptions{Filter: "ServiceConnect.Native != true"})
 	require.NoError(t, err)
 	require.Empty(t, services)
@@ -746,20 +718,20 @@ func TestAPI_CatalogConnect_Filter(t *testing.T) {
 
 func TestAPI_CatalogNode(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 
 	name, err := c.Agent().NodeName()
 	require.NoError(t, err)
 
-	proxyReg := testUnmanagedProxyRegistration(t)
+	proxyReg := testUnmanagedProxyRegistration()
 	proxyReg.Node = name
 	proxyReg.SkipNodeUpdate = true
 
 	retry.Run(t, func(r *retry.R) {
-		// Register a connect proxy to ensure all it's config fields are returned
+		// Register a Connect proxy. Make sure that the response has all its
+		// configuration fields.
 		_, err := catalog.Register(proxyReg, nil)
 		r.Check(err)
 
@@ -790,27 +762,27 @@ func TestAPI_CatalogNode(t *testing.T) {
 
 		if !reflect.DeepEqual(proxyReg.Service.Proxy, info.Services["web-proxy1"].Proxy) {
 			r.Fatalf("Bad proxy config:\nwant %v\n got: %v", proxyReg.Service.Proxy,
-				info.Services["web-proxy"].Proxy)
+				info.Services["web-proxy1"].Proxy)
 		}
 	})
 }
 
 func TestAPI_CatalogNodeServiceList(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 
 	name, err := c.Agent().NodeName()
 	require.NoError(t, err)
 
-	proxyReg := testUnmanagedProxyRegistration(t)
+	proxyReg := testUnmanagedProxyRegistration()
 	proxyReg.Node = name
 	proxyReg.SkipNodeUpdate = true
 
 	retry.Run(t, func(r *retry.R) {
-		// Register a connect proxy to ensure all it's config fields are returned
+		// Register a Connect proxy. Make sure that the response has all its
+		// configuration fields.
 		_, err := catalog.Register(proxyReg, nil)
 		r.Check(err)
 
@@ -857,22 +829,21 @@ func TestAPI_CatalogNodeServiceList(t *testing.T) {
 
 func TestAPI_CatalogNode_Filter(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	// this sets up the catalog entries with things we can filter on
+	// Add catalog entries for the filters.
 	testNodeServiceCheckRegistrations(t, c, "dc1")
 
 	catalog := c.Catalog()
 
-	// should have only 1 matching service
+	// Only 1 service agrees with the filter.
 	info, _, err := catalog.Node("bar", &QueryOptions{Filter: "connect in Tags"})
 	require.NoError(t, err)
 	require.Len(t, info.Services, 1)
 	require.Contains(t, info.Services, "webV1")
 	require.Equal(t, "web", info.Services["webV1"].Service)
 
-	// should get two services for the node
+	// Two services of the node agree with the filter.
 	info, _, err = catalog.Node("baz", &QueryOptions{Filter: "connect in Tags"})
 	require.NoError(t, err)
 	require.Len(t, info.Services, 2)
@@ -880,8 +851,7 @@ func TestAPI_CatalogNode_Filter(t *testing.T) {
 
 func TestAPI_CatalogRegistration(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	catalog := c.Catalog()
 
@@ -918,11 +888,11 @@ func TestAPI_CatalogRegistration(t *testing.T) {
 		Address:    "192.168.10.10",
 		NodeMeta:   map[string]string{"somekey": "somevalue"},
 		Service:    service,
-		// Specifying both Check and Checks is accepted by Consul
+		// Consul accepts a registration with Check and Checks.
 		Check:  check,
 		Checks: checks,
 	}
-	// Register a connect proxy for that service too
+	// Also register a Connect proxy for that service.
 	proxy := &AgentService{
 		ID:      "redis-proxy1",
 		Service: "redis-proxy",
@@ -965,6 +935,10 @@ func TestAPI_CatalogRegistration(t *testing.T) {
 			r.Fatal(err)
 		}
 
+		if len(health) != 2 {
+			r.Fatalf("got %d checks, want 2", len(health))
+		}
+
 		if health[0].CheckID != "service:redis1-a" {
 			r.Fatal("missing checkid service:redis1-a")
 		}
@@ -978,7 +952,7 @@ func TestAPI_CatalogRegistration(t *testing.T) {
 		}
 	})
 
-	// Test catalog deregistration of the previously registered service
+	// Deregister the service.
 	dereg := &CatalogDeregistration{
 		Datacenter: "dc1",
 		Node:       "foobar",
@@ -986,7 +960,7 @@ func TestAPI_CatalogRegistration(t *testing.T) {
 		ServiceID:  "redis1",
 	}
 
-	// ... and proxy
+	// Deregister the proxy.
 	deregProxy := &CatalogDeregistration{
 		Datacenter: "dc1",
 		Node:       "foobar",
@@ -1017,7 +991,7 @@ func TestAPI_CatalogRegistration(t *testing.T) {
 		}
 	})
 
-	// Test deregistration of the previously registered check
+	// Deregister the checks.
 	dereg = &CatalogDeregistration{
 		Datacenter: "dc1",
 		Node:       "foobar",
@@ -1047,11 +1021,11 @@ func TestAPI_CatalogRegistration(t *testing.T) {
 		}
 
 		if len(health) != 0 {
-			r.Fatal("CheckID:service:redis1-a or CheckID:service:redis1-a is not deregistered")
+			r.Fatal("CheckID:service:redis1-a or CheckID:service:redis1-b is not deregistered")
 		}
 	})
 
-	// Test node deregistration of the previously registered node
+	// Deregister the node.
 	dereg = &CatalogDeregistration{
 		Datacenter: "dc1",
 		Node:       "foobar",
@@ -1077,7 +1051,6 @@ func TestAPI_CatalogRegistration(t *testing.T) {
 func TestAPI_CatalogEnableTagOverride(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	catalog := c.Catalog()
@@ -1162,12 +1135,11 @@ func TestAPI_CatalogEnableTagOverride(t *testing.T) {
 func TestAPI_CatalogGatewayServices_Terminating(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	catalog := c.Catalog()
 
-	// Register a service to be covered by a wildcard in the config entry
+	// Register a service. The wildcard in the config entry includes it.
 	svc := &AgentService{
 		ID:      "redis",
 		Service: "redis",
@@ -1187,7 +1159,7 @@ func TestAPI_CatalogGatewayServices_Terminating(t *testing.T) {
 
 	entries := c.ConfigEntries()
 
-	// Associate the gateway and api/redis services
+	// Link the gateway to the services api and redis.
 	gwEntry := TerminatingGatewayConfigEntry{
 		Kind: TerminatingGateway,
 		Name: "terminating",
@@ -1245,13 +1217,12 @@ func TestAPI_CatalogGatewayServices_Terminating(t *testing.T) {
 func TestAPI_CatalogGatewayServices_Ingress(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
 	entries := c.ConfigEntries()
 
-	// Associate the gateway and api/redis services
+	// Link the gateway to the services api and redis.
 	gwEntry := IngressGatewayConfigEntry{
 		Kind: "ingress-gateway",
 		Name: "ingress",

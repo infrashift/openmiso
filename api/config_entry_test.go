@@ -38,13 +38,13 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		_, wm, err := configEntries.Set(globalProxy, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// get it
 		entry, qm, err := configEntries.Get(ProxyDefaults, ProxyConfigGlobal, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 
 		// verify it
 		readProxy, ok := entry.(*ProxyConfigEntry)
@@ -66,7 +66,7 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		written, wm, err = configEntries.CAS(globalProxy, readProxy.ModifyIndex, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 		require.NoError(t, err)
 		require.True(t, written)
 
@@ -75,13 +75,13 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		_, wm, err = configEntries.Set(globalProxy, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// list it
 		entries, qm, err := configEntries.List(ProxyDefaults, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 		require.Len(t, entries, 1)
 		readProxy, ok = entries[0].(*ProxyConfigEntry)
 		require.True(t, ok)
@@ -93,7 +93,7 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		wm, err = configEntries.Delete(ProxyDefaults, ProxyConfigGlobal, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		_, _, err = configEntries.Get(ProxyDefaults, ProxyConfigGlobal, nil)
 		require.Error(t, err)
@@ -131,19 +131,19 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		_, wm, err := configEntries.Set(service, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// also set the second one
 		_, wm, err = configEntries.Set(service2, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// get it
 		entry, qm, err := configEntries.Get(ServiceDefaults, "foo", nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 
 		// verify it
 		readService, ok := entry.(*ServiceConfigEntry)
@@ -171,7 +171,7 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		written, wm, err = configEntries.CAS(service, readService.ModifyIndex, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 		require.True(t, written)
 
 		// update no cas
@@ -180,13 +180,13 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		_, wm, err = configEntries.Set(service, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// list them
 		entries, qm, err := configEntries.List(ServiceDefaults, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 		require.Len(t, entries, 2)
 
 		for _, entry = range entries {
@@ -213,7 +213,7 @@ func TestAPI_ConfigEntries(t *testing.T) {
 		wm, err = configEntries.Delete(ServiceDefaults, "foo", nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// verify deletion
 		_, _, err = configEntries.Get(ServiceDefaults, "foo", nil)
@@ -237,12 +237,12 @@ func TestAPI_ConfigEntries(t *testing.T) {
 			_, wm, err := ce.Set(mesh, nil)
 			require.NoError(t, err)
 			require.NotNil(t, wm)
-			require.NotEqual(t, 0, wm.RequestTime)
+			require.NotZero(t, wm.RequestTime)
 
 			entry, qm, err := ce.Get(MeshConfig, MeshConfigMesh, nil)
 			require.NoError(t, err)
 			require.NotNil(t, qm)
-			require.NotEqual(t, 0, qm.RequestTime)
+			require.NotZero(t, qm.RequestTime)
 
 			result, ok := entry.(*MeshConfigEntry)
 			require.True(t, ok)
@@ -257,7 +257,7 @@ func TestAPI_ConfigEntries(t *testing.T) {
 			entries, qm, err := ce.List(MeshConfig, nil)
 			require.NoError(t, err)
 			require.NotNil(t, qm)
-			require.NotEqual(t, 0, qm.RequestTime)
+			require.NotZero(t, qm.RequestTime)
 			require.Len(t, entries, 1)
 		})
 
@@ -265,7 +265,7 @@ func TestAPI_ConfigEntries(t *testing.T) {
 			wm, err := ce.Delete(MeshConfig, MeshConfigMesh, nil)
 			require.NoError(t, err)
 			require.NotNil(t, wm)
-			require.NotEqual(t, 0, wm.RequestTime)
+			require.NotZero(t, wm.RequestTime)
 
 			// verify deletion
 			_, _, err = ce.Get(MeshConfig, MeshConfigMesh, nil)

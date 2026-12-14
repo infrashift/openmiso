@@ -28,12 +28,12 @@ func TestAPI_ConfigEntries_ExportedServices(t *testing.T) {
 		_, wm, err := entries.Set(exports, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		entry, qm, err := entries.Get(ExportedServices, PartitionDefaultName, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 
 		result, ok := entry.(*ExportedServicesConfigEntry)
 		require.True(t, ok)
@@ -68,12 +68,12 @@ func TestAPI_ConfigEntries_ExportedServices(t *testing.T) {
 		_, wm, err := entries.Set(updated, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		entry, qm, err := entries.Get(ExportedServices, PartitionDefaultName, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 
 		result, ok := entry.(*ExportedServicesConfigEntry)
 		require.True(t, ok)
@@ -88,7 +88,7 @@ func TestAPI_ConfigEntries_ExportedServices(t *testing.T) {
 		list, qm, err := entries.List(ExportedServices, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 		require.Len(t, list, 1)
 	})
 
@@ -96,7 +96,7 @@ func TestAPI_ConfigEntries_ExportedServices(t *testing.T) {
 		wm, err := entries.Delete(ExportedServices, PartitionDefaultName, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// verify deletion
 		_, _, err = entries.Get(ExportedServices, PartitionDefaultName, nil)

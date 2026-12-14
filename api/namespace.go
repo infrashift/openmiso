@@ -5,43 +5,45 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
+	"net/http"
 	"time"
 )
 
-// Namespace is the configuration of a single namespace. Namespacing is a Consul Enterprise feature.
+// Namespace is the configuration of one namespace. Only Consul Enterprise
+// uses namespaces.
 type Namespace struct {
-	// Name is the name of the Namespace. It must be unique and
-	// must be a DNS hostname. There are also other reserved names
-	// that may not be used.
+	// Name is the name of the namespace. It must be unique, and it must be a
+	// DNS host name. Consul keeps some names for its own use.
 	Name string `json:"Name"`
 
-	// Description is where the user puts any information they want
-	// about the namespace. It is not used internally.
+	// Description is information about the namespace for the user. Consul
+	// does not use it.
 	Description string `json:"Description,omitempty"`
 
-	// ACLs is the configuration of ACLs for this namespace. It has its
-	// own struct so that we can add more to it in the future.
-	// This is nullable so that we can omit if empty when encoding in JSON
+	// ACLs is the ACL configuration of the namespace. It has its own struct,
+	// so that more fields can come later. It can be nil, so that the JSON
+	// encoder can omit it.
 	ACLs *NamespaceACLConfig `json:"ACLs,omitempty"`
 
-	// Meta is a map that can be used to add kv metadata to the namespace definition
+	// Meta is a map of key/value metadata of the namespace.
 	Meta map[string]string `json:"Meta,omitempty"`
 
-	// DeletedAt is the time when the Namespace was marked for deletion
-	// This is nullable so that we can omit if empty when encoding in JSON
+	// DeletedAt is the time when the server marked the namespace for delete.
+	// It can be nil, so that the JSON encoder can omit it.
 	DeletedAt *time.Time `json:"DeletedAt,omitempty" alias:"deleted_at"`
 
-	// Partition which contains the Namespace.
+	// Partition is the partition that contains the namespace.
 	Partition string `json:"Partition,omitempty"`
 
-	// CreateIndex is the Raft index at which the Namespace was created
+	// CreateIndex is the Raft index of the create of the namespace.
 	CreateIndex uint64 `json:"CreateIndex,omitempty"`
 
-	// ModifyIndex is the latest Raft index at which the Namespace was modified.
+	// ModifyIndex is the Raft index of the last change of the namespace.
 	ModifyIndex uint64 `json:"ModifyIndex,omitempty"`
 }
 
+// UnmarshalJSON also accepts the snake case name of DeletedAt.
 func (n *Namespace) UnmarshalJSON(data []byte) error {
 	type Alias Namespace
 	aux := struct {
@@ -61,16 +63,17 @@ func (n *Namespace) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// NamespaceACLConfig is the Namespace specific ACL configuration container
+// NamespaceACLConfig is the ACL configuration of a namespace.
 type NamespaceACLConfig struct {
-	// PolicyDefaults is the list of policies that should be used for the parent authorizer
-	// of all tokens in the associated namespace.
+	// PolicyDefaults are the policies of the parent authorizer of all the
+	// tokens in the namespace.
 	PolicyDefaults []ACLLink `json:"PolicyDefaults" alias:"policy_defaults"`
-	// RoleDefaults is the list of roles that should be used for the parent authorizer
-	// of all tokens in the associated namespace.
+	// RoleDefaults are the roles of the parent authorizer of all the tokens
+	// in the namespace.
 	RoleDefaults []ACLLink `json:"RoleDefaults" alias:"role_defaults"`
 }
 
+// UnmarshalJSON also accepts the snake case names of the fields.
 func (n *NamespaceACLConfig) UnmarshalJSON(data []byte) error {
 	type Alias NamespaceACLConfig
 	aux := struct {
@@ -85,143 +88,52 @@ func (n *NamespaceACLConfig) UnmarshalJSON(data []byte) error {
 	}
 
 	if n.PolicyDefaults == nil {
-		for _, pd := range aux.PolicyDefaultsSnake {
-			n.PolicyDefaults = append(n.PolicyDefaults, pd)
-		}
+		n.PolicyDefaults = append(n.PolicyDefaults, aux.PolicyDefaultsSnake...)
 	}
 	if n.RoleDefaults == nil {
-		for _, pd := range aux.RoleDefaultsSnake {
-			n.RoleDefaults = append(n.RoleDefaults, pd)
-		}
+		n.RoleDefaults = append(n.RoleDefaults, aux.RoleDefaultsSnake...)
 	}
 	return nil
 }
 
-// Namespaces can be used to manage Namespaces in Consul Enterprise..
+// Namespaces gives access to the namespace endpoints of Consul Enterprise.
 type Namespaces struct {
 	c *Client
 }
 
-// Namespaces returns a handle to the namespaces endpoints.
+// Namespaces returns a handle to the namespace endpoints.
 func (c *Client) Namespaces() *Namespaces {
 	return &Namespaces{c}
 }
 
+// Create makes the namespace ns.
 func (n *Namespaces) Create(ns *Namespace, q *WriteOptions) (*Namespace, *WriteMeta, error) {
 	if ns.Name == "" {
-		return nil, nil, fmt.Errorf("Must specify a Name for Namespace creation")
+		return nil, nil, errors.New("must specify a Name for Namespace creation")
 	}
-
-	r := n.c.newRequest("PUT", "/v1/namespace")
-	r.setWriteOptions(q)
-	r.obj = ns
-	rtt, resp, err := n.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	wm := &WriteMeta{RequestTime: rtt}
-	var out Namespace
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-
-	return &out, wm, nil
+	return sendPointer[Namespace](q.Context(), n.c, http.MethodPut, "/v1/namespace", ns, q)
 }
 
+// Update changes the namespace ns.
 func (n *Namespaces) Update(ns *Namespace, q *WriteOptions) (*Namespace, *WriteMeta, error) {
 	if ns.Name == "" {
-		return nil, nil, fmt.Errorf("Must specify a Name for Namespace updating")
+		return nil, nil, errors.New("must specify a Name for Namespace updating")
 	}
-
-	r := n.c.newRequest("PUT", "/v1/namespace/"+ns.Name)
-	r.setWriteOptions(q)
-	r.obj = ns
-	rtt, resp, err := n.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	wm := &WriteMeta{RequestTime: rtt}
-	var out Namespace
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-
-	return &out, wm, nil
+	return sendPointer[Namespace](q.Context(), n.c, http.MethodPut, "/v1/namespace/"+ns.Name, ns, q)
 }
 
+// Read returns the namespace with the name name. It returns nil if the
+// namespace does not exist.
 func (n *Namespaces) Read(name string, q *QueryOptions) (*Namespace, *QueryMeta, error) {
-	var out Namespace
-	r := n.c.newRequest("GET", "/v1/namespace/"+name)
-	r.setQueryOptions(q)
-	rtt, resp, err := n.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	found, resp, err := requireNotFoundOrOK(resp)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	if !found {
-		return nil, qm, nil
-	}
-
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return &out, qm, nil
+	return queryOptionalPointer[Namespace](q.Context(), n.c, "/v1/namespace/"+name, q)
 }
 
+// Delete marks the namespace with the name name for delete.
 func (n *Namespaces) Delete(name string, q *WriteOptions) (*WriteMeta, error) {
-	r := n.c.newRequest("DELETE", "/v1/namespace/"+name)
-	r.setWriteOptions(q)
-	rtt, resp, err := n.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	wm := &WriteMeta{RequestTime: rtt}
-	return wm, nil
+	return n.c.send(q.Context(), http.MethodDelete, "/v1/namespace/"+name, nil, nil, q)
 }
 
+// List returns all the namespaces.
 func (n *Namespaces) List(q *QueryOptions) ([]*Namespace, *QueryMeta, error) {
-	var out []*Namespace
-	r := n.c.newRequest("GET", "/v1/namespaces")
-	r.setQueryOptions(q)
-	rtt, resp, err := n.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
+	return queryValue[[]*Namespace](q.Context(), n.c, "/v1/namespaces", nil, q)
 }

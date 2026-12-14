@@ -5,290 +5,201 @@ package api
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"net/http"
 	"time"
 )
 
-// PeeringState enumerates all the states a peering can be in
+// PeeringState is the state of a peering.
 type PeeringState string
 
 const (
-	// PeeringStateUndefined represents an unset value for PeeringState during
-	// writes.
+	// PeeringStateUndefined is the value of a PeeringState that a write does
+	// not set.
 	PeeringStateUndefined PeeringState = "UNDEFINED"
 
-	// PeeringStatePending means the peering was created by generating a peering token.
-	// Peerings stay in a pending state until the peer uses the token to dial
-	// the local cluster.
+	// PeeringStatePending is the state of a peering after GenerateToken
+	// made a peering token. The peering stays pending until the peer uses
+	// the token to dial the local cluster.
 	PeeringStatePending PeeringState = "PENDING"
 
-	// PeeringStateEstablishing means the peering is being established from a peering token.
-	// This is the initial state for dialing peers.
+	// PeeringStateEstablishing is the state of a peering that Establish
+	// starts with a peering token. It is the first state of the dialer.
 	PeeringStateEstablishing PeeringState = "ESTABLISHING"
 
-	// PeeringStateActive means that the peering connection is active and
-	// healthy.
+	// PeeringStateActive is the state of a peering with an active and
+	// healthy connection.
 	PeeringStateActive PeeringState = "ACTIVE"
 
-	// PeeringStateFailing means the peering connection has been interrupted
-	// but has not yet been terminated.
+	// PeeringStateFailing is the state of a peering with an interrupted
+	// connection that did not stop.
 	PeeringStateFailing PeeringState = "FAILING"
 
-	// PeeringStateDeleting means a peering was marked for deletion and is in the process
-	// of being deleted.
+	// PeeringStateDeleting is the state of a peering that the server marked
+	// for delete. The delete is in progress.
 	PeeringStateDeleting PeeringState = "DELETING"
 
-	// PeeringStateTerminated means the peering relationship has been removed.
+	// PeeringStateTerminated is the state of a peering that the peer
+	// removed.
 	PeeringStateTerminated PeeringState = "TERMINATED"
 )
 
+// PeeringRemoteInfo is the data of the remote peer.
 type PeeringRemoteInfo struct {
-	// Partition is the remote peer's partition.
+	// Partition is the partition of the remote peer.
 	Partition string
-	// Datacenter is the remote peer's datacenter.
+	// Datacenter is the datacenter of the remote peer.
 	Datacenter string
 	Locality   *Locality `json:",omitempty"`
 }
 
-// Locality identifies where a given entity is running.
+// Locality is the location of an entity.
 type Locality struct {
-	// Region is region the zone belongs to.
+	// Region is the region of the zone.
 	Region string
 
-	// Zone is the zone the entity is running in.
+	// Zone is the zone of the entity.
 	Zone string
 }
 
+// Peering is a peering with a remote cluster.
 type Peering struct {
-	// ID is a datacenter-scoped UUID for the peering.
+	// ID is a UUID of the peering. It is unique in the datacenter.
 	ID string
-	// Name is the local alias for the peering relationship.
+	// Name is the local name of the peering.
 	Name string
-	// Partition is the local partition connecting to the peer.
+	// Partition is the local partition that connects to the peer.
 	Partition string `json:",omitempty"`
-	// DeletedAt is the time when the Peering was marked for deletion
+	// DeletedAt is the time when the server marked the peering for delete.
 	DeletedAt *time.Time `json:",omitempty" alias:"deleted_at"`
-	// Meta is a mapping of some string value to any other string value
+	// Meta is a map of string keys to string values.
 	Meta map[string]string `json:",omitempty"`
-	// State is one of the valid PeeringState values to represent the status of
-	// peering relationship.
+	// State is the PeeringState of the peering.
 	State PeeringState
-	// PeerID is the ID that our peer assigned to this peering. This ID is to
-	// be used when dialing the peer, so that it can know who dialed it.
+	// PeerID is the ID that the peer gave to this peering. The dialer sends
+	// it to the peer, so that the peer knows the dialer.
 	PeerID string `json:",omitempty"`
-	// PeerCAPems contains all the CA certificates for the remote peer.
+	// PeerCAPems contains all the CA certificates of the remote peer.
 	PeerCAPems []string `json:",omitempty"`
-	// PeerServerName is the name of the remote server as it relates to TLS.
+	// PeerServerName is the TLS name of the remote server.
 	PeerServerName string `json:",omitempty"`
-	// PeerServerAddresses contains all the connection addresses for the remote peer.
+	// PeerServerAddresses contains all the addresses of the remote peer.
 	PeerServerAddresses []string `json:",omitempty"`
-	// StreamStatus contains information computed on read based on the state of the stream.
+	// StreamStatus is the status of the stream. The server calculates it
+	// when it reads the peering.
 	StreamStatus PeeringStreamStatus
-	// CreateIndex is the Raft index at which the Peering was created.
+	// CreateIndex is the Raft index of the create of the peering.
 	CreateIndex uint64
-	// ModifyIndex is the latest Raft index at which the Peering was modified.
+	// ModifyIndex is the Raft index of the last change of the peering.
 	ModifyIndex uint64
-	// Remote contains metadata for the remote peer.
+	// Remote contains the metadata of the remote peer.
 	Remote PeeringRemoteInfo
 }
 
+// PeeringStreamStatus is the status of the stream of a peering.
 type PeeringStreamStatus struct {
-	// ImportedServices is the list of services imported from this peering.
+	// ImportedServices are the services that this peering imports.
 	ImportedServices []string
-	// ExportedServices is the list of services exported to this peering.
+	// ExportedServices are the services that this peering exports.
 	ExportedServices []string
-	// LastHeartbeat represents when the last heartbeat message was received.
+	// LastHeartbeat is the time of the last heartbeat message.
 	LastHeartbeat *time.Time
-	// LastReceive represents when any message was last received, regardless of success or error.
+	// LastReceive is the time of the last received message, with or
+	// without an error.
 	LastReceive *time.Time
-	// LastSend represents when any message was last sent, regardless of success or error.
+	// LastSend is the time of the last sent message, with or without an
+	// error.
 	LastSend *time.Time
 }
 
+// PeeringReadResponse is the response of a peering read.
 type PeeringReadResponse struct {
 	Peering *Peering
 }
 
+// PeeringGenerateTokenRequest is the request of GenerateToken.
 type PeeringGenerateTokenRequest struct {
 	// PeerName is the name of the remote peer.
 	PeerName string
-	// Partition to be peered.
+	// Partition is the partition of the peering.
 	Partition string `json:",omitempty"`
-	// Meta is a mapping of some string value to any other string value
+	// Meta is a map of string keys to string values.
 	Meta map[string]string `json:",omitempty"`
-	// ServerExternalAddresses is a list of addresses to put into the generated token. This could be used to specify
-	// load balancer(s) or external IPs to reach the servers from the dialing side, and will override any server
-	// addresses obtained from the "consul" service.
+	// ServerExternalAddresses are the addresses that the token contains.
+	// Use them for load balancers or external IP addresses of the servers.
+	// They replace the server addresses of the "consul" service.
 	ServerExternalAddresses []string `json:",omitempty"`
 }
 
+// PeeringGenerateTokenResponse is the response of GenerateToken.
 type PeeringGenerateTokenResponse struct {
-	// PeeringToken is an opaque string provided to the remote peer for it to complete
-	// the peering initialization handshake.
+	// PeeringToken is an opaque string. The remote peer uses it to complete
+	// the start of the peering.
 	PeeringToken string
 }
 
+// PeeringEstablishRequest is the request of Establish.
 type PeeringEstablishRequest struct {
-	// Name of the remote peer.
+	// PeerName is the name of the remote peer.
 	PeerName string
-	// The peering token returned from the peer's GenerateToken endpoint.
+	// PeeringToken is the token from GenerateToken of the peer.
 	PeeringToken string `json:",omitempty"`
-	// Partition to be peered.
+	// Partition is the partition of the peering.
 	Partition string `json:",omitempty"`
-	// Meta is a mapping of some string value to any other string value
+	// Meta is a map of string keys to string values.
 	Meta map[string]string `json:",omitempty"`
 }
 
+// PeeringEstablishResponse is the empty response of Establish.
 type PeeringEstablishResponse struct{}
 
-type PeeringListRequest struct {
-	// future proofing in case we extend List functionality
-}
+// PeeringListRequest is the request of a peering list. It has no fields
+// now. It lets the list get options later.
+type PeeringListRequest struct{}
 
+// Peerings gives access to the peering endpoints.
 type Peerings struct {
 	c *Client
 }
 
-// Peerings returns a handle to the operator endpoints.
+// Peerings returns a handle to the peering endpoints.
 func (c *Client) Peerings() *Peerings {
 	return &Peerings{c: c}
 }
 
+// Read returns the peering with the name name. It returns nil if the
+// peering does not exist.
 func (p *Peerings) Read(ctx context.Context, name string, q *QueryOptions) (*Peering, *QueryMeta, error) {
 	if name == "" {
-		return nil, nil, fmt.Errorf("peering name cannot be empty")
+		return nil, nil, errors.New("peering name cannot be empty")
 	}
-
-	req := p.c.newRequest("GET", fmt.Sprintf("/v1/peering/%s", name))
-	req.setQueryOptions(q)
-	req.ctx = ctx
-
-	rtt, resp, err := p.c.doRequest(req)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	found, resp, err := requireNotFoundOrOK(resp)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	if !found {
-		return nil, qm, nil
-	}
-
-	var out Peering
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-
-	return &out, qm, nil
+	return queryOptionalPointer[Peering](ctx, p.c, "/v1/peering/"+name, q)
 }
 
+// Delete marks the peering with the name name for delete.
 func (p *Peerings) Delete(ctx context.Context, name string, q *WriteOptions) (*WriteMeta, error) {
 	if name == "" {
-		return nil, fmt.Errorf("peering name cannot be empty")
+		return nil, errors.New("peering name cannot be empty")
 	}
-
-	req := p.c.newRequest("DELETE", fmt.Sprintf("/v1/peering/%s", name))
-	req.setWriteOptions(q)
-	req.ctx = ctx
-
-	rtt, resp, err := p.c.doRequest(req)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	wm := &WriteMeta{RequestTime: rtt}
-	return wm, nil
+	return p.c.send(ctx, http.MethodDelete, "/v1/peering/"+name, nil, nil, q)
 }
 
-// TODO(peering): verify this is the ultimate signature we want
+// GenerateToken makes a peering token for the remote peer g.PeerName. The
+// remote cluster gives the token to Establish.
 func (p *Peerings) GenerateToken(ctx context.Context, g PeeringGenerateTokenRequest, wq *WriteOptions) (*PeeringGenerateTokenResponse, *WriteMeta, error) {
 	if g.PeerName == "" {
-		return nil, nil, fmt.Errorf("peer name cannot be empty")
+		return nil, nil, errors.New("peer name cannot be empty")
 	}
-
-	req := p.c.newRequest("POST", fmt.Sprint("/v1/peering/token"))
-	req.setWriteOptions(wq)
-	req.ctx = ctx
-	req.obj = g
-
-	rtt, resp, err := p.c.doRequest(req)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	wm := &WriteMeta{RequestTime: rtt}
-
-	var out PeeringGenerateTokenResponse
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-
-	return &out, wm, nil
+	return sendPointer[PeeringGenerateTokenResponse](ctx, p.c, http.MethodPost, "/v1/peering/token", g, wq)
 }
 
-// TODO(peering): verify this is the ultimate signature we want
+// Establish starts a peering with the token that the remote cluster made
+// with GenerateToken.
 func (p *Peerings) Establish(ctx context.Context, i PeeringEstablishRequest, wq *WriteOptions) (*PeeringEstablishResponse, *WriteMeta, error) {
-	req := p.c.newRequest("POST", fmt.Sprint("/v1/peering/establish"))
-	req.setWriteOptions(wq)
-	req.ctx = ctx
-	req.obj = i
-
-	rtt, resp, err := p.c.doRequest(req)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	wm := &WriteMeta{RequestTime: rtt}
-
-	var out PeeringEstablishResponse
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-
-	return &out, wm, nil
+	return sendPointer[PeeringEstablishResponse](ctx, p.c, http.MethodPost, "/v1/peering/establish", i, wq)
 }
 
+// List returns all the peerings.
 func (p *Peerings) List(ctx context.Context, q *QueryOptions) ([]*Peering, *QueryMeta, error) {
-	req := p.c.newRequest("GET", "/v1/peerings")
-	req.setQueryOptions(q)
-	req.ctx = ctx
-
-	rtt, resp, err := p.c.doRequest(req)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	var out []*Peering
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-
-	return out, qm, nil
+	return queryValue[[]*Peering](ctx, p.c, "/v1/peerings", nil, q)
 }

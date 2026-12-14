@@ -6,13 +6,14 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 )
 
+// The health states of a check. HealthAny is not a state. It is a wildcard
+// that agrees with all the states.
 const (
-	// HealthAny is special, and is used as a wild card,
-	// not as a specific state.
 	HealthAny      = "any"
 	HealthPassing  = "passing"
 	HealthWarning  = "warning"
@@ -34,7 +35,7 @@ const (
 	ServiceMaintPrefix = "_service_maintenance:"
 )
 
-// HealthCheck is used to represent a single check
+// HealthCheck is one health check.
 type HealthCheck struct {
 	Node        string
 	CheckID     string
@@ -57,8 +58,8 @@ type HealthCheck struct {
 	ModifyIndex uint64
 }
 
-// HealthCheckDefinition is used to store the details about
-// a health check's execution.
+// HealthCheckDefinition holds the data that tells how a health check
+// runs.
 type HealthCheckDefinition struct {
 	HTTP                                   string
 	Header                                 map[string][]string
@@ -76,12 +77,15 @@ type HealthCheckDefinition struct {
 	TimeoutDuration                        time.Duration `json:"-"`
 	DeregisterCriticalServiceAfterDuration time.Duration `json:"-"`
 
-	// DEPRECATED in Consul 1.4.1. Use the above time.Duration fields instead.
+	// These are the old fields. Consul 1.4.1 replaced them with the
+	// time.Duration fields above. Use the time.Duration fields.
 	Interval                       ReadableDuration
 	Timeout                        ReadableDuration
 	DeregisterCriticalServiceAfter ReadableDuration
 }
 
+// MarshalJSON encodes the definition. It writes the durations as text. A
+// time.Duration field that is not zero replaces its old field.
 func (d *HealthCheckDefinition) MarshalJSON() ([]byte, error) {
 	type Alias HealthCheckDefinition
 	out := &struct {
@@ -115,7 +119,10 @@ func (d *HealthCheckDefinition) MarshalJSON() ([]byte, error) {
 	return json.Marshal(out)
 }
 
-func (t *HealthCheckDefinition) UnmarshalJSON(data []byte) (err error) {
+// UnmarshalJSON decodes the definition. Each duration can be a text, for
+// example `10s`, or a number of nanoseconds. If a time.Duration field is not
+// in data, it gets the value of its old field.
+func (d *HealthCheckDefinition) UnmarshalJSON(data []byte) error {
 	type Alias HealthCheckDefinition
 	aux := &struct {
 		IntervalDuration                       interface{}
@@ -123,67 +130,55 @@ func (t *HealthCheckDefinition) UnmarshalJSON(data []byte) (err error) {
 		DeregisterCriticalServiceAfterDuration interface{}
 		*Alias
 	}{
-		Alias: (*Alias)(t),
+		Alias: (*Alias)(d),
 	}
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 
-	// Parse the values into both the time.Duration and old ReadableDuration fields.
-
-	if aux.IntervalDuration == nil {
-		t.IntervalDuration = time.Duration(t.Interval)
-	} else {
-		switch v := aux.IntervalDuration.(type) {
-		case string:
-			if t.IntervalDuration, err = time.ParseDuration(v); err != nil {
-				return err
-			}
-		case float64:
-			t.IntervalDuration = time.Duration(v)
-		}
-		t.Interval = ReadableDuration(t.IntervalDuration)
+	// Set the time.Duration field and the old ReadableDuration field.
+	if err := setCheckDuration(aux.IntervalDuration, &d.IntervalDuration, &d.Interval); err != nil {
+		return err
 	}
-
-	if aux.TimeoutDuration == nil {
-		t.TimeoutDuration = time.Duration(t.Timeout)
-	} else {
-		switch v := aux.TimeoutDuration.(type) {
-		case string:
-			if t.TimeoutDuration, err = time.ParseDuration(v); err != nil {
-				return err
-			}
-		case float64:
-			t.TimeoutDuration = time.Duration(v)
-		}
-		t.Timeout = ReadableDuration(t.TimeoutDuration)
+	if err := setCheckDuration(aux.TimeoutDuration, &d.TimeoutDuration, &d.Timeout); err != nil {
+		return err
 	}
-	if aux.DeregisterCriticalServiceAfterDuration == nil {
-		t.DeregisterCriticalServiceAfterDuration = time.Duration(t.DeregisterCriticalServiceAfter)
-	} else {
-		switch v := aux.DeregisterCriticalServiceAfterDuration.(type) {
-		case string:
-			if t.DeregisterCriticalServiceAfterDuration, err = time.ParseDuration(v); err != nil {
-				return err
-			}
-		case float64:
-			t.DeregisterCriticalServiceAfterDuration = time.Duration(v)
-		}
-		t.DeregisterCriticalServiceAfter = ReadableDuration(t.DeregisterCriticalServiceAfterDuration)
-	}
+	return setCheckDuration(aux.DeregisterCriticalServiceAfterDuration,
+		&d.DeregisterCriticalServiceAfterDuration, &d.DeregisterCriticalServiceAfter)
+}
 
+// setCheckDuration sets dur and old from raw, the decoded JSON value of a
+// time.Duration field. If raw is nil, dur gets the value of old. A raw value
+// that is not a text or a number does not change dur.
+func setCheckDuration(raw interface{}, dur *time.Duration, old *ReadableDuration) error {
+	switch v := raw.(type) {
+	case nil:
+		*dur = time.Duration(*old)
+		return nil
+	case string:
+		parsed, err := time.ParseDuration(v)
+		if err != nil {
+			return err
+		}
+		*dur = parsed
+	case float64:
+		*dur = time.Duration(v)
+	}
+	*old = ReadableDuration(*dur)
 	return nil
 }
 
-// HealthChecks is a collection of HealthCheck structs.
+// HealthChecks is a list of health checks.
 type HealthChecks []*HealthCheck
 
-// AggregatedStatus returns the "best" status for the list of health checks.
-// Because a given entry may have many service and node-level health checks
-// attached, this function determines the best representative of the status as
-// as single string using the following heuristic:
+// AggregatedStatus returns one status for all the health checks. An entry
+// can have many service checks and node checks. The status with the highest
+// priority in this list is the result:
 //
 //	maintenance > critical > warning > passing
+//
+// An empty list gives `passing`. A check with an unknown status gives an
+// empty result.
 func (c HealthChecks) AggregatedStatus() string {
 	var passing, warning, critical, maintenance bool
 	for _, check := range c {
@@ -219,110 +214,79 @@ func (c HealthChecks) AggregatedStatus() string {
 	}
 }
 
-// ServiceEntry is used for the health service endpoint
+// ServiceEntry is a service instance with its node and its health checks.
 type ServiceEntry struct {
 	Node    *Node
 	Service *AgentService
 	Checks  HealthChecks
 }
 
-// Health can be used to query the Health endpoints
+// Health gives access to the health endpoints.
 type Health struct {
 	c *Client
 }
 
-// Health returns a handle to the health endpoints
+// Health returns a handle to the health endpoints.
 func (c *Client) Health() *Health {
 	return &Health{c}
 }
 
-// Node is used to query for checks belonging to a given node
+// Node returns the health checks of the node.
 func (h *Health) Node(node string, q *QueryOptions) (HealthChecks, *QueryMeta, error) {
-	r := h.c.newRequest("GET", "/v1/health/node/"+node)
-	r.setQueryOptions(q)
-	rtt, resp, err := h.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
 	var out HealthChecks
-	if err := decodeBody(resp, &out); err != nil {
+	qm, err := h.c.query("/v1/health/node/"+node, &out, q)
+	if err != nil {
 		return nil, nil, err
 	}
 	return out, qm, nil
 }
 
-// Checks is used to return the checks associated with a service
+// Checks returns the health checks of the service.
 func (h *Health) Checks(service string, q *QueryOptions) (HealthChecks, *QueryMeta, error) {
-	r := h.c.newRequest("GET", "/v1/health/checks/"+service)
-	r.setQueryOptions(q)
-	rtt, resp, err := h.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
 	var out HealthChecks
-	if err := decodeBody(resp, &out); err != nil {
+	qm, err := h.c.query("/v1/health/checks/"+service, &out, q)
+	if err != nil {
 		return nil, nil, err
 	}
 	return out, qm, nil
 }
 
-// Service is used to query health information along with service info
-// for a given service. It can optionally do server-side filtering on a tag
-// or nodes with passing health checks only.
+// Service returns the instances of the service with their nodes and health
+// checks. If tag is not empty, the server returns only the instances with the
+// tag. If passingOnly is true, the server returns only the instances whose
+// checks all have the status `passing`.
 func (h *Health) Service(service, tag string, passingOnly bool, q *QueryOptions) ([]*ServiceEntry, *QueryMeta, error) {
-	var tags []string
-	if tag != "" {
-		tags = []string{tag}
-	}
-	return h.service(service, tags, passingOnly, q, serviceHealth)
+	return h.service(service, singleTag(tag), passingOnly, q, serviceHealth)
 }
 
+// ServiceMultipleTags is like Service, but it returns only the instances that
+// have all the tags.
 func (h *Health) ServiceMultipleTags(service string, tags []string, passingOnly bool, q *QueryOptions) ([]*ServiceEntry, *QueryMeta, error) {
 	return h.service(service, tags, passingOnly, q, serviceHealth)
 }
 
-// Connect is equivalent to Service except that it will only return services
-// which are Connect-enabled and will returns the connection address for Connect
-// client's to use which may be a proxy in front of the named service. If
-// passingOnly is true only instances where both the service and any proxy are
-// healthy will be returned.
+// Connect is like Service, but it returns only the Connect-enabled instances.
+// Each entry has the address that a Connect client connects to. This address
+// can be a proxy in front of the service. If passingOnly is true, the server
+// returns only the instances where the service and its proxy are healthy.
 func (h *Health) Connect(service, tag string, passingOnly bool, q *QueryOptions) ([]*ServiceEntry, *QueryMeta, error) {
-	var tags []string
-	if tag != "" {
-		tags = []string{tag}
-	}
-	return h.service(service, tags, passingOnly, q, connectHealth)
+	return h.service(service, singleTag(tag), passingOnly, q, connectHealth)
 }
 
+// ConnectMultipleTags is like Connect, but it returns only the instances that
+// have all the tags.
 func (h *Health) ConnectMultipleTags(service string, tags []string, passingOnly bool, q *QueryOptions) ([]*ServiceEntry, *QueryMeta, error) {
 	return h.service(service, tags, passingOnly, q, connectHealth)
 }
 
-// Ingress is equivalent to Connect except that it will only return associated
-// ingress gateways for the requested service.
+// Ingress is like Connect, but it returns the ingress gateways that link to
+// the service.
 func (h *Health) Ingress(service string, passingOnly bool, q *QueryOptions) ([]*ServiceEntry, *QueryMeta, error) {
-	var tags []string
-	return h.service(service, tags, passingOnly, q, ingressHealth)
+	return h.service(service, nil, passingOnly, q, ingressHealth)
 }
 
+// service sends the query of Service, Connect or Ingress. healthType selects
+// the endpoint.
 func (h *Health) service(service string, tags []string, passingOnly bool, q *QueryOptions, healthType string) ([]*ServiceEntry, *QueryMeta, error) {
 	var path string
 	switch healthType {
@@ -334,12 +298,10 @@ func (h *Health) service(service string, tags []string, passingOnly bool, q *Que
 		path = "/v1/health/service/" + service
 	}
 
-	r := h.c.newRequest("GET", path)
+	r := h.c.newRequest(http.MethodGet, path)
 	r.setQueryOptions(q)
-	if len(tags) > 0 {
-		for _, tag := range tags {
-			r.params.Add("tag", tag)
-		}
+	for _, tag := range tags {
+		r.params.Add("tag", tag)
 	}
 	if passingOnly {
 		r.params.Set(HealthPassing, "1")
@@ -364,34 +326,17 @@ func (h *Health) service(service string, tags []string, passingOnly bool, q *Que
 	return out, qm, nil
 }
 
-// State is used to retrieve all the checks in a given state.
-// The wildcard "any" state can also be used for all checks.
+// State returns all the checks in the state. The state `any` returns all the
+// checks. The state `maintenance` is not permitted.
 func (h *Health) State(state string, q *QueryOptions) (HealthChecks, *QueryMeta, error) {
 	switch state {
-	case HealthAny:
-	case HealthWarning:
-	case HealthCritical:
-	case HealthPassing:
+	case HealthAny, HealthWarning, HealthCritical, HealthPassing:
 	default:
-		return nil, nil, fmt.Errorf("Unsupported state: %v", state)
+		return nil, nil, fmt.Errorf("unsupported state: %v", state)
 	}
-	r := h.c.newRequest("GET", "/v1/health/state/"+state)
-	r.setQueryOptions(q)
-	rtt, resp, err := h.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
 	var out HealthChecks
-	if err := decodeBody(resp, &out); err != nil {
+	qm, err := h.c.query("/v1/health/state/"+state, &out, q)
+	if err != nil {
 		return nil, nil, err
 	}
 	return out, qm, nil

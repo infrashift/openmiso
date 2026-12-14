@@ -57,6 +57,8 @@ change it.
 
 ### Changed
 
+- More errors of the Go API start with a lowercase letter. They are input errors of `ACL`, `Namespaces`, `Partitions`, `Health.State`, the `KV` writes and the agent TTL and health methods.
+- `Agent.Monitor` and `Agent.MonitorJSON` of the Go API close the log channel when the stream stops. A read from the closed channel gives the empty string, so a caller that stops at the empty string sees no change.
 - The errors of `ConfigEntries.Get`, `List`, `Delete` and `DeleteCAS` in the Go API start with a lowercase letter. They are the errors for an empty kind or an empty name.
 - The errors of `watch.Parse` in the Go API start with a lowercase letter, for example "unsupported watch type". The error about parameters that have no use lists them in sorted order.
 - The log message of a watch plan that gives index 0 to `Handler` says that the handler gets index 0. Before, it said that the plan skipped the handler, but the plan called it.
@@ -299,6 +301,10 @@ change it.
 
 ### Fixed
 
+- `Agent.Monitor` and `Agent.MonitorJSON` of the Go API stop the request and the goroutine when the stop channel closes. Before, the goroutine read the endless log stream, or it blocked on a full channel.
+- `Agent.NodeName` of the Go API returns an error when the agent response has no node name. Before, it caused a panic.
+- The error of `ACL.PolicyDelete` in the Go API contains the text of the server. Before, the function closed the response body before it read the error.
+- The errors of `ACL.RulesTranslate` and `ACL.RulesTranslateToken` name Consul 1.4. Before, they named "OpenMiso 1.4", a version that does not exist.
 - A value of `MISO_HTTP_SSL_VERIFY` that does not parse, for example `ture`, keeps the check of the server certificate. Before, such a value turned the check off.
 - The Go API reads each query metadata header independently. Before, a response with no `X-Miso-LastContact` header gave no cache data: `CacheHit` was false and `CacheAge` was 0. The Connect leaf endpoint of the agent sends such responses.
 - `Client.SetHeaders(nil)` of the Go API does not make the next request or `AddHeader` panic.

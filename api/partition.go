@@ -5,163 +5,73 @@ package api
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"net/http"
 	"time"
 )
 
-// Partition is the configuration of a single admin partition. Admin Partitions are a Consul Enterprise feature.
+// Partition is the configuration of one admin partition. Only Consul
+// Enterprise uses admin partitions.
 type Partition struct {
-	// Name is the name of the Partition.
+	// Name is the name of the partition.
 	Name string `json:"Name"`
 
-	// Description is where the user puts any information they want
-	// about the admin partition. It is not used internally.
+	// Description is information about the partition for the user. Consul
+	// does not use it.
 	Description string `json:"Description,omitempty"`
 
-	// DeletedAt is the time when the Partition was marked for deletion
-	// This is nullable so that we can omit if empty when encoding in JSON
+	// DeletedAt is the time when the server marked the partition for delete.
+	// It can be nil, so that the JSON encoder can omit it.
 	DeletedAt *time.Time `json:"DeletedAt,omitempty" alias:"deleted_at"`
 
-	// CreateIndex is the Raft index at which the Partition was created
+	// CreateIndex is the Raft index of the create of the partition.
 	CreateIndex uint64 `json:"CreateIndex,omitempty"`
 
-	// ModifyIndex is the latest Raft index at which the Partition was modified.
+	// ModifyIndex is the Raft index of the last change of the partition.
 	ModifyIndex uint64 `json:"ModifyIndex,omitempty"`
 }
 
-// PartitionDefaultName is the default partition value.
+// PartitionDefaultName is the name of the default partition.
 const PartitionDefaultName = "default"
 
-// Partitions can be used to manage Partitions in Consul Enterprise.
+// Partitions gives access to the partition endpoints of Consul Enterprise.
 type Partitions struct {
 	c *Client
 }
 
-// Operator returns a handle to the operator endpoints.
+// Partitions returns a handle to the partition endpoints.
 func (c *Client) Partitions() *Partitions {
 	return &Partitions{c}
 }
 
+// Create makes the partition partition.
 func (p *Partitions) Create(ctx context.Context, partition *Partition, q *WriteOptions) (*Partition, *WriteMeta, error) {
 	if partition.Name == "" {
-		return nil, nil, fmt.Errorf("Must specify a Name for Partition creation")
+		return nil, nil, errors.New("must specify a Name for Partition creation")
 	}
-
-	r := p.c.newRequest("PUT", "/v1/partition")
-	r.setWriteOptions(q)
-	r.ctx = ctx
-	r.obj = partition
-	rtt, resp, err := p.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	wm := &WriteMeta{RequestTime: rtt}
-	var out Partition
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-
-	return &out, wm, nil
+	return sendPointer[Partition](ctx, p.c, http.MethodPut, "/v1/partition", partition, q)
 }
 
+// Update changes the partition partition.
 func (p *Partitions) Update(ctx context.Context, partition *Partition, q *WriteOptions) (*Partition, *WriteMeta, error) {
 	if partition.Name == "" {
-		return nil, nil, fmt.Errorf("Must specify a Name for Partition updating")
+		return nil, nil, errors.New("must specify a Name for Partition updating")
 	}
-
-	r := p.c.newRequest("PUT", "/v1/partition/"+partition.Name)
-	r.setWriteOptions(q)
-	r.ctx = ctx
-	r.obj = partition
-	rtt, resp, err := p.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	wm := &WriteMeta{RequestTime: rtt}
-	var out Partition
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-
-	return &out, wm, nil
+	return sendPointer[Partition](ctx, p.c, http.MethodPut, "/v1/partition/"+partition.Name, partition, q)
 }
 
+// Read returns the partition with the name name. It returns nil if the
+// partition does not exist.
 func (p *Partitions) Read(ctx context.Context, name string, q *QueryOptions) (*Partition, *QueryMeta, error) {
-	var out Partition
-	r := p.c.newRequest("GET", "/v1/partition/"+name)
-	r.setQueryOptions(q)
-	r.ctx = ctx
-	rtt, resp, err := p.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	found, resp, err := requireNotFoundOrOK(resp)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	if !found {
-		return nil, qm, nil
-	}
-
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return &out, qm, nil
+	return queryOptionalPointer[Partition](ctx, p.c, "/v1/partition/"+name, q)
 }
 
+// Delete marks the partition with the name name for delete.
 func (p *Partitions) Delete(ctx context.Context, name string, q *WriteOptions) (*WriteMeta, error) {
-	r := p.c.newRequest("DELETE", "/v1/partition/"+name)
-	r.setWriteOptions(q)
-	r.ctx = ctx
-	rtt, resp, err := p.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	wm := &WriteMeta{RequestTime: rtt}
-	return wm, nil
+	return p.c.send(ctx, http.MethodDelete, "/v1/partition/"+name, nil, nil, q)
 }
 
+// List returns all the partitions.
 func (p *Partitions) List(ctx context.Context, q *QueryOptions) ([]*Partition, *QueryMeta, error) {
-	var out []*Partition
-	r := p.c.newRequest("GET", "/v1/partitions")
-	r.setQueryOptions(q)
-	r.ctx = ctx
-	rtt, resp, err := p.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
+	return queryValue[[]*Partition](ctx, p.c, "/v1/partitions", nil, q)
 }

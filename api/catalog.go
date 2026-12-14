@@ -5,14 +5,17 @@ package api
 
 import (
 	"net"
+	"net/http"
 	"strconv"
 )
 
+// Weights holds the DNS weights of a service for each health status.
 type Weights struct {
 	Passing int
 	Warning int
 }
 
+// Node is a node in the catalog.
 type Node struct {
 	ID              string
 	Node            string
@@ -27,11 +30,14 @@ type Node struct {
 	Locality        *Locality `json:",omitempty"`
 }
 
+// ServiceAddress is an address and a port of a service.
 type ServiceAddress struct {
 	Address string
 	Port    int
 }
 
+// CatalogService is a service instance in the catalog, with the data of its
+// node.
 type CatalogService struct {
 	ID                       string
 	Node                     string
@@ -57,16 +63,19 @@ type CatalogService struct {
 	Partition                string `json:",omitempty"`
 }
 
+// CatalogNode is a node with a map of its services.
 type CatalogNode struct {
 	Node     *Node
 	Services map[string]*AgentService
 }
 
+// CatalogNodeServiceList is a node with a list of its services.
 type CatalogNodeServiceList struct {
 	Node     *Node
 	Services []*AgentService
 }
 
+// CatalogRegistration is the request body of Catalog.Register.
 type CatalogRegistration struct {
 	ID              string
 	Node            string
@@ -82,6 +91,8 @@ type CatalogRegistration struct {
 	Locality        *Locality `json:",omitempty"`
 }
 
+// CatalogDeregistration is the request body of Catalog.Deregister. If
+// ServiceID and CheckID are empty, Deregister removes the node.
 type CatalogDeregistration struct {
 	Node       string
 	Address    string `json:",omitempty"` // Obsolete.
@@ -92,17 +103,21 @@ type CatalogDeregistration struct {
 	Partition  string `json:",omitempty"`
 }
 
+// CompoundServiceName is a service name with its namespace and partition.
 type CompoundServiceName struct {
 	Name string
 
-	// Namespacing is a Consul Enterprise feature.
+	// Namespace is the namespace of the service. Only Consul Enterprise has
+	// namespaces.
 	Namespace string `json:",omitempty"`
-	// Partitions are a Consul Enterprise feature.
+	// Partition is the partition of the service. Only Consul Enterprise has
+	// partitions.
 	Partition string `json:",omitempty"`
 }
 
-// GatewayService associates a gateway with a linked service.
-// It also contains service-specific gateway configuration like ingress listener port and protocol.
+// GatewayService links a gateway to a service. It also holds the gateway
+// configuration of the service, for example the port and the protocol of an
+// ingress listener.
 type GatewayService struct {
 	Gateway      CompoundServiceName
 	Service      CompoundServiceName
@@ -117,160 +132,98 @@ type GatewayService struct {
 	FromWildcard bool     `json:",omitempty"`
 }
 
-// Catalog can be used to query the Catalog endpoints
+// Catalog gives access to the catalog endpoints.
 type Catalog struct {
 	c *Client
 }
 
-// Catalog returns a handle to the catalog endpoints
+// Catalog returns a handle to the catalog endpoints.
 func (c *Client) Catalog() *Catalog {
 	return &Catalog{c}
 }
 
+// Register adds the node, service and checks of reg to the catalog.
 func (c *Catalog) Register(reg *CatalogRegistration, q *WriteOptions) (*WriteMeta, error) {
-	r := c.c.newRequest("PUT", "/v1/catalog/register")
-	r.setWriteOptions(q)
-	r.obj = reg
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	wm := &WriteMeta{}
-	wm.RequestTime = rtt
-
-	return wm, nil
+	return c.c.write("/v1/catalog/register", reg, nil, q)
 }
 
+// Deregister removes the node, service or check of dereg from the catalog.
 func (c *Catalog) Deregister(dereg *CatalogDeregistration, q *WriteOptions) (*WriteMeta, error) {
-	r := c.c.newRequest("PUT", "/v1/catalog/deregister")
-	r.setWriteOptions(q)
-	r.obj = dereg
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	wm := &WriteMeta{}
-	wm.RequestTime = rtt
-
-	return wm, nil
+	return c.c.write("/v1/catalog/deregister", dereg, nil, q)
 }
 
-// Datacenters is used to query for all the known datacenters
+// Datacenters returns the names of all the known datacenters.
 func (c *Catalog) Datacenters() ([]string, error) {
-	r := c.c.newRequest("GET", "/v1/catalog/datacenters")
-	_, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
 	var out []string
-	if err := decodeBody(resp, &out); err != nil {
+	if _, err := c.c.query("/v1/catalog/datacenters", &out, nil); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// Nodes is used to query all the known nodes
+// Nodes returns all the known nodes.
 func (c *Catalog) Nodes(q *QueryOptions) ([]*Node, *QueryMeta, error) {
-	r := c.c.newRequest("GET", "/v1/catalog/nodes")
-	r.setQueryOptions(q)
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
 	var out []*Node
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
-}
-
-// Services is used to query for all known services
-func (c *Catalog) Services(q *QueryOptions) (map[string][]string, *QueryMeta, error) {
-	r := c.c.newRequest("GET", "/v1/catalog/services")
-	r.setQueryOptions(q)
-	rtt, resp, err := c.c.doRequest(r)
+	qm, err := c.c.query("/v1/catalog/nodes", &out, q)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
+	return out, qm, nil
+}
 
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
+// Services returns all the known services, each with its tags.
+func (c *Catalog) Services(q *QueryOptions) (map[string][]string, *QueryMeta, error) {
 	var out map[string][]string
-	if err := decodeBody(resp, &out); err != nil {
+	qm, err := c.c.query("/v1/catalog/services", &out, q)
+	if err != nil {
 		return nil, nil, err
 	}
 	return out, qm, nil
 }
 
-// Service is used to query catalog entries for a given service
+// Service returns the catalog entries of the service. If tag is not empty,
+// it returns only the entries that have the tag.
 func (c *Catalog) Service(service, tag string, q *QueryOptions) ([]*CatalogService, *QueryMeta, error) {
-	var tags []string
-	if tag != "" {
-		tags = []string{tag}
-	}
-	return c.service(service, tags, q, false)
+	return c.service(service, singleTag(tag), q, false)
 }
 
-// Supports multiple tags for filtering
+// ServiceMultipleTags is like Service, but it returns only the entries that
+// have all the tags.
 func (c *Catalog) ServiceMultipleTags(service string, tags []string, q *QueryOptions) ([]*CatalogService, *QueryMeta, error) {
 	return c.service(service, tags, q, false)
 }
 
-// Connect is used to query catalog entries for a given Connect-enabled service
+// Connect returns the catalog entries of the Connect-enabled instances of the
+// service. If tag is not empty, it returns only the entries that have the tag.
 func (c *Catalog) Connect(service, tag string, q *QueryOptions) ([]*CatalogService, *QueryMeta, error) {
-	var tags []string
-	if tag != "" {
-		tags = []string{tag}
-	}
-	return c.service(service, tags, q, true)
+	return c.service(service, singleTag(tag), q, true)
 }
 
-// Supports multiple tags for filtering
+// ConnectMultipleTags is like Connect, but it returns only the entries that
+// have all the tags.
 func (c *Catalog) ConnectMultipleTags(service string, tags []string, q *QueryOptions) ([]*CatalogService, *QueryMeta, error) {
 	return c.service(service, tags, q, true)
 }
 
+// singleTag returns a list with tag, or nil if tag is empty.
+func singleTag(tag string) []string {
+	if tag == "" {
+		return nil
+	}
+	return []string{tag}
+}
+
+// service returns the catalog entries of the service that have all the tags.
+// If connect is true, it uses the Connect endpoint.
 func (c *Catalog) service(service string, tags []string, q *QueryOptions, connect bool) ([]*CatalogService, *QueryMeta, error) {
 	path := "/v1/catalog/service/" + service
 	if connect {
 		path = "/v1/catalog/connect/" + service
 	}
-	r := c.c.newRequest("GET", path)
+	r := c.c.newRequest(http.MethodGet, path)
 	r.setQueryOptions(q)
-	if len(tags) > 0 {
-		for _, tag := range tags {
-			r.params.Add("tag", tag)
-		}
+	for _, tag := range tags {
+		r.params.Add("tag", tag)
 	}
 	rtt, resp, err := c.c.doRequest(r)
 	if err != nil {
@@ -292,81 +245,41 @@ func (c *Catalog) service(service string, tags []string, q *QueryOptions, connec
 	return out, qm, nil
 }
 
-// Node is used to query for service information about a single node
+// Node returns the node and a map of its services. The key of the map is
+// the service ID.
 func (c *Catalog) Node(node string, q *QueryOptions) (*CatalogNode, *QueryMeta, error) {
-	r := c.c.newRequest("GET", "/v1/catalog/node/"+node)
-	r.setQueryOptions(q)
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
 	var out *CatalogNode
-	if err := decodeBody(resp, &out); err != nil {
+	qm, err := c.c.query("/v1/catalog/node/"+node, &out, q)
+	if err != nil {
 		return nil, nil, err
 	}
 	return out, qm, nil
 }
 
-// NodeServiceList is used to query for service information about a single node. It differs from
-// the Node function only in its return type which will contain a list of services as opposed to
-// a map of service ids to services. This different structure allows for using the wildcard specifier
-// '*' for the Namespace in the QueryOptions.
+// NodeServiceList is like Node, but it returns a list of the services, not a
+// map. So the namespace in the QueryOptions can be the wildcard `*`.
 func (c *Catalog) NodeServiceList(node string, q *QueryOptions) (*CatalogNodeServiceList, *QueryMeta, error) {
-	r := c.c.newRequest("GET", "/v1/catalog/node-services/"+node)
-	r.setQueryOptions(q)
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
 	var out *CatalogNodeServiceList
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
-}
-
-// GatewayServices is used to query the services associated with an ingress gateway or terminating gateway.
-func (c *Catalog) GatewayServices(gateway string, q *QueryOptions) ([]*GatewayService, *QueryMeta, error) {
-	r := c.c.newRequest("GET", "/v1/catalog/gateway-services/"+gateway)
-	r.setQueryOptions(q)
-	rtt, resp, err := c.c.doRequest(r)
+	qm, err := c.c.query("/v1/catalog/node-services/"+node, &out, q)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
+	return out, qm, nil
+}
 
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
+// GatewayServices returns the services that the ingress gateway or the
+// terminating gateway links to.
+func (c *Catalog) GatewayServices(gateway string, q *QueryOptions) ([]*GatewayService, *QueryMeta, error) {
 	var out []*GatewayService
-	if err := decodeBody(resp, &out); err != nil {
+	qm, err := c.c.query("/v1/catalog/gateway-services/"+gateway, &out, q)
+	if err != nil {
 		return nil, nil, err
 	}
 	return out, qm, nil
 }
 
+// ParseServiceAddr parses a `host:port` text into a ServiceAddress. If the
+// port is not a number, the port of the result is 0 and the error is not nil.
 func ParseServiceAddr(addrPort string) (ServiceAddress, error) {
 	port := 0
 	host, portStr, err := net.SplitHostPort(addrPort)

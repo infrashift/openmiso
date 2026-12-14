@@ -27,13 +27,13 @@ func TestAPI_ConfigEntry_DiscoveryChain(t *testing.T) {
 		_, wm, err := configEntries.Set(testEntry, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// get it
 		entry, qm, err := configEntries.Get(ServiceResolver, testEntry.Name, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 
 		// Do the generic checks.
 		require.Equal(t, testEntry.Meta, entry.GetMeta())
@@ -60,13 +60,13 @@ func TestAPI_ConfigEntry_DiscoveryChain(t *testing.T) {
 		_, wm, err := configEntries.Set(testEntry, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// get it
 		entry, qm, err := configEntries.Get(ServiceSplitter, testEntry.Name, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 
 		// Do the generic checks.
 		require.Equal(t, testEntry.Meta, entry.GetMeta())
@@ -93,13 +93,13 @@ func TestAPI_ConfigEntry_DiscoveryChain(t *testing.T) {
 		_, wm, err := configEntries.Set(testEntry, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// get it
 		entry, qm, err := configEntries.Get(ServiceRouter, testEntry.Name, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 
 		// Do the generic checks.
 		require.Equal(t, testEntry.Meta, entry.GetMeta())
@@ -334,13 +334,13 @@ func TestAPI_ConfigEntry_ServiceResolver_LoadBalancer(t *testing.T) {
 		_, wm, err := configEntries.Set(testEntry, nil)
 		require.NoError(t, err)
 		require.NotNil(t, wm)
-		require.NotEqual(t, 0, wm.RequestTime)
+		require.NotZero(t, wm.RequestTime)
 
 		// get it
 		entry, qm, err := configEntries.Get(ServiceResolver, testEntry.Name, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.NotEqual(t, 0, qm.RequestTime)
+		require.NotZero(t, qm.RequestTime)
 
 		// verify it
 		readResolver, ok := entry.(*ServiceResolverConfigEntry)

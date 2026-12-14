@@ -12,8 +12,7 @@ import (
 
 func TestAPI_ACLReplication(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	acl := c.ACL()
 
@@ -41,8 +40,7 @@ func TestAPI_ACLReplication(t *testing.T) {
 
 func TestAPI_ACLPolicy_CreateReadDelete(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	acl := c.ACL()
 
@@ -56,18 +54,18 @@ func TestAPI_ACLPolicy_CreateReadDelete(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, created)
 	require.NotEqual(t, "", created.ID)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	read, qm, err := acl.PolicyRead(created.ID, nil)
 	require.NoError(t, err)
-	require.NotEqual(t, 0, qm.LastIndex)
+	require.NotZero(t, qm.LastIndex)
 	require.True(t, qm.KnownLeader)
 
 	require.Equal(t, created, read)
 
 	wm, err = acl.PolicyDelete(created.ID, nil)
 	require.NoError(t, err)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	read, _, err = acl.PolicyRead(created.ID, nil)
 	require.Nil(t, read)
@@ -76,8 +74,7 @@ func TestAPI_ACLPolicy_CreateReadDelete(t *testing.T) {
 
 func TestAPI_ACLPolicy_CreateReadByNameDelete(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	acl := c.ACL()
 
@@ -91,18 +88,18 @@ func TestAPI_ACLPolicy_CreateReadByNameDelete(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, created)
 	require.NotEqual(t, "", created.ID)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	read, qm, err := acl.PolicyReadByName(created.Name, nil)
 	require.NoError(t, err)
-	require.NotEqual(t, 0, qm.LastIndex)
+	require.NotZero(t, qm.LastIndex)
 	require.True(t, qm.KnownLeader)
 
 	require.Equal(t, created, read)
 
 	wm, err = acl.PolicyDelete(created.ID, nil)
 	require.NoError(t, err)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	read, _, err = acl.PolicyRead(created.ID, nil)
 	require.Nil(t, read)
@@ -111,8 +108,7 @@ func TestAPI_ACLPolicy_CreateReadByNameDelete(t *testing.T) {
 
 func TestAPI_ACLPolicy_CreateUpdate(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	acl := c.ACL()
 
@@ -142,17 +138,16 @@ func TestAPI_ACLPolicy_CreateUpdate(t *testing.T) {
 	require.Equal(t, created.CreateIndex, updated.CreateIndex)
 	require.NotEqual(t, created.ModifyIndex, updated.ModifyIndex)
 	require.Nil(t, updated.Datacenters)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
-	updated_read, _, err := acl.PolicyRead(created.ID, nil)
+	updatedRead, _, err := acl.PolicyRead(created.ID, nil)
 	require.NoError(t, err)
-	require.Equal(t, updated, updated_read)
+	require.Equal(t, updated, updatedRead)
 }
 
 func TestAPI_ACLPolicy_List(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	acl := c.ACL()
 
@@ -191,7 +186,7 @@ func TestAPI_ACLPolicy_List(t *testing.T) {
 	policies, qm, err := acl.PolicyList(nil)
 	require.NoError(t, err)
 	require.Len(t, policies, 5)
-	require.NotEqual(t, 0, qm.LastIndex)
+	require.NotZero(t, qm.LastIndex)
 	require.True(t, qm.KnownLeader)
 
 	policyMap := make(map[string]*ACLPolicyListEntry)
@@ -302,37 +297,35 @@ func TestAPI_ACLBootstrap(t *testing.T) {
 	c, s := makeNonBootstrappedACLClient(t, "allow")
 
 	s.WaitForLeader(t)
-	// not bootstrapped, default allow
+	// No bootstrap, and the default policy is allow.
 	mems, err := c.Agent().Members(false)
 	require.NoError(t, err)
-	require.True(t, len(mems) == 1)
+	require.Len(t, mems, 1)
 
-	s.Stop()
+	stopTestServer(t, s)
 	c, s = makeNonBootstrappedACLClient(t, "deny")
 	acl := c.ACL()
 	s.WaitForLeader(t)
-	// not bootstrapped, default deny
+	// No bootstrap, and the default policy is deny.
 	_, _, err = acl.TokenList(nil)
 	require.EqualError(t, err, "Unexpected response code: 403 (Permission denied: anonymous token lacks permission 'acl:read'. The anonymous token is used implicitly when a request does not specify a token.)")
 	c.config.Token = "root"
 	_, _, err = acl.TokenList(nil)
 	require.EqualError(t, err, "Unexpected response code: 403 (ACL system must be bootstrapped before making any requests that require authorization: ACL not found)")
-	// bootstrap
+	// Do the bootstrap.
 	mgmtTok, _, err := acl.Bootstrap()
 	require.NoError(t, err)
-	// bootstrapped
+	// The bootstrap is complete.
 	acl.c.config.Token = mgmtTok.SecretID
 	toks, _, err := acl.TokenList(nil)
 	require.NoError(t, err)
-	// management and anonymous should be only tokens
+	// The management token and the anonymous token are the only tokens.
 	require.Len(t, toks, 2)
-	s.Stop()
 }
 
 func TestAPI_ACLToken_CreateReadDelete(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	acl := c.ACL()
 
@@ -360,12 +353,12 @@ func TestAPI_ACLToken_CreateReadDelete(t *testing.T) {
 	require.NotNil(t, created)
 	require.NotEqual(t, "", created.AccessorID)
 	require.NotEqual(t, "", created.SecretID)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	read, qm, err := acl.TokenRead(created.AccessorID, nil)
 	require.NoError(t, err)
 	require.Equal(t, created, read)
-	require.NotEqual(t, 0, qm.LastIndex)
+	require.NotZero(t, qm.LastIndex)
 	require.True(t, qm.KnownLeader)
 
 	acl.c.config.Token = created.SecretID
@@ -384,8 +377,7 @@ func TestAPI_ACLToken_CreateReadDelete(t *testing.T) {
 
 func TestAPI_ACLToken_CreateUpdate(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	acl := c.ACL()
 
@@ -412,8 +404,9 @@ func TestAPI_ACLToken_CreateUpdate(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, created, read)
 
-	read.Policies = append(read.Policies, &ACLTokenPolicyLink{ID: policies[1].ID})
-	read.Policies = append(read.Policies, &ACLTokenPolicyLink{Name: policies[2].Name})
+	read.Policies = append(read.Policies,
+		&ACLTokenPolicyLink{ID: policies[1].ID},
+		&ACLTokenPolicyLink{Name: policies[2].Name})
 
 	expectedPolicies := []*ACLTokenPolicyLink{
 		{
@@ -438,17 +431,16 @@ func TestAPI_ACLToken_CreateUpdate(t *testing.T) {
 	require.Equal(t, created.CreateIndex, updated.CreateIndex)
 	require.NotEqual(t, created.ModifyIndex, updated.ModifyIndex)
 	require.ElementsMatch(t, expectedPolicies, updated.Policies)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
-	updated_read, _, err := acl.TokenRead(created.AccessorID, nil)
+	updatedRead, _, err := acl.TokenRead(created.AccessorID, nil)
 	require.NoError(t, err)
-	require.Equal(t, updated, updated_read)
+	require.Equal(t, updated, updatedRead)
 }
 
 func TestAPI_ACLToken_List(t *testing.T) {
 	t.Parallel()
 	c, s := makeACLClient(t)
-	defer s.Stop()
 
 	acl := c.ACL()
 	s.WaitForSerfCheck(t)
@@ -501,7 +493,7 @@ func TestAPI_ACLToken_List(t *testing.T) {
 	require.NoError(t, err)
 	// 3 + anon + initial management
 	require.Len(t, tokens, 5)
-	require.NotEqual(t, 0, qm.LastIndex)
+	require.NotZero(t, qm.LastIndex)
 	require.True(t, qm.KnownLeader)
 
 	tokenMap := make(map[string]*ACLTokenListEntry)
@@ -544,7 +536,7 @@ func TestAPI_ACLToken_List(t *testing.T) {
 	require.True(t, ok)
 	require.NotNil(t, token4)
 
-	// ensure the 5th token is the initial management token
+	// Make sure that the fifth token is the initial management token.
 	root, _, err := acl.TokenReadSelf(nil)
 	require.NoError(t, err)
 	require.NotNil(t, root)
@@ -556,7 +548,6 @@ func TestAPI_ACLToken_List(t *testing.T) {
 func TestAPI_ACLToken_ListFiltered(t *testing.T) {
 	t.Parallel()
 	c, s := makeACLClient(t)
-	defer s.Stop()
 
 	acl := c.ACL()
 	s.WaitForSerfCheck(t)
@@ -599,7 +590,7 @@ func TestAPI_ACLToken_ListFiltered(t *testing.T) {
 		ServiceName: "s1",
 	}, nil)
 	require.NoError(t, err)
-	require.NotEqual(t, 0, qm.LastIndex)
+	require.NotZero(t, qm.LastIndex)
 	require.True(t, qm.KnownLeader)
 	require.Len(t, tokens, 2)
 	found := make([]string, 0, 2)
@@ -612,7 +603,7 @@ func TestAPI_ACLToken_ListFiltered(t *testing.T) {
 		ServiceName: "s2",
 	}, nil)
 	require.NoError(t, err)
-	require.NotEqual(t, 0, qm.LastIndex)
+	require.NotZero(t, qm.LastIndex)
 	require.True(t, qm.KnownLeader)
 	require.Len(t, tokens, 2)
 	found = make([]string, 0, 2)
@@ -625,7 +616,7 @@ func TestAPI_ACLToken_ListFiltered(t *testing.T) {
 		ServiceName: "nothing",
 	}, nil)
 	require.NoError(t, err)
-	require.NotEqual(t, 0, qm.LastIndex)
+	require.NotZero(t, qm.LastIndex)
 	require.True(t, qm.KnownLeader)
 	require.Empty(t, tokens)
 
@@ -638,8 +629,7 @@ func TestAPI_ACLToken_ListFiltered(t *testing.T) {
 
 func TestAPI_ACLToken_Clone(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	acl := c.ACL()
 
@@ -664,7 +654,6 @@ func TestAPI_ACLToken_Clone(t *testing.T) {
 func TestAPI_AuthMethod_List(t *testing.T) {
 	t.Parallel()
 	c, s := makeACLClient(t)
-	defer s.Stop()
 
 	acl := c.ACL()
 	s.WaitForSerfCheck(t)
@@ -683,7 +672,7 @@ func TestAPI_AuthMethod_List(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, created1)
 	require.NotEqual(t, "", created1.Name)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	method2 := ACLAuthMethod{
 		Name:          "test_2",

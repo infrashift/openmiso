@@ -41,20 +41,18 @@ func peerExistsInPeerListings(peer *Peering, peerings []*Peering) bool {
 }
 
 func TestAPI_Peering_ACLDeny(t *testing.T) {
-	c1, s1 := makeClientWithConfig(t, nil, func(serverConfig *testutil.TestServerConfig) {
+	c1, _ := makeClientWithConfig(t, nil, func(serverConfig *testutil.TestServerConfig) {
 		serverConfig.ACL.Tokens.InitialManagement = "root"
 		serverConfig.ACL.Enabled = true
 		serverConfig.ACL.DefaultPolicy = "deny"
 	})
-	defer s1.Stop()
 
-	c2, s2 := makeClientWithConfig(t, nil, func(serverConfig *testutil.TestServerConfig) {
+	c2, _ := makeClientWithConfig(t, nil, func(serverConfig *testutil.TestServerConfig) {
 		serverConfig.ACL.Tokens.InitialManagement = "root"
 		serverConfig.ACL.Enabled = true
 		serverConfig.ACL.DefaultPolicy = "deny"
 		serverConfig.Datacenter = "dc2"
 	})
-	defer s2.Stop()
 
 	var peeringToken string
 	testutil.RunStep(t, "generate token", func(t *testing.T) {
@@ -155,7 +153,6 @@ func TestAPI_Peering_Read_ErrorHandling(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClientWithCA(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), DefaultCtxDuration)
@@ -181,7 +178,6 @@ func TestAPI_Peering_List(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClientWithCA(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), DefaultCtxDuration)
@@ -190,11 +186,11 @@ func TestAPI_Peering_List(t *testing.T) {
 	peerings := c.Peerings()
 
 	testutil.RunStep(t, "list with no peers", func(t *testing.T) {
-		// call List when no peers should exist
+		// Call List when no peers exist.
 		resp, qm, err := peerings.List(ctx, nil)
 		require.NoError(t, err)
 		require.NotNil(t, qm)
-		require.Empty(t, resp) // no peerings so this should be empty
+		require.Empty(t, resp) // There are no peerings, so the list is empty.
 	})
 
 	testutil.RunStep(t, "list with some peers", func(t *testing.T) {
@@ -233,7 +229,6 @@ func TestAPI_Peering_GenerateToken_ExternalAddresses(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t) // this is "dc1"
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -262,21 +257,19 @@ func TestAPI_Peering_GenerateToken_ExternalAddresses(t *testing.T) {
 	require.Equal(t, []interface{}{externalAddress}, token["ManualServerAddresses"])
 }
 
-// TestAPI_Peering_GenerateToken_Read_Establish_Delete tests the following use case:
-// a server creates a peering token, reads the token, then another server calls establish peering
-// finally, we delete the token on the first server
+// TestAPI_Peering_GenerateToken_Read_Establish_Delete tests this sequence. A
+// server makes a peering token and reads it. Then a second server establishes
+// the peering. At the end, the test deletes the peering on the first server.
 func TestAPI_Peering_GenerateToken_Read_Establish_Delete(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClientWithConfig(t, nil, nil) // this is "dc1"
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	// make a "client" server in second DC for peering
-	c2, s2 := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c2, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.Datacenter = "dc2"
 	})
-	defer s2.Stop()
 
 	testNodeServiceCheckRegistrations(t, c2, "dc2")
 

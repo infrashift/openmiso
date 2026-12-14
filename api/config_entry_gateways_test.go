@@ -53,25 +53,25 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 	_, wm, err := configEntries.Set(global, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// set it
 	_, wm, err = configEntries.Set(ingress1, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// also set the second one
 	_, wm, err = configEntries.Set(ingress2, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// get it
 	entry, qm, err := configEntries.Get(IngressGateway, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
-	require.NotEqual(t, 0, qm.RequestTime)
+	require.NotZero(t, qm.RequestTime)
 
 	// verify it
 	readIngress, ok := entry.(*IngressGatewayConfigEntry)
@@ -136,7 +136,7 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 	written, wm, err = configEntries.CAS(ingress1, readIngress.ModifyIndex, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 	require.True(t, written)
 
 	// update no cas
@@ -154,13 +154,13 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 	_, wm, err = configEntries.Set(ingress2, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// list them
 	entries, qm, err := configEntries.List(IngressGateway, nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
-	require.NotEqual(t, 0, qm.RequestTime)
+	require.NotZero(t, qm.RequestTime)
 	require.Len(t, entries, 2)
 
 	for _, entry = range entries {
@@ -206,7 +206,7 @@ func TestAPI_ConfigEntries_IngressGateway(t *testing.T) {
 	wm, err = configEntries.Delete(IngressGateway, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// verify deletion
 	_, _, err = configEntries.Get(IngressGateway, "foo", nil)
@@ -237,19 +237,19 @@ func TestAPI_ConfigEntries_TerminatingGateway(t *testing.T) {
 	_, wm, err := configEntries.Set(terminating1, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// also set the second one
 	_, wm, err = configEntries.Set(terminating2, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// get it
 	entry, qm, err := configEntries.Get(TerminatingGateway, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
-	require.NotEqual(t, 0, qm.RequestTime)
+	require.NotZero(t, qm.RequestTime)
 
 	// verify it
 	readTerminating, ok := entry.(*TerminatingGatewayConfigEntry)
@@ -279,14 +279,14 @@ func TestAPI_ConfigEntries_TerminatingGateway(t *testing.T) {
 	written, wm, err = configEntries.CAS(terminating1, readTerminating.ModifyIndex, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 	require.True(t, written)
 
 	// A second set of the same entry does not return an error.
 	_, wm, err = configEntries.Set(terminating1, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	terminating2.Services = []LinkedService{
 		{
@@ -300,13 +300,13 @@ func TestAPI_ConfigEntries_TerminatingGateway(t *testing.T) {
 	_, wm, err = configEntries.Set(terminating2, nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// list them
 	entries, qm, err := configEntries.List(TerminatingGateway, nil)
 	require.NoError(t, err)
 	require.NotNil(t, qm)
-	require.NotEqual(t, 0, qm.RequestTime)
+	require.NotZero(t, qm.RequestTime)
 	require.Len(t, entries, 2)
 
 	for _, entry = range entries {
@@ -340,7 +340,7 @@ func TestAPI_ConfigEntries_TerminatingGateway(t *testing.T) {
 	wm, err = configEntries.Delete(TerminatingGateway, "foo", nil)
 	require.NoError(t, err)
 	require.NotNil(t, wm)
-	require.NotEqual(t, 0, wm.RequestTime)
+	require.NotZero(t, wm.RequestTime)
 
 	// verify deletion
 	_, _, err = configEntries.Get(TerminatingGateway, "foo", nil)

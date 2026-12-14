@@ -14,8 +14,7 @@ import (
 
 func TestAPI_HealthNode(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	agent := c.Agent()
 	health := c.Health()
@@ -24,7 +23,8 @@ func TestAPI_HealthNode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	name := info["Config"]["NodeName"].(string)
+	name, ok := info["Config"]["NodeName"].(string)
+	require.True(t, ok, "NodeName is not a string")
 	retry.Run(t, func(r *retry.R) {
 		checks, meta, err := health.Node(name, nil)
 		if err != nil {
@@ -41,20 +41,19 @@ func TestAPI_HealthNode(t *testing.T) {
 
 func TestAPI_HealthNode_Filter(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	// this sets up the catalog entries with things we can filter on
+	// Add catalog entries for the filters.
 	testNodeServiceCheckRegistrations(t, c, "dc1")
 
 	health := c.Health()
 
-	// filter for just the redis service checks
+	// Filter for the checks of the redis service.
 	checks, _, err := health.Node("foo", &QueryOptions{Filter: "ServiceName == redis"})
 	require.NoError(t, err)
 	require.Len(t, checks, 2)
 
-	// filter out service checks
+	// Filter for the checks that are not service checks.
 	checks, _, err = health.Node("foo", &QueryOptions{Filter: "ServiceID == ``"})
 	require.NoError(t, err)
 	require.Len(t, checks, 2)
@@ -196,15 +195,14 @@ func TestAPI_HealthChecks_AggregatedStatus(t *testing.T) {
 func TestAPI_HealthChecks(t *testing.T) {
 	t.Parallel()
 	const nodename = "node123"
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeName = nodename
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 	health := c.Health()
 
-	// Make a service with a check
+	// Make a service with a check.
 	reg := &AgentServiceRegistration{
 		Name: "foo",
 		Tags: []string{"bar"},
@@ -239,6 +237,7 @@ func TestAPI_HealthChecks(t *testing.T) {
 		if meta.LastIndex == 0 {
 			r.Fatalf("bad: %v", meta)
 		}
+		require.Len(r, out, 1)
 		checks[0].CreateIndex = out[0].CreateIndex
 		checks[0].ModifyIndex = out[0].ModifyIndex
 		require.Equal(r, checks, out)
@@ -251,14 +250,13 @@ func TestAPI_HealthChecks_NodeMetaFilter(t *testing.T) {
 	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeMeta = meta
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 	health := c.Health()
 
 	s.WaitForSerfCheck(t)
 
-	// Make a service with a check
+	// Make a service with a check.
 	reg := &AgentServiceRegistration{
 		Name: "foo",
 		Check: &AgentServiceCheck{
@@ -270,12 +268,12 @@ func TestAPI_HealthChecks_NodeMetaFilter(t *testing.T) {
 	}
 
 	retry.Run(t, func(r *retry.R) {
-		checks, meta, err := health.Checks("foo", &QueryOptions{NodeMeta: meta})
+		checks, qm, err := health.Checks("foo", &QueryOptions{NodeMeta: meta})
 		if err != nil {
 			r.Fatal(err)
 		}
-		if meta.LastIndex == 0 {
-			r.Fatalf("bad: %v", meta)
+		if qm.LastIndex == 0 {
+			r.Fatalf("bad: %v", qm)
 		}
 		if len(checks) != 1 {
 			r.Fatalf("expected 1 check, got %d", len(checks))
@@ -288,38 +286,36 @@ func TestAPI_HealthChecks_NodeMetaFilter(t *testing.T) {
 
 func TestAPI_HealthChecks_Filter(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	// this sets up the catalog entries with things we can filter on
+	// Add catalog entries for the filters.
 	testNodeServiceCheckRegistrations(t, c, "dc1")
 
 	health := c.Health()
 
 	checks, _, err := health.Checks("redis", &QueryOptions{Filter: "Node == foo"})
 	require.NoError(t, err)
-	// 1 service check for each instance
+	// Each instance has 1 service check.
 	require.Len(t, checks, 2)
 
 	checks, _, err = health.Checks("redis", &QueryOptions{Filter: "Node == bar"})
 	require.NoError(t, err)
-	// 1 service check for each instance
+	// Each instance has 1 service check.
 	require.Len(t, checks, 1)
 
 	checks, _, err = health.Checks("redis", &QueryOptions{Filter: "Node == foo and v1 in ServiceTags"})
 	require.NoError(t, err)
-	// 1 service check for the matching instance
+	// Only 1 instance agrees with the filter. It has 1 service check.
 	require.Len(t, checks, 1)
 }
 
 func TestAPI_HealthService(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	health := c.Health()
 	retry.Run(t, func(r *retry.R) {
-		// consul service should always exist...
+		// The `miso` service always exists.
 		checks, meta, err := health.Service("miso", "", true, nil)
 		if err != nil {
 			r.Fatal(err)
@@ -341,10 +337,9 @@ func TestAPI_HealthService(t *testing.T) {
 
 func TestAPI_HealthService_SingleTag(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeName = "node123"
 	})
-	defer s.Stop()
 	agent := c.Agent()
 	health := c.Health()
 	reg := &AgentServiceRegistration{
@@ -360,7 +355,7 @@ func TestAPI_HealthService_SingleTag(t *testing.T) {
 	retry.Run(t, func(r *retry.R) {
 		services, meta, err := health.Service("foo", "bar", true, nil)
 		require.NoError(r, err)
-		require.NotEqual(r, meta.LastIndex, 0)
+		require.NotZero(r, meta.LastIndex)
 		require.Len(r, services, 1)
 		require.Equal(r, services[0].Service.ID, "foo1")
 
@@ -374,15 +369,14 @@ func TestAPI_HealthService_SingleTag(t *testing.T) {
 
 func TestAPI_HealthService_MultipleTags(t *testing.T) {
 	t.Parallel()
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeName = "node123"
 	})
-	defer s.Stop()
 
 	agent := c.Agent()
 	health := c.Health()
 
-	// Make two services with a check
+	// Make two services, each with a check.
 	reg := &AgentServiceRegistration{
 		Name: "foo",
 		ID:   "foo1",
@@ -405,21 +399,21 @@ func TestAPI_HealthService_MultipleTags(t *testing.T) {
 	}
 	require.NoError(t, agent.ServiceRegister(reg2))
 
-	// Test searching with one tag (two results)
+	// Search with one tag. The result has two services.
 	retry.Run(t, func(r *retry.R) {
 		services, meta, err := health.ServiceMultipleTags("foo", []string{"bar"}, true, nil)
 
 		require.NoError(r, err)
-		require.NotEqual(r, meta.LastIndex, 0)
+		require.NotZero(r, meta.LastIndex)
 		require.Len(r, services, 2)
 	})
 
-	// Test searching with two tags (one result)
+	// Search with two tags. The result has one service.
 	retry.Run(t, func(r *retry.R) {
 		services, meta, err := health.ServiceMultipleTags("foo", []string{"bar", "v2"}, true, nil)
 
 		require.NoError(r, err)
-		require.NotEqual(r, meta.LastIndex, 0)
+		require.NotZero(r, meta.LastIndex)
 		require.Len(r, services, 1)
 		require.Equal(r, services[0].Service.ID, "foo2")
 	})
@@ -431,16 +425,15 @@ func TestAPI_HealthService_NodeMetaFilter(t *testing.T) {
 	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeMeta = meta
 	})
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
 	health := c.Health()
 	retry.Run(t, func(r *retry.R) {
-		// consul service should always exist...
-		checks, meta, err := health.Service("miso", "", true, &QueryOptions{NodeMeta: meta})
+		// The `miso` service always exists.
+		checks, qm, err := health.Service("miso", "", true, &QueryOptions{NodeMeta: meta})
 		require.NoError(r, err)
-		require.NotEqual(r, meta.LastIndex, 0)
+		require.NotZero(r, qm.LastIndex)
 		require.NotEqual(r, len(checks), 0)
 		require.Equal(r, checks[0].Node.Datacenter, "dc1")
 		require.Contains(r, checks[0].Node.TaggedAddresses, "wan")
@@ -449,10 +442,9 @@ func TestAPI_HealthService_NodeMetaFilter(t *testing.T) {
 
 func TestAPI_HealthService_Filter(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	// this sets up the catalog entries with things we can filter on
+	// Add catalog entries for the filters.
 	testNodeServiceCheckRegistrations(t, c, "dc1")
 
 	health := c.Health()
@@ -475,14 +467,13 @@ func TestAPI_HealthService_Filter(t *testing.T) {
 func TestAPI_HealthConnect(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	health := c.Health()
 
 	s.WaitForSerfCheck(t)
 
-	// Make a service with a proxy
+	// Make a service.
 	reg := &AgentServiceRegistration{
 		Name: "foo",
 		Port: 8000,
@@ -490,7 +481,7 @@ func TestAPI_HealthConnect(t *testing.T) {
 	err := agent.ServiceRegister(reg)
 	require.NoError(t, err)
 
-	// Register the proxy
+	// Register the proxy.
 	proxyReg := &AgentServiceRegistration{
 		Name: "foo-proxy",
 		Port: 8001,
@@ -510,8 +501,8 @@ func TestAPI_HealthConnect(t *testing.T) {
 		if meta.LastIndex == 0 {
 			r.Fatalf("bad: %v", meta)
 		}
-		// Should be exactly 1 service - the original shouldn't show up as a connect
-		// endpoint, only it's proxy.
+		// The result has only the proxy. The service itself is not a Connect
+		// endpoint.
 		if len(services) != 1 {
 			r.Fatalf("Bad: %v", services)
 		}
@@ -526,10 +517,9 @@ func TestAPI_HealthConnect(t *testing.T) {
 
 func TestAPI_HealthConnect_Filter(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	// this sets up the catalog entries with things we can filter on
+	// Add catalog entries for the filters.
 	testNodeServiceCheckRegistrations(t, c, "dc1")
 
 	health := c.Health()
@@ -540,7 +530,7 @@ func TestAPI_HealthConnect_Filter(t *testing.T) {
 	require.Equal(t, "baz", services[0].Node.Node)
 	require.Equal(t, "baz", services[1].Node.Node)
 
-	services, _, err = health.Service("web", "", false, &QueryOptions{Filter: "Node.Meta.os == linux and Service.Meta.version == 1"})
+	services, _, err = health.Connect("web", "", false, &QueryOptions{Filter: "Node.Meta.os == linux and Service.Meta.version == 1"})
 	require.NoError(t, err)
 	require.Len(t, services, 1)
 }
@@ -548,14 +538,13 @@ func TestAPI_HealthConnect_Filter(t *testing.T) {
 func TestAPI_HealthIngress(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	agent := c.Agent()
 	health := c.Health()
 
 	s.WaitForSerfCheck(t)
 
-	// Make a service with a proxy
+	// Make a service.
 	reg := &AgentServiceRegistration{
 		Name: "foo",
 		Port: 8000,
@@ -563,7 +552,7 @@ func TestAPI_HealthIngress(t *testing.T) {
 	err := agent.ServiceRegister(reg)
 	require.NoError(t, err)
 
-	// Register the gateway
+	// Register the gateway.
 	gatewayReg := &AgentServiceRegistration{
 		Name: "foo-gateway",
 		Port: 8001,
@@ -572,7 +561,7 @@ func TestAPI_HealthIngress(t *testing.T) {
 	err = agent.ServiceRegister(gatewayReg)
 	require.NoError(t, err)
 
-	// Associate service and gateway
+	// Link the gateway to the service.
 	gatewayConfig := &IngressGatewayConfigEntry{
 		Kind: IngressGateway,
 		Name: "foo-gateway",
@@ -598,8 +587,8 @@ func TestAPI_HealthIngress(t *testing.T) {
 
 		require.NotZero(r, meta.LastIndex)
 
-		// Should be exactly 1 service - the original shouldn't show up as a connect
-		// endpoint, only it's proxy.
+		// The result has only the gateway. The service itself is not a
+		// gateway.
 		require.Len(r, services, 1)
 		require.Equal(r, services[0].Node.Datacenter, "dc1")
 		require.Equal(r, services[0].Service.Service, gatewayReg.Name)
@@ -608,8 +597,7 @@ func TestAPI_HealthIngress(t *testing.T) {
 
 func TestAPI_HealthState(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	health := c.Health()
 	retry.Run(t, func(r *retry.R) {
@@ -629,19 +617,18 @@ func TestAPI_HealthState(t *testing.T) {
 func TestAPI_HealthState_NodeMetaFilter(t *testing.T) {
 	t.Parallel()
 	meta := map[string]string{"somekey": "somevalue"}
-	c, s := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(conf *testutil.TestServerConfig) {
 		conf.NodeMeta = meta
 	})
-	defer s.Stop()
 
 	health := c.Health()
 	retry.Run(t, func(r *retry.R) {
-		checks, meta, err := health.State("any", &QueryOptions{NodeMeta: meta})
+		checks, qm, err := health.State("any", &QueryOptions{NodeMeta: meta})
 		if err != nil {
 			r.Fatal(err)
 		}
-		if meta.LastIndex == 0 {
-			r.Fatalf("bad: %v", meta)
+		if qm.LastIndex == 0 {
+			r.Fatalf("bad: %v", qm)
 		}
 		if len(checks) == 0 {
 			r.Fatalf("Bad: %v", checks)
@@ -651,10 +638,9 @@ func TestAPI_HealthState_NodeMetaFilter(t *testing.T) {
 
 func TestAPI_HealthState_Filter(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
-	// this sets up the catalog entries with things we can filter on
+	// Add catalog entries for the filters.
 	testNodeServiceCheckRegistrations(t, c, "dc1")
 
 	health := c.Health()

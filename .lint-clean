@@ -332,3 +332,17 @@ api/config_entry_sameness_group.go
 api/config_entry_status.go
 api/config_entry_status_test.go
 api/config_entry_test.go
+api/acl.go
+api/acl_test.go
+api/agent.go
+api/agent_test.go
+api/catalog.go
+api/catalog_test.go
+api/health.go
+api/health_test.go
+api/kv.go
+api/kv_test.go
+api/namespace.go
+api/partition.go
+api/peering.go
+api/peering_test.go
