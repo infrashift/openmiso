@@ -94,7 +94,7 @@ func TestRoutesFromSnapshot(t *testing.T) {
 		// Start ingress gateway test cases
 		{
 			name:   "ingress-config-entry-nil",
-			create: proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry,
+			create: proxycfg.TestConfigSnapshotIngressGatewayNilConfigEntry,
 		},
 		{
 			name: "ingress-defaults-no-chain",
@@ -154,11 +154,11 @@ func TestRoutesFromSnapshot(t *testing.T) {
 		},
 		{
 			name:   "ingress-http-multiple-services",
-			create: proxycfg.TestConfigSnapshotIngress_HTTPMultipleServices,
+			create: proxycfg.TestConfigSnapshotIngressHTTPMultipleServices,
 		},
 		{
 			name:   "ingress-grpc-multiple-services",
-			create: proxycfg.TestConfigSnapshotIngress_GRPCMultipleServices,
+			create: proxycfg.TestConfigSnapshotIngressGRPCMultipleServices,
 		},
 		{
 			name: "ingress-with-chain-and-router-header-manip",

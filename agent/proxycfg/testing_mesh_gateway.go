@@ -19,7 +19,11 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
+// TestConfigSnapshotMeshGateway returns a mesh gateway snapshot for the given variant.
+//
+// semscope: allow(NASA-P10-09) each test gives its change to the service.
 func TestConfigSnapshotMeshGateway(t testing.T, variant string, nsFn func(ns *structs.NodeService), extraUpdates []UpdateEvent) *ConfigSnapshot {
+	// semscope: allow(NASA-P10-07) a mesh gateway has no leaf certificate.
 	roots, _ := TestCertsForMeshGateway(t)
 
 	var (
@@ -103,7 +107,7 @@ func TestConfigSnapshotMeshGateway(t testing.T, variant string, nsFn func(ns *st
 				},
 			},
 		})
-	case "default-service-subsets2": // TODO(rb): rename to strip the 2 when the prior is merged with 'service-subsets'
+	case "default-service-subsets2": // TODO(rb): remove the 2 from the name when the prior variant joins 'service-subsets'
 		extraUpdates = append(extraUpdates, UpdateEvent{
 			CorrelationID: serviceResolversWatchID,
 			Result: &structs.IndexedConfigEntries{
@@ -379,8 +383,8 @@ func TestConfigSnapshotMeshGateway(t testing.T, variant string, nsFn func(ns *st
 		if deleteCrossDCEntry {
 			baseEvents = testSpliceEvents(baseEvents, []UpdateEvent{
 				{
-					// Have the cross-dc query mechanism not work for dc2 so
-					// fedstates will infill.
+					// Stop the cross-datacenter query for dc2, so that the federation
+					// states give the data.
 					CorrelationID: "mesh-gateway:dc2",
 					Result: &structs.IndexedCheckServiceNodes{
 						Nodes: nil,
@@ -392,15 +396,15 @@ func TestConfigSnapshotMeshGateway(t testing.T, variant string, nsFn func(ns *st
 		dc2Nodes := TestGatewayNodesDC2(t)
 		switch variant {
 		case "newer-info-in-federation-states":
-			// Create a duplicate entry in FedStateGateways, with a high ModifyIndex, to
-			// verify that fresh data in the federation state is preferred over stale data
+			// Add a duplicate entry with a high ModifyIndex to FedStateGateways. The
+			// test makes sure that new data in the federation state replaces old data
 			// in GatewayGroups.
 			svc := structs.TestNodeServiceMeshGatewayWithAddrs(t,
 				"10.0.1.3", 8443,
 				structs.ServiceAddress{Address: "10.0.1.3", Port: 8443},
 				structs.ServiceAddress{Address: "198.18.1.3", Port: 443},
 			)
-			svc.RaftIndex.ModifyIndex = math.MaxUint64
+			svc.ModifyIndex = math.MaxUint64
 
 			dc2Nodes = structs.CheckServiceNodes{
 				{
@@ -409,15 +413,15 @@ func TestConfigSnapshotMeshGateway(t testing.T, variant string, nsFn func(ns *st
 				},
 			}
 		case "older-info-in-federation-states":
-			// Create a duplicate entry in FedStateGateways, with a low ModifyIndex, to
-			// verify that stale data in the federation state is ignored in favor of the
-			// fresher data in GatewayGroups.
+			// Add a duplicate entry with a low ModifyIndex to FedStateGateways. The
+			// test makes sure that the newer data in GatewayGroups replaces the old
+			// data in the federation state.
 			svc := structs.TestNodeServiceMeshGatewayWithAddrs(t,
 				"10.0.1.3", 8443,
 				structs.ServiceAddress{Address: "10.0.1.3", Port: 8443},
 				structs.ServiceAddress{Address: "198.18.1.3", Port: 443},
 			)
-			svc.RaftIndex.ModifyIndex = 0
+			svc.ModifyIndex = 0
 
 			dc2Nodes = structs.CheckServiceNodes{
 				{
@@ -441,7 +445,7 @@ func TestConfigSnapshotMeshGateway(t testing.T, variant string, nsFn func(ns *st
 			{
 				CorrelationID: consulServerListWatchID,
 				Result: &structs.IndexedCheckServiceNodes{
-					Nodes: nil, // TODO
+					Nodes: nil, // This fixture has no server nodes.
 				},
 			},
 		})
@@ -466,9 +470,13 @@ func TestConfigSnapshotMeshGateway(t testing.T, variant string, nsFn func(ns *st
 				Port:    443,
 			},
 		},
-	}, nsFn, nil, testSpliceEvents(baseEvents, extraUpdates))
+	}, nsFn, testSpliceEvents(baseEvents, extraUpdates))
 }
 
+// TestConfigSnapshotPeeredMeshGateway returns a mesh gateway snapshot with
+// peerings for the given variant.
+//
+// semscope: allow(NASA-P10-09) each test gives its change to the service.
 func TestConfigSnapshotPeeredMeshGateway(t testing.T, variant string, nsFn func(ns *structs.NodeService), extraUpdates []UpdateEvent) *ConfigSnapshot {
 	roots, leaf := TestCertsForMeshGateway(t)
 
@@ -800,13 +808,13 @@ func TestConfigSnapshotPeeredMeshGateway(t testing.T, variant string, nsFn func(
 					},
 				},
 			},
-			// We add extra entries that should not necessitate any
-			// xDS changes in Envoy, plus one hostname and one
+			// Add extra entries that cause no xDS changes in Envoy, one hostname
+			// and one more entry.
 			UpdateEvent{
 				CorrelationID: peerServersWatchID,
 				Result: &pbpeering.PeeringListResponse{
 					Peerings: []*pbpeering.Peering{
-						// Empty state should be included. This could result from a query being served by a follower.
+						// Include an empty state. A follower that answers a query can give an empty state.
 						{
 							Name:           "peer-a",
 							PeerServerName: connect.PeeringServerSAN("dc2", "f3f41279-001d-42bb-912e-f6103fb036b8"),
@@ -815,7 +823,7 @@ func TestConfigSnapshotPeeredMeshGateway(t testing.T, variant string, nsFn func(
 							},
 							ModifyIndex: 2,
 						},
-						// No server addresses, so this should only be accepting connections
+						// No server addresses, so this peering only accepts connections.
 						{
 							Name:                "peer-b",
 							PeerServerName:      connect.PeeringServerSAN("dc2", "0a3f8926-fda9-4274-b6f6-99ee1a43cbda"),
@@ -823,7 +831,7 @@ func TestConfigSnapshotPeeredMeshGateway(t testing.T, variant string, nsFn func(
 							State:               pbpeering.PeeringState_ESTABLISHING,
 							ModifyIndex:         3,
 						},
-						// This should override the peer-c entry since it has a higher index, even though it is processed earlier.
+						// This entry overrides the peer-c entry, because it has a higher index. The order of the entries is not important.
 						{
 							Name:           "peer-c-prime",
 							PeerServerName: connect.PeeringServerSAN("dc2", "6d942ff2-6a78-46f4-a52f-915e26c48797"),
@@ -962,5 +970,5 @@ func TestConfigSnapshotPeeredMeshGateway(t testing.T, variant string, nsFn func(
 				Port:    443,
 			},
 		},
-	}, nsFn, nil, testSpliceEvents(baseEvents, extraUpdates))
+	}, nsFn, testSpliceEvents(baseEvents, extraUpdates))
 }

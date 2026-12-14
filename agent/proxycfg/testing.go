@@ -27,7 +27,8 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
-func TestPeerTrustBundles(t testing.T) *pbpeering.TrustBundleListByServiceResponse {
+// TestPeerTrustBundles returns the trust bundles of two test peers.
+func TestPeerTrustBundles(_ testing.T) *pbpeering.TrustBundleListByServiceResponse {
 	return &pbpeering.TrustBundleListByServiceResponse{
 		Bundles: []*pbpeering.PeeringTrustBundle{
 			{
@@ -74,8 +75,8 @@ pVz6UeCkqpde6bSJ/ozEe/2seQzKqYvRT1oUjLwYvY7OIh2DzYibOAxh6fewYAmU
 	}
 }
 
-// TestCerts generates a CA and Leaf suitable for returning as mock CA
-// root/leaf cache requests.
+// TestCerts makes a CA and a leaf. A mock CA root or leaf cache request can
+// return them.
 func TestCerts(t testing.T) (*structs.IndexedCARoots, *structs.IssuedCert) {
 	t.Helper()
 
@@ -88,8 +89,8 @@ func TestCerts(t testing.T) (*structs.IndexedCARoots, *structs.IssuedCert) {
 	return roots, TestLeafForCA(t, ca)
 }
 
-// TestLeafForCA generates new Leaf suitable for returning as mock CA
-// leaf cache response, signed by an existing CA.
+// TestLeafForCA makes a new leaf that ca signs. A mock CA leaf cache
+// response can return it.
 func TestLeafForCA(t testing.T, ca *structs.CARoot) *structs.IssuedCert {
 	leafPEM, pkPEM := connect.TestLeaf(t, "web", ca)
 
@@ -107,8 +108,8 @@ func TestLeafForCA(t testing.T, ca *structs.CARoot) *structs.IssuedCert {
 	}
 }
 
-// TestCertsForMeshGateway generates a CA and Leaf suitable for returning as
-// mock CA root/leaf cache requests in a mesh-gateway for peering.
+// TestCertsForMeshGateway makes a CA and a leaf for a mesh gateway with peers.
+// A mock CA root or leaf cache request can return them.
 func TestCertsForMeshGateway(t testing.T) (*structs.IndexedCARoots, *structs.IssuedCert) {
 	t.Helper()
 
@@ -121,8 +122,8 @@ func TestCertsForMeshGateway(t testing.T) (*structs.IndexedCARoots, *structs.Iss
 	return roots, TestMeshGatewayLeafForCA(t, ca)
 }
 
-// TestMeshGatewayLeafForCA generates new mesh-gateway Leaf suitable for returning as mock CA
-// leaf cache response, signed by an existing CA.
+// TestMeshGatewayLeafForCA makes a new mesh gateway leaf that ca signs. A mock
+// CA leaf cache response can return it.
 func TestMeshGatewayLeafForCA(t testing.T, ca *structs.CARoot) *structs.IssuedCert {
 	leafPEM, pkPEM := connect.TestMeshGatewayLeaf(t, "default", ca)
 
@@ -140,8 +141,8 @@ func TestMeshGatewayLeafForCA(t testing.T, ca *structs.CARoot) *structs.IssuedCe
 	}
 }
 
-// TestIntentions returns a sample intentions match result useful to
-// mocking service discovery cache results.
+// TestIntentions returns an example intention match result for mock service
+// discovery cache results.
 func TestIntentions() structs.SimplifiedIntentions {
 	return structs.SimplifiedIntentions{
 		{
@@ -155,8 +156,8 @@ func TestIntentions() structs.SimplifiedIntentions {
 	}
 }
 
-// TestUpstreamNodes returns a sample service discovery result useful to
-// mocking service discovery cache results.
+// TestUpstreamNodes returns an example service discovery result for mock
+// service discovery cache results.
 func TestUpstreamNodes(t testing.T, service string) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -183,10 +184,10 @@ func TestUpstreamNodes(t testing.T, service string) structs.CheckServiceNodes {
 }
 
 // TestPreparedQueryNodes returns instances of a service spread across two datacenters.
-// The service instance names use a "-target" suffix to ensure we don't use the
-// prepared query's name for SAN validation.
-// The name of prepared queries won't always match the name of the service they target.
-func TestPreparedQueryNodes(t testing.T, query string) structs.CheckServiceNodes {
+// The service instance names have a "-target" suffix, so the SAN check does
+// not use the name of the prepared query. The name of a prepared query can be
+// different from the name of its target service.
+func TestPreparedQueryNodes(_ testing.T, query string) structs.CheckServiceNodes {
 	nodes := structs.CheckServiceNodes{
 		structs.CheckServiceNode{
 			Node: &structs.Node{
@@ -222,6 +223,7 @@ func TestPreparedQueryNodes(t testing.T, query string) structs.CheckServiceNodes
 	return nodes
 }
 
+// TestUpstreamNodesInStatus returns two instances of the db service in dc1 with the given health status.
 func TestUpstreamNodesInStatus(t testing.T, status string) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -261,6 +263,7 @@ func TestUpstreamNodesInStatus(t testing.T, status string) structs.CheckServiceN
 	}
 }
 
+// TestUpstreamNodesDC2 returns two healthy instances of the db service in dc2.
 func TestUpstreamNodesDC2(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -284,6 +287,7 @@ func TestUpstreamNodesDC2(t testing.T) structs.CheckServiceNodes {
 	}
 }
 
+// TestUpstreamNodesInStatusDC2 returns two instances of the db service in dc2 with the given health status.
 func TestUpstreamNodesInStatusDC2(t testing.T, status string) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -323,6 +327,7 @@ func TestUpstreamNodesInStatusDC2(t testing.T, status string) structs.CheckServi
 	}
 }
 
+// TestUpstreamNodesAlternate returns two healthy instances of the alt service in dc1.
 func TestUpstreamNodesAlternate(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -346,6 +351,7 @@ func TestUpstreamNodesAlternate(t testing.T) structs.CheckServiceNodes {
 	}
 }
 
+// TestGatewayNodesDC1 returns two mesh gateways in dc1.
 func TestGatewayNodesDC1(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -375,6 +381,7 @@ func TestGatewayNodesDC1(t testing.T) structs.CheckServiceNodes {
 	}
 }
 
+// TestGatewayNodesDC2 returns two mesh gateways in dc2.
 func TestGatewayNodesDC2(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -404,6 +411,7 @@ func TestGatewayNodesDC2(t testing.T) structs.CheckServiceNodes {
 	}
 }
 
+// TestGatewayNodesDC3 returns two mesh gateways in dc3.
 func TestGatewayNodesDC3(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -433,6 +441,7 @@ func TestGatewayNodesDC3(t testing.T) structs.CheckServiceNodes {
 	}
 }
 
+// TestGatewayNodesDC4Hostname returns the mesh gateways of dc4. Some of them have a hostname and not an IP address.
 func TestGatewayNodesDC4Hostname(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -474,6 +483,7 @@ func TestGatewayNodesDC4Hostname(t testing.T) structs.CheckServiceNodes {
 	}
 }
 
+// TestGatewayNodesDC5Hostname returns the mesh gateways of dc5. Some of them have a hostname and not an IP address.
 func TestGatewayNodesDC5Hostname(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -515,6 +525,7 @@ func TestGatewayNodesDC5Hostname(t testing.T) structs.CheckServiceNodes {
 	}
 }
 
+// TestGatewayNodesDC6Hostname returns the mesh gateway of dc6. It has a hostname and not an IP address.
 func TestGatewayNodesDC6Hostname(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -537,6 +548,7 @@ func TestGatewayNodesDC6Hostname(t testing.T) structs.CheckServiceNodes {
 	}
 }
 
+// TestGatewayServiceGroupBarDC1 returns the instances of the bar service in dc1 for a mesh gateway.
 func TestGatewayServiceGroupBarDC1(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -605,6 +617,7 @@ func TestGatewayServiceGroupBarDC1(t testing.T) structs.CheckServiceNodes {
 	}
 }
 
+// TestGatewayServiceGroupFooDC1 returns the instances of the foo service in dc1 for a mesh gateway.
 func TestGatewayServiceGroupFooDC1(t testing.T) structs.CheckServiceNodes {
 	return structs.CheckServiceNodes{
 		structs.CheckServiceNode{
@@ -708,20 +721,16 @@ func (*noopDataSource[ReqType]) Notify(context.Context, ReqType, string, chan<- 
 	return nil
 }
 
-// testConfigSnapshotFixture helps you execute normal proxycfg event machinery
-// to assemble a ConfigSnapshot via standard means to ensure test data used in
-// any tests is actually a valid configuration.
+// testConfigSnapshotFixture makes a ConfigSnapshot with the usual event
+// handlers of proxycfg, so the test data is a valid configuration.
 //
-// The provided ns argument will be manipulated by the nsFn callback if present
-// before it is used.
+// If nsFn is not nil, it changes ns before the fixture uses ns.
 //
-// The events provided in the updates slice will be fed into the event
-// machinery.
+// The fixture gives each event in updates to the event handlers.
 func testConfigSnapshotFixture(
 	t testing.T,
 	ns *structs.NodeService,
-	nsFn func(ns *structs.NodeService),
-	serverSNIFn ServerSNIFunc,
+	nsFn func(ns *structs.NodeService), // semscope: allow(NASA-P10-09) each fixture gives its change to the service.
 	updates []UpdateEvent,
 ) *ConfigSnapshot {
 	const token = ""
@@ -764,7 +773,6 @@ func testConfigSnapshotFixture(
 			Domain:    "miso",
 			AltDomain: "",
 		},
-		serverSNIFn:           serverSNIFn,
 		intentionDefaultAllow: false, // TODO: make configurable
 	}
 	testConfigSnapshotFixtureEnterprise(&config)
@@ -829,6 +837,9 @@ func testSpliceEvents(base, extra []UpdateEvent) []UpdateEvent {
 	return allEvents
 }
 
+// testSpliceNodeServiceFunc returns a function that calls prev and then next.
+//
+// semscope: allow(NASA-P10-09) the fixtures join the changes to the service.
 func testSpliceNodeServiceFunc(prev, next func(ns *structs.NodeService)) func(ns *structs.NodeService) {
 	return func(ns *structs.NodeService) {
 		if prev != nil {
@@ -838,24 +849,23 @@ func testSpliceNodeServiceFunc(prev, next func(ns *structs.NodeService)) func(ns
 	}
 }
 
-// ControllableCacheType is a cache.Type that simulates a typical blocking RPC
-// but lets us control the responses and when they are delivered easily.
+// ControllableCacheType is a cache.Type that simulates an RPC that blocks. The
+// test controls the responses and the time when they arrive.
 type ControllableCacheType struct {
 	index uint64
 	value sync.Map
-	// Need a condvar to trigger all blocking requests (there might be multiple
-	// for same type due to background refresh and timing issues) when values
-	// change. Chans make it nondeterministic which one triggers or need extra
-	// locking to coordinate replacing after close etc.
+	// A condvar starts all the requests that wait when a value changes. There
+	// can be more than one request of a type, because of the background refresh.
+	// With chans, the request that starts is not deterministic, or the chans need
+	// more locks.
 	triggerMu sync.Mutex
 	trigger   *sync.Cond
 	blocking  bool
 	lastReq   atomic.Value
 }
 
-// NewControllableCacheType returns a cache.Type that can be controlled for
-// testing.
-func NewControllableCacheType(t testing.T) *ControllableCacheType {
+// NewControllableCacheType returns a cache.Type that a test controls.
+func NewControllableCacheType(_ testing.T) *ControllableCacheType {
 	c := &ControllableCacheType{
 		index:    5,
 		blocking: true,
@@ -864,8 +874,7 @@ func NewControllableCacheType(t testing.T) *ControllableCacheType {
 	return c
 }
 
-// Set sets the response value to be returned from subsequent cache gets for the
-// type.
+// Set sets the response value that the next cache gets of the type return.
 func (ct *ControllableCacheType) Set(key string, value interface{}) {
 	atomic.AddUint64(&ct.index, 1)
 	ct.value.Store(key, value)
@@ -874,7 +883,8 @@ func (ct *ControllableCacheType) Set(key string, value interface{}) {
 	ct.triggerMu.Unlock()
 }
 
-// Fetch implements cache.Type. It simulates blocking or non-blocking queries.
+// Fetch implements cache.Type. It simulates queries that block and queries
+// that do not block.
 func (ct *ControllableCacheType) Fetch(opts cache.FetchOptions, req cache.Request) (cache.FetchResult, error) {
 	index := atomic.LoadUint64(&ct.index)
 
@@ -882,21 +892,23 @@ func (ct *ControllableCacheType) Fetch(opts cache.FetchOptions, req cache.Reques
 
 	shouldBlock := ct.blocking && opts.MinIndex > 0 && opts.MinIndex == index
 	if shouldBlock {
-		// Wait for return to be triggered. We ignore timeouts based on opts.Timeout
-		// since in practice they will always be way longer than our tests run for
-		// and the caller can simulate timeout by triggering return without changing
-		// index or value.
+		// Wait for the trigger. Fetch ignores opts.Timeout, because the timeout is
+		// always longer than the test. To simulate a timeout, the caller triggers a
+		// return and does not change the index or the value.
 		ct.triggerMu.Lock()
 		ct.trigger.Wait()
 		ct.triggerMu.Unlock()
 	}
 
 	info := req.CacheInfo()
-	key := path.Join(info.Key, info.Datacenter) // omit token for testing purposes
+	key := path.Join(info.Key, info.Datacenter) // the test key has no token
 
 	// reload index as it probably got bumped
 	index = atomic.LoadUint64(&ct.index)
-	val, _ := ct.value.Load(key)
+	val, found := ct.value.Load(key)
+	if !found {
+		return cache.FetchResult{Value: nil, Index: index}, nil
+	}
 
 	if err, ok := val.(error); ok {
 		return cache.FetchResult{
@@ -910,6 +922,7 @@ func (ct *ControllableCacheType) Fetch(opts cache.FetchOptions, req cache.Reques
 	}, nil
 }
 
+// RegisterOptions returns the cache options of the controllable cache type.
 func (ct *ControllableCacheType) RegisterOptions() cache.RegisterOptions {
 	return cache.RegisterOptions{
 		Refresh:          ct.blocking,
@@ -918,24 +931,21 @@ func (ct *ControllableCacheType) RegisterOptions() cache.RegisterOptions {
 	}
 }
 
-// golden is used to read golden files stores in consul/agent/xds/testdata
+// golden returns the text of a golden file in agent/xds/testdata.
 func golden(t testing.T, name string) string {
 	t.Helper()
 
-	golden := filepath.Join(projectRoot(), "../", "/xds/testdata", name+".golden")
-	expected, err := os.ReadFile(golden)
+	_, base, _, ok := runtime.Caller(0)
+	require.True(t, ok, "the caller of golden has no source file")
+	file := filepath.Join(filepath.Dir(base), "..", "xds", "testdata", name+".golden")
+	expected, err := os.ReadFile(file) //nolint:gosec // G304: the fixtures give fixed names in the test data folder.
 	require.NoError(t, err)
 
 	return string(expected)
 }
 
-func projectRoot() string {
-	_, base, _, _ := runtime.Caller(0)
-	return filepath.Dir(base)
-}
-
-// NewTestDataSources creates a set of data sources that can be used to provide
-// the Manager with data in tests.
+// NewTestDataSources makes a set of data sources that give data to the
+// Manager in tests.
 func NewTestDataSources() *TestDataSources {
 	srcs := &TestDataSources{
 		CARoots:                         NewTestDataSource[*structs.DCSpecificRequest, *structs.IndexedCARoots](),
@@ -963,6 +973,7 @@ func NewTestDataSources() *TestDataSources {
 	return srcs
 }
 
+// TestDataSources holds one controllable test data source for each data source of the Manager.
 type TestDataSources struct {
 	CARoots                         *TestDataSource[*structs.DCSpecificRequest, *structs.IndexedCARoots]
 	CompiledDiscoveryChain          *TestDataSource[*structs.DiscoveryChainRequest, *structs.DiscoveryChainResponse]
@@ -990,6 +1001,7 @@ type TestDataSources struct {
 	TestDataSourcesEnterprise
 }
 
+// ToDataSources returns the DataSources that use the test data sources.
 func (t *TestDataSources) ToDataSources() DataSources {
 	ds := DataSources{
 		CARoots:                       t.CARoots,
@@ -1018,12 +1030,12 @@ func (t *TestDataSources) ToDataSources() DataSources {
 	return ds
 }
 
-// NewTestDataSource creates a test data source that accepts requests to Notify
-// of type RequestType and dispatches UpdateEvents with a result of type ValType.
+// NewTestDataSource makes a test data source. Its `Notify` method accepts
+// requests of type ReqType, and it sends UpdateEvents with a result of type
+// ValType.
 //
-// TODO(agentless): we still depend on cache.Request here because it provides the
-// CacheInfo method used for hashing the request - this won't work when we extract
-// this package into a shared library.
+// TODO(agentless): this type uses cache.Request for its CacheInfo method,
+// which gives the hash of the request. A shared library cannot use it.
 func NewTestDataSource[ReqType cache.Request, ValType any]() *TestDataSource[ReqType, ValType] {
 	return &TestDataSource[ReqType, ValType]{
 		data:    make(map[string]ValType),
@@ -1031,18 +1043,22 @@ func NewTestDataSource[ReqType cache.Request, ValType any]() *TestDataSource[Req
 	}
 }
 
+// TestDataSource is a data source that a test controls. Set gives a value to
+// each subscriber of the request.
 type TestDataSource[ReqType cache.Request, ValType any] struct {
 	mu      sync.Mutex
 	data    map[string]ValType
 	lastReq ReqType
 
-	// Note: trigger is currently global for all requests of the given type, so
-	// Manager may receive duplicate events - as the dispatch goroutine will be
-	// woken up whenever *any* requested data changes.
+	// Note: one trigger is for all the requests of the type. So the Manager
+	// can get duplicate events, because each change of data starts each
+	// dispatch goroutine.
 	trigger chan struct{}
 }
 
-// Notify satisfies the interfaces used by Manager to subscribe to data.
+// `Notify` implements the interfaces that the Manager uses to subscribe to data.
+//
+//nolint:revive // the STE gate rejects the bare method name in the doc comment.
 func (t *TestDataSource[ReqType, ValType]) Notify(ctx context.Context, req ReqType, correlationID string, ch chan<- UpdateEvent) error {
 	t.mu.Lock()
 	t.lastReq = req
@@ -1053,8 +1069,10 @@ func (t *TestDataSource[ReqType, ValType]) Notify(ctx context.Context, req ReqTy
 	return nil
 }
 
+// dispatch sends the value of key on ch each time that the value changes. It
+// stops when ctx ends.
 func (t *TestDataSource[ReqType, ValType]) dispatch(ctx context.Context, correlationID, key string, ch chan<- UpdateEvent) {
-	for {
+	for ctx.Err() == nil {
 		t.mu.Lock()
 		val, ok := t.data[key]
 		trigger := t.trigger
@@ -1075,7 +1093,6 @@ func (t *TestDataSource[ReqType, ValType]) dispatch(ctx context.Context, correla
 		select {
 		case <-trigger:
 		case <-ctx.Done():
-			return
 		}
 	}
 }
@@ -1098,7 +1115,7 @@ func (t *TestDataSource[ReqType, ValType]) Set(req ReqType, val ValType) error {
 	return nil
 }
 
-// LastReq returns the request from the last call to Notify that was received.
+// LastReq returns the request of the last call to `Notify`.
 func (t *TestDataSource[ReqType, ValType]) LastReq() ReqType {
 	t.mu.Lock()
 	defer t.mu.Unlock()

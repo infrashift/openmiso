@@ -127,7 +127,7 @@ func TestConfigSnapshotAPIGateway(
 		Address:         "1.2.3.4",
 		Meta:            nil,
 		TaggedAddresses: nil,
-	}, nsFn, nil, testSpliceEvents(baseEvents, extraUpdates))
+	}, nsFn, testSpliceEvents(baseEvents, extraUpdates))
 }
 
 // TestConfigSnapshotAPIGatewayNilConfigEntry tests an update event that
@@ -164,5 +164,5 @@ func TestConfigSnapshotAPIGatewayNilConfigEntry(
 		Address:         "1.2.3.4",
 		Meta:            nil,
 		TaggedAddresses: nil,
-	}, nil, nil, testSpliceEvents(baseEvents, nil))
+	}, nil, testSpliceEvents(baseEvents, nil))
 }

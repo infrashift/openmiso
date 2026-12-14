@@ -498,7 +498,7 @@ func TestClustersFromSnapshot(t *testing.T) {
 		},
 		{
 			name:   "ingress-gateway-nil-config-entry",
-			create: proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry,
+			create: proxycfg.TestConfigSnapshotIngressGatewayNilConfigEntry,
 		},
 		{
 			name: "ingress-gateway-with-tls-outgoing-min-version",
@@ -819,7 +819,7 @@ func TestClustersFromSnapshot(t *testing.T) {
 		},
 		{
 			name:   "ingress-multiple-listeners-duplicate-service",
-			create: proxycfg.TestConfigSnapshotIngress_MultipleListenersDuplicateService,
+			create: proxycfg.TestConfigSnapshotIngressMultipleListenersDuplicateService,
 		},
 		{
 			name:   "transparent-proxy-catalog-destinations-only",

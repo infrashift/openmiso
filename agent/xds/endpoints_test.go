@@ -386,7 +386,7 @@ func TestEndpointsFromSnapshot(t *testing.T) {
 		},
 		{
 			name:   "ingress-gateway-nil-config-entry",
-			create: proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry,
+			create: proxycfg.TestConfigSnapshotIngressGatewayNilConfigEntry,
 		},
 		{
 			name: "ingress-gateway-no-services",
@@ -508,7 +508,7 @@ func TestEndpointsFromSnapshot(t *testing.T) {
 		},
 		{
 			name:   "ingress-multiple-listeners-duplicate-service",
-			create: proxycfg.TestConfigSnapshotIngress_MultipleListenersDuplicateService,
+			create: proxycfg.TestConfigSnapshotIngressMultipleListenersDuplicateService,
 		},
 	}, makeEndpointDiscoChainTests(false)...)
 

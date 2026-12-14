@@ -787,7 +787,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 		},
 		{
 			name:   "ingress-gateway-nil-config-entry",
-			create: proxycfg.TestConfigSnapshotIngressGateway_NilConfigEntry,
+			create: proxycfg.TestConfigSnapshotIngressGatewayNilConfigEntry,
 		},
 		{
 			name: "ingress-gateway-bind-addrs",
@@ -943,11 +943,11 @@ func TestListenersFromSnapshot(t *testing.T) {
 		},
 		{
 			name:   "ingress-http-multiple-services",
-			create: proxycfg.TestConfigSnapshotIngress_HTTPMultipleServices,
+			create: proxycfg.TestConfigSnapshotIngressHTTPMultipleServices,
 		},
 		{
 			name:   "ingress-grpc-multiple-services",
-			create: proxycfg.TestConfigSnapshotIngress_GRPCMultipleServices,
+			create: proxycfg.TestConfigSnapshotIngressGRPCMultipleServices,
 		},
 		{
 			name: "terminating-gateway-no-api-cert",
@@ -1042,63 +1042,63 @@ func TestListenersFromSnapshot(t *testing.T) {
 		},
 		{
 			name:   "ingress-with-tls-mixed-listeners",
-			create: proxycfg.TestConfigSnapshotIngressGateway_MixedListeners,
+			create: proxycfg.TestConfigSnapshotIngressGatewayMixedListeners,
 		},
 		{
 			name:   "ingress-with-tls-min-version-listeners-gateway-defaults",
-			create: proxycfg.TestConfigSnapshotIngressGateway_TLSMinVersionListenersGatewayDefaults,
+			create: proxycfg.TestConfigSnapshotIngressGatewayTLSMinVersionListenersGatewayDefaults,
 		},
 		{
 			name:   "ingress-with-single-tls-listener",
-			create: proxycfg.TestConfigSnapshotIngressGateway_SingleTLSListener,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySingleTLSListener,
 		},
 		{
 			name:   "ingress-with-tls-mixed-min-version-listeners",
-			create: proxycfg.TestConfigSnapshotIngressGateway_TLSMixedMinVersionListeners,
+			create: proxycfg.TestConfigSnapshotIngressGatewayTLSMixedMinVersionListeners,
 		},
 		{
 			name:   "ingress-with-sds-listener-gw-level",
-			create: proxycfg.TestConfigSnapshotIngressGatewaySDS_GatewayLevel,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySDSGatewayLevel,
 		},
 		{
 			name:   "ingress-with-sds-listener-listener-level",
-			create: proxycfg.TestConfigSnapshotIngressGatewaySDS_GatewayAndListenerLevel,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySDSGatewayAndListenerLevel,
 		},
 		{
 			name:   "ingress-with-sds-listener-gw-level-http",
-			create: proxycfg.TestConfigSnapshotIngressGatewaySDS_GatewayAndListenerLevel_HTTP,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySDSGatewayAndListenerLevelHTTP,
 		},
 		{
 			name:   "ingress-with-sds-listener-gw-level-mixed-tls",
-			create: proxycfg.TestConfigSnapshotIngressGatewaySDS_GatewayLevel_MixedTLS,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySDSGatewayLevelMixedTLS,
 		},
 		{
 			name:   "ingress-with-sds-service-level",
-			create: proxycfg.TestConfigSnapshotIngressGatewaySDS_ServiceLevel,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySDSServiceLevel,
 		},
 		{
 			name:   "ingress-with-sds-listener+service-level",
-			create: proxycfg.TestConfigSnapshotIngressGatewaySDS_ListenerAndServiceLevel,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySDSListenerAndServiceLevel,
 		},
 		{
 			name:   "ingress-with-sds-service-level-mixed-no-tls",
-			create: proxycfg.TestConfigSnapshotIngressGatewaySDS_MixedNoTLS,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySDSMixedNoTLS,
 		},
 		{
 			name:   "ingress-with-grpc-single-tls-listener",
-			create: proxycfg.TestConfigSnapshotIngressGateway_SingleTLSListener_GRPC,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySingleTLSListenerGRPC,
 		},
 		{
 			name:   "ingress-with-http2-single-tls-listener",
-			create: proxycfg.TestConfigSnapshotIngressGateway_SingleTLSListener_HTTP2,
+			create: proxycfg.TestConfigSnapshotIngressGatewaySingleTLSListenerHTTP2,
 		},
 		{
 			name:   "ingress-with-http2-and-grpc-multiple-tls-listener",
-			create: proxycfg.TestConfigSnapshotIngressGateway_MultiTLSListener_MixedHTTP2gRPC,
+			create: proxycfg.TestConfigSnapshotIngressGatewayMultiTLSListenerMixedHTTP2gRPC,
 		},
 		{
 			name:   "ingress-with-http2-and-grpc-multiple-tls-listener",
-			create: proxycfg.TestConfigSnapshotIngressGateway_GWTLSListener_MixedHTTP2gRPC,
+			create: proxycfg.TestConfigSnapshotIngressGatewayGWTLSListenerMixedHTTP2gRPC,
 		},
 		{
 			name: "transparent-proxy-http-upstream",

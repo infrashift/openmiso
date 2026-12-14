@@ -17,13 +17,15 @@ import (
 	"github.com/infrashift/openmiso/types"
 )
 
+// TestConfigSnapshotIngressGateway returns an ingress gateway snapshot for the
+// given protocol and discovery chain variant.
 func TestConfigSnapshotIngressGateway(
 	t testing.T,
 	populateServices bool,
 	protocol string,
 	variation string,
-	nsFn func(ns *structs.NodeService),
-	configFn func(entry *structs.IngressGatewayConfigEntry),
+	nsFn func(ns *structs.NodeService), // semscope: allow(NASA-P10-09) each test gives its change to the service.
+	configFn func(entry *structs.IngressGatewayConfigEntry), // semscope: allow(NASA-P10-09) each test gives its change to the config entry.
 	extraUpdates []UpdateEvent,
 	additionalEntries ...structs.ConfigEntry,
 ) *ConfigSnapshot {
@@ -63,7 +65,7 @@ func TestConfigSnapshotIngressGateway(
 		},
 		{
 			CorrelationID: leafWatchID,
-			Result:        placeholderLeaf, // TODO(rb): should this be generated differently?
+			Result:        placeholderLeaf, // TODO(rb): find a better way to make this certificate.
 		},
 		{
 			CorrelationID: gatewayServicesWatchID,
@@ -89,7 +91,7 @@ func TestConfigSnapshotIngressGateway(
 		}})
 
 		upstreams := structs.TestUpstreams(t, false)
-		upstreams = structs.Upstreams{upstreams[0]} // just keep 'db'
+		upstreams = structs.Upstreams{upstreams[0]} // keep only 'db'
 
 		baseEvents = testSpliceEvents(baseEvents, setupTestVariationConfigEntriesAndSnapshot(
 			t, variation, false, upstreams, additionalEntries...,
@@ -103,13 +105,13 @@ func TestConfigSnapshotIngressGateway(
 		Address:         "1.2.3.4",
 		Meta:            nil,
 		TaggedAddresses: nil,
-	}, nsFn, nil, testSpliceEvents(baseEvents, extraUpdates))
+	}, nsFn, testSpliceEvents(baseEvents, extraUpdates))
 }
 
-// TestConfigSnapshotIngressGateway_NilConfigEntry is used to test when
-// the update event for the config entry returns nil
-// since this always happens on the first watch if it doesn't exist.
-func TestConfigSnapshotIngressGateway_NilConfigEntry(
+// TestConfigSnapshotIngressGatewayNilConfigEntry returns an ingress gateway
+// snapshot. The first watch of the config entry gives nil, because the
+// entry does not exist.
+func TestConfigSnapshotIngressGatewayNilConfigEntry(
 	t testing.T,
 ) *ConfigSnapshot {
 	roots, placeholderLeaf := TestCerts(t)
@@ -122,7 +124,7 @@ func TestConfigSnapshotIngressGateway_NilConfigEntry(
 		{
 			CorrelationID: gatewayConfigWatchID,
 			Result: &structs.ConfigEntryResponse{
-				Entry: nil, // The first watch on a config entry will return nil if the config entry doesn't exist.
+				Entry: nil, // The first watch of a config entry gives nil if the entry does not exist.
 			},
 		},
 		{
@@ -144,10 +146,12 @@ func TestConfigSnapshotIngressGateway_NilConfigEntry(
 		Address:         "1.2.3.4",
 		Meta:            nil,
 		TaggedAddresses: nil,
-	}, nil, nil, testSpliceEvents(baseEvents, nil))
+	}, nil, testSpliceEvents(baseEvents, nil))
 }
 
-func TestConfigSnapshotIngressGatewaySDS_GatewayLevel_MixedTLS(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySDSGatewayLevelMixedTLS returns an ingress
+// gateway snapshot with SDS on the gateway and a listener without TLS.
+func TestConfigSnapshotIngressGatewaySDSGatewayLevelMixedTLS(t testing.T) *ConfigSnapshot {
 	secureUID := UpstreamIDFromString("secure")
 	secureChain := discoverychain.TestCompileConfigEntries(
 		t,
@@ -246,7 +250,9 @@ func TestConfigSnapshotIngressGatewaySDS_GatewayLevel_MixedTLS(t testing.T) *Con
 	})
 }
 
-func TestConfigSnapshotIngressGatewaySDS_GatewayLevel(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySDSGatewayLevel returns an ingress gateway
+// snapshot with SDS on the gateway.
+func TestConfigSnapshotIngressGatewaySDSGatewayLevel(t testing.T) *ConfigSnapshot {
 	return TestConfigSnapshotIngressGateway(t, true, "tcp", "default", nil, func(entry *structs.IngressGatewayConfigEntry) {
 		entry.TLS = structs.GatewayTLSConfig{
 			SDS: &structs.GatewayTLSSDSConfig{
@@ -257,7 +263,9 @@ func TestConfigSnapshotIngressGatewaySDS_GatewayLevel(t testing.T) *ConfigSnapsh
 	}, nil)
 }
 
-func TestConfigSnapshotIngressGatewaySDS_GatewayAndListenerLevel(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySDSGatewayAndListenerLevel returns an ingress
+// gateway snapshot with SDS on the gateway and on the listener.
+func TestConfigSnapshotIngressGatewaySDSGatewayAndListenerLevel(t testing.T) *ConfigSnapshot {
 	return TestConfigSnapshotIngressGateway(t, true, "tcp", "default", nil, func(entry *structs.IngressGatewayConfigEntry) {
 		entry.TLS = structs.GatewayTLSConfig{
 			SDS: &structs.GatewayTLSSDSConfig{
@@ -267,18 +275,18 @@ func TestConfigSnapshotIngressGatewaySDS_GatewayAndListenerLevel(t testing.T) *C
 		}
 		entry.Listeners[0].TLS = &structs.GatewayTLSConfig{
 			SDS: &structs.GatewayTLSSDSConfig{
-				// Override the cert, fall back to the cluster at gw level. We
-				// don't test every possible valid combination here since we
-				// already did that in TestResolveListenerSDSConfig. This is
-				// just an extra check to make sure that data is plumbed through
-				// correctly.
+				// Override the cert, and use the cluster of the gateway.
+				// TestResolveListenerSDSConfig tests all the valid combinations.
+				// This check makes sure that the data gets to the listener.
 				CertResource: "listener-cert",
 			},
 		}
 	}, nil)
 }
 
-func TestConfigSnapshotIngressGatewaySDS_GatewayAndListenerLevel_HTTP(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySDSGatewayAndListenerLevelHTTP returns an
+// ingress gateway snapshot with SDS on the gateway and on an HTTP listener.
+func TestConfigSnapshotIngressGatewaySDSGatewayAndListenerLevelHTTP(t testing.T) *ConfigSnapshot {
 	set := configentry.NewDiscoveryChainSet()
 	set.AddEntries(&structs.ServiceConfigEntry{
 		Kind:     structs.ServiceDefaults,
@@ -307,11 +315,9 @@ func TestConfigSnapshotIngressGatewaySDS_GatewayAndListenerLevel_HTTP(t testing.
 				},
 				TLS: &structs.GatewayTLSConfig{
 					SDS: &structs.GatewayTLSSDSConfig{
-						// Override the cert, fall back to the cluster at gw level. We
-						// don't test every possible valid combination here since we
-						// already did that in TestResolveListenerSDSConfig. This is
-						// just an extra check to make sure that data is plumbed through
-						// correctly.
+						// Override the cert, and use the cluster of the gateway.
+						// TestResolveListenerSDSConfig tests all the valid combinations.
+						// This check makes sure that the data gets to the listener.
 						CertResource: "listener-cert",
 					},
 				},
@@ -345,7 +351,9 @@ func TestConfigSnapshotIngressGatewaySDS_GatewayAndListenerLevel_HTTP(t testing.
 	})
 }
 
-func TestConfigSnapshotIngressGatewaySDS_ServiceLevel(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySDSServiceLevel returns an ingress gateway
+// snapshot with SDS on each service.
+func TestConfigSnapshotIngressGatewaySDSServiceLevel(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -436,7 +444,9 @@ func TestConfigSnapshotIngressGatewaySDS_ServiceLevel(t testing.T) *ConfigSnapsh
 	})
 }
 
-func TestConfigSnapshotIngressGatewaySDS_ListenerAndServiceLevel(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySDSListenerAndServiceLevel returns an ingress
+// gateway snapshot with SDS on the listener and on one service.
+func TestConfigSnapshotIngressGatewaySDSListenerAndServiceLevel(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -526,7 +536,9 @@ func TestConfigSnapshotIngressGatewaySDS_ListenerAndServiceLevel(t testing.T) *C
 	})
 }
 
-func TestConfigSnapshotIngressGatewaySDS_MixedNoTLS(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySDSMixedNoTLS returns an ingress gateway
+// snapshot with SDS on one service and no TLS on the other service.
+func TestConfigSnapshotIngressGatewaySDSMixedNoTLS(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -561,7 +573,7 @@ func TestConfigSnapshotIngressGatewaySDS_MixedNoTLS(t testing.T) *ConfigSnapshot
 					},
 					{
 						Name: "s2",
-						// s2 has no SDS config so should be non-TLS
+						// s2 has no SDS config, so it has no TLS.
 					},
 				},
 			},
@@ -611,7 +623,9 @@ func TestConfigSnapshotIngressGatewaySDS_MixedNoTLS(t testing.T) *ConfigSnapshot
 	})
 }
 
-func TestConfigSnapshotIngressGateway_MixedListeners(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewayMixedListeners returns an ingress gateway
+// snapshot with one TLS listener and one listener without TLS.
+func TestConfigSnapshotIngressGatewayMixedListeners(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -693,7 +707,9 @@ func TestConfigSnapshotIngressGateway_MixedListeners(t testing.T) *ConfigSnapsho
 	})
 }
 
-func TestConfigSnapshotIngress_HTTPMultipleServices(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressHTTPMultipleServices returns an ingress gateway
+// snapshot with two HTTP listeners that have more than one service.
+func TestConfigSnapshotIngressHTTPMultipleServices(t testing.T) *ConfigSnapshot {
 	// We do not add baz/qux here so that we test the chain.IsDefault() case
 	entries := []structs.ConfigEntry{
 		&structs.ProxyConfigEntry{
@@ -853,7 +869,9 @@ func TestConfigSnapshotIngress_HTTPMultipleServices(t testing.T) *ConfigSnapshot
 	})
 }
 
-func TestConfigSnapshotIngress_GRPCMultipleServices(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGRPCMultipleServices returns an ingress gateway
+// snapshot with a gRPC listener that has more than one service.
+func TestConfigSnapshotIngressGRPCMultipleServices(t testing.T) *ConfigSnapshot {
 	// We do not add baz/qux here so that we test the chain.IsDefault() case
 	entries := []structs.ConfigEntry{
 		&structs.ProxyConfigEntry{
@@ -961,7 +979,9 @@ func TestConfigSnapshotIngress_GRPCMultipleServices(t testing.T) *ConfigSnapshot
 	})
 }
 
-func TestConfigSnapshotIngress_MultipleListenersDuplicateService(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressMultipleListenersDuplicateService returns an ingress
+// gateway snapshot with the same service on two listeners.
+func TestConfigSnapshotIngressMultipleListenersDuplicateService(t testing.T) *ConfigSnapshot {
 	var (
 		foo      = structs.NewServiceName("foo", nil)
 		fooUID   = NewUpstreamIDFromServiceName(foo)
@@ -1040,6 +1060,8 @@ func TestConfigSnapshotIngress_MultipleListenersDuplicateService(t testing.T) *C
 	})
 }
 
+// TestConfigSnapshotIngressGatewayWithChain returns an ingress gateway snapshot
+// with discovery chains for the given variant.
 func TestConfigSnapshotIngressGatewayWithChain(
 	t testing.T,
 	variant string,
@@ -1053,12 +1075,10 @@ func TestConfigSnapshotIngressGatewayWithChain(
 	}
 
 	var (
-		updates  []UpdateEvent
-		configFn func(entry *structs.IngressGatewayConfigEntry)
-
-		populateServices                      bool
-		useSDS                                bool
-		listenerSDS, webSDS, fooSDS, wildcard bool
+		updates          []UpdateEvent
+		configFn         func(entry *structs.IngressGatewayConfigEntry) // semscope: allow(NASA-P10-09) the variant gives its change to the config entry.
+		populateServices bool
+		sds              *ingressChainSDS
 	)
 	switch variant {
 	case "router-header-manip":
@@ -1096,214 +1116,237 @@ func TestConfigSnapshotIngressGatewayWithChain(
 		populateServices = true
 	case "sds-listener-level":
 		// Listener-level SDS means all services share the default route.
-		useSDS = true
-		listenerSDS = true
+		sds = &ingressChainSDS{listener: true}
 	case "sds-listener-level-wildcard":
 		// Listener-level SDS means all services share the default route.
-		useSDS = true
-		listenerSDS = true
-		wildcard = true
+		sds = &ingressChainSDS{listener: true, wildcard: true}
 	case "sds-service-level":
-		// Services should get separate routes and no default since they all
-		// have custom certs.
-		useSDS = true
-		webSDS = true
-		fooSDS = true
+		// Each service gets its own route and there is no default route,
+		// because each service has its own cert.
+		sds = &ingressChainSDS{web: true, foo: true}
 	case "sds-service-level-mixed-tls":
-		// Web needs a separate route as it has custom filter chain but foo
-		// should use default route for listener.
-		useSDS = true
-		webSDS = true
+		// Web needs its own route because it has its own filter chain. Foo
+		// uses the default route of the listener.
+		sds = &ingressChainSDS{web: true}
 	default:
 		t.Fatalf("unknown variant %q", variant)
 		return nil
 	}
 
-	if useSDS {
-		webUpstream := structs.Upstream{
-			DestinationName: "web",
-			// We use empty not default here because of the way upstream identifiers
-			// vary between CE and Enterprise currently causing test conflicts. In
-			// real life `proxycfg` always sets ingress upstream namespaces to
-			// `NamespaceOrDefault` which shouldn't matter because we should be
-			// consistent within a single binary it's just inconvenient if CE and
-			// enterprise tests generate different output.
-			DestinationNamespace: webEntMeta.NamespaceOrEmpty(),
-			DestinationPartition: webEntMeta.PartitionOrEmpty(),
-			LocalBindPort:        9191,
-			IngressHosts: []string{
-				"www.example.com",
-			},
-		}
-		fooUpstream := structs.Upstream{
-			DestinationName:      "foo",
-			DestinationNamespace: fooEntMeta.NamespaceOrEmpty(),
-			DestinationPartition: fooEntMeta.PartitionOrEmpty(),
-			LocalBindPort:        9191,
-			IngressHosts: []string{
-				"foo.example.com",
-			},
-		}
-
-		var (
-			web    = structs.NewServiceName("web", webEntMeta)
-			webUID = NewUpstreamID(&webUpstream)
-
-			foo    = structs.NewServiceName("foo", fooEntMeta)
-			fooUID = NewUpstreamID(&fooUpstream)
-		)
-
+	if sds != nil {
+		var listener structs.IngressListener
+		listener, updates = testIngressChainSDS(t, sds, webEntMeta, fooEntMeta)
 		configFn = func(entry *structs.IngressGatewayConfigEntry) {
 			entry.TLS.SDS = nil
-			il := structs.IngressListener{
-				Port:     9191,
-				Protocol: "http",
-				Services: []structs.IngressService{
-					{
-						Name:           "web",
-						Hosts:          []string{"www.example.com"},
-						EnterpriseMeta: *webEntMeta,
-					},
-					{
-						Name:           "foo",
-						Hosts:          []string{"foo.example.com"},
-						EnterpriseMeta: *fooEntMeta,
-					},
-				},
-			}
-
-			// Now set the appropriate SDS configs
-			if listenerSDS {
-				il.TLS = &structs.GatewayTLSConfig{
-					SDS: &structs.GatewayTLSSDSConfig{
-						ClusterName:  "listener-cluster",
-						CertResource: "listener-cert",
-					},
-				}
-			}
-			if webSDS {
-				il.Services[0].TLS = &structs.GatewayServiceTLSConfig{
-					SDS: &structs.GatewayTLSSDSConfig{
-						ClusterName:  "web-cluster",
-						CertResource: "www-cert",
-					},
-				}
-			}
-			if fooSDS {
-				il.Services[1].TLS = &structs.GatewayServiceTLSConfig{
-					SDS: &structs.GatewayTLSSDSConfig{
-						ClusterName:  "foo-cluster",
-						CertResource: "foo-cert",
-					},
-				}
-			}
-			if wildcard {
-				// undo all that and set just a single wildcard config with no TLS to test
-				// the lookup path where we have to compare an actual resolved upstream to
-				// a wildcard config.
-				il.Services = []structs.IngressService{
-					{
-						Name: "*",
-					},
-				}
-			}
-			entry.Listeners = []structs.IngressListener{il}
-		}
-
-		if wildcard {
-			// We also don't support user-specified hosts with wildcard so remove
-			// those from the upstreams.
-			webUpstream.IngressHosts = nil
-			fooUpstream.IngressHosts = nil
-		}
-
-		entries := []structs.ConfigEntry{
-			&structs.ProxyConfigEntry{
-				Kind: structs.ProxyDefaults,
-				Name: structs.ProxyConfigGlobal,
-				Config: map[string]interface{}{
-					"protocol": "http",
-				},
-			},
-			&structs.ServiceResolverConfigEntry{
-				Kind:           structs.ServiceResolver,
-				Name:           "web",
-				EnterpriseMeta: *webEntMeta,
-				ConnectTimeout: 22 * time.Second,
-				RequestTimeout: 22 * time.Second,
-			},
-			&structs.ServiceResolverConfigEntry{
-				Kind:           structs.ServiceResolver,
-				Name:           "foo",
-				EnterpriseMeta: *fooEntMeta,
-				ConnectTimeout: 22 * time.Second,
-				RequestTimeout: 22 * time.Second,
-			},
-		}
-
-		set := configentry.NewDiscoveryChainSet()
-		set.AddEntries(entries...)
-
-		webChain := discoverychain.TestCompileConfigEntries(t, "web",
-			webEntMeta.NamespaceOrDefault(),
-			webEntMeta.PartitionOrDefault(), "dc1",
-			connect.TestClusterID+".miso", nil, set)
-		fooChain := discoverychain.TestCompileConfigEntries(t, "foo",
-			fooEntMeta.NamespaceOrDefault(),
-			fooEntMeta.PartitionOrDefault(), "dc1",
-			connect.TestClusterID+".miso", nil, set)
-
-		updates = []UpdateEvent{
-			{
-				CorrelationID: gatewayServicesWatchID,
-				Result: &structs.IndexedGatewayServices{
-					Services: []*structs.GatewayService{
-						{
-							Service:  web,
-							Port:     9191,
-							Protocol: "http",
-							Hosts:    webUpstream.IngressHosts,
-						},
-						{
-							Service:  foo,
-							Port:     9191,
-							Protocol: "http",
-							Hosts:    fooUpstream.IngressHosts,
-						},
-					},
-				},
-			},
-			{
-				CorrelationID: "discovery-chain:" + webUID.String(),
-				Result: &structs.DiscoveryChainResponse{
-					Chain: webChain,
-				},
-			},
-			{
-				CorrelationID: "discovery-chain:" + fooUID.String(),
-				Result: &structs.DiscoveryChainResponse{
-					Chain: fooChain,
-				},
-			},
-			{
-				CorrelationID: "upstream-target:" + webChain.ID() + ":" + webUID.String(),
-				Result: &structs.IndexedCheckServiceNodes{
-					Nodes: TestUpstreamNodes(t, "web"),
-				},
-			},
-			{
-				CorrelationID: "upstream-target:" + fooChain.ID() + ":" + fooUID.String(),
-				Result: &structs.IndexedCheckServiceNodes{
-					Nodes: TestUpstreamNodes(t, "foo"),
-				},
-			},
+			entry.Listeners = []structs.IngressListener{listener}
 		}
 	}
 
 	return TestConfigSnapshotIngressGateway(t, populateServices, "http", "chain-and-router", nil, configFn, updates)
 }
 
-func TestConfigSnapshotIngressGateway_TLSMinVersionListenersGatewayDefaults(t testing.T) *ConfigSnapshot {
+// ingressChainSDS holds the SDS settings of a variant of
+// TestConfigSnapshotIngressGatewayWithChain.
+type ingressChainSDS struct {
+	listener bool // The listener has an SDS certificate.
+	web      bool // The web service has an SDS certificate.
+	foo      bool // The foo service has an SDS certificate.
+	wildcard bool // The listener has one wildcard service and no hosts.
+}
+
+// testIngressChainSDS returns the listener and the update events of an SDS
+// variant of TestConfigSnapshotIngressGatewayWithChain.
+func testIngressChainSDS(
+	t testing.T,
+	sds *ingressChainSDS,
+	webEntMeta, fooEntMeta *acl.EnterpriseMeta,
+) (structs.IngressListener, []UpdateEvent) {
+	webUpstream := structs.Upstream{
+		DestinationName: "web",
+		// The namespace and the partition are empty, not default, because the
+		// upstream identifiers of CE and Enterprise are different. In a real agent,
+		// `proxycfg` sets the namespace of an ingress upstream to
+		// `NamespaceOrDefault`. One binary gives the same result each time.
+		DestinationNamespace: webEntMeta.NamespaceOrEmpty(),
+		DestinationPartition: webEntMeta.PartitionOrEmpty(),
+		LocalBindPort:        9191,
+		IngressHosts: []string{
+			"www.example.com",
+		},
+	}
+	fooUpstream := structs.Upstream{
+		DestinationName:      "foo",
+		DestinationNamespace: fooEntMeta.NamespaceOrEmpty(),
+		DestinationPartition: fooEntMeta.PartitionOrEmpty(),
+		LocalBindPort:        9191,
+		IngressHosts: []string{
+			"foo.example.com",
+		},
+	}
+
+	var (
+		web    = structs.NewServiceName("web", webEntMeta)
+		webUID = NewUpstreamID(&webUpstream)
+
+		foo    = structs.NewServiceName("foo", fooEntMeta)
+		fooUID = NewUpstreamID(&fooUpstream)
+	)
+
+	il := sds.ingressListener(webEntMeta, fooEntMeta)
+
+	if sds.wildcard {
+		// We also don't support user-specified hosts with wildcard so remove
+		// those from the upstreams.
+		webUpstream.IngressHosts = nil
+		fooUpstream.IngressHosts = nil
+	}
+
+	entries := []structs.ConfigEntry{
+		&structs.ProxyConfigEntry{
+			Kind: structs.ProxyDefaults,
+			Name: structs.ProxyConfigGlobal,
+			Config: map[string]interface{}{
+				"protocol": "http",
+			},
+		},
+		&structs.ServiceResolverConfigEntry{
+			Kind:           structs.ServiceResolver,
+			Name:           "web",
+			EnterpriseMeta: *webEntMeta,
+			ConnectTimeout: 22 * time.Second,
+			RequestTimeout: 22 * time.Second,
+		},
+		&structs.ServiceResolverConfigEntry{
+			Kind:           structs.ServiceResolver,
+			Name:           "foo",
+			EnterpriseMeta: *fooEntMeta,
+			ConnectTimeout: 22 * time.Second,
+			RequestTimeout: 22 * time.Second,
+		},
+	}
+
+	set := configentry.NewDiscoveryChainSet()
+	set.AddEntries(entries...)
+
+	webChain := discoverychain.TestCompileConfigEntries(t, "web",
+		webEntMeta.NamespaceOrDefault(),
+		webEntMeta.PartitionOrDefault(), "dc1",
+		connect.TestClusterID+".miso", nil, set)
+	fooChain := discoverychain.TestCompileConfigEntries(t, "foo",
+		fooEntMeta.NamespaceOrDefault(),
+		fooEntMeta.PartitionOrDefault(), "dc1",
+		connect.TestClusterID+".miso", nil, set)
+
+	updates := []UpdateEvent{
+		{
+			CorrelationID: gatewayServicesWatchID,
+			Result: &structs.IndexedGatewayServices{
+				Services: []*structs.GatewayService{
+					{
+						Service:  web,
+						Port:     9191,
+						Protocol: "http",
+						Hosts:    webUpstream.IngressHosts,
+					},
+					{
+						Service:  foo,
+						Port:     9191,
+						Protocol: "http",
+						Hosts:    fooUpstream.IngressHosts,
+					},
+				},
+			},
+		},
+		{
+			CorrelationID: "discovery-chain:" + webUID.String(),
+			Result: &structs.DiscoveryChainResponse{
+				Chain: webChain,
+			},
+		},
+		{
+			CorrelationID: "discovery-chain:" + fooUID.String(),
+			Result: &structs.DiscoveryChainResponse{
+				Chain: fooChain,
+			},
+		},
+		{
+			CorrelationID: "upstream-target:" + webChain.ID() + ":" + webUID.String(),
+			Result: &structs.IndexedCheckServiceNodes{
+				Nodes: TestUpstreamNodes(t, "web"),
+			},
+		},
+		{
+			CorrelationID: "upstream-target:" + fooChain.ID() + ":" + fooUID.String(),
+			Result: &structs.IndexedCheckServiceNodes{
+				Nodes: TestUpstreamNodes(t, "foo"),
+			},
+		},
+	}
+
+	return il, updates
+}
+
+// ingressListener returns the HTTP listener of an SDS variant, with the SDS
+// settings of sds.
+func (sds *ingressChainSDS) ingressListener(webEntMeta, fooEntMeta *acl.EnterpriseMeta) structs.IngressListener {
+	il := structs.IngressListener{
+		Port:     9191,
+		Protocol: "http",
+		Services: []structs.IngressService{
+			{
+				Name:           "web",
+				Hosts:          []string{"www.example.com"},
+				EnterpriseMeta: *webEntMeta,
+			},
+			{
+				Name:           "foo",
+				Hosts:          []string{"foo.example.com"},
+				EnterpriseMeta: *fooEntMeta,
+			},
+		},
+	}
+
+	// Now set the appropriate SDS configs
+	if sds.listener {
+		il.TLS = &structs.GatewayTLSConfig{
+			SDS: &structs.GatewayTLSSDSConfig{
+				ClusterName:  "listener-cluster",
+				CertResource: "listener-cert",
+			},
+		}
+	}
+	if sds.web {
+		il.Services[0].TLS = &structs.GatewayServiceTLSConfig{
+			SDS: &structs.GatewayTLSSDSConfig{
+				ClusterName:  "web-cluster",
+				CertResource: "www-cert",
+			},
+		}
+	}
+	if sds.foo {
+		il.Services[1].TLS = &structs.GatewayServiceTLSConfig{
+			SDS: &structs.GatewayTLSSDSConfig{
+				ClusterName:  "foo-cluster",
+				CertResource: "foo-cert",
+			},
+		}
+	}
+	if sds.wildcard {
+		// Replace the services with one wildcard config without TLS. This tests
+		// the lookup that compares a resolved upstream to a wildcard config.
+		il.Services = []structs.IngressService{
+			{
+				Name: "*",
+			},
+		}
+	}
+	return il
+}
+
+// TestConfigSnapshotIngressGatewayTLSMinVersionListenersGatewayDefaults returns
+// an ingress gateway snapshot with listeners that set or inherit the minimum
+// TLS version.
+func TestConfigSnapshotIngressGatewayTLSMinVersionListenersGatewayDefaults(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -1330,7 +1373,7 @@ func TestConfigSnapshotIngressGateway_TLSMinVersionListenersGatewayDefaults(t te
 			// One listener disables TLS, one inherits TLS minimum version from the gateway
 			// config, two others set different versions
 			entry.Listeners = []structs.IngressListener{
-				// Omits listener TLS config, should default to gateway TLS config
+				// No listener TLS config. The listener uses the gateway TLS config.
 				{
 					Port:     8080,
 					Protocol: "http",
@@ -1338,7 +1381,7 @@ func TestConfigSnapshotIngressGateway_TLSMinVersionListenersGatewayDefaults(t te
 						{Name: "s1"},
 					},
 				},
-				// Explicitly sets listener TLS config to nil, should default to gateway TLS config
+				// The listener TLS config is nil. The listener uses the gateway TLS config.
 				{
 					Port:     8081,
 					Protocol: "http",
@@ -1347,8 +1390,8 @@ func TestConfigSnapshotIngressGateway_TLSMinVersionListenersGatewayDefaults(t te
 					},
 					TLS: nil,
 				},
-				// Explicitly enables TLS config, but with no listener default TLS params,
-				// should default to gateway TLS config
+				// The listener enables TLS but has no TLS parameters. The listener uses
+				// the gateway TLS config.
 				{
 					Port:     8082,
 					Protocol: "http",
@@ -1469,7 +1512,9 @@ func TestConfigSnapshotIngressGateway_TLSMinVersionListenersGatewayDefaults(t te
 		})
 }
 
-func TestConfigSnapshotIngressGateway_SingleTLSListener(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySingleTLSListener returns an ingress gateway
+// snapshot with one TLS listener.
+func TestConfigSnapshotIngressGatewaySingleTLSListener(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -1505,8 +1550,8 @@ func TestConfigSnapshotIngressGateway_SingleTLSListener(t testing.T) *ConfigSnap
 			{
 				CorrelationID: gatewayServicesWatchID,
 				Result: &structs.IndexedGatewayServices{
-					// One listener should inherit non-TLS gateway config, another
-					// listener configures TLS with an explicit minimum version
+					// One listener inherits the gateway config without TLS. The other
+					// listener sets TLS with an explicit minimum version.
 					Services: []*structs.GatewayService{
 						{
 							Service:  s1,
@@ -1548,7 +1593,9 @@ func TestConfigSnapshotIngressGateway_SingleTLSListener(t testing.T) *ConfigSnap
 		})
 }
 
-func TestConfigSnapshotIngressGateway_SingleTLSListener_GRPC(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySingleTLSListenerGRPC returns an ingress
+// gateway snapshot with one gRPC TLS listener.
+func TestConfigSnapshotIngressGatewaySingleTLSListenerGRPC(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -1584,8 +1631,8 @@ func TestConfigSnapshotIngressGateway_SingleTLSListener_GRPC(t testing.T) *Confi
 			{
 				CorrelationID: gatewayServicesWatchID,
 				Result: &structs.IndexedGatewayServices{
-					// One listener should inherit non-TLS gateway config, another
-					// listener configures TLS with an explicit minimum version
+					// One listener inherits the gateway config without TLS. The other
+					// listener sets TLS with an explicit minimum version.
 					Services: []*structs.GatewayService{
 						{
 							Service:  s1,
@@ -1627,7 +1674,9 @@ func TestConfigSnapshotIngressGateway_SingleTLSListener_GRPC(t testing.T) *Confi
 		})
 }
 
-func TestConfigSnapshotIngressGateway_SingleTLSListener_HTTP2(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewaySingleTLSListenerHTTP2 returns an ingress
+// gateway snapshot with one HTTP/2 TLS listener.
+func TestConfigSnapshotIngressGatewaySingleTLSListenerHTTP2(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -1663,8 +1712,8 @@ func TestConfigSnapshotIngressGateway_SingleTLSListener_HTTP2(t testing.T) *Conf
 			{
 				CorrelationID: gatewayServicesWatchID,
 				Result: &structs.IndexedGatewayServices{
-					// One listener should inherit non-TLS gateway config, another
-					// listener configures TLS with an explicit minimum version
+					// One listener inherits the gateway config without TLS. The other
+					// listener sets TLS with an explicit minimum version.
 					Services: []*structs.GatewayService{
 						{
 							Service:  s1,
@@ -1706,7 +1755,9 @@ func TestConfigSnapshotIngressGateway_SingleTLSListener_HTTP2(t testing.T) *Conf
 		})
 }
 
-func TestConfigSnapshotIngressGateway_MultiTLSListener_MixedHTTP2gRPC(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewayMultiTLSListenerMixedHTTP2gRPC returns an
+// ingress gateway snapshot with an HTTP/2 TLS listener and a gRPC TLS listener.
+func TestConfigSnapshotIngressGatewayMultiTLSListenerMixedHTTP2gRPC(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -1746,8 +1797,8 @@ func TestConfigSnapshotIngressGateway_MultiTLSListener_MixedHTTP2gRPC(t testing.
 			{
 				CorrelationID: gatewayServicesWatchID,
 				Result: &structs.IndexedGatewayServices{
-					// One listener should inherit non-TLS gateway config, another
-					// listener configures TLS with an explicit minimum version
+					// One listener inherits the gateway config without TLS. The other
+					// listener sets TLS with an explicit minimum version.
 					Services: []*structs.GatewayService{
 						{
 							Service:  s1,
@@ -1789,7 +1840,10 @@ func TestConfigSnapshotIngressGateway_MultiTLSListener_MixedHTTP2gRPC(t testing.
 		})
 }
 
-func TestConfigSnapshotIngressGateway_GWTLSListener_MixedHTTP2gRPC(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewayGWTLSListenerMixedHTTP2gRPC returns an
+// ingress gateway snapshot with TLS on the gateway, an HTTP/2 listener and a
+// gRPC listener.
+func TestConfigSnapshotIngressGatewayGWTLSListenerMixedHTTP2gRPC(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -1825,8 +1879,8 @@ func TestConfigSnapshotIngressGateway_GWTLSListener_MixedHTTP2gRPC(t testing.T) 
 			{
 				CorrelationID: gatewayServicesWatchID,
 				Result: &structs.IndexedGatewayServices{
-					// One listener should inherit non-TLS gateway config, another
-					// listener configures TLS with an explicit minimum version
+					// One listener inherits the gateway config without TLS. The other
+					// listener sets TLS with an explicit minimum version.
 					Services: []*structs.GatewayService{
 						{
 							Service:  s1,
@@ -1868,7 +1922,10 @@ func TestConfigSnapshotIngressGateway_GWTLSListener_MixedHTTP2gRPC(t testing.T) 
 		})
 }
 
-func TestConfigSnapshotIngressGateway_TLSMixedMinVersionListeners(t testing.T) *ConfigSnapshot {
+// TestConfigSnapshotIngressGatewayTLSMixedMinVersionListeners returns an
+// ingress gateway snapshot with listeners that have different minimum TLS
+// versions.
+func TestConfigSnapshotIngressGatewayTLSMixedMinVersionListeners(t testing.T) *ConfigSnapshot {
 	var (
 		s1      = structs.NewServiceName("s1", nil)
 		s1UID   = NewUpstreamIDFromServiceName(s1)
@@ -1925,8 +1982,8 @@ func TestConfigSnapshotIngressGateway_TLSMixedMinVersionListeners(t testing.T) *
 			{
 				CorrelationID: gatewayServicesWatchID,
 				Result: &structs.IndexedGatewayServices{
-					// One listener should inherit TLS minimum version from the gateway config,
-					// two others each set explicit TLS minimum versions
+					// One listener inherits the minimum TLS version of the gateway config.
+					// Each of the two other listeners sets an explicit minimum TLS version.
 					Services: []*structs.GatewayService{
 						{
 							Service:  s1,

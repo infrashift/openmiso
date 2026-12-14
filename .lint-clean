@@ -278,3 +278,12 @@ agent/proxycfg/api_gateway.go
 agent/proxycfg/api_gateway_watches_test.go
 agent/proxycfg/snapshot.go
 agent/proxycfg/snapshot_peer_meta_test.go
+agent/proxycfg/testing.go
+agent/proxycfg/testing_connect_proxy.go
+agent/proxycfg/testing_ingress_gateway.go
+agent/proxycfg/testing_mesh_gateway.go
+agent/proxycfg/testing_peering.go
+agent/proxycfg/testing_terminating_gateway.go
+agent/proxycfg/testing_tproxy.go
+agent/proxycfg/testing_upstreams.go
+agent/proxycfg/state_test.go

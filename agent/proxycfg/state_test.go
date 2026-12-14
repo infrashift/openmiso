@@ -37,7 +37,7 @@ func TestStateChanged(t *testing.T) {
 		{
 			name: "nil node service",
 			ns:   structs.TestNodeServiceProxy(t),
-			mutate: func(ns structs.NodeService, token string) (*structs.NodeService, string) {
+			mutate: func(_ structs.NodeService, token string) (*structs.NodeService, string) {
 				return nil, token
 			},
 			want: true,
@@ -53,7 +53,7 @@ func TestStateChanged(t *testing.T) {
 			name:  "same service, different token",
 			ns:    structs.TestNodeServiceProxy(t),
 			token: "foo",
-			mutate: func(ns structs.NodeService, token string) (*structs.NodeService, string) {
+			mutate: func(ns structs.NodeService, _ string) (*structs.NodeService, string) {
 				return &ns, "bar"
 			},
 			want: true,
@@ -196,15 +196,13 @@ func (r typedWatchRecorder[ReqType]) Notify(_ context.Context, req ReqType, corr
 
 type verifyWatchRequest func(t testing.TB, request any)
 
-func genVerifyDCSpecificWatch(expectedDatacenter string) verifyWatchRequest {
+// genVerifyDCSpecificWatch returns a check of a request for dc1.
+func genVerifyDCSpecificWatch() verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*structs.DCSpecificRequest)
-		reqReal.QueryOptions = structs.QueryOptions{
-			Token: aclToken,
-		}
 		require.True(t, ok)
 		require.Equal(t, aclToken, reqReal.Token)
-		require.Equal(t, expectedDatacenter, reqReal.Datacenter)
+		require.Equal(t, "dc1", reqReal.Datacenter)
 	}
 }
 
@@ -222,10 +220,9 @@ func genVerifyTrustBundleReadWatch(peer string) verifyWatchRequest {
 	}
 }
 
-func genVerifyLeafWatchWithDNSSANs(expectedService string, expectedDatacenter string, expectedDNSSANs []string) verifyWatchRequest {
+func genVerifyLeafWatchWithDNSSANs(expectedService, expectedDatacenter string, expectedDNSSANs []string) verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*leafcert.ConnectCALeafRequest)
-		reqReal.Token = aclToken
 		require.True(t, ok)
 		require.Equal(t, aclToken, reqReal.Token)
 		require.Equal(t, expectedDatacenter, reqReal.Datacenter)
@@ -234,8 +231,9 @@ func genVerifyLeafWatchWithDNSSANs(expectedService string, expectedDatacenter st
 	}
 }
 
-func genVerifyLeafWatch(expectedService string, expectedDatacenter string) verifyWatchRequest {
-	return genVerifyLeafWatchWithDNSSANs(expectedService, expectedDatacenter, nil)
+// genVerifyLeafWatch returns a check of a leaf certificate request for dc1.
+func genVerifyLeafWatch(expectedService string) verifyWatchRequest {
+	return genVerifyLeafWatchWithDNSSANs(expectedService, "dc1", nil)
 }
 
 func genVerifyTrustBundleListWatch(service string) verifyWatchRequest {
@@ -250,9 +248,6 @@ func genVerifyTrustBundleListWatch(service string) verifyWatchRequest {
 func genVerifyTrustBundleListWatchForMeshGateway(partition string) verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*cachetype.TrustBundleListRequest)
-		reqReal.QueryOptions = structs.QueryOptions{
-			Token: aclToken,
-		}
 		require.True(t, ok)
 		require.Equal(t, string(structs.ServiceKindMeshGateway), reqReal.Request.Kind)
 		require.True(t, acl.EqualPartitions(partition, reqReal.Request.Partition), "%q != %q", partition, reqReal.Request.Partition)
@@ -281,7 +276,7 @@ func genVerifyResolverWatch(expectedService, expectedDatacenter, expectedKind st
 	}
 }
 
-func genVerifyResolvedConfigWatch(expectedService string, expectedDatacenter string) verifyWatchRequest {
+func genVerifyResolvedConfigWatch(expectedService, expectedDatacenter string) verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*structs.ServiceConfigRequest)
 		require.True(t, ok)
@@ -291,25 +286,20 @@ func genVerifyResolvedConfigWatch(expectedService string, expectedDatacenter str
 	}
 }
 
-func genVerifyIntentionWatch(expectedService string, expectedDatacenter string) verifyWatchRequest {
+// genVerifyIntentionWatch returns a check of an intention request for dc1.
+func genVerifyIntentionWatch(expectedService string) verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*structs.ServiceSpecificRequest)
-		reqReal.QueryOptions = structs.QueryOptions{
-			Token: aclToken,
-		}
 		require.True(t, ok)
 		require.Equal(t, aclToken, reqReal.Token)
-		require.Equal(t, expectedDatacenter, reqReal.Datacenter)
+		require.Equal(t, "dc1", reqReal.Datacenter)
 		require.Equal(t, expectedService, reqReal.ServiceName)
 	}
 }
 
-func genVerifyPreparedQueryWatch(expectedName string, expectedDatacenter string) verifyWatchRequest {
+func genVerifyPreparedQueryWatch(expectedName, expectedDatacenter string) verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*structs.PreparedQueryExecuteRequest)
-		reqReal.QueryOptions = structs.QueryOptions{
-			Token: aclToken,
-		}
 		require.True(t, ok)
 		require.Equal(t, aclToken, reqReal.Token)
 		require.Equal(t, expectedDatacenter, reqReal.Datacenter)
@@ -321,24 +311,19 @@ func genVerifyPreparedQueryWatch(expectedName string, expectedDatacenter string)
 func genVerifyDiscoveryChainWatch(expected *structs.DiscoveryChainRequest) verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*structs.DiscoveryChainRequest)
-		reqReal.QueryOptions = structs.QueryOptions{
-			Token: aclToken,
-		}
 		require.True(t, ok)
 		require.Equal(t, aclToken, reqReal.Token)
 		require.Equal(t, expected, reqReal)
 	}
 }
 
-func genVerifyMeshConfigWatch(expectedDatacenter string) verifyWatchRequest {
+// genVerifyMeshConfigWatch returns a check of a mesh config request for dc1.
+func genVerifyMeshConfigWatch() verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*structs.ConfigEntryQuery)
-		reqReal.QueryOptions = structs.QueryOptions{
-			Token: aclToken,
-		}
 		require.True(t, ok)
 		require.Equal(t, aclToken, reqReal.Token)
-		require.Equal(t, expectedDatacenter, reqReal.Datacenter)
+		require.Equal(t, "dc1", reqReal.Datacenter)
 		require.Equal(t, structs.MeshConfigMesh, reqReal.Name)
 		require.Equal(t, structs.MeshConfig, reqReal.Kind)
 	}
@@ -356,22 +341,23 @@ func genVerifyGatewayWatch(expectedDatacenter string) verifyWatchRequest {
 	}
 }
 
-func genVerifyServiceSpecificRequest(expectedService, expectedFilter, expectedDatacenter string, connect bool) verifyWatchRequest {
-	return genVerifyServiceSpecificPeeredRequest(expectedService, expectedFilter, expectedDatacenter, "", connect)
+// genVerifyServiceSpecificRequest returns a check of a service request with no
+// peer and no filter.
+func genVerifyServiceSpecificRequest(expectedService, expectedDatacenter string, connect bool) verifyWatchRequest {
+	return genVerifyServiceSpecificPeeredRequest(expectedService, expectedDatacenter, "", connect)
 }
 
-func genVerifyServiceSpecificPeeredRequest(expectedService, expectedFilter, expectedDatacenter, expectedPeer string, connect bool) verifyWatchRequest {
+// genVerifyServiceSpecificPeeredRequest returns a check of a service request
+// with no filter.
+func genVerifyServiceSpecificPeeredRequest(expectedService, expectedDatacenter, expectedPeer string, connect bool) verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*structs.ServiceSpecificRequest)
-		reqReal.QueryOptions = structs.QueryOptions{
-			Token: aclToken,
-		}
 		require.True(t, ok)
 		require.Equal(t, aclToken, reqReal.Token)
 		require.Equal(t, expectedDatacenter, reqReal.Datacenter)
 		require.Equal(t, expectedPeer, reqReal.PeerName)
 		require.Equal(t, expectedService, reqReal.ServiceName)
-		require.Equal(t, expectedFilter, reqReal.QueryOptions.Filter)
+		require.Empty(t, reqReal.Filter)
 		require.Equal(t, connect, reqReal.Connect)
 	}
 }
@@ -386,22 +372,25 @@ func genVerifyPartitionSpecificRequest(expectedPartition, expectedDatacenter str
 	}
 }
 
-func genVerifyGatewayServiceWatch(expectedService, expectedDatacenter string) verifyWatchRequest {
-	return genVerifyServiceSpecificRequest(expectedService, "", expectedDatacenter, false)
+// genVerifyGatewayServiceWatch returns a check of a gateway service request
+// for dc1.
+func genVerifyGatewayServiceWatch(expectedService string) verifyWatchRequest {
+	return genVerifyServiceSpecificRequest(expectedService, "dc1", false)
 }
 
-func genVerifyConfigEntryWatch(expectedKind, expectedName, expectedDatacenter string) verifyWatchRequest {
+// genVerifyConfigEntryWatch returns a check of a config entry request for dc1.
+func genVerifyConfigEntryWatch(expectedKind, expectedName string) verifyWatchRequest {
 	return func(t testing.TB, request any) {
 		reqReal, ok := request.(*structs.ConfigEntryQuery)
 		require.True(t, ok)
 		require.Equal(t, aclToken, reqReal.Token)
 		require.Equal(t, expectedKind, reqReal.Kind)
 		require.Equal(t, expectedName, reqReal.Name)
-		require.Equal(t, expectedDatacenter, reqReal.Datacenter)
+		require.Equal(t, "dc1", reqReal.Datacenter)
 	}
 }
 
-func ingressConfigWatchEvent(gwTLS bool, mixedTLS bool) UpdateEvent {
+func ingressConfigWatchEvent(gwTLS, mixedTLS bool) UpdateEvent {
 	e := &structs.IngressGatewayConfigEntry{
 		TLS: structs.GatewayTLSConfig{
 			Enabled: gwTLS,
@@ -444,21 +433,21 @@ func discoChainSetWithEntries(entries ...structs.ConfigEntry) *configentry.Disco
 	return set
 }
 
-// This test is meant to exercise the various parts of the cache watching done by the state as
-// well as its management of the ConfigSnapshot
+// This test examines the cache watches of the state and how the state
+// changes the ConfigSnapshot.
 //
-// This test is expressly not calling Watch which in turn would execute the run function in a go
-// routine. This allows the test to be fully synchronous and deterministic while still being able
-// to validate the logic of most of the watching and state updating.
+// This test does not call Watch, because Watch starts the run function in a
+// goroutine. So the test is synchronous and deterministic, and it can
+// still examine most of the watch logic and the state updates.
 //
-// The general strategy here is to:
+// The test does these steps:
 //
-//  1. Initialize a state with a call to newState + setting some of the extra stuff like the CacheNotifier
-//     We will not be using the CacheNotifier to send notifications but calling handleUpdate ourselves
-//  2. Iterate through a list of verification stages performing validation and updates for each.
-//     a. Ensure that the required watches are in place and validate they are correct
-//     b. Process a bunch of UpdateEvents by calling handleUpdate
-//     c. Validate that the ConfigSnapshot has been updated appropriately
+//  1. Make a state with newState and set the extra fields, such as the CacheNotifier.
+//     The test does not send notifications with the CacheNotifier. It calls handleUpdate.
+//  2. For each stage in a list of stages:
+//     a. Verify that the necessary watches exist and that they are correct.
+//     b. Call handleUpdate with each UpdateEvent of the stage.
+//     c. Verify that the ConfigSnapshot has the correct changes.
 func TestState_WatchesAndUpdates(t *testing.T) {
 	t.Parallel()
 
@@ -476,12 +465,12 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 		apiUID                = NewUpstreamIDFromServiceName(api)
 		dbUID                 = NewUpstreamIDFromServiceName(db)
 		pqUID                 = UpstreamIDFromString("prepared_query:query")
-		extApiUID             = NewUpstreamIDFromServiceName(apiA)
+		extAPIUID             = NewUpstreamIDFromServiceName(apiA)
 		extDBUID              = NewUpstreamIDFromServiceName(db)
 		telemetryCollectorUID = NewUpstreamIDFromServiceName(telemetryCollector)
 	)
-	// TODO(peering): NewUpstreamIDFromServiceName should take a PeerName
-	extApiUID.Peer = "peer-a"
+	// TODO(peering): NewUpstreamIDFromServiceName does not take a PeerName.
+	extAPIUID.Peer = "peer-a"
 	extDBUID.Peer = "peer-a"
 
 	const peerTrustDomain = "1c053652-8512-4373-90cf-5a7f6263a994.miso"
@@ -501,8 +490,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 	}
 
 	type testCase struct {
-		// the state to operate on. the logger, source, cache,
-		// ctx and cancel fields will be filled in by the test
+		// The state for the test. The test sets the logger, source, cache,
+		// ctx and cancel fields.
 		ns       structs.NodeService
 		sourceDC string
 		stages   []verificationStage
@@ -581,8 +570,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 
 		stage0 := verificationStage{
 			requiredWatches: map[string]verifyWatchRequest{
-				intentionsWatchID: genVerifyIntentionWatch("web", "dc1"),
-				meshConfigEntryID: genVerifyMeshConfigWatch("dc1"),
+				intentionsWatchID: genVerifyIntentionWatch("web"),
+				meshConfigEntryID: genVerifyMeshConfigWatch(),
 				fmt.Sprintf("discovery-chain:%s", apiUID.String()): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
 					Name:                 "api",
 					EvaluateInDatacenter: "dc1",
@@ -662,8 +651,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					},
 				}),
 				"upstream:" + pqUID.String(): genVerifyPreparedQueryWatch("query", "dc1"),
-				rootsWatchID:                 genVerifyDCSpecificWatch("dc1"),
-				leafWatchID:                  genVerifyLeafWatch("web", "dc1"),
+				rootsWatchID:                 genVerifyDCSpecificWatch(),
+				leafWatchID:                  genVerifyLeafWatch("web"),
 			},
 			events: []UpdateEvent{
 				rootWatchEvent(),
@@ -774,8 +763,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				require.Len(t, snap.ConnectProxy.WatchedServiceChecks, 0, "%+v", snap.ConnectProxy.WatchedServiceChecks)
 				require.Len(t, snap.ConnectProxy.PreparedQueryEndpoints, 0, "%+v", snap.ConnectProxy.PreparedQueryEndpoints)
 
-				require.Equal(t, 1, snap.ConnectProxy.ConfigSnapshotUpstreams.PeerUpstreamEndpoints.Len())
-				require.Equal(t, 1, snap.ConnectProxy.ConfigSnapshotUpstreams.UpstreamPeerTrustBundles.Len())
+				require.Equal(t, 1, snap.ConnectProxy.PeerUpstreamEndpoints.Len())
+				require.Equal(t, 1, snap.ConnectProxy.UpstreamPeerTrustBundles.Len())
 
 				require.True(t, snap.ConnectProxy.IntentionsSet)
 				require.Equal(t, ixnMatch, snap.ConnectProxy.Intentions)
@@ -791,11 +780,11 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 
 		stage1 := verificationStage{
 			requiredWatches: map[string]verifyWatchRequest{
-				fmt.Sprintf("upstream-target:api.default.default.dc1:%s", apiUID.String()):                                        genVerifyServiceSpecificRequest("api", "", "dc1", true),
-				fmt.Sprintf("upstream-target:api-failover-remote.default.default.dc2:%s-failover-remote?dc=dc2", apiUID.String()): genVerifyServiceSpecificRequest("api-failover-remote", "", "dc2", true),
-				fmt.Sprintf("upstream-target:api-failover-local.default.default.dc2:%s-failover-local?dc=dc2", apiUID.String()):   genVerifyServiceSpecificRequest("api-failover-local", "", "dc2", true),
-				fmt.Sprintf("upstream-target:api-failover-direct.default.default.dc2:%s-failover-direct?dc=dc2", apiUID.String()): genVerifyServiceSpecificRequest("api-failover-direct", "", "dc2", true),
-				upstreamPeerWatchIDPrefix + fmt.Sprintf("%s-failover-to-peer?peer=cluster-01", apiUID.String()):                   genVerifyServiceSpecificPeeredRequest("api-failover-to-peer", "", "dc1", "cluster-01", true),
+				fmt.Sprintf("upstream-target:api.default.default.dc1:%s", apiUID.String()):                                        genVerifyServiceSpecificRequest("api", "dc1", true),
+				fmt.Sprintf("upstream-target:api-failover-remote.default.default.dc2:%s-failover-remote?dc=dc2", apiUID.String()): genVerifyServiceSpecificRequest("api-failover-remote", "dc2", true),
+				fmt.Sprintf("upstream-target:api-failover-local.default.default.dc2:%s-failover-local?dc=dc2", apiUID.String()):   genVerifyServiceSpecificRequest("api-failover-local", "dc2", true),
+				fmt.Sprintf("upstream-target:api-failover-direct.default.default.dc2:%s-failover-direct?dc=dc2", apiUID.String()): genVerifyServiceSpecificRequest("api-failover-direct", "dc2", true),
+				upstreamPeerWatchIDPrefix + fmt.Sprintf("%s-failover-to-peer?peer=cluster-01", apiUID.String()):                   genVerifyServiceSpecificPeeredRequest("api-failover-to-peer", "dc1", "cluster-01", true),
 				fmt.Sprintf("mesh-gateway:dc2:%s-failover-remote?dc=dc2", apiUID.String()):                                        genVerifyGatewayWatch("dc2"),
 				fmt.Sprintf("mesh-gateway:dc1:%s-failover-local?dc=dc2", apiUID.String()):                                         genVerifyGatewayWatch("dc1"),
 			},
@@ -814,8 +803,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				require.Len(t, snap.ConnectProxy.WatchedServiceChecks, 0, "%+v", snap.ConnectProxy.WatchedServiceChecks)
 				require.Len(t, snap.ConnectProxy.PreparedQueryEndpoints, 0, "%+v", snap.ConnectProxy.PreparedQueryEndpoints)
 
-				require.Equal(t, 1, snap.ConnectProxy.ConfigSnapshotUpstreams.PeerUpstreamEndpoints.Len())
-				require.Equal(t, 1, snap.ConnectProxy.ConfigSnapshotUpstreams.UpstreamPeerTrustBundles.Len())
+				require.Equal(t, 1, snap.ConnectProxy.PeerUpstreamEndpoints.Len())
+				require.Equal(t, 1, snap.ConnectProxy.UpstreamPeerTrustBundles.Len())
 
 				require.True(t, snap.ConnectProxy.IntentionsSet)
 				require.Equal(t, ixnMatch, snap.ConnectProxy.Intentions)
@@ -884,12 +873,12 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				{
 					requiredWatches: map[string]verifyWatchRequest{
 						datacentersWatchID:         verifyDatacentersWatch,
-						serviceListWatchID:         genVerifyDCSpecificWatch("dc1"),
-						rootsWatchID:               genVerifyDCSpecificWatch("dc1"),
-						exportedServiceListWatchID: genVerifyDCSpecificWatch("dc1"),
-						meshConfigEntryID:          genVerifyMeshConfigWatch("dc1"),
+						serviceListWatchID:         genVerifyDCSpecificWatch(),
+						rootsWatchID:               genVerifyDCSpecificWatch(),
+						exportedServiceListWatchID: genVerifyDCSpecificWatch(),
+						meshConfigEntryID:          genVerifyMeshConfigWatch(),
 						peeringTrustBundlesWatchID: genVerifyTrustBundleListWatchForMeshGateway(""),
-						consulServerListWatchID:    genVerifyServiceSpecificPeeredRequest(structs.ConsulServiceName, "", "dc1", "", false),
+						consulServerListWatchID:    genVerifyServiceSpecificPeeredRequest(structs.ConsulServiceName, "dc1", "", false),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.False(t, snap.Valid(), "gateway without root is not valid")
@@ -968,10 +957,10 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				{
 					requiredWatches: map[string]verifyWatchRequest{
 						datacentersWatchID:         verifyDatacentersWatch,
-						serviceListWatchID:         genVerifyDCSpecificWatch("dc1"),
-						rootsWatchID:               genVerifyDCSpecificWatch("dc1"),
-						exportedServiceListWatchID: genVerifyDCSpecificWatch("dc1"),
-						meshConfigEntryID:          genVerifyMeshConfigWatch("dc1"),
+						serviceListWatchID:         genVerifyDCSpecificWatch(),
+						rootsWatchID:               genVerifyDCSpecificWatch(),
+						exportedServiceListWatchID: genVerifyDCSpecificWatch(),
+						meshConfigEntryID:          genVerifyMeshConfigWatch(),
 						peeringTrustBundlesWatchID: genVerifyTrustBundleListWatchForMeshGateway(""),
 					},
 					events: []UpdateEvent{
@@ -1171,10 +1160,10 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				{
 					requiredWatches: map[string]verifyWatchRequest{
 						datacentersWatchID:         verifyDatacentersWatch,
-						serviceListWatchID:         genVerifyDCSpecificWatch("dc1"),
-						rootsWatchID:               genVerifyDCSpecificWatch("dc1"),
-						exportedServiceListWatchID: genVerifyDCSpecificWatch("dc1"),
-						meshConfigEntryID:          genVerifyMeshConfigWatch("dc1"),
+						serviceListWatchID:         genVerifyDCSpecificWatch(),
+						rootsWatchID:               genVerifyDCSpecificWatch(),
+						exportedServiceListWatchID: genVerifyDCSpecificWatch(),
+						meshConfigEntryID:          genVerifyMeshConfigWatch(),
 						peeringTrustBundlesWatchID: genVerifyTrustBundleListWatchForMeshGateway(""),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
@@ -1225,7 +1214,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						consulServerListWatchID: genVerifyServiceSpecificPeeredRequest(structs.ConsulServiceName, "", "dc1", "", false),
+						consulServerListWatchID: genVerifyServiceSpecificPeeredRequest(structs.ConsulServiceName, "dc1", "", false),
 						peerServersWatchID:      genVerifyPeeringListWatchForMeshGateway(),
 					},
 					events: []UpdateEvent{
@@ -1298,7 +1287,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						consulServerListWatchID: genVerifyServiceSpecificPeeredRequest(structs.ConsulServiceName, "", "dc1", "", false),
+						consulServerListWatchID: genVerifyServiceSpecificPeeredRequest(structs.ConsulServiceName, "dc1", "", false),
 						peerServersWatchID:      genVerifyPeeringListWatchForMeshGateway(),
 					},
 					events: []UpdateEvent{
@@ -1412,10 +1401,10 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			stages: []verificationStage{
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						meshConfigEntryID:      genVerifyMeshConfigWatch("dc1"),
-						gatewayConfigWatchID:   genVerifyConfigEntryWatch(structs.IngressGateway, "ingress-gateway", "dc1"),
-						rootsWatchID:           genVerifyDCSpecificWatch("dc1"),
-						gatewayServicesWatchID: genVerifyGatewayServiceWatch("ingress-gateway", "dc1"),
+						meshConfigEntryID:      genVerifyMeshConfigWatch(),
+						gatewayConfigWatchID:   genVerifyConfigEntryWatch(structs.IngressGateway, "ingress-gateway"),
+						rootsWatchID:           genVerifyDCSpecificWatch(),
+						gatewayServicesWatchID: genVerifyGatewayServiceWatch("ingress-gateway"),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.False(t, snap.Valid(), "gateway without root is not valid")
@@ -1485,7 +1474,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						leafWatchID: genVerifyLeafWatch("ingress-gateway", "dc1"),
+						leafWatchID: genVerifyLeafWatch("ingress-gateway"),
 					},
 					events: []UpdateEvent{
 						{
@@ -1528,7 +1517,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						"upstream-target:api.default.default.dc1:" + apiUID.String(): genVerifyServiceSpecificRequest("api", "", "dc1", true),
+						"upstream-target:api.default.default.dc1:" + apiUID.String(): genVerifyServiceSpecificRequest("api", "dc1", true),
 					},
 					events: []UpdateEvent{
 						{
@@ -1584,10 +1573,10 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			stages: []verificationStage{
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						meshConfigEntryID:      genVerifyMeshConfigWatch("dc1"),
-						gatewayConfigWatchID:   genVerifyConfigEntryWatch(structs.IngressGateway, "ingress-gateway", "dc1"),
-						rootsWatchID:           genVerifyDCSpecificWatch("dc1"),
-						gatewayServicesWatchID: genVerifyGatewayServiceWatch("ingress-gateway", "dc1"),
+						meshConfigEntryID:      genVerifyMeshConfigWatch(),
+						gatewayConfigWatchID:   genVerifyConfigEntryWatch(structs.IngressGateway, "ingress-gateway"),
+						rootsWatchID:           genVerifyDCSpecificWatch(),
+						gatewayServicesWatchID: genVerifyGatewayServiceWatch("ingress-gateway"),
 					},
 					events: []UpdateEvent{
 						rootWatchEvent(),
@@ -1664,10 +1653,10 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			stages: []verificationStage{
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						meshConfigEntryID:      genVerifyMeshConfigWatch("dc1"),
-						gatewayConfigWatchID:   genVerifyConfigEntryWatch(structs.IngressGateway, "ingress-gateway", "dc1"),
-						rootsWatchID:           genVerifyDCSpecificWatch("dc1"),
-						gatewayServicesWatchID: genVerifyGatewayServiceWatch("ingress-gateway", "dc1"),
+						meshConfigEntryID:      genVerifyMeshConfigWatch(),
+						gatewayConfigWatchID:   genVerifyConfigEntryWatch(structs.IngressGateway, "ingress-gateway"),
+						rootsWatchID:           genVerifyDCSpecificWatch(),
+						gatewayServicesWatchID: genVerifyGatewayServiceWatch("ingress-gateway"),
 					},
 					events: []UpdateEvent{
 						rootWatchEvent(),
@@ -1699,7 +1688,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.True(t, snap.Valid())
 						require.True(t, snap.IngressGateway.GatewayConfigLoaded)
-						// GW level TLS should be disabled
+						// The gateway has no TLS.
 						require.False(t, snap.IngressGateway.TLSConfig.Enabled)
 						// Mixed listener TLS
 						l, ok := snap.IngressGateway.Listeners[IngressListenerKey{"tcp", 8080}]
@@ -1719,9 +1708,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						// This is the real point of this test - ensure we still generate
-						// the right DNS SANs for the whole gateway even when only a subset
-						// of listeners have TLS enabled.
+						// This is the purpose of the test. The gateway gets the correct DNS SANs
+						// when only some of its listeners have TLS.
 						leafWatchID: genVerifyLeafWatchWithDNSSANs("ingress-gateway", "dc1", []string{
 							"test.example.com",
 							"*.ingress.miso.",
@@ -1757,9 +1745,9 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			stages: []verificationStage{
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						meshConfigEntryID:      genVerifyMeshConfigWatch("dc1"),
-						rootsWatchID:           genVerifyDCSpecificWatch("dc1"),
-						gatewayServicesWatchID: genVerifyGatewayServiceWatch("terminating-gateway", "dc1"),
+						meshConfigEntryID:      genVerifyMeshConfigWatch(),
+						rootsWatchID:           genVerifyDCSpecificWatch(),
+						gatewayServicesWatchID: genVerifyGatewayServiceWatch("terminating-gateway"),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.False(t, snap.Valid(), "gateway without root is not valid")
@@ -1799,9 +1787,9 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			stages: []verificationStage{
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						meshConfigEntryID:      genVerifyMeshConfigWatch("dc1"),
-						rootsWatchID:           genVerifyDCSpecificWatch("dc1"),
-						gatewayServicesWatchID: genVerifyGatewayServiceWatch("terminating-gateway", "dc1"),
+						meshConfigEntryID:      genVerifyMeshConfigWatch(),
+						rootsWatchID:           genVerifyDCSpecificWatch(),
+						gatewayServicesWatchID: genVerifyGatewayServiceWatch("terminating-gateway"),
 					},
 					events: []UpdateEvent{
 						rootWatchEvent(),
@@ -1890,7 +1878,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						"external-service:" + db.String(): genVerifyServiceSpecificRequest("db", "", "dc1", false),
+						"external-service:" + db.String(): genVerifyServiceSpecificRequest("db", "dc1", false),
 					},
 					events: []UpdateEvent{
 						{
@@ -1935,7 +1923,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						"external-service:" + api.String(): genVerifyServiceSpecificRequest("api", "", "dc1", false),
+						"external-service:" + api.String(): genVerifyServiceSpecificRequest("api", "dc1", false),
 					},
 					events: []UpdateEvent{
 						{
@@ -2022,13 +2010,13 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						}
 						require.Equal(t, snap.TerminatingGateway.ServiceGroups[api], expect)
 
-						// The instance in node3 should not be present in HostnameDatacenters because it has a valid IP
+						// HostnameDatacenters does not contain the instance in node3, because it has a valid IP.
 						require.ElementsMatch(t, snap.TerminatingGateway.HostnameServices[api], expect[:2])
 					},
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						"service-leaf:" + db.String(): genVerifyLeafWatch("db", "dc1"),
+						"service-leaf:" + db.String(): genVerifyLeafWatch("db"),
 					},
 					events: []UpdateEvent{
 						{
@@ -2046,7 +2034,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						serviceIntentionsIDPrefix + db.String(): genVerifyIntentionWatch("db", "dc1"),
+						serviceIntentionsIDPrefix + db.String(): genVerifyIntentionWatch("db"),
 					},
 					events: []UpdateEvent{
 						{
@@ -2122,7 +2110,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.True(t, snap.Valid(), "gateway with service list is valid")
-						// Finally ensure we cleaned up the resolver
+						// Verify that the state removed the resolver.
 						require.Equal(t, []structs.ServiceName{db}, snap.TerminatingGateway.ValidServices())
 
 						require.False(t, snap.TerminatingGateway.ServiceResolversSet[db])
@@ -2148,7 +2136,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.True(t, snap.Valid(), "gateway with service list is valid")
 						require.Len(t, snap.TerminatingGateway.ValidServices(), 0)
 
-						// All the watches should have been cancelled for db
+						// The test stopped all the watches for db.
 						require.Len(t, snap.TerminatingGateway.WatchedServices, 1)
 						require.Contains(t, snap.TerminatingGateway.WatchedServices, billing)
 
@@ -2164,7 +2152,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Len(t, snap.TerminatingGateway.GatewayServices, 1)
 						require.Contains(t, snap.TerminatingGateway.GatewayServices, billing)
 
-						// There was no update event for billing's leaf/endpoints/resolvers, so length is 0
+						// No update event came for the leaf, endpoints or resolvers of `billing`, so the length is 0.
 						require.Len(t, snap.TerminatingGateway.ServiceGroups, 0)
 						require.Len(t, snap.TerminatingGateway.ServiceLeaves, 0)
 						require.Len(t, snap.TerminatingGateway.ServiceResolvers, 0)
@@ -2193,12 +2181,12 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			stages: []verificationStage{
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						intentionsWatchID:               genVerifyIntentionWatch("api", "dc1"),
-						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						meshConfigEntryID:               genVerifyMeshConfigWatch("dc1"),
-						rootsWatchID:                    genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:                     genVerifyLeafWatch("api", "dc1"),
+						intentionsWatchID:               genVerifyIntentionWatch("api"),
+						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
+						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
+						meshConfigEntryID:               genVerifyMeshConfigWatch(),
+						rootsWatchID:                    genVerifyDCSpecificWatch(),
+						leafWatchID:                     genVerifyLeafWatch("api"),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.False(t, snap.Valid(), "proxy without roots/leaf/intentions is not valid")
@@ -2276,15 +2264,15 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			},
 			sourceDC: "dc1",
 			stages: []verificationStage{
-				// Empty on initialization
+				// Empty after the state starts.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						intentionsWatchID:               genVerifyIntentionWatch("api", "dc1"),
-						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						meshConfigEntryID:               genVerifyMeshConfigWatch("dc1"),
-						rootsWatchID:                    genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:                     genVerifyLeafWatch("api", "dc1"),
+						intentionsWatchID:               genVerifyIntentionWatch("api"),
+						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
+						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
+						meshConfigEntryID:               genVerifyMeshConfigWatch(),
+						rootsWatchID:                    genVerifyDCSpecificWatch(),
+						leafWatchID:                     genVerifyLeafWatch("api"),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.False(t, snap.Valid(), "proxy without roots/leaf/intentions is not valid")
@@ -2292,7 +2280,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.True(t, snap.IngressGateway.isEmpty())
 						require.True(t, snap.TerminatingGateway.isEmpty())
 
-						// Centrally configured upstream defaults should be stored so that upstreams from intentions can inherit them
+						// The snapshot keeps the central upstream defaults, so that upstreams from intentions can inherit them.
 						require.Len(t, snap.ConnectProxy.UpstreamConfig, 1)
 
 						wc := structs.NewServiceName(structs.WildcardSpecifier, structs.WildcardEnterpriseMetaInDefaultPartition())
@@ -2336,14 +2324,14 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.NotNil(t, snap.ConnectProxy.MeshConfig)
 					},
 				},
-				// Receiving an intention should lead to spinning up a discovery chain watch
+				// An intention starts a discovery chain watch.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						intentionsWatchID:               genVerifyIntentionWatch("api", "dc1"),
-						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						rootsWatchID:                    genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:                     genVerifyLeafWatch("api", "dc1"),
+						intentionsWatchID:               genVerifyIntentionWatch("api"),
+						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
+						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
+						rootsWatchID:                    genVerifyDCSpecificWatch(),
+						leafWatchID:                     genVerifyLeafWatch("api"),
 					},
 					events: []UpdateEvent{
 						{
@@ -2361,21 +2349,21 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 
 						require.Equal(t, map[UpstreamID]struct{}{dbUID: {}}, snap.ConnectProxy.IntentionUpstreams)
 
-						// Should start watch for db's chain
+						// The state starts a watch for the chain of db.
 						require.Contains(t, snap.ConnectProxy.WatchedDiscoveryChains, dbUID)
 
-						// Should not have results yet
+						// The snapshot has no results yet.
 						require.Empty(t, snap.ConnectProxy.DiscoveryChain)
 
 						require.Len(t, snap.ConnectProxy.UpstreamConfig, 2)
 						cfg, ok := snap.ConnectProxy.UpstreamConfig[dbUID]
 						require.True(t, ok)
 
-						// Upstream config should have been inherited from defaults under wildcard key
+						// The upstream config comes from the defaults under the wildcard key.
 						require.Equal(t, cfg.Config["connect_timeout_ms"], 6000)
 					},
 				},
-				// Discovery chain updates should be stored
+				// The snapshot keeps the discovery chain updates.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
 						"discovery-chain:" + dbUID.String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
@@ -2416,7 +2404,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						"upstream-target:db.default.default.dc1:" + dbUID.String(): genVerifyServiceSpecificRequest("db", "", "dc1", true),
+						"upstream-target:db.default.default.dc1:" + dbUID.String(): genVerifyServiceSpecificRequest("db", "dc1", true),
 					},
 					events: []UpdateEvent{
 						{
@@ -2441,7 +2429,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 											Proxy: structs.ConnectProxyConfig{
 												DestinationServiceName: "db",
 												TransparentProxy: structs.TransparentProxyConfig{
-													DialedDirectly: false, // This is set true by the service-defaults entry above.
+													DialedDirectly: false, // The service-defaults entry above sets this to true.
 												},
 											},
 											RaftIndex: structs.RaftIndex{
@@ -2531,9 +2519,9 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 								},
 							},
 						)
-						// The LAN service address is used below because transparent proxying
-						// does not support querying service nodes in other DCs, and the WAN address
-						// should not be used in DC-local calls.
+						// The test uses the LAN service address. A transparent proxy cannot query
+						// service nodes in other datacenters, and calls in one datacenter do not use
+						// the WAN address.
 						require.Equal(t, snap.ConnectProxy.PassthroughUpstreams, map[UpstreamID]map[string]map[string]struct{}{
 							dbUID: {
 								"db.default.default.dc1": map[string]struct{}{
@@ -2556,7 +2544,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						})
 					},
 				},
-				// Discovery chain updates should be stored
+				// The snapshot keeps the discovery chain updates.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
 						"discovery-chain:" + dbUID.String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
@@ -2592,8 +2580,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Len(t, snap.ConnectProxy.WatchedUpstreams, 1)
 						require.Len(t, snap.ConnectProxy.WatchedUpstreams[dbUID], 2)
 
-						// In transparent mode we watch the upstream's endpoints even if the upstream is not a target of its chain.
-						// This will happen in cases like redirects.
+						// In transparent mode, the state watches the endpoints of the upstream, also when the
+						// upstream is not a target of its chain. A redirect causes this condition.
 						require.Contains(t, snap.ConnectProxy.WatchedUpstreams[dbUID], "db.default.default.dc1")
 						require.Contains(t, snap.ConnectProxy.WatchedUpstreams[dbUID], "mysql.default.default.dc1")
 					},
@@ -2637,7 +2625,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Len(t, snap.ConnectProxy.WatchedUpstreamEndpoints[dbUID], 1)
 						require.Contains(t, snap.ConnectProxy.WatchedUpstreamEndpoints[dbUID], "db.default.default.dc1")
 
-						// THe endpoint and passthrough address for proxy1 should be gone.
+						// The snapshot has no endpoint and no passthrough address for proxy1.
 						require.Equal(t, snap.ConnectProxy.WatchedUpstreamEndpoints[dbUID]["db.default.default.dc1"],
 							structs.CheckServiceNodes{
 								{
@@ -2680,7 +2668,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					},
 				},
 				{
-					// Receive a new upstream target event with a conflicting passthrough address
+					// Send a new upstream target event with a passthrough address that conflicts.
 					events: []UpdateEvent{
 						{
 							CorrelationID: "upstream-target:api.default.default.dc1:" + apiUID.String(),
@@ -2718,7 +2706,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Len(t, snap.ConnectProxy.WatchedUpstreamEndpoints[apiUID], 1)
 						require.Contains(t, snap.ConnectProxy.WatchedUpstreamEndpoints[apiUID], "api.default.default.dc1")
 
-						// THe endpoint and passthrough address for proxy1 should be gone.
+						// The snapshot has no endpoint and no passthrough address for proxy1.
 						require.Equal(t, snap.ConnectProxy.WatchedUpstreamEndpoints[apiUID]["api.default.default.dc1"],
 							structs.CheckServiceNodes{
 								{
@@ -2746,7 +2734,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						)
 						require.Equal(t, snap.ConnectProxy.PassthroughUpstreams, map[UpstreamID]map[string]map[string]struct{}{
 							apiUID: {
-								// This target has a higher index so the old passthrough address should be discarded.
+								// This target has a higher index, so the state removes the old passthrough address.
 								"api.default.default.dc1": map[string]struct{}{
 									"10.0.0.2": {},
 								},
@@ -2762,7 +2750,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					},
 				},
 				{
-					// Event with no nodes should clean up addrs
+					// An event with no nodes removes the addresses.
 					events: []UpdateEvent{
 						{
 							CorrelationID: "upstream-target:api.default.default.dc1:" + apiUID.String(),
@@ -2778,20 +2766,20 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Len(t, snap.ConnectProxy.WatchedUpstreamEndpoints[apiUID], 1)
 						require.Contains(t, snap.ConnectProxy.WatchedUpstreamEndpoints[apiUID], "api.default.default.dc1")
 
-						// The endpoint and passthrough address for proxy1 should be gone.
+						// The snapshot has no endpoint and no passthrough address for proxy1.
 						require.Empty(t, snap.ConnectProxy.WatchedUpstreamEndpoints[apiUID]["api.default.default.dc1"])
 						require.Empty(t, snap.ConnectProxy.PassthroughUpstreams[apiUID]["api.default.default.dc1"])
 						require.Empty(t, snap.ConnectProxy.PassthroughIndices)
 					},
 				},
 				{
-					// Empty list of upstreams should clean up map keys
+					// An empty list of upstreams removes the map keys.
 					requiredWatches: map[string]verifyWatchRequest{
-						intentionsWatchID:               genVerifyIntentionWatch("api", "dc1"),
-						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						rootsWatchID:                    genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:                     genVerifyLeafWatch("api", "dc1"),
+						intentionsWatchID:               genVerifyIntentionWatch("api"),
+						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
+						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
+						rootsWatchID:                    genVerifyDCSpecificWatch(),
+						leafWatchID:                     genVerifyLeafWatch("api"),
 					},
 					events: []UpdateEvent{
 						{
@@ -2805,7 +2793,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.True(t, snap.Valid(), "should still be valid")
 
-						// Empty intention upstreams leads to cancelling all associated watches
+						// An empty list of intention upstreams stops all the related watches.
 						require.Empty(t, snap.ConnectProxy.WatchedDiscoveryChains)
 						require.Empty(t, snap.ConnectProxy.WatchedUpstreams)
 						require.Empty(t, snap.ConnectProxy.WatchedUpstreamEndpoints)
@@ -2843,15 +2831,15 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			},
 			sourceDC: "dc1",
 			stages: []verificationStage{
-				// Empty on initialization
+				// Empty after the state starts.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						intentionsWatchID:               genVerifyIntentionWatch("api", "dc1"),
-						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						meshConfigEntryID:               genVerifyMeshConfigWatch("dc1"),
-						rootsWatchID:                    genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:                     genVerifyLeafWatch("api", "dc1"),
+						intentionsWatchID:               genVerifyIntentionWatch("api"),
+						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
+						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
+						meshConfigEntryID:               genVerifyMeshConfigWatch(),
+						rootsWatchID:                    genVerifyDCSpecificWatch(),
+						leafWatchID:                     genVerifyLeafWatch("api"),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.False(t, snap.Valid(), "proxy without roots/leaf/intentions is not valid")
@@ -2859,7 +2847,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.True(t, snap.IngressGateway.isEmpty())
 						require.True(t, snap.TerminatingGateway.isEmpty())
 
-						// Centrally configured upstream defaults should be stored so that upstreams from intentions can inherit them
+						// The snapshot keeps the central upstream defaults, so that upstreams from intentions can inherit them.
 						require.Len(t, snap.ConnectProxy.UpstreamConfig, 1)
 
 						wc := structs.NewServiceName(structs.WildcardSpecifier, structs.WildcardEnterpriseMetaInDefaultPartition())
@@ -2903,14 +2891,14 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.NotNil(t, snap.ConnectProxy.MeshConfig)
 					},
 				},
-				// Receiving an intention should lead to spinning up a DestinationConfigEntryID
+				// An intention starts a DestinationConfigEntryID watch.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						intentionsWatchID:               genVerifyIntentionWatch("api", "dc1"),
-						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						rootsWatchID:                    genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:                     genVerifyLeafWatch("api", "dc1"),
+						intentionsWatchID:               genVerifyIntentionWatch("api"),
+						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
+						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
+						rootsWatchID:                    genVerifyDCSpecificWatch(),
+						leafWatchID:                     genVerifyLeafWatch("api"),
 					},
 					events: []UpdateEvent{
 						{
@@ -2930,10 +2918,10 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Equal(t, 1, snap.ConnectProxy.DestinationsUpstream.Len())
 					},
 				},
-				// DestinationConfigEntryID updates should be stored
+				// The snapshot keeps the DestinationConfigEntryID updates.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						DestinationConfigEntryID + dbUID.String(): genVerifyConfigEntryWatch(structs.ServiceDefaults, db.Name, "dc1"),
+						DestinationConfigEntryID + dbUID.String(): genVerifyConfigEntryWatch(structs.ServiceDefaults, db.Name),
 					},
 					events: []UpdateEvent{
 						{
@@ -2982,7 +2970,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 			},
 		},
-		// Receiving an empty upstreams from Intentions list shouldn't delete explicit upstream watches
+		// An empty list of upstreams from intentions does not remove the explicit upstream watches.
 		"transparent-proxy-handle-update-explicit-cross-dc": {
 			ns: structs.NodeService{
 				Kind:    structs.ServiceKindConnectProxy,
@@ -3014,13 +3002,13 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 			},
 			sourceDC: "dc1",
 			stages: []verificationStage{
-				// Empty on initialization
+				// Empty after the state starts.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						intentionsWatchID:               genVerifyIntentionWatch("api", "dc1"),
-						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						meshConfigEntryID:               genVerifyMeshConfigWatch("dc1"),
+						intentionsWatchID:               genVerifyIntentionWatch("api"),
+						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
+						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
+						meshConfigEntryID:               genVerifyMeshConfigWatch(),
 						"discovery-chain:" + upstreamIDForDC2(dbUID).String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
 							Name:                 "db",
 							EvaluateInDatacenter: "dc2",
@@ -3032,8 +3020,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 								Token: aclToken,
 							},
 						}),
-						rootsWatchID: genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:  genVerifyLeafWatch("api", "dc1"),
+						rootsWatchID: genVerifyDCSpecificWatch(),
+						leafWatchID:  genVerifyLeafWatch("api"),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.False(t, snap.Valid(), "proxy without roots/leaf/intentions is not valid")
@@ -3041,7 +3029,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.True(t, snap.IngressGateway.isEmpty())
 						require.True(t, snap.TerminatingGateway.isEmpty())
 
-						// Centrally configured upstream defaults should be stored so that upstreams from intentions can inherit them
+						// The snapshot keeps the central upstream defaults, so that upstreams from intentions can inherit them.
 						require.Len(t, snap.ConnectProxy.UpstreamConfig, 2)
 
 						wc := structs.NewServiceName(structs.WildcardSpecifier, structs.WildcardEnterpriseMetaInDefaultPartition())
@@ -3086,7 +3074,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.NotNil(t, snap.ConnectProxy.MeshConfig)
 					},
 				},
-				// Discovery chain updates should be stored
+				// The snapshot keeps the discovery chain updates.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
 						"discovery-chain:" + upstreamIDForDC2(dbUID).String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
@@ -3120,13 +3108,13 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Len(t, snap.ConnectProxy.WatchedUpstreams[upstreamIDForDC2(dbUID)], 1)
 					},
 				},
-				// Empty list of upstreams should only clean up implicit upstreams. The explicit upstream db should not
-				// be deleted from the snapshot.
+				// An empty list of upstreams removes only the implicit upstreams. The snapshot
+				// keeps the explicit upstream db.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						intentionsWatchID:               genVerifyIntentionWatch("api", "dc1"),
-						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "", "dc1", false),
-						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "", "dc1", false),
+						intentionsWatchID:               genVerifyIntentionWatch("api"),
+						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
+						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
 						"discovery-chain:" + upstreamIDForDC2(dbUID).String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
 							Name:                 "db",
 							EvaluateInDatacenter: "dc2",
@@ -3138,8 +3126,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 								Token: aclToken,
 							},
 						}),
-						rootsWatchID: genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:  genVerifyLeafWatch("api", "dc1"),
+						rootsWatchID: genVerifyDCSpecificWatch(),
+						leafWatchID:  genVerifyLeafWatch("api"),
 					},
 					events: []UpdateEvent{
 						{
@@ -3154,12 +3142,12 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.True(t, snap.Valid(), "should still be valid")
 						require.Empty(t, snap.ConnectProxy.IntentionUpstreams)
 
-						// Explicit upstream discovery chain watches don't get stored in these maps because they don't
-						// get canceled unless the proxy registration is modified.
+						// These maps do not keep the discovery chain watches of explicit upstreams. Only a change
+						// to the proxy registration stops those watches.
 						require.Empty(t, snap.ConnectProxy.WatchedDiscoveryChains)
 
-						// Explicit upstreams should not be deleted when the empty update event happens since that is
-						// for intention upstreams.
+						// The empty update event does not remove the explicit upstreams, because the
+						// event is for intention upstreams.
 						require.Len(t, snap.ConnectProxy.DiscoveryChain, 1)
 						require.Contains(t, snap.ConnectProxy.DiscoveryChain, upstreamIDForDC2(dbUID))
 						require.Len(t, snap.ConnectProxy.WatchedGateways, 1)
@@ -3196,9 +3184,9 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					requiredWatches: map[string]verifyWatchRequest{
 						peeringTrustBundlesWatchID: genVerifyTrustBundleListWatch("api"),
 						peeredUpstreamsID:          genVerifyPartitionSpecificRequest(acl.DefaultEnterpriseMeta().PartitionOrDefault(), "dc1"),
-						meshConfigEntryID:          genVerifyMeshConfigWatch("dc1"),
-						rootsWatchID:               genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:                genVerifyLeafWatch("api", "dc1"),
+						meshConfigEntryID:          genVerifyMeshConfigWatch(),
+						rootsWatchID:               genVerifyDCSpecificWatch(),
+						leafWatchID:                genVerifyLeafWatch("api"),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.False(t, snap.Valid(), "proxy without roots/leaf/intentions is not valid")
@@ -3210,7 +3198,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 
 						// This is explicitly defined from proxy config
 						expectUpstreams := map[UpstreamID]*structs.Upstream{
-							extApiUID: {
+							extAPIUID: {
 								DestinationName:      "api-a",
 								DestinationNamespace: structs.IntentionDefaultNamespace,
 								DestinationPartition: structs.IntentionDefaultNamespace,
@@ -3272,15 +3260,15 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.True(t, snap.ConnectProxy.MeshConfigSet)
 						require.Nil(t, snap.ConnectProxy.MeshConfig)
 
-						// Check PeeredUpstream is populated
+						// Verify that PeeredUpstreams has data.
 						expect := map[UpstreamID]struct{}{
 							extDBUID:  {},
-							extApiUID: {},
+							extAPIUID: {},
 						}
 						require.Equal(t, expect, snap.ConnectProxy.PeeredUpstreams)
 
-						require.True(t, snap.ConnectProxy.PeerUpstreamEndpoints.IsWatched(extApiUID))
-						_, ok := snap.ConnectProxy.PeerUpstreamEndpoints.Get(extApiUID)
+						require.True(t, snap.ConnectProxy.PeerUpstreamEndpoints.IsWatched(extAPIUID))
+						_, ok := snap.ConnectProxy.PeerUpstreamEndpoints.Get(extAPIUID)
 						require.False(t, ok, "expected initialized but empty PeerUpstreamEndpoint")
 
 						require.True(t, snap.ConnectProxy.PeerUpstreamEndpoints.IsWatched(extDBUID))
@@ -3294,8 +3282,8 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						upstreamPeerWatchIDPrefix + extApiUID.String(): genVerifyServiceSpecificPeeredRequest("api-a", "", "dc1", "peer-a", true),
-						upstreamPeerWatchIDPrefix + extDBUID.String():  genVerifyServiceSpecificPeeredRequest("db", "", "dc1", "peer-a", true),
+						upstreamPeerWatchIDPrefix + extAPIUID.String(): genVerifyServiceSpecificPeeredRequest("api-a", "dc1", "peer-a", true),
+						upstreamPeerWatchIDPrefix + extDBUID.String():  genVerifyServiceSpecificPeeredRequest("db", "dc1", "peer-a", true),
 						peerTrustBundleIDPrefix + "peer-a":             genVerifyTrustBundleReadWatch("peer-a"),
 						"mesh-gateway:dc1":                             genVerifyGatewayWatch("dc1"),
 					},
@@ -3317,10 +3305,10 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.True(t, snap.ConnectProxy.MeshConfigSet)
 						require.Nil(t, snap.ConnectProxy.MeshConfig)
 
-						// Check PeeredUpstream is populated
+						// Verify that PeeredUpstreams has data.
 						expect := map[UpstreamID]struct{}{
 							extDBUID:  {},
-							extApiUID: {},
+							extAPIUID: {},
 						}
 						require.Equal(t, expect, snap.ConnectProxy.PeeredUpstreams)
 
@@ -3336,12 +3324,12 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.True(t, ok)
 						prototest.AssertDeepEqual(t, peerTrustBundles.Bundles[0], ptb)
 
-						// Ensure that maps for non-peering endpoints are not populated.
+						// Verify that the maps for endpoints without a peer are empty.
 						require.Empty(t, snap.ConnectProxy.WatchedUpstreamEndpoints[extDBUID])
 						require.Empty(t, snap.ConnectProxy.PassthroughUpstreams[extDBUID])
 						require.Empty(t, snap.ConnectProxy.PassthroughIndices)
 
-						// Local gateway is  watched but there are no endpoints
+						// The state watches the local gateway, but it has no endpoints.
 						require.True(t, snap.ConnectProxy.WatchedLocalGWEndpoints.IsWatched("dc1"))
 						_, ok = snap.ConnectProxy.WatchedLocalGWEndpoints.Get("dc1")
 						require.False(t, ok)
@@ -3387,9 +3375,9 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.True(t, snap.Valid(), "proxy with roots/leaf/intentions is valid")
 
-						// Check PeeredUpstream is populated
+						// Verify that PeeredUpstreams has data.
 						expect := map[UpstreamID]struct{}{
-							extApiUID: {},
+							extAPIUID: {},
 							extDBUID:  {},
 						}
 						require.Equal(t, expect, snap.ConnectProxy.PeeredUpstreams)
@@ -3413,14 +3401,14 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.True(t, ok)
 						prototest.AssertDeepEqual(t, peerTrustBundles.Bundles[0], ptb)
 
-						// Ensure that maps for non-peering endpoints are not populated.
+						// Verify that the maps for endpoints without a peer are empty.
 						require.Empty(t, snap.ConnectProxy.WatchedUpstreamEndpoints[extDBUID])
 						require.Empty(t, snap.ConnectProxy.PassthroughUpstreams[extDBUID])
 						require.Empty(t, snap.ConnectProxy.PassthroughIndices)
 					},
 				},
 				{
-					// Empty list of peered upstreams should clean up map keys
+					// An empty list of peered upstreams removes the map keys.
 					events: []UpdateEvent{
 						{
 							CorrelationID: peeredUpstreamsID,
@@ -3434,7 +3422,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 
 						require.Empty(t, snap.ConnectProxy.PeeredUpstreams)
 
-						// db endpoint should have been cleaned up
+						// The state removed the db endpoint.
 						require.False(t, snap.ConnectProxy.PeerUpstreamEndpoints.IsWatched(extDBUID))
 
 						// Expect only api-a endpoint
@@ -3488,11 +3476,11 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 								Token: aclToken,
 							},
 						}),
-						rootsWatchID:                       genVerifyDCSpecificWatch("dc1"),
-						leafWatchID:                        genVerifyLeafWatch("web", "dc1"),
+						rootsWatchID:                       genVerifyDCSpecificWatch(),
+						leafWatchID:                        genVerifyLeafWatch("web"),
 						peeringTrustBundlesWatchID:         genVerifyTrustBundleListWatch("web"),
 						peerTrustBundleIDPrefix + "peer-a": genVerifyTrustBundleReadWatch("peer-a"),
-						upstreamPeerWatchIDPrefix + extApiUID.String(): genVerifyServiceSpecificPeeredRequest("api-a", "", "dc1", "peer-a", true),
+						upstreamPeerWatchIDPrefix + extAPIUID.String(): genVerifyServiceSpecificPeeredRequest("api-a", "dc1", "peer-a", true),
 						"mesh-gateway:dc1": genVerifyGatewayWatch("dc1"),
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
@@ -3512,11 +3500,11 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.False(t, ok) // but no data
 
 						// watch initialized
-						require.True(t, snap.ConnectProxy.PeerUpstreamEndpoints.IsWatched(extApiUID))
-						_, ok = snap.ConnectProxy.PeerUpstreamEndpoints.Get(extApiUID)
+						require.True(t, snap.ConnectProxy.PeerUpstreamEndpoints.IsWatched(extAPIUID))
+						_, ok = snap.ConnectProxy.PeerUpstreamEndpoints.Get(extAPIUID)
 						require.False(t, ok) // but no data
 
-						// Local gateway is  watched but there are no endpoints
+						// The state watches the local gateway, but it has no endpoints.
 						require.True(t, snap.ConnectProxy.WatchedLocalGWEndpoints.IsWatched("dc1"))
 						_, ok = snap.ConnectProxy.WatchedLocalGWEndpoints.Get("dc1")
 						require.False(t, ok)
@@ -3563,7 +3551,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 							},
 						},
 						{
-							CorrelationID: upstreamPeerWatchIDPrefix + extApiUID.String(),
+							CorrelationID: upstreamPeerWatchIDPrefix + extAPIUID.String(),
 							Result: &structs.IndexedCheckServiceNodes{
 								Nodes: structs.CheckServiceNodes{
 									{
@@ -3626,7 +3614,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						prototest.AssertDeepEqual(t, peerTrustBundles.Bundles[0], tb)
 
 						require.Equal(t, 1, snap.ConnectProxy.PeerUpstreamEndpoints.Len())
-						ep, _ := snap.ConnectProxy.PeerUpstreamEndpoints.Get(extApiUID)
+						ep, _ := snap.ConnectProxy.PeerUpstreamEndpoints.Get(extAPIUID)
 						require.NotNil(t, ep)
 
 						require.Equal(t, 1, snap.ConnectProxy.WatchedLocalGWEndpoints.Len())
@@ -3710,7 +3698,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Equal(t, indexedRoots, snap.Roots)
 						require.Equal(t, issuedCert, snap.ConnectProxy.Leaf)
 
-						// An event was received with the telemetry collector's discovery chain, which sets up some bookkeeping in the snapshot.
+						// An event with the discovery chain of the telemetry collector arrived. The snapshot records it.
 						require.Len(t, snap.ConnectProxy.DiscoveryChain, 1, "%+v", snap.ConnectProxy.DiscoveryChain)
 						require.Contains(t, snap.ConnectProxy.DiscoveryChain, telemetryCollectorUID)
 
@@ -3738,7 +3726,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				},
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						fmt.Sprintf("upstream-target:%s.default.default.dc1:", apimod.TelemetryCollectorName) + telemetryCollectorUID.String(): genVerifyServiceSpecificRequest(apimod.TelemetryCollectorName, "", "dc1", true),
+						fmt.Sprintf("upstream-target:%s.default.default.dc1:", apimod.TelemetryCollectorName) + telemetryCollectorUID.String(): genVerifyServiceSpecificRequest(apimod.TelemetryCollectorName, "dc1", true),
 					},
 					events: []UpdateEvent{
 						{
@@ -3766,7 +3754,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Equal(t, indexedRoots, snap.Roots)
 						require.Equal(t, issuedCert, snap.ConnectProxy.Leaf)
 
-						// Discovery chain for the telemetry collector should still be stored in the snapshot.
+						// The snapshot still keeps the discovery chain for the telemetry collector.
 						require.Len(t, snap.ConnectProxy.DiscoveryChain, 1, "%+v", snap.ConnectProxy.DiscoveryChain)
 						require.Contains(t, snap.ConnectProxy.DiscoveryChain, telemetryCollectorUID)
 
@@ -3774,7 +3762,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						require.Len(t, snap.ConnectProxy.WatchedUpstreamEndpoints, 1, "%+v", snap.ConnectProxy.WatchedUpstreamEndpoints)
 						require.Contains(t, snap.ConnectProxy.WatchedUpstreamEndpoints, telemetryCollectorUID)
 
-						// An endpoint arrived for the telemetry collector, so it should be present in the snapshot.
+						// An endpoint arrived for the telemetry collector, so the snapshot contains it.
 						require.Len(t, snap.ConnectProxy.WatchedUpstreamEndpoints[telemetryCollectorUID], 1, "%+v", snap.ConnectProxy.WatchedUpstreamEndpoints)
 
 						nodes := structs.CheckServiceNodes{
@@ -3839,14 +3827,14 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 
 			for idx, stage := range tc.stages {
 				require.True(t, t.Run(fmt.Sprintf("stage-%d", idx), func(t *testing.T) {
-					for correlationId, verifier := range stage.requiredWatches {
-						require.True(t, t.Run(correlationId, func(t *testing.T) {
-							wr.verify(t, correlationId, verifier)
+					for correlationID, verifier := range stage.requiredWatches {
+						require.True(t, t.Run(correlationID, func(t *testing.T) {
+							wr.verify(t, correlationID, verifier)
 						}))
 					}
 
-					// the state is not currently executing the run method in a goroutine
-					// therefore we just tell it about the updates
+					// The run method of the state does not run in a goroutine, so the test
+					// gives the updates to the state.
 					for eveIdx, event := range stage.events {
 						require.True(t, t.Run(fmt.Sprintf("update-%d", eveIdx), func(t *testing.T) {
 							require.NoError(t, state.handler.handleUpdate(ctx, event, &snap))

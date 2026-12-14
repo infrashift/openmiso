@@ -19,6 +19,8 @@ import (
 )
 
 // TestConfigSnapshot returns a fully populated snapshot
+//
+// semscope: allow(NASA-P10-09) each test gives its change to the service.
 func TestConfigSnapshot(t testing.T, nsFn func(ns *structs.NodeService), extraUpdates []UpdateEvent) *ConfigSnapshot {
 	roots, leaf := TestCerts(t)
 
@@ -90,15 +92,15 @@ func TestConfigSnapshot(t testing.T, nsFn func(ns *structs.NodeService), extraUp
 		},
 		Meta:            nil,
 		TaggedAddresses: nil,
-	}, nsFn, nil, testSpliceEvents(baseEvents, extraUpdates))
+	}, nsFn, testSpliceEvents(baseEvents, extraUpdates))
 }
 
-// TestConfigSnapshotDiscoveryChain returns a fully populated snapshot using a discovery chain
+// TestConfigSnapshotDiscoveryChain returns a full snapshot with a discovery chain.
 func TestConfigSnapshotDiscoveryChain(
 	t testing.T,
 	variation string,
 	enterprise bool,
-	nsFn func(ns *structs.NodeService),
+	nsFn func(ns *structs.NodeService), // semscope: allow(NASA-P10-09) each test gives its change to the service.
 	extraUpdates []UpdateEvent,
 	additionalEntries ...structs.ConfigEntry,
 ) *ConfigSnapshot {
@@ -168,15 +170,16 @@ func TestConfigSnapshotDiscoveryChain(
 		Meta:            nil,
 		TaggedAddresses: nil,
 		EnterpriseMeta:  entMeta,
-	}, nsFn, nil, testSpliceEvents(baseEvents, extraUpdates))
+	}, nsFn, testSpliceEvents(baseEvents, extraUpdates))
 }
 
+// TestConfigSnapshotExposeConfig returns a connect proxy snapshot with two expose paths.
+//
+// semscope: allow(NASA-P10-09) each test gives its change to the service.
 func TestConfigSnapshotExposeConfig(t testing.T, nsFn func(ns *structs.NodeService)) *ConfigSnapshot {
 	roots, leaf := TestCerts(t)
 
-	var (
-		webSN = structs.ServiceIDString("web", nil)
-	)
+	webSN := structs.ServiceIDString("web", nil)
 
 	baseEvents := []UpdateEvent{
 		{
@@ -223,9 +226,10 @@ func TestConfigSnapshotExposeConfig(t testing.T, nsFn func(ns *structs.NodeServi
 		},
 		Meta:            nil,
 		TaggedAddresses: nil,
-	}, nsFn, nil, baseEvents)
+	}, nsFn, baseEvents)
 }
 
+// TestConfigSnapshotExposeChecks returns a connect proxy snapshot that exposes the HTTP checks of the service.
 func TestConfigSnapshotExposeChecks(t testing.T) *ConfigSnapshot {
 	return TestConfigSnapshot(t,
 		func(ns *structs.NodeService) {
@@ -253,6 +257,7 @@ func TestConfigSnapshotExposeChecks(t testing.T) *ConfigSnapshot {
 	)
 }
 
+// TestConfigSnapshotGRPCExposeHTTP1 returns a connect proxy snapshot for a gRPC service with an HTTP/1 expose path.
 func TestConfigSnapshotGRPCExposeHTTP1(t testing.T) *ConfigSnapshot {
 	roots, leaf := TestCerts(t)
 
@@ -282,7 +287,7 @@ func TestConfigSnapshotGRPCExposeHTTP1(t testing.T) *ConfigSnapshot {
 		},
 		Meta:            nil,
 		TaggedAddresses: nil,
-	}, nil, nil, []UpdateEvent{
+	}, nil, []UpdateEvent{
 		{
 			CorrelationID: rootsWatchID,
 			Result:        roots,
@@ -302,10 +307,10 @@ func TestConfigSnapshotGRPCExposeHTTP1(t testing.T) *ConfigSnapshot {
 	})
 }
 
-// TestConfigSnapshotTelemetryCollector returns a fully populated snapshot using a discovery chain
+// TestConfigSnapshotTelemetryCollector returns a full snapshot with a discovery chain.
 func TestConfigSnapshotTelemetryCollector(t testing.T) *ConfigSnapshot {
-	// DiscoveryChain without an UpstreamConfig should yield a
-	// filter chain when in transparent proxy mode
+	// In transparent proxy mode, a DiscoveryChain without an UpstreamConfig
+	// gives a filter chain.
 	var (
 		collector      = structs.NewServiceName(api.TelemetryCollectorName, nil)
 		collectorUID   = NewUpstreamIDFromServiceName(collector)

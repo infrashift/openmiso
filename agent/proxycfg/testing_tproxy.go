@@ -16,9 +16,10 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// TestConfigSnapshotTransparentProxy returns a transparent proxy snapshot.
 func TestConfigSnapshotTransparentProxy(t testing.T) *ConfigSnapshot {
-	// DiscoveryChain without an UpstreamConfig should yield a
-	// filter chain when in transparent proxy mode
+	// In transparent proxy mode, a DiscoveryChain without an UpstreamConfig
+	// gives a filter chain.
 	var (
 		google      = structs.NewServiceName("google", nil)
 		googleUID   = NewUpstreamIDFromServiceName(google)
@@ -55,9 +56,8 @@ func TestConfigSnapshotTransparentProxy(t testing.T) *ConfigSnapshot {
 				Services: structs.ServiceList{
 					google,
 					noEndpoints,
-					// In transparent proxy mode, watches for
-					// upstreams in the local DC are handled by the
-					// IntentionUpstreams watch!
+					// In transparent proxy mode, the IntentionUpstreams
+					// watch gets the upstreams in the local datacenter.
 					db,
 				},
 			},
@@ -101,8 +101,8 @@ func TestConfigSnapshotTransparentProxy(t testing.T) *ConfigSnapshot {
 		{
 			CorrelationID: "upstream-target:google-v2.default.default.dc1:" + googleUID.String(),
 			Result: &structs.IndexedCheckServiceNodes{
-				// Other targets of the discovery chain should be ignored.
-				// We only match on the upstream's virtual IP, not the IPs of other targets.
+				// The proxy ignores the other targets of the discovery chain. It matches
+				// only the virtual IP of the upstream, not the IPs of other targets.
 				Nodes: []structs.CheckServiceNode{
 					{
 						Node: &structs.Node{
@@ -128,9 +128,13 @@ func TestConfigSnapshotTransparentProxy(t testing.T) *ConfigSnapshot {
 	})
 }
 
+// TestConfigSnapshotTransparentProxyHTTPUpstream returns a transparent proxy
+// snapshot with an HTTP upstream.
 func TestConfigSnapshotTransparentProxyHTTPUpstream(t testing.T, additionalEntries ...structs.ConfigEntry) *ConfigSnapshot {
 	// Set default service protocol to HTTP
-	entries := append(additionalEntries, &structs.ProxyConfigEntry{
+	entries := make([]structs.ConfigEntry, 0, len(additionalEntries)+1)
+	entries = append(entries, additionalEntries...)
+	entries = append(entries, &structs.ProxyConfigEntry{
 		Kind: structs.ProxyDefaults,
 		Name: structs.ProxyConfigGlobal,
 		Config: map[string]interface{}{
@@ -141,8 +145,8 @@ func TestConfigSnapshotTransparentProxyHTTPUpstream(t testing.T, additionalEntri
 	set := configentry.NewDiscoveryChainSet()
 	set.AddEntries(entries...)
 
-	// DiscoveryChain without an UpstreamConfig should yield a
-	// filter chain when in transparent proxy mode
+	// In transparent proxy mode, a DiscoveryChain without an UpstreamConfig
+	// gives a filter chain.
 	var (
 		google      = structs.NewServiceName("google", nil)
 		googleUID   = NewUpstreamIDFromServiceName(google)
@@ -187,9 +191,8 @@ func TestConfigSnapshotTransparentProxyHTTPUpstream(t testing.T, additionalEntri
 				Services: structs.ServiceList{
 					google,
 					noEndpoints,
-					// In transparent proxy mode, watches for
-					// upstreams in the local DC are handled by the
-					// IntentionUpstreams watch!
+					// In transparent proxy mode, the IntentionUpstreams
+					// watch gets the upstreams in the local datacenter.
 					db,
 				},
 			},
@@ -227,8 +230,8 @@ func TestConfigSnapshotTransparentProxyHTTPUpstream(t testing.T, additionalEntri
 		{
 			CorrelationID: "upstream-target:google-v2.default.default.dc1:" + googleUID.String(),
 			Result: &structs.IndexedCheckServiceNodes{
-				// Other targets of the discovery chain should be ignored.
-				// We only match on the upstream's virtual IP, not the IPs of other targets.
+				// The proxy ignores the other targets of the discovery chain. It matches
+				// only the virtual IP of the upstream, not the IPs of other targets.
 				Nodes: []structs.CheckServiceNode{
 					{
 						Node: &structs.Node{
@@ -257,9 +260,11 @@ func TestConfigSnapshotTransparentProxyHTTPUpstream(t testing.T, additionalEntri
 	})
 }
 
+// TestConfigSnapshotTransparentProxyCatalogDestinationsOnly returns a
+// transparent proxy snapshot that can connect only to catalog destinations.
 func TestConfigSnapshotTransparentProxyCatalogDestinationsOnly(t testing.T) *ConfigSnapshot {
-	// DiscoveryChain without an UpstreamConfig should yield a
-	// filter chain when in transparent proxy mode
+	// In transparent proxy mode, a DiscoveryChain without an UpstreamConfig
+	// gives a filter chain.
 	var (
 		google      = structs.NewServiceName("google", nil)
 		googleUID   = NewUpstreamIDFromServiceName(google)
@@ -293,9 +298,8 @@ func TestConfigSnapshotTransparentProxyCatalogDestinationsOnly(t testing.T) *Con
 				Services: structs.ServiceList{
 					google,
 					noEndpoints,
-					// In transparent proxy mode, watches for
-					// upstreams in the local DC are handled by the
-					// IntentionUpstreams watch!
+					// In transparent proxy mode, the IntentionUpstreams
+					// watch gets the upstreams in the local datacenter.
 					db,
 				},
 			},
@@ -342,6 +346,8 @@ func TestConfigSnapshotTransparentProxyCatalogDestinationsOnly(t testing.T) *Con
 	})
 }
 
+// TestConfigSnapshotTransparentProxyDialDirectly returns a transparent proxy
+// snapshot with upstreams that the proxy dials directly.
 func TestConfigSnapshotTransparentProxyDialDirectly(t testing.T) *ConfigSnapshot {
 	set := configentry.NewDiscoveryChainSet()
 	set.AddEntries(&structs.ServiceResolverConfigEntry{
@@ -350,8 +356,8 @@ func TestConfigSnapshotTransparentProxyDialDirectly(t testing.T) *ConfigSnapshot
 		ConnectTimeout: 33 * time.Second,
 	})
 
-	// DiscoveryChain without an UpstreamConfig should yield a
-	// filter chain when in transparent proxy mode
+	// In transparent proxy mode, a DiscoveryChain without an UpstreamConfig
+	// gives a filter chain.
 	var (
 		kafka      = structs.NewServiceName("kafka", nil)
 		kafkaUID   = NewUpstreamIDFromServiceName(kafka)
@@ -381,9 +387,8 @@ func TestConfigSnapshotTransparentProxyDialDirectly(t testing.T) *ConfigSnapshot
 				Services: structs.ServiceList{
 					kafka,
 					mongo,
-					// In transparent proxy mode, watches for
-					// upstreams in the local DC are handled by the
-					// IntentionUpstreams watch!
+					// In transparent proxy mode, the IntentionUpstreams
+					// watch gets the upstreams in the local datacenter.
 					db,
 				},
 			},
@@ -403,7 +408,7 @@ func TestConfigSnapshotTransparentProxyDialDirectly(t testing.T) *ConfigSnapshot
 		{
 			CorrelationID: "upstream-target:" + mongoChain.ID() + ":" + mongoUID.String(),
 			Result: &structs.IndexedCheckServiceNodes{
-				// There should still be a filter chain for mongo's virtual address
+				// The virtual address of mongo still has a filter chain.
 				Nodes: []structs.CheckServiceNode{
 					{
 						Node: &structs.Node{
@@ -463,6 +468,8 @@ func TestConfigSnapshotTransparentProxyDialDirectly(t testing.T) *ConfigSnapshot
 	})
 }
 
+// TestConfigSnapshotTransparentProxyResolverRedirectUpstream returns a
+// transparent proxy snapshot with a resolver that redirects an upstream.
 func TestConfigSnapshotTransparentProxyResolverRedirectUpstream(t testing.T) *ConfigSnapshot {
 	set := configentry.NewDiscoveryChainSet()
 	set.AddEntries(&structs.ServiceResolverConfigEntry{
@@ -472,7 +479,7 @@ func TestConfigSnapshotTransparentProxyResolverRedirectUpstream(t testing.T) *Co
 			Service: "db",
 		},
 	})
-	// Service-Resolver redirect with explicit upstream should spawn an outbound listener.
+	// A service-resolver redirect with an explicit upstream starts an outbound listener.
 	var (
 		db      = structs.NewServiceName("db-redir", nil)
 		dbUID   = NewUpstreamIDFromServiceName(db)
@@ -531,9 +538,12 @@ func TestConfigSnapshotTransparentProxyResolverRedirectUpstream(t testing.T) *Co
 	})
 }
 
+// TestConfigSnapshotTransparentProxyTerminatingGatewayCatalogDestinationsOnly returns
+// a transparent proxy snapshot with catalog destinations behind a terminating
+// gateway.
 func TestConfigSnapshotTransparentProxyTerminatingGatewayCatalogDestinationsOnly(t testing.T) *ConfigSnapshot {
-	// DiscoveryChain without an UpstreamConfig should yield a
-	// filter chain when in transparent proxy mode
+	// In transparent proxy mode, a DiscoveryChain without an UpstreamConfig
+	// gives a filter chain.
 	var (
 		google      = structs.NewServiceName("google", nil)
 		googleUID   = NewUpstreamIDFromServiceName(google)
@@ -550,7 +560,7 @@ func TestConfigSnapshotTransparentProxyTerminatingGatewayCatalogDestinationsOnly
 		db = structs.NewServiceName("db", nil)
 	)
 
-	// DiscoveryChain without an UpstreamConfig should yield a filter chain when in transparent proxy mode
+	// In transparent proxy mode, a DiscoveryChain without an UpstreamConfig gives a filter chain.
 
 	tgate := structs.CheckServiceNode{
 		Node: &structs.Node{
@@ -587,9 +597,8 @@ func TestConfigSnapshotTransparentProxyTerminatingGatewayCatalogDestinationsOnly
 				Services: structs.ServiceList{
 					google,
 					kafka,
-					// In transparent proxy mode, watches for
-					// upstreams in the local DC are handled by the
-					// IntentionUpstreams watch!
+					// In transparent proxy mode, the IntentionUpstreams
+					// watch gets the upstreams in the local datacenter.
 					db,
 				},
 			},
@@ -621,9 +630,11 @@ func TestConfigSnapshotTransparentProxyTerminatingGatewayCatalogDestinationsOnly
 	})
 }
 
+// TestConfigSnapshotTransparentProxyDestination returns a transparent proxy
+// snapshot with TCP destinations.
 func TestConfigSnapshotTransparentProxyDestination(t testing.T) *ConfigSnapshot {
-	// DiscoveryChain without an UpstreamConfig should yield a
-	// filter chain when in transparent proxy mode
+	// In transparent proxy mode, a DiscoveryChain without an UpstreamConfig
+	// gives a filter chain.
 	var (
 		google    = structs.NewServiceName("google", nil)
 		googleUID = NewUpstreamIDFromServiceName(google)
@@ -728,9 +739,13 @@ func TestConfigSnapshotTransparentProxyDestination(t testing.T) *ConfigSnapshot 
 	})
 }
 
+// TestConfigSnapshotTransparentProxyDestinationHTTP returns a transparent proxy
+// snapshot with HTTP destinations.
+//
+// semscope: allow(NASA-P10-09) each test gives its change to the service.
 func TestConfigSnapshotTransparentProxyDestinationHTTP(t testing.T, nsFn func(ns *structs.NodeService)) *ConfigSnapshot {
-	// DiscoveryChain without an UpstreamConfig should yield a
-	// filter chain when in transparent proxy mode
+	// In transparent proxy mode, a DiscoveryChain without an UpstreamConfig
+	// gives a filter chain.
 	var (
 		google    = structs.NewServiceName("google", nil)
 		googleUID = NewUpstreamIDFromServiceName(google)

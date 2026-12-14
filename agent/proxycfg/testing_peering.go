@@ -10,6 +10,8 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
+// TestConfigSnapshotPeering returns a connect proxy snapshot with upstreams in
+// two peers.
 func TestConfigSnapshotPeering(t testing.T) *ConfigSnapshot {
 	var (
 		paymentsUpstream = structs.Upstream{
@@ -112,6 +114,8 @@ func TestConfigSnapshotPeering(t testing.T) *ConfigSnapshot {
 	})
 }
 
+// TestConfigSnapshotPeeringTProxy returns a transparent proxy snapshot with
+// upstreams in two peers.
 func TestConfigSnapshotPeeringTProxy(t testing.T) *ConfigSnapshot {
 	// Test two explicitly defined upstreams api-a and noEndpoints
 	// as well as one implicitly inferred upstream db.
@@ -253,6 +257,8 @@ func TestConfigSnapshotPeeringTProxy(t testing.T) *ConfigSnapshot {
 	})
 }
 
+// TestConfigSnapshotPeeringLocalMeshGateway returns a connect proxy snapshot
+// with peered upstreams that go through the local mesh gateway.
 func TestConfigSnapshotPeeringLocalMeshGateway(t testing.T) *ConfigSnapshot {
 	var (
 		paymentsUpstream = structs.Upstream{

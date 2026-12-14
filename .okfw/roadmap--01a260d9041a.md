@@ -140,6 +140,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 23h: `mesh_gateway.go` of `agent/proxycfg` is in `.lint-clean`. One handler for each watch splits the 606 lines of `handleUpdate`. The fixes make `peerHostnamesAndIPs` skip an address that does not parse, and sort a copy of the shared address slice (bug register, priority 4). Next: `api_gateway.go`.
    - Batch 23i: `api_gateway.go` of `agent/proxycfg` is in `.lint-clean`. The fixes remove a deleted listener from Envoy and watch the bound gateway one time. They also stop the watches of a detached route (bug register, priorities 3 to 5). Next: `snapshot.go`.
    - Batch 23j: `snapshot.go` of `agent/proxycfg` is in `.lint-clean`. The fix stops a panic when a peer sends an instance with no peering service meta (bug register, priority 3). Next: the test fixtures and `state_test.go`.
+   - Batch 23k: the test fixtures (`testing*.go`) and `state_test.go` of `agent/proxycfg` are in `.lint-clean`. Small functions split the two long variant switches of `testing_upstreams.go` and the SDS part of `TestConfigSnapshotIngressGatewayWithChain`. The fixture names have no underscores, and `testConfigSnapshotFixture` has no `serverSNIFn` argument. The watch checks of `state_test.go` now compare the token that the state sends (bug register, priority 6). The doc comment of `TestDataSource.Notify` has a `nolint:revive` directive, because revive needs the bare name and the STE gate rejects it. Next: `agent/dns`.
 5. `agent/dns`.
 6. `api`, then `command`.
 

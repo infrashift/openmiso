@@ -10,14 +10,19 @@ import (
 	"github.com/infrashift/openmiso/api"
 )
 
+// TestConfigSnapshotTerminatingGateway returns a terminating gateway snapshot
+// with four linked services.
+//
+// semscope: allow(NASA-P10-09) each test gives its change to the service.
 func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, nsFn func(ns *structs.NodeService), extraUpdates []UpdateEvent) *ConfigSnapshot {
+	// semscope: allow(NASA-P10-07) each linked service gets its own leaf certificate from an event.
 	roots, _ := TestCerts(t)
 
 	var (
-		web   = structs.NewServiceName("web", nil)
-		api   = structs.NewServiceName("api", nil)
-		db    = structs.NewServiceName("db", nil)
-		cache = structs.NewServiceName("cache", nil)
+		web    = structs.NewServiceName("web", nil)
+		apiSvc = structs.NewServiceName("api", nil)
+		db     = structs.NewServiceName("db", nil)
+		cache  = structs.NewServiceName("cache", nil)
 	)
 
 	baseEvents := []UpdateEvent{
@@ -100,7 +105,7 @@ func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, ns
 			},
 		}
 
-		// Has failing instance
+		// Has an instance with the critical status.
 		dbNodes := structs.CheckServiceNodes{
 			structs.CheckServiceNode{
 				Node: &structs.Node{
@@ -120,7 +125,7 @@ func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, ns
 			},
 		}
 
-		// Has passing instance but failing subset
+		// Has a healthy instance, but the subset has the critical status.
 		cacheNodes := structs.CheckServiceNodes{
 			{
 				Node: &structs.Node{
@@ -162,7 +167,7 @@ func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, ns
 				CAFile:  "ca.cert.pem",
 			},
 			&structs.GatewayService{
-				Service:  api,
+				Service:  apiSvc,
 				CAFile:   "ca.cert.pem",
 				CertFile: "api.cert.pem",
 				KeyFile:  "api.key.pem",
@@ -189,7 +194,7 @@ func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, ns
 				},
 			},
 			{
-				CorrelationID: externalServiceIDPrefix + api.String(),
+				CorrelationID: externalServiceIDPrefix + apiSvc.String(),
 				Result: &structs.IndexedCheckServiceNodes{
 					Nodes: apiNodes,
 				},
@@ -213,7 +218,7 @@ func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, ns
 				Result:        structs.SimplifiedIntentions{},
 			},
 			{
-				CorrelationID: serviceIntentionsIDPrefix + api.String(),
+				CorrelationID: serviceIntentionsIDPrefix + apiSvc.String(),
 				Result:        structs.SimplifiedIntentions{},
 			},
 			{
@@ -233,7 +238,7 @@ func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, ns
 				},
 			},
 			{
-				CorrelationID: serviceLeafIDPrefix + api.String(),
+				CorrelationID: serviceLeafIDPrefix + apiSvc.String(),
 				Result: &structs.IssuedCert{
 					CertPEM:       golden(t, "alt-test-leaf-cert"),
 					PrivateKeyPEM: golden(t, "alt-test-leaf-key"),
@@ -261,7 +266,7 @@ func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, ns
 				},
 			},
 			{
-				CorrelationID: serviceConfigIDPrefix + api.String(),
+				CorrelationID: serviceConfigIDPrefix + apiSvc.String(),
 				Result: &structs.ServiceConfigResponse{
 					ProxyConfig: map[string]interface{}{"protocol": "tcp"},
 				},
@@ -288,7 +293,7 @@ func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, ns
 				},
 			},
 			{
-				CorrelationID: serviceResolverIDPrefix + api.String(),
+				CorrelationID: serviceResolverIDPrefix + apiSvc.String(),
 				Result: &structs.ConfigEntryResponse{
 					Entry: &structs.ServiceResolverConfigEntry{
 						Kind: structs.ServiceResolver,
@@ -325,10 +330,13 @@ func TestConfigSnapshotTerminatingGateway(t testing.T, populateServices bool, ns
 				Port:    443,
 			},
 		},
-	}, nsFn, nil, testSpliceEvents(baseEvents, extraUpdates))
+	}, nsFn, testSpliceEvents(baseEvents, extraUpdates))
 }
 
+// TestConfigSnapshotTerminatingGatewayDestinations returns a terminating gateway
+// snapshot with external destinations.
 func TestConfigSnapshotTerminatingGatewayDestinations(t testing.T, populateDestinations bool, extraUpdates []UpdateEvent) *ConfigSnapshot {
+	// semscope: allow(NASA-P10-07) each linked service gets its own leaf certificate from an event.
 	roots, _ := TestCerts(t)
 
 	var (
@@ -524,15 +532,22 @@ func TestConfigSnapshotTerminatingGatewayDestinations(t testing.T, populateDesti
 				Port:    443,
 			},
 		},
-	}, nil, nil, testSpliceEvents(baseEvents, extraUpdates))
+	}, nil, testSpliceEvents(baseEvents, extraUpdates))
 }
 
+// TestConfigSnapshotTerminatingGatewayServiceSubsets returns a terminating
+// gateway snapshot with service subsets for the web service.
 func TestConfigSnapshotTerminatingGatewayServiceSubsets(t testing.T) *ConfigSnapshot {
 	return testConfigSnapshotTerminatingGatewayServiceSubsets(t, false)
 }
+
+// TestConfigSnapshotTerminatingGatewayServiceSubsetsWebAndCache returns a
+// terminating gateway snapshot with service subsets for the web and cache
+// services.
 func TestConfigSnapshotTerminatingGatewayServiceSubsetsWebAndCache(t testing.T) *ConfigSnapshot {
 	return testConfigSnapshotTerminatingGatewayServiceSubsets(t, true)
 }
+
 func testConfigSnapshotTerminatingGatewayServiceSubsets(t testing.T, alsoAdjustCache bool) *ConfigSnapshot {
 	var (
 		web   = structs.NewServiceName("web", nil)
@@ -594,6 +609,8 @@ func testConfigSnapshotTerminatingGatewayServiceSubsets(t testing.T, alsoAdjustC
 	return TestConfigSnapshotTerminatingGateway(t, true, nil, events)
 }
 
+// TestConfigSnapshotTerminatingGatewayDefaultServiceSubset returns a terminating
+// gateway snapshot with a default service subset.
 func TestConfigSnapshotTerminatingGatewayDefaultServiceSubset(t testing.T) *ConfigSnapshot {
 	web := structs.NewServiceName("web", nil)
 
@@ -626,12 +643,19 @@ func TestConfigSnapshotTerminatingGatewayDefaultServiceSubset(t testing.T) *Conf
 	})
 }
 
+// TestConfigSnapshotTerminatingGatewayLBConfig returns a terminating gateway
+// snapshot with a load balancer config and hash policies.
 func TestConfigSnapshotTerminatingGatewayLBConfig(t testing.T) *ConfigSnapshot {
 	return testConfigSnapshotTerminatingGatewayLBConfig(t, "default")
 }
+
+// TestConfigSnapshotTerminatingGatewayLBConfigNoHashPolicies returns a
+// terminating gateway snapshot with a load balancer config and no hash
+// policies.
 func TestConfigSnapshotTerminatingGatewayLBConfigNoHashPolicies(t testing.T) *ConfigSnapshot {
 	return testConfigSnapshotTerminatingGatewayLBConfig(t, "no-hash-policies")
 }
+
 func testConfigSnapshotTerminatingGatewayLBConfig(t testing.T, variant string) *ConfigSnapshot {
 	web := structs.NewServiceName("web", nil)
 
@@ -703,6 +727,8 @@ func testConfigSnapshotTerminatingGatewayLBConfig(t testing.T, variant string) *
 	})
 }
 
+// TestConfigSnapshotTerminatingGatewaySNI returns a terminating gateway snapshot
+// with an SNI value for two services.
 func TestConfigSnapshotTerminatingGatewaySNI(t testing.T) *ConfigSnapshot {
 	return TestConfigSnapshotTerminatingGateway(t, true, nil, []UpdateEvent{
 		{
@@ -727,6 +753,8 @@ func TestConfigSnapshotTerminatingGatewaySNI(t testing.T) *ConfigSnapshot {
 	})
 }
 
+// TestConfigSnapshotTerminatingGatewayHTTP2 returns a terminating gateway
+// snapshot with an HTTP/2 service.
 func TestConfigSnapshotTerminatingGatewayHTTP2(t testing.T) *ConfigSnapshot {
 	web := structs.NewServiceName("web", nil)
 
@@ -770,6 +798,8 @@ func TestConfigSnapshotTerminatingGatewayHTTP2(t testing.T) *ConfigSnapshot {
 	})
 }
 
+// TestConfigSnapshotTerminatingGatewaySubsetsHTTP2 returns a terminating
+// gateway snapshot with an HTTP/2 service that has subsets.
 func TestConfigSnapshotTerminatingGatewaySubsetsHTTP2(t testing.T) *ConfigSnapshot {
 	web := structs.NewServiceName("web", nil)
 
@@ -844,15 +874,17 @@ func TestConfigSnapshotTerminatingGatewaySubsetsHTTP2(t testing.T) *ConfigSnapsh
 	})
 }
 
+// TestConfigSnapshotTerminatingGatewayHostnameSubsets returns a terminating
+// gateway snapshot with subsets of services that have hostnames.
 func TestConfigSnapshotTerminatingGatewayHostnameSubsets(t testing.T) *ConfigSnapshot {
 	var (
-		api   = structs.NewServiceName("api", nil)
-		cache = structs.NewServiceName("cache", nil)
+		apiSvc = structs.NewServiceName("api", nil)
+		cache  = structs.NewServiceName("cache", nil)
 	)
 
 	return TestConfigSnapshotTerminatingGateway(t, true, nil, []UpdateEvent{
 		{
-			CorrelationID: serviceResolverIDPrefix + api.String(),
+			CorrelationID: serviceResolverIDPrefix + apiSvc.String(),
 			Result: &structs.ConfigEntryResponse{
 				Entry: &structs.ServiceResolverConfigEntry{
 					Kind: structs.ServiceResolver,
@@ -880,7 +912,7 @@ func TestConfigSnapshotTerminatingGatewayHostnameSubsets(t testing.T) *ConfigSna
 			},
 		},
 		{
-			CorrelationID: serviceConfigIDPrefix + api.String(),
+			CorrelationID: serviceConfigIDPrefix + apiSvc.String(),
 			Result: &structs.ServiceConfigResponse{
 				ProxyConfig: map[string]interface{}{"protocol": "http"},
 			},
@@ -894,6 +926,8 @@ func TestConfigSnapshotTerminatingGatewayHostnameSubsets(t testing.T) *ConfigSna
 	})
 }
 
+// TestConfigSnapshotTerminatingGatewayIgnoreExtraResolvers returns a terminating
+// gateway snapshot with a resolver for a service that is not linked.
 func TestConfigSnapshotTerminatingGatewayIgnoreExtraResolvers(t testing.T) *ConfigSnapshot {
 	var (
 		web      = structs.NewServiceName("web", nil)
@@ -948,9 +982,13 @@ func TestConfigSnapshotTerminatingGatewayIgnoreExtraResolvers(t testing.T) *Conf
 	})
 }
 
+// TestConfigSnapshotTerminatingGatewayWithLambdaService returns a terminating
+// gateway snapshot with the AWS Lambda extension on the web service.
 func TestConfigSnapshotTerminatingGatewayWithLambdaService(t testing.T, extraUpdateEvents ...UpdateEvent) *ConfigSnapshot {
 	web := structs.NewServiceName("web", nil)
-	updateEvents := append(extraUpdateEvents, UpdateEvent{
+	updateEvents := make([]UpdateEvent, 0, len(extraUpdateEvents)+1)
+	updateEvents = append(updateEvents, extraUpdateEvents...)
+	updateEvents = append(updateEvents, UpdateEvent{
 		CorrelationID: serviceConfigIDPrefix + web.String(),
 		Result: &structs.ServiceConfigResponse{
 			ProxyConfig: map[string]interface{}{"protocol": "http"},
@@ -968,6 +1006,9 @@ func TestConfigSnapshotTerminatingGatewayWithLambdaService(t testing.T, extraUpd
 	return TestConfigSnapshotTerminatingGateway(t, true, nil, updateEvents)
 }
 
+// TestConfigSnapshotTerminatingGatewayWithLambdaServiceAndServiceResolvers returns
+// a terminating gateway snapshot with the AWS Lambda extension and service
+// resolvers on the web service.
 func TestConfigSnapshotTerminatingGatewayWithLambdaServiceAndServiceResolvers(t testing.T) *ConfigSnapshot {
 	web := structs.NewServiceName("web", nil)
 
