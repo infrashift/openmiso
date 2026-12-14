@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"time"
@@ -15,7 +16,6 @@ import (
 	envoy_config_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	envoy_discovery_v3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	goversion "github.com/hashicorp/go-version"
 
@@ -190,7 +190,8 @@ type deltaStream struct {
 // newDeltaStream returns the state of a new stream.
 func (s *Server) newDeltaStream(stream ADSDeltaStream) *deltaStream {
 	generator := NewResourceGenerator(
-		s.Logger.Named(logging.XDS).With("xdsVersion", "v3"),
+		stream.Context(),
+		logging.Named(s.Logger, logging.XDS).With("xdsVersion", "v3"),
 		s.CfgFetcher,
 		true,
 	)
@@ -319,10 +320,10 @@ func (ds *deltaStream) handleRequest(req *envoy_discovery_v3.DeltaDiscoveryReque
 	}
 	switch handler.Recv(req) {
 	case deltaRecvNewSubscription:
-		ds.generator.Logger.Trace("subscribing to type", "typeUrl", req.TypeUrl)
+		ds.generator.trace("subscribing to type", "typeUrl", req.TypeUrl)
 
 	case deltaRecvResponseNack:
-		ds.generator.Logger.Trace("got nack response for type", "typeUrl", req.TypeUrl)
+		ds.generator.trace("got nack response for type", "typeUrl", req.TypeUrl)
 
 		// New xDS resources from the same snapshot do not cause an ACK from Envoy.
 		// So wait for a new request or snapshot.
@@ -385,7 +386,7 @@ func (ds *deltaStream) step() error {
 		// Got config, try to authenticate next.
 		ds.state = stateDeltaRunning
 		ds.upgradeLogger()
-		ds.generator.Logger.Trace("Got initial config snapshot")
+		ds.generator.trace("Got initial config snapshot")
 
 		// Process the new config now. If not, the stream does not send a response.
 		return ds.sendIfReady()
@@ -428,7 +429,7 @@ func (ds *deltaStream) startWatch() error {
 
 	ds.generator.Logger = ds.generator.Logger.With("service_id", proxyID.String()) // Add the service ID to the logs.
 
-	ds.generator.Logger.Trace("watching proxy, pending initial proxycfg snapshot for xDS")
+	ds.generator.trace("watching proxy, pending initial proxycfg snapshot for xDS")
 
 	// Now wait for the config so we can check ACL
 	ds.state = stateDeltaPendingInitialConfig
@@ -439,11 +440,11 @@ func (ds *deltaStream) startWatch() error {
 func (ds *deltaStream) upgradeLogger() {
 	switch ds.cfgSnap.Kind {
 	case structs.ServiceKindTerminatingGateway:
-		ds.generator.Logger = ds.generator.Logger.Named(logging.TerminatingGateway)
+		ds.generator.Logger = logging.Named(ds.generator.Logger, logging.TerminatingGateway)
 	case structs.ServiceKindMeshGateway:
-		ds.generator.Logger = ds.generator.Logger.Named(logging.MeshGateway)
+		ds.generator.Logger = logging.Named(ds.generator.Logger, logging.MeshGateway)
 	case structs.ServiceKindIngressGateway:
-		ds.generator.Logger = ds.generator.Logger.Named(logging.IngressGateway)
+		ds.generator.Logger = logging.Named(ds.generator.Logger, logging.IngressGateway)
 	default:
 		// The other kinds keep the logger.
 	}
@@ -461,11 +462,11 @@ func (ds *deltaStream) sendIfReady() error {
 	ds.extendAuthTimer()
 
 	if !ds.ready {
-		ds.generator.Logger.Trace("Skipping delta computation because we haven't gotten a snapshot yet")
+		ds.generator.trace("Skipping delta computation because we haven't gotten a snapshot yet")
 		return nil
 	}
 
-	ds.generator.Logger.Trace("Invoking all xDS resource handlers and sending changed data if there are any")
+	ds.generator.trace("Invoking all xDS resource handlers and sending changed data if there are any")
 
 	if !ds.streamStarted {
 		ds.streamStarted = true
@@ -505,7 +506,7 @@ func (ds *deltaStream) dependentUpdatesPending(typeURL string) bool {
 	}
 	for _, dependent := range []string{xdscommon.ClusterType, xdscommon.EndpointType} {
 		if h := ds.handlers[dependent]; h.registered && len(h.pendingUpdates) > 0 {
-			ds.generator.Logger.Trace("Skipping delta computation for resource because there are dependent updates pending",
+			ds.generator.trace("Skipping delta computation for resource because there are dependent updates pending",
 				"typeUrl", typeURL, "dependent", dependent)
 			return true
 		}
@@ -551,7 +552,7 @@ func extensionMetricLabels(name string, cfgSnap *proxycfg.ConfigSnapshot, err er
 // of an extension. It returns skip=true when the extension does not apply. It
 // returns an error only for a required extension with a constraint that does
 // not parse.
-func checkExtensionVersions(logger hclog.Logger, errorParams []interface{}, ext api.EnvoyExtension, svcName string, envoyVersion, misoVersion *goversion.Version) (bool, error) {
+func checkExtensionVersions(logger *slog.Logger, errorParams []interface{}, ext api.EnvoyExtension, svcName string, envoyVersion, misoVersion *goversion.Version) (bool, error) {
 	skip, err := checkExtensionVersion(logger, errorParams, ext, svcName, "Envoy", ext.EnvoyVersion, envoyVersion)
 	if skip || err != nil {
 		return skip, err
@@ -561,7 +562,7 @@ func checkExtensionVersions(logger hclog.Logger, errorParams []interface{}, ext 
 
 // checkExtensionVersion checks one version constraint of an extension. product
 // is "Envoy" or "OpenMiso", and v is the version of that product.
-func checkExtensionVersion(logger hclog.Logger, errorParams []interface{}, ext api.EnvoyExtension, svcName, product, constraint string, v *goversion.Version) (bool, error) {
+func checkExtensionVersion(logger *slog.Logger, errorParams []interface{}, ext api.EnvoyExtension, svcName, product, constraint string, v *goversion.Version) (bool, error) {
 	if constraint == "" {
 		return false, nil
 	}
@@ -589,7 +590,7 @@ const (
 	extMetricPrefix   = "envoy_extension"
 )
 
-func validateAndApplyEnvoyExtension(logger hclog.Logger, cfgSnap *proxycfg.ConfigSnapshot, resources *xdscommon.IndexedResources, runtimeConfig *extensioncommon.RuntimeConfig, envoyVersion, misoVersion *goversion.Version) (*xdscommon.IndexedResources, error) {
+func validateAndApplyEnvoyExtension(logger *slog.Logger, cfgSnap *proxycfg.ConfigSnapshot, resources *xdscommon.IndexedResources, runtimeConfig *extensioncommon.RuntimeConfig, envoyVersion, misoVersion *goversion.Version) (*xdscommon.IndexedResources, error) {
 	ext := runtimeConfig.EnvoyExtension
 	svc := runtimeConfig.ServiceName
 	errorParams := []interface{}{
@@ -613,7 +614,7 @@ func validateAndApplyEnvoyExtension(logger hclog.Logger, cfgSnap *proxycfg.Confi
 // records a metric for each step. When a step fails, it returns the error for
 // a required extension. For an extension that is not required, it returns the
 // resources without a change.
-func runEnvoyExtension(logger hclog.Logger, errorParams []interface{}, cfgSnap *proxycfg.ConfigSnapshot, resources *xdscommon.IndexedResources, runtimeConfig *extensioncommon.RuntimeConfig) (*xdscommon.IndexedResources, error) {
+func runEnvoyExtension(logger *slog.Logger, errorParams []interface{}, cfgSnap *proxycfg.ConfigSnapshot, resources *xdscommon.IndexedResources, runtimeConfig *extensioncommon.RuntimeConfig) (*xdscommon.IndexedResources, error) {
 	ext := runtimeConfig.EnvoyExtension
 	svcName := runtimeConfig.ServiceName.Name
 	now := time.Now()
@@ -645,7 +646,7 @@ func runEnvoyExtension(logger hclog.Logger, errorParams []interface{}, cfgSnap *
 // extensionStepFailed logs a failed step of an extension. It returns requiredErr
 // for a required extension. For an extension that is not required, it returns
 // the resources without a change.
-func extensionStepFailed(logger hclog.Logger, required bool, resources *xdscommon.IndexedResources, errorParams []interface{}, err error, msg string, requiredErr error) (*xdscommon.IndexedResources, error) {
+func extensionStepFailed(logger *slog.Logger, required bool, resources *xdscommon.IndexedResources, errorParams []interface{}, err error, msg string, requiredErr error) (*xdscommon.IndexedResources, error) {
 	logExtensionFailure(logger, required, msg, append(errorParams, "error", err)...)
 	if required {
 		return nil, requiredErr
@@ -655,7 +656,7 @@ func extensionStepFailed(logger hclog.Logger, required bool, resources *xdscommo
 
 // logExtensionFailure logs a failure of an extension. It uses the error level
 // for a required extension and the warning level for other extensions.
-func logExtensionFailure(logger hclog.Logger, required bool, msg string, params ...interface{}) {
+func logExtensionFailure(logger *slog.Logger, required bool, msg string, params ...interface{}) {
 	if required {
 		logger.Error(msg, params...)
 		return
@@ -869,7 +870,7 @@ func (t *xDSDeltaType) Recv(req *envoy_discovery_v3.DeltaDiscoveryRequest) delta
 			t.nack(req.ResponseNonce)
 			return deltaRecvResponseNack
 		}
-		logger.Trace("got ok response from envoy proxy", "nonce", req.ResponseNonce)
+		logging.Trace(t.generator.logCtx, logger, "got ok response from envoy proxy", "nonce", req.ResponseNonce)
 		t.ack(req.ResponseNonce)
 	}
 
@@ -896,8 +897,8 @@ func (t *xDSDeltaType) Recv(req *envoy_discovery_v3.DeltaDiscoveryRequest) delta
 //
 // [3] The list of the resources (and their versions) that the client
 // has, in the initial_resource_versions field.
-func (t *xDSDeltaType) setInitialResourceVersions(logger hclog.Logger, versions map[string]string) {
-	logger.Trace("setting initial resource versions for stream",
+func (t *xDSDeltaType) setInitialResourceVersions(logger *slog.Logger, versions map[string]string) {
+	logging.Trace(t.generator.logCtx, logger, "setting initial resource versions for stream",
 		"resources", versions)
 	t.resourceVersions = versions
 	if !t.wildcard {
@@ -909,7 +910,7 @@ func (t *xDSDeltaType) setInitialResourceVersions(logger hclog.Logger, versions 
 
 // updateSubscriptions applies the subscribe and unsubscribe lists of a
 // request.
-func (t *xDSDeltaType) updateSubscriptions(logger hclog.Logger, req *envoy_discovery_v3.DeltaDiscoveryRequest) {
+func (t *xDSDeltaType) updateSubscriptions(logger *slog.Logger, req *envoy_discovery_v3.DeltaDiscoveryRequest) {
 	for _, name := range req.ResourceNamesSubscribe {
 		t.subscribe(logger, name)
 	}
@@ -919,7 +920,7 @@ func (t *xDSDeltaType) updateSubscriptions(logger hclog.Logger, req *envoy_disco
 			continue
 		}
 		delete(t.subscriptions, name)
-		logger.Trace("unsubscribing resource for stream", "resource", name)
+		logging.Trace(t.generator.logCtx, logger, "unsubscribing resource for stream", "resource", name)
 		// NOTE: the usual comparison of differences cleans up resourceVersions.
 	}
 }
@@ -938,7 +939,7 @@ func (t *xDSDeltaType) updateSubscriptions(logger hclog.Logger, req *envoy_disco
 //
 // So this function ALWAYS clears the version. Then the comparison
 // sends the value.
-func (t *xDSDeltaType) subscribe(logger hclog.Logger, name string) {
+func (t *xDSDeltaType) subscribe(logger *slog.Logger, name string) {
 	_, alreadySubscribed := t.subscriptions[name]
 	t.subscriptions[name] = struct{}{}
 
@@ -956,9 +957,9 @@ func (t *xDSDeltaType) subscribe(logger hclog.Logger, name string) {
 	}
 
 	if alreadySubscribed {
-		logger.Trace("re-subscribing resource for stream", "resource", name)
+		logging.Trace(t.generator.logCtx, logger, "re-subscribing resource for stream", "resource", name)
 	} else {
-		logger.Trace("subscribing resource for stream", "resource", name)
+		logging.Trace(t.generator.logCtx, logger, "subscribing resource for stream", "resource", name)
 	}
 }
 
@@ -1027,11 +1028,11 @@ func (t *xDSDeltaType) SendIfNew(
 
 	t.generator.logTraceResponse("Incremental xDS v3", resp)
 
-	logger.Trace("sending response", "nonce", resp.Nonce)
+	logging.Trace(t.generator.logCtx, logger, "sending response", "nonce", resp.Nonce)
 	if err := t.stream.Send(resp); err != nil {
 		return err
 	}
-	logger.Trace("sent response", "nonce", resp.Nonce)
+	logging.Trace(t.generator.logCtx, logger, "sent response", "nonce", resp.Nonce)
 
 	t.recordChildren(updates, resourceMap)
 	t.pendingUpdates[resp.Nonce] = updates
@@ -1210,7 +1211,7 @@ func (t *xDSDeltaType) ensureChildResend(parentName, childName string) {
 		return
 	}
 
-	t.generator.Logger.Trace(
+	t.generator.trace(
 		"triggering implicit update of resource",
 		"typeUrl", t.typeURL,
 		"resource", parentName,

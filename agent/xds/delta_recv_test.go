@@ -12,6 +12,7 @@ import (
 	envoy_discovery_v3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	"github.com/stretchr/testify/require"
 
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -37,7 +38,7 @@ func (s *recvOnlyStream) Context() context.Context { return context.Background()
 func TestRecvDeltaRequests_Done(t *testing.T) {
 	t.Parallel()
 
-	srv := &Server{Logger: testutil.Logger(t)}
+	srv := &Server{Logger: logging.ToSlog(testutil.Logger(t))}
 	stream := &recvOnlyStream{reqs: make(chan *envoy_discovery_v3.DeltaDiscoveryRequest, 1)}
 	stream.reqs <- &envoy_discovery_v3.DeltaDiscoveryRequest{}
 
@@ -64,7 +65,7 @@ func TestRecvDeltaRequests_Done(t *testing.T) {
 func TestRecvDeltaRequests_RecvError(t *testing.T) {
 	t.Parallel()
 
-	srv := &Server{Logger: testutil.Logger(t)}
+	srv := &Server{Logger: logging.ToSlog(testutil.Logger(t))}
 	stream := &recvOnlyStream{reqs: make(chan *envoy_discovery_v3.DeltaDiscoveryRequest)}
 	close(stream.reqs)
 

@@ -310,6 +310,7 @@ change it.
 
 ### Fixed
 
+- The access log warnings of the xDS listeners write the error with the key `error`. Before, the error had the key `EXTRA_VALUE_AT_END`.
 - The log file continues after a rotation that cannot remove an old log file. Before, the agent wrote no more lines to the log file until a restart.
 - At the start of the agent, the log lines that the agent keeps in a buffer go out before the later lines. Before, a later line could go out first.
 - `miso exec -datacenter` shows an error when the agent configuration has no datacenter or node name. Before, it stopped with a panic.

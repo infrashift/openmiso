@@ -10,6 +10,7 @@ import (
 
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -41,7 +42,7 @@ func TestPeerLoadAssignment_APIGatewayLocalMode(t *testing.T) {
 	snap.APIGateway.WatchedLocalGWEndpoints.InitWatch(key, nil)
 	snap.APIGateway.WatchedLocalGWEndpoints.Set(key, gateways)
 
-	g := NewResourceGenerator(testutil.Logger(t), nil, false)
+	g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 	uid := proxycfg.NewUpstreamIDFromTargetID(
 		structs.NewDiscoveryTarget(structs.DiscoveryTargetOpts{Service: "db", Peer: "cluster-01"}).ID)
 	la, err := g.makeUpstreamLoadAssignmentForPeerService(snap, "db-cluster", uid, structs.MeshGatewayModeLocal)

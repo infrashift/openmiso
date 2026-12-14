@@ -12,6 +12,7 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -29,7 +30,7 @@ func findCluster(t *testing.T, clusters []*envoy_cluster_v3.Cluster, name string
 // generateClusters returns the clusters of the snapshot.
 func generateClusters(t *testing.T, snap *proxycfg.ConfigSnapshot) []*envoy_cluster_v3.Cluster {
 	t.Helper()
-	g := NewResourceGenerator(testutil.Logger(t), nil, false)
+	g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 	msgs, err := g.clustersFromSnapshot(snap)
 	require.NoError(t, err)
 

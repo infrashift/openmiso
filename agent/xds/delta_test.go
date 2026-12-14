@@ -16,7 +16,6 @@ import (
 	envoy_cluster_v3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	envoy_discovery_v3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	goversion "github.com/hashicorp/go-version"
 	"github.com/stretchr/testify/require"
@@ -31,6 +30,7 @@ import (
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/envoyextensions/extensioncommon"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/version"
@@ -1700,7 +1700,7 @@ func Test_validateAndApplyEnvoyExtension_Validations(t *testing.T) {
 				},
 			}
 			runtimeConfig := tc.runtimeConfig
-			resources, err := validateAndApplyEnvoyExtension(hclog.NewNullLogger(), &snap, nil, &runtimeConfig, envoyVersion, consulVersion)
+			resources, err := validateAndApplyEnvoyExtension(logging.NewDiscard(), &snap, nil, &runtimeConfig, envoyVersion, consulVersion)
 			if tc.err {
 				require.Error(t, err)
 				require.Contains(t, err.Error(), tc.errString)
@@ -1750,7 +1750,7 @@ func Test_applyEnvoyExtension_CanApply(t *testing.T) {
 				Name:                  xdscommon.OutboundListenerName,
 				IgnoreGlobalConnLimit: false,
 			}
-			indexedResources := xdscommon.IndexResources(testutil.Logger(t), map[string][]proto.Message{
+			indexedResources := xdscommon.IndexResources(logging.ToSlog(testutil.Logger(t)), map[string][]proto.Message{
 				xdscommon.ListenerType: {
 					listener,
 				},
@@ -1825,7 +1825,7 @@ func Test_applyEnvoyExtension_PartialApplicationDisallowed(t *testing.T) {
 					Name:                  xdscommon.OutboundListenerName,
 					IgnoreGlobalConnLimit: false,
 				}
-				indexedResources := xdscommon.IndexResources(testutil.Logger(t), map[string][]proto.Message{
+				indexedResources := xdscommon.IndexResources(logging.ToSlog(testutil.Logger(t)), map[string][]proto.Message{
 					xdscommon.ClusterType: {
 						cluster,
 					},
@@ -1901,7 +1901,7 @@ func Test_applyEnvoyExtension_HandlesPanics(t *testing.T) {
 				Name:                  xdscommon.OutboundListenerName,
 				IgnoreGlobalConnLimit: false,
 			}
-			indexedResources := xdscommon.IndexResources(testutil.Logger(t), map[string][]proto.Message{
+			indexedResources := xdscommon.IndexResources(logging.ToSlog(testutil.Logger(t)), map[string][]proto.Message{
 				xdscommon.ListenerType: {
 					listener,
 				},

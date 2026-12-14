@@ -12,6 +12,7 @@ import (
 	"github.com/infrashift/openmiso/agent/xds/testcommon"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
 	testinf "github.com/infrashift/openmiso/lib/testinf"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	troubleshoot "github.com/infrashift/openmiso/troubleshoot/proxy"
 	"github.com/stretchr/testify/require"
@@ -210,7 +211,7 @@ func TestValidateUpstreams(t *testing.T) {
 			// golden files for every test case and so not be any use!
 			testcommon.SetupTLSRootsAndLeaf(t, snap)
 
-			g := xds.NewResourceGenerator(testutil.Logger(t), nil, false)
+			g := xds.NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 			g.ProxyFeatures = sf
 
 			res, err := g.AllResourcesFromSnapshot(snap)

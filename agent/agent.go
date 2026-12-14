@@ -929,7 +929,7 @@ func (a *Agent) listenAndServeGRPC() error {
 	}
 	a.xdsServer = xds.NewServer(
 		a.config.NodeName,
-		a.logger.Named(logging.Envoy),
+		logging.ToSlog(a.logger.Named(logging.Envoy)),
 		cfg,
 		func(id string) (acl.Authorizer, error) {
 			return a.delegate.ResolveTokenAndDefaultMeta(id, nil, nil)

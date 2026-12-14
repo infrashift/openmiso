@@ -15,6 +15,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/discoverychain"
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 )
@@ -110,7 +111,7 @@ func TestAPIGatewayInlineCertificates_ListenerTLS(t *testing.T) {
 			t.Parallel()
 
 			snap := apiGatewayTLSSnapshot(t, protocol, &tlsCfg)
-			g := NewResourceGenerator(testutil.Logger(t), nil, false)
+			g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 			resources, err := g.makeAPIGatewayListeners("1.2.3.4", snap)
 			require.NoError(t, err)
 

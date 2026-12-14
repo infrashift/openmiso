@@ -5,6 +5,7 @@ package xds
 
 import (
 	envoy_discovery_v3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
+	"github.com/infrashift/openmiso/logging"
 
 	"github.com/mitchellh/copystructure"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -20,7 +21,7 @@ func (s *ResourceGenerator) logTraceResponse(msg string, pb proto.Message) {
 }
 
 func (s *ResourceGenerator) logTraceProto(msg string, pb proto.Message, response bool) {
-	if !s.Logger.IsTrace() {
+	if !s.Logger.Enabled(s.logCtx, logging.LevelTrace) {
 		return
 	}
 
@@ -55,5 +56,5 @@ func (s *ResourceGenerator) logTraceProto(msg string, pb proto.Message, response
 		out = string(outBytes)
 	}
 
-	s.Logger.Trace(msg, "direction", dir, "protobuf", out)
+	s.trace(msg, "direction", dir, "protobuf", out)
 }

@@ -4,12 +4,14 @@
 package xds
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 
-	"github.com/hashicorp/go-hclog"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/logging"
 
 	"github.com/infrashift/openmiso/agent/proxycfg"
 )
@@ -17,7 +19,11 @@ import (
 // ResourceGenerator belongs to one gRPC stream and creates xDS
 // resources for one client.
 type ResourceGenerator struct {
-	Logger         hclog.Logger
+	Logger *slog.Logger
+
+	// logCtx is the context of the trace lines: the context of the stream.
+	logCtx context.Context
+
 	CfgFetcher     ConfigFetcher
 	IncrementalXDS bool
 
@@ -26,12 +32,14 @@ type ResourceGenerator struct {
 
 // NewResourceGenerator returns a ResourceGenerator for one stream.
 func NewResourceGenerator(
-	logger hclog.Logger,
+	logCtx context.Context,
+	logger *slog.Logger,
 	cfgFetcher ConfigFetcher,
 	incrementalXDS bool,
 ) *ResourceGenerator {
 	return &ResourceGenerator{
 		Logger:         logger,
+		logCtx:         logCtx,
 		CfgFetcher:     cfgFetcher,
 		IncrementalXDS: incrementalXDS,
 	}
@@ -66,4 +74,9 @@ func (g *ResourceGenerator) resourcesFromSnapshot(typeURL string, cfgSnap *proxy
 	default:
 		return nil, fmt.Errorf("unknown typeUrl: %s", typeURL)
 	}
+}
+
+// trace writes a trace line to the logger of the generator.
+func (s *ResourceGenerator) trace(msg string, args ...any) {
+	logging.Trace(s.logCtx, s.Logger, msg, args...)
 }

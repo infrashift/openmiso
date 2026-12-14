@@ -13,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/types"
 )
@@ -41,7 +42,7 @@ func TestRemoteGatewayHostnames(t *testing.T) {
 			}},
 		}})
 
-	g := NewResourceGenerator(testutil.Logger(t), nil, false)
+	g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 	sf, err := xdscommon.DetermineSupportedProxyFeaturesFromString(xdscommon.EnvoyVersions()[0])
 	require.NoError(t, err)
 	g.ProxyFeatures = sf

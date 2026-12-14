@@ -11,6 +11,7 @@ import (
 	"text/template"
 
 	"github.com/infrashift/openmiso/agent/xds/testcommon"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/assert"
 
 	testinf "github.com/infrashift/openmiso/lib/testinf"
@@ -1215,7 +1216,7 @@ func TestListenersFromSnapshot(t *testing.T) {
 					testcommon.SetupTLSRootsAndLeaf(t, snap)
 
 					// The server gives the logger.
-					g := NewResourceGenerator(testutil.Logger(t), nil, false)
+					g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 					g.ProxyFeatures = sf
 					if tt.generatorSetup != nil {
 						tt.generatorSetup(g)

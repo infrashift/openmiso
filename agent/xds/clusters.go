@@ -6,6 +6,7 @@ package xds
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strings"
@@ -20,7 +21,6 @@ import (
 	envoy_matcher_v3 "github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3"
 	envoy_type_v3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
 
-	"github.com/hashicorp/go-hclog"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -1348,7 +1348,7 @@ func (s *ResourceGenerator) makeUpstreamClusterForPeerService(
 	}
 	clusterName := generatePeeredClusterName(uid, tbs)
 
-	s.Logger.Trace("generating cluster for", "cluster", clusterName)
+	s.trace("generating cluster for", "cluster", clusterName)
 	var c *envoy_cluster_v3.Cluster
 	if upstreamConfig.EnvoyClusterJSON != "" {
 		// The escape hatch cluster also gets the TLS config below.
@@ -2020,7 +2020,7 @@ func makeTCPKeepaliveOptions(cfg *GatewayConfig) *envoy_cluster_v3.UpstreamConne
 // prefers a WAN address. onlyPassing tells if the endpoints without the `passing`
 // status are unhealthy.
 func configureClusterWithHostnames(
-	logger hclog.Logger,
+	logger *slog.Logger,
 	cluster *envoy_cluster_v3.Cluster,
 	dnsDiscoveryType string,
 	hostnameEndpoints structs.CheckServiceNodes,

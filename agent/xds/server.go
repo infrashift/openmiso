@@ -6,6 +6,7 @@ package xds
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
@@ -13,7 +14,6 @@ import (
 
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	"google.golang.org/grpc"
@@ -129,7 +129,7 @@ type ProxyConfigSource interface {
 // https://www.envoyproxy.io/docs/envoy/latest/api-docs/xds_protocol
 type Server struct {
 	NodeName     string
-	Logger       hclog.Logger
+	Logger       *slog.Logger
 	CfgSrc       ProxyConfigSource
 	ResolveToken ACLResolverFunc
 	CfgFetcher   ConfigFetcher
@@ -190,7 +190,7 @@ func (c *activeStreamCounters) Increment(ctx context.Context) func() {
 // NewServer returns an xDS server.
 func NewServer(
 	nodeName string,
-	logger hclog.Logger,
+	logger *slog.Logger,
 	cfgMgr ProxyConfigSource,
 	resolveTokenSecret ACLResolverFunc,
 	cfgFetcher ConfigFetcher,

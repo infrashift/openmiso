@@ -12,6 +12,7 @@ import (
 	"github.com/infrashift/openmiso/agent/connect"
 	"github.com/infrashift/openmiso/agent/grpc-external/limiter"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/logging"
 
 	envoy_cluster_v3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -185,7 +186,7 @@ func newTestServerDeltaScenario(
 
 	s := NewServer(
 		"node-123",
-		testutil.Logger(t),
+		logging.ToSlog(testutil.Logger(t)),
 		mgr,
 		resolveTokenSecret,
 		nil, /*cfgFetcher ConfigFetcher*/

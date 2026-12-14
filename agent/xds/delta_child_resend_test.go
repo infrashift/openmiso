@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
@@ -19,7 +20,7 @@ import (
 func TestEnsureChildResend_PendingUpdate(t *testing.T) {
 	t.Parallel()
 
-	g := NewResourceGenerator(testutil.Logger(t), nil, false)
+	g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 	newTypes := func() (*xDSDeltaType, *xDSDeltaType) {
 		endpoints := newDeltaType(g, nil, xdscommon.EndpointType, nil)
 		endpoints.registered = true

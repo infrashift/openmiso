@@ -15,6 +15,7 @@ import (
 	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_tls_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
 	testinf "github.com/infrashift/openmiso/lib/testinf"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
@@ -849,7 +850,7 @@ func TestClustersFromSnapshot(t *testing.T) {
 					testcommon.SetupTLSRootsAndLeaf(t, snap)
 
 					// The server gives the logger.
-					g := NewResourceGenerator(testutil.Logger(t), nil, false)
+					g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 					g.ProxyFeatures = sf
 
 					clusters, err := g.clustersFromSnapshot(snap)

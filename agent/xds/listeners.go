@@ -6,6 +6,7 @@ package xds
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/url"
 	"slices"
@@ -30,7 +31,6 @@ import (
 	envoy_tls_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
 	envoy_type_v3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
 
-	"github.com/hashicorp/go-hclog"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -1016,7 +1016,7 @@ func oneListener(l *envoy_listener_v3.Listener, err error) ([]proto.Message, err
 type makeListenerOpts struct {
 	addr       string
 	accessLogs structs.AccessLogsConfig
-	logger     hclog.Logger
+	logger     *slog.Logger
 	mode       string
 	name       string
 	path       string
@@ -1049,7 +1049,7 @@ func makeListenerWithDefault(opts *makeListenerOpts) *envoy_listener_v3.Listener
 	accessLog, err := accesslogs.MakeAccessLogs(&opts.accessLogs, true)
 	if err != nil && opts.logger != nil {
 		// Since access logging is non-essential for routing, warn and move on
-		opts.logger.Warn("error generating access log xds", err)
+		opts.logger.Warn("error generating access log xds", "error", err)
 	}
 	return &envoy_listener_v3.Listener{
 		Name:             fmt.Sprintf("%s:%s:%d", opts.name, addr, opts.port),
@@ -1068,7 +1068,7 @@ func makePipeListener(opts *makeListenerOpts) *envoy_listener_v3.Listener {
 	accessLog, err := accesslogs.MakeAccessLogs(&opts.accessLogs, true)
 	if err != nil && opts.logger != nil {
 		// Since access logging is non-essential for routing, warn and move on
-		opts.logger.Warn("error generating access log xds", err)
+		opts.logger.Warn("error generating access log xds", "error", err)
 	}
 	return &envoy_listener_v3.Listener{
 		Name:             fmt.Sprintf("%s:%s", opts.name, opts.path),
@@ -2500,7 +2500,7 @@ type listenerFilterOpts struct {
 	accessLogs *structs.AccessLogsConfig
 	cluster    string
 	filterName string
-	logger     hclog.Logger
+	logger     *slog.Logger
 	protocol   string
 	statPrefix string
 
@@ -2561,7 +2561,7 @@ func makeSNIClusterFilter() (*envoy_listener_v3.Filter, error) {
 func makeTCPProxyFilter(opts *listenerFilterOpts) (*envoy_listener_v3.Filter, error) {
 	accessLogs, err := accesslogs.MakeAccessLogs(opts.accessLogs, false)
 	if err != nil && opts.logger != nil {
-		opts.logger.Warn("could not make access log xds for tcp proxy", err)
+		opts.logger.Warn("could not make access log xds for tcp proxy", "error", err)
 	}
 
 	cfg := &envoy_tcp_proxy_v3.TcpProxy{
@@ -2604,7 +2604,7 @@ func makeHTTPFilter(opts *listenerFilterOpts) (*envoy_listener_v3.Filter, error)
 
 	accessLogs, err := accesslogs.MakeAccessLogs(opts.accessLogs, false)
 	if err != nil && opts.logger != nil {
-		opts.logger.Warn("could not make access log xds for http connection manager", err)
+		opts.logger.Warn("could not make access log xds for http connection manager", "error", err)
 	}
 
 	cfg := &envoy_http_v3.HttpConnectionManager{

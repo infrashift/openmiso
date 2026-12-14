@@ -17,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/discoverychain"
 	"github.com/infrashift/openmiso/agent/xds/testcommon"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
+	"github.com/infrashift/openmiso/logging"
 
 	testinf "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/stretchr/testify/require"
@@ -75,7 +76,7 @@ func TestAllResourcesFromSnapshot(t *testing.T) {
 		}
 
 		// The server is necessary only for the logger
-		g := NewResourceGenerator(testutil.Logger(t), nil, false)
+		g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 		g.ProxyFeatures = sf
 		if tt.generatorSetup != nil {
 			tt.generatorSetup(g)

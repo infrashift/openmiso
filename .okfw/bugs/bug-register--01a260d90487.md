@@ -298,5 +298,6 @@ This register lists the bugs that apply to Consul 1.16.3, and the tests that pas
 | Local: a log file rotation that could not remove an old file left the log file closed. Each later write failed, so the agent wrote no more lines to the log file until a restart. | `logging/logfile.go` | 3 | Open the new file before the prune, and continue after a close error. | Fixed: Phase 6b Batch 27a. |
 | Local: `GatedWriter.Flush` stopped the buffer before it wrote the buffered lines, with no lock. A later line could go out before the buffered start lines. | `logging/gated_writer.go` | 6 | Write the buffered lines while Flush holds the lock. | Fixed: Phase 6b Batch 27a. |
 | Local: the monitor counted the dropped lines with no lock (a data race), and a second `Stop` closed a closed channel. `AllowedLogLevels` always returned an empty slice. It had no callers. | `logging/monitor`, `logging/log_levels.go` | 6 | Use an atomic counter and `sync.Once`, and remove the unused function. | Fixed: Phase 6b Batch 27a. |
+| Local: four access log warnings of `agent/xds/listeners.go` gave the error with no key. The log line showed the error as `EXTRA_VALUE_AT_END`. | `agent/xds/listeners.go` | 6 | Give the error the key `error`. | Fixed: Phase 6b Batch 27d. |
 
 Related: [ADR-0011](/decisions/adr-0011-fix-cves-then-bugs--01a260d90454.md).

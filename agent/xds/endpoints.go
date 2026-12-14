@@ -894,7 +894,7 @@ func (s *ResourceGenerator) targetGroupEndpoints(
 	}
 	switch len(groupedTarget.Targets) {
 	case 0:
-		s.Logger.Trace("skipping endpoint generation for zero-length target group", "cluster", clusterName)
+		s.trace("skipping endpoint generation for zero-length target group", "cluster", clusterName)
 		return nil, nil
 	case 1:
 		// We expect one target so this passes through to continue setting the load assignment up.
@@ -902,7 +902,7 @@ func (s *ResourceGenerator) targetGroupEndpoints(
 		return nil, fmt.Errorf("cannot have more than one target")
 	}
 	ti := groupedTarget.Targets[0]
-	s.Logger.Trace("generating endpoints for", "cluster", clusterName, "targetID", ti.TargetID, "gatewayKey", in.gatewayKey)
+	s.trace("generating endpoints for", "cluster", clusterName, "targetID", ti.TargetID, "gatewayKey", in.gatewayKey)
 	targetUID := proxycfg.NewUpstreamIDFromTargetID(ti.TargetID)
 	if targetUID.Peer != "" {
 		mode := peerTargetGatewayMode(in.cfgSnap.Kind, in.mgwMode, in.chain.Targets[ti.TargetID])
@@ -925,7 +925,7 @@ func (s *ResourceGenerator) targetGroupEndpoints(
 		in.forMeshGateway,
 	)
 	if !valid {
-		s.Logger.Trace("skipping endpoint generation for invalid target group", "cluster", clusterName)
+		s.trace("skipping endpoint generation for invalid target group", "cluster", clusterName)
 		return nil, nil // Skip the cluster while the snapshot is not complete.
 	}
 

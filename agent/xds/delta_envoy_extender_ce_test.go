@@ -8,9 +8,9 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/hashicorp/go-hclog"
 	goversion "github.com/hashicorp/go-version"
 	testinf "github.com/infrashift/openmiso/lib/testinf"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
@@ -730,7 +730,7 @@ end`,
 					// golden files for every test case and so not be any use!
 					testcommon.SetupTLSRootsAndLeaf(t, snap)
 
-					g := NewResourceGenerator(testutil.Logger(t), nil, false)
+					g := NewResourceGenerator(t.Context(), logging.ToSlog(testutil.Logger(t)), nil, false)
 					g.ProxyFeatures = sf
 
 					res, err := g.AllResourcesFromSnapshot(snap)
@@ -741,7 +741,7 @@ end`,
 					for _, extensions := range cfgs {
 						for i := range extensions {
 							ext := extensions[i]
-							indexedResources, err = validateAndApplyEnvoyExtension(hclog.NewNullLogger(), snap, indexedResources, &ext, parsedEnvoyVersion, consulVersion)
+							indexedResources, err = validateAndApplyEnvoyExtension(logging.NewDiscard(), snap, indexedResources, &ext, parsedEnvoyVersion, consulVersion)
 							require.NoError(t, err)
 						}
 					}

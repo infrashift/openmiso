@@ -4,11 +4,12 @@
 package xdscommon
 
 import (
+	"log/slog"
+
 	envoy_cluster_v3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_endpoint_v3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
 	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	envoy_route_v3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
-	"github.com/hashicorp/go-hclog"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -94,7 +95,9 @@ func Clone(i *IndexedResources) *IndexedResources {
 	return iCopy
 }
 
-func IndexResources(logger hclog.Logger, resources map[string][]proto.Message) *IndexedResources {
+// IndexResources returns the resources indexed by type URL and name. It
+// skips a resource of an unknown type and writes a warning to logger.
+func IndexResources(logger *slog.Logger, resources map[string][]proto.Message) *IndexedResources {
 	data := EmptyIndexedResources()
 
 	for typeURL, typeRes := range resources {

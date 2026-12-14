@@ -7,6 +7,7 @@ import (
 	envoy_cluster_v3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	envoy_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	"github.com/google/go-cmp/cmp"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -77,7 +78,7 @@ func TestCloneIndexedResources(t *testing.T) {
 	}{
 		{
 			name:         "simple compare",
-			input:        IndexResources(testutil.Logger(t), exampleResources),
+			input:        IndexResources(logging.ToSlog(testutil.Logger(t)), exampleResources),
 			hasResources: true,
 		},
 		{
