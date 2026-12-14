@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/lib/ttlcache"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbcommon"
 	"github.com/infrashift/openmiso/proto/private/pbservice"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
@@ -25,7 +25,7 @@ func TestStore_Get(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	store := NewStore(hclog.New(nil))
+	store := NewStore(logging.NewStderr())
 	go store.Run(ctx)
 
 	req := &fakeRPCRequest{
@@ -227,7 +227,7 @@ func (r *fakeRPCRequest) CacheInfo() cache.RequestInfo {
 func (r *fakeRPCRequest) NewMaterializer() (Materializer, error) {
 	deps := Deps{
 		View:   &fakeView{srvs: make(map[string]*pbservice.CheckServiceNode)},
-		Logger: hclog.New(nil),
+		Logger: logging.NewStderr(),
 		Request: func(index uint64) *pbsubscribe.SubscribeRequest {
 			req := &pbsubscribe.SubscribeRequest{
 				Topic: pbsubscribe.Topic_ServiceHealth,
@@ -296,7 +296,7 @@ func TestStore_Notify(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	store := NewStore(hclog.New(nil))
+	store := NewStore(logging.NewStderr())
 	go store.Run(ctx)
 
 	req := &fakeRPCRequest{
@@ -365,7 +365,7 @@ func TestStore_Notify_ManyRequests(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	store := NewStore(hclog.New(nil))
+	store := NewStore(logging.NewStderr())
 	go store.Run(ctx)
 
 	req := &fakeRPCRequest{
@@ -475,7 +475,7 @@ func TestStore_Run_ExpiresEntries(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	store := NewStore(hclog.New(nil))
+	store := NewStore(logging.NewStderr())
 	ttl := 10 * time.Millisecond
 	store.idleTTL = ttl
 	go store.Run(ctx)
@@ -517,7 +517,7 @@ func TestStore_Run_FailingMaterializer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	store := NewStore(hclog.NewNullLogger())
+	store := NewStore(logging.NewDiscard())
 	store.idleTTL = 24 * time.Hour
 	go store.Run(ctx)
 

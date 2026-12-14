@@ -70,7 +70,7 @@ func (r *serviceListRequest) NewMaterializer() (submatview.Materializer, error) 
 		ACLResolver: r.deps.ACLResolver,
 		Deps: submatview.Deps{
 			View:    newServiceListView(r.req.EnterpriseMeta),
-			Logger:  r.deps.Logger,
+			Logger:  r.deps.slogLogger(),
 			Request: r.Request,
 		},
 	}), nil

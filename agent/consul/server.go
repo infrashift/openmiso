@@ -790,7 +790,7 @@ func newGRPCHandlerFromConfig(deps Deps, config *Config, s *Server) connHandler 
 	p := peering.NewServer(peering.Config{
 		Backend: s.peeringBackend,
 		Tracker: s.peerStreamServer.Tracker,
-		Logger:  deps.Logger.Named("grpc-api.peering"),
+		Logger:  logging.ToSlog(deps.Logger.Named("grpc-api.peering")),
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
 			// Only forward the request if the dc in the request matches the server's datacenter.
 			if info.RequestDatacenter() != "" && info.RequestDatacenter() != config.Datacenter {
@@ -1214,7 +1214,7 @@ func (s *Server) setupExternalGRPC(config *Config, logger hclog.Logger) {
 	s.peerStreamServer = peerstream.NewServer(peerstream.Config{
 		Backend:        s.peeringBackend,
 		GetStore:       func() peerstream.StateStore { return s.FSM().State() },
-		Logger:         logger.Named("grpc-api.peerstream"),
+		Logger:         logging.ToSlog(logger.Named("grpc-api.peerstream")),
 		ACLResolver:    s.ACLResolver,
 		Datacenter:     s.config.Datacenter,
 		ConnectEnabled: s.config.ConnectEnabled,

@@ -7,13 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
-
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/lib/ttlcache"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // Store of Materializers. Store implements an interface similar to
@@ -23,7 +23,7 @@ import (
 // backend there is no longer any need to run a background goroutine to refresh
 // stored values.
 type Store struct {
-	logger hclog.Logger
+	logger *slog.Logger
 	lock   sync.RWMutex
 	byKey  map[string]entry
 
@@ -57,7 +57,7 @@ type entry struct {
 
 // NewStore creates and returns a Store that is ready for use. The caller must
 // call Store.Run (likely in a separate goroutine) to start the expiration loop.
-func NewStore(logger hclog.Logger) *Store {
+func NewStore(logger *slog.Logger) *Store {
 	return &Store{
 		logger:     logger,
 		byKey:      make(map[string]entry),
@@ -68,6 +68,7 @@ func NewStore(logger hclog.Logger) *Store {
 
 // Run the expiration loop until the context is cancelled.
 func (s *Store) Run(ctx context.Context) {
+	// semscope: allow(NASA-P10-02) the expiry loop runs until ctx ends
 	for {
 		s.lock.RLock()
 		timer := s.expiryHeap.Next()
@@ -95,7 +96,7 @@ func (s *Store) Run(ctx context.Context) {
 
 			// Only stop the materializer if there are no active requests.
 			if e.requests == 0 {
-				s.logger.Trace("evicting item from store", "key", he.Key())
+				logging.Trace(ctx, s.logger, "evicting item from store", "key", he.Key())
 				e.stop()
 				delete(s.byKey, he.Key())
 			}

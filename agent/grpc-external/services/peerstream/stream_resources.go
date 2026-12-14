@@ -8,11 +8,11 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -24,6 +24,7 @@ import (
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/lib"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/proto/private/pbpeerstream"
 )
@@ -112,10 +113,11 @@ func (s *Server) generateNewStreamSecret() (string, error) {
 
 // StreamResources handles incoming streaming connections.
 func (s *Server) StreamResources(stream pbpeerstream.PeerStreamService_StreamResourcesServer) error {
-	logger := s.Logger.Named("stream-resources").With("request_id", external.TraceID())
+	logger := logging.Named(s.Logger, "stream-resources").With("request_id", external.TraceID())
 
-	logger.Trace("Started processing request")
-	defer logger.Trace("Finished processing request")
+	ctx := stream.Context()
+	logging.Trace(ctx, logger, "Started processing request")
+	defer logging.Trace(ctx, logger, "Finished processing request")
 
 	// NOTE: this code should have similar error handling to the new-request
 	// handling code in HandleStream()
@@ -149,8 +151,8 @@ func (s *Server) StreamResources(stream pbpeerstream.PeerStreamService_StreamRes
 	if req == nil {
 		return grpcstatus.Error(codes.InvalidArgument, "first message when initiating a peering must be: Open")
 	}
-	logger.Trace("received initial replication request from peer")
-	logTraceRecv(logger, req)
+	logging.Trace(ctx, logger, "received initial replication request from peer")
+	logTraceRecv(ctx, logger, req)
 
 	if req.PeerID == "" {
 		return grpcstatus.Error(codes.InvalidArgument, "initial subscription request must specify a PeerID")
@@ -180,7 +182,7 @@ func (s *Server) StreamResources(stream pbpeerstream.PeerStreamService_StreamRes
 					Terminated: &pbpeerstream.ReplicationMessage_Terminated{},
 				},
 			}
-			logTraceSend(logger, term)
+			logTraceSend(ctx, logger, term)
 
 			// we don't care if send fails; stream will be killed by termination message or grpc error
 			_ = stream.Send(term)
@@ -316,11 +318,11 @@ func (s *Server) HandleStream(streamReq HandleStreamRequest) error {
 // The remoteID is an identifier that the remote peer recognizes for the peering.
 func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 	// TODO: pass logger down from caller?
-	logger := s.Logger.Named("stream").
+	logger := logging.Named(s.Logger, "stream").
 		With("peer_name", streamReq.PeerName).
 		With("peer_id", streamReq.LocalID).
 		With("dialer", !streamReq.IsAcceptor())
-	logger.Trace("handling stream for peer")
+	logging.Trace(streamReq.Stream.Context(), logger, "handling stream for peer")
 
 	// handleStreamCtx is local to this function.
 	handleStreamCtx, cancel := context.WithCancel(streamReq.Stream.Context())
@@ -360,7 +362,7 @@ func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 	// respecting the send mutex. It also logs the send and calls status.TrackSendError
 	// on error.
 	streamSend := func(msg *pbpeerstream.ReplicationMessage) error {
-		logTraceSend(logger, msg)
+		logTraceSend(handleStreamCtx, logger, msg)
 
 		sendMutex.Lock()
 		err := streamReq.Stream.Send(msg)
@@ -413,13 +415,14 @@ func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 	// Start a goroutine to read from the stream and pass to recvCh and recvErrCh.
 	// Using a separate goroutine allows us to process sends and receives all in the main for{} loop.
 	go func() {
+		// semscope: allow(NASA-P10-02) the receive loop runs until the stream gives an error or the stream context ends
 		for {
 			msg, err := streamReq.Stream.Recv()
 			if err != nil {
 				recvErrCh <- err
 				return
 			}
-			logTraceRecv(logger, msg)
+			logTraceRecv(handleStreamCtx, logger, msg)
 			select {
 			case recvCh <- msg:
 			case <-handleStreamCtx.Done():
@@ -478,7 +481,7 @@ func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 				return fmt.Errorf("failed to send to stream: %v", err)
 			}
 
-			logger.Trace("deleting stream status")
+			logging.Trace(handleStreamCtx, logger, "deleting stream status")
 			s.Tracker.DeleteStatus(streamReq.LocalID)
 
 			return nil
@@ -629,7 +632,7 @@ func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 
 				// Once marked as terminated, a separate deferred deletion routine will clean up imported resources.
 				if err := s.Backend.PeeringTerminateByID(&pbpeering.PeeringTerminateByIDRequest{ID: streamReq.LocalID}); err != nil {
-					logger.Error("failed to mark peering as terminated: %w", err)
+					logger.Error("failed to mark peering as terminated", "error", err)
 				}
 				return nil
 			}
@@ -696,7 +699,7 @@ func (s *Server) realHandleStream(streamReq HandleStreamRequest) error {
 	}
 }
 
-func getTrustDomain(store StateStore, logger hclog.Logger) (string, error) {
+func getTrustDomain(store StateStore, logger *slog.Logger) (string, error) {
 	_, cfg, err := store.CAConfig(nil)
 	switch {
 	case err != nil:
@@ -718,16 +721,16 @@ func (s *Server) ConnectedStreams() map[string]chan struct{} {
 	return s.Tracker.ConnectedStreams()
 }
 
-func logTraceRecv(logger hclog.Logger, pb proto.Message) {
-	logTraceProto(logger, pb, true)
+func logTraceRecv(ctx context.Context, logger *slog.Logger, pb proto.Message) {
+	logTraceProto(ctx, logger, pb, true)
 }
 
-func logTraceSend(logger hclog.Logger, pb proto.Message) {
-	logTraceProto(logger, pb, false)
+func logTraceSend(ctx context.Context, logger *slog.Logger, pb proto.Message) {
+	logTraceProto(ctx, logger, pb, false)
 }
 
-func logTraceProto(logger hclog.Logger, pb proto.Message, received bool) {
-	if !logger.IsTrace() {
+func logTraceProto(ctx context.Context, logger *slog.Logger, pb proto.Message, received bool) {
+	if !logger.Enabled(ctx, logging.LevelTrace) {
 		return
 	}
 
@@ -766,7 +769,7 @@ func logTraceProto(logger hclog.Logger, pb proto.Message, received bool) {
 		out = string(outBytes)
 	}
 
-	logger.Trace("replication message", "direction", dir, "protobuf", out)
+	logging.Trace(ctx, logger, "replication message", "direction", dir, "protobuf", out)
 }
 
 // resourceSubscriptionTracker is used to keep track of the ResourceURLs that a

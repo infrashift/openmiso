@@ -21,6 +21,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbcommon"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/proto/private/pbpeerstream"
@@ -45,7 +46,7 @@ func TestSubscriptionManager_RegisterDeregister(t *testing.T) {
 	tracker := newResourceSubscriptionTracker()
 	tracker.Subscribe(pbpeerstream.TypeURLExportedService)
 
-	mgr := newSubscriptionManager(ctx, testutil.Logger(t), Config{
+	mgr := newSubscriptionManager(ctx, logging.ToSlog(testutil.Logger(t)), Config{
 		Datacenter:     "dc1",
 		ConnectEnabled: true,
 	}, connect.TestTrustDomain, backend, func() StateStore {
@@ -462,7 +463,7 @@ func TestSubscriptionManager_InitialSnapshot(t *testing.T) {
 	tracker := newResourceSubscriptionTracker()
 	tracker.Subscribe(pbpeerstream.TypeURLExportedService)
 
-	mgr := newSubscriptionManager(ctx, testutil.Logger(t), Config{
+	mgr := newSubscriptionManager(ctx, logging.ToSlog(testutil.Logger(t)), Config{
 		Datacenter:     "dc1",
 		ConnectEnabled: true,
 	}, connect.TestTrustDomain, backend, func() StateStore {
@@ -619,7 +620,7 @@ func TestSubscriptionManager_CARoots(t *testing.T) {
 	tracker := newResourceSubscriptionTracker()
 	tracker.Subscribe(pbpeerstream.TypeURLPeeringTrustBundle)
 
-	mgr := newSubscriptionManager(ctx, testutil.Logger(t), Config{
+	mgr := newSubscriptionManager(ctx, logging.ToSlog(testutil.Logger(t)), Config{
 		Datacenter:     "dc1",
 		ConnectEnabled: true,
 	}, connect.TestTrustDomain, backend, func() StateStore {
@@ -688,7 +689,7 @@ func TestSubscriptionManager_ServerAddrs(t *testing.T) {
 	tracker.Subscribe(pbpeerstream.TypeURLPeeringServerAddresses)
 
 	mgr := newSubscriptionManager(ctx,
-		testutil.Logger(t),
+		logging.ToSlog(testutil.Logger(t)),
 		Config{
 			Datacenter:     "dc1",
 			ConnectEnabled: true,

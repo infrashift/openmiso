@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbservice"
 )
 
@@ -21,7 +21,7 @@ import (
 // stored ACL error.
 func newErrorMaterializer() *materializer {
 	view := &fakeView{srvs: map[string]*pbservice.CheckServiceNode{}}
-	m := newMaterializer(hclog.NewNullLogger(), view, nil)
+	m := newMaterializer(logging.NewDiscard(), view, nil)
 	m.lock.Lock()
 	m.index = 5
 	m.notifyUpdateLocked(acl.ErrPermissionDenied)

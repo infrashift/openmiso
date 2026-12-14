@@ -3015,9 +3015,9 @@ func TestLogTraceProto(t *testing.T) {
 			}, &b)
 			require.NoError(t, err)
 
-			logTraceRecv(logger, tc.input)
-			logTraceSend(logger, tc.input)
-			logTraceProto(logger, tc.input, false)
+			logTraceRecv(t.Context(), logger.Slog(), tc.input)
+			logTraceSend(t.Context(), logger.Slog(), tc.input)
+			logTraceProto(t.Context(), logger.Slog(), tc.input, false)
 
 			body, err := io.ReadAll(&b)
 			require.NoError(t, err)
@@ -3074,7 +3074,7 @@ func newTestServer(t *testing.T, configFn func(c *Config)) (*testServer, *state.
 			pub:   publisher,
 		},
 		GetStore:       func() StateStore { return store },
-		Logger:         testutil.Logger(t),
+		Logger:         logging.ToSlog(testutil.Logger(t)),
 		Datacenter:     "dc1",
 		ConnectEnabled: true,
 		ForwardRPC:     noopForwardRPC,

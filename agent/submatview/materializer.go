@@ -5,10 +5,9 @@ package submatview
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/lib/retry"
@@ -50,7 +49,7 @@ type Result struct {
 
 type Deps struct {
 	View    View
-	Logger  hclog.Logger
+	Logger  *slog.Logger
 	Waiter  *retry.Waiter
 	Request func(index uint64) *pbsubscribe.SubscribeRequest
 }
@@ -59,7 +58,7 @@ type Deps struct {
 // allows for querying the materialized view.
 type materializer struct {
 	retryWaiter *retry.Waiter
-	logger      hclog.Logger
+	logger      *slog.Logger
 
 	// lock protects the mutable state - all fields below it must only be accessed
 	// while holding lock.
@@ -70,7 +69,7 @@ type materializer struct {
 	err      error
 }
 
-func newMaterializer(logger hclog.Logger, view View, waiter *retry.Waiter) *materializer {
+func newMaterializer(logger *slog.Logger, view View, waiter *retry.Waiter) *materializer {
 	m := materializer{
 		view:        view,
 		retryWaiter: waiter,

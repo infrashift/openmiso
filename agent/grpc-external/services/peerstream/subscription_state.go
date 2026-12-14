@@ -8,13 +8,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"strings"
 
-	"github.com/hashicorp/go-hclog"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbservice"
 )
 
@@ -58,7 +59,7 @@ func newSubscriptionState(peerName, partition string) *subscriptionState {
 
 func (s *subscriptionState) sendPendingEvents(
 	ctx context.Context,
-	logger hclog.Logger,
+	logger *slog.Logger,
 	pending *pendingPayload,
 ) {
 	for _, pendingEvt := range pending.Events {
@@ -67,11 +68,11 @@ func (s *subscriptionState) sendPendingEvents(
 
 		oldVersion, ok := s.eventVersions[pendingEvt.ID]
 		if ok && newVersion == oldVersion {
-			logger.Trace("skipping send of duplicate public event", "correlationID", cID)
+			logging.Trace(ctx, logger, "skipping send of duplicate public event", "correlationID", cID)
 			continue
 		}
 
-		logger.Trace("sending public event", "correlationID", cID)
+		logging.Trace(ctx, logger, "sending public event", "correlationID", cID)
 		s.eventVersions[pendingEvt.ID] = newVersion
 
 		evt := cache.UpdateEvent{
@@ -86,7 +87,7 @@ func (s *subscriptionState) sendPendingEvents(
 	}
 }
 
-func (s *subscriptionState) cleanupEventVersions(logger hclog.Logger) {
+func (s *subscriptionState) cleanupEventVersions(ctx context.Context, logger *slog.Logger) {
 	for id := range s.eventVersions {
 		keep := false
 		switch {
@@ -120,7 +121,7 @@ func (s *subscriptionState) cleanupEventVersions(logger hclog.Logger) {
 		}
 
 		if !keep {
-			logger.Trace("cleaning up unreferenced event id version", "id", id)
+			logging.Trace(ctx, logger, "cleaning up unreferenced event id version", "id", id)
 			delete(s.eventVersions, id)
 		}
 	}

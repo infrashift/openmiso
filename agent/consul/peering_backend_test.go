@@ -20,6 +20,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/pool"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 	"github.com/infrashift/openmiso/proto/private/pbpeerstream"
 	"github.com/infrashift/openmiso/sdk/freeport"
@@ -218,7 +219,7 @@ func TestPeeringBackend_GetDialAddresses(t *testing.T) {
 			tc.setup(srv.fsm.State())
 		}
 
-		ring, gatewayRing, err := backend.GetDialAddresses(testutil.Logger(t), nil, tc.peerID)
+		ring, gatewayRing, err := backend.GetDialAddresses(logging.ToSlog(testutil.Logger(t)), nil, tc.peerID)
 		if tc.expect.err != "" {
 			testutil.RequireErrorContains(t, err, tc.expect.err)
 			return

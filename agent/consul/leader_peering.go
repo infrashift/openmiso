@@ -444,7 +444,7 @@ func (s *Server) watchAddresses(ctx context.Context, peerID string, nextServerAd
 		// Re-instantiate ws since it can only be watched once.
 		ws = memdb.NewWatchSet()
 
-		newRing, _, err := s.peeringBackend.GetDialAddresses(s.logger, ws, peerID)
+		newRing, _, err := s.peeringBackend.GetDialAddresses(logging.ToSlog(s.logger), ws, peerID)
 		if err != nil {
 			return fmt.Errorf("failed to fetch updated addresses to dial peer: %w", err)
 		}

@@ -18,6 +18,7 @@ import (
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/submatview"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -55,7 +56,7 @@ func TestServerHealth(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
 
-		store := submatview.NewStore(logger)
+		store := submatview.NewStore(logging.ToSlog(logger))
 		go store.Run(ctx)
 
 		publisher := stream.NewEventPublisher(10 * time.Second)

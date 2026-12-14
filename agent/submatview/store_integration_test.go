@@ -16,7 +16,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/rpcclient"
 	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/require"
@@ -55,7 +54,7 @@ func TestStore_IntegrationWithBackend(t *testing.T) {
 	defer cancel()
 	go pub.Run(ctx)
 
-	store := submatview.NewStore(hclog.New(nil))
+	store := submatview.NewStore(logging.NewStderr())
 	go store.Run(ctx)
 
 	addr := runServer(t, pub)
@@ -119,7 +118,7 @@ func stateFromUpdates(u cache.UpdateEvent) []string {
 func runServer(t *testing.T, pub *stream.EventPublisher) net.Addr {
 	subSrv := &subscribe.Server{
 		Backend: backend{pub: pub},
-		Logger:  logging.ToSlog(hclog.New(nil)),
+		Logger:  logging.NewStderr(),
 	}
 	srv := grpc.NewServer()
 	pbsubscribe.RegisterStateChangeSubscriptionServer(srv, subSrv)
@@ -310,7 +309,7 @@ func newConsumer(t *testing.T, addr net.Addr, store *submatview.Store, srv strin
 			ViewStore:           store,
 			MaterializerDeps: rpcclient.MaterializerDeps{
 				Conn:   conn,
-				Logger: hclog.New(nil),
+				Logger: logging.NewStderr(),
 			},
 		},
 	}

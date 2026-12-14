@@ -8,10 +8,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"sync"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/acl"
@@ -111,7 +111,7 @@ func (b *PeeringBackend) GetLocalServerAddresses() ([]string, error) {
 // GetDialAddresses returns: the addresses to cycle through when dialing a peer's servers,
 // an optional buffer of just gateway addresses, and an optional error.
 // The resulting ring buffer is front-loaded with the local mesh gateway addresses if they are present.
-func (b *PeeringBackend) GetDialAddresses(logger hclog.Logger, ws memdb.WatchSet, peerID string) (*ring.Ring, *ring.Ring, error) {
+func (b *PeeringBackend) GetDialAddresses(logger *slog.Logger, ws memdb.WatchSet, peerID string) (dialAddrs, gatewayAddrs *ring.Ring, err error) {
 	newRing, err := b.fetchPeerServerAddresses(ws, peerID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to refresh peer server addresses, will continue to use initial addresses: %w", err)

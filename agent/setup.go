@@ -156,7 +156,7 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 	cfg.Cache.Logger = logging.ToSlog(d.Logger.Named("cache"))
 	// cache-types are not registered yet, but they won't be used until the components are started.
 	d.Cache = cache.New(cfg.Cache)
-	d.ViewStore = submatview.NewStore(d.Logger.Named("viewstore"))
+	d.ViewStore = submatview.NewStore(logging.ToSlog(d.Logger.Named("viewstore")))
 	d.ConnPool = newConnPool(cfg, d.Logger, d.TLSConfigurator)
 
 	d.NetRPC = &LazyNetRPC{}

@@ -8,19 +8,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbservice"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
 
 func TestSubscriptionState_Events(t *testing.T) {
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 
 	partition := acl.DefaultEnterpriseMeta().PartitionOrEmpty()
 

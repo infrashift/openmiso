@@ -8,10 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-multierror"
@@ -88,7 +88,7 @@ type Server struct {
 type Config struct {
 	Backend        Backend
 	Tracker        *peerstream.Tracker
-	Logger         hclog.Logger
+	Logger         *slog.Logger
 	ForwardRPC     func(structs.RPCInfo, func(*grpc.ClientConn) error) (bool, error)
 	Datacenter     string
 	ConnectEnabled bool
@@ -155,7 +155,7 @@ type Backend interface {
 	// an optional buffer of just gateway addresses,  and an optional error.
 	// The resulting ring buffer is front-loaded with the local mesh gateway addresses if the local
 	// datacenter is configured to dial through mesh gateways.
-	GetDialAddresses(logger hclog.Logger, ws memdb.WatchSet, peerID string) (*ring.Ring, *ring.Ring, error)
+	GetDialAddresses(logger *slog.Logger, ws memdb.WatchSet, peerID string) (*ring.Ring, *ring.Ring, error)
 
 	EnterpriseCheckPartitions(partition string) error
 

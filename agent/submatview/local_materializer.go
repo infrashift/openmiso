@@ -12,6 +12,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/lib/retry"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
 
@@ -114,11 +115,12 @@ func (m *LocalMaterializer) subscribeOnce(ctx context.Context, req *pbsubscribe.
 	}
 	defer sub.Unsubscribe()
 
+	// semscope: allow(NASA-P10-02) the loop reads events until it gets an error
 	for {
 		event, err := sub.Next(ctx)
 		switch {
 		case errors.Is(err, stream.ErrSubForceClosed):
-			m.deps.Logger.Trace("subscription reset by server")
+			logging.Trace(ctx, m.deps.Logger, "subscription reset by server")
 			return err
 
 		case err != nil:

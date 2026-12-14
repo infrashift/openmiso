@@ -7,16 +7,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/infrashift/openmiso/ipaddr"
 	"github.com/infrashift/openmiso/lib/retry"
+	"github.com/infrashift/openmiso/logging"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/cache"
@@ -44,7 +45,7 @@ type SubscriptionBackend interface {
 
 // subscriptionManager handlers requests to subscribe to events from an events publisher.
 type subscriptionManager struct {
-	logger               hclog.Logger
+	logger               *slog.Logger
 	config               Config
 	trustDomain          string
 	viewStore            MaterializedViewStore
@@ -58,15 +59,15 @@ type subscriptionManager struct {
 // TODO(peering): Maybe centralize so that there is a single manager per datacenter, rather than per peering.
 func newSubscriptionManager(
 	ctx context.Context,
-	logger hclog.Logger,
+	logger *slog.Logger,
 	config Config,
 	trustDomain string,
 	backend SubscriptionBackend,
 	getStore func() StateStore,
 	remoteSubTracker *resourceSubscriptionTracker,
 ) *subscriptionManager {
-	logger = logger.Named("subscriptions")
-	store := submatview.NewStore(logger.Named("viewstore"))
+	logger = logging.Named(logger, "subscriptions")
+	store := submatview.NewStore(logging.Named(logger, "viewstore"))
 	go store.Run(ctx)
 
 	return &subscriptionManager{
@@ -161,7 +162,7 @@ func (m *subscriptionManager) handleEvent(ctx context.Context, state *subscripti
 		state.sendPendingEvents(ctx, m.logger, pending)
 
 		// cleanup event versions too
-		state.cleanupEventVersions(m.logger)
+		state.cleanupEventVersions(ctx, m.logger)
 
 	case strings.HasPrefix(u.CorrelationID, subExportedService):
 		csn, ok := u.Result.(*pbservice.IndexedCheckServiceNodes)
@@ -338,17 +339,18 @@ func (m *subscriptionManager) notifyRootCAUpdatesForPartition(
 
 	var idx uint64
 	// TODO(peering): retry logic; fail past a threshold
+	// semscope: allow(NASA-P10-02) the loop subscribes again until ctx ends
 	for {
 		var err error
 		// Typically, this function will block inside `m.subscribeCARoots` and only return on error.
 		// Errors are logged and the watch is retried.
 		idx, err = m.subscribeCARoots(ctx, idx, updateCh, partition)
 		if errors.Is(err, stream.ErrSubForceClosed) {
-			m.logger.Trace("subscription force-closed due to an ACL change or snapshot restore, will attempt resume")
+			logging.Trace(ctx, m.logger, "subscription force-closed due to an ACL change or snapshot restore, will attempt resume")
 		} else if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			m.logger.Warn("failed to subscribe to CA roots, will attempt resume", "error", err.Error())
 		} else {
-			m.logger.Trace(err.Error())
+			logging.Trace(ctx, m.logger, err.Error())
 		}
 
 		select {
@@ -855,6 +857,7 @@ func (m *subscriptionManager) ensureServerAddrSubscription(ctx context.Context, 
 	logger := m.logger.With("queryType", "server-addresses")
 
 	var idx uint64
+	// semscope: allow(NASA-P10-02) the loop subscribes again until ctx ends
 	for {
 		var err error
 
@@ -862,13 +865,13 @@ func (m *subscriptionManager) ensureServerAddrSubscription(ctx context.Context, 
 		if err == nil {
 			waiter.Reset()
 		} else if errors.Is(err, stream.ErrSubForceClosed) {
-			logger.Trace("subscription force-closed due to an ACL change or snapshot restore, will attempt resume")
+			logging.Trace(ctx, logger, "subscription force-closed due to an ACL change or snapshot restore, will attempt resume")
 
 		} else if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			logger.Warn("failed to subscribe to server addresses, will attempt resume", "error", err.Error())
 
 		} else if err != nil {
-			logger.Trace(err.Error())
+			logging.Trace(ctx, logger, err.Error())
 			return
 		}
 		if err := waiter.Wait(ctx); err != nil {

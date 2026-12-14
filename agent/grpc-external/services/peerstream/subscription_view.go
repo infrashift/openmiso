@@ -5,9 +5,8 @@ package peerstream
 
 import (
 	"fmt"
+	"log/slog"
 	"sort"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/acl/resolver"
 	"github.com/infrashift/openmiso/agent/cache"
@@ -23,12 +22,12 @@ type Subscriber interface {
 }
 
 type exportedServiceRequest struct {
-	logger hclog.Logger
+	logger *slog.Logger
 	req    structs.ServiceSpecificRequest
 	sub    Subscriber
 }
 
-func newExportedStandardServiceRequest(logger hclog.Logger, svc structs.ServiceName, sub Subscriber) *exportedServiceRequest {
+func newExportedStandardServiceRequest(logger *slog.Logger, svc structs.ServiceName, sub Subscriber) *exportedServiceRequest {
 	req := structs.ServiceSpecificRequest{
 		ServiceName:    svc.Name,
 		Connect:        false,

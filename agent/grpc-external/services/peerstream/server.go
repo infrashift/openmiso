@@ -4,9 +4,9 @@
 package peerstream
 
 import (
+	"log/slog"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-memdb"
 	"google.golang.org/grpc"
 
@@ -36,7 +36,7 @@ type Server struct {
 type Config struct {
 	Backend     Backend
 	GetStore    func() StateStore
-	Logger      hclog.Logger
+	Logger      *slog.Logger
 	ForwardRPC  func(structs.RPCInfo, func(*grpc.ClientConn) error) (bool, error)
 	ACLResolver ACLResolver
 	// Datacenter of the Consul server this gRPC server is hosted on

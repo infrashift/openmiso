@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 
@@ -21,6 +20,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/submatview"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbservice"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
 )
@@ -96,7 +96,7 @@ func TestExportedServiceSubscription(t *testing.T) {
 
 	// viewStore is the store shared by the two service consumer's materializers.
 	// It is intentionally not run in the errgroup because it will block until the context is canceled.
-	viewStore := submatview.NewStore(hclog.New(nil))
+	viewStore := submatview.NewStore(logging.NewStderr())
 	go viewStore.Run(ctx)
 
 	// Each consumer represents a subscriber to exported service updates, and will consume
@@ -267,7 +267,7 @@ func (c *consumer) consume(ctx context.Context, service string, countExpected in
 
 	group.Go(func() error {
 		sr := newExportedStandardServiceRequest(
-			hclog.New(nil),
+			logging.NewStderr(),
 			structs.NewServiceName(service, nil),
 			c.publisher,
 		)

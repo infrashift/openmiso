@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/submatview"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbcommon"
 	"github.com/infrashift/openmiso/proto/private/pbservice"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
@@ -95,7 +95,7 @@ func testHealthView_IntegrationWithStore_WithEmptySnapshot(t *testing.T, peerNam
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	store := submatview.NewStore(hclog.New(nil))
+	store := submatview.NewStore(logging.NewStderr())
 	go store.Run(ctx)
 
 	// Initially there are no services registered. Server should send an
@@ -302,7 +302,7 @@ func testHealthView_IntegrationWithStore_WithFullSnapshot(t *testing.T, peerName
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	store := submatview.NewStore(hclog.New(nil))
+	store := submatview.NewStore(logging.NewStderr())
 
 	// Create an initial snapshot of 3 instances on different nodes
 	registerServiceWeb := func(index uint64, nodeNum int) *pbsubscribe.Event {
@@ -462,7 +462,7 @@ func testHealthView_IntegrationWithStore_EventBatches(t *testing.T, peerName str
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	store := submatview.NewStore(hclog.New(nil))
+	store := submatview.NewStore(logging.NewStderr())
 
 	// Create an initial snapshot of 3 instances but in a single event batch
 	batchEv := newEventBatchWithEvents(
@@ -538,7 +538,7 @@ func testHealthView_IntegrationWithStore_Filtering(t *testing.T, peerName string
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	store := submatview.NewStore(hclog.New(nil))
+	store := submatview.NewStore(logging.NewStderr())
 	go store.Run(ctx)
 
 	req := serviceRequestStub{
@@ -611,7 +611,7 @@ func (r serviceRequestStub) NewMaterializer() (submatview.Materializer, error) {
 	}
 	deps := submatview.Deps{
 		View:    view,
-		Logger:  hclog.New(nil),
+		Logger:  logging.NewStderr(),
 		Request: NewMaterializerRequest(r.ServiceSpecificRequest),
 	}
 	return submatview.NewRPCMaterializer(r.streamClient, deps), nil

@@ -485,7 +485,7 @@ func New(bd BaseDeps) (*Agent, error) {
 			ViewStore: bd.ViewStore,
 			MaterializerDeps: rpcclient.MaterializerDeps{
 				Conn:   conn,
-				Logger: bd.Logger.Named("rpcclient.health"),
+				Logger: logging.ToSlog(bd.Logger.Named("rpcclient.health")),
 			},
 			UseStreamingBackend: a.config.UseStreamingBackend,
 			QueryOptionDefaults: config.ApplyDefaultQueryOptions(a.config),
@@ -504,7 +504,7 @@ func New(bd BaseDeps) (*Agent, error) {
 			ViewStore: bd.ViewStore,
 			MaterializerDeps: rpcclient.MaterializerDeps{
 				Conn:   conn,
-				Logger: bd.Logger.Named("rpcclient.configentry"),
+				Logger: logging.ToSlog(bd.Logger.Named("rpcclient.configentry")),
 			},
 			QueryOptionDefaults: config.ApplyDefaultQueryOptions(a.config),
 		},
