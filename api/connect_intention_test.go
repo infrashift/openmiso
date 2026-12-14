@@ -13,7 +13,6 @@ func TestAPI_ConnectIntentionCreateListGetUpdateDelete(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForServiceIntentions(t)
 
@@ -47,7 +46,7 @@ func TestAPI_ConnectIntentionCreateListGetUpdateDelete(t *testing.T) {
 	require.Equal(t, ixn, actual)
 
 	// Update it
-	ixn.SourceName = ixn.SourceName + "-different"
+	ixn.SourceName += "-different"
 	_, err = connect.IntentionUpdate(ixn, nil)
 	require.NoError(t, err)
 
@@ -63,7 +62,7 @@ func TestAPI_ConnectIntentionCreateListGetUpdateDelete(t *testing.T) {
 	_, err = connect.IntentionDelete(id, nil)
 	require.Nil(t, err)
 
-	// Get it (should be gone)
+	// Get it. It is gone now.
 	actual, _, err = connect.IntentionGet(id, nil)
 	require.Nil(t, err)
 	require.Nil(t, actual)
@@ -73,7 +72,6 @@ func TestAPI_ConnectIntentionGet_invalidId(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForServiceIntentions(t)
 
@@ -90,7 +88,6 @@ func TestAPI_ConnectIntentionMatch(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForServiceIntentions(t)
 
@@ -101,7 +98,7 @@ func TestAPI_ConnectIntentionMatch(t *testing.T) {
 		insert := [][]string{
 			{"default", "*"},
 			{"default", "bar"},
-			{"default", "baz"}, // shouldn't match
+			{"default", "baz"}, // It does not match.
 		}
 
 		for _, v := range insert {
@@ -122,11 +119,11 @@ func TestAPI_ConnectIntentionMatch(t *testing.T) {
 	require.Nil(t, err)
 	require.Len(t, result, 1)
 
-	var actual [][]string
 	expected := [][]string{
 		{"default", "bar"},
 		{"default", "*"},
 	}
+	actual := make([][]string, 0, len(result["bar"]))
 	for _, ixn := range result["bar"] {
 		actual = append(actual, []string{ixn.DestinationNS, ixn.DestinationName})
 	}
@@ -138,7 +135,6 @@ func TestAPI_ConnectIntentionCheck(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForServiceIntentions(t)
 
@@ -183,6 +179,53 @@ func TestAPI_ConnectIntentionCheck(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, result)
 	}
+}
+
+func TestAPI_ConnectIntentionUpsertGetExactDeleteExact(t *testing.T) {
+	t.Parallel()
+
+	c, s := makeClient(t)
+
+	s.WaitForServiceIntentions(t)
+
+	connect := c.Connect()
+
+	// Get it before it exists.
+	actual, _, err := connect.IntentionGetExact("api", "db", nil)
+	require.NoError(t, err)
+	require.Nil(t, actual)
+
+	// Upsert it.
+	ixn := testIntention()
+	_, err = connect.IntentionUpsert(ixn, nil)
+	require.NoError(t, err)
+
+	// Get it.
+	actual, _, err = connect.IntentionGetExact("default/api", "default/db", nil)
+	require.NoError(t, err)
+	require.NotNil(t, actual)
+	require.Equal(t, "api", actual.SourceName)
+	require.Equal(t, "db", actual.DestinationName)
+	require.Equal(t, IntentionActionAllow, actual.Action)
+
+	// Upsert it again with a different action.
+	ixn.Action = IntentionActionDeny
+	_, err = connect.IntentionUpsert(ixn, nil)
+	require.NoError(t, err)
+
+	actual, _, err = connect.IntentionGetExact("api", "db", nil)
+	require.NoError(t, err)
+	require.NotNil(t, actual)
+	require.Equal(t, IntentionActionDeny, actual.Action)
+
+	// Delete it.
+	_, err = connect.IntentionDeleteExact("api", "db", nil)
+	require.NoError(t, err)
+
+	// Get it. It is gone now.
+	actual, _, err = connect.IntentionGetExact("api", "db", nil)
+	require.NoError(t, err)
+	require.Nil(t, actual)
 }
 
 func testIntention() *Intention {

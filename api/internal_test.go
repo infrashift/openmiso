@@ -10,15 +10,14 @@ import (
 
 func TestAPI_Internal_AssignServiceVirtualIP(t *testing.T) {
 	t.Parallel()
-	doTest_Internal_AssignServiceVirtualIP(t, &WriteOptions{
+	doTestInternalAssignServiceVirtualIP(t, &WriteOptions{
 		Namespace: defaultNamespace,
 		Partition: defaultPartition,
 	})
 }
 
-func doTest_Internal_AssignServiceVirtualIP(t *testing.T, writeOpts *WriteOptions) {
-	c, s := makeClient(t)
-	defer s.Stop()
+func doTestInternalAssignServiceVirtualIP(t *testing.T, writeOpts *WriteOptions) {
+	c, _ := makeClient(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

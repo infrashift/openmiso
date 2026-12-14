@@ -5,40 +5,40 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
+	"net/http"
 	"time"
 )
 
-// DiscoveryChain can be used to query the discovery-chain endpoints
+// DiscoveryChain gives access to the `discovery-chain` endpoints.
 type DiscoveryChain struct {
 	c *Client
 }
 
-// DiscoveryChain returns a handle to the discovery-chain endpoints
+// DiscoveryChain returns a handle to the `discovery-chain` endpoints.
 func (c *Client) DiscoveryChain() *DiscoveryChain {
 	return &DiscoveryChain{c}
 }
 
+// Get returns the compiled discovery chain of the service name. If opts has
+// an override, it sends a POST request with opts as the body. If not, it
+// sends a GET request.
 func (d *DiscoveryChain) Get(name string, opts *DiscoveryChainOptions, q *QueryOptions) (*DiscoveryChainResponse, *QueryMeta, error) {
 	if name == "" {
-		return nil, nil, fmt.Errorf("Name parameter must not be empty")
+		return nil, nil, errors.New("the name parameter must not be empty")
 	}
 
-	method := "GET"
-	if opts != nil && opts.requiresPOST() {
-		method = "POST"
+	method := http.MethodGet
+	if opts.requiresPOST() {
+		method = http.MethodPost
 	}
 
-	r := d.c.newRequest(method, fmt.Sprintf("/v1/discovery-chain/%s", name))
+	r := d.c.newRequest(method, "/v1/discovery-chain/"+name)
 	r.setQueryOptions(q)
-
-	if opts != nil {
-		if opts.EvaluateInDatacenter != "" {
-			r.params.Set("compile-dc", opts.EvaluateInDatacenter)
-		}
+	if opts != nil && opts.EvaluateInDatacenter != "" {
+		r.params.Set("compile-dc", opts.EvaluateInDatacenter)
 	}
-
-	if method == "POST" {
+	if method == http.MethodPost {
 		r.obj = opts
 	}
 	rtt, resp, err := d.c.doRequest(r)
@@ -55,36 +55,38 @@ func (d *DiscoveryChain) Get(name string, opts *DiscoveryChainOptions, q *QueryO
 	qm.RequestTime = rtt
 
 	var out DiscoveryChainResponse
-
 	if err := decodeBody(resp, &out); err != nil {
 		return nil, nil, err
 	}
-
 	return &out, qm, nil
 }
 
+// DiscoveryChainOptions contains the options of a discovery chain request.
 type DiscoveryChainOptions struct {
+	// EvaluateInDatacenter is the datacenter in which the server compiles
+	// the chain.
 	EvaluateInDatacenter string `json:"-"`
 
-	// OverrideMeshGateway allows for the mesh gateway setting to be overridden
-	// for any resolver in the compiled chain.
+	// OverrideMeshGateway replaces the mesh gateway setting of each resolver
+	// in the compiled chain.
 	OverrideMeshGateway MeshGatewayConfig `json:",omitempty"`
 
-	// OverrideProtocol allows for the final protocol for the chain to be
-	// altered.
+	// OverrideProtocol replaces the final protocol of the chain.
 	//
-	// - If the chain ordinarily would be TCP and an L7 protocol is passed here
-	// the chain will not include Routers or Splitters.
+	// - If the chain is usually TCP and you give an L7 protocol here, the
+	// chain does not include routers or splitters.
 	//
-	// - If the chain ordinarily would be L7 and TCP is passed here the chain
-	// will not include Routers or Splitters.
+	// - If the chain is usually L7 and you give TCP here, the chain does not
+	// include routers or splitters.
 	OverrideProtocol string `json:",omitempty"`
 
-	// OverrideConnectTimeout allows for the ConnectTimeout setting to be
-	// overridden for any resolver in the compiled chain.
+	// OverrideConnectTimeout replaces the ConnectTimeout setting of each
+	// resolver in the compiled chain.
 	OverrideConnectTimeout time.Duration `json:",omitempty"`
 }
 
+// requiresPOST returns true if o has an override. A request with an override
+// must send o as the body of a POST request.
 func (o *DiscoveryChainOptions) requiresPOST() bool {
 	if o == nil {
 		return false
@@ -94,53 +96,56 @@ func (o *DiscoveryChainOptions) requiresPOST() bool {
 		o.OverrideConnectTimeout != 0
 }
 
+// DiscoveryChainResponse is the response of a discovery chain request.
 type DiscoveryChainResponse struct {
 	Chain *CompiledDiscoveryChain
 }
 
+// CompiledDiscoveryChain is a discovery chain that the server compiled.
 type CompiledDiscoveryChain struct {
 	ServiceName string
 	Namespace   string
 	Datacenter  string
 
-	// CustomizationHash is a unique hash of any data that affects the
-	// compilation of the discovery chain other than config entries or the
-	// name/namespace/datacenter evaluation criteria.
+	// CustomizationHash is a unique hash of the data that changes the
+	// compiled discovery chain, other than config entries and the name,
+	// namespace and datacenter.
 	//
-	// If set, this value should be used to prefix/suffix any generated load
-	// balancer data plane objects to avoid sharing customized and
-	// non-customized versions.
+	// If it is not empty, use it as a prefix or a suffix for each load
+	// balancer data plane object that you make. This makes sure that the
+	// customized and the usual versions do not use the same objects.
 	CustomizationHash string
 
-	// Default indicates if this discovery chain is based on no
-	// service-resolver, service-splitter, or service-router config entries.
+	// Default is true if no `service-resolver`, `service-splitter` or
+	// `service-router` config entry changes this discovery chain.
 	Default bool
 
-	// Protocol is the overall protocol shared by everything in the chain.
+	// Protocol is the protocol that all of the chain uses.
 	Protocol string
 
-	// ServiceMeta is the metadata from the underlying service-defaults config
-	// entry for the service named ServiceName.
+	// ServiceMeta is the metadata from the `service-defaults` config entry of
+	// the service ServiceName.
 	ServiceMeta map[string]string
 
-	// StartNode is the first key into the Nodes map that should be followed
-	// when walking the discovery chain.
+	// StartNode is the key of the first node in the Nodes map. Start at this
+	// node when you go through the discovery chain.
 	StartNode string
 
-	// Nodes contains all nodes available for traversal in the chain keyed by a
-	// unique name.  You can walk this by starting with StartNode.
+	// Nodes contains all the nodes of the chain. Its keys are unique names.
+	// To go through the chain, start at StartNode.
 	//
-	// NOTE: The names should be treated as opaque values and are only
-	// guaranteed to be consistent within a single compilation.
+	// NOTE: Use the names only as keys. A name is the same only in one
+	// compiled chain.
 	Nodes map[string]*DiscoveryGraphNode
 
-	// Targets is a list of all targets used in this chain.
+	// Targets contains all the targets that this chain uses.
 	//
-	// NOTE: The names should be treated as opaque values and are only
-	// guaranteed to be consistent within a single compilation.
+	// NOTE: Use the names only as keys. A name is the same only in one
+	// compiled chain.
 	Targets map[string]*DiscoveryTarget
 }
 
+// The node types of a discovery graph.
 const (
 	DiscoveryGraphNodeTypeRouter   = "router"
 	DiscoveryGraphNodeTypeSplitter = "splitter"
@@ -150,34 +155,34 @@ const (
 // DiscoveryGraphNode is a single node in the compiled discovery chain.
 type DiscoveryGraphNode struct {
 	Type string
-	Name string // this is NOT necessarily a service
+	Name string // This is not always a service.
 
-	// fields for Type==router
+	// Routes is for the type `router`.
 	Routes []*DiscoveryRoute
 
-	// fields for Type==splitter
+	// Splits is for the type `splitter`.
 	Splits []*DiscoverySplit
 
-	// fields for Type==resolver
+	// Resolver is for the type `resolver`.
 	Resolver *DiscoveryResolver
 
-	// shared by Type==resolver || Type==splitter
+	// LoadBalancer is for the types `resolver` and `splitter`.
 	LoadBalancer *LoadBalancer `json:",omitempty"`
 }
 
-// compiled form of ServiceRoute
+// DiscoveryRoute is the compiled form of ServiceRoute.
 type DiscoveryRoute struct {
 	Definition *ServiceRoute
 	NextNode   string
 }
 
-// compiled form of ServiceSplit
+// DiscoverySplit is the compiled form of ServiceSplit.
 type DiscoverySplit struct {
 	Weight   float32
 	NextNode string
 }
 
-// compiled form of ServiceResolverConfigEntry
+// DiscoveryResolver is the compiled form of ServiceResolverConfigEntry.
 type DiscoveryResolver struct {
 	Default        bool
 	ConnectTimeout time.Duration
@@ -185,6 +190,8 @@ type DiscoveryResolver struct {
 	Failover       *DiscoveryFailover
 }
 
+// MarshalJSON encodes ConnectTimeout as a duration text. It does not encode
+// a zero ConnectTimeout.
 func (r *DiscoveryResolver) MarshalJSON() ([]byte, error) {
 	type Alias DiscoveryResolver
 	exported := &struct {
@@ -201,6 +208,7 @@ func (r *DiscoveryResolver) MarshalJSON() ([]byte, error) {
 	return json.Marshal(exported)
 }
 
+// UnmarshalJSON decodes ConnectTimeout from a duration text.
 func (r *DiscoveryResolver) UnmarshalJSON(data []byte) error {
 	type Alias DiscoveryResolver
 	aux := &struct {
@@ -221,15 +229,15 @@ func (r *DiscoveryResolver) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// compiled form of ServiceResolverFailover
+// DiscoveryFailover is the compiled form of ServiceResolverFailover.
 type DiscoveryFailover struct {
 	Targets []string
 	Policy  ServiceResolverFailoverPolicy `json:",omitempty"`
 }
 
-// DiscoveryTarget represents all of the inputs necessary to use a resolver
-// config entry to execute a catalog query to generate a list of service
-// instances during discovery.
+// DiscoveryTarget contains all the inputs that discovery needs to use a
+// resolver config entry for a catalog query. The query gives a list of service
+// instances.
 type DiscoveryTarget struct {
 	ID string
 
@@ -246,6 +254,8 @@ type DiscoveryTarget struct {
 	Name           string
 }
 
+// MarshalJSON encodes ConnectTimeout as a duration text, as DiscoveryResolver
+// does.
 func (t *DiscoveryTarget) MarshalJSON() ([]byte, error) {
 	type Alias DiscoveryTarget
 	exported := &struct {
@@ -262,6 +272,8 @@ func (t *DiscoveryTarget) MarshalJSON() ([]byte, error) {
 	return json.Marshal(exported)
 }
 
+// UnmarshalJSON decodes ConnectTimeout from a duration text, as
+// DiscoveryResolver does.
 func (t *DiscoveryTarget) UnmarshalJSON(data []byte) error {
 	type Alias DiscoveryTarget
 	aux := &struct {

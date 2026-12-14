@@ -4,10 +4,12 @@
 package api
 
 import (
+	"context"
+
 	"github.com/hashicorp/serf/coordinate"
 )
 
-// CoordinateEntry represents a node and its associated network coordinate.
+// CoordinateEntry is a node and its network coordinate.
 type CoordinateEntry struct {
 	Node      string
 	Segment   string
@@ -15,108 +17,42 @@ type CoordinateEntry struct {
 	Coord     *coordinate.Coordinate
 }
 
-// CoordinateDatacenterMap has the coordinates for servers in a given datacenter
-// and area. Network coordinates are only compatible within the same area.
+// CoordinateDatacenterMap has the coordinates for the servers in a given
+// datacenter and area. You can compare network coordinates only in the same
+// area.
 type CoordinateDatacenterMap struct {
 	Datacenter  string
 	AreaID      string
 	Coordinates []CoordinateEntry
 }
 
-// Coordinate can be used to query the coordinate endpoints
+// Coordinate gives access to the coordinate endpoints.
 type Coordinate struct {
 	c *Client
 }
 
-// Coordinate returns a handle to the coordinate endpoints
+// Coordinate returns a handle to the coordinate endpoints.
 func (c *Client) Coordinate() *Coordinate {
 	return &Coordinate{c}
 }
 
-// Datacenters is used to return the coordinates of all the servers in the WAN
-// pool.
+// Datacenters returns the coordinates of all the servers in the WAN pool.
 func (c *Coordinate) Datacenters() ([]*CoordinateDatacenterMap, error) {
-	r := c.c.newRequest("GET", "/v1/coordinate/datacenters")
-	_, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	var out []*CoordinateDatacenterMap
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	out, _, err := queryValue[[]*CoordinateDatacenterMap](context.Background(), c.c, "/v1/coordinate/datacenters", nil, nil)
+	return out, err
 }
 
-// Nodes is used to return the coordinates of all the nodes in the LAN pool.
+// Nodes returns the coordinates of all the nodes in the LAN pool.
 func (c *Coordinate) Nodes(q *QueryOptions) ([]*CoordinateEntry, *QueryMeta, error) {
-	r := c.c.newRequest("GET", "/v1/coordinate/nodes")
-	r.setQueryOptions(q)
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	var out []*CoordinateEntry
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
+	return queryValue[[]*CoordinateEntry](q.Context(), c.c, "/v1/coordinate/nodes", nil, q)
 }
 
-// Update inserts or updates the LAN coordinate of a node.
+// Update adds or changes the LAN coordinate of a node.
 func (c *Coordinate) Update(coord *CoordinateEntry, q *WriteOptions) (*WriteMeta, error) {
-	r := c.c.newRequest("PUT", "/v1/coordinate/update")
-	r.setWriteOptions(q)
-	r.obj = coord
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	wm := &WriteMeta{}
-	wm.RequestTime = rtt
-
-	return wm, nil
+	return c.c.write("/v1/coordinate/update", coord, nil, q)
 }
 
-// Node is used to return the coordinates of a single node in the LAN pool.
+// Node returns the coordinates of a single node in the LAN pool.
 func (c *Coordinate) Node(node string, q *QueryOptions) ([]*CoordinateEntry, *QueryMeta, error) {
-	r := c.c.newRequest("GET", "/v1/coordinate/node/"+node)
-	r.setQueryOptions(q)
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	var out []*CoordinateEntry
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
+	return queryValue[[]*CoordinateEntry](q.Context(), c.c, "/v1/coordinate/node/"+node, nil, q)
 }

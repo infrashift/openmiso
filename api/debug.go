@@ -7,14 +7,15 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"strconv"
 )
 
-// Debug can be used to query the /debug/pprof endpoints to gather
-// profiling information about the target agent.Debug
+// Debug gives access to the `/debug/pprof` endpoints of the target agent.
+// These endpoints send profile data.
 //
-// The agent must have enable_debug set to true for profiling to be enabled
-// and for these endpoints to function.
+// The agent must set `enable_debug` to true. If not, the agent does not make
+// the profile data and these endpoints do not operate.
 type Debug struct {
 	c *Client
 }
@@ -24,66 +25,25 @@ func (c *Client) Debug() *Debug {
 	return &Debug{c}
 }
 
-// Heap returns a pprof heap dump
+// Heap returns a pprof heap dump.
 func (d *Debug) Heap() ([]byte, error) {
-	r := d.c.newRequest("GET", "/debug/pprof/heap")
-	_, resp, err := d.c.doRequest(r)
-	if err != nil {
-		return nil, fmt.Errorf("error making request: %s", err)
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	// We return a raw response because we're just passing through a response
-	// from the pprof handlers
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("error decoding body: %s", err)
-	}
-
-	return body, nil
+	return d.raw(context.Background(), "/debug/pprof/heap", nil)
 }
 
-// Profile returns a pprof CPU profile for the specified number of seconds
+// Profile returns a pprof CPU profile for the given number of seconds.
 func (d *Debug) Profile(seconds int) ([]byte, error) {
-	r := d.c.newRequest("GET", "/debug/pprof/profile")
-
-	// Capture a profile for the specified number of seconds
-	r.params.Set("seconds", strconv.Itoa(seconds))
-
-	_, resp, err := d.c.doRequest(r)
-	if err != nil {
-		return nil, fmt.Errorf("error making request: %s", err)
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	// We return a raw response because we're just passing through a response
-	// from the pprof handlers
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("error decoding body: %s", err)
-	}
-
-	return body, nil
+	return d.raw(context.Background(), "/debug/pprof/profile", secondsParam(seconds))
 }
 
-// PProf returns a pprof profile for the specified number of seconds. The caller
-// is responsible for closing the returned io.ReadCloser once all bytes are read.
+// PProf returns a pprof profile for the given number of seconds. The caller
+// must close the returned `io.ReadCloser` after it reads all the bytes.
 func (d *Debug) PProf(ctx context.Context, name string, seconds int) (io.ReadCloser, error) {
-	r := d.c.newRequest("GET", "/debug/pprof/"+name)
-	r.ctx = ctx
-
-	// Capture a profile for the specified number of seconds
+	r := d.c.newRequest(http.MethodGet, "/debug/pprof/"+name)
 	r.params.Set("seconds", strconv.Itoa(seconds))
 
-	_, resp, err := d.c.doRequest(r)
+	_, resp, err := d.c.doRequestContext(ctx, r)
 	if err != nil {
-		return nil, fmt.Errorf("error making request: %s", err)
+		return nil, fmt.Errorf("error making request: %w", err)
 	}
 	if err := requireOK(resp); err != nil {
 		return nil, err
@@ -91,51 +51,43 @@ func (d *Debug) PProf(ctx context.Context, name string, seconds int) (io.ReadClo
 	return resp.Body, nil
 }
 
-// Trace returns an execution trace
+// Trace returns a trace of the program for the given number of seconds.
 func (d *Debug) Trace(seconds int) ([]byte, error) {
-	r := d.c.newRequest("GET", "/debug/pprof/trace")
-
-	// Capture a trace for the specified number of seconds
-	r.params.Set("seconds", strconv.Itoa(seconds))
-
-	_, resp, err := d.c.doRequest(r)
-	if err != nil {
-		return nil, fmt.Errorf("error making request: %s", err)
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	// We return a raw response because we're just passing through a response
-	// from the pprof handlers
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("error decoding body: %s", err)
-	}
-
-	return body, nil
+	return d.raw(context.Background(), "/debug/pprof/trace", secondsParam(seconds))
 }
 
-// Goroutine returns a pprof goroutine profile
+// Goroutine returns a pprof goroutine profile.
 func (d *Debug) Goroutine() ([]byte, error) {
-	r := d.c.newRequest("GET", "/debug/pprof/goroutine")
+	return d.raw(context.Background(), "/debug/pprof/goroutine", nil)
+}
 
-	_, resp, err := d.c.doRequest(r)
+// secondsParam returns the query parameters that set the duration of a
+// profile or a trace to the given number of seconds.
+func secondsParam(seconds int) map[string]string {
+	return map[string]string{"seconds": strconv.Itoa(seconds)}
+}
+
+// raw sends a GET request to path with the query parameters params. It
+// returns the body of the response as raw bytes. The pprof handlers make the
+// body, so raw does not decode it.
+func (d *Debug) raw(ctx context.Context, path string, params map[string]string) ([]byte, error) {
+	r := d.c.newRequest(http.MethodGet, path)
+	for name, value := range params {
+		r.params.Set(name, value)
+	}
+
+	_, resp, err := d.c.doRequestContext(ctx, r)
 	if err != nil {
-		return nil, fmt.Errorf("error making request: %s", err)
+		return nil, fmt.Errorf("error making request: %w", err)
 	}
 	defer closeResponseBody(resp)
 	if err := requireOK(resp); err != nil {
 		return nil, err
 	}
 
-	// We return a raw response because we're just passing through a response
-	// from the pprof handlers
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("error decoding body: %s", err)
+	body, readErr := io.ReadAll(resp.Body)
+	if readErr != nil {
+		return nil, fmt.Errorf("error decoding body: %w", readErr)
 	}
-
 	return body, nil
 }

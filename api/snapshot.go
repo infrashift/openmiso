@@ -5,10 +5,12 @@ package api
 
 import (
 	"io"
+	"net/http"
 )
 
-// Snapshot can be used to query the /v1/snapshot endpoint to take snapshots of
-// Consul's internal state and restore snapshots for disaster recovery.
+// Snapshot gives access to the `/v1/snapshot` endpoint. Use it to take
+// snapshots of the internal state of the cluster, and to restore snapshots
+// after a disaster.
 type Snapshot struct {
 	c *Client
 }
@@ -18,15 +20,15 @@ func (c *Client) Snapshot() *Snapshot {
 	return &Snapshot{c}
 }
 
-// Save requests a new snapshot and provides an io.ReadCloser with the snapshot
-// data to save. If this doesn't return an error, then it's the responsibility
-// of the caller to close it. Only a subset of the QueryOptions are supported:
-// Datacenter, AllowStale, and Token.
+// Save requests a new snapshot and gives an `io.ReadCloser` with the snapshot
+// data to save. If Save does not return an error, the caller must close the
+// `io.ReadCloser`. Save uses only these query options: `Datacenter`,
+// `AllowStale` and `Token`.
 func (s *Snapshot) Save(q *QueryOptions) (io.ReadCloser, *QueryMeta, error) {
-	r := s.c.newRequest("GET", "/v1/snapshot")
+	r := s.c.newRequest(http.MethodGet, "/v1/snapshot")
 	r.setQueryOptions(q)
 
-	rtt, resp, err := s.c.doRequest(r)
+	rtt, resp, err := s.c.doRequestContext(q.Context(), r)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -40,18 +42,17 @@ func (s *Snapshot) Save(q *QueryOptions) (io.ReadCloser, *QueryMeta, error) {
 	return resp.Body, qm, nil
 }
 
-// Restore streams in an existing snapshot and attempts to restore it.
+// Restore sends the snapshot data in to the agent, and the agent restores
+// the snapshot.
 func (s *Snapshot) Restore(q *WriteOptions, in io.Reader) error {
-	r := s.c.newRequest("PUT", "/v1/snapshot")
+	r := s.c.newRequest(http.MethodPut, "/v1/snapshot")
 	r.body = in
 	r.header.Set("Content-Type", "application/octet-stream")
 	r.setWriteOptions(q)
-	_, resp, err := s.c.doRequest(r)
+	_, resp, err := s.c.doRequestContext(q.Context(), r)
 	if err != nil {
 		return err
 	}
-	if err := requireOK(resp); err != nil {
-		return err
-	}
-	return nil
+	defer closeResponseBody(resp)
+	return requireOK(resp)
 }

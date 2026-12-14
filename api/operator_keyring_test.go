@@ -13,10 +13,9 @@ func TestAPI_OperatorKeyringInstallListPutRemove(t *testing.T) {
 	t.Parallel()
 	oldKey := "d8wu8CSUrqgtjVsvcBPmhQ=="
 	newKey := "qxycTi/SsePj/TZzCBmNXw=="
-	c, s := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
+	c, _ := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
 		c.Encrypt = oldKey
 	})
-	defer s.Stop()
 
 	operator := c.Operator()
 	if err := operator.KeyringInstall(newKey, nil); err != nil {
@@ -28,7 +27,7 @@ func TestAPI_OperatorKeyringInstallListPutRemove(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 
-	// Make sure the new key is installed
+	// Make sure that the keyring has the new key.
 	if len(listResponses) != 2 {
 		t.Fatalf("bad: %v", len(listResponses))
 	}
@@ -45,11 +44,11 @@ func TestAPI_OperatorKeyringInstallListPutRemove(t *testing.T) {
 	}
 
 	// Switch the primary to the new key
-	if err := operator.KeyringUse(newKey, nil); err != nil {
+	if err = operator.KeyringUse(newKey, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
-	if err := operator.KeyringRemove(oldKey, nil); err != nil {
+	if err = operator.KeyringRemove(oldKey, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -58,7 +57,7 @@ func TestAPI_OperatorKeyringInstallListPutRemove(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 
-	// Make sure the old key is removed
+	// Make sure that the keyring does not have the old key.
 	if len(listResponses) != 2 {
 		t.Fatalf("bad: %v", len(listResponses))
 	}

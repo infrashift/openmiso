@@ -57,6 +57,8 @@ change it.
 
 ### Changed
 
+- The errors of `DiscoveryChain.Get` for an empty name and of `Txn.Txn` for an unexpected response start with a lowercase letter.
+- `Operator.LicenseReset` and `Operator.LicensePut` of the Go API have the standard `Deprecated:` marker. Consul 1.10 removed their endpoint.
 - More errors of the Go API start with a lowercase letter. They are input errors of `ACL`, `Namespaces`, `Partitions`, `Health.State`, the `KV` writes and the agent TTL and health methods.
 - `Agent.Monitor` and `Agent.MonitorJSON` of the Go API close the log channel when the stream stops. A read from the closed channel gives the empty string, so a caller that stops at the empty string sees no change.
 - The errors of `ConfigEntries.Get`, `List`, `Delete` and `DeleteCAS` in the Go API start with a lowercase letter. They are the errors for an empty kind or an empty name.
@@ -301,6 +303,9 @@ change it.
 
 ### Fixed
 
+- `Event.IDToIndex` of the Go API returns 0 for an ID that is not a UUID. Before, it caused a panic. The event watch calls it with IDs from the server.
+- `Snapshot.Restore` of the Go API closes the response body. Before, each restore kept its connection open.
+- `Connect.IntentionGet` and `Connect.IntentionGetExact` of the Go API return a `StatusError` for an unexpected status. So `IsRetryableError` and `errors.As` find a 500 error from them.
 - `Agent.Monitor` and `Agent.MonitorJSON` of the Go API stop the request and the goroutine when the stop channel closes. Before, the goroutine read the endless log stream, or it blocked on a full channel.
 - `Agent.NodeName` of the Go API returns an error when the agent response has no node name. Before, it caused a panic.
 - The error of `ACL.PolicyDelete` in the Go API contains the text of the server. Before, the function closed the response body before it read the error.

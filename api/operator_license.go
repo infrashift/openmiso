@@ -5,67 +5,70 @@ package api
 
 import (
 	"io"
+	"net/http"
 	"strings"
 	"time"
 )
 
+// License is a Consul Enterprise license.
 type License struct {
-	// The unique identifier of the license
+	// LicenseID is the unique identifier of the license.
 	LicenseID string `json:"license_id"`
 
-	// The customer ID associated with the license
+	// CustomerID is the ID of the customer of the license.
 	CustomerID string `json:"customer_id"`
 
-	// If set, an identifier that should be used to lock the license to a
-	// particular site, cluster, etc.
+	// InstallationID, if it has a value, locks the license to one site or
+	// cluster.
 	InstallationID string `json:"installation_id"`
 
-	// The time at which the license was issued
+	// IssueTime is the time of the issue of the license.
 	IssueTime time.Time `json:"issue_time"`
 
-	// The time at which the license starts being valid
+	// StartTime is the time when the license starts to be valid.
 	StartTime time.Time `json:"start_time"`
 
-	// The time after which the license expires
+	// ExpirationTime is the time when the license expires.
 	ExpirationTime time.Time `json:"expiration_time"`
 
-	// The time at which the license ceases to function and can
-	// no longer be used in any capacity
+	// TerminationTime is the time when the license stops all functions.
 	TerminationTime time.Time `json:"termination_time"`
 
-	// Whether the license will ignore termination
+	// IgnoreTermination is true if the license ignores TerminationTime.
 	IgnoreTermination bool `json:"ignore_termination"`
 
-	// The product the license is valid for
+	// Product is the product of the license.
 	Product string `json:"product"`
 
-	// License Specific Flags
+	// Flags are the flags of the license.
 	Flags map[string]interface{} `json:"flags"`
 
-	// Modules is a list of the licensed enterprise modules
+	// Modules are the licensed Enterprise modules.
 	Modules []string `json:"modules"`
 
-	// List of features enabled by the license
+	// Features are the features that the license enables.
 	Features []string `json:"features"`
 }
 
+// LicenseReply is the response of the license endpoint.
 type LicenseReply struct {
 	Valid    bool
 	License  *License
 	Warnings []string
 }
 
+// LicenseGet returns the license of the datacenter.
 func (op *Operator) LicenseGet(q *QueryOptions) (*LicenseReply, error) {
 	var reply LicenseReply
 	if _, err := op.c.query("/v1/operator/license", &reply, q); err != nil {
 		return nil, err
-	} else {
-		return &reply, nil
 	}
+	return &reply, nil
 }
 
+// LicenseGetSigned returns the signed license text of the datacenter.
 func (op *Operator) LicenseGetSigned(q *QueryOptions) (string, error) {
-	r := op.c.newRequest("GET", "/v1/operator/license")
+	r := op.c.newRequest(http.MethodGet, "/v1/operator/license")
 	r.params.Set("signed", "1")
 	r.setQueryOptions(q)
 	_, resp, err := op.c.doRequest(r)
@@ -73,7 +76,8 @@ func (op *Operator) LicenseGetSigned(q *QueryOptions) (string, error) {
 		return "", err
 	}
 	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
+	err = requireOK(resp)
+	if err != nil {
 		return "", err
 	}
 
@@ -81,40 +85,26 @@ func (op *Operator) LicenseGetSigned(q *QueryOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-
 	return string(data), nil
 }
 
-// LicenseReset will reset the license to the builtin one if it is still valid.
-// If the builtin license is invalid, the current license stays active.
+// LicenseReset sets the built-in license again, if it is valid. If the
+// built-in license is not valid, the current license stays.
 //
-// DEPRECATED: Consul 1.10 removes the corresponding HTTP endpoint as licenses
-// are now set via agent configuration instead of through the API
+// Deprecated: Consul 1.10 removed the HTTP endpoint. The agent
+// configuration sets the license.
 func (op *Operator) LicenseReset(opts *WriteOptions) (*LicenseReply, error) {
-	var reply LicenseReply
-	r := op.c.newRequest("DELETE", "/v1/operator/license")
-	r.setWriteOptions(opts)
-	_, resp, err := op.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-	if err := decodeBody(resp, &reply); err != nil {
-		return nil, err
-	}
-	return &reply, nil
+	reply, _, err := sendPointer[LicenseReply](opts.Context(), op.c, http.MethodDelete, "/v1/operator/license", nil, opts)
+	return reply, err
 }
 
-// LicensePut will configure the Consul Enterprise license for the target datacenter
+// LicensePut sets the Consul Enterprise license of the datacenter.
 //
-// DEPRECATED: Consul 1.10 removes the corresponding HTTP endpoint as licenses
-// are now set via agent configuration instead of through the API
+// Deprecated: Consul 1.10 removed the HTTP endpoint. The agent
+// configuration sets the license.
 func (op *Operator) LicensePut(license string, opts *WriteOptions) (*LicenseReply, error) {
 	var reply LicenseReply
-	r := op.c.newRequest("PUT", "/v1/operator/license")
+	r := op.c.newRequest(http.MethodPut, "/v1/operator/license")
 	r.setWriteOptions(opts)
 	r.body = strings.NewReader(license)
 	_, resp, err := op.c.doRequest(r)
@@ -129,6 +119,5 @@ func (op *Operator) LicensePut(license string, opts *WriteOptions) (*LicenseRepl
 	if err := decodeBody(resp, &reply); err != nil {
 		return nil, err
 	}
-
 	return &reply, nil
 }

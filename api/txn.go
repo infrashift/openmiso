@@ -10,18 +10,18 @@ import (
 	"net/http"
 )
 
-// Txn is used to manipulate the Txn API
+// Txn gives access to the transaction endpoint.
 type Txn struct {
 	c *Client
 }
 
-// Txn is used to return a handle to the K/V apis
+// Txn returns a handle to the transaction endpoint.
 func (c *Client) Txn() *Txn {
 	return &Txn{c}
 }
 
-// TxnOp is the internal format we send to Consul. Currently only K/V and
-// check operations are supported.
+// TxnOp is one operation of a transaction, in the format that the server
+// reads. Set only one of the fields.
 type TxnOp struct {
 	KV      *KVTxnOp
 	Node    *NodeTxnOp
@@ -32,7 +32,8 @@ type TxnOp struct {
 // TxnOps is a list of transaction operations.
 type TxnOps []*TxnOp
 
-// TxnResult is the internal format we receive from Consul.
+// TxnResult is the result of one operation, in the format that the server
+// sends.
 type TxnResult struct {
 	KV      *KVPair
 	Node    *Node
@@ -43,7 +44,7 @@ type TxnResult struct {
 // TxnResults is a list of TxnResult objects.
 type TxnResults []*TxnResult
 
-// TxnError is used to return information about an operation in a transaction.
+// TxnError is the error of one operation of a transaction.
 type TxnError struct {
 	OpIndex int
 	What    string
@@ -52,15 +53,17 @@ type TxnError struct {
 // TxnErrors is a list of TxnError objects.
 type TxnErrors []*TxnError
 
-// TxnResponse is the internal format we receive from Consul.
+// TxnResponse is the response of a transaction, in the format that the
+// server sends.
 type TxnResponse struct {
 	Results TxnResults
 	Errors  TxnErrors
 }
 
-// KVOp constants give possible operations available in a transaction.
+// KVOp is the verb of a key/value operation in a transaction.
 type KVOp string
 
+// The verbs of a key/value operation.
 const (
 	KVSet            KVOp = "set"
 	KVDelete         KVOp = "delete"
@@ -77,7 +80,7 @@ const (
 	KVCheckNotExists KVOp = "check-not-exists"
 )
 
-// KVTxnOp defines a single operation inside a transaction.
+// KVTxnOp is one key/value operation of a transaction.
 type KVTxnOp struct {
 	Verb      KVOp
 	Key       string
@@ -89,32 +92,33 @@ type KVTxnOp struct {
 	Partition string `json:",omitempty"`
 }
 
-// KVTxnOps defines a set of operations to be performed inside a single
-// transaction.
+// KVTxnOps is a list of key/value operations for one transaction.
 type KVTxnOps []*KVTxnOp
 
-// KVTxnResponse has the outcome of a transaction.
+// KVTxnResponse is the result of a key/value transaction.
 type KVTxnResponse struct {
 	Results []*KVPair
 	Errors  TxnErrors
 }
 
-// SessionOp constants give possible operations available in a transaction.
+// SessionOp is the verb of a session operation in a transaction.
 type SessionOp string
 
+// The verbs of a session operation.
 const (
 	SessionDelete SessionOp = "delete"
 )
 
-// SessionTxnOp defines a single operation inside a transaction.
+// SessionTxnOp is one session operation of a transaction.
 type SessionTxnOp struct {
 	Verb    SessionOp
 	Session Session
 }
 
-// NodeOp constants give possible operations available in a transaction.
+// NodeOp is the verb of a node operation in a transaction.
 type NodeOp string
 
+// The verbs of a node operation.
 const (
 	NodeGet       NodeOp = "get"
 	NodeSet       NodeOp = "set"
@@ -123,15 +127,16 @@ const (
 	NodeDeleteCAS NodeOp = "delete-cas"
 )
 
-// NodeTxnOp defines a single operation inside a transaction.
+// NodeTxnOp is one node operation of a transaction.
 type NodeTxnOp struct {
 	Verb NodeOp
 	Node Node
 }
 
-// ServiceOp constants give possible operations available in a transaction.
+// ServiceOp is the verb of a service operation in a transaction.
 type ServiceOp string
 
+// The verbs of a service operation.
 const (
 	ServiceGet       ServiceOp = "get"
 	ServiceSet       ServiceOp = "set"
@@ -140,16 +145,17 @@ const (
 	ServiceDeleteCAS ServiceOp = "delete-cas"
 )
 
-// ServiceTxnOp defines a single operation inside a transaction.
+// ServiceTxnOp is one service operation of a transaction.
 type ServiceTxnOp struct {
 	Verb    ServiceOp
 	Node    string
 	Service AgentService
 }
 
-// CheckOp constants give possible operations available in a transaction.
+// CheckOp is the verb of a check operation in a transaction.
 type CheckOp string
 
+// The verbs of a check operation.
 const (
 	CheckGet       CheckOp = "get"
 	CheckSet       CheckOp = "set"
@@ -158,67 +164,69 @@ const (
 	CheckDeleteCAS CheckOp = "delete-cas"
 )
 
-// CheckTxnOp defines a single operation inside a transaction.
+// CheckTxnOp is one check operation of a transaction.
 type CheckTxnOp struct {
 	Verb  CheckOp
 	Check HealthCheck
 }
 
-// Txn is used to apply multiple Consul operations in a single, atomic transaction.
+// Txn applies a list of operations in one atomic transaction. If one
+// operation fails, the server applies none of the changes.
 //
-// Note that Go will perform the required base64 encoding on the values
-// automatically because the type is a byte slice. Transactions are defined as a
-// list of operations to perform, using the different fields in the TxnOp structure
-// to define operations. If any operation fails, none of the changes are applied
-// to the state store.
+// The JSON encoder encodes the byte slice values in base64. Each TxnOp sets
+// one of its fields to give the operation.
 //
-// Even though this is generally a write operation, we take a QueryOptions input
-// and return a QueryMeta output. If the transaction contains only read ops, then
-// Consul will fast-path it to a different endpoint internally which supports
-// consistency controls, but not blocking. If there are write operations then
-// the request will always be routed through raft and any consistency settings
-// will be ignored.
+// The function takes QueryOptions and returns QueryMeta, but a transaction
+// can write. If the transaction only reads, the server uses a fast path that
+// supports the consistency settings, but not a `blocking` query. If the
+// transaction writes, the server always sends it through Raft and ignores
+// the consistency settings.
 //
-// Here's an example:
+// An example:
 //
-//	   ops := KVTxnOps{
-//		   &KVTxnOp{
-//			   Verb:    KVLock,
-//			   Key:     "test/lock",
-//			   Session: "adf4238a-882b-9ddc-4a9d-5b6758e4159e",
-//			   Value:   []byte("hello"),
-//		   },
-//		   &KVTxnOp{
-//			   Verb:    KVGet,
-//			   Key:     "another/key",
-//		   },
-//		   &CheckTxnOp{
-//			   Verb:        CheckSet,
-//			   HealthCheck: HealthCheck{
-//				   Node:    "foo",
-//				   CheckID: "redis:a",
-//				   Name:    "Redis Health Check",
-//				   Status:  "passing",
-//			   },
-//		   }
-//	   }
-//	   ok, response, _, err := kv.Txn(&ops, nil)
+//	ops := TxnOps{
+//		&TxnOp{
+//			KV: &KVTxnOp{
+//				Verb:    KVLock,
+//				Key:     "test/lock",
+//				Session: "adf4238a-882b-9ddc-4a9d-5b6758e4159e",
+//				Value:   []byte("hello"),
+//			},
+//		},
+//		&TxnOp{
+//			KV: &KVTxnOp{
+//				Verb: KVGet,
+//				Key:  "another/key",
+//			},
+//		},
+//		&TxnOp{
+//			Check: &CheckTxnOp{
+//				Verb: CheckSet,
+//				Check: HealthCheck{
+//					Node:    "foo",
+//					CheckID: "redis:a",
+//					Name:    "Redis Health Check",
+//					Status:  "passing",
+//				},
+//			},
+//		},
+//	}
+//	ok, response, _, err := client.Txn().Txn(ops, nil)
 //
-// If there is a problem making the transaction request then an error will be
-// returned. Otherwise, the ok value will be true if the transaction succeeded
-// or false if it was rolled back. The response is a structured return value which
-// will have the outcome of the transaction. Its Results member will have entries
-// for each operation. For KV operations, Deleted keys will have a nil entry in the
-// results, and to save space, the Value of each key in the Results will be nil
-// unless the operation is a KVGet. If the transaction was rolled back, the Errors
-// member will have entries referencing the index of the operation that failed
-// along with an error message.
+// If the request fails, Txn returns an error. If not, ok is true when the
+// transaction succeeded, and false when the server rolled it back. The
+// Results of the response have one entry for each operation. A deleted key
+// has a nil entry. The Value of a key is nil, except for a KVGet operation.
+// After a roll back, the Errors of the response give the index of the
+// failed operation and an error message.
 func (t *Txn) Txn(txn TxnOps, q *QueryOptions) (bool, *TxnResponse, *QueryMeta, error) {
 	return t.c.txn(txn, q)
 }
 
+// txn sends the transaction txn. Both a 200 response and a 409 response
+// contain a TxnResponse. Only the 200 response is a success.
 func (c *Client) txn(txn TxnOps, q *QueryOptions) (bool, *TxnResponse, *QueryMeta, error) {
-	r := c.newRequest("PUT", "/v1/txn")
+	r := c.newRequest(http.MethodPut, "/v1/txn")
 	r.setQueryOptions(q)
 
 	r.obj = txn
@@ -243,7 +251,7 @@ func (c *Client) txn(txn TxnOps, q *QueryOptions) (bool, *TxnResponse, *QueryMet
 
 	var buf bytes.Buffer
 	if _, err := io.Copy(&buf, resp.Body); err != nil {
-		return false, nil, nil, fmt.Errorf("Failed to read response: %v", err)
+		return false, nil, nil, fmt.Errorf("Failed to read response: %w", err) //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023).
 	}
-	return false, nil, nil, fmt.Errorf("Failed request: %s", buf.String())
+	return false, nil, nil, fmt.Errorf("failed request: %s", buf.String())
 }

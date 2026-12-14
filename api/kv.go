@@ -6,7 +6,6 @@ package api
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -216,7 +215,7 @@ func (k *KV) put(key string, params map[string]string, body []byte, q *WriteOpti
 	}
 	r.body = bytes.NewReader(body)
 	r.header.Set("Content-Type", "application/octet-stream")
-	return k.doBoolRequest(r)
+	return k.c.doBoolRequest(r)
 }
 
 // Delete deletes one key.
@@ -249,28 +248,7 @@ func (k *KV) deleteInternal(key string, params map[string]string, q *WriteOption
 	for param, val := range params {
 		r.params.Set(param, val)
 	}
-	return k.doBoolRequest(r)
-}
-
-// doBoolRequest sends r and returns true if the response body has `true`.
-func (k *KV) doBoolRequest(r *request) (bool, *WriteMeta, error) {
-	rtt, resp, err := k.c.doRequest(r)
-	if err != nil {
-		return false, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return false, nil, err
-	}
-
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, resp.Body); err != nil {
-		return false, nil, fmt.Errorf("Failed to read response: %w", err) //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023).
-	}
-	res := strings.Contains(buf.String(), "true")
-
-	wm := &WriteMeta{RequestTime: rtt}
-	return res, wm, nil
+	return k.c.doBoolRequest(r)
 }
 
 // Txn runs a transaction of key/value operations. It is an old method. Use

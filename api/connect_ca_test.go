@@ -17,12 +17,11 @@ func TestAPI_ConnectCARoots_empty(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
-		// Explicitly disable Connect to prevent CA being bootstrapped
+		// Disable Connect, so that the server does not bootstrap the CA.
 		c.Connect = map[string]interface{}{
 			"enabled": false,
 		}
 	})
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -36,8 +35,7 @@ func TestAPI_ConnectCARoots_empty(t *testing.T) {
 func TestAPI_ConnectCARoots_list(t *testing.T) {
 	t.Parallel()
 
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	// This fails occasionally if server doesn't have time to bootstrap CA so
 	// retry
@@ -62,7 +60,6 @@ func TestAPI_ConnectCAConfig_get_set(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 	expected := &ConsulCAProviderConfig{

@@ -3,55 +3,39 @@
 
 package api
 
+// Usage is the usage data of each datacenter.
 type Usage struct {
-	// Usage is a map of datacenter -> usage information
+	// Usage is a map of the datacenter to its usage data.
 	Usage map[string]ServiceUsage
 }
 
-// ServiceUsage contains information about the number of services and service instances for a datacenter.
+// ServiceUsage contains the numbers of services and service instances of a
+// datacenter.
 type ServiceUsage struct {
 	Nodes                   int
 	Services                int
 	ServiceInstances        int
 	ConnectServiceInstances map[string]int
-
-	// Billable services are of "typical" service kind (i.e. non-connect or connect-native),
-	// excluding the "consul" service.
+	// BillableServiceInstances counts the instances of the typical service
+	// kind (not Connect, or Connect native). It does not count the "consul"
+	// service.
 	BillableServiceInstances int
-
-	// A map of partition+namespace to number of unique services registered in that namespace
+	// PartitionNamespaceServices is a map of the partition and the namespace
+	// to the number of unique services in the namespace.
 	PartitionNamespaceServices map[string]map[string]int
-
-	// A map of partition+namespace to number of service instances registered in that namespace
+	// PartitionNamespaceServiceInstances is a map of the partition and the
+	// namespace to the number of service instances in the namespace.
 	PartitionNamespaceServiceInstances map[string]map[string]int
-
-	// A map of partition+namespace+kind to number of service-mesh instances registered in that namespace
+	// PartitionNamespaceConnectServiceInstances is a map of the partition,
+	// the namespace and the kind to the number of service mesh instances in
+	// the namespace.
 	PartitionNamespaceConnectServiceInstances map[string]map[string]map[string]int
-
-	// A map of partition+namespace to number of billable instances registered in that namespace
+	// PartitionNamespaceBillableServiceInstances is a map of the partition
+	// and the namespace to the number of billable instances in the namespace.
 	PartitionNamespaceBillableServiceInstances map[string]map[string]int
 }
 
-// Usage is used to query for usage information in the given datacenter.
+// Usage returns the usage data of the datacenter.
 func (op *Operator) Usage(q *QueryOptions) (*Usage, *QueryMeta, error) {
-	r := op.c.newRequest("GET", "/v1/operator/usage")
-	r.setQueryOptions(q)
-	rtt, resp, err := op.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	var out *Usage
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
+	return queryValue[*Usage](q.Context(), op.c, "/v1/operator/usage", nil, q)
 }

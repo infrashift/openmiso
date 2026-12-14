@@ -1245,6 +1245,28 @@ func (c *Client) send(ctx context.Context, method, endpoint string, in, out inte
 	return wm, nil
 }
 
+// doBoolRequest sends r and returns true if the response body has "true".
+// The endpoints of the CAS writes and the deletes return "true" or "false".
+func (c *Client) doBoolRequest(r *request) (bool, *WriteMeta, error) {
+	rtt, resp, err := c.doRequest(r)
+	if err != nil {
+		return false, nil, err
+	}
+	defer closeResponseBody(resp)
+	if err := requireOK(resp); err != nil {
+		return false, nil, err
+	}
+
+	var buf bytes.Buffer
+	if _, err := io.Copy(&buf, resp.Body); err != nil {
+		return false, nil, fmt.Errorf("Failed to read response: %w", err) //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023).
+	}
+	res := strings.Contains(buf.String(), "true")
+
+	wm := &WriteMeta{RequestTime: rtt}
+	return res, wm, nil
+}
+
 // sendPointer sends a request with the method method and the body in to
 // endpoint, and returns a pointer to the decoded response.
 func sendPointer[T any](ctx context.Context, c *Client, method, endpoint string, in interface{}, q *WriteOptions) (*T, *WriteMeta, error) {

@@ -16,7 +16,6 @@ import (
 func TestAPI_OperatorAutopilotGetSetConfiguration(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	operator := c.Operator()
@@ -30,7 +29,7 @@ func TestAPI_OperatorAutopilotGetSetConfiguration(t *testing.T) {
 
 	// Change a config setting
 	newConf := &AutopilotConfiguration{CleanupDeadServers: false}
-	if err := operator.AutopilotSetConfiguration(newConf, nil); err != nil {
+	if err = operator.AutopilotSetConfiguration(newConf, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -45,8 +44,7 @@ func TestAPI_OperatorAutopilotGetSetConfiguration(t *testing.T) {
 
 func TestAPI_OperatorAutopilotCASConfiguration(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	retry.Run(t, func(r *retry.R) {
 		operator := c.Operator()
@@ -95,7 +93,6 @@ func TestAPI_OperatorAutopilotServerHealth(t *testing.T) {
 	c, s := makeClientWithConfig(t, nil, func(c *testutil.TestServerConfig) {
 		c.RaftProtocol = 3
 	})
-	defer s.Stop()
 
 	operator := c.Operator()
 	retry.Run(t, func(r *retry.R) {
@@ -114,7 +111,6 @@ func TestAPI_OperatorAutopilotServerHealth(t *testing.T) {
 
 func TestAPI_OperatorAutopilotState(t *testing.T) {
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	operator := c.Operator()
 	retry.Run(t, func(r *retry.R) {

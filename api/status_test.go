@@ -12,7 +12,6 @@ import (
 func TestAPI_StatusLeader(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	status := c.Status()
@@ -29,7 +28,6 @@ func TestAPI_StatusLeader(t *testing.T) {
 func TestAPI_StatusLeaderWithQueryOptions(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	status := c.Status()
@@ -50,7 +48,6 @@ func TestAPI_StatusLeaderWithQueryOptions(t *testing.T) {
 func TestAPI_StatusPeers(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	status := c.Status()
@@ -67,7 +64,6 @@ func TestAPI_StatusPeers(t *testing.T) {
 func TestAPI_StatusPeersWithQueryOptions(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	status := c.Status()
@@ -89,7 +85,6 @@ func TestAPI_StatusLeader_WrongDC(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	status := c.Status()
@@ -107,7 +102,6 @@ func TestAPI_StatusPeers_WrongDC(t *testing.T) {
 	t.Parallel()
 
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	status := c.Status()

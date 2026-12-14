@@ -3,183 +3,182 @@
 
 package api
 
-// QueryFailoverOptions sets options about how we fail over if there are no
-// healthy nodes in the local datacenter.
+import "net/http"
+
+// QueryFailoverOptions tells how the query fails over when the local
+// datacenter has no healthy nodes.
 type QueryFailoverOptions struct {
-	// NearestN is set to the number of remote datacenters to try, based on
-	// network coordinates.
+	// NearestN is the number of remote datacenters to try. The query selects
+	// them by their network coordinates.
 	NearestN int
 
-	// Datacenters is a fixed list of datacenters to try after NearestN. We
-	// never try a datacenter multiple times, so those are subtracted from
-	// this list before proceeding.
+	// Datacenters is a fixed list of datacenters to try after NearestN. The
+	// query does not try a datacenter two times, so it removes the
+	// datacenters of NearestN from this list before it continues.
 	Datacenters []string
 
-	// Targets is a fixed list of datacenters and peers to try. This field cannot
-	// be populated with NearestN or Datacenters.
+	// Targets is a fixed list of datacenters and peers to try. Do not use
+	// this field together with NearestN or Datacenters.
 	Targets []QueryFailoverTarget
 }
 
+// QueryDatacenterOptions is the old name of QueryFailoverOptions.
+//
 // Deprecated: use QueryFailoverOptions instead.
 type QueryDatacenterOptions = QueryFailoverOptions
 
+// QueryFailoverTarget is a datacenter or a peer that a failover can try.
 type QueryFailoverTarget struct {
-	// Peer specifies a peer to try during failover.
+	// Peer is a peer to try during failover.
 	Peer string
 
-	// Datacenter specifies a datacenter to try during failover.
+	// Datacenter is a datacenter to try during failover.
 	Datacenter string
 
-	// Partition specifies a partition to try during failover
-	// Note: Partition are available only in Consul Enterprise
+	// Partition is a partition to try during failover.
+	// Note: Only Consul Enterprise has partitions.
 	Partition string `json:",omitempty"`
 
-	// Namespace specifies a namespace to try during failover
-	// Note: Namespaces are available only in Consul Enterprise
+	// Namespace is a namespace to try during failover.
+	// Note: Only Consul Enterprise has namespaces.
 	Namespace string `json:",omitempty"`
 }
 
-// QueryDNSOptions controls settings when query results are served over DNS.
+// QueryDNSOptions contains the settings for query results that the DNS
+// interface sends.
 type QueryDNSOptions struct {
-	// TTL is the time to live for the served DNS results.
+	// TTL is the time to live of the DNS results.
 	TTL string
 }
 
-// ServiceQuery is used to query for a set of healthy nodes offering a specific
+// ServiceQuery is a query for a set of healthy nodes that have a specified
 // service.
 type ServiceQuery struct {
 	// Service is the service to query.
 	Service string
 
-	// SamenessGroup specifies a sameness group to query. The first member of the Sameness Group will
-	// be targeted first on PQ execution and subsequent members will be targeted during failover scenarios.
-	// This field is mutually exclusive with Failover.
+	// SamenessGroup is a sameness group to query. The query first tries the
+	// first member of the sameness group. During failover, it tries the
+	// subsequent members. Do not use this field together with Failover.
 	SamenessGroup string `json:",omitempty"`
 
-	// Namespace of the service to query
+	// Namespace is the namespace of the service to query.
 	Namespace string `json:",omitempty"`
 
-	// Partition of the service to query
+	// Partition is the partition of the service to query.
 	Partition string `json:",omitempty"`
 
-	// Near allows baking in the name of a node to automatically distance-
-	// sort from. The magic "_agent" value is supported, which sorts near
-	// the agent which initiated the request by default.
+	// Near is the name of a node. The query sorts the results by their
+	// distance from this node. The special value `_agent` sorts the results
+	// near the agent that sent the request.
 	Near string
 
-	// Failover controls what we do if there are no healthy nodes in the
-	// local datacenter.
+	// Failover tells what the query does when the local datacenter has no
+	// healthy nodes.
 	Failover QueryFailoverOptions `json:",omitempty"`
 
-	// IgnoreCheckIDs is an optional list of health check IDs to ignore when
-	// considering which nodes are healthy. It is useful as an emergency measure
-	// to temporarily override some health check that is producing false negatives
-	// for example.
+	// IgnoreCheckIDs is an optional list of health check IDs. The query
+	// ignores these checks when it finds the healthy nodes. For example, use
+	// it in an emergency to ignore a health check that gives false negatives.
 	IgnoreCheckIDs []string
 
-	// If OnlyPassing is true then we will only include nodes with passing
-	// health checks (critical AND warning checks will cause a node to be
-	// discarded)
+	// OnlyPassing makes the query include only the nodes whose health checks
+	// all pass. If it is true, a critical or a warning check removes the node.
 	OnlyPassing bool
 
-	// Tags are a set of required and/or disallowed tags. If a tag is in
-	// this list it must be present. If the tag is preceded with "!" then
-	// it is disallowed.
+	// Tags is a set of tags that the service must have or must not have. The
+	// service must have each tag in this list. If a tag starts with `!`, the
+	// service must not have it.
 	Tags []string
 
-	// NodeMeta is a map of required node metadata fields. If a key/value
-	// pair is in this map it must be present on the node in order for the
-	// service entry to be returned.
+	// NodeMeta is a map of node metadata fields. The query returns a service
+	// entry only if its node has each key and value in this map.
 	NodeMeta map[string]string
 
-	// ServiceMeta is a map of required service metadata fields. If a key/value
-	// pair is in this map it must be present on the node in order for the
-	// service entry to be returned.
+	// ServiceMeta is a map of service metadata fields. The query returns a
+	// service entry only if it has each key and value in this map.
 	ServiceMeta map[string]string
 
-	// Connect if true will filter the prepared query results to only
-	// include Connect-capable services. These include both native services
-	// and proxies for matching services. Note that if a proxy matches,
-	// the constraints in the query above (Near, OnlyPassing, etc.) apply
-	// to the _proxy_ and not the service being proxied. In practice, proxies
-	// should be directly next to their services so this isn't an issue.
+	// Connect makes the query return only Connect-capable services, if it is
+	// true. These include native services and the proxies of the services
+	// that match. If a proxy matches, the constraints of the query (Near,
+	// OnlyPassing, and the other fields) apply to the proxy, not to its
+	// service. Usually a proxy is directly next to its service, so this is
+	// not a problem.
 	Connect bool
 }
 
-// QueryTemplate carries the arguments for creating a templated query.
+// QueryTemplate contains the arguments for a query template.
 type QueryTemplate struct {
-	// Type specifies the type of the query template. Currently only
-	// "name_prefix_match" is supported. This field is required.
+	// Type is the type of the query template. Consul supports only
+	// `name_prefix_match` now. This field is necessary.
 	Type string
 
-	// Regexp allows specifying a regex pattern to match against the name
-	// of the query being executed.
+	// Regexp is a regular expression to match against the name of the
+	// query that runs.
 	Regexp string
 
-	// RemoveEmptyTags if set to true, will cause the Tags list inside
-	// the Service structure to be stripped of any empty strings. This is useful
-	// when interpolating into tags in a way where the tag is optional, and
-	// where searching for an empty tag would yield no results from the query.
+	// RemoveEmptyTags removes all empty strings from the Tags list of the
+	// Service structure, if it is true. Use it when you interpolate an
+	// optional tag. A search for an empty tag gives no results.
 	RemoveEmptyTags bool
 }
 
 // PreparedQueryDefinition defines a complete prepared query.
 type PreparedQueryDefinition struct {
-	// ID is this UUID-based ID for the query, always generated by Consul.
+	// ID is the UUID of the query. Consul always makes the ID.
 	ID string
 
-	// Name is an optional friendly name for the query supplied by the
-	// user. NOTE - if this feature is used then it will reduce the security
-	// of any read ACL associated with this query/service since this name
-	// can be used to locate nodes with supplying any ACL.
+	// Name is an optional name for the query that the user gives.
+	//
+	// NOTE: A name decreases the security of each read ACL of this query or
+	// service. A user can find nodes with this name without an ACL.
 	Name string
 
-	// Session is an optional session to tie this query's lifetime to. If
-	// this is omitted then the query will not expire.
+	// Session is an optional session. The query expires when this session
+	// ends. If this field is empty, the query does not expire.
 	Session string
 
-	// Token is the ACL token used when the query was created, and it is
-	// used when a query is subsequently executed. This token, or a token
-	// with management privileges, must be used to change the query later.
+	// Token is the ACL token of the request that made the query. Consul uses
+	// it when the query runs. To change the query later, use this token or a
+	// token with management privileges.
 	Token string
 
-	// Service defines a service query (leaving things open for other types
-	// later).
+	// Service defines a service query. Other query types can come later.
 	Service ServiceQuery
 
-	// DNS has options that control how the results of this query are
-	// served over DNS.
+	// DNS has the options for the results of this query that the DNS
+	// interface sends.
 	DNS QueryDNSOptions
 
-	// Template is used to pass through the arguments for creating a
-	// prepared query with an attached template. If a template is given,
-	// interpolations are possible in other struct fields.
+	// Template contains the arguments for a prepared query with a template.
+	// If you give a template, other struct fields can have interpolations.
 	Template QueryTemplate
 }
 
-// PreparedQueryExecuteResponse has the results of executing a query.
+// PreparedQueryExecuteResponse contains the results of a query.
 type PreparedQueryExecuteResponse struct {
-	// Service is the service that was queried.
+	// Service is the service that the query found.
 	Service string
 
-	// Namespace of the service that was queried
+	// Namespace is the namespace of the service that the query found.
 	Namespace string `json:",omitempty"`
 
-	// Nodes has the nodes that were output by the query.
+	// Nodes contains the nodes that the query returned.
 	Nodes []ServiceEntry
 
-	// DNS has the options for serving these results over DNS.
+	// DNS has the options for these results in the DNS interface.
 	DNS QueryDNSOptions
 
 	// Datacenter is the datacenter that these results came from.
 	Datacenter string
 
-	// Failovers is a count of how many times we had to query a remote
+	// Failovers is the number of times that the query tried a remote
 	// datacenter.
 	Failovers int
 }
 
-// PreparedQuery can be used to query the prepared query endpoints.
+// PreparedQuery gives access to the prepared query endpoints.
 type PreparedQuery struct {
 	c *Client
 }
@@ -189,81 +188,38 @@ func (c *Client) PreparedQuery() *PreparedQuery {
 	return &PreparedQuery{c}
 }
 
-// Create makes a new prepared query. The ID of the new query is returned.
+// Create makes a new prepared query. It returns the ID of the new query.
 func (c *PreparedQuery) Create(query *PreparedQueryDefinition, q *WriteOptions) (string, *WriteMeta, error) {
-	r := c.c.newRequest("POST", "/v1/query")
-	r.setWriteOptions(q)
-	r.obj = query
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return "", nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return "", nil, err
-	}
-
-	wm := &WriteMeta{}
-	wm.RequestTime = rtt
-
 	var out struct{ ID string }
-	if err := decodeBody(resp, &out); err != nil {
+	wm, err := c.c.send(q.Context(), http.MethodPost, "/v1/query", query, &out, q)
+	if err != nil {
 		return "", nil, err
 	}
 	return out.ID, wm, nil
 }
 
-// Update makes updates to an existing prepared query.
+// Update updates a prepared query that exists.
 func (c *PreparedQuery) Update(query *PreparedQueryDefinition, q *WriteOptions) (*WriteMeta, error) {
 	return c.c.write("/v1/query/"+query.ID, query, nil, q)
 }
 
-// List is used to fetch all the prepared queries (always requires a management
-// token).
+// List returns all the prepared queries. It always needs a management token.
 func (c *PreparedQuery) List(q *QueryOptions) ([]*PreparedQueryDefinition, *QueryMeta, error) {
-	var out []*PreparedQueryDefinition
-	qm, err := c.c.query("/v1/query", &out, q)
-	if err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
+	return queryValue[[]*PreparedQueryDefinition](q.Context(), c.c, "/v1/query", nil, q)
 }
 
-// Get is used to fetch a specific prepared query.
+// Get returns the prepared query with the ID queryID.
 func (c *PreparedQuery) Get(queryID string, q *QueryOptions) ([]*PreparedQueryDefinition, *QueryMeta, error) {
-	var out []*PreparedQueryDefinition
-	qm, err := c.c.query("/v1/query/"+queryID, &out, q)
-	if err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
+	return queryValue[[]*PreparedQueryDefinition](q.Context(), c.c, "/v1/query/"+queryID, nil, q)
 }
 
-// Delete is used to delete a specific prepared query.
+// Delete deletes the prepared query with the ID queryID.
 func (c *PreparedQuery) Delete(queryID string, q *WriteOptions) (*WriteMeta, error) {
-	r := c.c.newRequest("DELETE", "/v1/query/"+queryID)
-	r.setWriteOptions(q)
-	rtt, resp, err := c.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	wm := &WriteMeta{}
-	wm.RequestTime = rtt
-	return wm, nil
+	return c.c.send(q.Context(), http.MethodDelete, "/v1/query/"+queryID, nil, nil, q)
 }
 
-// Execute is used to execute a specific prepared query. You can execute using
-// a query ID or name.
+// Execute runs a prepared query. queryIDOrName is the ID or the name of the
+// query.
 func (c *PreparedQuery) Execute(queryIDOrName string, q *QueryOptions) (*PreparedQueryExecuteResponse, *QueryMeta, error) {
-	var out *PreparedQueryExecuteResponse
-	qm, err := c.c.query("/v1/query/"+queryIDOrName+"/execute", &out, q)
-	if err != nil {
-		return nil, nil, err
-	}
-	return out, qm, nil
+	return queryValue[*PreparedQueryExecuteResponse](q.Context(), c.c, "/v1/query/"+queryIDOrName+"/execute", nil, q)
 }

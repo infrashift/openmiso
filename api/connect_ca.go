@@ -12,26 +12,26 @@ import (
 
 // CAConfig is the structure for the Connect CA configuration.
 type CAConfig struct {
-	// Provider is the CA provider implementation to use.
+	// Provider is the name of the CA provider that the cluster uses.
 	Provider string
 
-	// Configuration is arbitrary configuration for the provider. This
-	// should only contain primitive values and containers (such as lists
-	// and maps).
+	// Config is the configuration of the provider. It can have any keys.
+	// Put only primitive values and containers (for example lists and maps)
+	// in it.
 	Config map[string]interface{}
 
-	// State is read-only data that the provider might have persisted for use
-	// after restart or leadership transition. For example this might include
-	// UUIDs of resources it has created. Setting this when writing a
-	// configuration is an error.
+	// State is data that the provider can keep for use after a restart or a
+	// change of the leader. You can only read it. For example, it can contain
+	// the UUIDs of resources that the provider made. It is an error to set
+	// State when you write a configuration.
 	State map[string]string
 
-	// ForceWithoutCrossSigning indicates that the CA reconfiguration should go
-	// ahead even if the current CA is unable to cross sign certificates. This
-	// risks temporary connection failures during the rollout as new leafs will be
-	// rejected by proxies that have not yet observed the new root cert but is the
-	// only option if a CA that doesn't support cross signing needs to be
-	// reconfigured or mirated away from.
+	// ForceWithoutCrossSigning tells the server to change the CA configuration
+	// also when the current CA cannot cross-sign certificates. During the
+	// rollout, a proxy that does not have the new root certificate yet rejects
+	// the new leaf certificates. Some connections can fail for a short time.
+	// But it is the only option to change or replace a CA that cannot
+	// cross-sign.
 	ForceWithoutCrossSigning bool
 
 	CreateIndex uint64
@@ -72,7 +72,7 @@ func ParseConsulCAConfig(raw map[string]interface{}) (*ConsulCAProviderConfig, e
 	}
 
 	if err := decoder.Decode(raw); err != nil {
-		return nil, fmt.Errorf("error decoding config: %s", err)
+		return nil, fmt.Errorf("error decoding config: %w", err)
 	}
 
 	return &config, nil
@@ -85,9 +85,9 @@ type CARootList struct {
 	Roots        []*CARoot
 }
 
-// CARoot represents a root CA certificate that is trusted.
+// CARoot is a root CA certificate that the cluster trusts.
 type CARoot struct {
-	// ID is a globally unique ID (UUID) representing this CA root.
+	// ID is the globally unique ID (UUID) of this CA root.
 	ID string
 
 	// Name is a human-friendly name for this CA root. This value is
@@ -97,30 +97,29 @@ type CARoot struct {
 	// RootCertPEM is the PEM-encoded public certificate.
 	RootCertPEM string `json:"RootCert"`
 
-	// Active is true if this is the current active CA. This must only
-	// be true for exactly one CA. For any method that modifies roots in the
-	// state store, tests should be written to verify that multiple roots
-	// cannot be active.
+	// Active is true if this is the current active CA. Only one CA can be
+	// active. For each method that changes roots in the state store, write
+	// tests that make sure that two or more roots cannot be active.
 	Active bool
 
 	CreateIndex uint64
 	ModifyIndex uint64
 }
 
-// LeafCert is a certificate that has been issued by a Connect CA.
+// LeafCert is a certificate that a Connect CA issued.
 type LeafCert struct {
-	// SerialNumber is the unique serial number for this certificate.
-	// This is encoded in standard hex separated by :.
+	// SerialNumber is the unique serial number for this certificate. Its
+	// format is standard hex with a `:` between the bytes.
 	SerialNumber string
 
 	// CertPEM and PrivateKeyPEM are the PEM-encoded certificate and private
-	// key for that cert, respectively. This should not be stored in the
-	// state store, but is present in the sign API response.
+	// key for that certificate. Do not keep them in the state store. The
+	// response of the sign API contains them.
 	CertPEM       string `json:",omitempty"`
 	PrivateKeyPEM string `json:",omitempty"`
 
-	// Service is the name of the service for which the cert was issued.
-	// ServiceURI is the cert URI value.
+	// Service is the name of the service that the CA issued the certificate
+	// for. ServiceURI is the URI value of the certificate.
 	Service    string
 	ServiceURI string
 
@@ -133,69 +132,17 @@ type LeafCert struct {
 	ModifyIndex uint64
 }
 
-// CARoots queries the list of available roots.
+// CARoots returns the list of the CA roots that are available.
 func (h *Connect) CARoots(q *QueryOptions) (*CARootList, *QueryMeta, error) {
-	r := h.c.newRequest("GET", "/v1/connect/ca/roots")
-	r.setQueryOptions(q)
-	rtt, resp, err := h.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	var out CARootList
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return &out, qm, nil
+	return queryPointer[CARootList](q.Context(), h.c, "/v1/connect/ca/roots", nil, q)
 }
 
 // CAGetConfig returns the current CA configuration.
 func (h *Connect) CAGetConfig(q *QueryOptions) (*CAConfig, *QueryMeta, error) {
-	r := h.c.newRequest("GET", "/v1/connect/ca/configuration")
-	r.setQueryOptions(q)
-	rtt, resp, err := h.c.doRequest(r)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, nil, err
-	}
-
-	qm := &QueryMeta{}
-	parseQueryMeta(resp, qm)
-	qm.RequestTime = rtt
-
-	var out CAConfig
-	if err := decodeBody(resp, &out); err != nil {
-		return nil, nil, err
-	}
-	return &out, qm, nil
+	return queryPointer[CAConfig](q.Context(), h.c, "/v1/connect/ca/configuration", nil, q)
 }
 
 // CASetConfig sets the current CA configuration.
 func (h *Connect) CASetConfig(conf *CAConfig, q *WriteOptions) (*WriteMeta, error) {
-	r := h.c.newRequest("PUT", "/v1/connect/ca/configuration")
-	r.setWriteOptions(q)
-	r.obj = conf
-	rtt, resp, err := h.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	wm := &WriteMeta{}
-	wm.RequestTime = rtt
-	return wm, nil
+	return h.c.write("/v1/connect/ca/configuration", conf, nil, q)
 }

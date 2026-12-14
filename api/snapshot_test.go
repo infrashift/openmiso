@@ -5,6 +5,7 @@ package api
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,6 @@ import (
 func TestAPI_Snapshot(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 	// Place an initial key into the store.
@@ -40,9 +40,9 @@ func TestAPI_Snapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer snap.Close()
+	closeSnapshotOnCleanup(t, snap)
 
-	// Sanity check th query metadata.
+	// Do a check of the query metadata.
 	if qm.LastIndex == 0 || !qm.KnownLeader ||
 		qm.RequestTime == 0 {
 		t.Fatalf("bad: %v", qm)
@@ -50,7 +50,7 @@ func TestAPI_Snapshot(t *testing.T) {
 
 	// Overwrite the key's value.
 	key.Value = []byte("goodbye")
-	if _, err := kv.Put(key, nil); err != nil {
+	if _, err = kv.Put(key, nil); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -67,7 +67,7 @@ func TestAPI_Snapshot(t *testing.T) {
 	}
 
 	// Restore the snapshot.
-	if err := snapshot.Restore(nil, snap); err != nil {
+	if err = snapshot.Restore(nil, snap); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 
@@ -86,8 +86,7 @@ func TestAPI_Snapshot(t *testing.T) {
 
 func TestAPI_Snapshot_Options(t *testing.T) {
 	t.Parallel()
-	c, s := makeACLClient(t)
-	defer s.Stop()
+	c, _ := makeACLClient(t)
 
 	// Try to take a snapshot with a bad token.
 	snapshot := c.Snapshot()
@@ -102,20 +101,20 @@ func TestAPI_Snapshot_Options(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// This should work with a valid token.
+	// A valid token gives a snapshot.
 	snap, _, err := snapshot.Save(&QueryOptions{Token: "root"})
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer snap.Close()
+	closeSnapshotOnCleanup(t, snap)
 
-	// This should work with a stale snapshot. This doesn't have good feedback
-	// that the stale option was sent, but it makes sure nothing bad happens.
+	// A stale snapshot also operates. The test cannot see that the request
+	// sends the stale option, but it makes sure that no error occurs.
 	snap, _, err = snapshot.Save(&QueryOptions{Token: "root", AllowStale: true})
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer snap.Close()
+	closeSnapshotOnCleanup(t, snap)
 
 	// Try to restore a snapshot with a bad token.
 	null := bytes.NewReader([]byte(""))
@@ -131,8 +130,16 @@ func TestAPI_Snapshot_Options(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// This should work.
-	if err := snapshot.Restore(&WriteOptions{Token: "root"}, snap); err != nil {
+	// A valid token restores the snapshot.
+	if err = snapshot.Restore(&WriteOptions{Token: "root"}, snap); err != nil {
 		t.Fatalf("err: %v", err)
 	}
+}
+
+// closeSnapshotOnCleanup closes c when the test ends.
+func closeSnapshotOnCleanup(t *testing.T, c io.Closer) {
+	t.Helper()
+	t.Cleanup(func() {
+		_ = c.Close() //nolint:errcheck // the test is complete, so a close error does not change the result. semscope: allow(NASA-P10-07) the same reason.
+	})
 }

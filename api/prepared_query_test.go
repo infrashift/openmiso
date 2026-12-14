@@ -12,8 +12,7 @@ import (
 
 func TestAPI_PreparedQuery(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	// Set up a node and a service.
 	reg := &CatalogRegistration{
@@ -121,8 +120,9 @@ func TestAPI_PreparedQuery(t *testing.T) {
 		t.Fatalf("bad datacenter: %v", results)
 	}
 
-	// Add new node with failing health check.
-	reg2 := reg
+	// Add a new node with a health check that fails. Copy the registration,
+	// so that the change of the node name does not change reg.
+	reg2 := *reg
 	reg2.Node = "failingnode"
 	reg2.Check = &AgentCheck{
 		Node:        "failingnode",
@@ -132,15 +132,15 @@ func TestAPI_PreparedQuery(t *testing.T) {
 		Status:      "critical",
 	}
 	retry.Run(t, func(r *retry.R) {
-		if _, err := catalog.Register(reg2, nil); err != nil {
-			r.Fatal(err)
+		if _, regErr := catalog.Register(&reg2, nil); regErr != nil {
+			r.Fatal(regErr)
 		}
-		if _, _, err := catalog.Node("failingnode", nil); err != nil {
-			r.Fatal(err)
+		if _, _, nodeErr := catalog.Node("failingnode", nil); nodeErr != nil {
+			r.Fatal(nodeErr)
 		}
 	})
 
-	// Execute by ID. Should return only healthy node.
+	// Execute by ID. Expect only the healthy node.
 	results, _, err = query.Execute(def.ID, nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -152,14 +152,15 @@ func TestAPI_PreparedQuery(t *testing.T) {
 		t.Fatalf("bad: %v", results)
 	}
 
-	// Update PQ with ignore rule for the failing check
+	// Update the prepared query, so that it ignores the check that fails.
 	def.Service.IgnoreCheckIDs = []string{"failingcheck"}
 	_, err = query.Update(def, nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
 	}
 
-	// Execute by ID. Should return BOTH nodes ignoring the failing check.
+	// Execute by ID. Expect both nodes, because the query ignores the check
+	// that fails.
 	results, _, err = query.Execute(def.ID, nil)
 	if err != nil {
 		t.Fatalf("err: %s", err)
@@ -186,8 +187,7 @@ func TestAPI_PreparedQuery(t *testing.T) {
 
 func TestAPI_PreparedQueryRemoveEmptyTags(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	def := &PreparedQueryDefinition{
 		Name: "test",

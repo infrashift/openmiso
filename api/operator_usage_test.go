@@ -12,7 +12,6 @@ import (
 func TestAPI_OperatorUsage(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 	s.WaitForSerfCheck(t)
 
 	registerService := func(svc *AgentService) {

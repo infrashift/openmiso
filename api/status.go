@@ -3,68 +3,36 @@
 
 package api
 
-// Status can be used to query the Status endpoints
+// Status gives access to the status endpoints.
 type Status struct {
 	c *Client
 }
 
-// Status returns a handle to the status endpoints
+// Status returns a handle to the status endpoints.
 func (c *Client) Status() *Status {
 	return &Status{c}
 }
 
-// Leader is used to query for a known leader
+// LeaderWithQueryOptions returns the address of the known leader. It sends
+// the query options q with the request.
 func (s *Status) LeaderWithQueryOptions(q *QueryOptions) (string, error) {
-	r := s.c.newRequest("GET", "/v1/status/leader")
-
-	if q != nil {
-		r.setQueryOptions(q)
-	}
-
-	_, resp, err := s.c.doRequest(r)
-	if err != nil {
-		return "", err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return "", err
-	}
-
-	var leader string
-	if err := decodeBody(resp, &leader); err != nil {
-		return "", err
-	}
-	return leader, nil
+	leader, _, err := queryValue[string](q.Context(), s.c, "/v1/status/leader", nil, q)
+	return leader, err
 }
 
+// Leader returns the address of the known leader.
 func (s *Status) Leader() (string, error) {
 	return s.LeaderWithQueryOptions(nil)
 }
 
-// Peers is used to query for a known raft peers
+// PeersWithQueryOptions returns the addresses of the known Raft peers. It
+// sends the query options q with the request.
 func (s *Status) PeersWithQueryOptions(q *QueryOptions) ([]string, error) {
-	r := s.c.newRequest("GET", "/v1/status/peers")
-
-	if q != nil {
-		r.setQueryOptions(q)
-	}
-
-	_, resp, err := s.c.doRequest(r)
-	if err != nil {
-		return nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return nil, err
-	}
-
-	var peers []string
-	if err := decodeBody(resp, &peers); err != nil {
-		return nil, err
-	}
-	return peers, nil
+	peers, _, err := queryValue[[]string](q.Context(), s.c, "/v1/status/peers", nil, q)
+	return peers, err
 }
 
+// Peers returns the addresses of the known Raft peers.
 func (s *Status) Peers() ([]string, error) {
 	return s.PeersWithQueryOptions(nil)
 }

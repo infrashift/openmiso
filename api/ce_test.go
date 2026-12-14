@@ -3,9 +3,9 @@
 
 package api
 
-// The following defaults return "default" in enterprise and "" in CE.
-// This constant is useful when a default value is needed for an
-// operation that will reject non-empty values in CE.
+// These defaults are `"default"` in the enterprise version and `""` in CE.
+// Use these constants when an operation needs a default value. In CE, the
+// operation refuses a value that is not empty.
 const (
 	defaultNamespace = ""
 	defaultPartition = ""

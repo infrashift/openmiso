@@ -18,7 +18,6 @@ import (
 func TestAPI_ClientTxn(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 
@@ -95,9 +94,9 @@ func TestAPI_ClientTxn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	defer session.Destroy(id, nil)
+	t.Cleanup(func() { destroySession(t, session, id) })
 
-	// Acquire and get the key via a transaction, but don't supply a valid
+	// Lock and get the key in a transaction, but do not give a valid
 	// session.
 	key := testKey()
 	value := []byte("test")
@@ -373,7 +372,7 @@ func TestAPI_ClientTxn(t *testing.T) {
 		require.Equal(r, expected, ret.Results)
 	})
 
-	// Sanity check using the regular GET API.
+	// Do a check with the usual GET API.
 	kv := c.KV()
 	pair, meta, err := kv.Get(key, nil)
 	if err != nil {

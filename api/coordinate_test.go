@@ -16,8 +16,7 @@ import (
 
 func TestAPI_CoordinateDatacenters(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	coord := c.Coordinate()
 	retry.Run(t, func(r *retry.R) {
@@ -34,8 +33,7 @@ func TestAPI_CoordinateDatacenters(t *testing.T) {
 
 func TestAPI_CoordinateNodes(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	coord := c.Coordinate()
 	retry.Run(t, func(r *retry.R) {
@@ -44,17 +42,15 @@ func TestAPI_CoordinateNodes(t *testing.T) {
 			r.Fatal(err)
 		}
 
-		// There's not a good way to populate coordinates without
-		// waiting for them to calculate and update, so the best
-		// we can do is call the endpoint and make sure we don't
-		// get an error.
+		// The agent must calculate and update the coordinates. The test
+		// cannot wait for this in a simple way, so it only calls the endpoint
+		// and makes sure that no error occurs.
 	})
 }
 
 func TestAPI_CoordinateNode(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	coord := c.Coordinate()
 	retry.Run(t, func(r *retry.R) {
@@ -63,17 +59,15 @@ func TestAPI_CoordinateNode(t *testing.T) {
 			r.Fatal(err)
 		}
 
-		// There's not a good way to populate coordinates without
-		// waiting for them to calculate and update, so the best
-		// we can do is call the endpoint and make sure we don't
-		// get an error.
+		// The agent must calculate and update the coordinates. The test
+		// cannot wait for this in a simple way, so it only calls the endpoint
+		// and makes sure that no error occurs.
 	})
 }
 
 func TestAPI_CoordinateUpdate(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
 	s.WaitForSerfCheck(t)
 	node := "foo"

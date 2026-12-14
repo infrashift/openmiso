@@ -4,14 +4,11 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-viper/mapstructure/v2"
@@ -633,7 +630,7 @@ func (conf *ConfigEntries) set(entry ConfigEntry, params map[string]string, w *W
 		r.params.Set(param, value)
 	}
 	r.obj = entry
-	return conf.doBoolRequest(r)
+	return conf.c.doBoolRequest(r)
 }
 
 // Delete deletes the config entry of the kind kind with the name name.
@@ -660,26 +657,5 @@ func (conf *ConfigEntries) delete(kind, name string, params map[string]string, w
 	for param, value := range params {
 		r.params.Set(param, value)
 	}
-	return conf.doBoolRequest(r)
-}
-
-// doBoolRequest sends r and returns true if the response body has "true".
-func (conf *ConfigEntries) doBoolRequest(r *request) (bool, *WriteMeta, error) {
-	rtt, resp, err := conf.c.doRequest(r)
-	if err != nil {
-		return false, nil, err
-	}
-	defer closeResponseBody(resp)
-	if err := requireOK(resp); err != nil {
-		return false, nil, err
-	}
-
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, resp.Body); err != nil {
-		return false, nil, fmt.Errorf("Failed to read response: %w", err) //nolint:staticcheck // ST1005: the public API keeps the Consul error text (ADR-0023).
-	}
-	res := strings.Contains(buf.String(), "true")
-
-	wm := &WriteMeta{RequestTime: rtt}
-	return res, wm, nil
+	return conf.c.doBoolRequest(r)
 }

@@ -10,17 +10,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testClusterID is the Consul cluster ID for testing.
+// testClusterID is the Consul cluster ID for the tests.
 //
-// NOTE: this is explicitly duplicated from agent/connect:TestClusterID
+// NOTE: This is a copy of `agent/connect:TestClusterID`. The copy is on
+// purpose.
 const testClusterID = "11111111-2222-3333-4444-555555555555"
 
 func TestAPI_DiscoveryChain_Get(t *testing.T) {
 	t.Parallel()
 	c, s := makeClient(t)
-	defer s.Stop()
 
-	config_entries := c.ConfigEntries()
+	configEntries := c.ConfigEntries()
 	discoverychain := c.DiscoveryChain()
 
 	s.WaitForActiveCARoot(t)
@@ -107,7 +107,7 @@ func TestAPI_DiscoveryChain_Get(t *testing.T) {
 	}))
 
 	{ // Now create one config entry.
-		ok, _, err := config_entries.Set(&ServiceResolverConfigEntry{
+		ok, _, err := configEntries.Set(&ServiceResolverConfigEntry{
 			Kind:           ServiceResolver,
 			Name:           "web",
 			ConnectTimeout: 33 * time.Second,

@@ -10,8 +10,7 @@ import (
 
 func TestAPI_OperatorRaftGetConfiguration(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	operator := c.Operator()
 	out, err := operator.RaftGetConfiguration(nil)
@@ -27,8 +26,7 @@ func TestAPI_OperatorRaftGetConfiguration(t *testing.T) {
 
 func TestAPI_OperatorRaftRemovePeerByAddress(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	// If we get this error, it proves we sent the address all the way
 	// through.
@@ -42,8 +40,7 @@ func TestAPI_OperatorRaftRemovePeerByAddress(t *testing.T) {
 
 func TestAPI_OperatorRaftLeaderTransfer(t *testing.T) {
 	t.Parallel()
-	c, s := makeClient(t)
-	defer s.Stop()
+	c, _ := makeClient(t)
 
 	// If we get this error, it proves we sent the address all the way
 	// through.
