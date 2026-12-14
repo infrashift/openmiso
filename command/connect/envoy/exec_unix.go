@@ -4,6 +4,7 @@
 package envoy
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -15,11 +16,6 @@ import (
 
 	"golang.org/x/sys/unix"
 )
-
-// testSelfExecOverride is a way for the tests to no fork-bomb themselves by
-// self-executing the whole test suite for each case recursively. It's gross but
-// the least gross option I could think of.
-var testSelfExecOverride string
 
 func isHotRestartOption(s string) bool {
 	restartOpts := []string{
@@ -50,17 +46,17 @@ func hasHotRestartOption(argSets ...[]string) bool {
 	return false
 }
 
-// execArgs returns the command and args used to execute a binary. By default it
-// will return a command of os.Executable with the args unmodified. This is a shim
-// for testing, and can be overridden to execute using 'go run' instead.
-var execArgs = func(args ...string) (string, []string, error) {
+// execArgs returns the command and the arguments that run a subcommand of
+// this binary. By default the command is os.Executable, and the arguments do
+// not change. The tests replace it with a function that uses 'go run'.
+var execArgs = func(args ...string) (string, []string, error) { //nolint:gochecknoglobals // the tests replace the function with one that uses 'go run'. semscope: allow(NASA-P10-06) the tests replace the function with one that uses 'go run'.
 	execPath, err := os.Executable()
 	if err != nil {
 		return "", nil, err
 	}
 
 	if strings.HasSuffix(execPath, "/envoy.test") {
-		return "", nil, fmt.Errorf("set execArgs to use 'go run' instead of doing a self-exec")
+		return "", nil, errors.New("set execArgs to use 'go run' instead of doing a self-exec")
 	}
 
 	return execPath, args, nil
@@ -70,7 +66,7 @@ func makeBootstrapPipe(bootstrapJSON []byte) (string, error) {
 	pipeFile := filepath.Join(os.TempDir(),
 		fmt.Sprintf("envoy-%x-bootstrap.json", time.Now().UnixNano()+int64(os.Getpid())))
 
-	err := syscall.Mkfifo(pipeFile, 0600)
+	err := syscall.Mkfifo(pipeFile, 0o600)
 	if err != nil {
 		return pipeFile, err
 	}
@@ -80,10 +76,12 @@ func makeBootstrapPipe(bootstrapJSON []byte) (string, error) {
 		return pipeFile, err
 	}
 
-	// Exec the pipe-bootstrap internal sub-command which will write the bootstrap
-	// from STDIN to the named pipe (once Envoy opens it) and then clean up the
-	// file for us.
-	cmd := exec.Command(binary, args...)
+	// Start the internal pipe-bootstrap subcommand. It writes the bootstrap
+	// from STDIN to the named pipe when Envoy opens the pipe. Then it removes
+	// the file.
+	// The child process must not stop with this process. So its context
+	// has no cancel.
+	cmd := exec.CommandContext(context.Background(), binary, args...) //nolint:gosec // G204: the binary is this program, and the arguments are fixed.
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()
@@ -95,44 +93,45 @@ func makeBootstrapPipe(bootstrapJSON []byte) (string, error) {
 		return pipeFile, err
 	}
 
-	// Write the config
+	// Write the config. Close STDIN also after a write error.
 	n, err := stdin.Write(bootstrapJSON)
-	// Close STDIN whether it was successful or not
-	_ = stdin.Close()
+	closeErr := stdin.Close()
 	if err != nil {
 		return pipeFile, err
 	}
 	if n < len(bootstrapJSON) {
-		return pipeFile, fmt.Errorf("failed writing boostrap to child STDIN: %s", err)
+		return pipeFile, fmt.Errorf("failed writing bootstrap to child STDIN: wrote %d of %d bytes", n, len(bootstrapJSON))
+	}
+	if closeErr != nil {
+		return pipeFile, closeErr
 	}
 
-	// We can't wait for the process since we need to exec into Envoy before it
-	// will be able to complete so it will be remain as a zombie until Envoy is
-	// killed then will be reaped by the init process (pid 0). This is all a bit
-	// gross but the cleanest workaround I can think of for Envoy 1.10 not
-	// supporting /dev/fd/<fd> config paths any more. So we are done and leaving
-	// the child to run it's course without reaping it.
+	// The command does not wait for the child process. The child completes
+	// only after Envoy opens the pipe, and Envoy starts after the exec below.
+	// The child stays as a zombie until Envoy stops. Then the init process
+	// (pid 1) reaps it. Envoy 1.10 and later do not accept /dev/fd/<fd>
+	// config paths, so the command uses this pipe.
 	return pipeFile, nil
 }
 
 func execEnvoy(binary string, prefixArgs, suffixArgs []string, bootstrapJSON []byte) error {
 	pipeFile, err := makeBootstrapPipe(bootstrapJSON)
 	if err != nil {
-		os.RemoveAll(pipeFile)
+		if rmErr := os.RemoveAll(pipeFile); rmErr != nil {
+			return errors.Join(err, rmErr)
+		}
 		return err
 	}
-	// We don't defer a cleanup since we are about to Exec into Envoy which means
-	// defer will never fire. The child process cleans up for us in the happy
-	// path.
+	// Do not defer a cleanup. The exec into Envoy below replaces this
+	// process, so a deferred function does not run. When all goes well, the
+	// child process removes the pipe.
 
-	// We default to disabling hot restart because it makes it easier to run
-	// multiple envoys locally for testing without them trying to share memory and
-	// unix sockets and complain about being different IDs. But if user is
-	// actually configuring hot-restart explicitly with the --restart-epoch option
-	// then don't disable it!
+	// By default the command disables hot restart. Then two or more local
+	// Envoy instances do not share memory and Unix sockets. When the user
+	// sets a hot restart option, such as --restart-epoch, keep hot restart.
 	disableHotRestart := !hasHotRestartOption(prefixArgs, suffixArgs)
 
-	// First argument needs to be the executable name.
+	// The first argument must be the name of the executable.
 	envoyArgs := []string{binary}
 	envoyArgs = append(envoyArgs, prefixArgs...)
 	envoyArgs = append(envoyArgs, "--config-path", pipeFile)
@@ -141,7 +140,7 @@ func execEnvoy(binary string, prefixArgs, suffixArgs []string, bootstrapJSON []b
 	}
 	envoyArgs = append(envoyArgs, suffixArgs...)
 
-	// Exec
+	// Replace this process with Envoy.
 	if err = unix.Exec(binary, envoyArgs, os.Environ()); err != nil {
 		return errors.New("Failed to exec envoy: " + err.Error())
 	}

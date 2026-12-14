@@ -50,7 +50,7 @@ func TestServiceAddressValue_String(t *testing.T) {
 }
 
 func TestServiceAddressValue_Set(t *testing.T) {
-	var testcases = []struct {
+	testcases := []struct {
 		name          string
 		input         string
 		expectedErr   string
@@ -78,7 +78,7 @@ func TestServiceAddressValue_Set(t *testing.T) {
 			},
 		},
 		{
-			name:        "invalid addres",
+			name:        "invalid address",
 			input:       "not-an-ip-address",
 			expectedErr: "not an IP address",
 		},

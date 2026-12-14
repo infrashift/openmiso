@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFlagUpstreams_impl(t *testing.T) {
+func TestFlagUpstreams_impl(_ *testing.T) {
 	var _ flag.Value = new(FlagUpstreams)
 }
 
@@ -106,15 +106,14 @@ func TestFlagUpstreams(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
-
 			var actual map[string]proxy.UpstreamConfig
 			f := (*FlagUpstreams)(&actual)
 
 			var err error
 			for _, input := range tc.Input {
 				err = f.Set(input)
-				// Note we only test the last error. This could make some
-				// test failures confusing but it shouldn't be too bad.
+				// The test examines only the last error. So some test failures can be
+				// hard to understand. This is acceptable.
 			}
 			if tc.Error != "" {
 				require.Error(t, err)

@@ -33,7 +33,7 @@ func TestConnectCASetConfigCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 	ui := cli.NewMockUi()

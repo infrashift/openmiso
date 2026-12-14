@@ -1,9 +1,13 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package envoy holds the "miso connect envoy" command. The command makes the
+// bootstrap configuration of Envoy. It can also start Envoy with this
+// configuration.
 package envoy
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -32,13 +36,19 @@ import (
 	"github.com/infrashift/openmiso/tlsutil"
 )
 
+// New returns the "miso connect envoy" command. It writes to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
 	return c
 }
 
+// DefaultAdminAccessLogPath is the default value of the
+// -admin-access-log-path flag.
 const DefaultAdminAccessLogPath = "/dev/null"
+
+// dialTimeout is the time limit of the test connection to the xDS address.
+const dialTimeout = 3 * time.Second
 
 type cmd struct {
 	UI     cli.Ui
@@ -48,7 +58,7 @@ type cmd struct {
 	client *api.Client
 	logger hclog.Logger
 
-	// flags
+	// The values of the flags.
 	meshGateway              bool
 	gateway                  string
 	proxyID                  string
@@ -72,7 +82,7 @@ type cmd struct {
 	ignoreEnvoyCompatibility bool
 	enableLogging            bool
 
-	// mesh gateway registration information
+	// The data for the registration of a gateway.
 	register           bool
 	lanAddress         ServiceAddressValue
 	wanAddress         ServiceAddressValue
@@ -87,54 +97,65 @@ type cmd struct {
 	gatewaySvcName string
 	gatewayKind    api.ServiceKind
 
-	dialFunc func(network string, address string) (net.Conn, error)
+	// dialer opens the test connection to the xDS address. The tests replace
+	// it.
+	dialer contextDialer
+}
+
+// contextDialer opens a network connection. A *net.Dialer is a
+// contextDialer.
+type contextDialer interface {
+	DialContext(ctx context.Context, network, address string) (net.Conn, error)
 }
 
 const meshGatewayVal = "mesh"
 
-var supportedGateways = map[string]api.ServiceKind{
-	"api":         api.ServiceKindAPIGateway,
-	"mesh":        api.ServiceKindMeshGateway,
-	"terminating": api.ServiceKindTerminatingGateway,
-	"ingress":     api.ServiceKindIngressGateway,
+// gatewayKindOf returns the service kind of a gateway type name. The bool is
+// false when the name is not a known gateway type.
+func gatewayKindOf(name string) (api.ServiceKind, bool) {
+	switch name {
+	case "api":
+		return api.ServiceKindAPIGateway, true
+	case meshGatewayVal:
+		return api.ServiceKindMeshGateway, true
+	case "terminating":
+		return api.ServiceKindTerminatingGateway, true
+	case "ingress":
+		return api.ServiceKindIngressGateway, true
+	default:
+		return "", false
+	}
 }
 
 func (c *cmd) init() {
 	c.flags = flag.NewFlagSet("", flag.ContinueOnError)
 
+	c.initProxyFlags()
+	c.initEnvoyFlags()
+	c.initGatewayFlags()
+	c.initPrometheusFlags()
+
+	c.http = &flags.HTTPFlags{}
+	flags.Merge(c.flags, c.http.ClientFlags())
+	flags.Merge(c.flags, c.http.MultiTenancyFlags())
+	c.help = flags.Usage(help, c.flags)
+
+	c.dialer = &net.Dialer{Timeout: dialTimeout}
+}
+
+// initProxyFlags adds the flags that find the proxy and the agent.
+func (c *cmd) initProxyFlags() {
 	c.flags.StringVar(&c.proxyID, "proxy-id", os.Getenv("CONNECT_PROXY_ID"),
 		"The proxy's ID on the local agent.")
 
 	c.flags.StringVar(&c.nodeName, "node-name", "",
 		"[Experimental] The node name where the proxy service is registered. It requires proxy-id to be specified. ")
 
-	// Deprecated in favor of `gateway`
-	c.flags.BoolVar(&c.meshGateway, "mesh-gateway", false,
-		"Configure Envoy as a Mesh Gateway.")
-
-	c.flags.StringVar(&c.gateway, "gateway", "",
-		"The type of gateway to register. One of: terminating, ingress, or mesh")
-
 	c.flags.StringVar(&c.sidecarFor, "sidecar-for", os.Getenv("CONNECT_SIDECAR_FOR"),
 		"The ID of a service instance on the local agent that this proxy should "+
 			"become a sidecar for. It requires that the proxy service is registered "+
 			"with the agent as a connect-proxy with Proxy.DestinationServiceID set "+
 			"to this value. If more than one such proxy is registered it will fail.")
-
-	c.flags.StringVar(&c.envoyBin, "envoy-binary", "",
-		"The full path to the envoy binary to run. By default will just search "+
-			"$PATH. Ignored if -bootstrap is used.")
-
-	c.flags.StringVar(&c.adminAccessLogPath, "admin-access-log-path", DefaultAdminAccessLogPath,
-		"DEPRECATED: use proxy-defaults.accessLogs to set Envoy access logs.")
-
-	c.flags.StringVar(&c.adminBind, "admin-bind", "localhost:19000",
-		"The address:port to start envoy's admin server on. Envoy requires this "+
-			"but care must be taken to ensure it's not exposed to an untrusted network "+
-			"as it has full control over the secrets and config of the proxy.")
-
-	c.flags.BoolVar(&c.bootstrap, "bootstrap", false,
-		"Generate the bootstrap.json but don't exec envoy")
 
 	c.flags.BoolVar(&c.disableCentralConfig, "no-central-config", false,
 		"By default the proxy's bootstrap configuration can be customized "+
@@ -156,23 +177,64 @@ func (c *cmd) init() {
 			"with the OpenMiso agent through xDS. This can also be specified via the "+
 			"MISO_GRPC_CAPATH environment variable.")
 
-	// Deprecated, no longer needed, keeping it around to not break back compat
+	c.flags.BoolVar(&c.enableLogging, "enable-config-gen-logging", false,
+		"Output debug log messages during config generation")
+}
+
+// initEnvoyFlags adds the flags that control Envoy and its bootstrap.
+func (c *cmd) initEnvoyFlags() {
+	c.flags.StringVar(&c.envoyBin, "envoy-binary", "",
+		"The full path to the envoy binary to run. By default will just search "+
+			"$PATH. Ignored if -bootstrap is used.")
+
+	c.flags.StringVar(&c.adminAccessLogPath, "admin-access-log-path", DefaultAdminAccessLogPath,
+		"DEPRECATED: use proxy-defaults.accessLogs to set Envoy access logs.")
+
+	c.flags.StringVar(&c.adminBind, "admin-bind", "localhost:19000",
+		"The address:port to start envoy's admin server on. Envoy requires this "+
+			"but care must be taken to ensure it's not exposed to an untrusted network "+
+			"as it has full control over the secrets and config of the proxy.")
+
+	c.flags.BoolVar(&c.bootstrap, "bootstrap", false,
+		"Generate the bootstrap.json but don't exec envoy")
+
+	// The command does not use this flag. The flag stays for old scripts.
 	c.flags.StringVar(&c.envoyVersion, "envoy-version", xdscommon.EnvoyVersions()[0],
 		"This is a legacy flag that is currently not used but was formerly used to set the "+
 			"version for the envoy binary that gets invoked by OpenMiso. This is no longer "+
 			"necessary as OpenMiso will invoke the binary at a path set by -envoy-binary "+
 			"or whichever envoy binary it finds in $PATH")
 
+	c.flags.StringVar(&c.envoyReadyBindAddress, "envoy-ready-bind-address", "",
+		"The address on which Envoy's readiness probe is available.")
+	c.flags.IntVar(&c.envoyReadyBindPort, "envoy-ready-bind-port", 0,
+		"The port on which Envoy's readiness probe is available.")
+
+	c.flags.BoolVar(&c.omitDeprecatedTags, "omit-deprecated-tags", false,
+		"In OpenMiso 1.9.0 the format of metric tags for Envoy clusters was updated from consul.[service|dc|...] to "+
+			"miso.destination.[service|dc|...]. The old tags were preserved for backward compatibility, "+
+			"but can be disabled with this flag.")
+
+	c.flags.BoolVar(&c.ignoreEnvoyCompatibility, "ignore-envoy-compatibility", false,
+		"If set to `true`, this flag ignores the Envoy version compatibility check. We recommend setting this "+
+			"flag to `false` to ensure compatibility with Envoy and prevent potential issues. "+
+			"Default is `false`.")
+}
+
+// initGatewayFlags adds the flags for the gateways and their registration.
+func (c *cmd) initGatewayFlags() {
+	// The -gateway flag replaces this flag.
+	c.flags.BoolVar(&c.meshGateway, "mesh-gateway", false,
+		"Configure Envoy as a Mesh Gateway.")
+
+	c.flags.StringVar(&c.gateway, "gateway", "",
+		"The type of gateway to register. One of: terminating, ingress, or mesh")
+
 	c.flags.BoolVar(&c.register, "register", false,
 		"Register a new gateway service before configuring and starting Envoy")
 
 	c.flags.Var(&c.lanAddress, "address",
 		"LAN address to advertise in the gateway service registration")
-
-	c.flags.StringVar(&c.envoyReadyBindAddress, "envoy-ready-bind-address", "",
-		"The address on which Envoy's readiness probe is available.")
-	c.flags.IntVar(&c.envoyReadyBindPort, "envoy-ready-bind-port", 0,
-		"The port on which Envoy's readiness probe is available.")
 
 	c.flags.Var(&c.wanAddress, "wan-address",
 		"WAN address to advertise in the gateway service registration. For ingress gateways, "+
@@ -190,12 +252,10 @@ func (c *cmd) init() {
 
 	c.flags.StringVar(&c.deregAfterCritical, "deregister-after-critical", "6h",
 		"The amount of time the gateway services health check can be failing before being deregistered")
+}
 
-	c.flags.BoolVar(&c.omitDeprecatedTags, "omit-deprecated-tags", false,
-		"In OpenMiso 1.9.0 the format of metric tags for Envoy clusters was updated from consul.[service|dc|...] to "+
-			"miso.destination.[service|dc|...]. The old tags were preserved for backward compatibility,"+
-			"but can be disabled with this flag.")
-
+// initPrometheusFlags adds the flags for the Prometheus metrics endpoint.
+func (c *cmd) initPrometheusFlags() {
 	c.flags.StringVar(&c.prometheusBackendPort, "prometheus-backend-port", "",
 		"Sets the backend port for the 'prometheus_backend' cluster that envoy_prometheus_bind_addr will point to. "+
 			"Without this flag, envoy_prometheus_bind_addr would point to the 'self_admin' cluster where Envoy metrics are exposed. "+
@@ -221,25 +281,10 @@ func (c *cmd) init() {
 	c.flags.StringVar(&c.prometheusKeyFile, "prometheus-key-file", "",
 		"Path to a private key file for Envoy to use when serving TLS on the Prometheus metrics endpoint. "+
 			"Only applicable when envoy_prometheus_bind_addr is set in proxy config.")
-	c.flags.BoolVar(&c.ignoreEnvoyCompatibility, "ignore-envoy-compatibility", false,
-		"If set to `true`, this flag ignores the Envoy version compatibility check. We recommend setting this "+
-			"flag to `false` to ensure compatibility with Envoy and prevent potential issues. "+
-			"Default is `false`.")
-
-	c.flags.BoolVar(&c.enableLogging, "enable-config-gen-logging", false,
-		"Output debug log messages during config generation")
-
-	c.http = &flags.HTTPFlags{}
-	flags.Merge(c.flags, c.http.ClientFlags())
-	flags.Merge(c.flags, c.http.MultiTenancyFlags())
-	c.help = flags.Usage(help, c.flags)
-
-	c.dialFunc = func(network string, address string) (net.Conn, error) {
-		return net.DialTimeout(network, address, 3*time.Second)
-	}
 }
 
-// canBindInternal is here mainly so we can unit test this with a constant net.Addr list
+// canBindInternal tells if addr is one of the addresses in ifAddrs. The unit
+// tests give a constant list of addresses.
 func canBindInternal(addr string, ifAddrs []net.Addr) bool {
 	if addr == "" {
 		return false
@@ -277,12 +322,13 @@ func canBind(addr api.ServiceAddress) bool {
 	return canBindInternal(addr.Address, ifAddrs)
 }
 
+// Run parses the flags and runs the command.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	// Setup Consul client
+	// Make the client of the agent.
 	var err error
 	c.client, err = c.http.APIClient()
 	if err != nil {
@@ -290,10 +336,10 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// TODO: refactor
 	return c.run(c.flags.Args())
 }
 
+// run does the work of the command. args holds the arguments for Envoy.
 func (c *cmd) run(args []string) int {
 	opts := hclog.LoggerOptions{Level: hclog.Off}
 	if c.enableLogging {
@@ -302,114 +348,21 @@ func (c *cmd) run(args []string) int {
 	c.logger = hclog.New(&opts)
 	c.logger.Debug("Starting Envoy config generation")
 
-	if c.nodeName != "" && c.proxyID == "" {
-		c.UI.Error("'-node-name' requires '-proxy-id'")
+	if !c.checkFlags() {
 		return 1
 	}
 
-	// Fixup for deprecated mesh-gateway flag
-	if c.meshGateway && c.gateway != "" {
-		c.UI.Error("The mesh-gateway flag is deprecated and cannot be used alongside the gateway flag")
+	svcForSidecar, ok := c.resolveProxyID()
+	if !ok {
 		return 1
 	}
 
-	if c.meshGateway {
-		c.gateway = meshGatewayVal
-	}
-
-	if c.exposeServers {
-		if c.gateway != meshGatewayVal {
-			c.UI.Error("'-expose-servers' can only be used for mesh gateways")
-			return 1
-		}
-		if !c.register {
-			c.UI.Error("'-expose-servers' requires '-register'")
-			return 1
-		}
-	}
-
-	// Gateway kind is set so that it is available even if not auto-registering the gateway
-	if c.gateway != "" {
-		kind, ok := supportedGateways[c.gateway]
-		if !ok {
-			c.UI.Error("Gateway must be one of: api, terminating, mesh, or ingress")
-			return 1
-		}
-		c.gatewayKind = kind
-
-		if c.gatewaySvcName == "" {
-			c.gatewaySvcName = string(c.gatewayKind)
-		}
-	}
-
-	var svcForSidecar api.AgentService
-	if c.proxyID == "" {
-		switch {
-		case c.sidecarFor != "":
-			svcForSidecar, err := proxyCmd.LookupServiceForSidecar(c.client, c.sidecarFor)
-			if err != nil {
-				c.UI.Error(err.Error())
-				return 1
-			}
-			c.proxyID = svcForSidecar.ID
-
-		case c.gateway != "" && !c.register:
-			gatewaySvc, err := proxyCmd.LookupGatewayProxy(c.client, c.gatewayKind)
-			if err != nil {
-				c.UI.Error(err.Error())
-				return 1
-			}
-			c.proxyID = gatewaySvc.ID
-			c.gatewaySvcName = gatewaySvc.Service
-
-		case c.gateway != "" && c.register:
-			c.proxyID = c.gatewaySvcName
-
-		}
-		c.logger.Debug("Set Proxy ID", "proxy-id", c.proxyID)
-	}
-	if c.proxyID == "" {
-		c.UI.Error("No proxy ID specified. One of -proxy-id, -sidecar-for, or -gateway is " +
-			"required")
+	if !c.checkPrometheusTLS() {
 		return 1
 	}
 
-	// If any of CA/Cert/Key are specified, make sure they are all present.
-	if c.prometheusKeyFile != "" || c.prometheusCertFile != "" || (c.prometheusCAFile != "" || c.prometheusCAPath != "") {
-		if c.prometheusKeyFile == "" || c.prometheusCertFile == "" || (c.prometheusCAFile == "" && c.prometheusCAPath == "") {
-			c.UI.Error("Must provide a CA (-prometheus-ca-file or -prometheus-ca-path) as well as " +
-				"-prometheus-cert-file and -prometheus-key-file to enable TLS for prometheus metrics")
-			return 1
-		}
-	}
-
-	if c.register {
-		if c.nodeName != "" {
-			c.UI.Error("'-register' cannot be used with '-node-name'")
-			return 1
-		}
-		if c.gateway == "" {
-			c.UI.Error("Auto-Registration can only be used for gateways")
-			return 1
-		}
-
-		svc, err := c.proxyRegistration(&svcForSidecar)
-		if err != nil {
-			c.UI.Error(err.Error())
-			return 1
-		}
-
-		if err := c.client.Agent().ServiceRegister(svc); err != nil {
-			c.UI.Error(fmt.Sprintf("Error registering service %q: %s", svc.Name, err))
-			return 1
-		}
-		c.logger.Debug("Proxy registration complete")
-
-		if !c.bootstrap {
-			// We need stdout to be reserved exclusively for the JSON blob, so
-			// we omit logging this to Info which also writes to stdout.
-			c.UI.Info(fmt.Sprintf("Registered service: %s", svc.Name))
-		}
+	if c.register && !c.registerGateway(svcForSidecar) {
+		return 1
 	}
 
 	if c.adminAccessLogPath != DefaultAdminAccessLogPath {
@@ -417,22 +370,159 @@ func (c *cmd) run(args []string) int {
 			"Configure access logging with proxy-defaults.accessLogs.")
 	}
 
-	// Generate config
 	c.logger.Debug("Generating bootstrap config")
-	bootstrapJson, err := c.generateConfig()
+	bootstrapJSON, err := c.generateConfig()
 	if err != nil {
 		c.UI.Error(err.Error())
 		return 1
 	}
 
 	if c.bootstrap {
-		// Just output it and we are done
+		// Write the bootstrap only. Do not start Envoy.
 		c.logger.Debug("Outputting bootstrap config")
-		c.UI.Output(string(bootstrapJson))
+		c.UI.Output(string(bootstrapJSON))
 		return 0
 	}
 
-	// Find Envoy binary
+	return c.runEnvoy(args, bootstrapJSON)
+}
+
+// checkFlags examines the gateway flags and sets the gateway kind. It writes
+// an error and returns false when the flags are not correct.
+func (c *cmd) checkFlags() bool {
+	if c.nodeName != "" && c.proxyID == "" {
+		c.UI.Error("'-node-name' requires '-proxy-id'")
+		return false
+	}
+
+	// The -mesh-gateway flag is an old name for "-gateway mesh".
+	if c.meshGateway && c.gateway != "" {
+		c.UI.Error("The mesh-gateway flag is deprecated and cannot be used alongside the gateway flag")
+		return false
+	}
+	if c.meshGateway {
+		c.gateway = meshGatewayVal
+	}
+
+	if c.exposeServers && c.gateway != meshGatewayVal {
+		c.UI.Error("'-expose-servers' can only be used for mesh gateways")
+		return false
+	}
+	if c.exposeServers && !c.register {
+		c.UI.Error("'-expose-servers' requires '-register'")
+		return false
+	}
+
+	return c.setGatewayKind()
+}
+
+// setGatewayKind sets the gateway kind from the -gateway flag. The kind is
+// necessary also when the command does not register the gateway.
+func (c *cmd) setGatewayKind() bool {
+	if c.gateway == "" {
+		return true
+	}
+	kind, ok := gatewayKindOf(c.gateway)
+	if !ok {
+		c.UI.Error("Gateway must be one of: api, terminating, mesh, or ingress")
+		return false
+	}
+	c.gatewayKind = kind
+
+	if c.gatewaySvcName == "" {
+		c.gatewaySvcName = string(c.gatewayKind)
+	}
+	return true
+}
+
+// resolveProxyID finds the proxy ID when the -proxy-id flag is empty. It
+// returns the sidecar proxy service when the command finds it from the
+// -sidecar-for flag. Else the service is nil. The bool is false after an
+// error.
+func (c *cmd) resolveProxyID() (*api.AgentService, bool) {
+	var svcForSidecar *api.AgentService
+	if c.proxyID == "" {
+		switch {
+		case c.sidecarFor != "":
+			svc, err := proxyCmd.LookupServiceForSidecar(c.client, c.sidecarFor)
+			if err != nil {
+				c.UI.Error(err.Error())
+				return nil, false
+			}
+			svcForSidecar = svc
+			c.proxyID = svc.ID
+
+		case c.gateway != "" && !c.register:
+			gatewaySvc, err := proxyCmd.LookupGatewayProxy(c.client, c.gatewayKind)
+			if err != nil {
+				c.UI.Error(err.Error())
+				return nil, false
+			}
+			c.proxyID = gatewaySvc.ID
+			c.gatewaySvcName = gatewaySvc.Service
+
+		case c.gateway != "" && c.register:
+			c.proxyID = c.gatewaySvcName
+		}
+		c.logger.Debug("Set Proxy ID", "proxy-id", c.proxyID)
+	}
+	if c.proxyID == "" {
+		c.UI.Error("No proxy ID specified. One of -proxy-id, -sidecar-for, or -gateway is " +
+			"required")
+		return nil, false
+	}
+	return svcForSidecar, true
+}
+
+// checkPrometheusTLS makes sure that the user gives all of the CA, the
+// certificate and the key of the Prometheus endpoint, or none of them.
+func (c *cmd) checkPrometheusTLS() bool {
+	anySet := c.prometheusKeyFile != "" || c.prometheusCertFile != "" ||
+		c.prometheusCAFile != "" || c.prometheusCAPath != ""
+	allSet := c.prometheusKeyFile != "" && c.prometheusCertFile != "" &&
+		(c.prometheusCAFile != "" || c.prometheusCAPath != "")
+	if anySet && !allSet {
+		c.UI.Error("Must provide a CA (-prometheus-ca-file or -prometheus-ca-path) as well as " +
+			"-prometheus-cert-file and -prometheus-key-file to enable TLS for prometheus metrics")
+		return false
+	}
+	return true
+}
+
+// registerGateway registers the gateway service with the local agent.
+// svcForSidecar is the sidecar proxy service that the command found, or nil.
+func (c *cmd) registerGateway(svcForSidecar *api.AgentService) bool {
+	if c.nodeName != "" {
+		c.UI.Error("'-register' cannot be used with '-node-name'")
+		return false
+	}
+	if c.gateway == "" {
+		c.UI.Error("Auto-Registration can only be used for gateways")
+		return false
+	}
+
+	svc, err := c.proxyRegistration(svcForSidecar)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return false
+	}
+
+	if err := c.client.Agent().ServiceRegister(svc); err != nil {
+		c.UI.Error(fmt.Sprintf("Error registering service %q: %s", svc.Name, err))
+		return false
+	}
+	c.logger.Debug("Proxy registration complete")
+
+	if !c.bootstrap {
+		// The JSON bootstrap must be the only text on stdout. So the command
+		// writes this line only when it does not write the bootstrap.
+		c.UI.Info(fmt.Sprintf("Registered service: %s", svc.Name))
+	}
+	return true
+}
+
+// runEnvoy finds the Envoy binary, examines its version and starts it.
+func (c *cmd) runEnvoy(args []string, bootstrapJSON []byte) int {
 	c.logger.Debug("Finding envoy binary")
 	binary, err := c.findBinary()
 	if err != nil {
@@ -440,36 +530,12 @@ func (c *cmd) run(args []string) int {
 		return 1
 	}
 
-	// Check if envoy version is supported
-	if !c.ignoreEnvoyCompatibility {
-		v, err := execEnvoyVersion(binary)
-		if err != nil {
-			c.UI.Warn("Couldn't get envoy version for compatibility check: " + err.Error())
-			return 1
-		}
-
-		ec, err := checkEnvoyVersionCompatibility(v, xdscommon.UnsupportedEnvoyVersions)
-
-		if err != nil {
-			c.UI.Warn("There was an error checking the compatibility of the envoy version: " + err.Error())
-		} else if !ec.isCompatible {
-			c.UI.Error(fmt.Sprintf("Envoy version %s is not supported. If there is a reason you need to use "+
-				"this version of envoy use the ignore-envoy-compatibility flag. Using an unsupported version of Envoy "+
-				"is not recommended and your experience may vary. For more information on compatibility "+
-				"see https://developer.hashicorp.com/consul/docs/connect/proxies/envoy#envoy-and-consul-client-agent", ec.versionIncompatible))
-			return 1
-		}
+	if !c.ignoreEnvoyCompatibility && !c.checkEnvoyVersion(binary) {
+		return 1
 	}
 
 	c.logger.Debug("Executing envoy binary")
-	err = execEnvoy(binary, nil, args, bootstrapJson)
-	if err == errUnsupportedOS {
-		c.UI.Error("Directly running Envoy is only supported on linux and macOS " +
-			"since envoy itself doesn't build on other platforms currently.")
-		c.UI.Error("Use the -bootstrap option to generate the JSON to use when running envoy " +
-			"on a supported OS or via a container or VM.")
-		return 1
-	} else if err != nil {
+	if err := execEnvoy(binary, nil, args, bootstrapJSON); err != nil {
 		c.UI.Error(err.Error())
 		return 1
 	}
@@ -477,6 +543,32 @@ func (c *cmd) run(args []string) int {
 	return 0
 }
 
+// checkEnvoyVersion returns false when the version of the Envoy binary is
+// not supported, or when the command cannot get the version.
+func (c *cmd) checkEnvoyVersion(binary string) bool {
+	v, err := execEnvoyVersion(binary)
+	if err != nil {
+		c.UI.Warn("Couldn't get envoy version for compatibility check: " + err.Error())
+		return false
+	}
+
+	ec, err := checkEnvoyVersionCompatibility(v, xdscommon.UnsupportedEnvoyVersions)
+	if err != nil {
+		c.UI.Warn("There was an error checking the compatibility of the envoy version: " + err.Error())
+		return true
+	}
+	if !ec.isCompatible {
+		c.UI.Error(fmt.Sprintf("Envoy version %s is not supported. If there is a reason you need to use "+
+			"this version of envoy use the ignore-envoy-compatibility flag. Using an unsupported version of Envoy "+
+			"is not recommended and your experience may vary. For more information on compatibility "+
+			"see https://developer.hashicorp.com/consul/docs/connect/proxies/envoy#envoy-and-consul-client-agent", ec.versionIncompatible))
+		return false
+	}
+	return true
+}
+
+// proxyRegistration returns the registration of the gateway service.
+// svcForSidecar is the sidecar proxy service that the command found, or nil.
 func (c *cmd) proxyRegistration(svcForSidecar *api.AgentService) (*api.AgentServiceRegistration, error) {
 	taggedAddrs := make(map[string]api.ServiceAddress)
 	lanAddr := c.lanAddress.Value()
@@ -489,33 +581,9 @@ func (c *cmd) proxyRegistration(svcForSidecar *api.AgentService) (*api.AgentServ
 		taggedAddrs[structs.TaggedAddressWAN] = wanAddr
 	}
 
-	tcpCheckAddr := lanAddr.Address
-	if tcpCheckAddr == "" {
-		// fallback to localhost as the gateway has to reside in the same network namespace
-		// as the agent
-		tcpCheckAddr = "127.0.0.1"
-	}
-
-	var proxyConf *api.AgentServiceConnectProxyConfig
-	if len(c.bindAddresses.value) > 0 {
-		// override all default binding rules and just bind to the user-supplied addresses
-		proxyConf = &api.AgentServiceConnectProxyConfig{
-			Config: map[string]interface{}{
-				"envoy_gateway_no_default_bind": true,
-				"envoy_gateway_bind_addresses":  c.bindAddresses.value,
-			},
-		}
-	} else if canBind(lanAddr) && canBind(wanAddr) {
-		// when both addresses are bindable then we bind to the tagged addresses
-		// for creating the envoy listeners
-		proxyConf = &api.AgentServiceConnectProxyConfig{
-			Config: map[string]interface{}{
-				"envoy_gateway_no_default_bind":       true,
-				"envoy_gateway_bind_tagged_addresses": true,
-			},
-		}
-	} else if !canBind(lanAddr) && lanAddr.Address != "" {
-		return nil, fmt.Errorf("The LAN address %q will not be bindable. Either set a bindable address or override the bind addresses with -bind-address", lanAddr.Address)
+	proxyConf, err := c.gatewayProxyConfig(lanAddr, wanAddr)
+	if err != nil {
+		return nil, err
 	}
 
 	var meta map[string]string
@@ -523,22 +591,10 @@ func (c *cmd) proxyRegistration(svcForSidecar *api.AgentService) (*api.AgentServ
 		meta = map[string]string{structs.MetaWANFederationKey: "1"}
 	}
 
-	// API gateways do not have a default listener or ready endpoint,
-	// so adding any check to the registration will fail
-	var check *api.AgentServiceCheck
-	if c.gatewayKind != api.ServiceKindAPIGateway {
-		check = &api.AgentServiceCheck{
-			Name:                           fmt.Sprintf("%s listening", c.gatewayKind),
-			TCP:                            ipaddr.FormatAddressPort(tcpCheckAddr, lanAddr.Port),
-			Interval:                       "10s",
-			DeregisterCriticalServiceAfter: c.deregAfterCritical,
-		}
-	}
-
-	// If registering a sidecar for an existing service, inherit the
-	// locality of that service if it was explicitly configured.
+	// When the command registers the proxy of a service, the registration
+	// gets the locality of that proxy, if it has a locality.
 	var locality *api.Locality
-	if c.sidecarFor != "" {
+	if c.sidecarFor != "" && svcForSidecar != nil {
 		locality = svcForSidecar.Locality
 	}
 
@@ -551,12 +607,63 @@ func (c *cmd) proxyRegistration(svcForSidecar *api.AgentService) (*api.AgentServ
 		Meta:            meta,
 		TaggedAddresses: taggedAddrs,
 		Proxy:           proxyConf,
-		Check:           check,
+		Check:           c.gatewayCheck(lanAddr),
 		Locality:        locality,
 	}, nil
 }
 
-var errUnsupportedOS = errors.New("envoy: not implemented on this operating system")
+// gatewayProxyConfig returns the bind rules of the gateway. It returns nil
+// when the gateway uses the default bind rules.
+func (c *cmd) gatewayProxyConfig(lanAddr, wanAddr api.ServiceAddress) (*api.AgentServiceConnectProxyConfig, error) {
+	switch {
+	case len(c.bindAddresses.value) > 0:
+		// Bind only to the addresses that the user gives. Do not use the
+		// default bind rules.
+		return &api.AgentServiceConnectProxyConfig{
+			Config: map[string]interface{}{
+				"envoy_gateway_no_default_bind": true,
+				"envoy_gateway_bind_addresses":  c.bindAddresses.value,
+			},
+		}, nil
+	case canBind(lanAddr) && canBind(wanAddr):
+		// The Envoy listeners bind to the tagged addresses when the gateway can
+		// bind to the two addresses.
+		return &api.AgentServiceConnectProxyConfig{
+			Config: map[string]interface{}{
+				"envoy_gateway_no_default_bind":       true,
+				"envoy_gateway_bind_tagged_addresses": true,
+			},
+		}, nil
+	case !canBind(lanAddr) && lanAddr.Address != "":
+		return nil, fmt.Errorf("The LAN address %q will not be bindable. Either set a bindable address or override the bind addresses with -bind-address", lanAddr.Address) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+	default:
+		return nil, nil
+	}
+}
+
+// gatewayCheck returns the TCP health check of the gateway, or nil for an API
+// gateway.
+func (c *cmd) gatewayCheck(lanAddr api.ServiceAddress) *api.AgentServiceCheck {
+	// An API gateway has no default listener and no ready endpoint. A check
+	// on its registration always fails.
+	if c.gatewayKind == api.ServiceKindAPIGateway {
+		return nil
+	}
+
+	tcpCheckAddr := lanAddr.Address
+	if tcpCheckAddr == "" {
+		// The gateway is in the same network namespace as the agent. So
+		// the check can use the local host address.
+		tcpCheckAddr = "127.0.0.1"
+	}
+
+	return &api.AgentServiceCheck{
+		Name:                           fmt.Sprintf("%s listening", c.gatewayKind),
+		TCP:                            ipaddr.FormatAddressPort(tcpCheckAddr, lanAddr.Port),
+		Interval:                       "10s",
+		DeregisterCriticalServiceAfter: c.deregAfterCritical,
+	}
+}
 
 func (c *cmd) findBinary() (string, error) {
 	if c.envoyBin != "" {
@@ -579,64 +686,23 @@ func (c *cmd) templateArgs() (*BootstrapTplArgs, error) {
 		return nil, err
 	}
 
-	// Bootstrapping should not attempt to dial the address, since the template
-	// may be generated and passed to another host (Nomad is one example).
-	if !c.bootstrap {
-		if err := checkDial(xdsAddr, c.dialFunc); err != nil {
-			c.UI.Warn("There was an error dialing the xDS address: " + err.Error())
-		}
-	}
+	c.warnDialFailure(xdsAddr)
 
-	adminAddr, adminPort, err := net.SplitHostPort(c.adminBind)
+	adminBindIP, adminPort, err := c.adminBindAddress()
 	if err != nil {
-		return nil, fmt.Errorf("invalid OpenMiso HTTP address: %w", err)
+		return nil, err
 	}
 
-	// Envoy requires IP addresses to bind too when using static so resolve DNS or
-	// localhost here.
-	adminBindIP, err := net.ResolveIPAddr("ip", adminAddr)
-	if err != nil {
-		return nil, fmt.Errorf("Failed to resolve admin bind address: %s", err)
-	}
-
-	// Ideally the cluster should be the service name. We may or may not have that
-	// yet depending on the arguments used so make a best effort here. In the
-	// common case, even if the command was invoked with proxy-id and we don't
-	// know service name yet, we will after we resolve the proxy's config in a bit
-	// and will update this then.
-	cluster := c.proxyID
-	proxySourceService := ""
-	if c.sidecarFor != "" {
-		cluster = c.sidecarFor
-		proxySourceService = c.sidecarFor
-	} else if c.gateway != "" && c.gatewaySvcName != "" {
-		cluster = c.gatewaySvcName
-		proxySourceService = c.gatewaySvcName
-	}
+	cluster, proxySourceService := c.proxyClusterNames()
 
 	adminAccessLogPath := c.adminAccessLogPath
 	if adminAccessLogPath == "" {
 		adminAccessLogPath = DefaultAdminAccessLogPath
 	}
 
-	// Fallback to the old certificate configuration, if none was defined.
-	if xdsAddr.AgentTLS && c.grpcCAFile == "" {
-		c.grpcCAFile = httpCfg.TLSConfig.CAFile
-	}
-	if xdsAddr.AgentTLS && c.grpcCAPath == "" {
-		c.grpcCAPath = httpCfg.TLSConfig.CAPath
-	}
-	var caPEM string
-	pems, err := tlsutil.LoadCAs(c.grpcCAFile, c.grpcCAPath)
+	caPEM, err := c.agentCAPEM(xdsAddr, httpCfg)
 	if err != nil {
 		return nil, err
-	}
-	caPEM = strings.Replace(strings.Join(pems, ""), "\n", "\\n", -1)
-	// Envoy does not start with an empty trusted CA. Without a CA it cannot
-	// verify the certificate of the agent.
-	if xdsAddr.AgentTLS && caPEM == "" {
-		return nil, fmt.Errorf("the gRPC connection to the agent uses TLS, but there is no CA to verify the agent: " +
-			"set -grpc-ca-file or -grpc-ca-path")
 	}
 
 	return &BootstrapTplArgs{
@@ -647,7 +713,7 @@ func (c *cmd) templateArgs() (*BootstrapTplArgs, error) {
 		ProxySourceService:    proxySourceService,
 		AgentCAPEM:            caPEM,
 		AdminAccessLogPath:    adminAccessLogPath,
-		AdminBindAddress:      adminBindIP.String(),
+		AdminBindAddress:      adminBindIP,
 		AdminBindPort:         adminPort,
 		Token:                 httpCfg.Token,
 		LocalAgentClusterName: xds.LocalAgentClusterName,
@@ -663,6 +729,88 @@ func (c *cmd) templateArgs() (*BootstrapTplArgs, error) {
 	}, nil
 }
 
+// warnDialFailure dials the xDS address and writes a warning when the dial
+// fails.
+func (c *cmd) warnDialFailure(xdsAddr GRPC) {
+	// The command can give the bootstrap to a different host (Nomad does
+	// this). So do not dial the address for -bootstrap.
+	if c.bootstrap {
+		return
+	}
+	if err := checkDial(context.Background(), xdsAddr, c.dialer); err != nil {
+		c.UI.Warn("There was an error dialing the xDS address: " + err.Error())
+	}
+}
+
+// adminBindAddress returns the IP address and the port of the Envoy admin
+// server.
+func (c *cmd) adminBindAddress() (ip, port string, err error) {
+	adminAddr, adminPort, err := net.SplitHostPort(c.adminBind)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid OpenMiso HTTP address: %w", err)
+	}
+
+	// Envoy must bind to an IP address for a static address. So the command
+	// resolves a DNS name or localhost here.
+	adminBindIP, err := net.ResolveIPAddr("ip", adminAddr)
+	if err != nil {
+		return "", "", fmt.Errorf("Failed to resolve admin bind address: %w", err) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+	}
+	return adminBindIP.String(), adminPort, nil
+}
+
+// proxyClusterNames returns the first values of the Envoy cluster name and of
+// the source service name.
+func (c *cmd) proxyClusterNames() (cluster, proxySourceService string) {
+	// The cluster name is the service name when the command knows it. Here the
+	// command can know the service name from the flags only. generateConfig
+	// changes the cluster name later, from the proxy registration.
+	cluster = c.proxyID
+	switch {
+	case c.sidecarFor != "":
+		cluster = c.sidecarFor
+		proxySourceService = c.sidecarFor
+	case c.gateway != "" && c.gatewaySvcName != "":
+		cluster = c.gatewaySvcName
+		proxySourceService = c.gatewaySvcName
+	}
+	return cluster, proxySourceService
+}
+
+// agentCAPEM returns the CA certificates that Envoy uses to verify the agent.
+// Each line break in the result is the two characters `\n`.
+func (c *cmd) agentCAPEM(xdsAddr GRPC, httpCfg *api.Config) (string, error) {
+	// Use the CA of the HTTP API when the user gives no gRPC CA.
+	if xdsAddr.AgentTLS && c.grpcCAFile == "" {
+		c.grpcCAFile = httpCfg.TLSConfig.CAFile
+	}
+	if xdsAddr.AgentTLS && c.grpcCAPath == "" {
+		c.grpcCAPath = httpCfg.TLSConfig.CAPath
+	}
+	pems, err := tlsutil.LoadCAs(c.grpcCAFile, c.grpcCAPath)
+	if err != nil {
+		return "", err
+	}
+	caPEM := strings.ReplaceAll(strings.Join(pems, ""), "\n", "\\n")
+	// Envoy does not start with an empty trusted CA. Without a CA it cannot
+	// verify the certificate of the agent.
+	if xdsAddr.AgentTLS && caPEM == "" {
+		return "", errors.New("the gRPC connection to the agent uses TLS, but there is no CA to verify the agent: " +
+			"set -grpc-ca-file or -grpc-ca-path")
+	}
+	return caPEM, nil
+}
+
+// proxyInfo holds the data from the proxy registration that the bootstrap
+// needs.
+type proxyInfo struct {
+	config      *api.AgentServiceConnectProxyConfig
+	serviceName string
+	namespace   string
+	partition   string
+	datacenter  string
+}
+
 func (c *cmd) generateConfig() ([]byte, error) {
 	args, err := c.templateArgs()
 	if err != nil {
@@ -670,164 +818,208 @@ func (c *cmd) generateConfig() ([]byte, error) {
 	}
 	c.logger.Debug("Generated template args")
 
-	var bsCfg BootstrapConfig
+	c.warnEmptyToken(args.Token)
 
-	// Make a call to an arbitrary ACL endpoint. If we get back an ErrNotFound
-	// (meaning ACLs are enabled) check that the token is not empty.
-	if _, _, err := c.client.ACL().TokenReadSelf(
-		&api.QueryOptions{Token: args.Token},
-	); acl.IsErrNotFound(err) {
-		if args.Token == "" {
-			c.UI.Warn("No ACL token was provided to Envoy. Because the ACL system is enabled, pass a suitable ACL token for this service to Envoy to avoid potential communication failure.")
-		}
-	}
-
-	// Fetch any customization from the registration
-	var svcProxyConfig *api.AgentServiceConnectProxyConfig
-	var serviceName, ns, partition, datacenter string
-	if c.nodeName == "" {
-		svc, _, err := c.client.Agent().Service(c.proxyID, nil)
-		if err != nil {
-			return nil, fmt.Errorf("failed fetch proxy config from local agent: %s", err)
-		}
-		svcProxyConfig = svc.Proxy
-		serviceName = svc.Service
-		ns = svc.Namespace
-		partition = svc.Partition
-		datacenter = svc.Datacenter
-	} else {
-		filter := fmt.Sprintf("ID == %q", c.proxyID)
-		svcList, _, err := c.client.Catalog().NodeServiceList(c.nodeName,
-			&api.QueryOptions{Filter: filter, MergeCentralConfig: true})
-		if err != nil {
-			return nil, fmt.Errorf("failed to fetch proxy config from catalog for node %q: %w", c.nodeName, err)
-		}
-		if len(svcList.Services) == 0 {
-			return nil, fmt.Errorf("Proxy service with ID %q not found", c.proxyID)
-		}
-		if len(svcList.Services) > 1 {
-			return nil, fmt.Errorf("Expected to find only one proxy service with ID %q, but more were found", c.proxyID)
-		}
-
-		svcProxyConfig = svcList.Services[0].Proxy
-		serviceName = svcList.Services[0].Service
-		ns = svcList.Services[0].Namespace
-		partition = svcList.Services[0].Partition
-		datacenter = svcList.Node.Datacenter
-		c.gatewayKind = svcList.Services[0].Kind
+	info, err := c.fetchProxyInfo()
+	if err != nil {
+		return nil, err
 	}
 	c.logger.Debug("Fetched registration info")
-	if svcProxyConfig == nil {
+	if info.config == nil {
 		return nil, errors.New("service is not a Connect proxy or gateway")
 	}
-
-	if svcProxyConfig.DestinationServiceName != "" {
-		// Override cluster now we know the actual service name
-		args.ProxyCluster = svcProxyConfig.DestinationServiceName
-		args.ProxySourceService = svcProxyConfig.DestinationServiceName
-	} else {
-		// Set the source service name from the proxy's own registration
-		args.ProxySourceService = serviceName
-	}
-
-	// In most cases where namespaces and partitions are enabled they will already be set
-	// correctly because the http client that fetched this will provide them explicitly.
-	// However, if these arguments were not provided, they will be empty even
-	// though Namespaces and Partitions are actually being used.
-	// Overriding them ensures that we always set the Namespace and Partition args
-	// if the cluster is using them. This prevents us from defaulting to the "default"
-	// when a non-default partition or namespace was inferred from the ACL token.
-	if ns != "" {
-		args.Namespace = ns
-	}
-	if partition != "" {
-		args.Partition = partition
-	}
-
-	if datacenter != "" {
-		// The agent will definitely have the definitive answer here.
-		args.Datacenter = datacenter
-	}
+	applyProxyInfo(args, &info)
 
 	if err := generateAccessLogs(c, args); err != nil {
 		return nil, err
 	}
 	c.logger.Debug("Generated access logs")
 
-	// Setup ready listener for ingress gateway to pass healthcheck
-	if c.gatewayKind == api.ServiceKindIngressGateway {
-		lanAddr := c.lanAddress.String()
-		// Deal with possibility of address not being specified and defaulting to
-		// ":443"
-		if strings.HasPrefix(lanAddr, ":") {
-			lanAddr = "127.0.0.1" + lanAddr
-		}
-		bsCfg.ReadyBindAddr = lanAddr
-	}
-
-	if c.envoyReadyBindAddress != "" && c.envoyReadyBindPort != 0 {
-		bsCfg.ReadyBindAddr = fmt.Sprintf("%s:%d", c.envoyReadyBindAddress, c.envoyReadyBindPort)
-	}
+	var bsCfg BootstrapConfig
+	bsCfg.ReadyBindAddr = c.readyBindAddr()
 
 	if !c.disableCentralConfig {
-		// Parse the bootstrap config
-		if err := mapstructure.WeakDecode(svcProxyConfig.Config, &bsCfg); err != nil {
-			return nil, fmt.Errorf("failed parsing Proxy.Config: %s", err)
+		// Decode the bootstrap config from the proxy config.
+		if err := mapstructure.WeakDecode(info.config.Config, &bsCfg); err != nil {
+			return nil, fmt.Errorf("failed parsing Proxy.Config: %w", err)
 		}
 	}
 
 	return bsCfg.GenerateJSON(args, c.omitDeprecatedTags)
 }
 
-// generateAccessLogs checks if there is any access log customization from proxy-defaults.
-// If available, access log parameters are marshaled to JSON and added to the bootstrap template args.
-func generateAccessLogs(c *cmd, args *BootstrapTplArgs) error {
-	configEntry, _, err := c.client.ConfigEntries().Get(api.ProxyDefaults, api.ProxyConfigGlobal, &api.QueryOptions{}) // Always assume the default partition
+// warnEmptyToken writes a warning when the ACL system is on and the token is
+// empty.
+func (c *cmd) warnEmptyToken(token string) {
+	// Call an ACL endpoint. An ErrNotFound result tells that the ACL system is
+	// on.
+	_, _, err := c.client.ACL().TokenReadSelf(&api.QueryOptions{Token: token})
+	if acl.IsErrNotFound(err) && token == "" {
+		c.UI.Warn("No ACL token was provided to Envoy. Because the ACL system is enabled, pass a suitable ACL token for this service to Envoy to avoid potential communication failure.")
+	}
+}
 
-	// We don't necessarily want to fail here if there isn't a proxy-defaults defined or if there
-	// is a server error.
+// fetchProxyInfo gets the proxy registration from the local agent. When the
+// -node-name flag is not empty, it gets the registration from the catalog.
+func (c *cmd) fetchProxyInfo() (proxyInfo, error) {
+	if c.nodeName != "" {
+		return c.fetchProxyInfoFromCatalog()
+	}
+	svc, _, err := c.client.Agent().Service(c.proxyID, nil)
+	if err != nil {
+		return proxyInfo{}, fmt.Errorf("failed fetch proxy config from local agent: %w", err)
+	}
+	return proxyInfo{
+		config:      svc.Proxy,
+		serviceName: svc.Service,
+		namespace:   svc.Namespace,
+		partition:   svc.Partition,
+		datacenter:  svc.Datacenter,
+	}, nil
+}
+
+// fetchProxyInfoFromCatalog gets the proxy registration of the -node-name
+// node from the catalog. It also sets the gateway kind from the registration.
+func (c *cmd) fetchProxyInfoFromCatalog() (proxyInfo, error) {
+	filter := fmt.Sprintf("ID == %q", c.proxyID)
+	svcList, _, err := c.client.Catalog().NodeServiceList(c.nodeName,
+		&api.QueryOptions{Filter: filter, MergeCentralConfig: true})
+	if err != nil {
+		return proxyInfo{}, fmt.Errorf("failed to fetch proxy config from catalog for node %q: %w", c.nodeName, err)
+	}
+	if len(svcList.Services) == 0 {
+		return proxyInfo{}, fmt.Errorf("Proxy service with ID %q not found", c.proxyID) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+	}
+	if len(svcList.Services) > 1 {
+		return proxyInfo{}, fmt.Errorf("Expected to find only one proxy service with ID %q, but more were found", c.proxyID) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+	}
+
+	svc := svcList.Services[0]
+	c.gatewayKind = svc.Kind
+	return proxyInfo{
+		config:      svc.Proxy,
+		serviceName: svc.Service,
+		namespace:   svc.Namespace,
+		partition:   svc.Partition,
+		datacenter:  svcList.Node.Datacenter,
+	}, nil
+}
+
+// applyProxyInfo sets the template arguments from the proxy registration.
+func applyProxyInfo(args *BootstrapTplArgs, info *proxyInfo) {
+	if info.config.DestinationServiceName != "" {
+		// Now the command knows the service name. Use it as the cluster name.
+		args.ProxyCluster = info.config.DestinationServiceName
+		args.ProxySourceService = info.config.DestinationServiceName
+	} else {
+		// Use the service name of the proxy registration as the source
+		// service.
+		args.ProxySourceService = info.serviceName
+	}
+
+	// Usually the HTTP client sets the namespace and the partition, so the
+	// values are already correct. But the flags can be empty when the cluster
+	// uses namespaces and partitions. The ACL token can also set them.
+	// So set the values from the registration, and do not use "default"
+	// for a different namespace or partition.
+	if info.namespace != "" {
+		args.Namespace = info.namespace
+	}
+	if info.partition != "" {
+		args.Partition = info.partition
+	}
+
+	if info.datacenter != "" {
+		// The value from the agent is always correct.
+		args.Datacenter = info.datacenter
+	}
+}
+
+// readyBindAddr returns the address of the ready listener, or an empty
+// string for no ready listener.
+func (c *cmd) readyBindAddr() string {
+	var addr string
+	// An ingress gateway gets a ready listener for its health check.
+	if c.gatewayKind == api.ServiceKindIngressGateway {
+		addr = c.lanAddress.String()
+		// When the address flag is empty, the value is ":443" or a different
+		// port with no host.
+		if strings.HasPrefix(addr, ":") {
+			addr = "127.0.0.1" + addr
+		}
+	}
+
+	if c.envoyReadyBindAddress != "" && c.envoyReadyBindPort != 0 {
+		addr = fmt.Sprintf("%s:%d", c.envoyReadyBindAddress, c.envoyReadyBindPort)
+	}
+	return addr
+}
+
+// generateAccessLogs gets the access log configuration from the global
+// proxy-defaults entry. If there is a configuration, the function encodes it
+// as JSON and adds it to the bootstrap template arguments.
+func generateAccessLogs(c *cmd, args *BootstrapTplArgs) error {
+	// Always use the default partition.
+	configEntry, _, err := c.client.ConfigEntries().Get(api.ProxyDefaults, api.ProxyConfigGlobal, &api.QueryOptions{})
+
+	// When there is no proxy-defaults entry, or when the server gives an
+	// error, the function does not fail.
 	var statusE api.StatusError
 	if err != nil && !errors.As(err, &statusE) {
 		return fmt.Errorf("failed fetch proxy-defaults: %w", err)
 	}
 
-	if configEntry != nil {
-		proxyDefaults, ok := configEntry.(*api.ProxyConfigEntry)
-		if !ok {
-			return fmt.Errorf("config entry %s is not a valid proxy-default", configEntry.GetName())
-		}
+	if configEntry == nil {
+		return nil
+	}
 
-		if proxyDefaults.AccessLogs != nil {
-			AccessLogsConfig := &structs.AccessLogsConfig{
-				Enabled:             proxyDefaults.AccessLogs.Enabled,
-				DisableListenerLogs: false,
-				Type:                structs.LogSinkType(proxyDefaults.AccessLogs.Type),
-				JSONFormat:          proxyDefaults.AccessLogs.JSONFormat,
-				TextFormat:          proxyDefaults.AccessLogs.TextFormat,
-				Path:                proxyDefaults.AccessLogs.Path,
-			}
-			envoyLoggers, err := accesslogs.MakeAccessLogs(AccessLogsConfig, false)
-			if err != nil {
-				return fmt.Errorf("failure generating Envoy access log configuration: %w", err)
-			}
+	proxyDefaults, ok := configEntry.(*api.ProxyConfigEntry)
+	if !ok {
+		return fmt.Errorf("config entry %s is not a valid proxy-default", configEntry.GetName())
+	}
 
-			// Convert individual proto messages to JSON here
-			args.AdminAccessLogConfig = make([]string, 0, len(envoyLoggers))
+	if proxyDefaults.AccessLogs == nil {
+		return nil
+	}
 
-			for _, msg := range envoyLoggers {
-				logConfig, err := protojson.Marshal(msg)
-				if err != nil {
-					return fmt.Errorf("could not marshal Envoy access log configuration: %w", err)
-				}
-				args.AdminAccessLogConfig = append(args.AdminAccessLogConfig, string(logConfig))
-			}
-		}
+	logConfigs, err := accessLogConfigs(proxyDefaults.AccessLogs)
+	if err != nil {
+		return err
+	}
+	args.AdminAccessLogConfig = logConfigs
 
-		if proxyDefaults.AccessLogs != nil && c.adminAccessLogPath != DefaultAdminAccessLogPath {
-			c.UI.Warn("-admin-access-log-path and proxy-defaults.accessLogs both specify Envoy access log configuration. Ignoring the deprecated -admin-access-log-path flag.")
-		}
+	if c.adminAccessLogPath != DefaultAdminAccessLogPath {
+		c.UI.Warn("-admin-access-log-path and proxy-defaults.accessLogs both specify Envoy access log configuration. Ignoring the deprecated -admin-access-log-path flag.")
 	}
 	return nil
+}
+
+// accessLogConfigs returns the Envoy access log configurations as JSON
+// strings.
+func accessLogConfigs(logs *api.AccessLogsConfig) ([]string, error) {
+	accessLogsConfig := &structs.AccessLogsConfig{
+		Enabled:             logs.Enabled,
+		DisableListenerLogs: false,
+		Type:                structs.LogSinkType(logs.Type),
+		JSONFormat:          logs.JSONFormat,
+		TextFormat:          logs.TextFormat,
+		Path:                logs.Path,
+	}
+	envoyLoggers, err := accesslogs.MakeAccessLogs(accessLogsConfig, false)
+	if err != nil {
+		return nil, fmt.Errorf("failure generating Envoy access log configuration: %w", err)
+	}
+
+	// Encode each proto message as JSON.
+	out := make([]string, 0, len(envoyLoggers))
+	for _, msg := range envoyLoggers {
+		logConfig, err := protojson.Marshal(msg)
+		if err != nil {
+			return nil, fmt.Errorf("could not marshal Envoy access log configuration: %w", err)
+		}
+		out = append(out, string(logConfig))
+	}
+	return out, nil
 }
 
 func (c *cmd) xdsAddress() (GRPC, error) {
@@ -835,71 +1027,87 @@ func (c *cmd) xdsAddress() (GRPC, error) {
 
 	addr := c.grpcAddr
 	if addr == "" {
-		// This lookup is a UX optimization and requires acl policy agent:read,
-		// which sidecars may not have.
-		port, protocol, err := c.lookupXDSPort()
+		var err error
+		addr, err = c.defaultXDSAddr()
 		if err != nil {
-			if strings.Contains(err.Error(), "Permission denied") {
-				// Token did not have agent:read. Suppress and proceed with defaults.
-			} else {
-				// If not a permission denied error, gRPC is explicitly disabled
-				// or something went fatally wrong.
-				return g, fmt.Errorf("Error looking up xDS port: %s", err)
-			}
+			return g, err
 		}
-		if port <= 0 {
-			// This is the dev mode default and recommended production setting if
-			// enabled.
-			port = 8502
-			c.UI.Warn("-grpc-addr not provided and unable to discover a gRPC address for xDS. Defaulting to localhost:8502")
-		}
-		addr = fmt.Sprintf("%vlocalhost:%v", protocol, port)
 	}
 
-	// TODO: parse addr as a url instead of strings.HasPrefix/TrimPrefix
+	// The address can have the "https://" prefix in any case.
 	if strings.HasPrefix(strings.ToLower(addr), "https://") {
 		g.AgentTLS = true
 	}
 
-	// We want to allow grpcAddr set as host:port with no scheme but if the host
-	// is an IP this will fail to parse as a URL with "parse 127.0.0.1:8500: first
-	// path segment in URL cannot contain colon". On the other hand we also
-	// support both http(s)://host:port and unix:///path/to/file.
-	if grpcAddr := strings.TrimPrefix(addr, "unix://"); grpcAddr != addr {
-		// Path to unix socket
-		g.AgentSocket = grpcAddr
-		// Configure unix sockets to encrypt traffic whenever a certificate is explicitly defined.
-		if c.grpcCAFile != "" || c.grpcCAPath != "" {
-			g.AgentTLS = true
+	// The address can be host:port with no scheme. The URL parser rejects an
+	// IP host with no scheme ("first path segment in URL cannot contain
+	// colon"). So the command does not parse the address as a URL. It also
+	// accepts http(s)://host:port and unix:///path/to/file.
+	socketPath := strings.TrimPrefix(addr, "unix://")
+	if socketPath == addr {
+		if err := resolveXDSHostPort(addr, &g); err != nil {
+			return g, err
 		}
-	} else {
-		// Parse as host:port with option http prefix
-		grpcAddr = strings.TrimPrefix(addr, "http://")
-		grpcAddr = strings.TrimPrefix(grpcAddr, "https://")
+		return g, nil
+	}
 
-		var err error
-		var host string
-		host, g.AgentPort, err = net.SplitHostPort(grpcAddr)
-		if err != nil {
-			return g, fmt.Errorf("invalid OpenMiso HTTP address: %w", err)
-		}
-
-		// We use STATIC for agent which means we need to resolve DNS names like
-		// `localhost` ourselves. We could use STRICT_DNS or LOGICAL_DNS with envoy
-		// but Envoy resolves `localhost` differently to go on macOS at least which
-		// causes paper cuts like default dev agent (which binds specifically to
-		// 127.0.0.1) isn't reachable since Envoy resolves localhost to `[::]` and
-		// can't connect.
-		agentIP, err := net.ResolveIPAddr("ip", host)
-		if err != nil {
-			return g, fmt.Errorf("Failed to resolve agent address: %s", err)
-		}
-		g.AgentAddress = agentIP.String()
+	// The address is the path of a Unix socket.
+	g.AgentSocket = socketPath
+	// Encrypt the traffic on the Unix socket when the user sets a CA.
+	if c.grpcCAFile != "" || c.grpcCAPath != "" {
+		g.AgentTLS = true
 	}
 	return g, nil
 }
 
-func (c *cmd) lookupXDSPort() (int, string, error) {
+// defaultXDSAddr returns the xDS address of the local agent when the
+// -grpc-addr flag is empty.
+func (c *cmd) defaultXDSAddr() (string, error) {
+	// This lookup helps the user. It requires the ACL policy agent:read. A
+	// sidecar can have no such permission.
+	port, protocol, err := c.lookupXDSPort()
+	// When the token has no agent:read permission, use the default values.
+	// For a different error, gRPC is off or a fatal problem occurred.
+	if err != nil && !strings.Contains(err.Error(), "Permission denied") {
+		return "", fmt.Errorf("Error looking up xDS port: %w", err) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+	}
+	if port <= 0 {
+		// This is the default port of dev mode. We also recommend this port
+		// for all clusters.
+		port = 8502
+		c.UI.Warn("-grpc-addr not provided and unable to discover a gRPC address for xDS. Defaulting to localhost:8502")
+	}
+	return fmt.Sprintf("%vlocalhost:%v", protocol, port), nil
+}
+
+// resolveXDSHostPort sets the agent address and port of g from addr. addr is
+// host:port, with an optional "http://" or "https://" prefix.
+func resolveXDSHostPort(addr string, g *GRPC) error {
+	hostPort := strings.TrimPrefix(addr, "http://")
+	hostPort = strings.TrimPrefix(hostPort, "https://")
+
+	host, port, err := net.SplitHostPort(hostPort)
+	if err != nil {
+		return fmt.Errorf("invalid OpenMiso HTTP address: %w", err)
+	}
+	g.AgentPort = port
+
+	// The agent cluster is STATIC, so the command must resolve DNS names such
+	// as `localhost`. Envoy can resolve names with STRICT_DNS or LOGICAL_DNS.
+	// But on macOS, Envoy resolves `localhost` to `[::]`, and Go resolves it
+	// to an IPv4 address. Then Envoy cannot connect to a dev agent on
+	// 127.0.0.1.
+	agentIP, err := net.ResolveIPAddr("ip", host)
+	if err != nil {
+		return fmt.Errorf("Failed to resolve agent address: %w", err) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+	}
+	g.AgentAddress = agentIP.String()
+	return nil
+}
+
+// lookupXDSPort gets the xDS port of the local agent. protocol is the scheme
+// prefix of the address, or empty.
+func (c *cmd) lookupXDSPort() (port int, protocol string, err error) {
 	self, err := c.client.Agent().Self()
 	if err != nil {
 		return 0, "", err
@@ -915,9 +1123,8 @@ func (c *cmd) lookupXDSPort() (int, string, error) {
 	}
 
 	var resp response
-	if err := mapstructure.Decode(self, &resp); err == nil {
-		// When we get rid of the 1.10 compatibility code below we can uncomment
-		// this check:
+	if decodeErr := mapstructure.Decode(self, &resp); decodeErr == nil {
+		// Add this check when the code for 1.10 goes away:
 		//
 		// if resp.XDS.Ports.TLS <= 0 && resp.XDS.Ports.Plaintext <= 0 {
 		// 	return 0, "", fmt.Errorf("agent has grpc disabled")
@@ -930,57 +1137,64 @@ func (c *cmd) lookupXDSPort() (int, string, error) {
 		}
 	}
 
-	// If above TLS and Plaintext ports are both 0, it could mean
-	// gRPC is disabled on the agent or we are using an older API.
-	// In either case, fallback to reading from the DebugConfig.
-	//
-	// Next major version we should get rid of this below code.
-	// It exists for compatibility reasons for 1.10 and below.
+	// Both ports are 0 when gRPC is off on the agent, or when the agent API
+	// is old. For the two conditions, read the port from the DebugConfig.
+	port, err = debugConfigGRPCPort(self)
+	return port, "", err
+}
+
+// debugConfigGRPCPort reads the gRPC port from the DebugConfig of the agent.
+// The agents of version 1.10 and earlier give the port only there. Remove
+// this function in the next major version.
+func debugConfigGRPCPort(self map[string]map[string]interface{}) (int, error) {
 	cfg, ok := self["DebugConfig"]
 	if !ok {
-		return 0, "", fmt.Errorf("unexpected agent response: no debug config")
+		return 0, errors.New("unexpected agent response: no debug config")
 	}
 	port, ok := cfg["GRPCPort"]
 	if !ok {
-		return 0, "", fmt.Errorf("agent does not have grpc port enabled")
+		return 0, errors.New("agent does not have grpc port enabled")
 	}
 	portN, ok := port.(float64)
 	if !ok {
-		return 0, "", fmt.Errorf("invalid grpc port in agent response")
+		return 0, errors.New("invalid grpc port in agent response")
 	}
 
-	// This works for both <1.10 and later but we should prefer
-	// reading from resp.XDS instead.
+	// This check is correct for all versions. But the code must use resp.XDS
+	// when it is available.
 	if portN < 0 {
-		return 0, "", fmt.Errorf("agent has grpc disabled")
+		return 0, errors.New("agent has grpc disabled")
 	}
 
-	return int(portN), "", nil
+	return int(portN), nil
 }
 
-func checkDial(g GRPC, dial func(string, string) (net.Conn, error)) error {
+// checkDial opens a test connection to the xDS address of g and closes it.
+func checkDial(ctx context.Context, g GRPC, dialer contextDialer) error {
 	var (
 		conn net.Conn
 		err  error
 	)
 	if g.AgentSocket != "" {
-		conn, err = dial("unix", g.AgentSocket)
+		conn, err = dialer.DialContext(ctx, "unix", g.AgentSocket)
 	} else {
-		conn, err = dial("tcp", fmt.Sprintf("%s:%s", g.AgentAddress, g.AgentPort))
+		conn, err = dialer.DialContext(ctx, "tcp", fmt.Sprintf("%s:%s", g.AgentAddress, g.AgentPort))
 	}
 	if err != nil {
 		return err
 	}
 	if conn != nil {
-		conn.Close()
+		_ = conn.Close() //nolint:errcheck // the connection is a test only, and no data goes through it. semscope: allow(NASA-P10-07) the connection is a test only, and no data goes through it.
 	}
 	return nil
 }
 
+// Synopsis returns the one-line description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
@@ -1005,7 +1219,7 @@ Usage: miso connect envoy [options] [-- pass-through options]
   variable.
 
   The example below shows how to start a local proxy as a sidecar to a "web"
-  service instance. It assumes that the proxy was already registered with it's
+  service instance. It assumes that the proxy was already registered with its
   Config for example via a sidecar_service block.
 
     $ miso connect envoy -sidecar-for web
@@ -1028,62 +1242,68 @@ func checkEnvoyVersionCompatibility(envoyVersion string, unsupportedList []strin
 		return envoyCompat{}, err
 	}
 
-	var cs strings.Builder
+	var ok bool
 
-	// If there is a list of unsupported versions, build the constraint string,
-	// this will detect exactly unsupported versions
+	// Make a constraint that rejects each unsupported version exactly.
 	if len(unsupportedList) > 0 {
-		for i, s := range unsupportedList {
-			if i == 0 {
-				cs.WriteString(fmt.Sprintf("!= %s", s))
-			} else {
-				cs.WriteString(fmt.Sprintf(", != %s", s))
-			}
-		}
-
-		constraints, err := version.NewConstraint(cs.String())
+		ok, err = versionMatches(v, "!= "+strings.Join(unsupportedList, ", != "))
 		if err != nil {
 			return envoyCompat{}, err
 		}
-
-		if c := constraints.Check(v); !c {
-			return envoyCompat{
-				isCompatible:        c,
-				versionIncompatible: envoyVersion,
-			}, nil
+		if !ok {
+			return envoyCompat{versionIncompatible: envoyVersion}, nil
 		}
 	}
 
-	// Next build the constraint string using the bounds, make sure that we are less than but not equal to
-	// maxSupported since we will add 1. Need to add one to the max minor version so that we accept all patches
-	splitS := strings.Split(xdscommon.GetMaxEnvoyMinorVersion(), ".")
-	minor, err := strconv.Atoi(splitS[1])
-	if err != nil {
-		return envoyCompat{}, err
-	}
-	minor++
-	maxSupported := fmt.Sprintf("%s.%d", splitS[0], minor)
-
-	cs.Reset()
-	cs.WriteString(fmt.Sprintf(">= %s, < %s", xdscommon.GetMinEnvoyMinorVersion(), maxSupported))
-	constraints, err := version.NewConstraint(cs.String())
+	// Make a constraint from the bounds. The upper bound is the minor version
+	// after the maximum, exclusive. So the constraint accepts all patches of
+	// the maximum minor version.
+	maxSupported, err := nextMinorVersion(xdscommon.GetMaxEnvoyMinorVersion())
 	if err != nil {
 		return envoyCompat{}, err
 	}
 
-	if c := constraints.Check(v); !c {
-		return envoyCompat{
-			isCompatible:        c,
-			versionIncompatible: replacePatchVersionWithX(envoyVersion),
-		}, nil
+	ok, err = versionMatches(v, fmt.Sprintf(">= %s, < %s", xdscommon.GetMinEnvoyMinorVersion(), maxSupported))
+	if err != nil {
+		return envoyCompat{}, err
+	}
+	if !ok {
+		return envoyCompat{versionIncompatible: replacePatchVersionWithX(envoyVersion)}, nil
 	}
 
 	return envoyCompat{isCompatible: true}, nil
 }
 
-func replacePatchVersionWithX(version string) string {
-	// Strip off the patch and append x to convey that the constraint is on the minor version and not the patch
-	// itself
-	a := strings.Split(version, ".")
+// versionMatches tells if v satisfies the constraint string.
+func versionMatches(v *version.Version, constraint string) (bool, error) {
+	constraints, err := version.NewConstraint(constraint)
+	if err != nil {
+		return false, err
+	}
+	return constraints.Check(v), nil
+}
+
+// nextMinorVersion returns the minor version after minorVersion. For
+// "1.27" it returns "1.28".
+func nextMinorVersion(minorVersion string) (string, error) {
+	parts := strings.Split(minorVersion, ".")
+	if len(parts) < 2 {
+		return "", fmt.Errorf("invalid Envoy minor version %q", minorVersion)
+	}
+	minor, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s.%d", parts[0], minor+1), nil
+}
+
+// replacePatchVersionWithX replaces the patch number of v with "x". The
+// result tells that the constraint is on the minor version, not on the
+// patch.
+func replacePatchVersionWithX(v string) string {
+	a := strings.Split(v, ".")
+	if len(a) < 2 {
+		return v
+	}
 	return fmt.Sprintf("%s.%s.x", a[0], a[1])
 }

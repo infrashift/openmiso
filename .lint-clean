@@ -379,3 +379,4 @@ api/status_test.go
 api/txn.go
 api/txn_test.go
 command/acl
+command/connect

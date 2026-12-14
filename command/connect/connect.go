@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package connect contains the "miso connect" command. Its subcommands manage the service mesh.
 package connect
 
 import (
@@ -8,13 +9,17 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso connect" command. It only shows the help of its
+// subcommands.
 func New() *cmd {
 	return &cmd{}
 }
 
+// cmd is the "miso connect" command.
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+// Run shows the help.
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 

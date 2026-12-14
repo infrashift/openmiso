@@ -1,10 +1,12 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package get contains the "miso connect ca get-config" command.
 package get
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso connect ca get-config" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -36,7 +39,7 @@ func (c *cmd) init() {
 
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
@@ -62,6 +65,7 @@ func (c *cmd) Run(args []string) int {
 	output, err := json.MarshalIndent(config, "", "\t")
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error formatting CA configuration: %s", err))
+		return 1
 	}
 	c.UI.Output(string(output))
 
@@ -76,9 +80,11 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Display the current Connect Certificate Authority (CA) configuration"
-const help = `
+const (
+	synopsis = "Display the current Connect Certificate Authority (CA) configuration"
+	help     = `
 Usage: miso connect ca get-config [options]
 
   Displays the current Connect Certificate Authority (CA) configuration.
 `
+)

@@ -1,10 +1,12 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package set contains the "miso connect ca set-config" command.
 package set
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso connect ca set-config" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -40,7 +43,7 @@ func (c *cmd) init() {
 			"CA is unable to cross sign certificates. This risks temporary connection "+
 			"failures during the rollout as new leafs will be rejected by proxies that "+
 			"have not yet observed the new root cert but is the only option if a CA that "+
-			"doesn't support cross signing needs to be reconfigured or mirated away from.")
+			"doesn't support cross signing needs to be reconfigured or migrated away from.")
 
 	c.http = &flags.HTTPFlags{}
 	flags.Merge(c.flags, c.http.ClientFlags())
@@ -50,7 +53,7 @@ func (c *cmd) init() {
 
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
@@ -99,9 +102,11 @@ func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Modify the current Connect CA configuration"
-const help = `
+const (
+	synopsis = "Modify the current Connect CA configuration"
+	help     = `
 Usage: miso connect ca set-config [options]
 
   Modifies the current Connect Certificate Authority (CA) configuration.
 `
+)

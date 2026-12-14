@@ -1,29 +1,41 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package proxy holds the "miso connect proxy" command. The command starts
+// the built-in proxy. It can also register the proxy with the local agent.
 package proxy
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
-	_ "net/http/pprof" // Expose pprof if configured
+
+	//nolint:gosec // G108: the -pprof-addr flag enables pprof on purpose. Without the flag, no server listens.
+	_ "net/http/pprof"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/hashicorp/cli"
 	"github.com/hashicorp/go-hclog"
+
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
 	proxyImpl "github.com/infrashift/openmiso/connect/proxy"
-
-	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/logging"
 )
 
+// pprofReadHeaderTimeout is the time limit for the pprof server to read the
+// headers of a request.
+const pprofReadHeaderTimeout = 10 * time.Second
+
+// New returns the "miso connect proxy" command. It writes to ui. The proxy
+// stops when shutdownCh closes.
 func New(ui cli.Ui, shutdownCh <-chan struct{}) *cmd {
 	ui = &cli.PrefixedUi{
 		OutputPrefix: "==> ",
@@ -50,7 +62,6 @@ type cmd struct {
 	// flags
 	logLevel    string
 	logJSON     bool
-	cfgFile     string
 	proxyID     string
 	sidecarFor  string
 	pprofAddr   string
@@ -59,10 +70,10 @@ type cmd struct {
 	upstreams   map[string]proxyImpl.UpstreamConfig
 	listen      string
 	register    bool
-	registerId  string
+	registerID  string
 
 	// test flags
-	testNoStart bool // don't start the proxy, just exit 0
+	testNoStart bool // do not start the proxy, exit 0
 }
 
 func (c *cmd) init() {
@@ -107,7 +118,7 @@ func (c *cmd) init() {
 		"Self-register with the local OpenMiso agent. Only useful with "+
 			"-listen.")
 
-	c.flags.StringVar(&c.registerId, "register-id", "",
+	c.flags.StringVar(&c.registerID, "register-id", "",
 		"ID suffix for the service. Use this to disambiguate with other proxies.")
 
 	c.http = &flags.HTTPFlags{}
@@ -116,16 +127,18 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run starts the proxy. It returns when the proxy stops.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 	if len(c.flags.Args()) > 0 {
-		c.UI.Error(fmt.Sprintf("Should have no non-flag arguments."))
+		c.UI.Error("Should have no non-flag arguments.")
 		return 1
 	}
 
-	// Load the proxy ID and token from env vars if they're set
+	// Load the proxy ID and the sidecar target from the environment if the
+	// flags do not set them.
 	if c.proxyID == "" {
 		c.proxyID = os.Getenv("CONNECT_PROXY_ID")
 	}
@@ -133,43 +146,66 @@ func (c *cmd) Run(args []string) int {
 		c.sidecarFor = os.Getenv("CONNECT_SIDECAR_FOR")
 	}
 
-	// Setup the log outputs
-	logConfig := logging.Config{
-		LogLevel: c.logLevel,
-		Name:     logging.Proxy,
-		LogJSON:  c.logJSON,
-	}
-
-	logGate := logging.GatedWriter{Writer: &cli.UiWriter{Ui: c.UI}}
-
-	logger, err := logging.Setup(logConfig, &logGate)
-	if err != nil {
-		c.UI.Error(err.Error())
+	logGate, ok := c.setupLogger()
+	if !ok {
 		return 1
 	}
-	c.logger = logger
+	c.startPprof()
 
-	// Enable Pprof if needed
-	if c.pprofAddr != "" {
-		go func() {
-			c.UI.Output(fmt.Sprintf("Starting pprof HTTP endpoints on "+
-				"http://%s/debug/pprof", c.pprofAddr))
-			log.Fatal(http.ListenAndServe(c.pprofAddr, nil))
-		}()
-	}
-
-	// Setup Consul client
+	// Set up the OpenMiso client.
 	client, err := c.http.APIClient()
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
 		return 1
 	}
 
-	// Output this first since the config watcher below will output
-	// other information.
+	// Show this line first, because the config watcher shows more lines.
 	c.UI.Output("OpenMiso Connect proxy starting...")
+	return c.runProxy(client, logGate)
+}
 
-	// Get the proper configuration watcher
+// setupLogger makes the logger of the command. The logs go to a gated
+// writer. The command opens the gate when the proxy is ready. If an error
+// occurs, setupLogger shows the error and returns false.
+func (c *cmd) setupLogger() (*logging.GatedWriter, bool) {
+	logConfig := logging.Config{
+		LogLevel: c.logLevel,
+		Name:     logging.Proxy,
+		LogJSON:  c.logJSON,
+	}
+
+	logGate := &logging.GatedWriter{Writer: &cli.UiWriter{Ui: c.UI}}
+
+	logger, err := logging.Setup(logConfig, logGate)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return nil, false
+	}
+	c.logger = logger
+	return logGate, true
+}
+
+// startPprof starts the pprof HTTP server if the -pprof-addr flag has a
+// value. If the server cannot listen, the process stops.
+func (c *cmd) startPprof() {
+	if c.pprofAddr == "" {
+		return
+	}
+	go func() {
+		c.UI.Output(fmt.Sprintf("Starting pprof HTTP endpoints on "+
+			"http://%s/debug/pprof", c.pprofAddr))
+		srv := &http.Server{
+			Addr:              c.pprofAddr,
+			ReadHeaderTimeout: pprofReadHeaderTimeout,
+		}
+		log.Fatal(srv.ListenAndServe())
+	}()
+}
+
+// runProxy makes the proxy, registers it if necessary and serves until the
+// proxy stops. It returns the exit code of the command.
+func (c *cmd) runProxy(client *api.Client, logGate *logging.GatedWriter) int {
+	// Get the applicable configuration watcher.
 	cfgWatcher, err := c.configWatcher(client)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error preparing configuration: %s", err))
@@ -182,13 +218,13 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Hook the shutdownCh up to close the proxy
+	// Close the proxy when shutdownCh closes.
 	go func() {
 		<-c.shutdownCh
 		p.Close()
 	}()
 
-	// Register the service if we requested it
+	// Register the service if the user requested it.
 	if c.register {
 		monitor, err := c.registerMonitor(client)
 		if err != nil {
@@ -197,14 +233,18 @@ func (c *cmd) Run(args []string) int {
 		}
 
 		go monitor.Run()
-		defer monitor.Close()
+		defer func() {
+			if err := monitor.Close(); err != nil {
+				c.logger.Warn("failed to close the registration monitor", "error", err)
+			}
+		}()
 	}
 
 	c.UI.Info("")
 	c.UI.Output("Log data will now stream in as it occurs:\n")
 	logGate.Flush()
 
-	// Run the proxy unless our tests require we don't
+	// Run the proxy, but not when a test sets testNoStart.
 	if !c.testNoStart {
 		if err := p.Serve(); err != nil {
 			c.UI.Error(fmt.Sprintf("Failed running proxy: %s", err))
@@ -219,16 +259,16 @@ func (c *cmd) lookupServiceForSidecar(client *api.Client) (*api.AgentService, er
 	return LookupServiceForSidecar(client, c.sidecarFor)
 }
 
-// LookupServiceForSidecar finds candidate local proxy registrations that are a
-// sidecar for the given service. It will return that service if and only if there
-// is exactly one registered connect proxy with `Proxy.DestinationServiceID` set to
-// the specified service ID.
+// LookupServiceForSidecar finds the local proxy registrations that are a
+// sidecar for the given service. It returns a service only if exactly one
+// connect proxy has `Proxy.DestinationServiceID` set to the service ID.
 //
-// This is exported to share it with the connect envoy command.
+// The connect envoy command also uses this function.
 func LookupServiceForSidecar(client *api.Client, sidecarFor string) (*api.AgentService, error) {
 	svcs, err := client.Agent().Services()
 	if err != nil {
-		return nil, fmt.Errorf("Failed looking up sidecar proxy info for %s: %s",
+		//nolint:staticcheck // ST1005: the commands write this text as their error line.
+		return nil, fmt.Errorf("Failed looking up sidecar proxy info for %s: %w",
 			sidecarFor, err)
 	}
 
@@ -243,9 +283,11 @@ func LookupServiceForSidecar(client *api.Client, sidecarFor string) (*api.AgentS
 	}
 
 	if len(matched) == 0 {
+		//nolint:staticcheck // ST1005: the commands write this text as their error line.
 		return nil, fmt.Errorf("No sidecar proxy registered for %s", sidecarFor)
 	}
 	if len(matched) > 1 {
+		//nolint:staticcheck // ST1005: the commands write this text as their error line.
 		return nil, fmt.Errorf("More than one sidecar proxy registered for %s.\n"+
 			"    Start proxy with -proxy-id and one of the following IDs: %s",
 			sidecarFor, strings.Join(matchedProxyIDs, ", "))
@@ -253,30 +295,32 @@ func LookupServiceForSidecar(client *api.Client, sidecarFor string) (*api.AgentS
 	return matched[0], nil
 }
 
-// LookupGatewayProxy finds the gateway service registered with the local
-// agent. If exactly one gateway exists it will be returned, otherwise an error
-// is returned.
+// LookupGatewayProxy finds the gateway service that the local agent has.
+// If exactly one gateway exists, it returns that gateway. Otherwise it
+// returns an error.
 func LookupGatewayProxy(client *api.Client, kind api.ServiceKind) (*api.AgentService, error) {
-	svcs, err := client.Agent().ServicesWithFilter(fmt.Sprintf("Kind == `%s`", kind))
+	svcs, err := client.Agent().ServicesWithFilter(fmt.Sprintf("Kind == %#q", kind))
 	if err != nil {
-		return nil, fmt.Errorf("Failed looking up %s instances: %v", kind, err)
+		//nolint:staticcheck // ST1005: the connect envoy command writes this text as its error line.
+		return nil, fmt.Errorf("Failed looking up %s instances: %w", kind, err)
 	}
 
-	switch len(svcs) {
-	case 0:
-		return nil, fmt.Errorf("No %s services registered with this agent", kind)
-	case 1:
-		for _, svc := range svcs {
-			return svc, nil
-		}
-		return nil, fmt.Errorf("This should be unreachable")
-	default:
+	if len(svcs) > 1 {
+		//nolint:staticcheck // ST1005: the connect envoy command writes this text as its error line.
 		return nil, fmt.Errorf("Cannot lookup the %s's proxy ID because multiple are registered with the agent", kind)
 	}
+	for _, svc := range svcs {
+		return svc, nil
+	}
+	//nolint:staticcheck // ST1005: the connect envoy command writes this text as its error line.
+	return nil, fmt.Errorf("No %s services registered with this agent", kind)
 }
 
+// configWatcher returns the config watcher for the flags. With -proxy-id or
+// -sidecar-for, the watcher gets the config from the agent. Otherwise the
+// config comes from the flags.
 func (c *cmd) configWatcher(client *api.Client) (proxyImpl.ConfigWatcher, error) {
-	// Use the configured proxy ID
+	// Use the configured proxy ID.
 	if c.proxyID != "" {
 		c.UI.Info("Configuration mode: Agent API")
 		c.UI.Info(fmt.Sprintf("          Proxy ID: %s", c.proxyID))
@@ -284,9 +328,7 @@ func (c *cmd) configWatcher(client *api.Client) (proxyImpl.ConfigWatcher, error)
 	}
 
 	if c.sidecarFor != "" {
-		// Running as a sidecar, we need to find the proxy-id for the requested
-		// service
-		var err error
+		// The proxy is a sidecar. Find the proxy ID for the requested service.
 		svc, err := c.lookupServiceForSidecar(client)
 		if err != nil {
 			return nil, err
@@ -299,9 +341,10 @@ func (c *cmd) configWatcher(client *api.Client) (proxyImpl.ConfigWatcher, error)
 		return proxyImpl.NewAgentConfigWatcher(client, c.proxyID, c.logger)
 	}
 
-	// Otherwise, we're representing a manually specified service.
+	// Otherwise, the flags give the service.
 	if c.service == "" {
-		return nil, fmt.Errorf(
+		//nolint:staticcheck // ST1005: the command writes this text in its error line.
+		return nil, errors.New(
 			"-service or -proxy-id must be specified so that proxy can " +
 				"configure itself.")
 	}
@@ -309,9 +352,23 @@ func (c *cmd) configWatcher(client *api.Client) (proxyImpl.ConfigWatcher, error)
 	c.UI.Info("Configuration mode: Flags")
 	c.UI.Info(fmt.Sprintf("           Service: %s", c.service))
 
-	// Convert our upstreams to a slice of configurations. We do this
-	// deterministically by alphabetizing the upstream keys. We do this so
-	// that tests can compare the upstream values.
+	upstreams := c.upstreamConfigs()
+	listener, err := c.publicListener()
+	if err != nil {
+		return nil, err
+	}
+
+	return proxyImpl.NewStaticConfigWatcher(&proxyImpl.Config{
+		ProxiedServiceName: c.service,
+		PublicListener:     listener,
+		Upstreams:          upstreams,
+	}), nil
+}
+
+// upstreamConfigs returns the upstreams of the flags as a slice. The order
+// of the slice is the alphabetical order of the upstream names. So the
+// result is deterministic, and the tests can compare the upstream values.
+func (c *cmd) upstreamConfigs() []proxyImpl.UpstreamConfig {
 	upstreamKeys := make([]string, 0, len(c.upstreams))
 	for k := range c.upstreams {
 		upstreamKeys = append(upstreamKeys, k)
@@ -333,37 +390,39 @@ func (c *cmd) configWatcher(client *api.Client) (proxyImpl.ConfigWatcher, error)
 			k, addr))
 		upstreams = append(upstreams, config)
 	}
-
-	// Parse out our listener if we have one
-	var listener proxyImpl.PublicListenerConfig
-	if c.listen != "" {
-		host, port, err := c.listenParts()
-		if err != nil {
-			return nil, err
-		}
-
-		if c.serviceAddr == "" {
-			return nil, fmt.Errorf(
-				"-service-addr must be specified with -listen so the proxy " +
-					"knows the backend service address.")
-		}
-
-		c.UI.Info(fmt.Sprintf("   Public listener: %s:%d => %s", host, port, c.serviceAddr))
-		listener.BindAddress = host
-		listener.BindPort = port
-		listener.LocalServiceAddress = c.serviceAddr
-	} else {
-		c.UI.Info(fmt.Sprintf("   Public listener: Disabled"))
-	}
-
-	return proxyImpl.NewStaticConfigWatcher(&proxyImpl.Config{
-		ProxiedServiceName: c.service,
-		PublicListener:     listener,
-		Upstreams:          upstreams,
-	}), nil
+	return upstreams
 }
 
-// registerMonitor returns the registration monitor ready to be started.
+// publicListener returns the public listener config from the -listen flag.
+// Without the -listen flag, the command disables the listener.
+func (c *cmd) publicListener() (proxyImpl.PublicListenerConfig, error) {
+	var listener proxyImpl.PublicListenerConfig
+	if c.listen == "" {
+		c.UI.Info("   Public listener: Disabled")
+		return listener, nil
+	}
+
+	host, port, err := c.listenParts()
+	if err != nil {
+		return listener, err
+	}
+
+	if c.serviceAddr == "" {
+		//nolint:staticcheck // ST1005: the command writes this text in its error line.
+		return listener, errors.New(
+			"-service-addr must be specified with -listen so the proxy " +
+				"knows the backend service address.")
+	}
+
+	c.UI.Info(fmt.Sprintf("   Public listener: %s:%d => %s", host, port, c.serviceAddr))
+	listener.BindAddress = host
+	listener.BindPort = port
+	listener.LocalServiceAddress = c.serviceAddr
+	return listener, nil
+}
+
+// registerMonitor returns the registration monitor. The monitor is ready to
+// start.
 func (c *cmd) registerMonitor(client *api.Client) (*RegisterMonitor, error) {
 	if c.service == "" || c.listen == "" {
 		return nil, fmt.Errorf("-register may only be specified with -service and -listen")
@@ -378,39 +437,41 @@ func (c *cmd) registerMonitor(client *api.Client) (*RegisterMonitor, error) {
 	m.Logger = c.logger
 	m.Client = client
 	m.Service = c.service
-	m.IDSuffix = c.registerId
+	m.IDSuffix = c.registerID
 	m.LocalAddress = host
 	m.LocalPort = port
 	return m, nil
 }
 
 // listenParts returns the host and port parts of the -listen flag. The
-// -listen flag must be non-empty prior to calling this.
-func (c *cmd) listenParts() (string, int, error) {
+// -listen flag must have a value before a call to this function.
+func (c *cmd) listenParts() (host string, port int, err error) {
 	host, portRaw, err := net.SplitHostPort(c.listen)
 	if err != nil {
 		return "", 0, err
 	}
 
-	port, err := strconv.ParseInt(portRaw, 0, 0)
+	port64, err := strconv.ParseInt(portRaw, 0, 0)
 	if err != nil {
 		return "", 0, err
 	}
 
-	return host, int(port), nil
+	return host, int(port64), nil
 }
 
+// Synopsis returns the short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the full help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Runs an OpenMiso Connect proxy"
-
-const help = `
+const (
+	synopsis = "Runs an OpenMiso Connect proxy"
+	help     = `
 Usage: miso connect proxy [options]
 
   Starts an OpenMiso Connect proxy and runs until an interrupt is received.
@@ -444,3 +505,4 @@ Usage: miso connect proxy [options]
   services by specifying both the "-listen" and "-upstream" flags.
 
 `
+)

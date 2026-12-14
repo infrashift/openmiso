@@ -892,9 +892,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should add a static cluster for the self-proxy to admin
+				// The command adds a static cluster from the self-proxy to the admin server.
 				StaticClustersJSON: expectedSelfAdminCluster,
-				// Should add a static http listener too
+				// The command also adds a static HTTP listener.
 				StaticListenersJSON:  expectedPromListener,
 				StatsConfigJSON:      defaultStatsConfigJSON,
 				PrometheusScrapePath: "/metrics",
@@ -914,9 +914,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "192.0.2.10",
 				AdminBindPort:    "19002",
-				// Should add a static cluster for the self-proxy to admin
+				// The command adds a static cluster from the self-proxy to the admin server.
 				StaticClustersJSON: expectedSelfAdminClusterNonLoopbackIP,
-				// Should add a static http listener too
+				// The command also adds a static HTTP listener.
 				StaticListenersJSON:  expectedPromListener,
 				StatsConfigJSON:      defaultStatsConfigJSON,
 				PrometheusScrapePath: "/metrics",
@@ -938,9 +938,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should add a static cluster for the self-proxy to admin
+				// The command adds a static cluster from the self-proxy to the admin server.
 				StaticClustersJSON: `{"foo":"bar"},` + expectedSelfAdminCluster,
-				// Should add a static http listener too
+				// The command also adds a static HTTP listener.
 				StaticListenersJSON:  `{"baz":"qux"},` + expectedPromListenerCustomScrapePath,
 				StatsConfigJSON:      defaultStatsConfigJSON,
 				PrometheusScrapePath: "/scrape-path",
@@ -961,8 +961,8 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should use the "prometheus_backend" cluster instead, which
-				// uses the PrometheusBackendPort rather than Envoy admin port
+				// The command uses the "prometheus_backend" cluster. This cluster
+				// uses the PrometheusBackendPort, not the Envoy admin port.
 				StaticClustersJSON:    expectedPrometheusBackendCluster,
 				StaticListenersJSON:   expectedPromListenerWithPrometheusBackendCluster,
 				StatsConfigJSON:       defaultStatsConfigJSON,
@@ -988,8 +988,8 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should use the "prometheus_backend" cluster instead, which
-				// uses the PrometheusBackendPort rather than Envoy admin port
+				// The command uses the "prometheus_backend" cluster. This cluster
+				// uses the PrometheusBackendPort, not the Envoy admin port.
 				StaticClustersJSON:    expectedPrometheusBackendCluster,
 				StaticListenersJSON:   expectedPromListenerWithBackendAndTLS,
 				StaticSecretsJSON:     expectedPromSecretsWithBackendAndTLS,
@@ -1019,8 +1019,8 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should use the "prometheus_backend" cluster instead, which
-				// uses the PrometheusBackendPort rather than Envoy admin port
+				// The command uses the "prometheus_backend" cluster. This cluster
+				// uses the PrometheusBackendPort, not the Envoy admin port.
 				StaticClustersJSON:    expectedPrometheusBackendCluster,
 				StaticListenersJSON:   expectedPromListenerWithBackendAndTLS,
 				StaticSecretsJSON:     expectedPromSecretsWithBackendAndTLSCAPath,
@@ -1045,9 +1045,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should add a static cluster for the self-proxy to admin
+				// The command adds a static cluster from the self-proxy to the admin server.
 				StaticClustersJSON: expectedSelfAdminCluster,
-				// Should add a static http listener too
+				// The command also adds a static HTTP listener.
 				StaticListenersJSON: expectedStatsListener,
 				StatsConfigJSON:     defaultStatsConfigJSON,
 			},
@@ -1067,9 +1067,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should add a static cluster for the self-proxy to admin
+				// The command adds a static cluster from the self-proxy to the admin server.
 				StaticClustersJSON: `{"foo":"bar"},` + expectedSelfAdminCluster,
-				// Should add a static http listener too
+				// The command also adds a static HTTP listener.
 				StaticListenersJSON: `{"baz":"qux"},` + expectedStatsListener,
 				StatsConfigJSON:     defaultStatsConfigJSON,
 			},
@@ -1137,9 +1137,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should add a static cluster for the self-proxy to admin
+				// The command adds a static cluster from the self-proxy to the admin server.
 				StaticClustersJSON: expectedSelfAdminCluster,
-				// Should add a static http listener too
+				// The command also adds a static HTTP listener.
 				StaticListenersJSON: expectedReadyListener,
 				StatsConfigJSON:     defaultStatsConfigJSON,
 			},
@@ -1159,9 +1159,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should add a static cluster for the self-proxy to admin
+				// The command adds a static cluster from the self-proxy to the admin server.
 				StaticClustersJSON: `{"foo":"bar"},` + expectedSelfAdminCluster,
-				// Should add a static http listener too
+				// The command also adds a static HTTP listener.
 				StaticListenersJSON: `{"baz":"qux"},` + expectedReadyListener,
 				StatsConfigJSON:     defaultStatsConfigJSON,
 			},
@@ -1182,9 +1182,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 			wantArgs: BootstrapTplArgs{
 				AdminBindAddress: "127.0.0.1",
 				AdminBindPort:    "19000",
-				// Should add a static cluster for the self-proxy to admin
+				// The command adds a static cluster from the self-proxy to the admin server.
 				StaticClustersJSON: expectedSelfAdminCluster,
-				// Should add a static http listener too
+				// The command also adds a static HTTP listener.
 				StaticListenersJSON: strings.Join(
 					[]string{expectedPromListener, expectedStatsListener, expectedReadyListener},
 					", ",
@@ -1215,7 +1215,7 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 					[]string{expectedPromListener, expectedStatsListener, expectedReadyListener},
 					", ",
 				),
-				// Should not have default stats config JSON when deprecated tags are omitted
+				// The stats config JSON has no deprecated tags when the user omits them.
 				StatsConfigJSON:      updatedStatsConfigJSON,
 				PrometheusScrapePath: "/metrics",
 			},
@@ -1241,10 +1241,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 				for i := 0; i < argT.NumField(); i++ {
 					f := argT.Field(i)
 					if strings.HasSuffix(f.Name, "JSON") && wantV.Field(i).String() != "" {
-						// Some of our JSON strings are comma separated objects to be
-						// insertedinto an array which is not valid JSON on it's own so wrap
-						// them all in an array. For simple values this is still valid JSON
-						// too.
+						// Some JSON strings are objects with commas between them, for an
+						// array. They are not valid JSON alone, so put each in an array.
+						// A simple value in an array is also valid JSON.
 						want := "[" + wantV.Field(i).String() + "]"
 						got := "[" + argV.Field(i).String() + "]"
 						require.JSONEq(t, want, got, "field %s should be equivalent JSON", f.Name)
@@ -1259,9 +1258,9 @@ func TestBootstrapConfig_ConfigureArgs(t *testing.T) {
 }
 
 func TestConsulTagSpecifiers(t *testing.T) {
-	// Conveniently both envoy and Go use the re2 dialect of regular
-	// expressions, so we can actually test the stats tag extraction regular
-	// expressions right here!
+	// Envoy and Go both use the re2 dialect of regular expressions. So the
+	// test can examine the regular expressions that make the stats tags
+	// here.
 
 	specs, err := resourceTagSpecifiers(false)
 	require.NoError(t, err)
@@ -1275,7 +1274,7 @@ func TestConsulTagSpecifiers(t *testing.T) {
 	}
 
 	parseSpecs := func(specs []string) []testPattern {
-		var patterns []testPattern
+		patterns := make([]testPattern, 0, len(specs))
 		for _, spec := range specs {
 			var m struct {
 				TagName string `json:"tag_name"`
@@ -1602,7 +1601,6 @@ func TestConsulTagSpecifiers(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			var (
 				got             = make(map[string][]string)
@@ -1680,10 +1678,9 @@ func TestAppendTelemetryCollectorMetrics(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			appendTelemetryCollectorConfig(tt.inputArgs, tt.bindSocketDir)
 
-			// Some of our JSON strings are comma separated objects to be
-			// insertedinto an array which is not valid JSON on it's own so wrap
-			// them all in an array. For simple values this is still valid JSON
-			// too.
+			// Some JSON strings are objects with commas between them, for an
+			// array. They are not valid JSON alone, so put each in an array.
+			// A simple value in an array is also valid JSON.
 			wantStatsSink := "[" + tt.wantArgs.StatsSinksJSON + "]"
 			gotStatsSink := "[" + tt.inputArgs.StatsSinksJSON + "]"
 			require.JSONEq(t, wantStatsSink, gotStatsSink, "field StatsSinksJSON should be equivalent JSON")
@@ -1693,4 +1690,63 @@ func TestAppendTelemetryCollectorMetrics(t *testing.T) {
 			require.JSONEq(t, wantClusters, gotClusters, "field StaticClustersJSON should be equivalent JSON")
 		})
 	}
+}
+
+// TestBootstrapConfig_PrometheusTLSOnlyOnPrometheusListener checks that the
+// Prometheus TLS settings apply only to the Prometheus listener. An old fault
+// put TLS and a copy of the static secrets on each metrics listener. Envoy
+// does not start with two static secrets of the same name.
+func TestBootstrapConfig_PrometheusTLSOnlyOnPrometheusListener(t *testing.T) {
+	c := BootstrapConfig{
+		PrometheusBindAddr: "127.0.0.1:9000",
+		StatsBindAddr:      "127.0.0.1:9001",
+		ReadyBindAddr:      "127.0.0.1:9002",
+	}
+	args := &BootstrapTplArgs{
+		GRPC:                  GRPC{AgentAddress: "127.0.0.1", AgentPort: "8502"},
+		ProxyCluster:          "web",
+		ProxyID:               "web-proxy",
+		AdminAccessLogPath:    "/dev/null",
+		AdminBindAddress:      "127.0.0.1",
+		AdminBindPort:         "19000",
+		LocalAgentClusterName: "local_agent",
+		PrometheusScrapePath:  "/metrics",
+		PrometheusCAFile:      "/etc/ca.pem",
+		PrometheusCertFile:    "/etc/cert.pem",
+		PrometheusKeyFile:     "/etc/key.pem",
+	}
+	out, err := c.GenerateJSON(args, false)
+	require.NoError(t, err)
+
+	var bootstrap struct {
+		StaticResources struct {
+			Listeners []struct {
+				Name         string `json:"name"`
+				FilterChains []struct {
+					TransportSocket json.RawMessage `json:"transportSocket"`
+				} `json:"filter_chains"`
+			} `json:"listeners"`
+			Secrets []struct {
+				Name string `json:"name"`
+			} `json:"secrets"`
+		} `json:"static_resources"`
+	}
+	require.NoError(t, json.Unmarshal(out, &bootstrap))
+
+	secretNames := make([]string, 0, len(bootstrap.StaticResources.Secrets))
+	for _, s := range bootstrap.StaticResources.Secrets {
+		secretNames = append(secretNames, s.Name)
+	}
+	require.Equal(t, []string{"prometheus_cert", "prometheus_validation_context"}, secretNames)
+
+	withTLS := map[string]bool{}
+	for _, l := range bootstrap.StaticResources.Listeners {
+		require.Len(t, l.FilterChains, 1)
+		withTLS[l.Name] = len(l.FilterChains[0].TransportSocket) > 0
+	}
+	require.Equal(t, map[string]bool{
+		"envoy_prometheus_metrics_listener": true,
+		"envoy_metrics_listener":            false,
+		"envoy_ready_listener":              false,
+	}, withTLS)
 }

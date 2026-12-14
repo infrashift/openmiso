@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/infrashift/openmiso/testrpc"
+	"github.com/stretchr/testify/require"
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/agent"
@@ -27,7 +28,7 @@ func TestConnectCAGetConfigCommand(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()

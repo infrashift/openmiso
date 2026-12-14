@@ -304,6 +304,11 @@ change it.
 
 ### Fixed
 
+- `miso connect envoy` applies the Prometheus TLS flags only to the Prometheus listener, as the flag help says. Before, the `/stats` listener and the ready listener also got TLS and a copy of the secrets, and Envoy did not start.
+- `miso connect envoy -register -gateway` with `-sidecar-for` keeps the locality of the sidecar proxy in the gateway registration.
+- `miso connect proxy -pprof-addr` sets a timeout for the request headers.
+- `miso connect ca get-config` exits with 1 when it cannot format the configuration.
+- Some usage texts of `miso connect envoy`, `expose`, `redirect-traffic` and `ca set-config` have corrected words and spaces.
 - `miso acl token update` keeps the service identities and the node identities of the token when the command has no identity flags. Before, each such update deleted them.
 - `miso acl token update -merge-roles -role-id` links the role by its ID. Before, it put the ID in the name of the link.
 - `miso acl binding-rule update` keeps the bind type of the rule when the command has no `-bind-type` flag. Before, each such update changed a `role` rule to `service`, and so changed what the rule grants.

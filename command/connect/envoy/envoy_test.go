@@ -4,6 +4,7 @@
 package envoy
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -86,9 +88,9 @@ func TestEnvoyGateway_Validation(t *testing.T) {
 	}
 }
 
-// testSetAndResetEnv sets the env vars passed as KEY=value strings in the
-// current ENV and returns a func() that will undo it's work at the end of the
-// test for use with defer.
+// testSetAndResetEnv sets the environment variables in env. Each item has the
+// form KEY=value. The returned function puts back the old values. Call it
+// with defer at the end of the test.
 func testSetAndResetEnv(t *testing.T, env []string) func() {
 	old := make(map[string]*string)
 	for _, e := range env {
@@ -102,13 +104,13 @@ func testSetAndResetEnv(t *testing.T, env []string) func() {
 		}
 		require.NoError(t, os.Setenv(pair[0], pair[1]))
 	}
-	// Return a func that will reset to old values
+	// Return a function that puts back the old values.
 	return func() {
 		for k, v := range old {
 			if v == nil {
-				os.Unsetenv(k)
+				require.NoError(t, os.Unsetenv(k))
 			} else {
-				os.Setenv(k, *v)
+				require.NoError(t, os.Setenv(k, *v))
 			}
 		}
 	}
@@ -132,10 +134,10 @@ type generateConfigTestCase struct {
 	WantWarn          string
 }
 
-// This tests the args we use to generate the template directly because they
-// encapsulate all the argument and default handling code which is where most of
-// the logic is. We also allow generating golden files but only for cases that
-// pass the test of having their template args generated as expected.
+// TestGenerateConfig examines the template args directly. The args contain
+// the result of all the argument and default logic, which is the most
+// important logic. The test can also write golden files, but only for the
+// cases whose template args are correct.
 func TestGenerateConfig(t *testing.T) {
 	cases := []generateConfigTestCase{
 		{
@@ -161,8 +163,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -183,8 +185,8 @@ func TestGenerateConfig(t *testing.T) {
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
 				NodeName:     "test-node",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -207,8 +209,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -223,19 +225,21 @@ func TestGenerateConfig(t *testing.T) {
 		},
 		{
 			Name: "prometheus-metrics",
-			Flags: []string{"-proxy-id", "test-proxy",
-				"-prometheus-backend-port", "20100", "-prometheus-scrape-path", "/scrape-path"},
+			Flags: []string{
+				"-proxy-id", "test-proxy",
+				"-prometheus-backend-port", "20100", "-prometheus-scrape-path", "/scrape-path",
+			},
 			ProxyConfig: map[string]interface{}{
-				// When envoy_prometheus_bind_addr is set, if
-				// PrometheusBackendPort is set, there will be a
-				// "prometheus_backend" cluster in the Envoy configuration.
+				// When the config sets envoy_prometheus_bind_addr and
+				// PrometheusBackendPort, the Envoy configuration has a
+				// "prometheus_backend" cluster.
 				"envoy_prometheus_bind_addr": "0.0.0.0:9000",
 			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -251,21 +255,23 @@ func TestGenerateConfig(t *testing.T) {
 		},
 		{
 			Name: "prometheus-metrics-tls-ca-file",
-			Flags: []string{"-proxy-id", "test-proxy",
+			Flags: []string{
+				"-proxy-id", "test-proxy",
 				"-prometheus-backend-port", "20100", "-prometheus-scrape-path", "/scrape-path",
 				"-prometheus-ca-file", "../../../test/key/ourdomain.cer", "-prometheus-cert-file", "../../../test/key/ourdomain_server.cer",
-				"-prometheus-key-file", "../../../test/key/ourdomain_server.key"},
+				"-prometheus-key-file", "../../../test/key/ourdomain_server.key",
+			},
 			ProxyConfig: map[string]interface{}{
-				// When envoy_prometheus_bind_addr is set, if
-				// PrometheusBackendPort is set, there will be a
-				// "prometheus_backend" cluster in the Envoy configuration.
+				// When the config sets envoy_prometheus_bind_addr and
+				// PrometheusBackendPort, the Envoy configuration has a
+				// "prometheus_backend" cluster.
 				"envoy_prometheus_bind_addr": "0.0.0.0:9000",
 			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -284,21 +290,23 @@ func TestGenerateConfig(t *testing.T) {
 		},
 		{
 			Name: "prometheus-metrics-tls-ca-path",
-			Flags: []string{"-proxy-id", "test-proxy",
+			Flags: []string{
+				"-proxy-id", "test-proxy",
 				"-prometheus-backend-port", "20100", "-prometheus-scrape-path", "/scrape-path",
 				"-prometheus-ca-path", "../../../test/ca_path", "-prometheus-cert-file", "../../../test/key/ourdomain_server.cer",
-				"-prometheus-key-file", "../../../test/key/ourdomain_server.key"},
+				"-prometheus-key-file", "../../../test/key/ourdomain_server.key",
+			},
 			ProxyConfig: map[string]interface{}{
-				// When envoy_prometheus_bind_addr is set, if
-				// PrometheusBackendPort is set, there will be a
-				// "prometheus_backend" cluster in the Envoy configuration.
+				// When the config sets envoy_prometheus_bind_addr and
+				// PrometheusBackendPort, the Envoy configuration has a
+				// "prometheus_backend" cluster.
 				"envoy_prometheus_bind_addr": "0.0.0.0:9000",
 			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -317,13 +325,15 @@ func TestGenerateConfig(t *testing.T) {
 		},
 		{
 			Name: "token-arg",
-			Flags: []string{"-proxy-id", "test-proxy",
-				"-token", "c9a52720-bf6c-4aa6-b8bc-66881a5ade95"},
+			Flags: []string{
+				"-proxy-id", "test-proxy",
+				"-token", "c9a52720-bf6c-4aa6-b8bc-66881a5ade95",
+			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -346,8 +356,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -363,7 +373,8 @@ func TestGenerateConfig(t *testing.T) {
 		},
 		{
 			Name: "token-file-arg",
-			Flags: []string{"-proxy-id", "test-proxy",
+			Flags: []string{
+				"-proxy-id", "test-proxy",
 				"-token-file", "@@TEMPDIR@@token.txt",
 			},
 			Files: map[string]string{
@@ -372,8 +383,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -399,8 +410,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -416,17 +427,18 @@ func TestGenerateConfig(t *testing.T) {
 		},
 		{
 			Name: "grpc-addr-flag",
-			Flags: []string{"-proxy-id", "test-proxy",
-				"-grpc-addr", "localhost:9999"},
+			Flags: []string{
+				"-proxy-id", "test-proxy",
+				"-grpc-addr", "localhost:9999",
+			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "9999",
@@ -447,12 +459,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "9999",
@@ -466,13 +477,15 @@ func TestGenerateConfig(t *testing.T) {
 		},
 		{
 			Name: "grpc-addr-unix",
-			Flags: []string{"-proxy-id", "test-proxy",
-				"-grpc-addr", "unix:///var/run/consul.sock"},
+			Flags: []string{
+				"-proxy-id", "test-proxy",
+				"-grpc-addr", "unix:///var/run/consul.sock",
+			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentSocket: "/var/run/consul.sock",
@@ -486,9 +499,11 @@ func TestGenerateConfig(t *testing.T) {
 		},
 		{
 			Name: "grpc-addr-unix-with-tls",
-			Flags: []string{"-proxy-id", "test-proxy",
+			Flags: []string{
+				"-proxy-id", "test-proxy",
 				"-grpc-ca-file", "../../../test/ca/root.cer",
-				"-grpc-addr", "unix:///var/run/consul.sock"},
+				"-grpc-addr", "unix:///var/run/consul.sock",
+			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
@@ -511,12 +526,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "9999",
@@ -542,12 +556,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "9999",
@@ -566,12 +579,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "8502",
@@ -596,12 +608,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "8502",
@@ -628,12 +639,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "8502",
@@ -651,9 +661,9 @@ func TestGenerateConfig(t *testing.T) {
 			Name:  "custom-bootstrap",
 			Flags: []string{"-proxy-id", "test-proxy"},
 			ProxyConfig: map[string]interface{}{
-				// Add a completely custom bootstrap template. Never mind if this is
-				// invalid envoy config just as long as it works and gets the variables
-				// interplated.
+				// Add a fully custom bootstrap template. The Envoy config can be
+				// incorrect. The test examines only that the template gets the
+				// variables.
 				"envoy_bootstrap_json_tpl": `
 				{
 					"admin": {
@@ -675,8 +685,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -693,9 +703,8 @@ func TestGenerateConfig(t *testing.T) {
 			Name:  "extra_-single",
 			Flags: []string{"-proxy-id", "test-proxy"},
 			ProxyConfig: map[string]interface{}{
-				// Add a custom sections with interpolated variables. These are all
-				// invalid config syntax too but we are just testing they have the right
-				// effect.
+				// Add custom sections with template variables. The config syntax
+				// is not correct. The test examines only the effect of the sections.
 				"envoy_extra_static_clusters_json": `
 				{
 					"name": "fake_cluster_1"
@@ -712,8 +721,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -730,9 +739,8 @@ func TestGenerateConfig(t *testing.T) {
 			Name:  "extra_-multiple",
 			Flags: []string{"-proxy-id", "test-proxy"},
 			ProxyConfig: map[string]interface{}{
-				// Add a custom sections with interpolated variables. These are all
-				// invalid config syntax too but we are just testing they have the right
-				// effect.
+				// Add custom sections with template variables. The config syntax
+				// is not correct. The test examines only the effect of the sections.
 				"envoy_extra_static_clusters_json": `
 				{
 					"name": "fake_cluster_1"
@@ -754,8 +762,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -772,9 +780,8 @@ func TestGenerateConfig(t *testing.T) {
 			Name:  "stats-config-override",
 			Flags: []string{"-proxy-id", "test-proxy"},
 			ProxyConfig: map[string]interface{}{
-				// Add a custom sections with interpolated variables. These are all
-				// invalid config syntax too but we are just testing they have the right
-				// effect.
+				// Add custom sections with template variables. The config syntax
+				// is not correct. The test examines only the effect of the sections.
 				"envoy_stats_config_json": `
 				{
 					"name": "fake_config"
@@ -783,8 +790,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -801,9 +808,8 @@ func TestGenerateConfig(t *testing.T) {
 			Name:  "zipkin-tracing-config",
 			Flags: []string{"-proxy-id", "test-proxy"},
 			ProxyConfig: map[string]interface{}{
-				// Add a custom sections with interpolated variables. These are all
-				// invalid config syntax too but we are just testing they have the right
-				// effect.
+				// Add custom sections with template variables. The config syntax
+				// is not correct. The test examines only the effect of the sections.
 				"envoy_tracing_json": `{
 					"http": {
 						"name": "envoy.zipkin",
@@ -842,8 +848,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -863,12 +869,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "8502",
@@ -888,12 +893,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "8502",
@@ -917,12 +921,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "8502",
@@ -945,12 +948,11 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
-				// Should resolve IP, note this might not resolve the same way
-				// everywhere which might make this test brittle but not sure what else
-				// to do.
+				// The command resolves the IP address. The result can be different
+				// on a different host. So the test can fail there.
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
 					AgentPort:    "8502",
@@ -1002,13 +1004,15 @@ func TestGenerateConfig(t *testing.T) {
 		},
 		{
 			Name: "envoy-readiness-probe",
-			Flags: []string{"-proxy-id", "test-proxy",
-				"-envoy-ready-bind-address", "127.0.0.1", "-envoy-ready-bind-port", "21000"},
+			Flags: []string{
+				"-proxy-id", "test-proxy",
+				"-envoy-ready-bind-address", "127.0.0.1", "-envoy-ready-bind-port", "21000",
+			},
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -1139,7 +1143,7 @@ func TestGenerateConfig(t *testing.T) {
 			ProxyDefaults: api.ProxyConfigEntry{
 				AccessLogs: &api.AccessLogsConfig{
 					Enabled:             true,
-					DisableListenerLogs: true, // Should have no effect here
+					DisableListenerLogs: true, // This has no effect here.
 					Type:                api.FileLogSinkType,
 					Path:                "/var/log/consul.log",
 					TextFormat:          "MY START TIME %START_TIME%",
@@ -1154,8 +1158,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -1176,8 +1180,8 @@ func TestGenerateConfig(t *testing.T) {
 			WantArgs: BootstrapTplArgs{
 				ProxyCluster: "test-proxy",
 				ProxyID:      "test-proxy",
-				// We don't know this til after the lookup so it will be empty in the
-				// initial args call we are testing here.
+				// The test does not know this value before the lookup. So it is
+				// empty in the first args call that this test examines.
 				ProxySourceService: "",
 				GRPC: GRPC{
 					AgentAddress: "127.0.0.1",
@@ -1194,7 +1198,7 @@ func TestGenerateConfig(t *testing.T) {
 		},
 	}
 
-	cases = append(cases, enterpriseGenerateConfigTestCases()...)
+	cases = slices.Concat(cases, enterpriseGenerateConfigTestCases())
 
 	copyAndReplaceAll := func(s []string, old, new string) []string {
 		out := make([]string, len(s))
@@ -1206,13 +1210,12 @@ func TestGenerateConfig(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
-
 			testDir := testutil.TempDir(t, "envoytest")
 
 			if len(tc.Files) > 0 {
 				for fn, fv := range tc.Files {
 					fullname := filepath.Join(testDir, fn)
-					require.NoError(t, os.WriteFile(fullname, []byte(fv), 0600))
+					require.NoError(t, os.WriteFile(fullname, []byte(fv), 0o600))
 				}
 			}
 
@@ -1221,13 +1224,13 @@ func TestGenerateConfig(t *testing.T) {
 				tc.XDSPorts.Plaintext = 8502
 			}
 
-			// Run a mock agent API that just always returns the proxy config in the
-			// test.
+			// Run a mock agent API. It always returns the proxy config of the
+			// test case.
 			var srv *httptest.Server
 			if tc.TLSServer {
-				srv = httptest.NewTLSServer(testMockAgent(tc))
+				srv = httptest.NewTLSServer(testMockAgent(&tc))
 			} else {
-				srv = httptest.NewServer(testMockAgent(tc))
+				srv = httptest.NewServer(testMockAgent(&tc))
 			}
 			defer srv.Close()
 
@@ -1243,9 +1246,7 @@ func TestGenerateConfig(t *testing.T) {
 			// explicitly set the client to one which can connect to the httptest.Server
 			c.client = client
 
-			c.dialFunc = func(_, _ string) (net.Conn, error) {
-				return nil, nil
-			}
+			c.dialer = nopDialer{}
 
 			// Run the command
 			myFlags := copyAndReplaceAll(tc.Flags, "@@TEMPDIR@@", testDirPrefix)
@@ -1253,14 +1254,15 @@ func TestGenerateConfig(t *testing.T) {
 
 			require.NoError(t, c.flags.Parse(args))
 			code := c.run(c.flags.Args())
-			if tc.WantErr != "" {
+			switch {
+			case tc.WantErr != "":
 				require.Equal(t, 1, code, ui.ErrorWriter.String())
 				require.Contains(t, ui.ErrorWriter.String(), tc.WantErr)
 				return
-			} else if tc.WantWarn != "" {
+			case tc.WantWarn != "":
 				require.Equal(t, 0, code, ui.ErrorWriter.String())
 				require.Contains(t, ui.ErrorWriter.String(), tc.WantWarn)
-			} else {
+			default:
 				require.Equal(t, 0, code, ui.ErrorWriter.String())
 				require.Empty(t, ui.ErrorWriter.String())
 			}
@@ -1268,18 +1270,18 @@ func TestGenerateConfig(t *testing.T) {
 			// Verify we handled the env and flags right first to get correct template
 			// args.
 			got, err := c.templateArgs()
-			require.NoError(t, err) // Error cases should have returned above
+			require.NoError(t, err) // The error cases returned above.
 			require.Equal(t, &tc.WantArgs, got)
 
 			actual := ui.OutputWriter.Bytes()
 
-			// If we got the arg handling write, verify output
+			// The args are correct. Now examine the output.
 			golden := filepath.Join("testdata", tc.Name+".golden")
 			if *update {
-				os.WriteFile(golden, actual, 0644)
+				require.NoError(t, os.WriteFile(golden, actual, 0o644)) //nolint:gosec // G306: the golden files are test data in the repository.
 			}
 
-			expected, err := os.ReadFile(golden)
+			expected, err := os.ReadFile(golden) //nolint:gosec // G304: the path is a golden file of the test.
 			require.NoError(t, err)
 			require.Equal(t, string(expected), string(actual))
 		})
@@ -1293,7 +1295,7 @@ func TestEnvoy_GatewayRegistration(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	tt := []struct {
@@ -1379,6 +1381,49 @@ func TestEnvoy_GatewayRegistration(t *testing.T) {
 	}
 }
 
+// TestEnvoy_GatewayRegistrationSidecarLocality checks that the gateway
+// registration gets the locality of the sidecar proxy that the command finds
+// from -sidecar-for. An old fault lost this locality.
+func TestEnvoy_GatewayRegistrationSidecarLocality(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+
+	t.Parallel()
+	a := agent.NewTestAgent(t, ``)
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
+	client := a.Client()
+
+	locality := &api.Locality{Region: "us-east-1", Zone: "us-east-1a"}
+	require.NoError(t, client.Agent().ServiceRegister(&api.AgentServiceRegistration{
+		Kind: api.ServiceKindConnectProxy,
+		ID:   "web-sidecar-proxy",
+		Name: "web-sidecar-proxy",
+		Port: 21000,
+		Proxy: &api.AgentServiceConnectProxyConfig{
+			DestinationServiceName: "web",
+			DestinationServiceID:   "web",
+		},
+		Locality: locality,
+	}))
+
+	ui := cli.NewMockUi()
+	c := New(ui)
+	code := c.Run([]string{
+		"-http-addr=" + a.HTTPAddr(),
+		"-register",
+		"-bootstrap",
+		"-gateway", "mesh",
+		"-sidecar-for", "web",
+	})
+	require.Equal(t, 0, code, ui.ErrorWriter.String())
+
+	svc, _, err := client.Agent().Service("web-sidecar-proxy", nil)
+	require.NoError(t, err)
+	require.Equal(t, api.ServiceKindMeshGateway, svc.Kind)
+	require.Equal(t, locality, svc.Locality)
+}
+
 func TestEnvoy_proxyRegistration(t *testing.T) {
 	t.Parallel()
 
@@ -1422,7 +1467,7 @@ func TestEnvoy_proxyRegistration(t *testing.T) {
 					},
 				},
 			},
-			func(t *testing.T, args args, r *api.AgentServiceRegistration) {
+			func(t *testing.T, _ args, r *api.AgentServiceRegistration) {
 				assert.Nil(t, r.Locality)
 			},
 		},
@@ -1434,7 +1479,7 @@ func TestEnvoy_proxyRegistration(t *testing.T) {
 					c.sidecarFor = "my-svc"
 				},
 			},
-			func(t *testing.T, args args, r *api.AgentServiceRegistration) {
+			func(t *testing.T, _ args, r *api.AgentServiceRegistration) {
 				assert.Nil(t, r.Locality)
 			},
 		},
@@ -1460,7 +1505,14 @@ func TestEnvoy_proxyRegistration(t *testing.T) {
 // routing /agent/service/... requests to testMockAgentProxyConfig,
 // routing /catalog/node-services/... requests to testMockCatalogNodeServiceList
 // routing /agent/self requests to testMockAgentSelf.
-func testMockAgent(tc generateConfigTestCase) http.HandlerFunc {
+// nopDialer is a contextDialer that opens no connection and gives no error.
+type nopDialer struct{}
+
+func (nopDialer) DialContext(_ context.Context, _, _ string) (net.Conn, error) {
+	return nil, nil
+}
+
+func testMockAgent(tc *generateConfigTestCase) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/agent/services"):
@@ -1472,7 +1524,7 @@ func testMockAgent(tc generateConfigTestCase) http.HandlerFunc {
 		case strings.Contains(r.URL.Path, "/catalog/node-services"):
 			testMockCatalogNodeServiceList()(w, r)
 		case strings.Contains(r.URL.Path, "/config/proxy-defaults/global"):
-			testMockConfigProxyDefaults(tc.ProxyDefaults)(w, r)
+			testMockConfigProxyDefaults(&tc.ProxyDefaults)(w, r)
 		case strings.Contains(r.URL.Path, "/acl/token/self"):
 			testMockTokenReadSelf(tc.ACLEnabled, tc.Flags)(w, r)
 		default:
@@ -1483,8 +1535,8 @@ func testMockAgent(tc generateConfigTestCase) http.HandlerFunc {
 
 func testMockAgentGatewayConfig(namespacesEnabled bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Parse the proxy-id from the end of the URL (blindly assuming it's correct
-		// format)
+		// Get the proxy-id from the end of the URL. The mock does not
+		// examine the format.
 		params := r.URL.Query()
 		filter := params["filter"][0]
 
@@ -1510,13 +1562,7 @@ func testMockAgentGatewayConfig(namespacesEnabled bool) http.HandlerFunc {
 			svc[string(kind)].Partition = partitionFromQuery(r)
 		}
 
-		cfgJSON, err := json.Marshal(svc)
-		if err != nil {
-			w.WriteHeader(500)
-			w.Write([]byte(err.Error()))
-			return
-		}
-		w.Write(cfgJSON)
+		writeMockJSON(w, svc)
 	}
 }
 
@@ -1546,8 +1592,8 @@ func partitionFromQuery(r *http.Request) string {
 
 func testMockAgentProxyConfig(cfg map[string]interface{}, namespacesEnabled bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Parse the proxy-id from the end of the URL (blindly assuming it's correct
-		// format)
+		// Get the proxy-id from the end of the URL. The mock does not
+		// examine the format.
 		proxyID := strings.TrimPrefix(r.URL.Path, "/v1/agent/service/")
 		serviceID := strings.TrimSuffix(proxyID, "-proxy")
 
@@ -1568,13 +1614,7 @@ func testMockAgentProxyConfig(cfg map[string]interface{}, namespacesEnabled bool
 			svc.Partition = partitionFromQuery(r)
 		}
 
-		cfgJSON, err := json.Marshal(svc)
-		if err != nil {
-			w.WriteHeader(500)
-			w.Write([]byte(err.Error()))
-			return
-		}
-		w.Write(cfgJSON)
+		writeMockJSON(w, svc)
 	}
 }
 
@@ -1610,43 +1650,44 @@ func testMockCatalogNodeServiceList() http.HandlerFunc {
 			Services: []*api.AgentService{&svc},
 		}
 
-		cfgJSON, err := json.Marshal(nodeSvc)
-		if err != nil {
-			w.WriteHeader(500)
-			w.Write([]byte(err.Error()))
-			return
-		}
-		w.Write(cfgJSON)
+		writeMockJSON(w, nodeSvc)
 	}
 }
 
-func testMockConfigProxyDefaults(entry api.ProxyConfigEntry) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		cfgJSON, err := json.Marshal(entry)
-		if err != nil {
-			w.WriteHeader(500)
-			w.Write([]byte(err.Error()))
-			return
-		}
-		w.Write(cfgJSON)
+func testMockConfigProxyDefaults(entry *api.ProxyConfigEntry) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		writeMockJSON(w, entry)
 	}
 }
 
 func testMockTokenReadSelf(aclEnabled bool, flags []string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
 		if aclEnabled {
 			for _, f := range flags {
 				if f == "-token" {
-					w.WriteHeader(200)
+					w.WriteHeader(http.StatusOK)
 					return
 				}
 			}
-			w.WriteHeader(403)
-			w.Write([]byte(acl.ErrNotFound.Error()))
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(acl.ErrNotFound.Error())) //nolint:errcheck // a short response makes the test fail. semscope: allow(NASA-P10-07) a short response makes the test fail.
 			return
 		}
 	}
 }
+
+// writeMockJSON writes v as JSON to w. When the encode fails, it writes a
+// 500 response.
+func writeMockJSON(w http.ResponseWriter, v interface{}) {
+	out, err := json.Marshal(v)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(err.Error())) //nolint:errcheck // a short response makes the test fail. semscope: allow(NASA-P10-07) a short response makes the test fail.
+		return
+	}
+	_, _ = w.Write(out) //nolint:errcheck // a short response makes the test fail. semscope: allow(NASA-P10-07) a short response makes the test fail.
+}
+
 func TestEnvoyCommand_canBindInternal(t *testing.T) {
 	t.Parallel()
 	type testCheck struct {
@@ -1660,7 +1701,7 @@ func TestEnvoyCommand_canBindInternal(t *testing.T) {
 	}
 
 	parseIPNets := func(t *testing.T, in ...string) []net.Addr {
-		var out []net.Addr
+		out := make([]net.Addr, 0, len(in))
 		for _, addr := range in {
 			ip := net.ParseIP(addr)
 			require.NotNil(t, ip)
@@ -1670,7 +1711,7 @@ func TestEnvoyCommand_canBindInternal(t *testing.T) {
 	}
 
 	parseIPs := func(t *testing.T, in ...string) []net.Addr {
-		var out []net.Addr
+		out := make([]net.Addr, 0, len(in))
 		for _, addr := range in {
 			ip := net.ParseIP(addr)
 			require.NotNil(t, ip)
@@ -1743,33 +1784,35 @@ func TestEnvoyCommand_canBindInternal(t *testing.T) {
 	}
 }
 
-// testMockAgentSelf returns an empty /v1/agent/self response except GRPC
-// port is filled in to match the given wantXDSPort argument.
+// testMockAgentSelf returns an empty /v1/agent/self response. Only the gRPC
+// port has the value of the wantXDSPorts argument.
 func testMockAgentSelf(
 	wantXDSPorts agent.GRPCPorts,
 	agentSelf110 bool,
 	grpcDisabled bool,
 ) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
 		resp := agent.Self{
 			Config: map[string]interface{}{
 				"Datacenter": "dc1",
 			},
 		}
 
-		if agentSelf110 {
+		switch {
+		case agentSelf110:
 			resp.DebugConfig = map[string]interface{}{
 				"GRPCPort": wantXDSPorts.Plaintext,
 			}
-		} else if grpcDisabled {
+		case grpcDisabled:
 			resp.DebugConfig = map[string]interface{}{
 				"GRPCPort": -1,
 			}
-			// the real agent does not populate XDS if grpc or
-			// grpc-tls ports are < 0
-		} else {
+			// The real agent does not set XDS when the grpc or grpc-tls
+			// port is less than 0.
+		default:
 			resp.XDS = &agent.XDSSelf{
-				// The deprecated Port field should default to TLS if it's available.
+				// The default of the deprecated Port field is the TLS port, when
+				// there is a TLS port.
 				Port:  wantXDSPorts.TLS,
 				Ports: wantXDSPorts,
 			}
@@ -1778,13 +1821,7 @@ func testMockAgentSelf(
 			}
 		}
 
-		selfJSON, err := json.Marshal(resp)
-		if err != nil {
-			w.WriteHeader(500)
-			w.Write([]byte(err.Error()))
-			return
-		}
-		w.Write(selfJSON)
+		writeMockJSON(w, resp)
 	}
 }
 
@@ -1814,7 +1851,7 @@ func TestCheckEnvoyVersionCompatibility(t *testing.T) {
 		},
 		{
 			name:            "supported-patch-higher",
-			envoyVersion:    addNPatchVersion(xdscommon.EnvoyVersions()[0], 1),
+			envoyVersion:    addPatchVersion(t, xdscommon.EnvoyVersions()[0]),
 			unsupportedList: xdscommon.UnsupportedEnvoyVersions,
 			expectedCompat: envoyCompat{
 				isCompatible: true,
@@ -1822,29 +1859,29 @@ func TestCheckEnvoyVersionCompatibility(t *testing.T) {
 		},
 		{
 			name:            "not-supported-minor-higher",
-			envoyVersion:    addNMinorVersion(xdscommon.EnvoyVersions()[0], 1),
+			envoyVersion:    addNMinorVersion(t, xdscommon.EnvoyVersions()[0], 1),
 			unsupportedList: xdscommon.UnsupportedEnvoyVersions,
 			expectedCompat: envoyCompat{
 				isCompatible:        false,
-				versionIncompatible: replacePatchVersionWithX(addNMinorVersion(xdscommon.EnvoyVersions()[0], 1)),
+				versionIncompatible: replacePatchVersionWithX(addNMinorVersion(t, xdscommon.EnvoyVersions()[0], 1)),
 			},
 		},
 		{
 			name:            "not-supported-minor-lower",
-			envoyVersion:    addNMinorVersion(xdscommon.EnvoyVersions()[len(xdscommon.EnvoyVersions())-1], -1),
+			envoyVersion:    addNMinorVersion(t, xdscommon.EnvoyVersions()[len(xdscommon.EnvoyVersions())-1], -1),
 			unsupportedList: xdscommon.UnsupportedEnvoyVersions,
 			expectedCompat: envoyCompat{
 				isCompatible:        false,
-				versionIncompatible: replacePatchVersionWithX(addNMinorVersion(xdscommon.EnvoyVersions()[len(xdscommon.EnvoyVersions())-1], -1)),
+				versionIncompatible: replacePatchVersionWithX(addNMinorVersion(t, xdscommon.EnvoyVersions()[len(xdscommon.EnvoyVersions())-1], -1)),
 			},
 		},
 		{
 			name:            "not-supported-explicitly-unsupported-version",
-			envoyVersion:    addNPatchVersion(xdscommon.EnvoyVersions()[0], 1),
-			unsupportedList: []string{"1.23.1", addNPatchVersion(xdscommon.EnvoyVersions()[0], 1)},
+			envoyVersion:    addPatchVersion(t, xdscommon.EnvoyVersions()[0]),
+			unsupportedList: []string{"1.23.1", addPatchVersion(t, xdscommon.EnvoyVersions()[0])},
 			expectedCompat: envoyCompat{
 				isCompatible:        false,
-				versionIncompatible: addNPatchVersion(xdscommon.EnvoyVersions()[0], 1),
+				versionIncompatible: addPatchVersion(t, xdscommon.EnvoyVersions()[0]),
 			},
 		},
 		{
@@ -1869,16 +1906,22 @@ func TestCheckEnvoyVersionCompatibility(t *testing.T) {
 	}
 }
 
-func addNPatchVersion(s string, n int) string {
+// addPatchVersion adds 1 to the patch number of the version s.
+func addPatchVersion(t *testing.T, s string) string {
+	t.Helper()
 	splitS := strings.Split(s, ".")
-	minor, _ := strconv.Atoi(splitS[2])
-	minor += n
-	return fmt.Sprintf("%s.%s.%d", splitS[0], splitS[1], minor)
+	require.Len(t, splitS, 3)
+	patch, err := strconv.Atoi(splitS[2])
+	require.NoError(t, err)
+	return fmt.Sprintf("%s.%s.%d", splitS[0], splitS[1], patch+1)
 }
 
-func addNMinorVersion(s string, n int) string {
+// addNMinorVersion adds n to the minor number of the version s.
+func addNMinorVersion(t *testing.T, s string, n int) string {
+	t.Helper()
 	splitS := strings.Split(s, ".")
-	major, _ := strconv.Atoi(splitS[1])
-	major += n
-	return fmt.Sprintf("%s.%d.%s", splitS[0], major, splitS[2])
+	require.Len(t, splitS, 3)
+	minor, err := strconv.Atoi(splitS[1])
+	require.NoError(t, err)
+	return fmt.Sprintf("%s.%d.%s", splitS[0], minor+n, splitS[2])
 }

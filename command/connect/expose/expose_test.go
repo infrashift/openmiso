@@ -22,7 +22,7 @@ func TestConnectExpose(t *testing.T) {
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
 	client := a.Client()
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 	{
@@ -42,11 +42,13 @@ func TestConnectExpose(t *testing.T) {
 		}
 	}
 
-	// Make sure the config entry and intention have been created.
+	// Make sure that the command made the config entry and the intention.
 	entry, _, err := client.ConfigEntries().Get(api.IngressGateway, "ingress", nil)
 	require.NoError(t, err)
-	ns := entry.(*api.IngressGatewayConfigEntry).Namespace
-	ap := entry.(*api.IngressGatewayConfigEntry).Partition
+	gotConf, ok := entry.(*api.IngressGatewayConfigEntry)
+	require.True(t, ok)
+	ns := gotConf.Namespace
+	ap := gotConf.Partition
 	expected := &api.IngressGatewayConfigEntry{
 		Kind:      api.IngressGateway,
 		Name:      "ingress",
@@ -76,8 +78,8 @@ func TestConnectExpose(t *testing.T) {
 	require.Equal(t, "ingress", ixns[0].SourceName)
 	require.Equal(t, "foo", ixns[0].DestinationName)
 
-	// Run the command again with a different port, make sure the config entry
-	// is updated while intentions are unmodified.
+	// Run the command again with a different port. Make sure that the command
+	// changes the config entry and does not change the intentions.
 	{
 		ui := cli.NewMockUi()
 		c := New(ui)
@@ -119,8 +121,8 @@ func TestConnectExpose(t *testing.T) {
 		require.Equal(t, "foo", ixns[0].DestinationName)
 	}
 
-	// Run the command again with a conflicting protocol, should exit with an error and
-	// cause no changes to config entry/intentions.
+	// Run the command again with a different protocol. The command must exit
+	// with an error and must not change the config entry or the intentions.
 	{
 		ui := cli.NewMockUi()
 		c := New(ui)
@@ -158,7 +160,7 @@ func TestConnectExpose_invalidFlags(t *testing.T) {
 
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 	t.Run("missing service", func(t *testing.T) {
@@ -213,7 +215,7 @@ func TestConnectExpose_existingConfig(t *testing.T) {
 	t.Parallel()
 	a := agent.NewTestAgent(t, ``)
 	client := a.Client()
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 
 	// Create some service config entries to set their protocol.
 	for _, service := range []string{"bar", "zoo"} {
@@ -225,7 +227,7 @@ func TestConnectExpose_existingConfig(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// Create an existing ingress config entry with some services.
+	// Create an ingress config entry with some services.
 	ingressConf := &api.IngressGatewayConfigEntry{
 		Kind: api.IngressGateway,
 		Name: "ingress",
@@ -271,11 +273,12 @@ func TestConnectExpose_existingConfig(t *testing.T) {
 			t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 		}
 
-		// Make sure the ingress config was updated and existing services preserved.
+		// Make sure that the command changed the ingress config and kept the other services.
 		entry, _, err := client.ConfigEntries().Get(api.IngressGateway, "ingress", nil)
 		require.NoError(t, err)
 
-		entryConf := entry.(*api.IngressGatewayConfigEntry)
+		entryConf, ok := entry.(*api.IngressGatewayConfigEntry)
+		require.True(t, ok)
 		ingressConf.Listeners = append(ingressConf.Listeners, api.IngressListener{
 			Port:     10000,
 			Protocol: "tcp",
@@ -296,7 +299,7 @@ func TestConnectExpose_existingConfig(t *testing.T) {
 		require.Equal(t, ingressConf, entry)
 	}
 
-	// Add an service on a port shared with an existing listener.
+	// Add a service on the port of a listener that exists.
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 	{
 		ui := cli.NewMockUi()
@@ -316,11 +319,12 @@ func TestConnectExpose_existingConfig(t *testing.T) {
 			t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 		}
 
-		// Make sure the ingress config was updated and existing services preserved.
+		// Make sure that the command changed the ingress config and kept the other services.
 		entry, _, err := client.ConfigEntries().Get(api.IngressGateway, "ingress", nil)
 		require.NoError(t, err)
 
-		entryConf := entry.(*api.IngressGatewayConfigEntry)
+		entryConf, ok := entry.(*api.IngressGatewayConfigEntry)
+		require.True(t, ok)
 		ingressConf.Listeners[1].Services = append(ingressConf.Listeners[1].Services, api.IngressService{
 			Name:      "zoo",
 			Namespace: entryConf.Listeners[1].Services[1].Namespace,
@@ -351,7 +355,7 @@ func TestConnectExpose_existingConfig(t *testing.T) {
 			t.Fatalf("bad: %d. %#v", code, ui.ErrorWriter.String())
 		}
 
-		// Make sure the ingress config was updated and existing services preserved.
+		// Make sure that the command changed the ingress config and kept the other services.
 		entry, _, err := client.ConfigEntries().Get(api.IngressGateway, "ingress", nil)
 		require.NoError(t, err)
 
@@ -360,4 +364,13 @@ func TestConnectExpose_existingConfig(t *testing.T) {
 		ingressConf.ModifyIndex = entry.GetModifyIndex()
 		require.Equal(t, ingressConf, entry)
 	}
+}
+
+func TestConnectExpose_hostFlagUsage(t *testing.T) {
+	t.Parallel()
+	c := New(cli.NewMockUi())
+	f := c.flags.Lookup("host")
+	require.NotNil(t, f)
+	// The usage text had no space between the two sentences.
+	require.Contains(t, f.Usage, "this service. Can be specified")
 }

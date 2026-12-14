@@ -5,7 +5,9 @@ package envoy
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -105,10 +107,8 @@ func TestExecEnvoy(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
-
 			args := append([]string{"exec-fake-envoy"}, tc.Args...)
-			cmd, destroy := helperProcess(args...)
-			defer destroy()
+			cmd := helperProcess(t, args...)
 
 			cmd.Stderr = os.Stderr
 			outBytes, err := cmd.Output()
@@ -119,7 +119,7 @@ func TestExecEnvoy(t *testing.T) {
 
 			expectConfigData := fakeEnvoyTestData
 
-			// Substitute the right FD path
+			// Put the config path that the test got into the expected args.
 			for idx := range tc.WantArgs {
 				tc.WantArgs[idx] = strings.Replace(tc.WantArgs[idx],
 					"{{ got.ConfigPath }}", got.ConfigPath, 1)
@@ -127,8 +127,8 @@ func TestExecEnvoy(t *testing.T) {
 
 			require.Equal(t, tc.WantArgs, got.Args)
 			require.Equal(t, expectConfigData, got.ConfigData)
-			// Sanity check the config path in a non-brittle way since we used it to
-			// generate expectation for the args.
+			// The expected args use the config path. So do a basic check of
+			// the config path with a loose pattern.
 			require.Regexp(t, `-bootstrap.json$`, got.ConfigPath)
 		})
 	}
@@ -172,7 +172,7 @@ func TestExecEnvoyVersion(t *testing.T) {
 				desiredOutput: tc.cmdOutput,
 			}
 			execCommand = fe.ExecCommand
-			// Reset back to base exec.Command
+			// Put back the base exec.Command.
 			defer func() { execCommand = exec.Command }()
 			version, err := execEnvoyVersion("fake-envoy")
 
@@ -188,22 +188,25 @@ type fakeEnvoy struct {
 }
 
 func (fe fakeEnvoy) ExecCommand(command string, args ...string) *exec.Cmd {
-	cs := []string{"-test.run=TestEnvoyExecHelperProcess", "--", command}
+	cs := make([]string, 0, 3+len(args)+1)
+	cs = append(cs, "-test.run=TestEnvoyExecHelperProcess", "--", command)
 	cs = append(cs, args...)
-	// last argument will be the output
+	// The last argument is the output.
 	cs = append(cs, fe.desiredOutput)
-	cmd := exec.Command(os.Args[0], cs...)
+	cmd := exec.CommandContext(context.Background(), os.Args[0], cs...) //nolint:gosec // G204: the test runs its own test binary.
 	cmd.Env = []string{"GO_WANT_HELPER_PROCESS=1"}
 	return cmd
 }
 
-func TestEnvoyExecHelperProcess(t *testing.T) {
+func TestEnvoyExecHelperProcess(_ *testing.T) {
 	if os.Getenv("GO_WANT_HELPER_PROCESS") != "1" {
 		return
 	}
 
 	output := os.Args[len(os.Args)-1]
-	fmt.Fprint(os.Stdout, output)
+	if _, err := fmt.Fprint(os.Stdout, output); err != nil {
+		os.Exit(1)
+	}
 	os.Exit(0)
 }
 
@@ -213,32 +216,37 @@ type FakeEnvoyExecData struct {
 	ConfigData string   `json:"configData"`
 }
 
-// helperProcessSentinel is a sentinel value that is put as the first
-// argument following "--" and is used to determine if TestHelperProcess
-// should run.
+// helperProcessSentinel is the first argument after "--". TestHelperProcess
+// runs only when it finds this value.
 const helperProcessSentinel = "GO_WANT_HELPER_PROCESS"
 
-// helperProcess returns an *exec.Cmd that can be used to execute the
-// TestHelperProcess function below. This can be used to test multi-process
-// interactions.
-func helperProcess(s ...string) (*exec.Cmd, func()) {
-	cs := []string{"-test.run=TestHelperProcess", "--", helperProcessSentinel}
+// helperProcess returns an *exec.Cmd that runs the TestHelperProcess function
+// below. Use it to test interactions between processes. A cleanup of t stops
+// the process.
+func helperProcess(t *testing.T, s ...string) *exec.Cmd {
+	t.Helper()
+	cs := make([]string, 0, 3+len(s))
+	cs = append(cs, "-test.run=TestHelperProcess", "--", helperProcessSentinel)
 	cs = append(cs, s...)
 
-	cmd := exec.Command(os.Args[0], cs...)
-	destroy := func() {
-		if p := cmd.Process; p != nil {
-			p.Kill()
+	cmd := exec.CommandContext(t.Context(), os.Args[0], cs...) //nolint:gosec // G204: the test runs its own test binary.
+	t.Cleanup(func() {
+		p := cmd.Process
+		if p == nil {
+			return
 		}
-	}
+		if err := p.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			t.Errorf("cannot stop the helper process: %v", err)
+		}
+	})
 
-	return cmd, destroy
+	return cmd
 }
 
 const fakeEnvoyTestData = "pahx9eiPoogheb4haeb2abeem1QuireWahtah1Udi5ae4fuD0c"
 
-// This is not a real test. This is just a helper process kicked off by tests
-// using the helperProcess helper function.
+// TestHelperProcess is not a real test. It is a helper process that the
+// tests start with the helperProcess function.
 func TestHelperProcess(t *testing.T) {
 	args := os.Args
 	for len(args) > 0 {
@@ -250,18 +258,19 @@ func TestHelperProcess(t *testing.T) {
 		args = args[1:]
 	}
 
-	if len(args) == 0 || args[0] != helperProcessSentinel {
+	if len(args) < 2 || args[0] != helperProcessSentinel {
 		return
 	}
 
-	defer os.Exit(0)
-	args = args[1:] // strip sentinel value
-	cmd, args := args[0], args[1:]
+	args = args[1:] // Remove the sentinel value.
+	os.Exit(runHelperCommand(t, args[0], args[1:]))
+}
 
+// runHelperCommand runs the helper subcommand cmd and returns the exit code.
+func runHelperCommand(t *testing.T, cmd string, args []string) int {
 	switch cmd {
 	case "exec-fake-envoy":
-		// this will just exec the "fake-envoy" flavor below
-
+		// This runs the "fake-envoy" subcommand below.
 		limitProcessLifetime(2 * time.Minute)
 
 		patchExecArgs(t)
@@ -278,71 +287,75 @@ func TestHelperProcess(t *testing.T) {
 		)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fake envoy process failed to exec: %v\n", err)
-			os.Exit(1)
+			return 1
 		}
+		return 0
 
 	case "fake-envoy":
-		// This subcommand is instrumented to verify some settings
-		// survived an exec.
-
+		// This subcommand writes its arguments and its config. The test
+		// examines them after the exec.
 		limitProcessLifetime(2 * time.Minute)
-
-		data := FakeEnvoyExecData{
-			Args: args,
-		}
-
-		// Dump all of the args.
-		var captureNext bool
-		for _, arg := range args {
-			if arg == "--config-path" {
-				captureNext = true
-			} else if captureNext {
-				data.ConfigPath = arg
-				captureNext = false
-			}
-		}
-
-		if data.ConfigPath == "" {
-			fmt.Fprintf(os.Stderr, "did not detect a --config-path argument passed through\n")
-			os.Exit(1)
-		}
-
-		d, err := os.ReadFile(data.ConfigPath)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "could not read provided --config-path file %q: %v\n", data.ConfigPath, err)
-			os.Exit(1)
-		}
-		data.ConfigData = string(d)
-
-		enc := json.NewEncoder(os.Stdout)
-		if err := enc.Encode(&data); err != nil {
-			fmt.Fprintf(os.Stderr, "could not dump results to stdout: %v", err)
-			os.Exit(1)
-
-		}
+		return runFakeEnvoy(args)
 
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command: %q\n", cmd)
-		os.Exit(2)
+		return 2
 	}
 }
 
-// limitProcessLifetime installs a background goroutine that self-exits after
-// the specified duration elapses to prevent leaking processes from tests that
-// may spawn them.
+// runFakeEnvoy writes args and the data of the --config-path file to stdout
+// as JSON. It returns the exit code.
+func runFakeEnvoy(args []string) int {
+	data := FakeEnvoyExecData{
+		Args: args,
+	}
+
+	// Find the value of the --config-path argument.
+	var captureNext bool
+	for _, arg := range args {
+		if arg == "--config-path" {
+			captureNext = true
+		} else if captureNext {
+			data.ConfigPath = arg
+			captureNext = false
+		}
+	}
+
+	if data.ConfigPath == "" {
+		fmt.Fprintf(os.Stderr, "did not detect a --config-path argument passed through\n")
+		return 1
+	}
+
+	d, err := os.ReadFile(data.ConfigPath) //nolint:gosec // G703: the path is the pipe that the test makes.
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "could not read provided --config-path file %q: %v\n", data.ConfigPath, err)
+		return 1
+	}
+	data.ConfigData = string(d)
+
+	enc := json.NewEncoder(os.Stdout)
+	if err := enc.Encode(&data); err != nil {
+		fmt.Fprintf(os.Stderr, "could not dump results to stdout: %v", err)
+		return 1
+	}
+	return 0
+}
+
+// limitProcessLifetime starts a timer. The process exits when the duration
+// is over. So a test does not leave processes behind.
 func limitProcessLifetime(dur time.Duration) {
-	go time.AfterFunc(dur, func() {
+	time.AfterFunc(dur, func() {
 		os.Exit(99)
 	})
 }
 
-// patchExecArgs to use a version that will execute the commands using 'go run'.
-// Also sets up a cleanup function to revert the patch when the test exits.
+// patchExecArgs replaces execArgs with a function that uses 'go run'. A
+// cleanup function of t puts back the original function.
 func patchExecArgs(t *testing.T) {
 	orig := execArgs
-	// go run will run the consul source from the root of the repo. The relative
-	// path is necessary because `go test` always sets the working directory to
-	// the directory of the package being tested.
+	// 'go run' runs the source from the root of the repository. The path is
+	// relative, because `go test` sets the work directory to the directory of
+	// the package under test.
 	execArgs = func(args ...string) (string, []string, error) {
 		args = append([]string{"run", "../../.."}, args...)
 		return "go", args, nil
@@ -353,16 +366,17 @@ func patchExecArgs(t *testing.T) {
 }
 
 func TestMakeBootstrapPipe_DoesNotBlockOnAFullPipe(t *testing.T) {
-	// A named pipe can buffer up to 64k, use a value larger than that
+	// A named pipe can hold 64k. Use a larger value.
 	bootstrap := bytes.Repeat([]byte("a"), 66000)
 
 	patchExecArgs(t)
 	pipe, err := makeBootstrapPipe(bootstrap)
 	require.NoError(t, err)
 
-	// Read everything from the named pipe, to allow the sub-process to exit
-	f, err := os.Open(pipe)
+	// Read all data from the named pipe. Then the subprocess can exit.
+	f, err := os.Open(pipe) //nolint:gosec // G304: the path is the pipe that the test makes.
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, f.Close()) })
 
 	var buf bytes.Buffer
 	_, err = io.Copy(&buf, f)

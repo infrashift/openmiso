@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package ca contains the "miso connect ca" command. Its subcommands read and change the configuration of the certificate authority.
 package ca
 
 import (
@@ -8,13 +9,17 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso connect ca" command. It only shows the help of its
+// subcommands.
 func New() *cmd {
 	return &cmd{}
 }
 
+// cmd is the "miso connect ca" command.
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+// Run shows the help.
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 

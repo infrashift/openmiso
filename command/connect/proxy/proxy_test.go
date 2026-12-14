@@ -152,7 +152,7 @@ func TestCommandConfigWatcher(t *testing.T) {
 					}
 				}
 			`)
-			defer a.Shutdown()
+			t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 			client := a.Client()
 
 			ui := cli.NewMockUi()

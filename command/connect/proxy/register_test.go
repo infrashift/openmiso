@@ -23,11 +23,11 @@ func TestRegisterMonitor_good(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	m, service := testMonitor(t, client)
-	defer m.Close()
+	t.Cleanup(func() { require.NoError(t, m.Close()) })
 
 	// Verify the settings
 	require.Equal(t, api.ServiceKindConnectProxy, service.Kind)
@@ -35,7 +35,7 @@ func TestRegisterMonitor_good(t *testing.T) {
 	require.Equal(t, "127.0.0.1", service.Address)
 	require.Equal(t, 1234, service.Port)
 
-	// Stop should deregister the service
+	// Close must deregister the service.
 	require.NoError(t, m.Close())
 	services, err := client.Agent().Services()
 	require.NoError(t, err)
@@ -50,24 +50,23 @@ func TestRegisterMonitor_heartbeat(t *testing.T) {
 	t.Parallel()
 
 	a := agent.NewTestAgent(t, ``)
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	client := a.Client()
 
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 	m, _ := testMonitor(t, client)
-	defer m.Close()
+	t.Cleanup(func() { require.NoError(t, m.Close()) })
 	retry.Run(t, func(r *retry.R) {
-		// Get the check and verify that it is passing
+		// Get the check and make sure that it has the `passing` status.
 		checks, err := client.Agent().Checks()
 		require.NoError(r, err)
 		require.Contains(r, checks, m.checkID())
 		require.Equal(r, "passing", checks[m.checkID()].Status)
-		// Purposely fail the TTL check, verify it becomes healthy again
+		// Set the TTL check to critical. Then make sure that it becomes healthy again.
 		require.NoError(r, client.Agent().FailTTL(m.checkID(), ""))
 	})
 
 	retry.Run(t, func(r *retry.R) {
-
 		checks, err := client.Agent().Checks()
 		if err != nil {
 			r.Fatalf("err: %s", err)
@@ -101,7 +100,7 @@ func testMonitor(t *testing.T, client *api.Client) (*RegisterMonitor, *api.Agent
 	// Start the monitor
 	go m.Run()
 
-	// The service should be registered
+	// Wait until the agent has the service.
 	var service *api.AgentService
 	retry.Run(t, func(r *retry.R) {
 		services, err := client.Agent().Services()

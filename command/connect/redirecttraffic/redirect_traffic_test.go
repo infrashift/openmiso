@@ -58,7 +58,6 @@ func TestRun_FlagValidation(t *testing.T) {
 			require.Contains(t, ui.ErrorWriter.String(), c.expError)
 		})
 	}
-
 }
 
 func TestGenerateConfigFromFlags(t *testing.T) {
@@ -625,7 +624,7 @@ func TestGenerateConfigFromFlags(t *testing.T) {
 				ProxyUserID:       "1234",
 				ProxyInboundPort:  20000,
 				ProxyOutboundPort: iptables.DefaultTProxyOutboundPort,
-				//ExcludeInboundPorts: []string{"21500", "21501"},
+				// ExcludeInboundPorts: []string{"21500", "21501"},
 			},
 		},
 		{
@@ -688,7 +687,7 @@ func TestGenerateConfigFromFlags(t *testing.T) {
 			if c.consulServices != nil {
 				testServer, err := testutil.NewTestServerConfigT(t, nil)
 				require.NoError(t, err)
-				defer testServer.Stop()
+				// NewTestServerConfigT stops the server in a cleanup function of t.
 				testServer.WaitForSerfCheck(t)
 
 				client, err := api.NewClient(&api.Config{Address: testServer.HTTPAddr})
@@ -710,13 +709,14 @@ func TestGenerateConfigFromFlags(t *testing.T) {
 							},
 						}
 
-						_, err := client.Catalog().Register(catalogRegistration, nil)
+						_, err = client.Catalog().Register(catalogRegistration, nil)
 						require.NoError(t, err)
 					}
-					// We are always registering services with the agent just so we can check that we're not
-					// trying to fetch agent checks in the case when Proxy.Expose.Checks and -node-name flag is provided.
-					// This is not a scenario that will happen realistically when running without client agents,
-					// but this test setup allows us to check the negative case.
+					// The test always registers the services with the agent. So it can
+					// make sure that the command does not get the agent checks when the
+					// test sets Proxy.Expose.Checks and the -node-name flag.
+					// A real setup without client agents does not have these services.
+					// But this setup lets the test examine the negative case.
 					err = client.Agent().ServiceRegister(&service)
 					require.NoError(t, err)
 				}
@@ -740,4 +740,13 @@ func TestGenerateConfigFromFlags(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRun_NetNSFlagUsage(t *testing.T) {
+	t.Parallel()
+	c := New(cli.NewMockUi())
+	f := c.flags.Lookup("netns")
+	require.NotNil(t, f)
+	// The usage text had no space between the two sentences.
+	require.Contains(t, f.Usage, "should apply. This must be")
 }

@@ -1,9 +1,11 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package expose holds the "miso connect expose" command.
 package expose
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"github.com/infrashift/openmiso/command/intention"
 )
 
+// New returns the "miso connect expose" command. It writes to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -36,6 +39,13 @@ type cmd struct {
 	hosts          flags.AppendSliceValue
 }
 
+// target is a service name with its namespace and its partition.
+type target struct {
+	name      string
+	namespace string
+	partition string
+}
+
 func (c *cmd) init() {
 	c.flags = flag.NewFlagSet("", flag.ContinueOnError)
 	c.flags.StringVar(&c.ingressGateway, "ingress-gateway", "",
@@ -52,7 +62,7 @@ func (c *cmd) init() {
 	c.flags.StringVar(&c.protocol, "protocol", "tcp",
 		"The protocol for the service. Defaults to 'tcp'.")
 
-	c.flags.Var(&c.hosts, "host", "Additional DNS hostname to use for routing to this service."+
+	c.flags.Var(&c.hosts, "host", "Additional DNS hostname to use for routing to this service. "+
 		"Can be specified multiple times.")
 
 	c.http = &flags.HTTPFlags{}
@@ -61,9 +71,11 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run adds the service to a listener of the ingress gateway. Then it makes
+// an intention from the gateway to the service.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		c.UI.Error(fmt.Sprintf("Failed to parse args: %v", err))
@@ -77,97 +89,138 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Check for any missing or invalid flag values.
-	if c.service == "" {
-		c.UI.Error("A service name must be given via the -service flag.")
+	svc, gateway, ok := c.parseTargets()
+	if !ok {
 		return 1
 	}
-	svc, svcNS, svcPart, err := intention.ParseIntentionTarget(c.service)
+	if !c.updateIngress(client, svc, gateway) {
+		return 1
+	}
+	return c.upsertIntention(client, svc, gateway)
+}
+
+// parseTargets checks the flag values. It returns the service and the
+// gateway. If a flag value is not correct, it shows an error and returns
+// false.
+func (c *cmd) parseTargets() (svc, gateway target, ok bool) {
+	var err error
+	if c.service == "" {
+		c.UI.Error("A service name must be given via the -service flag.")
+		return svc, gateway, false
+	}
+	svc.name, svc.namespace, svc.partition, err = intention.ParseIntentionTarget(c.service)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Invalid service name: %s", err))
-		return 1
+		return svc, gateway, false
 	}
 
 	if c.ingressGateway == "" {
 		c.UI.Error("An ingress gateway service must be given via the -ingress-gateway flag.")
-		return 1
+		return svc, gateway, false
 	}
-	gateway, gatewayNS, gatewayPart, err := intention.ParseIntentionTarget(c.ingressGateway)
+	gateway.name, gateway.namespace, gateway.partition, err = intention.ParseIntentionTarget(c.ingressGateway)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Invalid ingress gateway name: %s", err))
-		return 1
+		return svc, gateway, false
 	}
 
 	if c.port == 0 {
 		c.UI.Error("A port must be provided via the -port flag.")
-		return 1
+		return svc, gateway, false
 	}
+	return svc, gateway, true
+}
 
-	// First get the config entry for the ingress gateway, if it exists. Don't error if it's a 404 as that
-	// just means we'll need to create a new config entry.
+// fetchIngress gets the config entry of the ingress gateway. If the entry
+// does not exist, it returns a new empty entry. If an error occurs, it
+// shows the error and returns nil.
+func (c *cmd) fetchIngress(client *api.Client, gateway target) *api.IngressGatewayConfigEntry {
 	conf, _, err := client.ConfigEntries().Get(
-		api.IngressGateway, gateway, &api.QueryOptions{Partition: gatewayPart, Namespace: gatewayNS},
+		api.IngressGateway, gateway.name,
+		&api.QueryOptions{Partition: gateway.partition, Namespace: gateway.namespace},
 	)
+	// A "not found" error is not a failure. The command then makes a new entry.
 	if err != nil && !strings.Contains(err.Error(), agent.ConfigEntryNotFoundErr) {
 		c.UI.Error(fmt.Sprintf("Error fetching existing ingress gateway configuration: %s", err))
-		return 1
+		return nil
 	}
 	if conf == nil {
-		conf = &api.IngressGatewayConfigEntry{
+		return &api.IngressGatewayConfigEntry{
 			Kind:      api.IngressGateway,
-			Name:      gateway,
-			Namespace: gatewayNS,
-			Partition: gatewayPart,
+			Name:      gateway.name,
+			Namespace: gateway.namespace,
+			Partition: gateway.partition,
 		}
 	}
 
-	// Make sure the flags don't conflict with existing config.
 	ingressConf, ok := conf.(*api.IngressGatewayConfigEntry)
 	if !ok {
-		// This should never happen
+		// The server returns only this type for this kind.
 		c.UI.Error(fmt.Sprintf("Config entry is an invalid type: %T", conf))
-		return 1
+		return nil
 	}
+	return ingressConf
+}
 
-	listenerIdx := -1
-	serviceIdx := -1
-	newService := api.IngressService{
-		Name:      svc,
-		Namespace: svcNS,
-		Partition: svcPart,
-		Hosts:     c.hosts,
-	}
-	for i, listener := range ingressConf.Listeners {
-		// Find the listener for the specified port, if one exists.
+// findListener returns the index of the listener on the port and the index
+// of the service in that listener. Each index is -1 if there is no match.
+// If the listener has a different protocol, it shows an error and returns
+// false.
+func (c *cmd) findListener(ingressConf *api.IngressGatewayConfigEntry, svc target) (listenerIdx, serviceIdx int, ok bool) {
+	listenerIdx = -1
+	serviceIdx = -1
+	for i := range ingressConf.Listeners {
+		listener := &ingressConf.Listeners[i]
 		if listener.Port != c.port {
 			continue
 		}
 
-		// Make sure the given protocol matches the existing one.
+		// The given protocol must agree with the protocol of the listener.
 		listenerIdx = i
 		if listener.Protocol != c.protocol {
 			c.UI.Error(fmt.Sprintf("Listener on port %d already configured with conflicting protocol %q", listener.Port, listener.Protocol))
-			return 1
+			return listenerIdx, serviceIdx, false
 		}
 
-		// Make sure the service isn't already exposed in this gateway
-		for j, service := range listener.Services {
-			if service.Name == svc && entMetaMatch(service.Namespace, service.Partition, svcNS, svcPart) {
+		// Find the service if the gateway already exposes it.
+		for j := range listener.Services {
+			service := &listener.Services[j]
+			if service.Name == svc.name && entMetaMatch(service.Namespace, service.Partition, svc.namespace, svc.partition) {
 				serviceIdx = j
 				c.UI.Output(fmt.Sprintf("Updating service definition for %q on listener with port %d", c.service, listener.Port))
 				break
 			}
 		}
 	}
+	return listenerIdx, serviceIdx, true
+}
 
-	// Add a service to the existing listener for the port if one exists, or make a new listener.
-	if listenerIdx >= 0 {
-		if serviceIdx >= 0 {
-			ingressConf.Listeners[listenerIdx].Services[serviceIdx] = newService
-		} else {
-			ingressConf.Listeners[listenerIdx].Services = append(ingressConf.Listeners[listenerIdx].Services, newService)
-		}
-	} else {
+// updateIngress adds the service to the config entry of the ingress
+// gateway and writes the entry. If an error occurs, it shows the error and
+// returns false.
+func (c *cmd) updateIngress(client *api.Client, svc, gateway target) bool {
+	ingressConf := c.fetchIngress(client, gateway)
+	if ingressConf == nil {
+		return false
+	}
+	listenerIdx, serviceIdx, ok := c.findListener(ingressConf, svc)
+	if !ok {
+		return false
+	}
+
+	newService := api.IngressService{
+		Name:      svc.name,
+		Namespace: svc.namespace,
+		Partition: svc.partition,
+		Hosts:     c.hosts,
+	}
+	// Add the service to the listener on the port, or make a new listener.
+	switch {
+	case listenerIdx >= 0 && serviceIdx >= 0:
+		ingressConf.Listeners[listenerIdx].Services[serviceIdx] = newService
+	case listenerIdx >= 0:
+		ingressConf.Listeners[listenerIdx].Services = append(ingressConf.Listeners[listenerIdx].Services, newService)
+	default:
 		ingressConf.Listeners = append(ingressConf.Listeners, api.IngressListener{
 			Port:     c.port,
 			Protocol: c.protocol,
@@ -175,20 +228,26 @@ func (c *cmd) Run(args []string) int {
 		})
 	}
 
-	// Write the updated config entry using a check-and-set, so it fails if the entry
-	// has been changed since we looked it up.
-	succeeded, _, err := client.ConfigEntries().CAS(ingressConf, ingressConf.GetModifyIndex(), &api.WriteOptions{Partition: gatewayPart, Namespace: gatewayNS})
+	// Write the config entry with a check-and-set operation. The write fails
+	// if a different client changed the entry after the lookup.
+	succeeded, _, err := client.ConfigEntries().CAS(ingressConf, ingressConf.GetModifyIndex(),
+		&api.WriteOptions{Partition: gateway.partition, Namespace: gateway.namespace})
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error writing ingress config entry: %v", err))
-		return 1
+		return false
 	}
 	if !succeeded {
 		c.UI.Error("Ingress config entry was changed while attempting to update, please try again.")
-		return 1
+		return false
 	}
-	c.UI.Output(fmt.Sprintf("Successfully updated config entry for ingress service %q", gateway))
+	c.UI.Output(fmt.Sprintf("Successfully updated config entry for ingress service %q", gateway.name))
+	return true
+}
 
-	// Check for an existing intention.
+// upsertIntention makes an intention that lets the gateway connect to the
+// service. It returns the exit code of the command.
+func (c *cmd) upsertIntention(client *api.Client, svc, gateway target) int {
+	// Look for an intention that exists.
 	existing, _, err := client.Connect().IntentionGetExact(c.ingressGateway, c.service, nil)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error looking up existing intention: %s", err))
@@ -201,12 +260,12 @@ func (c *cmd) Run(args []string) int {
 
 	// Add the intention between the gateway service and the destination.
 	ixn := &api.Intention{
-		SourceName:           gateway,
-		SourceNS:             gatewayNS,
-		SourcePartition:      gatewayPart,
-		DestinationName:      svc,
-		DestinationNS:        svcNS,
-		DestinationPartition: svcPart,
+		SourceName:           gateway.name,
+		SourceNS:             gateway.namespace,
+		SourcePartition:      gateway.partition,
+		DestinationName:      svc.name,
+		DestinationNS:        svc.namespace,
+		DestinationPartition: svc.partition,
 		SourceType:           api.IntentionSourceConsul,
 		Action:               api.IntentionActionAllow,
 	}
@@ -236,18 +295,22 @@ func entMetaMatch(nsA, partitionA, nsB, partitionB string) bool {
 	return strings.EqualFold(partitionA, partitionB) && strings.EqualFold(nsA, nsB)
 }
 
+// Synopsis returns the short description of the command.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the full help text of the command.
 func (c *cmd) Help() string {
 	return c.help
 }
 
-const synopsis = "Expose a Connect-enabled service through an Ingress gateway"
-const help = `
+const (
+	synopsis = "Expose a Connect-enabled service through an Ingress gateway"
+	help     = `
 Usage: miso connect expose [options]
 
   Exposes a Connect-enabled service through the given ingress gateway, using the
   given protocol and port.
 `
+)
