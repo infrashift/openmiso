@@ -20,7 +20,7 @@ type handlerTerminatingGateway struct {
 
 // initialize sets up the initial watches needed based on the terminating-gateway registration
 func (s *handlerTerminatingGateway) initialize(ctx context.Context) (ConfigSnapshot, error) {
-	snap := newConfigSnapshotFromServiceInstance(s.serviceInstance, s.stateConfig)
+	snap := newConfigSnapshotFromServiceInstance(&s.serviceInstance, &s.stateConfig)
 	// Watch for root changes
 	err := s.dataSources.CARoots.Notify(ctx, &structs.DCSpecificRequest{
 		Datacenter:   s.source.Datacenter,

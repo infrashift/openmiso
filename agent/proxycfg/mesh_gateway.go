@@ -39,7 +39,7 @@ const (
 
 // initialize sets up the watches needed based on the current mesh gateway registration
 func (s *handlerMeshGateway) initialize(ctx context.Context) (ConfigSnapshot, error) {
-	snap := newConfigSnapshotFromServiceInstance(s.serviceInstance, s.stateConfig)
+	snap := newConfigSnapshotFromServiceInstance(&s.serviceInstance, &s.stateConfig)
 	snap.MeshGateway.WatchedLocalServers = watch.NewMap[string, structs.CheckServiceNodes]()
 
 	// Watch for root changes

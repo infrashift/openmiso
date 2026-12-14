@@ -264,3 +264,6 @@ agent/proxycfg/state_stop_test.go
 agent/proxycfg/testing_api_gateway.go
 agent/proxycfg/testing_ce.go
 agent/proxycfg/testing_upstreams_ce.go
+agent/proxycfg/state.go
+agent/proxycfg/manager.go
+agent/proxycfg/manager_test.go

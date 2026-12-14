@@ -23,12 +23,6 @@ import (
 
 const testSource ProxySource = "test"
 
-func mustCopyProxyConfig(t *testing.T, ns *structs.NodeService) structs.ConnectProxyConfig {
-	cfg, err := copyProxyConfig(ns)
-	require.NoError(t, err)
-	return cfg
-}
-
 // assertLastReqArgs verifies that each request type had the correct source
 // parameters (e.g. Datacenter name) and token.
 func assertLastReqArgs(t *testing.T, dataSources *TestDataSources, token string, source *structs.QuerySource) {
@@ -170,18 +164,20 @@ func TestManager_BasicLifecycle(t *testing.T) {
 		Connect:        true,
 		EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition(),
 	}
-	db_v1_HealthReq := &structs.ServiceSpecificRequest{
+	dbV1HealthReq := &structs.ServiceSpecificRequest{
 		Datacenter: "dc1",
-		QueryOptions: structs.QueryOptions{Token: "my-token",
+		QueryOptions: structs.QueryOptions{
+			Token:  "my-token",
 			Filter: "Service.Meta.version == v1",
 		},
 		ServiceName:    "db",
 		Connect:        true,
 		EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition(),
 	}
-	db_v2_HealthReq := &structs.ServiceSpecificRequest{
+	dbV2HealthReq := &structs.ServiceSpecificRequest{
 		Datacenter: "dc1",
-		QueryOptions: structs.QueryOptions{Token: "my-token",
+		QueryOptions: structs.QueryOptions{
+			Token:  "my-token",
 			Filter: "Service.Meta.version == v2",
 		},
 		ServiceName:    "db",
@@ -192,18 +188,18 @@ func TestManager_BasicLifecycle(t *testing.T) {
 	db := structs.NewServiceName("db", nil)
 	dbUID := NewUpstreamIDFromServiceName(db)
 
-	// Create test cases using some of the common data above.
-	tests := []*testcase_BasicLifecycle{
+	// Create test cases with some of the common data above.
+	tests := []*testcaseBasicLifecycle{
 		{
 			name: "simple-default-resolver",
 			setup: func(t *testing.T, dataSources *TestDataSources) {
 				// Note that we deliberately leave the 'geo-cache' prepared query to time out
-				dataSources.Health.Set(dbHealthReq, &structs.IndexedCheckServiceNodes{
+				require.NoError(t, dataSources.Health.Set(dbHealthReq, &structs.IndexedCheckServiceNodes{
 					Nodes: TestUpstreamNodes(t, db.Name),
-				})
-				dataSources.CompiledDiscoveryChain.Set(dbChainReq, &structs.DiscoveryChainResponse{
+				}))
+				require.NoError(t, dataSources.CompiledDiscoveryChain.Set(dbChainReq, &structs.DiscoveryChainResponse{
 					Chain: dbDefaultChain(),
-				})
+				}))
 			},
 			expectSnap: &ConfigSnapshot{
 				Kind:            structs.ServiceKindConnectProxy,
@@ -211,7 +207,7 @@ func TestManager_BasicLifecycle(t *testing.T) {
 				ProxyID:         ProxyID{ServiceID: webProxy.CompoundServiceID()},
 				Address:         webProxy.Address,
 				Port:            webProxy.Port,
-				Proxy:           mustCopyProxyConfig(t, webProxy),
+				Proxy:           copyProxyConfig(webProxy),
 				ServiceMeta:     webProxy.Meta,
 				TaggedAddresses: make(map[string]structs.ServiceAddress),
 				Roots:           roots,
@@ -258,15 +254,15 @@ func TestManager_BasicLifecycle(t *testing.T) {
 			name: "chain-resolver-with-version-split",
 			setup: func(t *testing.T, dataSources *TestDataSources) {
 				// Note that we deliberately leave the 'geo-cache' prepared query to time out
-				dataSources.Health.Set(db_v1_HealthReq, &structs.IndexedCheckServiceNodes{
+				require.NoError(t, dataSources.Health.Set(dbV1HealthReq, &structs.IndexedCheckServiceNodes{
 					Nodes: TestUpstreamNodes(t, db.Name),
-				})
-				dataSources.Health.Set(db_v2_HealthReq, &structs.IndexedCheckServiceNodes{
+				}))
+				require.NoError(t, dataSources.Health.Set(dbV2HealthReq, &structs.IndexedCheckServiceNodes{
 					Nodes: TestUpstreamNodesAlternate(t),
-				})
-				dataSources.CompiledDiscoveryChain.Set(dbChainReq, &structs.DiscoveryChainResponse{
+				}))
+				require.NoError(t, dataSources.CompiledDiscoveryChain.Set(dbChainReq, &structs.DiscoveryChainResponse{
 					Chain: dbSplitChain(),
-				})
+				}))
 			},
 			expectSnap: &ConfigSnapshot{
 				Kind:            structs.ServiceKindConnectProxy,
@@ -274,7 +270,7 @@ func TestManager_BasicLifecycle(t *testing.T) {
 				ProxyID:         ProxyID{ServiceID: webProxy.CompoundServiceID()},
 				Address:         webProxy.Address,
 				Port:            webProxy.Port,
-				Proxy:           mustCopyProxyConfig(t, webProxy),
+				Proxy:           copyProxyConfig(webProxy),
 				ServiceMeta:     webProxy.Meta,
 				TaggedAddresses: make(map[string]structs.ServiceAddress),
 				Roots:           roots,
@@ -327,16 +323,16 @@ func TestManager_BasicLifecycle(t *testing.T) {
 
 			// Setup initial values
 			dataSources := NewTestDataSources()
-			dataSources.LeafCertificate.Set(leafReq, leaf)
-			dataSources.CARoots.Set(rootsReq, roots)
-			dataSources.Intentions.Set(intentionReq, TestIntentions())
-			dataSources.ConfigEntry.Set(meshConfigReq, &structs.ConfigEntryResponse{Entry: nil})
+			require.NoError(t, dataSources.LeafCertificate.Set(leafReq, leaf))
+			require.NoError(t, dataSources.CARoots.Set(rootsReq, roots))
+			require.NoError(t, dataSources.Intentions.Set(intentionReq, TestIntentions()))
+			require.NoError(t, dataSources.ConfigEntry.Set(meshConfigReq, &structs.ConfigEntryResponse{Entry: nil}))
 			tt.setup(t, dataSources)
 
 			expectSnapCopy := tt.expectSnap.Clone()
 			webProxyCopy := webProxy.DeepCopy()
 
-			testManager_BasicLifecycle(t,
+			testManagerBasicLifecycle(t,
 				dataSources,
 				rootsReq, leafReq,
 				roots,
@@ -347,14 +343,13 @@ func TestManager_BasicLifecycle(t *testing.T) {
 	}
 }
 
-type testcase_BasicLifecycle struct {
+type testcaseBasicLifecycle struct {
 	name       string
 	setup      func(t *testing.T, dataSources *TestDataSources)
-	webProxy   *structs.NodeService
 	expectSnap *ConfigSnapshot
 }
 
-func testManager_BasicLifecycle(
+func testManagerBasicLifecycle(
 	t *testing.T,
 	dataSources *TestDataSources,
 	rootsReq *structs.DCSpecificRequest,
@@ -367,7 +362,7 @@ func testManager_BasicLifecycle(
 	source := &structs.QuerySource{Datacenter: "dc1"}
 
 	// Create manager
-	m, err := NewManager(ManagerConfig{
+	m, err := NewManager(&ManagerConfig{
 		Source:      source,
 		Logger:      logger,
 		DataSources: dataSources.ToDataSources(),
@@ -378,17 +373,16 @@ func testManager_BasicLifecycle(
 		ServiceID: webProxy.CompoundServiceID(),
 	}
 
-	// BEFORE we register, we should be able to get a watch channel
+	// BEFORE the register, we can get a watch channel
 	wCh, cancel := m.Watch(webProxyID)
 	defer cancel()
 
-	// And it should block with nothing sent on it yet
+	// And it blocks, because nothing is on it yet
 	assertWatchChanBlocks(t, wCh)
 
 	require.NoError(t, m.Register(webProxyID, webProxy, testSource, "my-token", false))
 
-	// We should see the initial config delivered but not until after the
-	// coalesce timeout
+	// Expect the first config, but only after the coalesce timeout
 	start := time.Now()
 	assertWatchChanRecvs(t, wCh, expectSnap)
 	require.True(t, time.Since(start) >= coalesceTimeout)
@@ -406,7 +400,7 @@ func testManager_BasicLifecycle(
 	wCh2, cancel2 := m.Watch(webProxyID)
 	defer cancel2()
 
-	// New watcher should immediately receive the current state
+	// A new watcher gets the current state immediately
 	assertWatchChanRecvs(t, wCh2, expectSnap)
 
 	// Change token
@@ -414,14 +408,14 @@ func testManager_BasicLifecycle(
 	assertWatchChanRecvs(t, wCh, expectSnap)
 	assertWatchChanRecvs(t, wCh2, expectSnap)
 
-	// This is actually sort of timing dependent - the cache background fetcher
-	// will still be fetching with the old token, but we rely on the fact that our
-	// mock type will have been blocked on those for a while.
+	// This test depends on time. The cache fetcher in the background still
+	// fetches with the old token. But the mock type blocks those fetches for
+	// some time.
 	assertLastReqArgs(t, dataSources, "other-token", source)
 	// Update roots
 	newRoots, newLeaf := TestCerts(t)
 	newRoots.Roots = append(newRoots.Roots, roots.Roots...)
-	dataSources.CARoots.Set(rootsReq, newRoots)
+	require.NoError(t, dataSources.CARoots.Set(rootsReq, newRoots))
 
 	// Expect new roots in snapshot
 	expectSnap.Roots = newRoots
@@ -429,7 +423,7 @@ func testManager_BasicLifecycle(
 	assertWatchChanRecvs(t, wCh2, expectSnap)
 
 	// Update leaf
-	dataSources.LeafCertificate.Set(leafReq, newLeaf)
+	require.NoError(t, dataSources.LeafCertificate.Set(leafReq, newLeaf))
 
 	// Expect new roots in snapshot
 	expectSnap.ConnectProxy.Leaf = newLeaf
@@ -439,7 +433,7 @@ func testManager_BasicLifecycle(
 	// Remove the proxy
 	m.Deregister(webProxyID, testSource)
 
-	// Chan should NOT close
+	// Expect that the chan does NOT close
 	assertWatchChanBlocks(t, wCh)
 	assertWatchChanBlocks(t, wCh2)
 
@@ -447,7 +441,7 @@ func testManager_BasicLifecycle(
 	webProxy.Port = 3333
 	require.NoError(t, m.Register(webProxyID, webProxy, testSource, "other-token", false))
 
-	// Same watch chan should be notified again
+	// Expect a new message on the same watch chan
 	expectSnap.Port = 3333
 	assertWatchChanRecvs(t, wCh, expectSnap)
 	assertWatchChanRecvs(t, wCh2, expectSnap)
@@ -455,11 +449,11 @@ func testManager_BasicLifecycle(
 	// Cancel watch
 	cancel()
 
-	// Watch chan should be closed
+	// Expect that the watch chan closes
 	assertWatchChanRecvs(t, wCh, nil)
 
-	// We specifically don't remove the proxy or cancel the second watcher to
-	// ensure both are cleaned up by close.
+	// Do not remove the proxy or cancel the second watcher. This verifies that
+	// close removes both.
 	require.NoError(t, m.Close())
 
 	// Sanity check the state is clean
@@ -494,7 +488,7 @@ func assertWatchChanRecvs(t *testing.T, ch <-chan *ConfigSnapshot, expect *Confi
 }
 
 func TestManager_deliverLatest(t *testing.T) {
-	// None of these need to do anything to test this method just be valid
+	// To test this method, these must only be valid
 	logger := testutil.Logger(t)
 	cfg := ManagerConfig{
 		Source: &structs.QuerySource{
@@ -504,7 +498,7 @@ func TestManager_deliverLatest(t *testing.T) {
 		Logger: logger,
 	}
 
-	m, err := NewManager(cfg)
+	m, err := NewManager(&cfg)
 	require.NoError(t, err)
 
 	snap1 := &ConfigSnapshot{
@@ -519,13 +513,13 @@ func TestManager_deliverLatest(t *testing.T) {
 	// test 1 buffered chan
 	ch1 := make(chan *ConfigSnapshot, 1)
 
-	// Sending to an unblocked chan should work
+	// A send to an empty chan succeeds
 	m.deliverLatest(snap1, ch1)
 
-	// Check it was delivered
+	// Check the delivery
 	require.Equal(t, snap1, <-ch1)
 
-	// Now send both without reading simulating a slow client
+	// Now send both and do not read them, as a slow client does
 	m.deliverLatest(snap1, ch1)
 	m.deliverLatest(snap2, ch1)
 
@@ -535,13 +529,13 @@ func TestManager_deliverLatest(t *testing.T) {
 	// Same again for 5-buffered chan
 	ch5 := make(chan *ConfigSnapshot, 5)
 
-	// Sending to an unblocked chan should work
+	// A send to an empty chan succeeds
 	m.deliverLatest(snap1, ch5)
 
-	// Check it was delivered
+	// Check the delivery
 	require.Equal(t, snap1, <-ch5)
 
-	// Now send enough to fill the chan simulating a slow client
+	// Now fill the chan, as a slow client does
 	for i := 0; i < 5; i++ {
 		m.deliverLatest(snap1, ch5)
 	}
@@ -555,13 +549,13 @@ func TestManager_SyncState_No_Notify(t *testing.T) {
 	dataSources := NewTestDataSources()
 	logger := testutil.Logger(t)
 
-	m, err := NewManager(ManagerConfig{
+	m, err := NewManager(&ManagerConfig{
 		Source:      &structs.QuerySource{Datacenter: "dc1"},
 		Logger:      logger,
 		DataSources: dataSources.ToDataSources(),
 	})
 	require.NoError(t, err)
-	defer m.Close()
+	defer func() { require.NoError(t, m.Close()) }()
 
 	srv := &structs.NodeService{
 		Kind:    structs.ServiceKindConnectProxy,
@@ -589,7 +583,7 @@ func TestManager_SyncState_No_Notify(t *testing.T) {
 	watchCh, cancelWatch := m.Watch(proxyID)
 	t.Cleanup(cancelWatch)
 
-	// Get the relevant notification Channel, should only have 1
+	// Get the channel of the watch. Expect only 1
 	notifyCH := m.proxies[proxyID].ch
 
 	// update the leaf certs
@@ -599,7 +593,7 @@ func TestManager_SyncState_No_Notify(t *testing.T) {
 		Result:        issuedCert,
 		Err:           nil,
 	}
-	// at this point the snapshot should not be valid and not be sent
+	// Here the snapshot is not valid, so the manager does not send it
 	after := time.After(200 * time.Millisecond)
 	select {
 	case <-watchCh:
@@ -615,7 +609,7 @@ func TestManager_SyncState_No_Notify(t *testing.T) {
 		Err:           nil,
 	}
 
-	// at this point the snapshot should not be valid and not be sent
+	// Here the snapshot is not valid, so the manager does not send it
 	after = time.After(200 * time.Millisecond)
 	select {
 	case <-watchCh:
@@ -631,7 +625,7 @@ func TestManager_SyncState_No_Notify(t *testing.T) {
 		Err:           nil,
 	}
 
-	// at this point the snapshot should not be valid and not be sent
+	// Here the snapshot is not valid, so the manager does not send it
 	after = time.After(200 * time.Millisecond)
 	select {
 	case <-watchCh:

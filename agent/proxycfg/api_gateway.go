@@ -24,7 +24,7 @@ type handlerAPIGateway struct {
 
 // initialize sets up the initial watches needed based on the api-gateway registration
 func (h *handlerAPIGateway) initialize(ctx context.Context) (ConfigSnapshot, error) {
-	snap := newConfigSnapshotFromServiceInstance(h.serviceInstance, h.stateConfig)
+	snap := newConfigSnapshotFromServiceInstance(&h.serviceInstance, &h.stateConfig)
 
 	// Watch for root changes
 	err := h.dataSources.CARoots.Notify(ctx, &structs.DCSpecificRequest{

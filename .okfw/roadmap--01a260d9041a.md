@@ -133,6 +133,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 23a: the 34 files of `agent/proxycfg-glue` are in `.lint-clean`. A `healthQuery` type splits the long `Notify` of the health query that blocks. The ACL checks do not shadow `err`, and the code checks each type assertion. The unused CE helper `buildSubjects` is gone. Next: `agent/proxycfg-sources`.
    - Batch 23b: the 7 files of `agent/proxycfg-sources` are in `.lint-clean`. The generated mocks stay out. A `syncer` type splits the long `startSync` of the catalog source. The unused constant `resyncFrequency` is gone. Next: the small files of `agent/proxycfg`.
    - Batch 23c: `agent/proxycfg/internal/watch` and the 18 small files of `agent/proxycfg` are in `.lint-clean`. Four methods split the long `handleUpdate` of the ingress gateway. `NewUpstreamIDFromTargetID` asserts that a target ID has at least four parts. A narrow `.golangci.yml` rule removes `funlen` and `goconst` from the test fixtures `agent/proxycfg/testing*.go`, as the `_test.go` rule does. Next: the large files of `agent/proxycfg`.
+   - Batch 23d: `state.go`, `manager.go` and `manager_test.go` of `agent/proxycfg` are in `.lint-clean`. A `runLoop` type splits the long `unsafeRun` of the proxy state. The drain loop of `deliverLatest` has a bound. `NewManager` and the state constructors take pointers to their large config structs. Next: `upstreams.go` and `connect_proxy.go`.
 5. `agent/dns`.
 6. `api`, then `command`.
 

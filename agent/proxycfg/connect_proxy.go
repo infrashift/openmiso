@@ -29,7 +29,7 @@ type handlerConnectProxy struct {
 // initialize sets up the watches needed based on current proxy registration
 // state.
 func (s *handlerConnectProxy) initialize(ctx context.Context) (ConfigSnapshot, error) {
-	snap := newConfigSnapshotFromServiceInstance(s.serviceInstance, s.stateConfig)
+	snap := newConfigSnapshotFromServiceInstance(&s.serviceInstance, &s.stateConfig)
 	snap.ConnectProxy.DiscoveryChain = make(map[UpstreamID]*structs.CompiledDiscoveryChain)
 	snap.ConnectProxy.WatchedDiscoveryChains = make(map[UpstreamID]context.CancelFunc)
 	snap.ConnectProxy.WatchedUpstreams = make(map[UpstreamID]map[string]context.CancelFunc)

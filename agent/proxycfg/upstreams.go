@@ -406,7 +406,7 @@ func (s *handlerUpstreams) resetWatchesFromChain(
 			key:                 gwKey,
 			upstreamID:          uid,
 		}
-		err := watchMeshGateway(ctx, opts)
+		err := watchMeshGateway(ctx, &opts)
 		if err != nil {
 			cancel()
 			return err
@@ -605,7 +605,7 @@ func (s *handlerUpstreams) setupWatchForLocalGWEndpoints(
 		token:               s.token,
 		key:                 gk,
 	}
-	if err := watchMeshGateway(ctx, opts); err != nil {
+	if err := watchMeshGateway(ctx, &opts); err != nil {
 		return fmt.Errorf("error while watching for local mesh gateway: %w", err)
 	}
 	upstreams.WatchedLocalGWEndpoints.InitWatch(gk.String(), nil)

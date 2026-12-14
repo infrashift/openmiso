@@ -53,11 +53,15 @@ const (
 	upstreamPeerWatchIDPrefix          = "upstream-peer:"
 	exportedServiceListWatchID         = "exported-service-list"
 	meshConfigEntryID                  = "mesh"
-	DestinationConfigEntryID           = "destination:"
-	DestinationGatewayID               = "dest-gateway:"
-	svcChecksWatchIDPrefix             = cachetype.ServiceHTTPChecksName + ":"
-	preparedQueryIDPrefix              = string(structs.UpstreamDestTypePreparedQuery) + ":"
-	defaultPreparedQueryPollInterval   = 30 * time.Second
+	// DestinationConfigEntryID is the prefix of the watch IDs of the config
+	// entries of the destinations.
+	DestinationConfigEntryID = "destination:"
+	// DestinationGatewayID is the prefix of the watch IDs of the gateways of
+	// the destinations.
+	DestinationGatewayID             = "dest-gateway:"
+	svcChecksWatchIDPrefix           = cachetype.ServiceHTTPChecksName + ":"
+	preparedQueryIDPrefix            = string(structs.UpstreamDestTypePreparedQuery) + ":"
+	defaultPreparedQueryPollInterval = 30 * time.Second
 )
 
 type stateConfig struct {
@@ -69,21 +73,21 @@ type stateConfig struct {
 	intentionDefaultAllow bool
 }
 
-// state holds all the state needed to maintain the config for a registered
-// connect-proxy service. When a proxy registration is changed, the entire state
-// is discarded and a new one created.
+// state holds all the state that keeps the config of a registered
+// connect-proxy service. After a change to a proxy registration, the manager
+// discards the whole state and makes a new one.
 type state struct {
 	source          ProxySource
 	logger          hclog.Logger
 	serviceInstance serviceInstance
 	handler         kindHandler
 
-	// cancel is set by Watch and called by Close to stop the goroutine started
-	// in Watch.
-	cancel func()
+	// Watch sets cancel. Close calls it to stop the goroutine that Watch
+	// started.
+	cancel context.CancelFunc
 
-	// failedFlag is (atomically) set to 1 (by Close) when run exits because a data
-	// source is in an irrecoverable state. It can be read with failed.
+	// Close sets failedFlag to 1 (atomically) when run exits because a data
+	// source cannot recover. Read it with failed.
 	failedFlag int32
 
 	ch     chan UpdateEvent
@@ -109,11 +113,15 @@ func (s *state) failed() bool {
 	return atomic.LoadInt32(&s.failedFlag) == 1
 }
 
+// DNSConfig holds the DNS domains of the agent.
 type DNSConfig struct {
 	Domain    string
 	AltDomain string
 }
 
+// ServerSNIFunc returns the SNI of a server node.
+//
+// semscope: allow(NASA-P10-09) the TLS configurator gives this function.
 type ServerSNIFunc func(dc, nodeName string) string
 
 type serviceInstance struct {
@@ -128,64 +136,56 @@ type serviceInstance struct {
 	token           string
 }
 
-func copyProxyConfig(ns *structs.NodeService) (structs.ConnectProxyConfig, error) {
+func copyProxyConfig(ns *structs.NodeService) structs.ConnectProxyConfig {
 	if ns == nil {
-		return structs.ConnectProxyConfig{}, nil
+		return structs.ConnectProxyConfig{}
 	}
 
 	proxyCfg := *(&ns.Proxy).DeepCopy()
 
-	// we can safely modify these since we just copied them
+	// A change to these is safe, because the code copied them above
 	for idx := range proxyCfg.Upstreams {
 		us := &proxyCfg.Upstreams[idx]
 		if us.DestinationType != structs.UpstreamDestTypePreparedQuery {
-			// default the upstreams target namespace and partition to those of the proxy
-			// doing this here prevents needing much more complex logic a bunch of other
-			// places and makes tracking these upstreams simpler as we can dedup them
-			// with the maps tracking upstream ids being watched.
+			// The default target namespace and partition of an upstream are those
+			// of the proxy. This prevents more complex logic in many other places.
+			// It also makes the upstreams easier to track: the maps of the
+			// watched upstream IDs remove the duplicates.
 			if us.DestinationPartition == "" {
-				proxyCfg.Upstreams[idx].DestinationPartition = ns.EnterpriseMeta.PartitionOrDefault()
+				proxyCfg.Upstreams[idx].DestinationPartition = ns.PartitionOrDefault()
 			}
 			if us.DestinationNamespace == "" {
-				proxyCfg.Upstreams[idx].DestinationNamespace = ns.EnterpriseMeta.NamespaceOrDefault()
+				proxyCfg.Upstreams[idx].DestinationNamespace = ns.NamespaceOrDefault()
 			}
 
-			// If PeerName is not empty, the DestinationPartition refers
-			// to the local Partition in which the Peer exists and the
-			// DestinationNamespace refers to the Namespace residing in
-			// the remote peer
+			// If PeerName is not empty, DestinationPartition is the local
+			// Partition of the Peer. DestinationNamespace is the Namespace in the
+			// remote peer.
 			if us.DestinationPeer == "" {
 				proxyCfg.Upstreams[idx].DestinationPeer = ns.PeerName
 			}
 		}
 	}
 
-	return proxyCfg, nil
+	return proxyCfg
 }
 
-// newState populates the state struct by copying relevant fields from the
-// NodeService and Token. We copy so that we can use them in a separate
-// goroutine later without reasoning about races with the NodeService passed
-// (especially for embedded fields like maps and slices).
+// newState fills the state struct with copies of the related fields of the
+// NodeService and Token. A separate goroutine can use the copies later, with no
+// races on the NodeService. This is important for the maps and slices.
 //
-// The returned state needs its required dependencies to be set before Watch
-// can be called.
-func newState(id ProxyID, ns *structs.NodeService, source ProxySource, token string, config stateConfig, rateLimiter *rate.Limiter) (*state, error) {
-	// 10 is fairly arbitrary here but allow for the 3 mandatory and a
-	// reasonable number of upstream watches to all deliver their initial
-	// messages in parallel without blocking the cache.Notify loops. It's not a
-	// huge deal if we do for a short period so we don't need to be more
-	// conservative to handle larger numbers of upstreams correctly but gives
-	// some head room for normal operation to be non-blocking in most typical
-	// cases.
+// Set the necessary dependencies of the returned state before a call to Watch.
+func newState(id ProxyID, ns *structs.NodeService, source ProxySource, token string, config *stateConfig, rateLimiter *rate.Limiter) (*state, error) {
+	// The value 10 is almost arbitrary. It lets the 3 mandatory watches and
+	// some upstream watches send their first messages in parallel. Then the
+	// loops of the data sources do not block. A short block is not a problem,
+	// so a larger buffer for many upstreams is not necessary. But in most usual
+	// cases, this buffer prevents a block.
 	ch := make(chan UpdateEvent, 10)
 
-	s, err := newServiceInstanceFromNodeService(id, ns, token)
-	if err != nil {
-		return nil, err
-	}
+	s := newServiceInstanceFromNodeService(id, ns, token)
 
-	handler, err := newKindHandler(config, s, ch)
+	handler, err := newKindHandler(config, &s, ch)
 	if err != nil {
 		return nil, err
 	}
@@ -203,18 +203,18 @@ func newState(id ProxyID, ns *structs.NodeService, source ProxySource, token str
 	}, nil
 }
 
-func newKindHandler(config stateConfig, s serviceInstance, ch chan UpdateEvent) (kindHandler, error) {
+func newKindHandler(config *stateConfig, s *serviceInstance, ch chan UpdateEvent) (kindHandler, error) {
 	var handler kindHandler
-	h := handlerState{stateConfig: config, serviceInstance: s, ch: ch}
+	h := handlerState{stateConfig: *config, serviceInstance: *s, ch: ch}
 
 	switch s.kind {
 	case structs.ServiceKindConnectProxy:
 		handler = &handlerConnectProxy{handlerState: h}
 	case structs.ServiceKindTerminatingGateway:
-		h.stateConfig.logger = config.logger.Named(logging.TerminatingGateway)
+		h.logger = config.logger.Named(logging.TerminatingGateway)
 		handler = &handlerTerminatingGateway{handlerState: h}
 	case structs.ServiceKindMeshGateway:
-		h.stateConfig.logger = config.logger.Named(logging.MeshGateway)
+		h.logger = config.logger.Named(logging.MeshGateway)
 		handler = &handlerMeshGateway{handlerState: h}
 	case structs.ServiceKindIngressGateway:
 		handler = &handlerIngressGateway{handlerState: h}
@@ -227,11 +227,8 @@ func newKindHandler(config stateConfig, s serviceInstance, ch chan UpdateEvent) 
 	return handler, nil
 }
 
-func newServiceInstanceFromNodeService(id ProxyID, ns *structs.NodeService, token string) (serviceInstance, error) {
-	proxyCfg, err := copyProxyConfig(ns)
-	if err != nil {
-		return serviceInstance{}, err
-	}
+func newServiceInstanceFromNodeService(id ProxyID, ns *structs.NodeService, token string) serviceInstance {
+	proxyCfg := copyProxyConfig(ns)
 
 	taggedAddresses := make(map[string]structs.ServiceAddress)
 	for k, v := range ns.TaggedAddresses {
@@ -253,7 +250,7 @@ func newServiceInstanceFromNodeService(id ProxyID, ns *structs.NodeService, toke
 		taggedAddresses: taggedAddresses,
 		proxyCfg:        proxyCfg,
 		token:           token,
-	}, nil
+	}
 }
 
 type kindHandler interface {
@@ -261,10 +258,9 @@ type kindHandler interface {
 	handleUpdate(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error
 }
 
-// Watch initialized watches on all necessary cache data for the current proxy
-// registration state and returns a chan to observe updates to the
-// ConfigSnapshot that contains all necessary config state. The chan is closed
-// when the state is Closed.
+// Watch starts the watches on all the necessary cache data of the current proxy
+// registration. It returns a chan that gives the updates of the ConfigSnapshot.
+// The chan closes when the state closes.
 func (s *state) Watch() (<-chan ConfigSnapshot, error) {
 	var ctx context.Context
 	ctx, s.cancel = context.WithCancel(context.Background())
@@ -283,17 +279,16 @@ func (s *state) Watch() (<-chan ConfigSnapshot, error) {
 // Close discards the state and stops its watches. It stops the
 // watches also when the run loop stopped before, because the cancel function
 // has no effect after the first call.
-func (s *state) Close(failed bool) error {
+func (s *state) Close(failed bool) {
 	if s.cancel != nil {
 		s.cancel()
 	}
 	if s.stoppedRunning() {
-		return nil
+		return
 	}
 	if failed {
 		atomic.StoreInt32(&s.failedFlag, 1)
 	}
-	return nil
 }
 
 type handlerState struct {
@@ -302,7 +297,7 @@ type handlerState struct {
 	ch              chan UpdateEvent
 }
 
-func newConfigSnapshotFromServiceInstance(s serviceInstance, config stateConfig) ConfigSnapshot {
+func newConfigSnapshotFromServiceInstance(s *serviceInstance, config *stateConfig) ConfigSnapshot {
 	// TODO: use serviceInstance type in ConfigSnapshot
 	return ConfigSnapshot{
 		Kind:                  s.kind,
@@ -341,123 +336,128 @@ func (s *state) run(ctx context.Context, snap *ConfigSnapshot) {
 }
 
 func (s *state) unsafeRun(ctx context.Context, snap *ConfigSnapshot) {
-	// Closing the done channel signals that this entire state is no longer
-	// going to be updated.
+	// Close the done channel to show that this whole state gets no more
+	// updates.
 	defer close(s.doneCh)
-	// Close the channel we return from Watch when we stop so consumers can stop
-	// watching and clean up their goroutines. It's important we do this here and
-	// not in Close since this routine sends on this chan and so might panic if it
-	// gets closed from another goroutine.
+	// Close the channel that Watch returns. Then the consumers stop their
+	// watches and clean up their goroutines. Do it here, not in Close: this
+	// routine sends on this chan, and a close from another goroutine can cause
+	// a panic.
 	defer close(s.snapCh)
 
-	// This turns out to be really fiddly/painful by just using time.Timer.C
-	// directly in the code below since you can't detect when a timer is stopped
-	// vs waiting in order to know to reset it. So just use a chan to send
-	// ourselves messages.
-	sendCh := make(chan struct{})
-	var coalesceTimer *time.Timer
-
-	scheduleUpdate := func() {
-		// Wait for MAX(<rate limiter delay>, coalesceTimeout)
-		delay := s.rateLimiter.Reserve().Delay()
-		if delay < coalesceTimeout {
-			delay = coalesceTimeout
-		}
-		coalesceTimer = time.AfterFunc(delay, func() {
-			// This runs in another goroutine so we can't just do the send
-			// directly here as access to snap is racy. Instead, signal the main
-			// loop above.
-			select {
-			case sendCh <- struct{}{}:
-			case <-ctx.Done():
-			}
-		})
-	}
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case u := <-s.ch:
-			s.logger.Trace("Data source returned; handling snapshot update", "correlationID", u.CorrelationID)
-
-			if IsTerminalError(u.Err) {
-				s.logger.Error("Data source in an irrecoverable state; exiting", "error", u.Err, "correlationID", u.CorrelationID)
-				s.Close(true)
-				return
-			}
-
-			if err := s.handler.handleUpdate(ctx, u, snap); err != nil {
-				s.logger.Error("Failed to handle update from watch",
-					"id", u.CorrelationID, "error", err,
-				)
-				continue
-			}
-
-		case <-sendCh:
-			// Allow the next change to trigger a send
-			coalesceTimer = nil
-			// Make a deep copy of snap so we don't mutate any of the embedded structs
-			// etc on future updates.
-			snapCopy := snap.Clone()
-
-			select {
-			// Try to send
-			case s.snapCh <- *snapCopy:
-				s.logger.Trace("Delivered new snapshot to proxy config watchers")
-
-				// Skip rest of loop - there is nothing to send since nothing changed on
-				// this iteration
-				continue
-
-			// Avoid blocking if a snapshot is already buffered in snapCh as this can result in a deadlock.
-			// See PR #9689 for more details.
-			default:
-				s.logger.Trace("Failed to deliver new snapshot to proxy config watchers")
-
-				// Reset the timer to retry later. This is to ensure we attempt to redeliver the updated snapshot shortly.
-				scheduleUpdate()
-
-				// Do not reset coalesceTimer since we just queued a timer-based refresh
-				continue
-			}
-
-		case replyCh := <-s.reqCh:
-			s.logger.Trace("A proxy config snapshot was requested")
-
-			if !snap.Valid() {
-				// Not valid yet just respond with nil and move on to next task.
-				replyCh <- nil
-
-				s.logger.Trace("The proxy's config snapshot is not valid yet")
-				continue
-			}
-			// Make a deep copy of snap so we don't mutate any of the embedded structs
-			// etc on future updates.
-			replyCh <- snap.Clone()
-
-			// Skip rest of loop - there is nothing to send since nothing changed on
-			// this iteration
-			continue
-		}
-
-		// Check if snap is complete enough to be a valid config to deliver to a
-		// proxy yet.
-		if snap.Valid() {
-			if coalesceTimer == nil {
-				// Don't send it right away, set a short timer that will wait for updates
-				// from any of the other cache values and deliver them all together.
-				scheduleUpdate()
-			}
-		}
+	l := &runLoop{s: s, snap: snap, sendCh: make(chan struct{})}
+	running := true
+	for running {
+		running = l.step(ctx)
 	}
 }
 
+// runLoop holds the variables of the run loop of a state.
+type runLoop struct {
+	s    *state
+	snap *ConfigSnapshot
+
+	// sendCh gets a message when the coalesce timer fires. A time.Timer alone
+	// cannot tell a stopped timer from a timer that waits, so the timer sends
+	// on this channel.
+	sendCh chan struct{}
+
+	// coalesceTimer is not nil while a send waits.
+	coalesceTimer *time.Timer
+}
+
+// step handles one event. It returns false when the loop must stop.
+func (l *runLoop) step(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case u := <-l.s.ch:
+		return l.handleUpdate(ctx, u)
+	case <-l.sendCh:
+		// Let the next change start a send.
+		l.coalesceTimer = nil
+		l.send(ctx)
+		return true
+	case replyCh := <-l.s.reqCh:
+		l.reply(replyCh)
+		return true
+	}
+}
+
+// handleUpdate gives the update u to the kind handler. When the snapshot is
+// valid, it schedules a send. It returns false after a terminal error.
+func (l *runLoop) handleUpdate(ctx context.Context, u UpdateEvent) bool {
+	l.s.logger.Trace("Data source returned; handling snapshot update", "correlationID", u.CorrelationID)
+
+	if IsTerminalError(u.Err) {
+		l.s.logger.Error("Data source in an irrecoverable state; exiting", "error", u.Err, "correlationID", u.CorrelationID)
+		l.s.Close(true)
+		return false
+	}
+
+	if err := l.s.handler.handleUpdate(ctx, u, l.snap); err != nil {
+		l.s.logger.Error("Failed to handle update from watch",
+			"id", u.CorrelationID, "error", err,
+		)
+		return true
+	}
+
+	// When the snapshot is a valid config for a proxy, do not send it
+	// immediately. A short timer waits for the updates of the other data
+	// sources, and then one send gives them all.
+	if l.snap.Valid() && l.coalesceTimer == nil {
+		l.scheduleUpdate(ctx)
+	}
+	return true
+}
+
+// scheduleUpdate starts the coalesce timer. It waits for the larger of the
+// delay of the rate limiter and coalesceTimeout.
+func (l *runLoop) scheduleUpdate(ctx context.Context) {
+	delay := max(l.s.rateLimiter.Reserve().Delay(), coalesceTimeout)
+	sendCh := l.sendCh
+	l.coalesceTimer = time.AfterFunc(delay, func() {
+		// This runs in another goroutine, and the access to snap is racy
+		// there. So it only signals the run loop.
+		select {
+		case sendCh <- struct{}{}:
+		case <-ctx.Done():
+		}
+	})
+}
+
+// send gives a deep copy of the snapshot to the watchers. The copy keeps the
+// later updates from a change to the embedded structs.
+func (l *runLoop) send(ctx context.Context) {
+	snapCopy := l.snap.Clone()
+	select {
+	case l.s.snapCh <- *snapCopy:
+		l.s.logger.Trace("Delivered new snapshot to proxy config watchers")
+	default:
+		// A snapshot is in the buffer of snapCh. A send that blocks here can
+		// cause a deadlock (see PR #9689). So try again soon, with a new timer.
+		l.s.logger.Trace("Failed to deliver new snapshot to proxy config watchers")
+		l.scheduleUpdate(ctx)
+	}
+}
+
+// reply sends a deep copy of the snapshot on replyCh, or nil when the
+// snapshot is not valid yet.
+func (l *runLoop) reply(replyCh chan *ConfigSnapshot) {
+	l.s.logger.Trace("A proxy config snapshot was requested")
+	if !l.snap.Valid() {
+		replyCh <- nil
+		l.s.logger.Trace("The proxy's config snapshot is not valid yet")
+		return
+	}
+	replyCh <- l.snap.Clone()
+}
+
 // CurrentSnapshot synchronously returns the current ConfigSnapshot if there is
-// one ready. If we don't have one yet because not all necessary parts have been
-// returned (i.e. both roots and leaf cert), nil is returned.
+// one ready. Before the state has all the necessary parts (both roots and
+// leaf cert), it returns nil.
 func (s *state) CurrentSnapshot() *ConfigSnapshot {
-	// Make a chan for the response to be sent on
+	// Make a chan for the response
 	ch := make(chan *ConfigSnapshot, 1)
 
 	select {
@@ -475,17 +475,14 @@ func (s *state) CurrentSnapshot() *ConfigSnapshot {
 	}
 }
 
-// Changed returns whether or not the passed NodeService has had any of the
-// fields we care about for config state watching changed or a different token.
+// Changed returns true if the given NodeService changed a field that the
+// config state watches, or if the token is different.
 func (s *state) Changed(ns *structs.NodeService, token string) bool {
 	if ns == nil {
 		return true
 	}
 
-	proxyCfg, err := copyProxyConfig(ns)
-	if err != nil {
-		s.logger.Warn("Failed to parse proxy config and will treat the new service as unchanged")
-	}
+	proxyCfg := copyProxyConfig(ns)
 
 	i := s.serviceInstance
 	return ns.Kind != i.kind ||
@@ -507,6 +504,7 @@ func hostnameEndpoints(logger hclog.Logger, localKey GatewayKey, nodes structs.C
 	)
 
 	for _, n := range nodes {
+		// semscope: allow(NASA-P10-07) only the address is necessary here, not the port.
 		_, addr, _ := n.BestAddress(!localKey.Matches(n.Node.Datacenter, n.Node.PartitionOrDefault()))
 		if net.ParseIP(addr) != nil {
 			hasIP = true
@@ -535,12 +533,12 @@ type gatewayWatchOpts struct {
 	upstreamID          UpstreamID
 }
 
-func watchMeshGateway(ctx context.Context, opts gatewayWatchOpts) error {
-	var correlationId string
+func watchMeshGateway(ctx context.Context, opts *gatewayWatchOpts) error {
+	var correlationID string
 	if opts.upstreamID.Name == "" {
-		correlationId = fmt.Sprintf("mesh-gateway:%s", opts.key.String())
+		correlationID = fmt.Sprintf("mesh-gateway:%s", opts.key.String())
 	} else {
-		correlationId = fmt.Sprintf("mesh-gateway:%s:%s", opts.key.String(), opts.upstreamID.String())
+		correlationID = fmt.Sprintf("mesh-gateway:%s:%s", opts.key.String(), opts.upstreamID.String())
 	}
 
 	return opts.internalServiceDump.Notify(ctx, &structs.ServiceDumpRequest{
@@ -550,5 +548,5 @@ func watchMeshGateway(ctx context.Context, opts gatewayWatchOpts) error {
 		UseServiceKind: true,
 		Source:         opts.source,
 		EnterpriseMeta: *structs.DefaultEnterpriseMetaInPartition(opts.key.Partition),
-	}, correlationId, opts.notifyCh)
+	}, correlationID, opts.notifyCh)
 }

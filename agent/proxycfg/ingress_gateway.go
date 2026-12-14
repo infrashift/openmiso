@@ -18,7 +18,7 @@ type handlerIngressGateway struct {
 }
 
 func (s *handlerIngressGateway) initialize(ctx context.Context) (ConfigSnapshot, error) {
-	snap := newConfigSnapshotFromServiceInstance(s.serviceInstance, s.stateConfig)
+	snap := newConfigSnapshotFromServiceInstance(&s.serviceInstance, &s.stateConfig)
 	// Watch for root changes
 	err := s.dataSources.CARoots.Notify(ctx, &structs.DCSpecificRequest{
 		Datacenter:   s.source.Datacenter,

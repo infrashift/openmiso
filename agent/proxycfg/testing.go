@@ -768,13 +768,9 @@ func testConfigSnapshotFixture(
 		intentionDefaultAllow: false, // TODO: make configurable
 	}
 	testConfigSnapshotFixtureEnterprise(&config)
-	s, err := newServiceInstanceFromNodeService(ProxyID{ServiceID: ns.CompoundServiceID()}, ns, token)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-		return nil
-	}
+	s := newServiceInstanceFromNodeService(ProxyID{ServiceID: ns.CompoundServiceID()}, ns, token)
 
-	handler, err := newKindHandler(config, s, nil) // NOTE: nil channel
+	handler, err := newKindHandler(&config, &s, nil) // NOTE: nil channel
 	if err != nil {
 		t.Fatalf("err: %v", err)
 		return nil
