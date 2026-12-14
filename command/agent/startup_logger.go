@@ -4,9 +4,11 @@
 package agent
 
 import (
+	"log/slog"
+	"os"
 	"sync"
 
-	"github.com/hashicorp/go-hclog"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // startupLogger is a shim. It lets the signal handler (and other code) write
@@ -18,26 +20,26 @@ import (
 // the signals to the real logger.
 type startupLogger struct {
 	mu     sync.Mutex
-	logger hclog.Logger
+	logger *slog.Logger
 }
 
 func newStartupLogger() *startupLogger {
 	return &startupLogger{
-		// At this time, the logging configuration is not parsed. Use the hclog
+		// At this time, the logging configuration is not parsed. Use the
 		// defaults to show at least some output to the user.
-		logger: hclog.New(&hclog.LoggerOptions{
+		logger: slog.New(logging.NewHandler(os.Stderr, &logging.HandlerOptions{
 			Name: "agent.startup",
 			// Until the logging configuration is ready, no UI line has a time
 			// prefix. So, use the prefix of the "Info" lines. This prefix has one
-			// space less than PrefixedUI, because hclog adds a space after the
-			// time prefix.
+			// space less than PrefixedUI, because the handler adds a space after
+			// the time prefix.
 			TimeFormat: "   ",
-		}),
+		})),
 	}
 }
 
 // SetLogger replaces the logger of the shim.
-func (l *startupLogger) SetLogger(logger hclog.Logger) {
+func (l *startupLogger) SetLogger(logger *slog.Logger) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -45,7 +47,7 @@ func (l *startupLogger) SetLogger(logger hclog.Logger) {
 }
 
 // Info writes an info log line.
-func (l *startupLogger) Info(msg string, args ...interface{}) {
+func (l *startupLogger) Info(msg string, args ...any) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -53,7 +55,7 @@ func (l *startupLogger) Info(msg string, args ...interface{}) {
 }
 
 // Warn writes a warning log line.
-func (l *startupLogger) Warn(msg string, args ...interface{}) {
+func (l *startupLogger) Warn(msg string, args ...any) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -61,7 +63,7 @@ func (l *startupLogger) Warn(msg string, args ...interface{}) {
 }
 
 // Error writes an error log line.
-func (l *startupLogger) Error(msg string, args ...interface{}) {
+func (l *startupLogger) Error(msg string, args ...any) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 

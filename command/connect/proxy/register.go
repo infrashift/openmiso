@@ -5,11 +5,10 @@ package proxy
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/api"
 )
@@ -33,7 +32,7 @@ const (
 // If you do not call NewRegisterMonitor, the monitor causes panics.
 type RegisterMonitor struct {
 	// Logger is the logger for the monitor.
-	Logger hclog.Logger
+	Logger *slog.Logger
 
 	// Client is the API client to a specific agent. The monitor registers
 	// the service with this agent.
@@ -87,11 +86,11 @@ const (
 
 // NewRegisterMonitor makes a RegisterMonitor. After this, set the exported
 // fields as necessary. To start the monitor, call Run in a goroutine.
-func NewRegisterMonitor(logger hclog.Logger) *RegisterMonitor {
+func NewRegisterMonitor(logger *slog.Logger) *RegisterMonitor {
 	var lock sync.Mutex
 
 	if logger == nil {
-		logger = hclog.New(&hclog.LoggerOptions{})
+		logger = slog.Default()
 	}
 	return &RegisterMonitor{
 		Logger:          logger, // default logger

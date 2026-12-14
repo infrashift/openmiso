@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/cli"
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
@@ -57,7 +56,7 @@ type cmd struct {
 
 	shutdownCh <-chan struct{}
 
-	logger hclog.Logger
+	logger *logging.HclogAdapter
 
 	// flags
 	logLevel    string
@@ -433,8 +432,7 @@ func (c *cmd) registerMonitor(client *api.Client) (*RegisterMonitor, error) {
 		return nil, err
 	}
 
-	m := NewRegisterMonitor(c.logger)
-	m.Logger = c.logger
+	m := NewRegisterMonitor(c.logger.Slog())
 	m.Client = client
 	m.Service = c.service
 	m.IDSuffix = c.registerID

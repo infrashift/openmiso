@@ -14,12 +14,12 @@ import (
 	"strings"
 
 	"github.com/hashicorp/cli"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-msgpack/v2/codec"
 	"github.com/hashicorp/raft"
 	"github.com/infrashift/openmiso/agent/consul/fsm"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/command/flags"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/snapshot"
 )
 
@@ -158,7 +158,7 @@ func (c *cmd) openSnapshot(file string, f *os.File) (io.Reader, *os.File, *raft.
 		return f, nil, meta, ok
 	}
 
-	readFile, meta, err := snapshot.Read(hclog.New(nil), f)
+	readFile, meta, err := snapshot.Read(logging.NewHclogStderr(), f)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error reading snapshot: %s", err))
 		return nil, nil, nil, false

@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -18,7 +19,6 @@ import (
 	"time"
 
 	mcli "github.com/hashicorp/cli"
-	"github.com/hashicorp/go-hclog"
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/agent/config"
@@ -69,7 +69,7 @@ type cmd struct {
 	configLoadOpts    config.LoadOpts
 	validateOnly      bool
 	printVersion      bool
-	logger            hclog.InterceptLogger
+	logger            *slog.Logger
 }
 
 // gracefulTimeout is the maximum time of the graceful leave.
@@ -178,7 +178,7 @@ func (c *cmd) newAgent(logGate io.Writer) (*agent.Agent, *config.RuntimeConfig, 
 	if err != nil {
 		return nil, nil, err
 	}
-	c.logger = bd.Logger
+	c.logger = logging.ToSlog(bd.Logger)
 	a, err := agent.New(bd)
 	if err != nil {
 		return nil, nil, err

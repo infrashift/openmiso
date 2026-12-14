@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,6 +56,13 @@ func NewHclogAdapter(h *Handler) *HclogAdapter {
 // can make its logger with slog.New(a.Handler()).
 func (a *HclogAdapter) Handler() *Handler {
 	return a.h
+}
+
+// NewHclogStderr returns an hclog logger that writes the text format to the
+// standard error at the info level, as hclog.New(nil) did. A command gives it
+// to a package that still takes an hclog logger.
+func NewHclogStderr() hclog.Logger {
+	return NewHclogAdapter(NewHandler(os.Stderr, nil))
 }
 
 // NewHclogDiscard returns an hclog logger that writes nothing. A package

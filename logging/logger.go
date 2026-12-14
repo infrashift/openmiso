@@ -13,8 +13,6 @@ import (
 	"log/syslog"
 	"path/filepath"
 	"time"
-
-	"github.com/hashicorp/go-hclog"
 )
 
 // Config is the log configuration of the agent.
@@ -75,7 +73,7 @@ func (w noErrorWriter) Write(p []byte) (int, error) {
 
 // Setup makes the logger of the agent from config. The logger writes to out,
 // and also to syslog and to a log file if config sets them.
-func Setup(config *Config, out io.Writer) (hclog.InterceptLogger, error) {
+func Setup(config *Config, out io.Writer) (*HclogAdapter, error) {
 	if !ValidateLogLevel(config.LogLevel) {
 		return nil, fmt.Errorf("invalid log level: %s. Valid log levels are: %v", config.LogLevel, allowedLogLevels())
 	}

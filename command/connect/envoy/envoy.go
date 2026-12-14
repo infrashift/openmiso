@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -20,7 +21,6 @@ import (
 
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/hashicorp/cli"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-version"
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -33,6 +33,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
 	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/tlsutil"
 )
 
@@ -56,7 +57,7 @@ type cmd struct {
 	http   *flags.HTTPFlags
 	help   string
 	client *api.Client
-	logger hclog.Logger
+	logger *slog.Logger
 
 	// The values of the flags.
 	meshGateway              bool
@@ -341,11 +342,12 @@ func (c *cmd) Run(args []string) int {
 
 // run does the work of the command. args holds the arguments for Envoy.
 func (c *cmd) run(args []string) int {
-	opts := hclog.LoggerOptions{Level: hclog.Off}
+	level := new(slog.LevelVar)
+	level.Set(logging.LevelOff)
 	if c.enableLogging {
-		opts.Level = hclog.Debug
+		level.Set(slog.LevelDebug)
 	}
-	c.logger = hclog.New(&opts)
+	c.logger = slog.New(logging.NewHandler(os.Stderr, &logging.HandlerOptions{Level: level}))
 	c.logger.Debug("Starting Envoy config generation")
 
 	if !c.checkFlags() {

@@ -14,8 +14,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 
 	iamauth "github.com/hashicorp/consul-awsauth"
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/consul/authmethod/awsauth"
+	"github.com/infrashift/openmiso/logging"
 )
 
 // AWSLogin holds the flags of the aws-iam auth method. It makes a bearer
@@ -128,7 +128,7 @@ func (a *AWSLogin) createAWSBearerToken() (string, error) {
 		IncludeIAMEntity:       a.includeEntity,
 		STSEndpoint:            a.stsEndpoint,
 		STSRegion:              cfg.Region,
-		Logger:                 hclog.New(nil),
+		Logger:                 logging.NewHclogStderr(),
 		ServerIDHeaderValue:    a.serverIDHeaderValue,
 		ServerIDHeaderName:     awsauth.IAMServerIDHeaderName,
 		GetEntityMethodHeader:  awsauth.GetEntityMethodHeader,

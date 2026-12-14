@@ -108,10 +108,12 @@ func NewBaseDeps(configLoader ConfigLoader, logOut io.Writer, providedLogger hcl
 	if providedLogger != nil {
 		d.Logger = providedLogger
 	} else {
-		d.Logger, err = logging.Setup(&logConf, logOut)
+		var logger *logging.HclogAdapter
+		logger, err = logging.Setup(&logConf, logOut)
 		if err != nil {
 			return d, err
 		}
+		d.Logger = logger
 	}
 
 	grpcLogInitOnce.Do(func() {

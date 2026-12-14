@@ -6,6 +6,7 @@ package agent
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,10 +16,10 @@ import (
 	"time"
 
 	mcli "github.com/hashicorp/cli"
-	"github.com/hashicorp/go-hclog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/command/cli"
+	"github.com/infrashift/openmiso/logging"
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/sdk/testutil"
@@ -339,7 +340,7 @@ func TestWaitLeave(t *testing.T) {
 
 	newCmd := func() (*cmd, *strings.Builder) {
 		var buf strings.Builder
-		logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{Output: &buf})
+		logger := slog.New(logging.NewHandler(&buf, nil))
 		return &cmd{logger: logger}, &buf
 	}
 
