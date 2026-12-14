@@ -70,3 +70,13 @@ OpenMiso builds only for Linux ([ADR-0003](/decisions/adr-0003-linux-only--01a26
 - `logging/syslog.go` uses `log/syslog`. go-syslog is not in `go.mod`.
 - A wrong `syslog_facility` name stops the agent start at once. Before, the agent tried 12 times, 5 seconds apart, and then stopped.
 - A log line that ends after the level, for example `[ERROR]`, does not stop the writer. Before, the writer read past the end of the line.
+
+## Phase 6b result
+
+- Only the package `logging` imports go-hclog. Its `HclogAdapter` gives `raft`, `raft-autopilot`, `raft-wal` and `consul-awsauth` an hclog logger that writes to the slog handler. `logging.ToHclog` makes one for a `*slog.Logger`.
+- `logging.NewStdLogger` gives the `*log.Logger` for serf, memberlist, yamux, go-discover and the connection pool. It reads the level from the prefix of each line, as the standard loggers of hclog did.
+- `go mod why -m github.com/hashicorp/go-syslog` finds no path. The `sdk` and `api` modules do not require go-hclog.
+- `TestMonitor_EachLevel` checks the monitor stream at each level. `TestAgent_ReloadConfigLogLevel` checks a reload that changes the level.
+- `log-drop` is a `slog.Handler`. The monitor is a sink of `logging.Handler`, so no package needs `hclog.InterceptLogger`.
+- `sdk/testutil` has a test handler of its own, because the sdk module cannot import `logging`. It writes the text format of go-hclog.
+- The `go vet` check of the slog calls found log lines with wrong keys, for example a `%w` verb or a stray string. The bug register has each of them.

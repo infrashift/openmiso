@@ -30,7 +30,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | 5 | CUE replaces HCL. See [ADR-0007](/decisions/adr-0007-cue-replaces-hcl--01a260d9043e.md) | Done |
 | 5b | The agent reads its settings only from CUE files. See [ADR-0008](/decisions/adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md) | Done |
 | 6 | NASA Power of 10 and strict lint, one package at a time. See [Rule map](/guides/nasa-power-of-10-rule-map-for-go--01a260d90494.md) | Done |
-| 6b | `log/slog` replaces go-hclog, one package at a time, in the package order of phase 6. An adapter keeps the hclog API for `raft`, `raft-autopilot` and `raft-wal`. See [ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) | Open |
+| 6b | `log/slog` replaces go-hclog, one package at a time, in the package order of phase 6. An adapter keeps the hclog API for `raft`, `raft-autopilot` and `raft-wal`. See [ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) | Done |
 | 7 | Clean-room features. See the next section | Open |
 
 ## Work that moved to a later phase
@@ -182,6 +182,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 28k: `sdk/testutil.Logger` and `LoggerWithOutput` return a `*slog.Logger`, and `TestLogLevel` is a `slog.Level`. The sdk module cannot import `logging`, so it has a small handler of its own that writes the text format of go-hclog. `logging.Named` and `logging.ResetNamed` ask such a handler for the name. The sdk and api modules do not require go-hclog now. Only the package `logging` imports go-hclog, so step 3 is complete. Next: step 4.
 3. The other packages, and `sdk/testutil`, which gives the test loggers.
 4. The end: only `logging` imports go-hclog. `raft`, `raft-autopilot` and `raft-wal` use the adapter.
+   - Done at `b026370`. The three end conditions of ADR-0021 are true (see its Phase 6b result). The metrics are in [LOC and findings baseline](/metrics/loc-and-findings-baseline--01a260d9049a.md). Next: Phase 7. Each feature gets its own ADR before the work starts.
 
 ## Phase 7: clean-room features (public documents only)
 
