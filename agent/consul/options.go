@@ -5,6 +5,7 @@ package consul
 
 import (
 	"google.golang.org/grpc"
+	"log/slog"
 
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
 	"github.com/hashicorp/go-hclog"
@@ -33,7 +34,7 @@ type Deps struct {
 	// the rpc server.
 	GetNetRPCInterceptorFunc func(recorder *middleware.RequestRecorder) rpc.ServerServiceCallInterceptor
 	// NewRequestRecorderFunc provides a middleware.RequestRecorder for the server to use; it cannot be nil
-	NewRequestRecorderFunc func(logger hclog.Logger, isLeader func() bool, localDC string) *middleware.RequestRecorder
+	NewRequestRecorderFunc func(logger *slog.Logger, isLeader func() bool, localDC string) *middleware.RequestRecorder // semscope: allow(NASA-P10-09) the agent and the tests give the recorder constructor.
 
 	EnterpriseDeps
 }

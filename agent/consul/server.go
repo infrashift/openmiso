@@ -497,7 +497,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 
 	var recorder *middleware.RequestRecorder
 	if flat.NewRequestRecorderFunc != nil {
-		recorder = flat.NewRequestRecorderFunc(serverLogger, s.IsLeader, s.config.Datacenter)
+		recorder = flat.NewRequestRecorderFunc(logging.ToSlog(serverLogger), s.IsLeader, s.config.Datacenter)
 	} else {
 		return nil, fmt.Errorf("cannot initialize server without an RPC request recorder provider")
 	}
@@ -506,7 +506,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	}
 
 	rpcServerOpts := []func(*rpc.Server){
-		rpc.WithPreBodyInterceptor(middleware.GetNetRPCRateLimitingInterceptor(s.incomingRPCLimiter, middleware.NewPanicHandler(s.logger))),
+		rpc.WithPreBodyInterceptor(middleware.GetNetRPCRateLimitingInterceptor(s.incomingRPCLimiter, middleware.NewPanicHandler(logging.ToSlog(s.logger)))),
 	}
 
 	if flat.GetNetRPCInterceptorFunc != nil {
@@ -807,7 +807,7 @@ func newGRPCHandlerFromConfig(deps Deps, config *Config, s *Server) connHandler 
 	s.peeringServer = p
 	o := operator.NewServer(operator.Config{
 		Backend: s.operatorBackend,
-		Logger:  deps.Logger.Named("grpc-api.operator"),
+		Logger:  logging.ToSlog(deps.Logger.Named("grpc-api.operator")),
 		ForwardRPC: func(info structs.RPCInfo, fn func(*grpc.ClientConn) error) (bool, error) {
 			// Only forward the request if the dc in the request matches the server's datacenter.
 			if info.RequestDatacenter() != "" && info.RequestDatacenter() != config.Datacenter {
@@ -823,7 +823,7 @@ func newGRPCHandlerFromConfig(deps Deps, config *Config, s *Server) connHandler 
 		if config.RPCConfig.EnableStreaming {
 			pbsubscribe.RegisterStateChangeSubscriptionServer(srv, subscribe.NewServer(
 				&subscribeBackend{srv: s, connPool: deps.GRPCConnPool},
-				deps.Logger.Named("grpc-api.subscription")))
+				logging.ToSlog(deps.Logger.Named("grpc-api.subscription"))))
 		}
 		s.peeringServer.Register(srv)
 		s.operatorServer.Register(srv)

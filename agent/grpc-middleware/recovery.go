@@ -4,8 +4,9 @@
 package middleware
 
 import (
+	"runtime/debug"
+
 	recovery "github.com/grpc-ecosystem/go-grpc-middleware/recovery"
-	"github.com/hashicorp/go-hclog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -23,7 +24,7 @@ func PanicHandlerMiddlewareOpts(logger Logger) []recovery.Option {
 func NewPanicHandler(logger Logger) recovery.RecoveryHandlerFunc {
 	return func(p interface{}) (err error) {
 		// Log the panic and the stack trace of the Goroutine that caused the panic.
-		stacktrace := hclog.Stacktrace()
+		stacktrace := string(debug.Stack())
 		logger.Error("panic serving grpc request",
 			"panic", p,
 			"stack", stacktrace,

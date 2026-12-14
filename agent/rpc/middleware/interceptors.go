@@ -4,6 +4,8 @@
 package middleware
 
 import (
+	"context"
+	"log/slog"
 	"net"
 	"reflect"
 	"strconv"
@@ -11,10 +13,11 @@ import (
 	"time"
 
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 	rpcRate "github.com/infrashift/openmiso/agent/consul/rate"
+
+	"github.com/infrashift/openmiso/logging"
 )
 
 // RPCTypeInternal identifies the "RPC" request as coming from some internal
@@ -38,18 +41,23 @@ var OneTwelveRPCSummary = []prometheus.SummaryDefinition{
 }
 
 type RequestRecorder struct {
-	Logger         hclog.Logger
+	Logger         *slog.Logger
 	RecorderFunc   func(key []string, val float32, labels []metrics.Label)
 	serverIsLeader func() bool
 	localDC        string
+	// logCtx is the context of the trace lines. NewRequestRecorder sets it.
+	logCtx context.Context
 }
 
-func NewRequestRecorder(logger hclog.Logger, isLeader func() bool, localDC string) *RequestRecorder {
+// NewRequestRecorder returns a RequestRecorder that logs each request to logger
+// at the trace level.
+func NewRequestRecorder(logger *slog.Logger, isLeader func() bool, localDC string) *RequestRecorder { // semscope: allow(NASA-P10-09) the server gives its leader check as a function.
 	return &RequestRecorder{
 		Logger:         logger,
 		RecorderFunc:   metrics.AddSampleWithLabels,
 		serverIsLeader: isLeader,
 		localDC:        localDC,
+		logCtx:         context.Background(),
 	}
 }
 
@@ -72,8 +80,7 @@ func (r *RequestRecorder) Record(requestName string, rpcType string, start time.
 	r.RecorderFunc(metricRPCRequest, elapsedMs, labels)
 
 	labelsArr := flattenLabels(labels)
-	r.Logger.Trace(requestLogName, labelsArr...)
-
+	logging.Trace(r.logCtx, r.Logger, requestLogName, labelsArr...)
 }
 
 // elapsedMilliseconds returns d in milliseconds. It keeps the nanoseconds, so a

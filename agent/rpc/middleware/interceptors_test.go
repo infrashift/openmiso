@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/infrashift/openmiso/agent/consul/rate"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -255,7 +255,7 @@ func TestRequestRecorder(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 
 			r := RequestRecorder{
-				Logger:         hclog.NewInterceptLogger(&hclog.LoggerOptions{}),
+				Logger:         logging.NewDiscard(),
 				RecorderFunc:   simpleRecorderFunc,
 				serverIsLeader: tc.isLeader,
 				localDC:        tc.dc,
@@ -278,7 +278,7 @@ func TestRequestRecorder(t *testing.T) {
 func TestGetNetRPCRateLimitingInterceptor(t *testing.T) {
 	limiter := rate.NewMockRequestLimitsHandler(t)
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 	rateLimitInterceptor := GetNetRPCRateLimitingInterceptor(limiter, NewPanicHandler(logger))
 
 	addr := net.TCPAddrFromAddrPort(netip.MustParseAddrPort("1.2.3.4:5678"))

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-uuid"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
@@ -28,6 +27,7 @@ import (
 	grpc "github.com/infrashift/openmiso/agent/grpc-internal"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/proto/private/pbcommon"
 	"github.com/infrashift/openmiso/proto/private/pbservice"
 	"github.com/infrashift/openmiso/proto/private/pbsubscribe"
@@ -39,7 +39,7 @@ import (
 func TestServer_Subscribe_SubjectIsRequired(t *testing.T) {
 	backend := newTestBackend(t)
 
-	addr := runTestServer(t, NewServer(backend, hclog.New(nil)))
+	addr := runTestServer(t, NewServer(backend, logging.NewStderr()))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
@@ -64,7 +64,7 @@ func TestServer_Subscribe_SubjectIsRequired(t *testing.T) {
 
 func TestServer_Subscribe_IntegrationWithBackend(t *testing.T) {
 	backend := newTestBackend(t)
-	addr := runTestServer(t, NewServer(backend, hclog.New(nil)))
+	addr := runTestServer(t, NewServer(backend, logging.NewStderr()))
 	ids := newCounter()
 
 	var req *structs.RegisterRequest
@@ -380,7 +380,7 @@ func runTestServer(t *testing.T, server *Server) net.Addr {
 	addr := &net.IPAddr{IP: net.ParseIP("127.0.0.1")}
 	var grpcServer *gogrpc.Server
 	handler := grpc.NewHandler(
-		hclog.New(nil),
+		logging.NewStderr(),
 		addr,
 		func(srv *gogrpc.Server) {
 			grpcServer = srv
@@ -442,10 +442,10 @@ func raftIndex(ids *counter, created, modified string) *pbcommon.RaftIndex {
 
 func TestServer_Subscribe_IntegrationWithBackend_ForwardToDC(t *testing.T) {
 	backendLocal := newTestBackend(t)
-	addrLocal := runTestServer(t, NewServer(backendLocal, hclog.New(nil)))
+	addrLocal := runTestServer(t, NewServer(backendLocal, logging.NewStderr()))
 
 	backendRemoteDC := newTestBackend(t)
-	srvRemoteDC := NewServer(backendRemoteDC, hclog.New(nil))
+	srvRemoteDC := NewServer(backendRemoteDC, logging.NewStderr())
 	addrRemoteDC := runTestServer(t, srvRemoteDC)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -682,7 +682,7 @@ func TestServer_Subscribe_IntegrationWithBackend_FilterEventsByACLToken(t *testi
 	}
 
 	backend := newTestBackend(t)
-	addr := runTestServer(t, NewServer(backend, hclog.New(nil)))
+	addr := runTestServer(t, NewServer(backend, logging.NewStderr()))
 	token := "this-token-is-good"
 
 	testutil.RunStep(t, "create an ACL policy", func(t *testing.T) {
@@ -883,7 +883,7 @@ func TestServer_Subscribe_IntegrationWithBackend_FilterEventsByACLToken(t *testi
 
 func TestServer_Subscribe_IntegrationWithBackend_ACLUpdate(t *testing.T) {
 	backend := newTestBackend(t)
-	addr := runTestServer(t, NewServer(backend, hclog.New(nil)))
+	addr := runTestServer(t, NewServer(backend, logging.NewStderr()))
 	token := "this-token-is-good"
 
 	testutil.RunStep(t, "create an ACL policy", func(t *testing.T) {

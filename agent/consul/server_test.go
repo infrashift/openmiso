@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/x509"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"reflect"
@@ -16,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-uuid"
 	"github.com/hashicorp/memberlist"
@@ -40,6 +40,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/ipaddr"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/infrashift/openmiso/sdk/freeport"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
@@ -1234,10 +1235,10 @@ func TestServer_RPC_MetricsIntercept_Off(t *testing.T) {
 		// note that there will be "internal" net/rpc calls made
 		// that will still show up; those don't go thru the net/rpc interceptor;
 		// see consul.agent.rpc.middleware.RPCTypeInternal for context
-		deps.NewRequestRecorderFunc = func(logger hclog.Logger, isLeader func() bool, localDC string) *middleware.RequestRecorder {
+		deps.NewRequestRecorderFunc = func(_ *slog.Logger, _ func() bool, _ string) *middleware.RequestRecorder {
 			// for the purposes of this test, we don't need isLeader or localDC
 			return &middleware.RequestRecorder{
-				Logger:       hclog.NewInterceptLogger(&hclog.LoggerOptions{}),
+				Logger:       logging.NewStderr(),
 				RecorderFunc: simpleRecorderFunc,
 			}
 		}
@@ -1268,10 +1269,10 @@ func TestServer_RPC_MetricsIntercept_Off(t *testing.T) {
 		// note that there will be "internal" net/rpc calls made
 		// that will still show up; those don't go thru the net/rpc interceptor;
 		// see consul.agent.rpc.middleware.RPCTypeInternal for context
-		deps.NewRequestRecorderFunc = func(logger hclog.Logger, isLeader func() bool, localDC string) *middleware.RequestRecorder {
+		deps.NewRequestRecorderFunc = func(_ *slog.Logger, _ func() bool, _ string) *middleware.RequestRecorder {
 			// for the purposes of this test, we don't need isLeader or localDC
 			return &middleware.RequestRecorder{
-				Logger:       hclog.NewInterceptLogger(&hclog.LoggerOptions{}),
+				Logger:       logging.NewStderr(),
 				RecorderFunc: simpleRecorderFunc,
 			}
 		}
@@ -1329,7 +1330,7 @@ func TestServer_RPC_RequestRecorder(t *testing.T) {
 	t.Run("test nil RequestRecorder", func(t *testing.T) {
 		_, conf := testServerConfig(t)
 		deps := newDefaultDeps(t, conf)
-		deps.NewRequestRecorderFunc = func(logger hclog.Logger, isLeader func() bool, localDC string) *middleware.RequestRecorder {
+		deps.NewRequestRecorderFunc = func(_ *slog.Logger, _ func() bool, _ string) *middleware.RequestRecorder {
 			return nil
 		}
 
@@ -1371,10 +1372,10 @@ func TestServer_RPC_MetricsIntercept(t *testing.T) {
 	simpleRecorderFunc := func(key []string, val float32, labels []metrics.Label) {
 		storage.Store(keyMakingFunc(key, labels), val)
 	}
-	deps.NewRequestRecorderFunc = func(logger hclog.Logger, isLeader func() bool, localDC string) *middleware.RequestRecorder {
+	deps.NewRequestRecorderFunc = func(_ *slog.Logger, _ func() bool, _ string) *middleware.RequestRecorder {
 		// for the purposes of this test, we don't need isLeader or localDC
 		return &middleware.RequestRecorder{
-			Logger:       hclog.NewInterceptLogger(&hclog.LoggerOptions{}),
+			Logger:       logging.NewStderr(),
 			RecorderFunc: simpleRecorderFunc,
 		}
 	}

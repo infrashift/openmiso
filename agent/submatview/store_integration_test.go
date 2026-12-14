@@ -18,6 +18,7 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/agent/rpcclient"
+	"github.com/infrashift/openmiso/logging"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
@@ -118,7 +119,7 @@ func stateFromUpdates(u cache.UpdateEvent) []string {
 func runServer(t *testing.T, pub *stream.EventPublisher) net.Addr {
 	subSrv := &subscribe.Server{
 		Backend: backend{pub: pub},
-		Logger:  hclog.New(nil),
+		Logger:  logging.ToSlog(hclog.New(nil)),
 	}
 	srv := grpc.NewServer()
 	pbsubscribe.RegisterStateChangeSubscriptionServer(srv, subSrv)

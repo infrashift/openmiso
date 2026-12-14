@@ -18,15 +18,14 @@ import (
 
 	pbacl "github.com/infrashift/openmiso/proto-public/pbacl"
 
-	"github.com/hashicorp/go-hclog"
-
 	"github.com/infrashift/openmiso/agent/consul/rate"
+	"github.com/infrashift/openmiso/logging"
 )
 
 func TestServerRateLimiterMiddleware_Integration(t *testing.T) {
 	limiter := rate.NewMockRequestLimitsHandler(t)
 
-	logger := hclog.NewNullLogger()
+	logger := logging.NewDiscard()
 	server := grpc.NewServer(
 		grpc.InTapHandle(ServerRateLimiterMiddleware(limiter, NewPanicHandler(logger), logger)),
 	)

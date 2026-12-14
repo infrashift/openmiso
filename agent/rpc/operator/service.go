@@ -5,8 +5,8 @@ package operator
 
 import (
 	"context"
+	"log/slog"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/acl/resolver"
 	external "github.com/infrashift/openmiso/agent/grpc-external"
@@ -69,7 +69,7 @@ func (s *Server) TransferLeader(ctx context.Context, request *pboperator.Transfe
 
 type Config struct {
 	Backend    Backend
-	Logger     hclog.Logger
+	Logger     *slog.Logger
 	ForwardRPC func(structs.RPCInfo, func(*grpc.ClientConn) error) (bool, error)
 	Datacenter string
 }
