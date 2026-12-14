@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	// activate testing auth method
+	// Register the test auth method.
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -44,12 +44,12 @@ func TestBindingRuleUpdateCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
 
-	// create an auth method in advance
+	// Create an auth method before the tests.
 	{
 		_, _, err := client.ACL().AuthMethodCreate(
 			&api.ACLAuthMethod{
@@ -467,6 +467,45 @@ func TestBindingRuleUpdateCommand(t *testing.T) {
 		err = json.Unmarshal([]byte(output), &jsonOutput)
 		assert.NoError(t, err)
 	})
+
+	t.Run("update keeps the bind type", func(t *testing.T) {
+		rule, _, err := client.ACL().BindingRuleCreate(
+			&api.ACLBindingRule{
+				AuthMethod:  "test",
+				Description: "test rule",
+				BindType:    api.BindingRuleBindTypeRole,
+				BindName:    "test-${serviceaccount.name}",
+				Selector:    "serviceaccount.namespace==default",
+			},
+			&api.WriteOptions{Token: "root"},
+		)
+		require.NoError(t, err)
+
+		ui := cli.NewMockUi()
+		cmd := New(ui)
+
+		args := []string{
+			"-http-addr=" + a.HTTPAddr(),
+			"-token=root",
+			"-id", rule.ID,
+			"-description=test rule edited",
+		}
+
+		code := cmd.Run(args)
+		require.Equal(t, 0, code, "err: %s", ui.ErrorWriter.String())
+		require.Empty(t, ui.ErrorWriter.String())
+
+		got, _, err := client.ACL().BindingRuleRead(
+			rule.ID,
+			&api.QueryOptions{Token: "root"},
+		)
+		require.NoError(t, err)
+		require.NotNil(t, got)
+
+		require.Equal(t, "test rule edited", got.Description)
+		require.Equal(t, api.BindingRuleBindTypeRole, got.BindType)
+		require.Equal(t, "test-${serviceaccount.name}", got.BindName)
+	})
 }
 
 func TestBindingRuleUpdateCommand_noMerge(t *testing.T) {
@@ -484,12 +523,12 @@ func TestBindingRuleUpdateCommand_noMerge(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
 
-	// create an auth method in advance
+	// Create an auth method before the tests.
 	{
 		_, _, err := client.ACL().AuthMethodCreate(
 			&api.ACLAuthMethod{

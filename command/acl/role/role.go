@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package role holds the `miso acl role` command and the output formatter
+// of the role commands.
 package role
 
 import (
@@ -8,13 +10,14 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the `miso acl role` command.
 func New() *cmd {
 	return &cmd{}
 }
 
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 
@@ -46,7 +49,7 @@ Usage: miso acl role <subcommand> [options] [args]
 
   Update a role:
 
-      $ miso acl role update -name "other-role" -datacenter "dc1"
+      $ miso acl role update -id abcd -name "other-role" -datacenter "dc1"
 
   Read a role:
 

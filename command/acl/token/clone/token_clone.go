@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package tokenclone holds the "miso acl token clone" command.
 package tokenclone
 
 import (
@@ -15,6 +16,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso acl token clone" command. It writes to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -58,6 +60,7 @@ func (c *cmd) init() {
 		"DEPRECATED. Use -accessor-id instead.")
 }
 
+// Run clones the token and shows the new token.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -66,12 +69,11 @@ func (c *cmd) Run(args []string) int {
 	tokenAccessor := c.tokenAccessorID
 	if tokenAccessor == "" {
 		if c.tokenID == "" {
-			c.UI.Error("Cannot update a token without specifying the -accessor-id parameter")
+			c.UI.Error("Cannot clone a token without specifying the -accessor-id parameter")
 			return 1
-		} else {
-			tokenAccessor = c.tokenID
-			c.UI.Warn("The -id parameter is deprecated. Use the -accessor-id parameter instead.")
 		}
+		tokenAccessor = c.tokenID
+		c.UI.Warn("The -id parameter is deprecated. Use the -accessor-id parameter instead.")
 	}
 
 	client, err := c.http.APIClient()
@@ -109,10 +111,12 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
+// Synopsis returns the short help text.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the full help text.
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }

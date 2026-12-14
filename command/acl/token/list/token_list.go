@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package tokenlist holds the "miso acl token list" command.
 package tokenlist
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso acl token list" command. It writes to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -46,6 +48,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run lists the tokens.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -80,10 +83,12 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
+// Synopsis returns the short help text.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the full help text.
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }

@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package bindingrulelist holds the `miso acl binding-rule list` command.
 package bindingrulelist
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the command. The command writes its output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()

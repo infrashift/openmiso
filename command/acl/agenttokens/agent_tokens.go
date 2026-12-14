@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package agenttokens gives the `acl set-agent-token` command.
 package agenttokens
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/helpers"
 )
 
+// New returns the `acl set-agent-token` command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -35,14 +37,14 @@ func (c *cmd) init() {
 	flags.Merge(c.flags, c.http.ServerFlags())
 	c.help = flags.Usage(help, c.flags)
 }
+
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	tokenType, token, err := c.dataFromArgs(c.flags.Args())
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error! %s", err))
+	tokenType, token, ok := c.dataFromArgs(c.flags.Args())
+	if !ok {
 		return 1
 	}
 
@@ -64,7 +66,7 @@ func (c *cmd) Run(args []string) int {
 	case "config_file_service_registration":
 		_, err = client.Agent().UpdateConfigFileRegistrationToken(token, nil)
 	default:
-		c.UI.Error(fmt.Sprintf("Unknown token type"))
+		c.UI.Error("Unknown token type")
 		return 1
 	}
 
@@ -77,27 +79,30 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
-func (c *cmd) dataFromArgs(args []string) (string, string, error) {
+// dataFromArgs gets the token type and the token from the arguments. If the
+// arguments are not correct, it shows an error and ok is false.
+func (c *cmd) dataFromArgs(args []string) (tokenType, token string, ok bool) {
 	switch len(args) {
 	case 0:
-		return "", "", fmt.Errorf("Missing TYPE and TOKEN arguments")
+		c.UI.Error("Error! Missing TYPE and TOKEN arguments")
 	case 1:
 		switch args[0] {
-		case "default", "agent", "recovery", "replication":
-			return "", "", fmt.Errorf("Missing TOKEN argument")
+		case "default", "agent", "recovery", "replication", "config_file_service_registration":
+			c.UI.Error("Error! Missing TOKEN argument")
 		default:
-			return "", "", fmt.Errorf("MISSING TYPE argument")
+			c.UI.Error("Error! Missing TYPE argument")
 		}
 	case 2:
 		data, err := helpers.LoadDataSource(args[1], c.testStdin)
 		if err != nil {
-			return "", "", err
+			c.UI.Error(fmt.Sprintf("Error! %s", err))
+			return "", "", false
 		}
-
-		return args[0], data, nil
+		return args[0], data, true
 	default:
-		return "", "", fmt.Errorf("Too many arguments: expected 2 got %d", len(args))
+		c.UI.Error(fmt.Sprintf("Error! Too many arguments: expected 2 got %d", len(args)))
 	}
+	return "", "", false
 }
 
 func (c *cmd) Synopsis() string {

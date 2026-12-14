@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package roleupdate holds the `miso acl role update` command.
 package roleupdate
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the command. The command writes its output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -83,7 +85,7 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	if c.roleID == "" {
-		c.UI.Error(fmt.Sprintf("Cannot update a role without specifying the -id parameter"))
+		c.UI.Error("Cannot update a role without specifying the -id parameter")
 		return 1
 	}
 
@@ -93,142 +95,202 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
+	r, ok := c.buildRole(client)
+	if !ok {
+		return 1
+	}
+
+	updated, _, err := client.ACL().RoleUpdate(r, nil)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error updating role %q: %v", r.ID, err))
+		return 1
+	}
+
+	return c.printRole(updated)
+}
+
+// buildRole reads the current role and makes the updated role from it and
+// from the flags. If it cannot make the role, it shows an error and returns
+// false.
+func (c *cmd) buildRole(client *api.Client) (*api.ACLRole, bool) {
 	roleID, err := acl.GetRoleIDFromPartial(client, c.roleID)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error determining role ID: %v", err))
-		return 1
+		return nil, false
 	}
 
 	parsedServiceIdents, err := acl.ExtractServiceIdentities(c.serviceIdents)
 	if err != nil {
 		c.UI.Error(err.Error())
-		return 1
+		return nil, false
 	}
 
 	parsedNodeIdents, err := acl.ExtractNodeIdentities(c.nodeIdents)
 	if err != nil {
 		c.UI.Error(err.Error())
-		return 1
+		return nil, false
 	}
 
-	// Read the current role in both cases so we can fail better if not found.
+	// Read the current role in the two modes. Then the command can show a
+	// clear error if the role does not exist.
 	currentRole, _, err := client.ACL().RoleRead(roleID, nil)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error when retrieving current role: %v", err))
-		return 1
-	} else if currentRole == nil {
+		return nil, false
+	}
+	if currentRole == nil {
 		c.UI.Error(fmt.Sprintf("Role not found with ID %q", roleID))
-		return 1
+		return nil, false
 	}
 
-	var r *api.ACLRole
 	if c.noMerge {
-		r = &api.ACLRole{
-			ID:                c.roleID,
-			Name:              c.name,
-			Description:       c.description,
-			ServiceIdentities: parsedServiceIdents,
-			NodeIdentities:    parsedNodeIdents,
-		}
+		return c.replaceRole(client, roleID, parsedServiceIdents, parsedNodeIdents)
+	}
+	return c.mergeRole(client, currentRole, parsedServiceIdents, parsedNodeIdents)
+}
 
-		for _, policyName := range c.policyNames {
-			// We could resolve names to IDs here but there isn't any reason
-			// why its would be better than allowing the agent to do it.
+// replaceRole makes a new role from the flags only. It keeps only the
+// resolved role ID.
+func (c *cmd) replaceRole(
+	client *api.Client,
+	roleID string,
+	serviceIdents []*api.ACLServiceIdentity,
+	nodeIdents []*api.ACLNodeIdentity,
+) (*api.ACLRole, bool) {
+	r := &api.ACLRole{
+		ID:                roleID,
+		Name:              c.name,
+		Description:       c.description,
+		ServiceIdentities: serviceIdents,
+		NodeIdentities:    nodeIdents,
+	}
+
+	for _, policyName := range c.policyNames {
+		// The agent resolves the policy names to IDs. The command does not
+		// resolve them, because the agent does it equally well.
+		r.Policies = append(r.Policies, &api.ACLRolePolicyLink{Name: policyName})
+	}
+
+	for _, partialID := range c.policyIDs {
+		policyID, ok := c.resolvePolicyID(client, partialID)
+		if !ok {
+			return nil, false
+		}
+		r.Policies = append(r.Policies, &api.ACLRolePolicyLink{ID: policyID})
+	}
+	return r, true
+}
+
+// mergeRole adds the values of the flags to the current role.
+func (c *cmd) mergeRole(
+	client *api.Client,
+	r *api.ACLRole,
+	serviceIdents []*api.ACLServiceIdentity,
+	nodeIdents []*api.ACLNodeIdentity,
+) (*api.ACLRole, bool) {
+	if c.name != "" {
+		r.Name = c.name
+	}
+	if c.description != "" {
+		r.Description = c.description
+	}
+
+	for _, policyName := range c.policyNames {
+		// The agent resolves the policy names to IDs. The command does not
+		// resolve them, because the agent does it equally well.
+		if !hasPolicyName(r.Policies, policyName) {
 			r.Policies = append(r.Policies, &api.ACLRolePolicyLink{Name: policyName})
 		}
+	}
 
-		for _, policyID := range c.policyIDs {
-			policyID, err := acl.GetPolicyIDFromPartial(client, policyID)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", policyID, err))
-				return 1
-			}
+	for _, partialID := range c.policyIDs {
+		policyID, ok := c.resolvePolicyID(client, partialID)
+		if !ok {
+			return nil, false
+		}
+		if !hasPolicyID(r.Policies, policyID) {
 			r.Policies = append(r.Policies, &api.ACLRolePolicyLink{ID: policyID})
 		}
-	} else {
-		r = currentRole
-
-		if c.name != "" {
-			r.Name = c.name
-		}
-		if c.description != "" {
-			r.Description = c.description
-		}
-
-		for _, policyName := range c.policyNames {
-			found := false
-			for _, link := range r.Policies {
-				if link.Name == policyName {
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				// We could resolve names to IDs here but there isn't any
-				// reason why its would be better than allowing the agent to do
-				// it.
-				r.Policies = append(r.Policies, &api.ACLRolePolicyLink{Name: policyName})
-			}
-		}
-
-		for _, policyID := range c.policyIDs {
-			policyID, err := acl.GetPolicyIDFromPartial(client, policyID)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", policyID, err))
-				return 1
-			}
-			found := false
-
-			for _, link := range r.Policies {
-				if link.ID == policyID {
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				r.Policies = append(r.Policies, &api.ACLRolePolicyLink{ID: policyID})
-			}
-		}
-
-		for _, svcid := range parsedServiceIdents {
-			found := -1
-			for i, link := range r.ServiceIdentities {
-				if link.ServiceName == svcid.ServiceName {
-					found = i
-					break
-				}
-			}
-
-			if found != -1 {
-				r.ServiceIdentities[found] = svcid
-			} else {
-				r.ServiceIdentities = append(r.ServiceIdentities, svcid)
-			}
-		}
-
-		for _, nodeid := range parsedNodeIdents {
-			found := false
-			for _, link := range r.NodeIdentities {
-				if link.NodeName == nodeid.NodeName && link.Datacenter != nodeid.Datacenter {
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				r.NodeIdentities = append(r.NodeIdentities, nodeid)
-			}
-		}
 	}
 
-	r, _, err = client.ACL().RoleUpdate(r, nil)
+	r.ServiceIdentities = mergeServiceIdentities(r.ServiceIdentities, serviceIdents)
+	r.NodeIdentities = mergeNodeIdentities(r.NodeIdentities, nodeIdents)
+	return r, true
+}
+
+// resolvePolicyID returns the full policy ID for a policy ID or a unique
+// prefix of a policy ID. If it cannot find the policy, it shows an error and
+// returns false.
+func (c *cmd) resolvePolicyID(client *api.Client, partialID string) (string, bool) {
+	policyID, err := acl.GetPolicyIDFromPartial(client, partialID)
 	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error updating role %q: %v", roleID, err))
-		return 1
+		c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", partialID, err))
+		return "", false
 	}
+	return policyID, true
+}
 
+func hasPolicyName(links []*api.ACLRolePolicyLink, name string) bool {
+	for _, link := range links {
+		if link.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPolicyID(links []*api.ACLRolePolicyLink, id string) bool {
+	for _, link := range links {
+		if link.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeServiceIdentities adds each new service identity to the current list.
+// A new identity replaces a current identity with the same service name.
+func mergeServiceIdentities(current, added []*api.ACLServiceIdentity) []*api.ACLServiceIdentity {
+	for _, svcid := range added {
+		found := -1
+		for i, link := range current {
+			if link.ServiceName == svcid.ServiceName {
+				found = i
+				break
+			}
+		}
+
+		if found != -1 {
+			current[found] = svcid
+		} else {
+			current = append(current, svcid)
+		}
+	}
+	return current
+}
+
+// mergeNodeIdentities adds each new node identity to the current list. It
+// does not add an identity that has the same node name and datacenter as a
+// current identity.
+func mergeNodeIdentities(current, added []*api.ACLNodeIdentity) []*api.ACLNodeIdentity {
+	for _, nodeid := range added {
+		found := false
+		for _, link := range current {
+			if link.NodeName == nodeid.NodeName && link.Datacenter == nodeid.Datacenter {
+				found = true
+				break
+			}
+		}
+
+		if !found {
+			current = append(current, nodeid)
+		}
+	}
+	return current
+}
+
+// printRole shows the role in the output format. It returns the exit code.
+func (c *cmd) printRole(r *api.ACLRole) int {
 	formatter, err := role.NewFormatter(c.format, c.showMeta)
 	if err != nil {
 		c.UI.Error(err.Error())

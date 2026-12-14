@@ -21,15 +21,15 @@ import (
 )
 
 func parseCloneOutput(t *testing.T, output string) *api.ACLToken {
-	re := regexp.MustCompile("AccessorID:       ([a-zA-Z0-9\\-]{36})\n" +
-		"SecretID:         ([a-zA-Z0-9\\-]{36})\n" +
+	re := regexp.MustCompile(`AccessorID:       ([a-zA-Z0-9\-]{36})\n` +
+		`SecretID:         ([a-zA-Z0-9\-]{36})\n` +
 		"(?:Partition:        default\n)?" +
 		"(?:Namespace:        default\n)?" +
 		"Description:      ([^\n]*)\n" +
 		"Local:            (true|false)\n" +
 		"Create Time:      ([^\n]+)\n" +
 		"Policies:\n" +
-		"(   [a-zA-Z0-9\\-]{36} - [^\n]+\n)*")
+		`( {3}[a-zA-Z0-9\-]{36} - [^\n]+\n)*`)
 
 	submatches := re.FindStringSubmatch(output)
 	require.Lenf(t, submatches, 7, "Didn't match: %q", output)
@@ -44,8 +44,8 @@ func parseCloneOutput(t *testing.T, output string) *api.ACLToken {
 		Local:       local,
 	}
 
-	if len(submatches[6]) > 0 {
-		policyRe := regexp.MustCompile("   ([a-zA-Z0-9\\-]{36}) - ([^\n]+)")
+	if submatches[6] != "" {
+		policyRe := regexp.MustCompile(` {3}([a-zA-Z0-9\-]{36}) - ([^\n]+)`)
 		for _, m := range policyRe.FindAllStringSubmatch(submatches[6], -1) {
 			token.Policies = append(token.Policies, &api.ACLTokenPolicyLink{ID: m[1], Name: m[2]})
 		}
@@ -77,7 +77,7 @@ func TestTokenCloneCommand_Pretty(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Create a policy
@@ -110,7 +110,7 @@ func TestTokenCloneCommand_Pretty(t *testing.T) {
 
 		code := cmd.Run(args)
 		require.Empty(t, ui.ErrorWriter.String())
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 
 		cloned := parseCloneOutput(t, ui.OutputWriter.String())
 
@@ -144,7 +144,7 @@ func TestTokenCloneCommand_Pretty(t *testing.T) {
 		}
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		cloned := parseCloneOutput(t, ui.OutputWriter.String())
@@ -183,7 +183,7 @@ func TestTokenCloneCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Create a policy
@@ -217,7 +217,7 @@ func TestTokenCloneCommand_JSON(t *testing.T) {
 
 		code := cmd.Run(args)
 		require.Empty(t, ui.ErrorWriter.String())
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 
 		output := ui.OutputWriter.String()
 		var jsonOutput json.RawMessage
@@ -239,7 +239,7 @@ func TestTokenCloneCommand_JSON(t *testing.T) {
 
 		code := cmd.Run(args)
 		require.Empty(t, ui.ErrorWriter.String())
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 
 		output := ui.OutputWriter.String()
 		var jsonOutput json.RawMessage

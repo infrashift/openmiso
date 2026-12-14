@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package authmethodlist gives the `acl auth-method list` command.
 package authmethodlist
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the `acl auth-method list` command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()

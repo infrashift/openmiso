@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package rolelist holds the `miso acl role list` command.
 package rolelist
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the command. The command writes its output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -31,7 +33,7 @@ type cmd struct {
 
 func (c *cmd) init() {
 	c.flags = flag.NewFlagSet("", flag.ContinueOnError)
-	c.flags.BoolVar(&c.showMeta, "meta", false, "Indicates that policy metadata such "+
+	c.flags.BoolVar(&c.showMeta, "meta", false, "Indicates that role metadata such "+
 		"as the content hash and raft indices should be shown for each entry")
 	c.flags.StringVar(
 		&c.format,

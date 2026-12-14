@@ -5,7 +5,6 @@ package roleread
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -42,7 +41,7 @@ func TestRoleReadCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -123,7 +122,7 @@ func TestRoleReadCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("test-role"))
+		require.Contains(t, output, "test-role")
 		require.Contains(t, output, role.ID)
 	})
 
@@ -156,7 +155,7 @@ func TestRoleReadCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("test-role"))
+		require.Contains(t, output, "test-role")
 		require.Contains(t, output, role.ID)
 	})
 
@@ -189,7 +188,7 @@ func TestRoleReadCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("test-role"))
+		require.Contains(t, output, "test-role")
 		require.Contains(t, output, role.ID)
 	})
 }
@@ -209,7 +208,7 @@ func TestRoleReadCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -244,7 +243,7 @@ func TestRoleReadCommand_JSON(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("test-role"))
+		require.Contains(t, output, "test-role")
 		require.Contains(t, output, role.ID)
 
 		var jsonOutput json.RawMessage

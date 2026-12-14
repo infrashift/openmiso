@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package token holds the "miso acl token" command. It also holds the output
+// formatters that the token subcommands use.
 package token
 
 import (
@@ -9,20 +11,24 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso acl token" command. The command only shows its help.
 func New() *cmd {
 	return &cmd{}
 }
 
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+// Run shows the help, because the command has only subcommands.
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 
+// Synopsis returns the short help text.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the full help text.
 func (c *cmd) Help() string {
 	return flags.Usage(help, nil)
 }

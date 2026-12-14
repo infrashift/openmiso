@@ -11,9 +11,12 @@ import (
 	"github.com/infrashift/openmiso/api"
 )
 
+// The output formats of the auth method commands.
 const (
+	// PrettyFormat is the output format for a person.
 	PrettyFormat string = "pretty"
-	JSONFormat   string = "json"
+	// JSONFormat is the JSON output format.
+	JSONFormat string = "json"
 )
 
 // Formatter defines methods provided by authmethod command output formatter
@@ -27,7 +30,7 @@ func GetSupportedFormats() []string {
 	return []string{PrettyFormat, JSONFormat}
 }
 
-// NewFormatter returns Formatter implementation
+// NewFormatter returns the Formatter for the format.
 func NewFormatter(format string, showMeta bool) (formatter Formatter, err error) {
 	switch format {
 	case PrettyFormat:
@@ -35,7 +38,7 @@ func NewFormatter(format string, showMeta bool) (formatter Formatter, err error)
 	case JSONFormat:
 		formatter = newJSONFormatter(showMeta)
 	default:
-		err = fmt.Errorf("Unknown format: %s", format)
+		err = fmt.Errorf("Unknown format: %s", format) //nolint:staticcheck // ST1005: the commands show this text to the user.
 	}
 
 	return formatter, err
@@ -52,39 +55,39 @@ type prettyFormatter struct {
 func (f *prettyFormatter) FormatAuthMethod(method *api.ACLAuthMethod) (string, error) {
 	var buffer bytes.Buffer
 
-	buffer.WriteString(fmt.Sprintf("Name:          %s\n", method.Name))
-	buffer.WriteString(fmt.Sprintf("Type:          %s\n", method.Type))
+	fmt.Fprintf(&buffer, "Name:          %s\n", method.Name)
+	fmt.Fprintf(&buffer, "Type:          %s\n", method.Type)
 	if method.Partition != "" {
-		buffer.WriteString(fmt.Sprintf("Partition:     %s\n", method.Partition))
+		fmt.Fprintf(&buffer, "Partition:     %s\n", method.Partition)
 	}
 	if method.Namespace != "" {
-		buffer.WriteString(fmt.Sprintf("Namespace:     %s\n", method.Namespace))
+		fmt.Fprintf(&buffer, "Namespace:     %s\n", method.Namespace)
 	}
 	if method.DisplayName != "" {
-		buffer.WriteString(fmt.Sprintf("DisplayName:   %s\n", method.DisplayName))
+		fmt.Fprintf(&buffer, "DisplayName:   %s\n", method.DisplayName)
 	}
-	buffer.WriteString(fmt.Sprintf("Description:   %s\n", method.Description))
+	fmt.Fprintf(&buffer, "Description:   %s\n", method.Description)
 	if method.MaxTokenTTL > 0 {
-		buffer.WriteString(fmt.Sprintf("MaxTokenTTL:   %s\n", method.MaxTokenTTL))
+		fmt.Fprintf(&buffer, "MaxTokenTTL:   %s\n", method.MaxTokenTTL)
 	}
 	if method.TokenLocality != "" {
-		buffer.WriteString(fmt.Sprintf("TokenLocality: %s\n", method.TokenLocality))
+		fmt.Fprintf(&buffer, "TokenLocality: %s\n", method.TokenLocality)
 	}
 	if len(method.NamespaceRules) > 0 {
-		buffer.WriteString(fmt.Sprintln("NamespaceRules:"))
+		buffer.WriteString("NamespaceRules:\n")
 		for _, rule := range method.NamespaceRules {
-			buffer.WriteString(fmt.Sprintf("   Selector:      %s\n", rule.Selector))
-			buffer.WriteString(fmt.Sprintf("   BindNamespace: %s\n", rule.BindNamespace))
+			fmt.Fprintf(&buffer, "   Selector:      %s\n", rule.Selector)
+			fmt.Fprintf(&buffer, "   BindNamespace: %s\n", rule.BindNamespace)
 		}
 	}
 	if f.showMeta {
-		buffer.WriteString(fmt.Sprintf("Create Index:  %d\n", method.CreateIndex))
-		buffer.WriteString(fmt.Sprintf("Modify Index:  %d\n", method.ModifyIndex))
+		fmt.Fprintf(&buffer, "Create Index:  %d\n", method.CreateIndex)
+		fmt.Fprintf(&buffer, "Modify Index:  %d\n", method.ModifyIndex)
 	}
-	buffer.WriteString(fmt.Sprintln("Config:"))
+	buffer.WriteString("Config:\n")
 	output, err := json.MarshalIndent(method.Config, "", "  ")
 	if err != nil {
-		return "", fmt.Errorf("Error formatting auth method configuration: %s", err)
+		return "", fmt.Errorf("Error formatting auth method configuration: %w", err) //nolint:staticcheck // ST1005: the commands show this text to the user.
 	}
 	buffer.Write(output)
 
@@ -104,21 +107,21 @@ func (f *prettyFormatter) FormatAuthMethodList(methods []*api.ACLAuthMethodListE
 func (f *prettyFormatter) formatAuthMethodListEntry(method *api.ACLAuthMethodListEntry) string {
 	var buffer bytes.Buffer
 
-	buffer.WriteString(fmt.Sprintf("%s:\n", method.Name))
-	buffer.WriteString(fmt.Sprintf("   Type:         %s\n", method.Type))
+	fmt.Fprintf(&buffer, "%s:\n", method.Name)
+	fmt.Fprintf(&buffer, "   Type:         %s\n", method.Type)
 	if method.Partition != "" {
-		buffer.WriteString(fmt.Sprintf("   Partition:    %s\n", method.Partition))
+		fmt.Fprintf(&buffer, "   Partition:    %s\n", method.Partition)
 	}
 	if method.Namespace != "" {
-		buffer.WriteString(fmt.Sprintf("   Namespace:    %s\n", method.Namespace))
+		fmt.Fprintf(&buffer, "   Namespace:    %s\n", method.Namespace)
 	}
 	if method.DisplayName != "" {
-		buffer.WriteString(fmt.Sprintf("   DisplayName:  %s\n", method.DisplayName))
+		fmt.Fprintf(&buffer, "   DisplayName:  %s\n", method.DisplayName)
 	}
-	buffer.WriteString(fmt.Sprintf("   Description:  %s\n", method.Description))
+	fmt.Fprintf(&buffer, "   Description:  %s\n", method.Description)
 	if f.showMeta {
-		buffer.WriteString(fmt.Sprintf("   Create Index: %d\n", method.CreateIndex))
-		buffer.WriteString(fmt.Sprintf("   Modify Index: %d\n", method.ModifyIndex))
+		fmt.Fprintf(&buffer, "   Create Index: %d\n", method.CreateIndex)
+		fmt.Fprintf(&buffer, "   Modify Index: %d\n", method.ModifyIndex)
 	}
 
 	return buffer.String()
@@ -135,7 +138,7 @@ type jsonFormatter struct {
 func (f *jsonFormatter) FormatAuthMethod(method *api.ACLAuthMethod) (string, error) {
 	b, err := json.MarshalIndent(method, "", "    ")
 	if err != nil {
-		return "", fmt.Errorf("Failed to marshal authmethod:, %v", err)
+		return "", fmt.Errorf("Failed to marshal authmethod: %w", err) //nolint:staticcheck // ST1005: the commands show this text to the user.
 	}
 	return string(b), nil
 }
@@ -143,7 +146,7 @@ func (f *jsonFormatter) FormatAuthMethod(method *api.ACLAuthMethod) (string, err
 func (f *jsonFormatter) FormatAuthMethodList(methods []*api.ACLAuthMethodListEntry) (string, error) {
 	b, err := json.MarshalIndent(methods, "", "    ")
 	if err != nil {
-		return "", fmt.Errorf("Failed to marshal authmethods:, %v", err)
+		return "", fmt.Errorf("Failed to marshal authmethods: %w", err) //nolint:staticcheck // ST1005: the commands show this text to the user.
 	}
 	return string(b), nil
 }

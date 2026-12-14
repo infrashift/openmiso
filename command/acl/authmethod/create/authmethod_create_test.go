@@ -5,6 +5,7 @@ package authmethodcreate
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ import (
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/testrpc"
 
-	// activate testing auth method
+	// Add the `testing` auth method type.
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 )
 
@@ -50,7 +51,7 @@ func TestAuthMethodCreateCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 	client := a.Client()
 
@@ -114,7 +115,7 @@ func TestAuthMethodCreateCommand(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		got := getTestMethod(t, client, name)
@@ -203,7 +204,7 @@ func TestAuthMethodCreateCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 	client := a.Client()
 
@@ -375,7 +376,7 @@ func TestAuthMethodCreateCommand_k8s(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 	client := a.Client()
 
@@ -467,8 +468,44 @@ func TestAuthMethodCreateCommand_k8s(t *testing.T) {
 		require.Equal(t, expect, got)
 	})
 
+	t.Run("create k8s with config", func(t *testing.T) {
+		name := getTestName(t)
+		config, err := json.Marshal(map[string]interface{}{
+			"Host":              "https://foo.internal:8443",
+			"CACert":            ca.RootCert,
+			"ServiceAccountJWT": acl.TestKubernetesJWT_A,
+		})
+		require.NoError(t, err)
+		args := []string{
+			"-http-addr=" + a.HTTPAddr(),
+			"-token=root",
+			"-type=kubernetes",
+			"-name", name,
+			"-config", string(config),
+		}
+
+		ui := cli.NewMockUi()
+		cmd := New(ui)
+
+		code := cmd.Run(args)
+		require.Equal(t, 0, code)
+		require.Empty(t, ui.ErrorWriter.String())
+
+		got := getTestMethod(t, client, name)
+		expect := &api.ACLAuthMethod{
+			Name: name,
+			Type: "kubernetes",
+			Config: map[string]interface{}{
+				"Host":              "https://foo.internal:8443",
+				"CACert":            ca.RootCert,
+				"ServiceAccountJWT": acl.TestKubernetesJWT_A,
+			},
+		}
+		require.Equal(t, expect, got)
+	})
+
 	caFile := filepath.Join(testDir, "ca.crt")
-	require.NoError(t, os.WriteFile(caFile, []byte(ca.RootCert), 0600))
+	require.NoError(t, os.WriteFile(caFile, []byte(ca.RootCert), 0o600))
 
 	t.Run("create k8s with cert file", func(t *testing.T) {
 		name := getTestName(t)
@@ -486,7 +523,7 @@ func TestAuthMethodCreateCommand_k8s(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		got := getTestMethod(t, client, name)
@@ -520,12 +557,12 @@ func TestAuthMethodCreateCommand_config(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 	client := a.Client()
 
 	checkMethod := func(t *testing.T, methodName string) {
-
+		t.Helper()
 		method, _, err := client.ACL().AuthMethodRead(
 			methodName,
 			&api.QueryOptions{Token: "root"},
@@ -539,7 +576,7 @@ func TestAuthMethodCreateCommand_config(t *testing.T) {
 		name := getTestName(t)
 		configFile := filepath.Join(testDir, "config.json")
 		jsonConfig := `{"SessionID":"foo"}`
-		require.NoError(t, os.WriteFile(configFile, []byte(jsonConfig), 0644))
+		require.NoError(t, os.WriteFile(configFile, []byte(jsonConfig), 0o600))
 
 		args := []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -562,9 +599,10 @@ func TestAuthMethodCreateCommand_config(t *testing.T) {
 		ui := cli.NewMockUi()
 		cmd := New(ui)
 		cmd.testStdin = stdinR
+		writeErr := make(chan error, 1)
 		go func() {
-			stdinW.Write([]byte(`{"SessionID":"foo"}`))
-			stdinW.Close()
+			_, err := stdinW.Write([]byte(`{"SessionID":"foo"}`))
+			writeErr <- errors.Join(err, stdinW.Close())
 		}()
 
 		args := []string{
@@ -577,8 +615,8 @@ func TestAuthMethodCreateCommand_config(t *testing.T) {
 		code := cmd.Run(args)
 		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
+		require.NoError(t, <-writeErr)
 		checkMethod(t, name)
-
 	})
 	t.Run("config string", func(t *testing.T) {
 		name := getTestName(t)
@@ -608,7 +646,7 @@ func getTestMethod(t *testing.T, client *api.Client, methodName string) *api.ACL
 	require.NoError(t, err)
 	require.NotNil(t, method)
 
-	// zero these out since we don't really care
+	// Set the indexes to zero. The tests do not compare them.
 	method.CreateIndex = 0
 	method.ModifyIndex = 0
 
@@ -628,5 +666,4 @@ func getTestName(t *testing.T) string {
 	id, err := uuid.GenerateUUID()
 	require.NoError(t, err)
 	return "test-" + id
-
 }

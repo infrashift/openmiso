@@ -4,7 +4,6 @@
 package authmethoddelete
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -16,7 +15,7 @@ import (
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/testrpc"
 
-	// activate testing auth method
+	// Add the `testing` auth method type.
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -44,7 +43,7 @@ func TestAuthMethodDeleteCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -117,7 +116,7 @@ func TestAuthMethodDeleteCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("deleted successfully"))
+		require.Contains(t, output, "deleted successfully")
 		require.Contains(t, output, name)
 
 		method, _, err := client.ACL().AuthMethodRead(

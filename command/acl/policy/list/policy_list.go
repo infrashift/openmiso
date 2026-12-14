@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package policylist contains the "miso acl policy list" command.
 package policylist
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso acl policy list" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -47,6 +49,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run lists the policies. It returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -64,21 +67,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	formatter, err := policy.NewFormatter(c.format, c.showMeta)
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-	out, err := formatter.FormatPolicyList(policies)
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-	if out != "" {
-		c.UI.Info(out)
-	}
-
-	return 0
+	return policy.PrintPolicyList(c.UI, c.format, c.showMeta, policies)
 }
 
 func (c *cmd) Synopsis() string {

@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package bootstrap gives the `acl bootstrap` command.
 package bootstrap
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/command/helpers"
 )
 
+// New returns the `acl bootstrap` command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -50,7 +52,7 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	args = c.flags.Args()
-	if l := len(args); l < 0 || l > 1 {
+	if len(args) > 1 {
 		c.UI.Error("This command takes up to one argument")
 		return 1
 	}
@@ -66,7 +68,7 @@ func (c *cmd) Run(args []string) int {
 		}
 	}
 
-	// Remove newline from the token if it was passed by stdin
+	// Remove the newline from the token if the token came from stdin.
 	boottoken := strings.TrimSpace(terminalToken)
 
 	client, err := c.http.APIClient()

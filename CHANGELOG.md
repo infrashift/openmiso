@@ -57,6 +57,7 @@ change it.
 
 ### Changed
 
+- The ID errors of the `miso acl` commands start with a lowercase letter, for example "no such policy ID with prefix" and "malformed -service-identity argument".
 - The errors of `DiscoveryChain.Get` for an empty name and of `Txn.Txn` for an unexpected response start with a lowercase letter.
 - `Operator.LicenseReset` and `Operator.LicensePut` of the Go API have the standard `Deprecated:` marker. Consul 1.10 removed their endpoint.
 - More errors of the Go API start with a lowercase letter. They are input errors of `ACL`, `Namespaces`, `Partitions`, `Health.State`, the `KV` writes and the agent TTL and health methods.
@@ -303,6 +304,13 @@ change it.
 
 ### Fixed
 
+- `miso acl token update` keeps the service identities and the node identities of the token when the command has no identity flags. Before, each such update deleted them.
+- `miso acl token update -merge-roles -role-id` links the role by its ID. Before, it put the ID in the name of the link.
+- `miso acl binding-rule update` keeps the bind type of the rule when the command has no `-bind-type` flag. Before, each such update changed a `role` rule to `service`, and so changed what the rule grants.
+- `miso acl role update` adds a node identity for a node that the role has in a different datacenter. Before, it dropped the new identity. With `-no-merge`, it also accepts an ID prefix.
+- `miso acl auth-method create` and `update -no-merge` accept `-config` for a `kubernetes` auth method. Before, the command always asked for the `-kubernetes-host` flag.
+- `miso acl set-agent-token config_file_service_registration` without a token says that the command needs the TOKEN argument.
+- The `Error resolving policy ID` and `Error resolving role ID` errors of the `miso acl` commands show the ID that the user gave. Some usage texts and help examples of the `miso acl` commands have corrected words.
 - `Event.IDToIndex` of the Go API returns 0 for an ID that is not a UUID. Before, it caused a panic. The event watch calls it with IDs from the server.
 - `Snapshot.Restore` of the Go API closes the response body. Before, each restore kept its connection open.
 - `Connect.IntentionGet` and `Connect.IntentionGetExact` of the Go API return a `StatusError` for an unexpected status. So `IsRetryableError` and `errors.As` find a 500 error from them.

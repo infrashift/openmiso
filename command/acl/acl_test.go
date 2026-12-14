@@ -31,7 +31,7 @@ func Test_GetPolicyIDByName_Builtins(t *testing.T) {
 		},
 	)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 
 	client := a.Client()
@@ -63,7 +63,7 @@ func Test_GetPolicyIDFromPartial_Builtins(t *testing.T) {
 		},
 	)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 
 	client := a.Client()

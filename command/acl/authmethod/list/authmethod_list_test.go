@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	// activate testing auth method
+	// Add the `testing` auth method type.
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -44,7 +44,7 @@ func TestAuthMethodListCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	t.Run("found none", func(t *testing.T) {
@@ -124,7 +124,7 @@ func TestAuthMethodListCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()

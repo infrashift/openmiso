@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package authmethodupdate gives the `acl auth-method update` command.
 package authmethodupdate
 
 import (
@@ -18,6 +19,7 @@ import (
 	"github.com/infrashift/openmiso/command/helpers"
 )
 
+// New returns the `acl auth-method update` command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -47,13 +49,36 @@ type cmd struct {
 	format   string
 
 	testStdin io.Reader
-
-	enterpriseCmd
 }
 
 func (c *cmd) init() {
 	c.flags = flag.NewFlagSet("", flag.ContinueOnError)
 
+	c.initMethodFlags()
+	c.initK8sFlags()
+
+	c.flags.BoolVar(&c.noMerge, "no-merge", false, "Do not merge the current auth method "+
+		"information with what is provided to the command. Instead overwrite all fields "+
+		"with the exception of the name which is immutable.")
+
+	c.flags.StringVar(
+		&c.format,
+		"format",
+		authmethod.PrettyFormat,
+		fmt.Sprintf("Output format {%s}", strings.Join(authmethod.GetSupportedFormats(), "|")),
+	)
+
+	c.initEnterpriseFlags()
+
+	c.http = &flags.HTTPFlags{}
+	flags.Merge(c.flags, c.http.ClientFlags())
+	flags.Merge(c.flags, c.http.ServerFlags())
+	flags.Merge(c.flags, c.http.MultiTenancyFlags())
+	c.help = flags.Usage(help, c.flags)
+}
+
+// initMethodFlags adds the flags for the general fields of the auth method.
+func (c *cmd) initMethodFlags() {
 	c.flags.BoolVar(
 		&c.showMeta,
 		"meta",
@@ -101,11 +126,14 @@ func (c *cmd) init() {
 		&c.config,
 		"config",
 		"",
-		"The configuration for the auth method. Must be JSON. The config is updated as one field"+
+		"The configuration for the auth method. Must be JSON. The config is updated as one field. "+
 			"May be prefixed with '@' to indicate that the value is a file path to load the config from. "+
 			"'-' may also be given to indicate that the config are available on stdin. ",
 	)
+}
 
+// initK8sFlags adds the flags for the `kubernetes` auth method type.
+func (c *cmd) initK8sFlags() {
 	c.flags.StringVar(
 		&c.k8sHost,
 		"kubernetes-host",
@@ -129,25 +157,16 @@ func (c *cmd) init() {
 			"validate other JWTs during login. "+
 			"This flag is required for type=kubernetes.",
 	)
+}
 
-	c.flags.BoolVar(&c.noMerge, "no-merge", false, "Do not merge the current auth method "+
-		"information with what is provided to the command. Instead overwrite all fields "+
-		"with the exception of the name which is immutable.")
+// initEnterpriseFlags adds the enterprise flags. It adds no flags.
+// TODO(ADR-0013): Phase 7 adds the enterprise flags.
+func (c *cmd) initEnterpriseFlags() {}
 
-	c.flags.StringVar(
-		&c.format,
-		"format",
-		authmethod.PrettyFormat,
-		fmt.Sprintf("Output format {%s}", strings.Join(authmethod.GetSupportedFormats(), "|")),
-	)
-
-	c.initEnterpriseFlags()
-
-	c.http = &flags.HTTPFlags{}
-	flags.Merge(c.flags, c.http.ClientFlags())
-	flags.Merge(c.flags, c.http.ServerFlags())
-	flags.Merge(c.flags, c.http.MultiTenancyFlags())
-	c.help = flags.Usage(help, c.flags)
+// enterprisePopulateAuthMethod sets the enterprise fields of the auth method.
+// It sets no fields. TODO(ADR-0013): Phase 7 adds the enterprise fields.
+func (c *cmd) enterprisePopulateAuthMethod(_ *api.ACLAuthMethod) error {
+	return nil
 }
 
 func (c *cmd) Run(args []string) int {
@@ -156,7 +175,7 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	if c.name == "" {
-		c.UI.Error(fmt.Sprintf("Cannot update an auth method without specifying the -name parameter"))
+		c.UI.Error("Cannot update an auth method without specifying the -name parameter")
 		return 1
 	}
 
@@ -166,129 +185,31 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	// Regardless of merge, we need to fetch the prior immutable fields first.
+	// Get the current auth method first. Both update modes use its
+	// immutable fields.
 	currentAuthMethod, _, err := client.ACL().AuthMethodRead(c.name, nil)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error when retrieving current auth method: %v", err))
 		return 1
-	} else if currentAuthMethod == nil {
+	}
+	if currentAuthMethod == nil {
 		c.UI.Error(fmt.Sprintf("Auth method not found with name %q", c.name))
 		return 1
 	}
 
-	if c.k8sCACert != "" {
-		c.k8sCACert, err = helpers.LoadDataSource(c.k8sCACert, c.testStdin)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Invalid '-kubernetes-ca-cert' value: %v", err))
-			return 1
-		} else if c.k8sCACert == "" {
-			c.UI.Error(fmt.Sprintf("Kubernetes CA Cert is empty"))
-			return 1
-		}
+	if !c.loadCACert() {
+		return 1
 	}
 
 	var method *api.ACLAuthMethod
+	var ok bool
 	if c.noMerge {
-		method = &api.ACLAuthMethod{
-			Name:          currentAuthMethod.Name,
-			Type:          currentAuthMethod.Type,
-			DisplayName:   c.displayName,
-			Description:   c.description,
-			TokenLocality: c.tokenLocality,
-		}
-		if c.maxTokenTTL > 0 {
-			method.MaxTokenTTL = c.maxTokenTTL
-		}
-
-		if err := c.enterprisePopulateAuthMethod(method); err != nil {
-			c.UI.Error(err.Error())
-			return 1
-		}
-
-		if c.config != "" {
-			if c.k8sHost != "" || c.k8sCACert != "" || c.k8sServiceAccountJWT != "" {
-				c.UI.Error(fmt.Sprintf("Cannot use command line arguments with '-config' flag"))
-				return 1
-			}
-			data, err := helpers.LoadDataSource(c.config, c.testStdin)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error loading configuration file: %v", err))
-				return 1
-			}
-			if err := json.Unmarshal([]byte(data), &method.Config); err != nil {
-				c.UI.Error(fmt.Sprintf("Error parsing JSON for auth method config: %v", err))
-				return 1
-			}
-		}
-
-		if currentAuthMethod.Type == "kubernetes" {
-			if c.k8sHost == "" {
-				c.UI.Error(fmt.Sprintf("Missing required '-kubernetes-host' flag"))
-				return 1
-			} else if c.k8sCACert == "" {
-				c.UI.Error(fmt.Sprintf("Missing required '-kubernetes-ca-cert' flag"))
-				return 1
-			} else if c.k8sServiceAccountJWT == "" {
-				c.UI.Error(fmt.Sprintf("Missing required '-kubernetes-service-account-jwt' flag"))
-				return 1
-			}
-
-			method.Config = map[string]interface{}{
-				"Host":              c.k8sHost,
-				"CACert":            c.k8sCACert,
-				"ServiceAccountJWT": c.k8sServiceAccountJWT,
-			}
-		}
+		method, ok = c.replaceAuthMethod(currentAuthMethod)
 	} else {
-		methodCopy := *currentAuthMethod
-		method = &methodCopy
-		if c.description != "" {
-			method.Description = c.description
-		}
-		if c.displayName != "" {
-			method.DisplayName = c.displayName
-		}
-		if c.maxTokenTTL > 0 {
-			method.MaxTokenTTL = c.maxTokenTTL
-		}
-		if c.tokenLocality != "" {
-			method.TokenLocality = c.tokenLocality
-		}
-		if err := c.enterprisePopulateAuthMethod(method); err != nil {
-			c.UI.Error(err.Error())
-			return 1
-		}
-		if c.config != "" {
-			if c.k8sHost != "" || c.k8sCACert != "" || c.k8sServiceAccountJWT != "" {
-				c.UI.Error(fmt.Sprintf("Cannot use command line arguments with '-config' flag"))
-				return 1
-			}
-			data, err := helpers.LoadDataSource(c.config, c.testStdin)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error loading configuration file: %v", err))
-				return 1
-			}
-			// Don't attempt a deep merge.
-			method.Config = make(map[string]interface{})
-			if err := json.Unmarshal([]byte(data), &method.Config); err != nil {
-				c.UI.Error(fmt.Sprintf("Error parsing JSON for auth method config: %v", err))
-				return 1
-			}
-		}
-		if method.Config == nil {
-			method.Config = make(map[string]interface{})
-		}
-		if currentAuthMethod.Type == "kubernetes" {
-			if c.k8sHost != "" {
-				method.Config["Host"] = c.k8sHost
-			}
-			if c.k8sCACert != "" {
-				method.Config["CACert"] = c.k8sCACert
-			}
-			if c.k8sServiceAccountJWT != "" {
-				method.Config["ServiceAccountJWT"] = c.k8sServiceAccountJWT
-			}
-		}
+		method, ok = c.mergeAuthMethod(currentAuthMethod)
+	}
+	if !ok {
+		return 1
 	}
 
 	method, _, err = client.ACL().AuthMethodUpdate(method, nil)
@@ -297,6 +218,161 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
+	return c.output(method)
+}
+
+// loadCACert reads the `-kubernetes-ca-cert` flag, if the flag has a value.
+// If it cannot, it shows an error and returns false.
+func (c *cmd) loadCACert() bool {
+	if c.k8sCACert == "" {
+		return true
+	}
+	caCert, err := helpers.LoadDataSource(c.k8sCACert, c.testStdin)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Invalid '-kubernetes-ca-cert' value: %v", err))
+		return false
+	}
+	if caCert == "" {
+		c.UI.Error("Kubernetes CA Cert is empty")
+		return false
+	}
+	c.k8sCACert = caCert
+	return true
+}
+
+// replaceAuthMethod makes a new auth method from the flags. It keeps only
+// the name and the type of the current auth method. If a flag is not
+// correct, it shows an error and ok is false.
+func (c *cmd) replaceAuthMethod(current *api.ACLAuthMethod) (method *api.ACLAuthMethod, ok bool) {
+	method = &api.ACLAuthMethod{
+		Name:          current.Name,
+		Type:          current.Type,
+		DisplayName:   c.displayName,
+		Description:   c.description,
+		TokenLocality: c.tokenLocality,
+	}
+	if c.maxTokenTTL > 0 {
+		method.MaxTokenTTL = c.maxTokenTTL
+	}
+
+	if err := c.enterprisePopulateAuthMethod(method); err != nil {
+		c.UI.Error(err.Error())
+		return nil, false
+	}
+
+	if c.config != "" {
+		method.Config, ok = c.loadConfig()
+		if !ok {
+			return nil, false
+		}
+		return method, true
+	}
+
+	// The `-config` flag gives the full configuration. The `kubernetes`
+	// flags are necessary only when the `-config` flag is empty.
+	if current.Type == "kubernetes" && !c.setK8sConfig(method) {
+		return nil, false
+	}
+	return method, true
+}
+
+// mergeAuthMethod changes a copy of the current auth method with the flags
+// that have a value. If a flag is not correct, it shows an error and ok is false.
+func (c *cmd) mergeAuthMethod(current *api.ACLAuthMethod) (method *api.ACLAuthMethod, ok bool) {
+	methodCopy := *current
+	method = &methodCopy
+	if c.description != "" {
+		method.Description = c.description
+	}
+	if c.displayName != "" {
+		method.DisplayName = c.displayName
+	}
+	if c.maxTokenTTL > 0 {
+		method.MaxTokenTTL = c.maxTokenTTL
+	}
+	if c.tokenLocality != "" {
+		method.TokenLocality = c.tokenLocality
+	}
+	if err := c.enterprisePopulateAuthMethod(method); err != nil {
+		c.UI.Error(err.Error())
+		return nil, false
+	}
+	if c.config != "" {
+		// Do not try a deep merge. The new config replaces the current config.
+		method.Config, ok = c.loadConfig()
+		if !ok {
+			return nil, false
+		}
+	}
+	if method.Config == nil {
+		method.Config = map[string]interface{}{}
+	}
+	if current.Type == "kubernetes" {
+		c.mergeK8sConfig(method.Config)
+	}
+	return method, true
+}
+
+// loadConfig reads the `-config` flag. If it cannot, it shows an error and
+// ok is false.
+func (c *cmd) loadConfig() (config map[string]interface{}, ok bool) {
+	if c.k8sHost != "" || c.k8sCACert != "" || c.k8sServiceAccountJWT != "" {
+		c.UI.Error("Cannot use command line arguments with '-config' flag")
+		return nil, false
+	}
+	data, err := helpers.LoadDataSource(c.config, c.testStdin)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error loading configuration file: %v", err))
+		return nil, false
+	}
+	if err := json.Unmarshal([]byte(data), &config); err != nil {
+		c.UI.Error(fmt.Sprintf("Error parsing JSON for auth method config: %v", err))
+		return nil, false
+	}
+	return config, true
+}
+
+// setK8sConfig sets the configuration of a `kubernetes` auth method from
+// the `kubernetes` flags. If a flag is not set, it shows an error and
+// returns false.
+func (c *cmd) setK8sConfig(method *api.ACLAuthMethod) bool {
+	switch {
+	case c.k8sHost == "":
+		c.UI.Error("Missing required '-kubernetes-host' flag")
+		return false
+	case c.k8sCACert == "":
+		c.UI.Error("Missing required '-kubernetes-ca-cert' flag")
+		return false
+	case c.k8sServiceAccountJWT == "":
+		c.UI.Error("Missing required '-kubernetes-service-account-jwt' flag")
+		return false
+	}
+
+	method.Config = map[string]interface{}{
+		"Host":              c.k8sHost,
+		"CACert":            c.k8sCACert,
+		"ServiceAccountJWT": c.k8sServiceAccountJWT,
+	}
+	return true
+}
+
+// mergeK8sConfig puts each `kubernetes` flag that has a value into the
+// configuration.
+func (c *cmd) mergeK8sConfig(config map[string]interface{}) {
+	if c.k8sHost != "" {
+		config["Host"] = c.k8sHost
+	}
+	if c.k8sCACert != "" {
+		config["CACert"] = c.k8sCACert
+	}
+	if c.k8sServiceAccountJWT != "" {
+		config["ServiceAccountJWT"] = c.k8sServiceAccountJWT
+	}
+}
+
+// output shows the auth method in the format of the `-format` flag. It
+// returns the exit code.
+func (c *cmd) output(method *api.ACLAuthMethod) int {
 	formatter, err := authmethod.NewFormatter(c.format, c.showMeta)
 	if err != nil {
 		c.UI.Error(err.Error())

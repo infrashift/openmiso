@@ -4,7 +4,6 @@
 package bindingruledelete
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -15,7 +14,7 @@ import (
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/testrpc"
 
-	// activate testing auth method
+	// Register the test auth method.
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -43,12 +42,12 @@ func TestBindingRuleDeleteCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
 
-	// create an auth method in advance
+	// Create an auth method before the tests.
 	{
 		_, _, err := client.ACL().AuthMethodCreate(
 			&api.ACLAuthMethod{
@@ -129,7 +128,7 @@ func TestBindingRuleDeleteCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("deleted successfully"))
+		require.Contains(t, output, "deleted successfully")
 		require.Contains(t, output, id)
 
 		rule, _, err := client.ACL().BindingRuleRead(
@@ -157,7 +156,7 @@ func TestBindingRuleDeleteCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("deleted successfully"))
+		require.Contains(t, output, "deleted successfully")
 		require.Contains(t, output, id)
 
 		rule, _, err := client.ACL().BindingRuleRead(

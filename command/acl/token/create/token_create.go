@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package tokencreate holds the "miso acl token create" command.
 package tokencreate
 
 import (
@@ -17,6 +18,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso acl token create" command. It writes to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -83,6 +85,7 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run creates the token and shows it.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -91,7 +94,7 @@ func (c *cmd) Run(args []string) int {
 	if len(c.policyNames) == 0 && len(c.policyIDs) == 0 &&
 		len(c.roleNames) == 0 && len(c.roleIDs) == 0 &&
 		len(c.serviceIdents) == 0 && len(c.nodeIdents) == 0 {
-		c.UI.Error(fmt.Sprintf("Cannot create a token without specifying -policy-name, -policy-id, -role-name, -role-id, -service-identity, or -node-identity at least once"))
+		c.UI.Error("Cannot create a token without specifying -policy-name, -policy-id, -role-name, -role-id, -service-identity, or -node-identity at least once")
 		return 1
 	}
 
@@ -101,6 +104,23 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
+	newToken, ok := c.newToken(client)
+	if !ok {
+		return 1
+	}
+
+	t, _, err := client.ACL().TokenCreate(newToken, nil)
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Failed to create new token: %v", err))
+		return 1
+	}
+
+	return c.show(t)
+}
+
+// newToken makes the token from the flags. It resolves the partial policy
+// and role IDs. If an error occurs, it shows the error and returns false.
+func (c *cmd) newToken(client *api.Client) (*api.ACLToken, bool) {
 	newToken := &api.ACLToken{
 		Description: c.description,
 		Local:       c.local,
@@ -114,53 +134,62 @@ func (c *cmd) Run(args []string) int {
 	parsedServiceIdents, err := acl.ExtractServiceIdentities(c.serviceIdents)
 	if err != nil {
 		c.UI.Error(err.Error())
-		return 1
+		return nil, false
 	}
 	newToken.ServiceIdentities = parsedServiceIdents
 
 	parsedNodeIdents, err := acl.ExtractNodeIdentities(c.nodeIdents)
 	if err != nil {
 		c.UI.Error(err.Error())
-		return 1
+		return nil, false
 	}
 	newToken.NodeIdentities = parsedNodeIdents
 
+	if !c.addPolicies(client, newToken) || !c.addRoles(client, newToken) {
+		return nil, false
+	}
+	return newToken, true
+}
+
+// addPolicies adds the policies of the flags to newToken. The agent
+// resolves the policy names. If an error occurs, it shows the error and
+// returns false.
+func (c *cmd) addPolicies(client *api.Client, newToken *api.ACLToken) bool {
 	for _, policyName := range c.policyNames {
-		// We could resolve names to IDs here but there isn't any reason why its would be better
-		// than allowing the agent to do it.
 		newToken.Policies = append(newToken.Policies, &api.ACLTokenPolicyLink{Name: policyName})
 	}
 
-	for _, policyID := range c.policyIDs {
-		policyID, err := acl.GetPolicyIDFromPartial(client, policyID)
+	for _, partialID := range c.policyIDs {
+		policyID, err := acl.GetPolicyIDFromPartial(client, partialID)
 		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", policyID, err))
-			return 1
+			c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", partialID, err))
+			return false
 		}
 		newToken.Policies = append(newToken.Policies, &api.ACLTokenPolicyLink{ID: policyID})
 	}
+	return true
+}
 
+// addRoles adds the roles of the flags to newToken. The agent resolves the
+// role names. If an error occurs, it shows the error and returns false.
+func (c *cmd) addRoles(client *api.Client, newToken *api.ACLToken) bool {
 	for _, roleName := range c.roleNames {
-		// We could resolve names to IDs here but there isn't any reason why its would be better
-		// than allowing the agent to do it.
 		newToken.Roles = append(newToken.Roles, &api.ACLTokenRoleLink{Name: roleName})
 	}
 
-	for _, roleID := range c.roleIDs {
-		roleID, err := acl.GetRoleIDFromPartial(client, roleID)
+	for _, partialID := range c.roleIDs {
+		roleID, err := acl.GetRoleIDFromPartial(client, partialID)
 		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error resolving role ID %s: %v", roleID, err))
-			return 1
+			c.UI.Error(fmt.Sprintf("Error resolving role ID %s: %v", partialID, err))
+			return false
 		}
 		newToken.Roles = append(newToken.Roles, &api.ACLTokenRoleLink{ID: roleID})
 	}
+	return true
+}
 
-	t, _, err := client.ACL().TokenCreate(newToken, nil)
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Failed to create new token: %v", err))
-		return 1
-	}
-
+// show writes t in the output format of the flags and returns the exit code.
+func (c *cmd) show(t *api.ACLToken) int {
 	formatter, err := token.NewFormatter(c.format, c.showMeta)
 	if err != nil {
 		c.UI.Error(err.Error())
@@ -178,10 +207,12 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
+// Synopsis returns the short help text.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the full help text.
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }

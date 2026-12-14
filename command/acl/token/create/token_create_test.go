@@ -42,7 +42,7 @@ func TestTokenCreateCommand_Pretty(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Create a policy
@@ -132,8 +132,8 @@ func TestTokenCreateCommand_Pretty(t *testing.T) {
 			"-expires-ttl=1h",
 		})
 
-		// check diff between creation and expires time since we
-		// always set the token.ExpirationTTL value to 0 at the moment
+		// Compare the expiration time with the create time, because the
+		// agent always sets `token.ExpirationTTL` to 0.
 		require.Equal(t, time.Hour, token.ExpirationTime.Sub(token.CreateTime))
 	})
 
@@ -166,7 +166,7 @@ func TestTokenCreateCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -192,7 +192,7 @@ func TestTokenCreateCommand_JSON(t *testing.T) {
 		}
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		var jsonOutput json.RawMessage

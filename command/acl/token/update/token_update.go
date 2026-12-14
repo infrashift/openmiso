@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package tokenupdate holds the "miso acl token update" command.
 package tokenupdate
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso acl token update" command. It writes to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -81,7 +83,7 @@ func (c *cmd) init() {
 		"service identity to use for this token. May be specified multiple times. Format is "+
 		"the SERVICENAME or SERVICENAME:DATACENTER1,DATACENTER2,...")
 	c.flags.Var((*flags.AppendSliceValue)(&c.appendServiceIdents), "append-service-identity", "Name of a "+
-		"service identity to use for this token. This token retains existing service identities. May be specified"+
+		"service identity to use for this token. This token retains existing service identities. May be specified "+
 		"multiple times. Format is the SERVICENAME or SERVICENAME:DATACENTER1,DATACENTER2,...")
 	c.flags.Var((*flags.AppendSliceValue)(&c.nodeIdents), "node-identity", "Name of a "+
 		"node identity to use for this token. May be specified multiple times. Format is "+
@@ -114,20 +116,15 @@ func (c *cmd) init() {
 		"Use -append-node-identity instead.")
 }
 
+// Run reads the token, applies the changes of the flags and writes the token.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
-	tokenAccessor := c.tokenAccessorID
-	if tokenAccessor == "" {
-		if c.tokenID == "" {
-			c.UI.Error("Cannot update a token without specifying the -accessor-id parameter")
-			return 1
-		} else {
-			tokenAccessor = c.tokenID
-			c.UI.Warn("Use the -accessor-id parameter to specify token by Accessor ID")
-		}
+	tokenAccessor, ok := c.accessorID()
+	if !ok {
+		return 1
 	}
 
 	client, err := c.http.APIClient()
@@ -148,240 +145,8 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	if c.description != "" {
-		// Only update description if the user specified a new one. This does make
-		// it impossible to completely clear descriptions from CLI but that seems
-		// better than silently deleting descriptions when using command without
-		// manually giving the new description. If it's a real issue we can always
-		// add another explicit `-remove-description` flag but it feels like an edge
-		// case that's not going to be critical to anyone.
-		t.Description = c.description
-	}
-
-	hasAppendServiceFields := len(c.appendServiceIdents) > 0
-	hasServiceFields := len(c.serviceIdents) > 0
-	if hasAppendServiceFields && hasServiceFields {
-		c.UI.Error("Cannot combine the use of service-identity flag with append-service-identity. " +
-			"To set or overwrite existing service identities, use -service-identity. " +
-			"To append to existing service identities, use -append-service-identity.")
+	if !c.applyChanges(client, t) {
 		return 1
-	}
-
-	parsedServiceIdents, err := acl.ExtractServiceIdentities(c.serviceIdents)
-	if hasAppendServiceFields {
-		parsedServiceIdents, err = acl.ExtractServiceIdentities(c.appendServiceIdents)
-	}
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-
-	hasAppendNodeFields := len(c.appendNodeIdents) > 0
-	hasNodeFields := len(c.nodeIdents) > 0
-
-	if hasAppendNodeFields && hasNodeFields {
-		c.UI.Error("Cannot combine the use of node-identity flag with append-node-identity. " +
-			"To set or overwrite existing node identities, use -node-identity. " +
-			"To append to existing node identities, use -append-node-identity.")
-		return 1
-	}
-
-	parsedNodeIdents, err := acl.ExtractNodeIdentities(c.nodeIdents)
-	if hasAppendNodeFields {
-		parsedNodeIdents, err = acl.ExtractNodeIdentities(c.appendNodeIdents)
-	}
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-
-	if c.mergePolicies {
-		c.UI.Warn("merge-policies is deprecated and will be removed in a future OpenMiso version. " +
-			"Use `append-policy-name` or `append-policy-id` instead.")
-
-		for _, policyName := range c.policyNames {
-			found := false
-			for _, link := range t.Policies {
-				if link.Name == policyName {
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				// We could resolve names to IDs here but there isn't any reason why its would be better
-				// than allowing the agent to do it.
-				t.Policies = append(t.Policies, &api.ACLTokenPolicyLink{Name: policyName})
-			}
-		}
-
-		for _, policyID := range c.policyIDs {
-			policyID, err := acl.GetPolicyIDFromPartial(client, policyID)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", policyID, err))
-				return 1
-			}
-			found := false
-
-			for _, link := range t.Policies {
-				if link.ID == policyID {
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				t.Policies = append(t.Policies, &api.ACLTokenPolicyLink{ID: policyID})
-			}
-		}
-	} else {
-
-		hasAddPolicyFields := len(c.appendPolicyNames) > 0 || len(c.appendPolicyIDs) > 0
-		hasPolicyFields := len(c.policyIDs) > 0 || len(c.policyNames) > 0
-
-		if hasPolicyFields && hasAddPolicyFields {
-			c.UI.Error("Cannot combine the use of policy-id/policy-name flags with append- variants. " +
-				"To set or overwrite existing policies, use -policy-id or -policy-name. " +
-				"To append to existing policies, use -append-policy-id or -append-policy-name.")
-			return 1
-		}
-
-		policyIDs := c.appendPolicyIDs
-		policyNames := c.appendPolicyNames
-
-		if hasPolicyFields {
-			policyIDs = c.policyIDs
-			policyNames = c.policyNames
-			t.Policies = nil
-		}
-
-		for _, policyName := range policyNames {
-			// We could resolve names to IDs here but there isn't any reason why its would be better
-			// than allowing the agent to do it.
-			t.Policies = append(t.Policies, &api.ACLTokenPolicyLink{Name: policyName})
-		}
-
-		for _, policyID := range policyIDs {
-			policyID, err := acl.GetPolicyIDFromPartial(client, policyID)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", policyID, err))
-				return 1
-			}
-			t.Policies = append(t.Policies, &api.ACLTokenPolicyLink{ID: policyID})
-		}
-	}
-
-	if c.mergeRoles {
-		c.UI.Warn("merge-roles is deprecated and will be removed in a future OpenMiso version. " +
-			"Use `append-role-name` or `append-role-id` instead.")
-
-		for _, roleName := range c.roleNames {
-			found := false
-			for _, link := range t.Roles {
-				if link.Name == roleName {
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				// We could resolve names to IDs here but there isn't any reason why its would be better
-				// than allowing the agent to do it.
-				t.Roles = append(t.Roles, &api.ACLTokenRoleLink{Name: roleName})
-			}
-		}
-
-		for _, roleID := range c.roleIDs {
-			roleID, err := acl.GetRoleIDFromPartial(client, roleID)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error resolving role ID %s: %v", roleID, err))
-				return 1
-			}
-			found := false
-
-			for _, link := range t.Roles {
-				if link.ID == roleID {
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				t.Roles = append(t.Roles, &api.ACLTokenRoleLink{Name: roleID})
-			}
-		}
-	} else {
-		hasAddRoleFields := len(c.appendRoleNames) > 0 || len(c.appendRoleIDs) > 0
-		hasRoleFields := len(c.roleIDs) > 0 || len(c.roleNames) > 0
-
-		if hasRoleFields && hasAddRoleFields {
-			c.UI.Error("Cannot combine the use of role-id/role-name flags with append- variants. " +
-				"To set or overwrite existing roles, use -role-id or -role-name. " +
-				"To append to existing roles, use -append-role-id or -append-role-name.")
-			return 1
-		}
-
-		roleNames := c.appendRoleNames
-		roleIDs := c.appendRoleIDs
-
-		if hasRoleFields {
-			roleNames = c.roleNames
-			roleIDs = c.roleIDs
-			t.Roles = nil
-		}
-
-		for _, roleName := range roleNames {
-			// We could resolve names to IDs here but there isn't any reason why its would be better
-			// than allowing the agent to do it.
-			t.Roles = append(t.Roles, &api.ACLTokenRoleLink{Name: roleName})
-		}
-
-		for _, roleID := range roleIDs {
-			roleID, err := acl.GetRoleIDFromPartial(client, roleID)
-			if err != nil {
-				c.UI.Error(fmt.Sprintf("Error resolving role ID %s: %v", roleID, err))
-				return 1
-			}
-			t.Roles = append(t.Roles, &api.ACLTokenRoleLink{ID: roleID})
-		}
-	}
-
-	if c.mergeServiceIdents || hasAppendServiceFields {
-		for _, svcid := range parsedServiceIdents {
-			found := -1
-			for i, link := range t.ServiceIdentities {
-				if link.ServiceName == svcid.ServiceName {
-					found = i
-					break
-				}
-			}
-
-			if found != -1 {
-				t.ServiceIdentities[found] = svcid
-			} else {
-				t.ServiceIdentities = append(t.ServiceIdentities, svcid)
-			}
-		}
-	} else {
-		t.ServiceIdentities = parsedServiceIdents
-	}
-
-	if c.mergeNodeIdents || hasAppendNodeFields {
-		for _, nodeid := range parsedNodeIdents {
-			found := false
-			for _, link := range t.NodeIdentities {
-				if link.NodeName == nodeid.NodeName && link.Datacenter == nodeid.Datacenter {
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				t.NodeIdentities = append(t.NodeIdentities, nodeid)
-			}
-		}
-	} else {
-		t.NodeIdentities = parsedNodeIdents
 	}
 
 	t, _, err = client.ACL().TokenUpdate(t, nil)
@@ -390,6 +155,266 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
+	return c.show(t)
+}
+
+// accessorID returns the accessor ID of the flags. It accepts the deprecated
+// -id flag with a warning. If there is no ID, it shows an error and returns
+// false.
+func (c *cmd) accessorID() (string, bool) {
+	if c.tokenAccessorID != "" {
+		return c.tokenAccessorID, true
+	}
+	if c.tokenID == "" {
+		c.UI.Error("Cannot update a token without specifying the -accessor-id parameter")
+		return "", false
+	}
+	c.UI.Warn("Use the -accessor-id parameter to specify token by Accessor ID")
+	return c.tokenID, true
+}
+
+// applyChanges applies the changes of the flags to t. If an error occurs, it
+// shows the error and returns false.
+func (c *cmd) applyChanges(client *api.Client, t *api.ACLToken) bool {
+	if c.description != "" {
+		// Change the description only if the user gives a new one. So the
+		// CLI cannot clear a description. But an update that does not give
+		// a description does not delete the current description. If this is
+		// a problem, add an explicit `-remove-description` flag.
+		t.Description = c.description
+	}
+
+	parsedServiceIdents, ok := c.parseServiceIdents()
+	if !ok {
+		return false
+	}
+	parsedNodeIdents, ok := c.parseNodeIdents()
+	if !ok {
+		return false
+	}
+
+	if !c.applyPolicies(client, t) || !c.applyRoles(client, t) {
+		return false
+	}
+
+	c.applyServiceIdents(t, parsedServiceIdents)
+	c.applyNodeIdents(t, parsedNodeIdents)
+	return true
+}
+
+// parseServiceIdents parses the -service-identity or the
+// -append-service-identity flags. The user cannot give the two flags together.
+// If an error occurs, it shows the error and returns false.
+func (c *cmd) parseServiceIdents() ([]*api.ACLServiceIdentity, bool) {
+	raw := c.serviceIdents
+	if len(c.appendServiceIdents) > 0 {
+		if len(c.serviceIdents) > 0 {
+			c.UI.Error("Cannot combine the use of service-identity flag with append-service-identity. " +
+				"To set or overwrite existing service identities, use -service-identity. " +
+				"To append to existing service identities, use -append-service-identity.")
+			return nil, false
+		}
+		raw = c.appendServiceIdents
+	}
+
+	parsed, err := acl.ExtractServiceIdentities(raw)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return nil, false
+	}
+	return parsed, true
+}
+
+// parseNodeIdents parses the -node-identity or the -append-node-identity
+// flags. The user cannot give the two flags together. If an error occurs, it
+// shows the error and returns false.
+func (c *cmd) parseNodeIdents() ([]*api.ACLNodeIdentity, bool) {
+	raw := c.nodeIdents
+	if len(c.appendNodeIdents) > 0 {
+		if len(c.nodeIdents) > 0 {
+			c.UI.Error("Cannot combine the use of node-identity flag with append-node-identity. " +
+				"To set or overwrite existing node identities, use -node-identity. " +
+				"To append to existing node identities, use -append-node-identity.")
+			return nil, false
+		}
+		raw = c.appendNodeIdents
+	}
+
+	parsed, err := acl.ExtractNodeIdentities(raw)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return nil, false
+	}
+	return parsed, true
+}
+
+// applyPolicies applies the policy flags to t. If an error occurs, it shows
+// the error and returns false.
+func (c *cmd) applyPolicies(client *api.Client, t *api.ACLToken) bool {
+	if c.mergePolicies {
+		c.UI.Warn("merge-policies is deprecated and will be removed in a future OpenMiso version. " +
+			"Use `append-policy-name` or `append-policy-id` instead.")
+		return c.addPolicies(client, t, c.policyNames, c.policyIDs, true)
+	}
+
+	hasAddPolicyFields := len(c.appendPolicyNames) > 0 || len(c.appendPolicyIDs) > 0
+	hasPolicyFields := len(c.policyIDs) > 0 || len(c.policyNames) > 0
+	if hasPolicyFields && hasAddPolicyFields {
+		c.UI.Error("Cannot combine the use of policy-id/policy-name flags with append- variants. " +
+			"To set or overwrite existing policies, use -policy-id or -policy-name. " +
+			"To append to existing policies, use -append-policy-id or -append-policy-name.")
+		return false
+	}
+
+	if hasPolicyFields {
+		t.Policies = nil
+		return c.addPolicies(client, t, c.policyNames, c.policyIDs, false)
+	}
+	return c.addPolicies(client, t, c.appendPolicyNames, c.appendPolicyIDs, false)
+}
+
+// addPolicies adds the policies with the names names and the partial IDs
+// partialIDs to t. The agent resolves the names. If skipKnown is true, it
+// does not add a policy that t already has. If an error occurs, it shows
+// the error and returns false.
+func (c *cmd) addPolicies(client *api.Client, t *api.ACLToken, names, partialIDs []string, skipKnown bool) bool {
+	for _, policyName := range names {
+		if !skipKnown || !hasLink(t.Policies, policyName, "") {
+			t.Policies = append(t.Policies, &api.ACLTokenPolicyLink{Name: policyName})
+		}
+	}
+
+	for _, partialID := range partialIDs {
+		policyID, err := acl.GetPolicyIDFromPartial(client, partialID)
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", partialID, err))
+			return false
+		}
+		if !skipKnown || !hasLink(t.Policies, "", policyID) {
+			t.Policies = append(t.Policies, &api.ACLTokenPolicyLink{ID: policyID})
+		}
+	}
+	return true
+}
+
+// applyRoles applies the role flags to t. If an error occurs, it shows the
+// error and returns false.
+func (c *cmd) applyRoles(client *api.Client, t *api.ACLToken) bool {
+	if c.mergeRoles {
+		c.UI.Warn("merge-roles is deprecated and will be removed in a future OpenMiso version. " +
+			"Use `append-role-name` or `append-role-id` instead.")
+		return c.addRoles(client, t, c.roleNames, c.roleIDs, true)
+	}
+
+	hasAddRoleFields := len(c.appendRoleNames) > 0 || len(c.appendRoleIDs) > 0
+	hasRoleFields := len(c.roleIDs) > 0 || len(c.roleNames) > 0
+	if hasRoleFields && hasAddRoleFields {
+		c.UI.Error("Cannot combine the use of role-id/role-name flags with append- variants. " +
+			"To set or overwrite existing roles, use -role-id or -role-name. " +
+			"To append to existing roles, use -append-role-id or -append-role-name.")
+		return false
+	}
+
+	if hasRoleFields {
+		t.Roles = nil
+		return c.addRoles(client, t, c.roleNames, c.roleIDs, false)
+	}
+	return c.addRoles(client, t, c.appendRoleNames, c.appendRoleIDs, false)
+}
+
+// addRoles adds the roles with the names names and the partial IDs
+// partialIDs to t. The agent resolves the names. If skipKnown is true, it
+// does not add a role that t already has. If an error occurs, it shows the
+// error and returns false.
+func (c *cmd) addRoles(client *api.Client, t *api.ACLToken, names, partialIDs []string, skipKnown bool) bool {
+	for _, roleName := range names {
+		if !skipKnown || !hasLink(t.Roles, roleName, "") {
+			t.Roles = append(t.Roles, &api.ACLTokenRoleLink{Name: roleName})
+		}
+	}
+
+	for _, partialID := range partialIDs {
+		roleID, err := acl.GetRoleIDFromPartial(client, partialID)
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Error resolving role ID %s: %v", partialID, err))
+			return false
+		}
+		if !skipKnown || !hasLink(t.Roles, "", roleID) {
+			t.Roles = append(t.Roles, &api.ACLTokenRoleLink{ID: roleID})
+		}
+	}
+	return true
+}
+
+// hasLink returns true if links has a link with the name name or with the
+// ID id. An empty name or ID does not match.
+func hasLink(links []*api.ACLLink, name, id string) bool {
+	for _, link := range links {
+		if (name != "" && link.Name == name) || (id != "" && link.ID == id) {
+			return true
+		}
+	}
+	return false
+}
+
+// applyServiceIdents applies the parsed service identities to t. In the
+// append or the merge mode, an identity replaces the identity of t with the
+// same service name. Else the identities replace all the identities of t.
+// If the user gives no service identities, t keeps its identities.
+func (c *cmd) applyServiceIdents(t *api.ACLToken, parsed []*api.ACLServiceIdentity) {
+	if !c.mergeServiceIdents && len(c.appendServiceIdents) == 0 {
+		if len(c.serviceIdents) > 0 {
+			t.ServiceIdentities = parsed
+		}
+		return
+	}
+
+	for _, svcid := range parsed {
+		found := -1
+		for i, link := range t.ServiceIdentities {
+			if link.ServiceName == svcid.ServiceName {
+				found = i
+				break
+			}
+		}
+
+		if found == -1 {
+			t.ServiceIdentities = append(t.ServiceIdentities, svcid)
+		} else {
+			t.ServiceIdentities[found] = svcid
+		}
+	}
+}
+
+// applyNodeIdents applies the parsed node identities to t. In the append or
+// the merge mode, it adds each identity that t does not have. Else the
+// identities replace all the identities of t. If the user gives no node
+// identities, t keeps its identities.
+func (c *cmd) applyNodeIdents(t *api.ACLToken, parsed []*api.ACLNodeIdentity) {
+	if !c.mergeNodeIdents && len(c.appendNodeIdents) == 0 {
+		if len(c.nodeIdents) > 0 {
+			t.NodeIdentities = parsed
+		}
+		return
+	}
+
+	for _, nodeid := range parsed {
+		found := false
+		for _, link := range t.NodeIdentities {
+			if link.NodeName == nodeid.NodeName && link.Datacenter == nodeid.Datacenter {
+				found = true
+				break
+			}
+		}
+
+		if !found {
+			t.NodeIdentities = append(t.NodeIdentities, nodeid)
+		}
+	}
+}
+
+// show writes t in the output format of the flags and returns the exit code.
+func (c *cmd) show(t *api.ACLToken) int {
 	formatter, err := token.NewFormatter(c.format, c.showMeta)
 	if err != nil {
 		c.UI.Error(err.Error())
@@ -407,10 +432,12 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
+// Synopsis returns the short help text.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the full help text.
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }

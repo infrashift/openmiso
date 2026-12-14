@@ -4,7 +4,6 @@
 package roledelete
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -39,7 +38,7 @@ func TestRoleDeleteCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -87,7 +86,7 @@ func TestRoleDeleteCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("deleted successfully"))
+		require.Contains(t, output, "deleted successfully")
 		require.Contains(t, output, role.ID)
 
 		role, _, err = client.ACL().RoleRead(
@@ -127,7 +126,7 @@ func TestRoleDeleteCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("deleted successfully"))
+		require.Contains(t, output, "deleted successfully")
 		require.Contains(t, output, role.ID)
 
 		role, _, err = client.ACL().RoleRead(

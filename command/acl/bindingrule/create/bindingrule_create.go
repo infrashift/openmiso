@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package bindingrulecreate holds the `miso acl binding-rule create` command.
 package bindingrulecreate
 
 import (
@@ -14,6 +15,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the command. The command writes its output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -99,16 +101,17 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	if c.authMethodName == "" {
-		c.UI.Error(fmt.Sprintf("Missing required '-method' flag"))
+	switch {
+	case c.authMethodName == "":
+		c.UI.Error("Missing required '-method' flag")
 		c.UI.Error(c.Help())
 		return 1
-	} else if c.bindType == "" {
-		c.UI.Error(fmt.Sprintf("Missing required '-bind-type' flag"))
+	case c.bindType == "":
+		c.UI.Error("Missing required '-bind-type' flag")
 		c.UI.Error(c.Help())
 		return 1
-	} else if c.bindName == "" {
-		c.UI.Error(fmt.Sprintf("Missing required '-bind-name' flag"))
+	case c.bindName == "":
+		c.UI.Error("Missing required '-bind-name' flag")
 		c.UI.Error(c.Help())
 		return 1
 	}

@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package rolecreate holds the `miso acl role create` command.
 package rolecreate
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the command. The command writes its output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -73,14 +75,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	if c.name == "" {
-		c.UI.Error(fmt.Sprintf("Missing require '-name' flag"))
-		c.UI.Error(c.Help())
-		return 1
-	}
-
-	if len(c.policyNames) == 0 && len(c.policyIDs) == 0 && len(c.serviceIdents) == 0 && len(c.nodeIdents) == 0 {
-		c.UI.Error(fmt.Sprintf("Cannot create a role without specifying -policy-name, -policy-id, -service-identity, or -node-identity at least once"))
+	if !c.checkFlags() {
 		return 1
 	}
 
@@ -90,39 +85,10 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	newRole := &api.ACLRole{
-		Name:        c.name,
-		Description: c.description,
-	}
-
-	for _, policyName := range c.policyNames {
-		// We could resolve names to IDs here but there isn't any reason why its would be better
-		// than allowing the agent to do it.
-		newRole.Policies = append(newRole.Policies, &api.ACLRolePolicyLink{Name: policyName})
-	}
-
-	for _, policyID := range c.policyIDs {
-		policyID, err := acl.GetPolicyIDFromPartial(client, policyID)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", policyID, err))
-			return 1
-		}
-		newRole.Policies = append(newRole.Policies, &api.ACLRolePolicyLink{ID: policyID})
-	}
-
-	parsedServiceIdents, err := acl.ExtractServiceIdentities(c.serviceIdents)
-	if err != nil {
-		c.UI.Error(err.Error())
+	newRole, ok := c.buildRole(client)
+	if !ok {
 		return 1
 	}
-	newRole.ServiceIdentities = parsedServiceIdents
-
-	parsedNodeIdents, err := acl.ExtractNodeIdentities(c.nodeIdents)
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-	newRole.NodeIdentities = parsedNodeIdents
 
 	r, _, err := client.ACL().RoleCreate(newRole, nil)
 	if err != nil {
@@ -130,6 +96,67 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
+	return c.printRole(r)
+}
+
+// checkFlags shows an error and returns false if the user did not set a
+// required flag.
+func (c *cmd) checkFlags() bool {
+	if c.name == "" {
+		c.UI.Error("Missing required '-name' flag")
+		c.UI.Error(c.Help())
+		return false
+	}
+
+	if len(c.policyNames) == 0 && len(c.policyIDs) == 0 && len(c.serviceIdents) == 0 && len(c.nodeIdents) == 0 {
+		c.UI.Error("Cannot create a role without specifying -policy-name, -policy-id, -service-identity, or -node-identity at least once")
+		return false
+	}
+	return true
+}
+
+// buildRole makes the new role from the flags. If it cannot make the role, it
+// shows an error and returns false.
+func (c *cmd) buildRole(client *api.Client) (*api.ACLRole, bool) {
+	newRole := &api.ACLRole{
+		Name:        c.name,
+		Description: c.description,
+	}
+
+	for _, policyName := range c.policyNames {
+		// The agent resolves the policy names to IDs. The command does not
+		// resolve them, because the agent does it equally well.
+		newRole.Policies = append(newRole.Policies, &api.ACLRolePolicyLink{Name: policyName})
+	}
+
+	for _, partialID := range c.policyIDs {
+		policyID, err := acl.GetPolicyIDFromPartial(client, partialID)
+		if err != nil {
+			c.UI.Error(fmt.Sprintf("Error resolving policy ID %s: %v", partialID, err))
+			return nil, false
+		}
+		newRole.Policies = append(newRole.Policies, &api.ACLRolePolicyLink{ID: policyID})
+	}
+
+	parsedServiceIdents, err := acl.ExtractServiceIdentities(c.serviceIdents)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return nil, false
+	}
+	newRole.ServiceIdentities = parsedServiceIdents
+
+	parsedNodeIdents, err := acl.ExtractNodeIdentities(c.nodeIdents)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return nil, false
+	}
+	newRole.NodeIdentities = parsedNodeIdents
+
+	return newRole, true
+}
+
+// printRole shows the role in the output format. It returns the exit code.
+func (c *cmd) printRole(r *api.ACLRole) int {
 	formatter, err := role.NewFormatter(c.format, c.showMeta)
 	if err != nil {
 		c.UI.Error(err.Error())

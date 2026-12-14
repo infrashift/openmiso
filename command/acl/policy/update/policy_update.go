@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package policyupdate contains the "miso acl policy update" command.
 package policyupdate
 
 import (
@@ -18,6 +19,7 @@ import (
 	"github.com/infrashift/openmiso/command/helpers"
 )
 
+// New returns the "miso acl policy update" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -86,6 +88,7 @@ func (c *cmd) checkSet(f *flag.Flag) {
 	}
 }
 
+// Run updates the policy. It returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -94,7 +97,7 @@ func (c *cmd) Run(args []string) int {
 	c.flags.Visit(c.checkSet)
 
 	if c.policyID == "" && c.name == "" {
-		c.UI.Error(fmt.Sprintf("Must specify either the -id or -name parameters"))
+		c.UI.Error("Must specify either the -id or -name parameters")
 		return 1
 	}
 
@@ -104,12 +107,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	var policyID string
-	if c.policyID != "" {
-		policyID, err = acl.GetPolicyIDFromPartial(client, c.policyID)
-	} else {
-		policyID, err = acl.GetPolicyIDByName(client, c.name)
-	}
+	policyID, err := acl.GetPolicyIDFromFlags(client, c.policyID, c.name)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error determining policy ID: %v", err))
 		return 1
@@ -120,42 +118,11 @@ func (c *cmd) Run(args []string) int {
 		c.UI.Error(fmt.Sprintf("Error loading data source: %v", err))
 		return 1
 	}
-	var updated *api.ACLPolicy
-	if c.noMerge {
-		updated = &api.ACLPolicy{
-			ID:          policyID,
-			Name:        c.name,
-			Description: c.description,
-			Datacenters: c.datacenters,
-			Rules:       rules,
-		}
-	} else {
-		p, _, err := client.ACL().PolicyRead(policyID, nil)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error reading policy %q: %v", policyID, err))
-			return 1
-		}
 
-		updated = &api.ACLPolicy{
-			ID:          policyID,
-			Name:        p.Name,
-			Description: p.Description,
-			Datacenters: p.Datacenters,
-			Rules:       p.Rules,
-		}
-
-		if c.nameSet {
-			updated.Name = c.name
-		}
-		if c.descriptionSet {
-			updated.Description = c.description
-		}
-		if c.rulesSet {
-			updated.Rules = rules
-		}
-		if c.datacenters != nil {
-			updated.Datacenters = c.datacenters
-		}
+	updated, err := c.updatedPolicy(client, policyID, rules)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return 1
 	}
 
 	p, _, err := client.ACL().PolicyUpdate(updated, nil)
@@ -164,21 +131,48 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	formatter, err := policy.NewFormatter(c.format, c.showMeta)
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-	out, err := formatter.FormatPolicy(p)
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-	if out != "" {
-		c.UI.Info(out)
+	return policy.PrintPolicy(c.UI, c.format, c.showMeta, p)
+}
+
+// updatedPolicy returns the policy that the update writes. With -no-merge,
+// the flags give all the fields. If not, the flags that the user gave
+// replace the fields of the current policy.
+func (c *cmd) updatedPolicy(client *api.Client, policyID, rules string) (*api.ACLPolicy, error) {
+	if c.noMerge {
+		return &api.ACLPolicy{
+			ID:          policyID,
+			Name:        c.name,
+			Description: c.description,
+			Datacenters: c.datacenters,
+			Rules:       rules,
+		}, nil
 	}
 
-	return 0
+	p, _, err := client.ACL().PolicyRead(policyID, nil)
+	if err != nil {
+		return nil, fmt.Errorf("Error reading policy %q: %w", policyID, err) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+	}
+
+	updated := &api.ACLPolicy{
+		ID:          policyID,
+		Name:        p.Name,
+		Description: p.Description,
+		Datacenters: p.Datacenters,
+		Rules:       p.Rules,
+	}
+	if c.nameSet {
+		updated.Name = c.name
+	}
+	if c.descriptionSet {
+		updated.Description = c.description
+	}
+	if c.rulesSet {
+		updated.Rules = rules
+	}
+	if c.datacenters != nil {
+		updated.Datacenters = c.datacenters
+	}
+	return updated, nil
 }
 
 func (c *cmd) Synopsis() string {

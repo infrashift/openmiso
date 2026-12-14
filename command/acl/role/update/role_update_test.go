@@ -42,7 +42,7 @@ func TestRoleUpdateCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -73,7 +73,8 @@ func TestRoleUpdateCommand(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	run := func(t *testing.T, args []string) *api.ACLRole {
+	run := func(t *testing.T, args []string) {
+		t.Helper()
 		ui := cli.NewMockUi()
 		cmd := New(ui)
 
@@ -81,9 +82,9 @@ func TestRoleUpdateCommand(t *testing.T) {
 		require.Equal(t, 0, code, "err: %s", ui.ErrorWriter.String())
 		require.Empty(t, ui.ErrorWriter.String())
 
-		var role api.ACLRole
-		require.NoError(t, json.Unmarshal(ui.OutputWriter.Bytes(), &role))
-		return &role
+		var out api.ACLRole
+		require.NoError(t, json.Unmarshal(ui.OutputWriter.Bytes(), &out))
+		require.Equal(t, role.ID, out.ID)
 	}
 
 	t.Run("update a role that does not exist", func(t *testing.T) {
@@ -106,97 +107,113 @@ func TestRoleUpdateCommand(t *testing.T) {
 	})
 
 	t.Run("update with policy by name", func(t *testing.T) {
-		_ = run(t, []string{
+		run(t, []string{
 			"-id=" + role.ID,
 			"-token=root",
 			"-policy-name=" + policy1.Name,
 			"-description=test role edited",
 		})
 
-		role, _, err := client.ACL().RoleRead(
+		got, _, err := client.ACL().RoleRead(
 			role.ID,
 			&api.QueryOptions{Token: "root"},
 		)
 		require.NoError(t, err)
-		require.NotNil(t, role)
-		require.Equal(t, "test role edited", role.Description)
-		require.Len(t, role.Policies, 1)
-		require.Len(t, role.ServiceIdentities, 1)
+		require.NotNil(t, got)
+		require.Equal(t, "test role edited", got.Description)
+		require.Len(t, got.Policies, 1)
+		require.Len(t, got.ServiceIdentities, 1)
 	})
 
 	t.Run("update with policy by id", func(t *testing.T) {
 		// also update with no description shouldn't delete the current
 		// description
-		_ = run(t, []string{
+		run(t, []string{
 			"-id=" + role.ID,
 			"-token=root",
 			"-policy-id=" + policy2.ID,
 		})
 
-		role, _, err := client.ACL().RoleRead(
+		got, _, err := client.ACL().RoleRead(
 			role.ID,
 			&api.QueryOptions{Token: "root"},
 		)
 		require.NoError(t, err)
-		require.NotNil(t, role)
-		require.Equal(t, "test role edited", role.Description)
-		require.Len(t, role.Policies, 2)
-		require.Len(t, role.ServiceIdentities, 1)
+		require.NotNil(t, got)
+		require.Equal(t, "test role edited", got.Description)
+		require.Len(t, got.Policies, 2)
+		require.Len(t, got.ServiceIdentities, 1)
 	})
 
 	t.Run("update with service identity", func(t *testing.T) {
-		_ = run(t, []string{
+		run(t, []string{
 			"-id=" + role.ID,
 			"-token=root",
 			"-service-identity=web",
 		})
 
-		role, _, err := client.ACL().RoleRead(
+		got, _, err := client.ACL().RoleRead(
 			role.ID,
 			&api.QueryOptions{Token: "root"},
 		)
 		require.NoError(t, err)
-		require.NotNil(t, role)
-		require.Equal(t, "test role edited", role.Description)
-		require.Len(t, role.Policies, 2)
-		require.Len(t, role.ServiceIdentities, 2)
+		require.NotNil(t, got)
+		require.Equal(t, "test role edited", got.Description)
+		require.Len(t, got.Policies, 2)
+		require.Len(t, got.ServiceIdentities, 2)
 	})
 
 	t.Run("update with service identity scoped to 2 DCs", func(t *testing.T) {
-		_ = run(t, []string{
+		run(t, []string{
 			"-id=" + role.ID,
 			"-token=root",
 			"-service-identity=db:abc,xyz",
 		})
 
-		role, _, err := client.ACL().RoleRead(
+		got, _, err := client.ACL().RoleRead(
 			role.ID,
 			&api.QueryOptions{Token: "root"},
 		)
 		require.NoError(t, err)
-		require.NotNil(t, role)
-		require.Equal(t, "test role edited", role.Description)
-		require.Len(t, role.Policies, 2)
-		require.Len(t, role.ServiceIdentities, 3)
+		require.NotNil(t, got)
+		require.Equal(t, "test role edited", got.Description)
+		require.Len(t, got.Policies, 2)
+		require.Len(t, got.ServiceIdentities, 3)
 	})
 
 	t.Run("update with node identity", func(t *testing.T) {
-		_ = run(t, []string{
+		run(t, []string{
 			"-id=" + role.ID,
 			"-token=root",
 			"-node-identity=foo:bar",
 		})
 
-		role, _, err := client.ACL().RoleRead(
+		got, _, err := client.ACL().RoleRead(
 			role.ID,
 			&api.QueryOptions{Token: "root"},
 		)
 		require.NoError(t, err)
-		require.NotNil(t, role)
-		require.Equal(t, "test role edited", role.Description)
-		require.Len(t, role.Policies, 2)
-		require.Len(t, role.ServiceIdentities, 3)
-		require.Len(t, role.NodeIdentities, 1)
+		require.NotNil(t, got)
+		require.Equal(t, "test role edited", got.Description)
+		require.Len(t, got.Policies, 2)
+		require.Len(t, got.ServiceIdentities, 3)
+		require.Len(t, got.NodeIdentities, 1)
+	})
+
+	t.Run("update with node identity in another datacenter", func(t *testing.T) {
+		run(t, []string{
+			"-id=" + role.ID,
+			"-token=root",
+			"-node-identity=foo:baz",
+		})
+
+		got, _, err := client.ACL().RoleRead(
+			role.ID,
+			&api.QueryOptions{Token: "root"},
+		)
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		require.Len(t, got.NodeIdentities, 2)
 	})
 }
 
@@ -215,7 +232,7 @@ func TestRoleUpdateCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -297,7 +314,7 @@ func TestRoleUpdateCommand_noMerge(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -479,5 +496,34 @@ func TestRoleUpdateCommand_noMerge(t *testing.T) {
 		require.Equal(t, "", role.Description)
 		require.Len(t, role.Policies, 0)
 		require.Len(t, role.ServiceIdentities, 1)
+	})
+
+	t.Run("update with a partial role ID", func(t *testing.T) {
+		role := createRole(t)
+
+		ui := cli.NewMockUi()
+		cmd := New(ui)
+		args := []string{
+			"-http-addr=" + a.HTTPAddr(),
+			"-id=" + role.ID[:8],
+			"-name=" + role.Name,
+			"-token=root",
+			"-no-merge",
+			"-policy-id=" + policy2.ID,
+		}
+
+		code := cmd.Run(args)
+		require.Equal(t, 0, code, "err: %s", ui.ErrorWriter.String())
+		require.Empty(t, ui.ErrorWriter.String())
+
+		got, _, err := client.ACL().RoleRead(
+			role.ID,
+			&api.QueryOptions{Token: "root"},
+		)
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		require.Len(t, got.Policies, 1)
+		require.Equal(t, policy2.ID, got.Policies[0].ID)
+		require.Empty(t, got.ServiceIdentities)
 	})
 }

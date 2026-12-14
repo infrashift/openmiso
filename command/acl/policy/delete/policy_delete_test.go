@@ -4,12 +4,12 @@
 package policydelete
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/cli"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/agent"
 	"github.com/infrashift/openmiso/api"
@@ -40,7 +40,7 @@ func TestPolicyDeleteCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -66,7 +66,7 @@ func TestPolicyDeleteCommand(t *testing.T) {
 	assert.Empty(t, ui.ErrorWriter.String())
 
 	output := ui.OutputWriter.String()
-	assert.Contains(t, output, fmt.Sprintf("deleted successfully"))
+	assert.Contains(t, output, "deleted successfully")
 	assert.Contains(t, output, policy.ID)
 
 	_, _, err = client.ACL().PolicyRead(

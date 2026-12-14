@@ -4,7 +4,6 @@
 package bindingruleread
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -15,7 +14,7 @@ import (
 	"github.com/infrashift/openmiso/testrpc"
 	"github.com/stretchr/testify/require"
 
-	// activate testing auth method
+	// Register the test auth method.
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -43,12 +42,12 @@ func TestBindingRuleReadCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
 
-	// create an auth method in advance
+	// Create an auth method before the tests.
 	{
 		_, _, err := client.ACL().AuthMethodCreate(
 			&api.ACLAuthMethod{
@@ -124,7 +123,7 @@ func TestBindingRuleReadCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("test rule"))
+		require.Contains(t, output, "test rule")
 		require.Contains(t, output, id)
 	})
 
@@ -145,7 +144,7 @@ func TestBindingRuleReadCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("test rule"))
+		require.Contains(t, output, "test rule")
 		require.Contains(t, output, id)
 	})
 
@@ -167,7 +166,7 @@ func TestBindingRuleReadCommand(t *testing.T) {
 		require.Empty(t, ui.ErrorWriter.String())
 
 		output := ui.OutputWriter.String()
-		require.Contains(t, output, fmt.Sprintf("test rule"))
+		require.Contains(t, output, "test rule")
 		require.Contains(t, output, id)
 	})
 }

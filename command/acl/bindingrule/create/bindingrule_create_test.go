@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	// activate testing auth method
+	// Register the test auth method.
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 	"github.com/infrashift/openmiso/sdk/testutil"
 )
@@ -43,12 +43,12 @@ func TestBindingRuleCreateCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
 
-	// create an auth method in advance
+	// Create an auth method before the tests.
 	{
 		_, _, err := client.ACL().AuthMethodCreate(
 			&api.ACLAuthMethod{
@@ -193,12 +193,12 @@ func TestBindingRuleCreateCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
 
-	// create an auth method in advance
+	// Create an auth method before the tests.
 	{
 		_, _, err := client.ACL().AuthMethodCreate(
 			&api.ACLAuthMethod{

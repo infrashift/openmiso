@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package authmethod gives the `acl auth-method` command and the output
+// formats of its subcommands.
 package authmethod
 
 import (
@@ -8,13 +10,14 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the `acl auth-method` command.
 func New() *cmd {
 	return &cmd{}
 }
 
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 

@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package roledelete holds the `miso acl role delete` command.
 package roledelete
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the command. The command writes its output to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -48,7 +50,7 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	if c.roleID == "" && c.roleName == "" {
-		c.UI.Error(fmt.Sprintf("Must specify the -id or -name parameters"))
+		c.UI.Error("Must specify the -id or -name parameters")
 		return 1
 	}
 

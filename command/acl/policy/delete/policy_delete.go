@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package policydelete contains the "miso acl policy delete" command.
 package policydelete
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso acl policy delete" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -42,13 +44,14 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run deletes the policy. It returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
 	if c.policyID == "" && c.policyName == "" {
-		c.UI.Error(fmt.Sprintf("Must specify either the -id or -name parameters"))
+		c.UI.Error("Must specify either the -id or -name parameters")
 		return 1
 	}
 
@@ -58,12 +61,7 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	var policyID string
-	if c.policyID != "" {
-		policyID, err = acl.GetPolicyIDFromPartial(client, c.policyID)
-	} else {
-		policyID, err = acl.GetPolicyIDByName(client, c.policyName)
-	}
+	policyID, err := acl.GetPolicyIDFromFlags(client, c.policyID, c.policyName)
 	if err != nil {
 		c.UI.Error(fmt.Sprintf("Error determining policy ID: %v", err))
 		return 1

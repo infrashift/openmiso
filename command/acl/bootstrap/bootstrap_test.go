@@ -6,6 +6,7 @@ package bootstrap
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,7 +38,7 @@ func TestBootstrapCommand_Pretty(t *testing.T) {
 		acl: enabled: true
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -67,7 +68,7 @@ func TestBootstrapCommand_JSON(t *testing.T) {
 		acl: enabled: true
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -102,25 +103,21 @@ func TestBootstrapCommand_Initial(t *testing.T) {
 		acl: enabled: true
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
 	cmd := New(ui)
 
-	// Create temp file
-	f, err := os.CreateTemp("", "consul-token.token")
-	assert.Nil(t, err)
-	defer os.Remove(f.Name())
-
-	// Write the token to the file
-	err = os.WriteFile(f.Name(), []byte("2b778dd9-f5f1-6f29-b4b4-9a5fa948757a"), 0700)
-	assert.Nil(t, err)
+	// Write the token to a file.
+	tokenFile := filepath.Join(t.TempDir(), "miso-token.token")
+	err := os.WriteFile(tokenFile, []byte("2b778dd9-f5f1-6f29-b4b4-9a5fa948757a"), 0o600)
+	require.NoError(t, err)
 
 	args := []string{
 		"-http-addr=" + a.HTTPAddr(),
 		"-format=json",
-		f.Name(),
+		tokenFile,
 	}
 
 	code := cmd.Run(args)

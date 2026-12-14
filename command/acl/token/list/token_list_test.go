@@ -41,13 +41,13 @@ func TestTokenListCommand_Pretty(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
 	cmd := New(ui)
 
-	var tokenIds []string
+	var tokenIDs []string
 
 	// Create a couple tokens to list
 	client := a.Client()
@@ -59,7 +59,7 @@ func TestTokenListCommand_Pretty(t *testing.T) {
 			&api.WriteOptions{Token: "root"},
 		)
 		require.NoError(t, err)
-		tokenIds = append(tokenIds, token.AccessorID)
+		tokenIDs = append(tokenIDs, token.AccessorID)
 	}
 
 	args := []string{
@@ -68,11 +68,11 @@ func TestTokenListCommand_Pretty(t *testing.T) {
 	}
 
 	code := cmd.Run(args)
-	assert.Equal(t, code, 0)
+	assert.Equal(t, 0, code)
 	assert.Empty(t, ui.ErrorWriter.String())
 	output := ui.OutputWriter.String()
 
-	for i, v := range tokenIds {
+	for i, v := range tokenIDs {
 		assert.Contains(t, output, fmt.Sprintf("test token %d", i))
 		assert.Contains(t, output, v)
 	}
@@ -93,13 +93,13 @@ func TestTokenListCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
 	cmd := New(ui)
 
-	var tokenIds []string
+	var tokenIDs []string
 
 	// Create a couple tokens to list
 	client := a.Client()
@@ -111,7 +111,7 @@ func TestTokenListCommand_JSON(t *testing.T) {
 			&api.WriteOptions{Token: "root"},
 		)
 		require.NoError(t, err)
-		tokenIds = append(tokenIds, token.AccessorID)
+		tokenIDs = append(tokenIDs, token.AccessorID)
 	}
 
 	args := []string{
@@ -121,7 +121,7 @@ func TestTokenListCommand_JSON(t *testing.T) {
 	}
 
 	code := cmd.Run(args)
-	assert.Equal(t, code, 0)
+	assert.Equal(t, 0, code)
 	assert.Empty(t, ui.ErrorWriter.String())
 
 	var jsonOutput []api.ACLTokenListEntry
@@ -132,5 +132,5 @@ func TestTokenListCommand_JSON(t *testing.T) {
 	for _, obj := range jsonOutput {
 		respIDs = append(respIDs, obj.AccessorID)
 	}
-	require.Subset(t, respIDs, tokenIds)
+	require.Subset(t, respIDs, tokenIDs)
 }

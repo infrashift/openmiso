@@ -1,6 +1,8 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package bindingrule holds the `miso acl binding-rule` command and the
+// output formatter of the binding rule commands.
 package bindingrule
 
 import (
@@ -8,13 +10,14 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the `miso acl binding-rule` command.
 func New() *cmd {
 	return &cmd{}
 }
 
 type cmd struct{}
 
-func (c *cmd) Run(args []string) int {
+func (c *cmd) Run(_ []string) int {
 	return cli.RunResultHelp
 }
 

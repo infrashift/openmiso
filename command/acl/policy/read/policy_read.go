@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package policyread contains the "miso acl policy read" command.
 package policyread
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso acl policy read" command.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -55,13 +57,14 @@ func (c *cmd) init() {
 	c.help = flags.Usage(help, c.flags)
 }
 
+// Run reads the policy and writes it. It returns the exit code.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
 	}
 
 	if c.policyID == "" && c.policyName == "" {
-		c.UI.Error(fmt.Sprintf("Must specify either the -id or -name parameters"))
+		c.UI.Error("Must specify either the -id or -name parameters")
 		return 1
 	}
 
@@ -71,27 +74,9 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	var policyID string
-	var pol *api.ACLPolicy
-	if c.policyID != "" {
-		policyID, err = acl.GetPolicyIDFromPartial(client, c.policyID)
-		if err != nil {
-			c.UI.Error(fmt.Sprintf("Error determining policy ID: %v", err))
-			return 1
-		}
-		pol, _, err = client.ACL().PolicyRead(policyID, nil)
-	} else {
-		pol, err = acl.GetPolicyByName(client, c.policyName)
-	}
-
+	pol, err := c.readPolicy(client)
 	if err != nil {
-		var errArg string
-		if c.policyID != "" {
-			errArg = fmt.Sprintf("id:%s", policyID)
-		} else {
-			errArg = fmt.Sprintf("name:%s", c.policyName)
-		}
-		c.UI.Error(fmt.Sprintf("Error reading policy %q: %v", errArg, err))
+		c.UI.Error(err.Error())
 		return 1
 	}
 
@@ -100,21 +85,29 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	formatter, err := policy.NewFormatter(c.format, c.showMeta)
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-	out, err := formatter.FormatPolicy(pol)
-	if err != nil {
-		c.UI.Error(err.Error())
-		return 1
-	}
-	if out != "" {
-		c.UI.Info(out)
+	return policy.PrintPolicy(c.UI, c.format, c.showMeta, pol)
+}
+
+// readPolicy reads the policy that the -id flag or the -name flag gives. It
+// returns nil and no error if no policy has the name.
+func (c *cmd) readPolicy(client *api.Client) (*api.ACLPolicy, error) {
+	if c.policyName != "" && c.policyID == "" {
+		pol, err := acl.GetPolicyByName(client, c.policyName)
+		if err != nil {
+			return nil, fmt.Errorf("Error reading policy %q: %w", "name:"+c.policyName, err) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+		}
+		return pol, nil
 	}
 
-	return 0
+	policyID, err := acl.GetPolicyIDFromPartial(client, c.policyID)
+	if err != nil {
+		return nil, fmt.Errorf("Error determining policy ID: %w", err) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+	}
+	pol, _, err := client.ACL().PolicyRead(policyID, nil)
+	if err != nil {
+		return nil, fmt.Errorf("Error reading policy %q: %w", "id:"+policyID, err) //nolint:staticcheck // ST1005: the command writes this text as its error line.
+	}
+	return pol, nil
 }
 
 func (c *cmd) Synopsis() string {

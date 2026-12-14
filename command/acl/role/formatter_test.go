@@ -15,17 +15,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// update allows golden files to be updated based on the current output.
+// update tells the tests to write the current output to the golden files.
 var update = flag.Bool("update", false, "update golden files")
 
-// golden reads and optionally writes the expected data to the golden file,
-// returning the contents as a string.
+// golden reads the expected data from the golden file and returns it as a
+// string. If the user sets the `-update` flag, it first writes the data to
+// the file.
 func golden(t *testing.T, name, got string) string {
 	t.Helper()
 
-	golden := filepath.Join("testdata", name+".golden")
+	golden := filepath.Clean(filepath.Join("testdata", name+".golden"))
 	if *update && got != "" {
-		err := os.WriteFile(golden, []byte(got), 0644)
+		err := os.WriteFile(golden, []byte(got), 0o600)
 		require.NoError(t, err)
 	}
 
@@ -90,7 +91,7 @@ func TestFormatRole(t *testing.T) {
 	formatters := map[string]Formatter{
 		"pretty":      newPrettyFormatter(false),
 		"pretty-meta": newPrettyFormatter(true),
-		// the JSON formatter ignores the showMeta
+		// The JSON formatter ignores the showMeta value.
 		"json": newJSONFormatter(false),
 	}
 
@@ -173,7 +174,7 @@ func TestFormatTokenList(t *testing.T) {
 	formatters := map[string]Formatter{
 		"pretty":      newPrettyFormatter(false),
 		"pretty-meta": newPrettyFormatter(true),
-		// the JSON formatter ignores the showMeta
+		// The JSON formatter ignores the showMeta value.
 		"json": newJSONFormatter(false),
 	}
 

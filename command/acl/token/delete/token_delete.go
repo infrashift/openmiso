@@ -1,6 +1,7 @@
 // Copyright (c) HashiCorp, Inc.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package tokendelete holds the "miso acl token delete" command.
 package tokendelete
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/command/flags"
 )
 
+// New returns the "miso acl token delete" command. It writes to ui.
 func New(ui cli.Ui) *cmd {
 	c := &cmd{UI: ui}
 	c.init()
@@ -35,7 +37,6 @@ func (c *cmd) init() {
 		"It may be specified as a unique ID prefix but will error if the prefix "+
 		"matches multiple token Accessor IDs")
 	c.http = &flags.HTTPFlags{}
-	c.http = &flags.HTTPFlags{}
 	flags.Merge(c.flags, c.http.ClientFlags())
 	flags.Merge(c.flags, c.http.ServerFlags())
 	flags.Merge(c.flags, c.http.MultiTenancyFlags())
@@ -46,6 +47,7 @@ func (c *cmd) init() {
 		"DEPRECATED. Use -accessor-id instead.")
 }
 
+// Run deletes the token.
 func (c *cmd) Run(args []string) int {
 	if err := c.flags.Parse(args); err != nil {
 		return 1
@@ -56,10 +58,9 @@ func (c *cmd) Run(args []string) int {
 		if c.tokenID == "" {
 			c.UI.Error("Must specify the -accessor-id parameter")
 			return 1
-		} else {
-			tokenAccessor = c.tokenID
-			c.UI.Warn("Use the -accessor-id parameter to specify token by Accessor ID.")
 		}
+		tokenAccessor = c.tokenID
+		c.UI.Warn("Use the -accessor-id parameter to specify token by Accessor ID.")
 	}
 
 	client, err := c.http.APIClient()
@@ -83,10 +84,12 @@ func (c *cmd) Run(args []string) int {
 	return 0
 }
 
+// Synopsis returns the short help text.
 func (c *cmd) Synopsis() string {
 	return synopsis
 }
 
+// Help returns the full help text.
 func (c *cmd) Help() string {
 	return flags.Usage(c.help, nil)
 }

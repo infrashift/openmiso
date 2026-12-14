@@ -26,7 +26,7 @@ func TestTokenUpdateCommand_noTabs(t *testing.T) {
 	}
 }
 
-func create_token(t *testing.T, client *api.Client, aclToken *api.ACLToken, writeOptions *api.WriteOptions) *api.ACLToken {
+func createToken(t *testing.T, client *api.Client, aclToken *api.ACLToken, writeOptions *api.WriteOptions) *api.ACLToken {
 	token, _, err := client.ACL().TokenCreate(aclToken, writeOptions)
 	require.NoError(t, err)
 
@@ -48,7 +48,7 @@ func TestTokenUpdateCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Create a policy
@@ -75,7 +75,7 @@ func TestTokenUpdateCommand(t *testing.T) {
 
 	// update with node identity
 	t.Run("node-identity", func(t *testing.T) {
-		token := create_token(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
+		token := createToken(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
 
 		responseToken := run(t, []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -91,7 +91,7 @@ func TestTokenUpdateCommand(t *testing.T) {
 	})
 
 	t.Run("node-identity-merge", func(t *testing.T) {
-		token := create_token(t,
+		token := createToken(t,
 			client,
 			&api.ACLToken{Description: "test", NodeIdentities: []*api.ACLNodeIdentity{{NodeName: "foo", Datacenter: "bar"}}},
 			&api.WriteOptions{Token: "root"},
@@ -122,7 +122,7 @@ func TestTokenUpdateCommand(t *testing.T) {
 
 	// update with policy by name
 	t.Run("policy-name", func(t *testing.T) {
-		token := create_token(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
+		token := createToken(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
 
 		responseToken := run(t, []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -137,7 +137,7 @@ func TestTokenUpdateCommand(t *testing.T) {
 
 	// update with policy by id
 	t.Run("policy-id", func(t *testing.T) {
-		token := create_token(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
+		token := createToken(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
 
 		responseToken := run(t, []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -152,7 +152,7 @@ func TestTokenUpdateCommand(t *testing.T) {
 
 	// update with service-identity
 	t.Run("service-identity", func(t *testing.T) {
-		token := create_token(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
+		token := createToken(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
 
 		responseToken := run(t, []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -168,7 +168,7 @@ func TestTokenUpdateCommand(t *testing.T) {
 
 	// update with no description shouldn't delete the current description
 	t.Run("merge-description", func(t *testing.T) {
-		token := create_token(t, client, &api.ACLToken{Description: "test token"}, &api.WriteOptions{Token: "root"})
+		token := createToken(t, client, &api.ACLToken{Description: "test token"}, &api.WriteOptions{Token: "root"})
 
 		responseToken := run(t, []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -196,7 +196,7 @@ func TestTokenUpdateCommandWithAppend(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	// Create a policy
@@ -230,7 +230,7 @@ func TestTokenUpdateCommandWithAppend(t *testing.T) {
 
 	// update with append-policy-name
 	t.Run("append-policy-name", func(t *testing.T) {
-		token := create_token(t, client,
+		token := createToken(t, client,
 			&api.ACLToken{Description: "test", Policies: []*api.ACLTokenPolicyLink{{Name: policy.Name}}},
 			&api.WriteOptions{Token: "root"},
 		)
@@ -248,7 +248,7 @@ func TestTokenUpdateCommandWithAppend(t *testing.T) {
 
 	// update with append-policy-id
 	t.Run("append-policy-id", func(t *testing.T) {
-		token := create_token(t, client,
+		token := createToken(t, client,
 			&api.ACLToken{Description: "test", Policies: []*api.ACLTokenPolicyLink{{Name: policy.Name}}},
 			&api.WriteOptions{Token: "root"},
 		)
@@ -266,7 +266,7 @@ func TestTokenUpdateCommandWithAppend(t *testing.T) {
 
 	// update with append-node-identity
 	t.Run("append-node-identity", func(t *testing.T) {
-		token := create_token(t, client,
+		token := createToken(t, client,
 			&api.ACLToken{
 				Description:    "test",
 				Policies:       []*api.ACLTokenPolicyLink{{Name: policy.Name}},
@@ -288,7 +288,7 @@ func TestTokenUpdateCommandWithAppend(t *testing.T) {
 
 	// update with append-service-identity
 	t.Run("append-service-identity", func(t *testing.T) {
-		token := create_token(t, client,
+		token := createToken(t, client,
 			&api.ACLToken{
 				Description:       "test",
 				Policies:          []*api.ACLTokenPolicyLink{{Name: policy.Name}},
@@ -324,7 +324,7 @@ func TestTokenUpdateCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	ui := cli.NewMockUi()
@@ -338,7 +338,7 @@ func TestTokenUpdateCommand_JSON(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	token := create_token(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
+	token := createToken(t, client, &api.ACLToken{Description: "test"}, &api.WriteOptions{Token: "root"})
 
 	t.Run("update with policy by name", func(t *testing.T) {
 		cmd := New(ui)
@@ -352,11 +352,103 @@ func TestTokenUpdateCommand_JSON(t *testing.T) {
 		}
 
 		code := cmd.Run(args)
-		assert.Equal(t, code, 0)
+		assert.Equal(t, 0, code)
 		assert.Empty(t, ui.ErrorWriter.String())
 
 		var jsonOutput json.RawMessage
 		err := json.Unmarshal([]byte(ui.OutputWriter.String()), &jsonOutput)
 		require.NoError(t, err, "token unmarshalling error")
+	})
+}
+
+func TestTokenUpdateCommand_KeepAndMerge(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+
+	t.Parallel()
+
+	a := agent.NewTestAgent(t, `
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+		}
+	`)
+
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
+	testrpc.WaitForLeader(t, a.RPC, "dc1")
+
+	client := a.Client()
+
+	run := func(t *testing.T, args []string) *api.ACLToken {
+		ui := cli.NewMockUi()
+		cmd := New(ui)
+
+		code := cmd.Run(append(args, "-format=json"))
+		require.Equal(t, 0, code)
+		require.Empty(t, ui.ErrorWriter.String())
+
+		var token api.ACLToken
+		require.NoError(t, json.Unmarshal(ui.OutputWriter.Bytes(), &token))
+		return &token
+	}
+
+	// An update of the description keeps the identities of the token.
+	t.Run("keep-identities", func(t *testing.T) {
+		token := createToken(t, client,
+			&api.ACLToken{
+				Description:       "test",
+				ServiceIdentities: []*api.ACLServiceIdentity{{ServiceName: "web"}},
+				NodeIdentities:    []*api.ACLNodeIdentity{{NodeName: "foo", Datacenter: "bar"}},
+			},
+			&api.WriteOptions{Token: "root"},
+		)
+
+		responseToken := run(t, []string{
+			"-http-addr=" + a.HTTPAddr(),
+			"-accessor-id=" + token.AccessorID,
+			"-token=root",
+			"-description=new description",
+		})
+
+		require.Equal(t, "new description", responseToken.Description)
+		require.Len(t, responseToken.ServiceIdentities, 1)
+		require.Equal(t, "web", responseToken.ServiceIdentities[0].ServiceName)
+		require.Len(t, responseToken.NodeIdentities, 1)
+		require.Equal(t, "foo", responseToken.NodeIdentities[0].NodeName)
+	})
+
+	// The deprecated -merge-roles flag links a role by its ID.
+	t.Run("merge-roles-id", func(t *testing.T) {
+		role, _, err := client.ACL().RoleCreate(
+			&api.ACLRole{Name: "test-role", ServiceIdentities: []*api.ACLServiceIdentity{{ServiceName: "db"}}},
+			&api.WriteOptions{Token: "root"},
+		)
+		require.NoError(t, err)
+
+		token := createToken(t, client,
+			&api.ACLToken{Description: "test", ServiceIdentities: []*api.ACLServiceIdentity{{ServiceName: "web"}}},
+			&api.WriteOptions{Token: "root"},
+		)
+
+		ui := cli.NewMockUi()
+		code := New(ui).Run([]string{
+			"-http-addr=" + a.HTTPAddr(),
+			"-accessor-id=" + token.AccessorID,
+			"-token=root",
+			"-role-id=" + role.ID,
+			"-merge-roles",
+			"-format=json",
+		})
+		require.Equal(t, 0, code)
+		// The command shows only the warning for the deprecated flag.
+		require.Contains(t, ui.ErrorWriter.String(), "merge-roles is deprecated")
+
+		var responseToken api.ACLToken
+		require.NoError(t, json.Unmarshal(ui.OutputWriter.Bytes(), &responseToken))
+		require.Len(t, responseToken.Roles, 1)
+		require.Equal(t, role.ID, responseToken.Roles[0].ID)
+		require.Equal(t, role.Name, responseToken.Roles[0].Name)
 	})
 }

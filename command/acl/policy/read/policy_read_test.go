@@ -5,7 +5,6 @@ package policyread
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/testrpc"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPolicyReadCommand_noTabs(t *testing.T) {
@@ -40,7 +40,7 @@ func TestPolicyReadCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 
 	ui := cli.NewMockUi()
@@ -55,7 +55,7 @@ func TestPolicyReadCommand(t *testing.T) {
 	)
 	assert.NoError(t, err)
 
-	// Test querying by id field
+	// Test a read by the id field.
 	args := []string{
 		"-http-addr=" + a.HTTPAddr(),
 		"-token=root",
@@ -67,10 +67,10 @@ func TestPolicyReadCommand(t *testing.T) {
 	assert.Empty(t, ui.ErrorWriter.String())
 
 	output := ui.OutputWriter.String()
-	assert.Contains(t, output, fmt.Sprintf("test-policy"))
+	assert.Contains(t, output, "test-policy")
 	assert.Contains(t, output, policy.ID)
 
-	// Test querying by name field
+	// Test a read by the name field.
 	argsName := []string{
 		"-http-addr=" + a.HTTPAddr(),
 		"-token=root",
@@ -83,10 +83,10 @@ func TestPolicyReadCommand(t *testing.T) {
 	assert.Empty(t, ui.ErrorWriter.String())
 
 	output = ui.OutputWriter.String()
-	assert.Contains(t, output, fmt.Sprintf("test-policy"))
+	assert.Contains(t, output, "test-policy")
 	assert.Contains(t, output, policy.ID)
 
-	// Test querying non-existent policy
+	// Test a read of a policy that does not exist.
 	argsName = []string{
 		"-http-addr=" + a.HTTPAddr(),
 		"-token=root",
@@ -113,7 +113,7 @@ func TestPolicyReadCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 
 	ui := cli.NewMockUi()
@@ -140,7 +140,7 @@ func TestPolicyReadCommand_JSON(t *testing.T) {
 	assert.Empty(t, ui.ErrorWriter.String())
 
 	output := ui.OutputWriter.String()
-	assert.Contains(t, output, fmt.Sprintf("test-policy"))
+	assert.Contains(t, output, "test-policy")
 	assert.Contains(t, output, policy.ID)
 
 	var jsonOutput json.RawMessage

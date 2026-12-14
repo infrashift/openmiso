@@ -5,6 +5,7 @@ package authmethodupdate
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -22,7 +23,7 @@ import (
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/testrpc"
 
-	// activate testing auth method
+	// Add the `testing` auth method type.
 	_ "github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 )
 
@@ -49,7 +50,7 @@ func TestAuthMethodUpdateCommand(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -120,7 +121,7 @@ func TestAuthMethodUpdateCommand(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		got := getTestMethod(t, client, name)
@@ -151,7 +152,7 @@ func TestAuthMethodUpdateCommand(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		got := getTestMethod(t, client, name)
@@ -185,7 +186,7 @@ func TestAuthMethodUpdateCommand_JSON(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -242,7 +243,7 @@ func TestAuthMethodUpdateCommand_JSON(t *testing.T) {
 		code := cmd.Run(args)
 		output := ui.OutputWriter.String()
 
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		var jsonOutput json.RawMessage
@@ -275,7 +276,7 @@ func TestAuthMethodUpdateCommand_noMerge(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -378,7 +379,7 @@ func TestAuthMethodUpdateCommand_k8s(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -428,7 +429,7 @@ func TestAuthMethodUpdateCommand_k8s(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		got := getTestMethod(t, client, name)
@@ -445,7 +446,7 @@ func TestAuthMethodUpdateCommand_k8s(t *testing.T) {
 		}
 		require.Equal(t, expect, got)
 
-		// also just double check our convenience parsing
+		// Also check the result of the `ParseKubernetesAuthMethodConfig` function.
 		config, err := api.ParseKubernetesAuthMethodConfig(got.Config)
 		require.NoError(t, err)
 		require.Equal(t, "https://foo-new.internal:8443", config.Host)
@@ -454,7 +455,7 @@ func TestAuthMethodUpdateCommand_k8s(t *testing.T) {
 	})
 
 	ca2File := filepath.Join(testDir, "ca2.crt")
-	require.NoError(t, os.WriteFile(ca2File, []byte(ca2.RootCert), 0600))
+	require.NoError(t, os.WriteFile(ca2File, []byte(ca2.RootCert), 0o600))
 
 	t.Run("update all fields with cert file", func(t *testing.T) {
 		name := createAuthMethod(t)
@@ -473,7 +474,7 @@ func TestAuthMethodUpdateCommand_k8s(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		method, _, err := client.ACL().AuthMethodRead(
@@ -508,7 +509,7 @@ func TestAuthMethodUpdateCommand_k8s(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		method, _, err := client.ACL().AuthMethodRead(
@@ -543,7 +544,7 @@ func TestAuthMethodUpdateCommand_k8s(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		method, _, err := client.ACL().AuthMethodRead(
@@ -578,7 +579,7 @@ func TestAuthMethodUpdateCommand_k8s(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		method, _, err := client.ACL().AuthMethodRead(
@@ -615,7 +616,7 @@ func TestAuthMethodUpdateCommand_k8s_noMerge(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -728,7 +729,7 @@ func TestAuthMethodUpdateCommand_k8s_noMerge(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		method, _, err := client.ACL().AuthMethodRead(
@@ -747,8 +748,49 @@ func TestAuthMethodUpdateCommand_k8s_noMerge(t *testing.T) {
 		require.Equal(t, acl.TestKubernetesJWT_B, config.ServiceAccountJWT)
 	})
 
+	t.Run("update all fields with config", func(t *testing.T) {
+		name := createAuthMethod(t)
+		config, err := json.Marshal(map[string]interface{}{
+			"Host":              "https://foo-new.internal:8443",
+			"CACert":            ca2.RootCert,
+			"ServiceAccountJWT": acl.TestKubernetesJWT_B,
+		})
+		require.NoError(t, err)
+
+		args := []string{
+			"-http-addr=" + a.HTTPAddr(),
+			"-token=root",
+			"-no-merge",
+			"-name=" + name,
+			"-description", "updated description",
+			"-config", string(config),
+		}
+
+		ui := cli.NewMockUi()
+		cmd := New(ui)
+
+		code := cmd.Run(args)
+		require.Equal(t, 0, code)
+		require.Empty(t, ui.ErrorWriter.String())
+
+		method, _, err := client.ACL().AuthMethodRead(
+			name,
+			&api.QueryOptions{Token: "root"},
+		)
+		require.NoError(t, err)
+		require.NotNil(t, method)
+		require.Equal(t, "updated description", method.Description)
+
+		k8sConfig, err := api.ParseKubernetesAuthMethodConfig(method.Config)
+		require.NoError(t, err)
+
+		require.Equal(t, "https://foo-new.internal:8443", k8sConfig.Host)
+		require.Equal(t, ca2.RootCert, k8sConfig.CACert)
+		require.Equal(t, acl.TestKubernetesJWT_B, k8sConfig.ServiceAccountJWT)
+	})
+
 	ca2File := filepath.Join(testDir, "ca2.crt")
-	require.NoError(t, os.WriteFile(ca2File, []byte(ca2.RootCert), 0600))
+	require.NoError(t, os.WriteFile(ca2File, []byte(ca2.RootCert), 0o600))
 
 	t.Run("update all fields with cert file", func(t *testing.T) {
 		name := createAuthMethod(t)
@@ -768,7 +810,7 @@ func TestAuthMethodUpdateCommand_k8s_noMerge(t *testing.T) {
 		cmd := New(ui)
 
 		code := cmd.Run(args)
-		require.Equal(t, code, 0)
+		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
 
 		method, _, err := client.ACL().AuthMethodRead(
@@ -804,7 +846,7 @@ func TestAuthMethodUpdateCommand_config(t *testing.T) {
 		}
 	`)
 
-	defer a.Shutdown()
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
 
 	client := a.Client()
@@ -832,7 +874,7 @@ func TestAuthMethodUpdateCommand_config(t *testing.T) {
 	}
 
 	readUpdate := func(t *testing.T, methodName string) {
-
+		t.Helper()
 		method, _, err := client.ACL().AuthMethodRead(
 			methodName,
 			&api.QueryOptions{Token: "root"},
@@ -846,7 +888,7 @@ func TestAuthMethodUpdateCommand_config(t *testing.T) {
 		methodName := createAuthMethod(t)
 		configFile := filepath.Join(testDir, "config.json")
 		jsonConfig := `{"SessionID":"update"}`
-		require.NoError(t, os.WriteFile(configFile, []byte(jsonConfig), 0644))
+		require.NoError(t, os.WriteFile(configFile, []byte(jsonConfig), 0o600))
 
 		args := []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -870,9 +912,10 @@ func TestAuthMethodUpdateCommand_config(t *testing.T) {
 		stdinR, stdinW := io.Pipe()
 		cmd.testStdin = stdinR
 
+		writeErr := make(chan error, 1)
 		go func() {
-			stdinW.Write([]byte(`{"SessionID":"update"}`))
-			stdinW.Close()
+			_, err := stdinW.Write([]byte(`{"SessionID":"update"}`))
+			writeErr <- errors.Join(err, stdinW.Close())
 		}()
 		args := []string{
 			"-http-addr=" + a.HTTPAddr(),
@@ -885,6 +928,7 @@ func TestAuthMethodUpdateCommand_config(t *testing.T) {
 		code := cmd.Run(args)
 		require.Equal(t, 0, code)
 		require.Empty(t, ui.ErrorWriter.String())
+		require.NoError(t, <-writeErr)
 		readUpdate(t, methodName)
 	})
 
@@ -932,7 +976,7 @@ func getTestMethod(t *testing.T, client *api.Client, methodName string) *api.ACL
 	require.NoError(t, err)
 	require.NotNil(t, method)
 
-	// zero these out since we don't really care
+	// Set the indexes to zero. The tests do not compare them.
 	method.CreateIndex = 0
 	method.ModifyIndex = 0
 
@@ -952,5 +996,4 @@ func getTestName(t *testing.T) string {
 	id, err := uuid.GenerateUUID()
 	require.NoError(t, err)
 	return "test-" + id
-
 }
