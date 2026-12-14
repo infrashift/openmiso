@@ -224,6 +224,8 @@ change it.
   and `proto-public` packages are now in the main module.
 - The `sdk/testutil` test server writes the `tls` block and the
   `initial_management` and `agent_recovery` token names.
+- The error for a recursor address that is not valid starts in lower case:
+  `invalid recursor address`.
 
 ### Removed
 
@@ -293,6 +295,8 @@ change it.
 ### Fixed
 
 - The DNS name check rejects a backslash. Before, the agent did not warn about a node, service or tag name with a backslash. The DNS server also put such a node in its NS records. The DNS library reads a backslash as an escape, so the NS record named a different host.
+- A DNS node lookup on a client agent tries another server after a server closes the connection, as other reads do. Before, the lookup failed with SERVFAIL.
+- The Prometheus endpoint shows the DNS metrics `dns.stale_queries`, `dns.ptr_query` and `dns.domain_query` with their help text after the agent starts. Before, they showed only after their first use, and without help text.
 - The agent no longer panics when it builds the Envoy config for a peered upstream whose instances have no peering service meta. A peer cluster sends this data.
 - An API gateway removes a listener from Envoy after an operator removes the listener from the gateway. Before, Envoy kept the old listener and its routes until the gateway restarted.
 - An API gateway watches its bound gateway config entry one time. Before, each change to the gateway config entry added one more watch, and no code stopped them.

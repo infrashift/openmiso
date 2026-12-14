@@ -68,8 +68,8 @@ func (d *DNSServer) parseSamenessGroupLocality(cfg *dnsConfig, labels []string) 
 }
 
 // serviceCanonicalDNSName returns the canonical DNS name of a service.
-func serviceCanonicalDNSName(name, kind, datacenter, domain string, _ *acl.EnterpriseMeta) string {
-	return fmt.Sprintf("%s.%s.%s.%s", name, kind, datacenter, domain)
+func serviceCanonicalDNSName(name, datacenter, domain string, _ *acl.EnterpriseMeta) string {
+	return fmt.Sprintf("%s.%s.%s.%s", name, queryKindService, datacenter, domain)
 }
 
 // nodeCanonicalDNSName returns the canonical DNS name of a node.

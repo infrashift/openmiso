@@ -406,6 +406,7 @@ func getPrometheusDefs(cfg *config.RuntimeConfig, isServer bool) ([]prometheus.G
 	var counters = [][]prometheus.CounterDefinition{
 		CatalogCounters,
 		cache.Counters,
+		DNSCounters(),
 		consul.ACLCounters,
 		consul.CatalogCounters,
 		consul.ClientCounters,
@@ -478,6 +479,7 @@ func getPrometheusDefs(cfg *config.RuntimeConfig, isServer bool) ([]prometheus.G
 
 	var summaries = [][]prometheus.SummaryDefinition{
 		HTTPSummaries,
+		DNSSummaries(),
 		consul.ACLSummaries,
 		consul.ACLEndpointSummaries,
 		consul.CatalogSummaries,
