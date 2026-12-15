@@ -108,6 +108,12 @@ import (
 	"github.com/infrashift/openmiso/command/operator/raft/transferleader"
 	"github.com/infrashift/openmiso/command/operator/usage"
 	"github.com/infrashift/openmiso/command/operator/usage/instances"
+	"github.com/infrashift/openmiso/command/partition"
+	apdelete "github.com/infrashift/openmiso/command/partition/delete"
+	aplist "github.com/infrashift/openmiso/command/partition/list"
+	apread "github.com/infrashift/openmiso/command/partition/read"
+	apupsert "github.com/infrashift/openmiso/command/partition/upsert"
+	apwrite "github.com/infrashift/openmiso/command/partition/write"
 	"github.com/infrashift/openmiso/command/peering"
 	peerdelete "github.com/infrashift/openmiso/command/peering/delete"
 	peerestablish "github.com/infrashift/openmiso/command/peering/establish"
@@ -268,6 +274,13 @@ func leaveToPeeringEntries() []entry {
 		{"operator raft transfer-leader", func(ui cli.UI) (cli.Command, error) { return transferleader.New(ui), nil }},
 		{"operator usage", func(cli.UI) (cli.Command, error) { return usage.New(), nil }},
 		{"operator usage instances", func(ui cli.UI) (cli.Command, error) { return instances.New(ui), nil }},
+		{"partition", func(cli.UI) (cli.Command, error) { return partition.New(), nil }},
+		{"partition create", func(ui cli.UI) (cli.Command, error) { return apupsert.NewCreate(ui), nil }},
+		{"partition delete", func(ui cli.UI) (cli.Command, error) { return apdelete.New(ui), nil }},
+		{"partition list", func(ui cli.UI) (cli.Command, error) { return aplist.New(ui), nil }},
+		{"partition read", func(ui cli.UI) (cli.Command, error) { return apread.New(ui), nil }},
+		{"partition update", func(ui cli.UI) (cli.Command, error) { return apupsert.NewUpdate(ui), nil }},
+		{"partition write", func(ui cli.UI) (cli.Command, error) { return apwrite.New(ui), nil }},
 		{"peering", func(cli.UI) (cli.Command, error) { return peering.New(), nil }},
 		{"peering delete", func(ui cli.UI) (cli.Command, error) { return peerdelete.New(ui), nil }},
 		{"peering generate-token", func(ui cli.UI) (cli.Command, error) { return peergenerate.New(ui), nil }},

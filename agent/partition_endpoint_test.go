@@ -1,0 +1,112 @@
+// Copyright (c) HashiCorp, Inc.
+// SPDX-License-Identifier: MPL-2.0
+
+package agent
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/testrpc"
+)
+
+// testPartitionClient gives an API client of the agent a with the token
+// root.
+func testPartitionClient(t *testing.T, a *TestAgent) *api.Client {
+	t.Helper()
+	conf := api.DefaultConfig()
+	conf.Address = a.HTTPAddr()
+	conf.Token = "root"
+	client, err := api.NewClient(conf)
+	require.NoError(t, err)
+	return client
+}
+
+// TestPartitionHTTP checks the partition endpoints and the partition
+// parameter of the HTTP API (ADR-0025 batch 4b).
+func TestPartitionHTTP(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	a := NewTestAgent(t, TestACLConfig(t))
+	t.Cleanup(func() {
+		if err := a.Shutdown(); err != nil {
+			t.Logf("failed to stop the agent: %v", err)
+		}
+	})
+	testrpc.WaitForLeader(t, a.RPC, "dc1")
+	client := testPartitionClient(t, a)
+	ctx := context.Background()
+	parts := client.Partitions()
+
+	created, _, err := parts.Create(ctx, &api.Partition{Name: "Tenant-A", Description: "tenant a", DisableGossip: true}, nil)
+	require.NoError(t, err)
+	require.Equal(t, "tenant-a", created.Name)
+	require.True(t, created.DisableGossip)
+
+	updated, _, err := parts.Update(ctx, &api.Partition{Name: "tenant-a", Description: "changed"}, nil)
+	require.NoError(t, err)
+	require.Equal(t, "changed", updated.Description)
+	require.False(t, updated.DisableGossip, "an update replaces each field")
+
+	got, _, err := parts.Read(ctx, "tenant-a", nil)
+	require.NoError(t, err)
+	require.Equal(t, "changed", got.Description)
+	missing, _, err := parts.Read(ctx, "missing", nil)
+	require.NoError(t, err)
+	require.Nil(t, missing)
+
+	list, _, err := parts.List(ctx, nil)
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+
+	// The parameter and the header select the partition of a request.
+	_, err = client.KV().Put(&api.KVPair{Key: "k", Value: []byte("tenant")}, &api.WriteOptions{Partition: "tenant-a"})
+	require.NoError(t, err)
+	_, err = client.KV().Put(&api.KVPair{Key: "k", Value: []byte("default")}, nil)
+	require.NoError(t, err)
+	pair, _, err := client.KV().Get("k", &api.QueryOptions{Partition: "tenant-a"})
+	require.NoError(t, err)
+	require.Equal(t, "tenant", string(pair.Value))
+	pair, _, err = client.KV().Get("k", &api.QueryOptions{Partition: "default"})
+	require.NoError(t, err)
+	require.Equal(t, "default", string(pair.Value))
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/kv/k", http.NoBody)
+	req.Header.Set("X-Miso-Token", "root")
+	req.Header.Set("X-Miso-Partition", "Tenant-A")
+	resp := httptest.NewRecorder()
+	a.srv.h.ServeHTTP(resp, req)
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	require.Contains(t, resp.Body.String(), "dGVuYW50", "the header selects tenant-a, and the value is base64 of tenant")
+
+	_, _, err = client.KV().Get("k", &api.QueryOptions{Partition: "missing"})
+	require.ErrorContains(t, err, acl.ErrPartitionNotFound.Error())
+	_, _, err = client.KV().Get("k", &api.QueryOptions{Partition: "bad_name"})
+	require.ErrorContains(t, err, "Invalid query parameter \"partition\"")
+
+	// The peerings and the gossip pools are not in the partitions yet.
+	_, _, err = client.Peerings().List(ctx, &api.QueryOptions{Partition: "tenant-a"})
+	require.ErrorContains(t, err, "the peerings are only in the default partition")
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/agent/members?partition=tenant-a", http.NoBody)
+	req.Header.Set("X-Miso-Token", "root")
+	resp = httptest.NewRecorder()
+	a.srv.h.ServeHTTP(resp, req)
+	require.Contains(t, resp.Body.String(), "no gossip pool for the partition")
+
+	_, err = parts.Delete(ctx, "tenant-a", nil)
+	require.NoError(t, err)
+	got, _, err = parts.Read(ctx, "tenant-a", nil)
+	require.NoError(t, err)
+	require.NotNil(t, got.DeletedAt)
+	_, err = parts.Delete(ctx, "default", nil)
+	require.ErrorContains(t, err, "cannot delete the partition")
+}

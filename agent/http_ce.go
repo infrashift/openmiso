@@ -76,11 +76,15 @@ func (s *HTTPHandlers) validateEnterpriseIntentionNamespace(logName, ns string, 
 	return nil
 }
 
-// parseEntMetaNoWildcard is parseEntMeta without the wildcard namespace.
+// parseEntMetaNoWildcard is parseEntMeta without the wildcard namespace and
+// the wildcard partition.
 // The endpoints of the local agent use it, because each local service and
 // check is in one namespace (ADR-0024).
 func (s *HTTPHandlers) parseEntMetaNoWildcard(req *http.Request, entMeta *acl.EnterpriseMeta) error {
 	if _, err := requestNamespace(req, false); err != nil {
+		return err
+	}
+	if _, err := requestPartition(req, false); err != nil {
 		return err
 	}
 	return s.parseEntMeta(req, entMeta)
@@ -113,19 +117,58 @@ func (s *HTTPHandlers) enterpriseHandler(next http.Handler) http.Handler {
 	return next
 }
 
+// parseEntMetaPartition sets the partition of meta from the request
+// (ADR-0025). The query parameter "partition" comes first, then the header
+// X-Miso-Partition. A partition in the body comes before both, so
+// parseEntMetaPartition does not change a partition that meta already has.
+// When the request has no partition, the server uses the partition of the
+// token, or default. The server refuses a partition that does not exist.
 func (s *HTTPHandlers) parseEntMetaPartition(req *http.Request, meta *acl.EnterpriseMeta) error {
-	if headerAP := req.Header.Get("X-Miso-Partition"); headerAP != "" {
-		return HTTPError{
-			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid header: \"X-Miso-Partition\" - partitions are not supported yet",
-		}
+	partition, err := requestPartition(req, true)
+	if err != nil {
+		return err
 	}
-	if queryAP := req.URL.Query().Get("partition"); queryAP != "" {
-		return HTTPError{
-			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid query parameter: \"partition\" - partitions are not supported yet",
-		}
+	if meta != nil && meta.Partition == "" {
+		meta.Partition = partition
 	}
-
 	return nil
+}
+
+// requestPartition gives the normal form of the partition of the query
+// parameter "partition" or of the header X-Miso-Partition, or "". It
+// refuses an invalid name, and the wildcard when wildcardOK is false.
+func requestPartition(req *http.Request, wildcardOK bool) (string, error) {
+	source, partition := "query parameter \"partition\"", req.URL.Query().Get("partition")
+	if partition == "" {
+		source, partition = "header \"X-Miso-Partition\"", req.Header.Get("X-Miso-Partition")
+	}
+	if partition == "" {
+		return "", nil
+	}
+	partition = strings.ToLower(partition)
+	if partition == acl.WildcardPartitionName {
+		if wildcardOK {
+			return partition, nil
+		}
+		return "", HTTPError{StatusCode: http.StatusBadRequest, Reason: "Invalid " + source + ": this endpoint does not accept the wildcard partition"}
+	}
+	if err := acl.ValidatePartitionName(partition); err != nil {
+		return "", HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Invalid %s: %v", source, err)}
+	}
+	return acl.NormalizePartition(partition), nil
+}
+
+// agentGossipEnterpriseMeta gives the partition of a request to the gossip
+// endpoints of the agent: the partition of the request, else the partition
+// of the agent. The gossip endpoints do not accept the wildcard partition.
+func (s *HTTPHandlers) agentGossipEnterpriseMeta(req *http.Request) (*acl.EnterpriseMeta, error) {
+	partition, err := requestPartition(req, false)
+	if err != nil {
+		return nil, err
+	}
+	if partition == "" {
+		return s.agent.AgentEnterpriseMeta(), nil
+	}
+	meta := acl.NewEnterpriseMetaWithPartition(partition, "")
+	return &meta, nil
 }

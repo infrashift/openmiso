@@ -65,6 +65,8 @@ sources:
 - A token or a role links only the policies and the roles of its partition (OpenMiso decision).
 - A partition block gives read access to the partitions that it matches, like a namespace block (OpenMiso decision).
 - The policies `global-management` and `global-read-only` have a `partition_prefix` block with all the rules of a partition (OpenMiso decision).
+- The HTTP API reads the partition from the body, then the query parameter `partition`, then the header `X-Miso-Partition`. The token and then `default` give the partition of a request without one (OpenMiso decision).
+- Until step 6, a server refuses to join, list or remove the gossip members of a partition other than `default`. Until step 7, the peering endpoints refuse a partition other than `default` (OpenMiso decision).
 - The nodes, the coordinates, the peerings, the virtual IPs and the gateway services move into a partition. The ACL objects, the config entries, KV and the sessions get a partition with their namespace.
 
 ### Steps

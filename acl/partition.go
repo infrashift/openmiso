@@ -33,14 +33,3 @@ func ValidatePartitionName(name string) error {
 	}
 	return nil
 }
-
-// RequireDefaultPartition gives ErrPartitionNotFound when the partition of m
-// is not the default partition. TODO(ADR-0025): step 4 replaces it with a
-// check that the partition exists.
-func (m *EnterpriseMeta) RequireDefaultPartition() error {
-	m.NormalizePartition()
-	if p := m.PartitionOrEmpty(); p != "" {
-		return fmt.Errorf("%w: %q", ErrPartitionNotFound, p)
-	}
-	return nil
-}

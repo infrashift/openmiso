@@ -196,6 +196,5 @@ func (f *HTTPFlags) MergeOntoConfig(c *api.Config) {
 func (f *HTTPFlags) AddPartitionFlag(fs *flag.FlagSet) {
 	fs.Var(&f.partition, "partition",
 		"Specifies the admin partition to query. If not provided, the admin partition will be inferred "+
-			"from the request's ACL token, or will default to the `default` admin partition. "+
-			"Admin partitions are not supported yet.")
+			"from the request's ACL token, or will default to the `default` admin partition.")
 }

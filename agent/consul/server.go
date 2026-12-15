@@ -1625,6 +1625,9 @@ func (s *Server) RemoveFailedNode(node string, prune bool, entMeta *acl.Enterpri
 		removeFn = (*serf.Serf).RemoveFailedNode
 	}
 
+	if err := requireServerGossipPartition(entMeta.PartitionOrDefault()); err != nil {
+		return err
+	}
 	wanNode := node
 
 	// The Serf WAN pool stores members as node.datacenter

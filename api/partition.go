@@ -5,13 +5,13 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
 )
 
-// Partition is the configuration of one admin partition. Only Consul
-// Enterprise uses admin partitions.
+// Partition is the configuration of one admin partition (ADR-0025).
 type Partition struct {
 	// Name is the name of the partition.
 	Name string `json:"Name"`
@@ -19,6 +19,10 @@ type Partition struct {
 	// Description is information about the partition for the user. Consul
 	// does not use it.
 	Description string `json:"Description,omitempty"`
+
+	// DisableGossip stops the LAN gossip pool of the partition on the
+	// servers. Then no client agent can join the partition.
+	DisableGossip bool `json:"DisableGossip,omitempty" alias:"disable_gossip"`
 
 	// DeletedAt is the time when the server marked the partition for delete.
 	// It can be nil, so that the JSON encoder can omit it.
@@ -31,10 +35,32 @@ type Partition struct {
 	ModifyIndex uint64 `json:"ModifyIndex,omitempty"`
 }
 
+// UnmarshalJSON also accepts the snake case names of the fields.
+func (p *Partition) UnmarshalJSON(data []byte) error {
+	type Alias Partition
+	aux := struct {
+		DisableGossipSnake *bool      `json:"disable_gossip"`
+		DeletedAtSnake     *time.Time `json:"deleted_at"`
+		*Alias
+	}{
+		Alias: (*Alias)(p),
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	if aux.DisableGossipSnake != nil {
+		p.DisableGossip = *aux.DisableGossipSnake
+	}
+	if p.DeletedAt == nil {
+		p.DeletedAt = aux.DeletedAtSnake
+	}
+	return nil
+}
+
 // PartitionDefaultName is the name of the default partition.
 const PartitionDefaultName = "default"
 
-// Partitions gives access to the partition endpoints of Consul Enterprise.
+// Partitions gives access to the partition endpoints.
 type Partitions struct {
 	c *Client
 }

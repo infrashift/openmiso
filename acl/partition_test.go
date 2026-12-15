@@ -115,13 +115,3 @@ func TestEnterpriseMeta_PartitionHash(t *testing.T) {
 	require.NotEqual(t, hashOf(EnterpriseMeta{Partition: "ab", Namespace: "c"}), hashOf(EnterpriseMeta{Partition: "a", Namespace: "bc"}),
 		"the hash separates the partition from the namespace")
 }
-
-func TestEnterpriseMeta_RequireDefaultPartition(t *testing.T) {
-	t.Parallel()
-	require.NoError(t, (&EnterpriseMeta{}).RequireDefaultPartition())
-	m := EnterpriseMeta{Partition: "Default"}
-	require.NoError(t, m.RequireDefaultPartition())
-	require.Empty(t, m.Partition, "the check gives the partition its normal form")
-	require.ErrorIs(t, (&EnterpriseMeta{Partition: "p"}).RequireDefaultPartition(), ErrPartitionNotFound)
-	require.ErrorIs(t, (&EnterpriseMeta{Partition: WildcardPartitionName}).RequireDefaultPartition(), ErrPartitionNotFound)
-}

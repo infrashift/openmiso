@@ -594,8 +594,8 @@ func (s *HTTPHandlers) AgentMembers(resp http.ResponseWriter, req *http.Request)
 	}
 
 	// Get the request partition and default to that of the agent.
-	entMeta := s.agent.AgentEnterpriseMeta()
-	if err := s.parseEntMetaPartition(req, entMeta); err != nil {
+	entMeta, err := s.agentGossipEnterpriseMeta(req)
+	if err != nil {
 		return nil, err
 	}
 
@@ -676,8 +676,8 @@ func (s *HTTPHandlers) AgentJoin(resp http.ResponseWriter, req *http.Request) (i
 	}
 
 	// Get the request partition and default to that of the agent.
-	entMeta := s.agent.AgentEnterpriseMeta()
-	if err := s.parseEntMetaPartition(req, entMeta); err != nil {
+	entMeta, err := s.agentGossipEnterpriseMeta(req)
+	if err != nil {
 		return nil, err
 	}
 
@@ -737,8 +737,8 @@ func (s *HTTPHandlers) AgentForceLeave(resp http.ResponseWriter, req *http.Reque
 	}
 
 	// Get the request partition and default to that of the agent.
-	entMeta := s.agent.AgentEnterpriseMeta()
-	if err := s.parseEntMetaPartition(req, entMeta); err != nil {
+	entMeta, err := s.agentGossipEnterpriseMeta(req)
+	if err != nil {
 		return nil, err
 	}
 
