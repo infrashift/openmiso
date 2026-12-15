@@ -29,6 +29,12 @@ func (a Result) Identity() structs.ACLIdentity {
 	return a.ACLIdentity
 }
 
+// NamespaceDecision gives the decision to read or write the namespace name
+// itself (ADR-0024).
+func (a Result) NamespaceDecision(name string, write bool) acl.EnforcementDecision {
+	return acl.NamespaceDecisionOf(a.Authorizer, name, write)
+}
+
 // ToAllowAuthorizer gives an AllowAuthorizer that names the accessor in
 // each permission error.
 func (a Result) ToAllowAuthorizer() acl.AllowAuthorizer {

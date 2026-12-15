@@ -142,3 +142,30 @@ func TestEnterpriseMeta_FillAuthzContext(t *testing.T) {
 	m.FillAuthzContext(&ctx)
 	require.Equal(t, "", ctx.Namespace)
 }
+
+func TestNamespaceAccess(t *testing.T) {
+	blocks := testNamespacedAuthz(t, "",
+		`namespace: "team-a": policy: "write"
+namespace: "team-b": key_prefix: "": policy: "read"
+namespace: "team-c": policy: "deny"
+namespace_prefix: "ops-": policy: "read"`)
+	chained := NewChainedAuthorizer([]Authorizer{blocks, DenyAll()})
+
+	require.NoError(t, NamespaceWriteAllowed(chained, "team-a"))
+	require.NoError(t, NamespaceReadAllowed(chained, "team-a"))
+	require.Error(t, NamespaceWriteAllowed(chained, "team-b"), "a block without a policy gives only read")
+	require.NoError(t, NamespaceReadAllowed(chained, "team-b"))
+	require.Error(t, NamespaceReadAllowed(chained, "team-c"))
+	require.NoError(t, NamespaceReadAllowed(chained, "ops-1"))
+	require.Error(t, NamespaceWriteAllowed(chained, "ops-1"))
+	require.Error(t, NamespaceReadAllowed(chained, "other"))
+	require.NoError(t, NamespaceReadAllowed(chained, "default"), "a token in default can read default")
+
+	home := NewChainedAuthorizer([]Authorizer{testNamespacedAuthz(t, "team-x", `key_prefix: "": policy: "read"`), DenyAll()})
+	require.NoError(t, NamespaceReadAllowed(home, "team-x"), "a token can read its own namespace")
+	require.Error(t, NamespaceWriteAllowed(home, "team-x"))
+	require.Error(t, NamespaceReadAllowed(home, "default"))
+
+	require.NoError(t, NamespaceWriteAllowed(ManageAll(), "any"), "operator write gives each namespace")
+	require.NoError(t, NamespaceReadAllowed(AllowAll().ToAllowAuthorizer(), "any"))
+}

@@ -205,3 +205,58 @@ type NamespaceDeleteRequest struct {
 func (r *NamespaceDeleteRequest) RequestDatacenter() string {
 	return r.Datacenter
 }
+
+// NamespaceOp is the operation of a NamespaceApplyRequest.
+type NamespaceOp string
+
+const (
+	// NamespaceOpUpsert adds or replaces a namespace.
+	NamespaceOpUpsert NamespaceOp = "upsert"
+	// NamespaceOpDelete marks a namespace for delete. The leader then
+	// deletes its data and the namespace (ADR-0024).
+	NamespaceOpDelete NamespaceOp = "delete"
+)
+
+// NamespaceApplyRequest is the request of the RPC Namespace.Apply.
+type NamespaceApplyRequest struct {
+	// Datacenter is the target of the request.
+	Datacenter string
+	// Op is the operation.
+	Op NamespaceOp
+	// Namespace is the definition for an upsert. A delete uses only its
+	// name.
+	Namespace Namespace
+	WriteRequest
+}
+
+// RequestDatacenter gives the target datacenter of the request.
+func (r *NamespaceApplyRequest) RequestDatacenter() string {
+	return r.Datacenter
+}
+
+// NamespaceSpecificRequest is the request of the RPC Namespace.Read.
+type NamespaceSpecificRequest struct {
+	// Datacenter is the target of the request.
+	Datacenter string
+	// Name is the name of the namespace.
+	Name string
+	QueryOptions
+}
+
+// RequestDatacenter gives the target datacenter of the request.
+func (r *NamespaceSpecificRequest) RequestDatacenter() string {
+	return r.Datacenter
+}
+
+// NamespaceResponse is the response of the RPC Namespace.Read. Namespace
+// is nil when the namespace does not exist.
+type NamespaceResponse struct {
+	Namespace *Namespace
+	QueryMeta
+}
+
+// NamespaceListResponse is the response of the RPC Namespace.List.
+type NamespaceListResponse struct {
+	Namespaces []*Namespace
+	QueryMeta
+}

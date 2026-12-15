@@ -198,7 +198,8 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Step 3, batch 3a: the name keys of the ACL policies, the roles and the auth methods have the namespace. A token or a role can link a policy or a role of its namespace or of `default`. A token has the field `AuthMethodNamespace`. Done.
    - Step 3, batch 3b: the authorizer context has the namespace. The rules accept `namespace` and `namespace_prefix` blocks. The top-level rules of a token apply only in its namespace. A token outside `default` gets no global access and no node identity. Done.
    - Step 3, batch 3c: a server applies the policy defaults and the role defaults of the namespace of a token. It reads them each time that it resolves the token. Done.
-   - Step 3, batch 3d: an auth method in `default` accepts `NamespaceRules`. The first rule that matches a login gives the namespace of the token. This batch completes step 3. Next: step 4, the endpoints.
+   - Step 3, batch 3d: an auth method in `default` accepts `NamespaceRules`. The first rule that matches a login gives the namespace of the token. This batch completes step 3.
+   - Step 4, batch 4a: the RPC endpoint `Namespace` with `Apply`, `Read` and `List`, and the ACL checks of a namespace. A create waits until each server has the serf tag `ft_ns=1`. Next: batch 4b, the HTTP endpoints and `miso namespace`.
 2. Admin partitions.
 3. Audit logging of each HTTP request as JSON.
 4. Server operations: read replicas (servers that do not vote).

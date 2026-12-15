@@ -114,7 +114,7 @@ sources:
 
 - The HTTP endpoints are the five endpoints of the public API. The `partition` query parameter accepts only `default`.
 - An update replaces the definition. A `Name` in the body must be empty or the same as the name in the path (OpenMiso decision).
-- The RPC endpoints are `Namespace.Apply`, `Namespace.Read` and `Namespace.List`.
+- The RPC endpoints are `Namespace.Apply`, `Namespace.Read` and `Namespace.List`. `Namespace.Apply` has the operations `upsert` and `delete`. The server finds the ID of each ACL default by its ID or its name, first in the namespace and then in `default`. A read of a namespace that does not exist gives no namespace and no error.
 - `miso namespace` has the subcommands `create`, `read`, `update`, `write`, `delete` and `list`, with the flags of the public CLI documents. `update -merge-acls` and `update -merge-meta` merge in the CLI. `write` reads JSON or CUE, because CUE replaces HCL ([ADR-0007](/decisions/adr-0007-cue-replaces-hcl--01a260d9043e.md)).
 
 ### Delete
@@ -144,7 +144,7 @@ sources:
 1. The data model: `EnterpriseMeta.Namespace`, the name rules and `structs.Namespace`. Nothing writes another namespace.
 2. The state store: the namespace table, the raft types, the FSM, the index keys, the wildcards and the conversions. Batch 2a: the table, the raft types, the FSM, the snapshot and the serf tag. Batch 2b: the index keys of the catalog, the wildcards and the conversions. Batch 2c: the index keys of KV and sessions, and their write checks. Batch 2d: the index keys of the config entries and the intentions, and their write checks. Step 3 adds the index keys of the ACL tables.
 3. ACL: the authorizer context, the rules parser, the ACL objects in a namespace, the defaults and the auth methods. Batch 3a: the index keys of the ACL tables, the link scope and the write checks. Batch 3b: the authorizer context and the namespace blocks of the rules. Batch 3c: the resolver and the defaults of a namespace. Batch 3d: the namespace rules of the auth methods.
-4. The endpoints: RPC, HTTP, the namespace of a request, the local state of the agent and the CLI.
+4. The endpoints: RPC, HTTP, the namespace of a request, the local state of the agent and the CLI. Batch 4a: the RPC endpoint `Namespace` and its ACL checks. Batch 4b: the HTTP endpoints, the `api` module and `miso namespace`. Batch 4c: the namespace of each request and the namespace defaults on a client. Batch 4c also ends the guards of step 1. Batch 4d: the local state of the agent by namespace.
 5. The delete routine.
 6. The replication to the secondary datacenters.
 7. DNS, the upstreams, the intentions and the names of the mesh.

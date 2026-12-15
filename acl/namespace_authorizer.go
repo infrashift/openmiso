@@ -14,6 +14,15 @@ import (
 type namespacePrefixAuthorizer struct {
 	prefix string
 	authz  Authorizer
+	// policy is the access to the namespaces themselves.
+	policy string
+}
+
+// namespaceBlockAuthorizer is the authorizer of one namespace block.
+type namespaceBlockAuthorizer struct {
+	authz Authorizer
+	// policy is the access to the namespace itself.
+	policy string
 }
 
 // namespacedAuthorizer uses the rules of the namespace of each resource
@@ -27,7 +36,7 @@ type namespacedAuthorizer struct {
 	// homeAuthz has the top-level rules of the policies.
 	homeAuthz Authorizer
 	// exact has the authorizer of each namespace block.
-	exact map[string]Authorizer
+	exact map[string]namespaceBlockAuthorizer
 	// prefixes has the namespace_prefix blocks, the longest prefix first.
 	prefixes []namespacePrefixAuthorizer
 }
@@ -44,7 +53,7 @@ func newNamespacedAuthorizer(merged *Policy, home string, conf *Config) (*namesp
 	if err != nil {
 		return nil, err
 	}
-	a := &namespacedAuthorizer{home: home, homeAuthz: homeAuthz, exact: make(map[string]Authorizer)}
+	a := &namespacedAuthorizer{home: home, homeAuthz: homeAuthz, exact: make(map[string]namespaceBlockAuthorizer)}
 	if home != "" {
 		return a, nil
 	}
@@ -53,14 +62,14 @@ func newNamespacedAuthorizer(merged *Policy, home string, conf *Config) (*namesp
 		if err != nil {
 			return nil, err
 		}
-		a.exact[b.Name] = blockAuthz
+		a.exact[b.Name] = namespaceBlockAuthorizer{authz: blockAuthz, policy: b.Policy}
 	}
 	for _, b := range merged.NamespacePrefixes {
 		blockAuthz, err := newPolicyAuthorizerFromRules(&b.PolicyRules, conf)
 		if err != nil {
 			return nil, err
 		}
-		a.prefixes = append(a.prefixes, namespacePrefixAuthorizer{prefix: b.Name, authz: blockAuthz})
+		a.prefixes = append(a.prefixes, namespacePrefixAuthorizer{prefix: b.Name, authz: blockAuthz, policy: b.Policy})
 	}
 	sort.SliceStable(a.prefixes, func(i, j int) bool { return len(a.prefixes[i].prefix) > len(a.prefixes[j].prefix) })
 	return a, nil
@@ -76,8 +85,8 @@ func (a *namespacedAuthorizer) chain(ctx *AuthorizerContext) (out [maxNamespaceC
 		ns = a.home
 	}
 	name := NamespaceOrDefault(ns)
-	if blockAuthz, ok := a.exact[name]; ok {
-		out[n] = blockAuthz
+	if block, ok := a.exact[name]; ok {
+		out[n] = block.authz
 		n++
 	}
 	for _, p := range a.prefixes {
@@ -93,6 +102,46 @@ func (a *namespacedAuthorizer) chain(ctx *AuthorizerContext) (out [maxNamespaceC
 	}
 	assert.That(n <= maxNamespaceChain, "a namespace chain has at most three authorizers")
 	return out, n
+}
+
+// NamespaceDecision gives the decision to read or write the namespace name
+// itself (ADR-0024). A token can read its own namespace. The policy of the
+// exact block or of the longest prefix block gives the access. A block
+// without a policy gives read access.
+func (a *namespacedAuthorizer) NamespaceDecision(name string, write bool) EnforcementDecision {
+	name = NamespaceOrDefault(NormalizeNamespace(name))
+	if !write && name == NamespaceOrDefault(a.home) {
+		return Allow
+	}
+	policy, found := a.blockPolicy(name)
+	if !found {
+		return Default
+	}
+	if policy == "" {
+		policy = PolicyRead
+	}
+	access, err := AccessLevelFromString(policy)
+	if err != nil {
+		return Deny
+	}
+	if write {
+		return enforce(access, AccessWrite)
+	}
+	return enforce(access, AccessRead)
+}
+
+// blockPolicy gives the policy of the exact block or of the longest prefix
+// block of the namespace name. found is false when no block matches.
+func (a *namespacedAuthorizer) blockPolicy(name string) (policy string, found bool) {
+	if block, ok := a.exact[name]; ok {
+		return block.policy, true
+	}
+	for _, p := range a.prefixes {
+		if strings.HasPrefix(name, p.prefix) {
+			return p.policy, true
+		}
+	}
+	return "", false
 }
 
 // NodeWrite gives the decision to write the node. A token in a namespace
