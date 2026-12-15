@@ -29,7 +29,7 @@ func namespacesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       true,
 				Indexer: &memdb.StringFieldIndex{
-					Field:     "Name",
+					Field:     fieldName,
 					Lowercase: true,
 				},
 			},

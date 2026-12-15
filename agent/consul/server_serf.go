@@ -144,6 +144,10 @@ func (s *Server) setupSerfConfig(opts setupSerfOptions) (*serf.Config, error) {
 	// The leader writes a namespace only when each server has this flag.
 	conf.Tags["ft_ns"] = "1"
 
+	// Feature flag: this server knows the partition raft types (ADR-0025).
+	// The leader writes a partition only when each server has this flag.
+	conf.Tags["ft_ap"] = "1"
+
 	var subLoggerName string
 	if opts.WAN {
 		subLoggerName = logging.WAN

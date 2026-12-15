@@ -57,6 +57,9 @@ change it.
   for a manual test.
 - Each server sets the serf tag `ft_ns=1`. The tag tells the leader that the
   server can read namespaces (ADR-0024).
+- Each server sets the serf tag `ft_ap=1`. The tag tells the leader that the
+  server can read partitions. The metric `miso.fsm.partition` gives the time
+  of a partition write in the FSM (ADR-0025).
 - An ACL token has the field `AuthMethodNamespace`: the namespace of the auth
   method that made the token. It is empty for the namespace `default`
   (ADR-0024).

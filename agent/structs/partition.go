@@ -65,3 +65,36 @@ func (p *Partition) Clone() *Partition {
 	}
 	return &out
 }
+
+// PartitionUpsertRequest is the raft entry that adds or replaces a
+// partition (ADR-0025).
+type PartitionUpsertRequest struct {
+	// Datacenter is the target of the request.
+	Datacenter string
+	// Partition is the new definition.
+	Partition Partition
+
+	WriteRequest
+}
+
+// RequestDatacenter gives the target datacenter of the request.
+func (r *PartitionUpsertRequest) RequestDatacenter() string {
+	return r.Datacenter
+}
+
+// PartitionDeleteRequest is the raft entry that removes the row of a
+// partition. The delete routine sends it after it deletes the data of the
+// partition (ADR-0025).
+type PartitionDeleteRequest struct {
+	// Datacenter is the target of the request.
+	Datacenter string
+	// Name is the name of the partition.
+	Name string
+
+	WriteRequest
+}
+
+// RequestDatacenter gives the target datacenter of the request.
+func (r *PartitionDeleteRequest) RequestDatacenter() string {
+	return r.Datacenter
+}

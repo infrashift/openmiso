@@ -27,6 +27,7 @@ const (
 	metricAuthMethod     = "authmethod"
 	metricSystemMetadata = "system_metadata"
 	metricNamespace      = "namespace"
+	metricPartition      = "partition"
 	metricPeering        = "peering"
 	metricConfigEntry    = "config_entry"
 
@@ -131,6 +132,10 @@ func aclCommandSummaries() []prometheus.SummaryDefinition {
 			Name: []string{metricFSM, metricNamespace},
 			Help: "Measures the time it takes to apply a namespace operation to the FSM.",
 		},
+		{
+			Name: []string{metricFSM, metricPartition},
+			Help: "Measures the time it takes to apply a partition operation to the FSM.",
+		},
 		// TODO(kit): We make the config-entry fsm summaries from the request. We can
 		//  declare them statically when we know all of the names, but this patch does not do it.
 		//  We know the config-entries, so we must add these in the future.
@@ -182,7 +187,29 @@ func commandTable() map[structs.MessageType]unboundCommand {
 		structs.UpdateVirtualIPRequestType:      (*FSM).applyManualVirtualIPs,
 		structs.NamespaceUpsertRequestType:      (*FSM).applyNamespaceUpsert,
 		structs.NamespaceDeleteRequestType:      (*FSM).applyNamespaceDelete,
+		structs.PartitionUpsertRequestType:      (*FSM).applyPartitionUpsert,
+		structs.PartitionDeleteRequestType:      (*FSM).applyPartitionDelete,
 	}
+}
+
+// applyPartitionUpsert adds or replaces a partition (ADR-0025).
+func (c *FSM) applyPartitionUpsert(buf []byte, index uint64) interface{} {
+	var req structs.PartitionUpsertRequest
+	c.mustDecode(structs.Decode(buf, &req), "partition upsert request")
+
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricPartition}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opUpsert}})
+	return c.state.PartitionSet(index, &req.Partition)
+}
+
+// applyPartitionDelete removes a partition (ADR-0025).
+func (c *FSM) applyPartitionDelete(buf []byte, index uint64) interface{} {
+	var req structs.PartitionDeleteRequest
+	c.mustDecode(structs.Decode(buf, &req), "partition delete request")
+
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricPartition}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opDelete}})
+	return c.state.PartitionDelete(index, req.Name)
 }
 
 // applyNamespaceUpsert adds or replaces a namespace (ADR-0024).

@@ -91,6 +91,8 @@ const (
 	UpdateVirtualIPRequestType                  = 43
 	NamespaceUpsertRequestType                  = 44 // ADR-0024.
 	NamespaceDeleteRequestType                  = 45 // ADR-0024.
+	PartitionUpsertRequestType                  = 46 // ADR-0025.
+	PartitionDeleteRequestType                  = 47 // ADR-0025.
 )
 
 const (
@@ -159,6 +161,8 @@ var requestTypeStrings = map[MessageType]string{
 	UpdateVirtualIPRequestType:      "UpdateManualVirtualIPRequestType",
 	NamespaceUpsertRequestType:      "NamespaceUpsert",
 	NamespaceDeleteRequestType:      "NamespaceDelete",
+	PartitionUpsertRequestType:      "PartitionUpsert",
+	PartitionDeleteRequestType:      "PartitionDelete",
 }
 
 const (

@@ -40,7 +40,7 @@ func preparedQueriesTableSchema() *memdb.TableSchema {
 				AllowMissing: true,
 				Unique:       true,
 				Indexer: &memdb.StringFieldIndex{
-					Field:     "Name",
+					Field:     fieldName,
 					Lowercase: true,
 				},
 			},

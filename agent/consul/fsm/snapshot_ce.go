@@ -49,6 +49,7 @@ func restorerTable() map[structs.MessageType]restorer {
 		structs.PeeringTrustBundleWriteType:  restorePeeringTrustBundle,
 		structs.PeeringSecretsWriteType:      restorePeeringSecrets,
 		structs.NamespaceUpsertRequestType:   restoreNamespace,
+		structs.PartitionUpsertRequestType:   restorePartition,
 	}
 }
 
@@ -56,6 +57,7 @@ func restorerTable() map[structs.MessageType]restorer {
 func persistCE(s *snapshot, sink raft.SnapshotSink, encoder *codec.Encoder) error {
 	// semscope: allow(NASA-P10-09) the list holds one persist method for each record group.
 	persisters := []func(raft.SnapshotSink, *codec.Encoder) error{
+		s.persistPartitions,
 		s.persistNamespaces,
 		s.persistVirtualIPs,
 		s.persistNodes,
@@ -375,6 +377,17 @@ func (s *snapshot) persistSystemMetadata(sink raft.SnapshotSink, encoder *codec.
 	return persistSlice(sink, encoder, structs.SystemMetadataRequestType, entries)
 }
 
+// persistPartitions writes a record for each partition row (ADR-0025). The
+// records come first, so a restore has the partitions before their
+// namespaces and their data.
+func (s *snapshot) persistPartitions(sink raft.SnapshotSink, encoder *codec.Encoder) error {
+	partitions, err := s.state.Partitions()
+	if err != nil {
+		return err
+	}
+	return persistSlice(sink, encoder, structs.PartitionUpsertRequestType, partitions)
+}
+
 // persistNamespaces writes a record for each namespace row (ADR-0024). The
 // records come first, so a restore has the namespaces before their data.
 func (s *snapshot) persistNamespaces(sink raft.SnapshotSink, encoder *codec.Encoder) error {
@@ -625,6 +638,15 @@ func restoreSystemMetadata(_ *SnapshotHeader, restore *state.Restore, decoder *c
 		return err
 	}
 	return restore.SystemMetadataEntry(&req)
+}
+
+// restorePartition adds a partition row from a snapshot record.
+func restorePartition(_ *SnapshotHeader, restore *state.Restore, decoder *codec.Decoder) error {
+	var p structs.Partition
+	if err := decoder.Decode(&p); err != nil {
+		return err
+	}
+	return restore.Partition(&p)
 }
 
 // restoreNamespace adds a namespace row from a snapshot record.
