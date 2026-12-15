@@ -112,8 +112,9 @@ func catalogUpdateNodeExtinctionIndex(tx WriteTxn, idx uint64, _ *acl.Enterprise
 }
 
 func catalogInsertNode(tx WriteTxn, node *structs.Node) error {
-	// The store keeps no partition. TODO(ADR-0013): Phase 7 adds partitions.
-	node.Partition = ""
+	// The store keeps the normal form of the partition: "" is the default
+	// partition (ADR-0025).
+	node.Partition = acl.NormalizePartition(node.Partition)
 
 	// Insert the node and update the index.
 	if err := tx.Insert(tableNodes, node); err != nil {
@@ -312,6 +313,11 @@ func (s *Store) ValidateRegisterRequest(req *structs.RegisterRequest) (*acl.Ente
 func checkRegisterNamespacesTxn(tx ReadTxn, req *structs.RegisterRequest) error {
 	metas := []*acl.EnterpriseMeta{&req.EnterpriseMeta}
 	if req.Service != nil {
+		// A service instance is in the partition of its node (ADR-0025).
+		if !acl.EqualPartitions(req.PartitionOrDefault(), req.Service.PartitionOrDefault()) {
+			return fmt.Errorf("service partition %q does not match node partition %q",
+				req.Service.PartitionOrDefault(), req.PartitionOrDefault())
+		}
 		metas = append(metas, &req.Service.EnterpriseMeta)
 	}
 	if req.Check != nil {

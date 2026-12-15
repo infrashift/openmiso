@@ -212,8 +212,8 @@ func TestKVKey_Partition(t *testing.T) {
 	require.NotEqual(t, delayKey("k", &acl.EnterpriseMeta{Partition: "p1"}), delayKey("k", &acl.EnterpriseMeta{Partition: "p2"}))
 }
 
-// TestNodeKeys_Partition writes the rows in the tables, because the catalog
-// refuses a partition other than default until batch 2e of ADR-0025.
+// TestNodeKeys_Partition writes the rows in the tables directly, so that it
+// checks only the keys. TestStore_WritesInPartition checks the writes.
 func TestNodeKeys_Partition(t *testing.T) {
 	t.Parallel()
 	s := testStateStore(t)
@@ -274,4 +274,66 @@ func TestNodeKeys_Partition(t *testing.T) {
 
 	_, _, err = s.GetNode("n1", structs.NodeEnterpriseMetaInPartition(acl.WildcardPartitionName), "")
 	require.ErrorContains(t, err, errNodeKeyWildcardPartition.Error())
+}
+
+func TestStore_WritesInPartition(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+	p1 := acl.NewEnterpriseMetaWithPartition("p1", "")
+	register := func(idx uint64, partition, svcPartition string) error {
+		return s.EnsureRegistration(idx, &structs.RegisterRequest{
+			Node: "n1", Address: "10.0.0.1", EnterpriseMeta: acl.NewEnterpriseMetaWithPartition(partition, ""),
+			Service: &structs.NodeService{ID: "web", Service: "web", EnterpriseMeta: acl.NewEnterpriseMetaWithPartition(svcPartition, "")},
+			Check:   &structs.HealthCheck{Node: "n1", CheckID: "c1", Name: "c1", EnterpriseMeta: acl.NewEnterpriseMetaWithPartition(partition, "")},
+		})
+	}
+
+	require.ErrorIs(t, register(1, "p1", "p1"), acl.ErrPartitionNotFound, "a write needs its partition")
+	require.ErrorIs(t, s.EnsureNode(1, &structs.Node{Node: "n1", Address: "10.0.0.1", Partition: "p1"}), acl.ErrPartitionNotFound)
+	require.ErrorIs(t, s.KVSSet(1, &structs.DirEntry{Key: "k", Value: []byte("p1"), EnterpriseMeta: p1}), acl.ErrPartitionNotFound)
+
+	require.NoError(t, s.PartitionSet(2, &structs.Partition{Name: "p1"}))
+	require.ErrorContains(t, register(3, "p1", ""), "does not match node partition")
+	require.NoError(t, register(4, "p1", "p1"))
+	require.NoError(t, register(5, "", ""))
+	require.NoError(t, s.KVSSet(6, &structs.DirEntry{Key: "k", Value: []byte("p1"), EnterpriseMeta: p1}))
+	require.NoError(t, s.KVSSet(7, &structs.DirEntry{Key: "k", Value: []byte("default")}))
+	require.NoError(t, s.NamespaceSet(8, &structs.Namespace{Name: "team-a", Partition: "p1"}))
+	require.ErrorIs(t, s.KVSSet(9, &structs.DirEntry{Key: "k", EnterpriseMeta: acl.NewEnterpriseMetaWithPartition("p1", "team-b")}),
+		acl.ErrNamespaceNotFound)
+
+	_, nodes, err := s.ServiceNodes(nil, "web", &p1, "")
+	require.NoError(t, err)
+	require.Len(t, nodes, 1, "each partition has its own instance of web on its own node n1")
+	require.Equal(t, "p1", nodes[0].PartitionOrDefault())
+	_, checks, err := s.NodeChecks(nil, "n1", &p1, "")
+	require.NoError(t, err)
+	require.Len(t, checks, 1)
+	_, entry, err := s.KVSGet(nil, "k", &p1)
+	require.NoError(t, err)
+	require.Equal(t, "p1", string(entry.Value))
+	_, entry, err = s.KVSGet(nil, "k", nil)
+	require.NoError(t, err)
+	require.Equal(t, "default", string(entry.Value), "two partitions can have the same KV key")
+
+	now := time.Now()
+	require.NoError(t, s.PartitionSet(10, &structs.Partition{Name: "p1", DeletedAt: &now}))
+	require.ErrorIs(t, register(11, "p1", "p1"), acl.ErrPartitionBeingDeleted)
+	require.ErrorIs(t, s.KVSSet(11, &structs.DirEntry{Key: "k2", EnterpriseMeta: p1}), acl.ErrPartitionBeingDeleted)
+}
+
+func TestEventSubjectService_Tenancy(t *testing.T) {
+	t.Parallel()
+	subject := func(partition, ns, peer string) string {
+		return EventSubjectService{Key: "Web", EnterpriseMeta: acl.NewEnterpriseMetaWithPartition(partition, ns), PeerName: peer}.String()
+	}
+	require.Equal(t, "web", subject("", "", ""), "the default partition and namespace keep the old form")
+	require.Equal(t, "web", subject("Default", "default", ""))
+	require.Equal(t, "peer1/web", subject("", "", "peer1"))
+	require.Equal(t, "default/team-a/web", subject("", "team-a", ""))
+	require.Equal(t, "p1/default/web", subject("p1", "", ""))
+	require.Equal(t, "peer1/p1/team-a/web", subject("p1", "team-a", "peer1"))
+
+	override := EventSubjectService{Key: "web", overrideKey: "api", overrideNamespace: "team-b", overridePartition: "p2"}
+	require.Equal(t, "p2/team-b/api", override.String())
 }

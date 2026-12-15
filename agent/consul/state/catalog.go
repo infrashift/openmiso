@@ -373,6 +373,9 @@ func (s *Store) ensureNodeCASTxn(tx WriteTxn, idx uint64, node *structs.Node) (b
 // ensureNodeTxn writes a node in tx. A node with the ID of a stored node and
 // a different name renames the stored node.
 func (s *Store) ensureNodeTxn(tx WriteTxn, idx uint64, preserveIndexes bool, node *structs.Node) error {
+	if err := partitionWriteCheckTxn(tx, node.GetEnterpriseMeta().PartitionOrEmpty()); err != nil {
+		return err
+	}
 	n, err := s.storedNodeForWriteTxn(tx, idx, node)
 	if err != nil {
 		return err

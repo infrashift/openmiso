@@ -23,8 +23,9 @@ func updateCoordinatesIndexes(tx WriteTxn, idx uint64, _ *acl.EnterpriseMeta) er
 }
 
 func ensureCoordinateTxn(tx WriteTxn, idx uint64, coord *structs.Coordinate) error {
-	// The state store keeps the partition empty.
-	coord.Partition = ""
+	// The store keeps the normal form of the partition: "" is the default
+	// partition (ADR-0025).
+	coord.Partition = acl.NormalizePartition(coord.Partition)
 
 	if err := tx.Insert(tableCoordinates, coord); err != nil {
 		return fmt.Errorf("failed inserting coordinate: %w", err)

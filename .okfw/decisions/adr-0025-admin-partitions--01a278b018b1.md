@@ -69,7 +69,7 @@ sources:
 3. ACL: the `partition` and `partition_prefix` blocks, the token in a partition, and the resolver.
 4. The endpoints: RPC, HTTP, `miso partition`, the partition of a request, and the `partition` setting of a client agent.
 5. The delete routine: it deletes the namespaces of the partition first, and then the partition.
-6. Gossip: the LAN gossip pool of each partition and `DisableGossip`. Open question for the user (see below).
+6. Gossip: the LAN gossip pool of each partition and `DisableGossip`. The user decided this (see Gossip).
 7. DNS and the mesh: the `.ap` labels, `destination_partition` and the partition consumers of `exported-services`. Also the SPIFFE IDs and the SNI names.
 8. The end: the end conditions.
 

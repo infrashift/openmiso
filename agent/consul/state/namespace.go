@@ -252,11 +252,11 @@ func (s *Store) NamespaceList(ws memdb.WatchSet, partition string) (uint64, []*s
 }
 
 // namespaceWriteCheckTxn gives an error when a write cannot go into the
-// namespace: the namespace is not there, or it has a delete request. The
-// default namespace always accepts writes. Until step 4 of ADR-0025, a write
-// must be in the default partition.
+// partition or the namespace: it is not there, or it has a delete request.
+// The default namespace of a partition accepts writes when the partition
+// accepts them. See partitionWriteCheckTxn.
 func namespaceWriteCheckTxn(tx ReadTxn, entMeta *acl.EnterpriseMeta) error {
-	if err := entMeta.RequireDefaultPartition(); err != nil {
+	if err := partitionWriteCheckTxn(tx, entMeta.PartitionOrEmpty()); err != nil {
 		return err
 	}
 	name := acl.NormalizeNamespace(entMeta.NamespaceOrEmpty())
