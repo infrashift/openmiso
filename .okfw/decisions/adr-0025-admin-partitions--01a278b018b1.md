@@ -115,6 +115,16 @@ A client agent in a partition puts a request with no partition into its partitio
 - 7c: the partition consumers of `exported-services`.
 - 7d-1: the partition in the identity of a service, an agent and a mesh gateway. This is the SPIFFE ID of a CSR and the Envoy node. Batch 7b already gives the partition to the SNI names.
 - 7d-2: the partition of the source and the destination of an intention.
+- 7d-3: the services of other partitions as upstreams of a transparent proxy. The intention topology uses the services of all partitions. It must use only the services in the partition of the proxy and the services that other partitions export to it.
+
+#### Design of batch 7d-2 (OpenMiso decision)
+
+- An intention is in the partition of its destination. A token needs `intentions:write` on the destination in that partition. A token with `intentions:read` on one end can read the intention.
+- An empty partition in an intention request is the partition of the token. An empty partition of a source in a `service-intentions` entry is the partition of the entry.
+- When an entry is not in `default`, a source in `default` keeps the name `default`. Without the name, the next write of the entry moves the source to the partition of the entry. The same rule applies to the namespaces.
+- A partition name in an intention must be exact. The destination partition must exist.
+- An intention with an ID (the legacy endpoints) can only be in the `default` partition.
+- The authorize endpoint (`/v1/agent/connect/authorize`) still refuses a client from another partition.
 
 Security note for batch 7d-1 (OpenMiso decision): the CE stubs dropped the partition of a SPIFFE ID before the ACL check of the CA. So a token for `web` in `default` could get a certificate for `web` in `p1`. The CA now does the check in the partition of the SPIFFE ID. It also refuses a CSR with a partition or a namespace that is not an exact name. The reason is that the ACL check uses the token values for a wildcard.
 

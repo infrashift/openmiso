@@ -177,6 +177,9 @@ func (s *Intention) computeApplyChangesLegacyCreate(
 		args.Intention.SourceType = structs.IntentionSourceConsul
 	}
 
+	if err := refuseLegacyPartition(args.Intention); err != nil {
+		return nil, err
+	}
 	if err := s.validateEnterpriseIntention(args.Intention); err != nil {
 		return nil, err
 	}
@@ -240,6 +243,9 @@ func (s *Intention) computeApplyChangesLegacyUpdate(
 		args.Intention.SourceType = structs.IntentionSourceConsul
 	}
 
+	if err := refuseLegacyPartition(args.Intention); err != nil {
+		return nil, err
+	}
 	if err := s.validateEnterpriseIntention(args.Intention); err != nil {
 		return nil, err
 	}
@@ -288,6 +294,13 @@ func (s *Intention) computeApplyChangesUpsert(
 			"destination", dn.String(),
 			"accessorID", acl.AliasIfAnonymousToken(accessorID))
 		return nil, acl.ErrPermissionDenied
+	}
+
+	if err := s.srv.validateEnterpriseIntentionPartition(args.Intention.SourcePartition); err != nil {
+		return nil, fmt.Errorf("invalid source partition %q: %w", args.Intention.SourcePartition, err)
+	}
+	if err := s.srv.validateEnterpriseIntentionPartition(args.Intention.DestinationPartition); err != nil {
+		return nil, fmt.Errorf("invalid destination partition %q: %w", args.Intention.DestinationPartition, err)
 	}
 
 	_, prevEntry, err := s.srv.fsm.State().ConfigEntry(nil, structs.ServiceIntentions, args.Intention.DestinationName, args.Intention.DestinationEnterpriseMeta())
@@ -407,7 +420,18 @@ func (s *Intention) Get(args *structs.IntentionQueryRequest, reply *structs.Inde
 	}
 
 	if args.Exact != nil {
-		// Finish defaulting the namespace fields.
+		// Give the empty partitions and namespaces the values of the token.
+		if args.Exact.SourcePartition == "" && args.Exact.SourcePeer == "" {
+			args.Exact.SourcePartition = entMeta.PartitionOrDefault()
+		}
+		if args.Exact.DestinationPartition == "" {
+			args.Exact.DestinationPartition = entMeta.PartitionOrDefault()
+		}
+		for _, partition := range []string{args.Exact.SourcePartition, args.Exact.DestinationPartition} {
+			if err := s.srv.validateEnterpriseIntentionPartition(partition); err != nil {
+				return fmt.Errorf("invalid partition %q: %w", partition, err)
+			}
+		}
 		if args.Exact.SourceNS == "" {
 			args.Exact.SourceNS = entMeta.NamespaceOrDefault()
 		}
@@ -689,6 +713,12 @@ func (s *Intention) Check(args *structs.IntentionQueryRequest, reply *structs.In
 		return fmt.Errorf("Invalid destination namespace %q: %v", query.DestinationNS, err)
 	}
 
+	for _, partition := range []string{query.SourcePartition, query.DestinationPartition} {
+		if err = s.srv.validateEnterpriseIntentionPartition(partition); err != nil {
+			return fmt.Errorf("invalid partition %q: %w", partition, err)
+		}
+	}
+
 	if query.SourceType != structs.IntentionSourceConsul {
 		return fmt.Errorf("unsupported SourceType: %q", query.SourceType)
 	}
@@ -753,6 +783,16 @@ func (s *Intention) Check(args *structs.IntentionQueryRequest, reply *structs.In
 	}
 	reply.Allowed = decision.Allowed
 
+	return nil
+}
+
+// refuseLegacyPartition gives an error when an intention with an ID has a
+// partition other than default. Only the exact endpoints have partitions
+// (ADR-0025).
+func refuseLegacyPartition(ixn *structs.Intention) error {
+	if !acl.IsDefaultPartition(ixn.SourcePartition) || !acl.IsDefaultPartition(ixn.DestinationPartition) {
+		return errors.New("an intention with an ID can only be in the default partition")
+	}
 	return nil
 }
 

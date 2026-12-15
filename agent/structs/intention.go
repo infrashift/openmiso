@@ -483,6 +483,9 @@ func (x *Intention) ToSourceIntention(legacy bool) *SourceIntention {
 		LegacyCreateTime: &ct,
 		LegacyUpdateTime: &ut,
 	}
+	if x.SourcePeer == "" && x.SourceSamenessGroup == "" {
+		keepDefaultNames(&src.EnterpriseMeta, x.DestinationEnterpriseMeta())
+	}
 	if !legacy {
 		src.Permissions = x.Permissions
 	}
@@ -717,7 +720,7 @@ type IntentionQueryExact struct {
 	SourceNS, SourceName           string
 	DestinationNS, DestinationName string
 
-	// TODO(partitions): check query works with partitions
+	// An empty partition is the partition of the token (ADR-0025).
 	SourcePartition      string `json:",omitempty"`
 	DestinationPartition string `json:",omitempty"`
 

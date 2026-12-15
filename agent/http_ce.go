@@ -60,11 +60,10 @@ func (s *HTTPHandlers) validateEnterpriseIntentionPartition(logName, partition s
 		return nil
 	}
 
-	// No special handling for wildcard namespaces as they are pointless in CE.
-
+	// Only the legacy endpoints call this function (ADR-0025).
 	return HTTPError{
 		StatusCode: http.StatusBadRequest,
-		Reason:     "Invalid " + logName + "(" + partition + ")" + ": partitions are not supported yet",
+		Reason:     "Invalid " + logName + "(" + partition + ")" + ": an intention with an ID can only be in the default partition",
 	}
 }
 

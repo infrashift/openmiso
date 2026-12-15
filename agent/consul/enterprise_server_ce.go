@@ -5,9 +5,7 @@ package consul
 
 import (
 	"context"
-	"errors"
 	"net"
-	"strings"
 
 	"github.com/hashicorp/serf/serf"
 
@@ -66,15 +64,7 @@ func (s *Server) validateEnterpriseRequest(entMeta *acl.EnterpriseMeta, write bo
 }
 
 func (s *Server) validateEnterpriseIntentionPartition(partition string) error {
-	if partition == "" {
-		return nil
-	} else if strings.ToLower(partition) == "default" {
-		return nil
-	}
-
-	// No special handling for wildcard partitions as they are pointless in CE.
-
-	return errors.New("partitions are not supported yet")
+	return structs.ValidateIntentionPartition(partition)
 }
 
 // validateEnterpriseIntentionNamespace refuses an invalid namespace name in

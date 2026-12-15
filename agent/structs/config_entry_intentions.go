@@ -131,24 +131,24 @@ func (e *ServiceIntentionsConfigEntry) ToIntention(src *SourceIntention) *Intent
 	}
 
 	ixn := &Intention{
-		ID:                   src.LegacyID,
-		Description:          src.Description,
-		SourcePeer:           src.Peer,
-		SourceSamenessGroup:  src.SamenessGroup,
-		SourcePartition:      src.PartitionOrEmpty(),
-		SourceNS:             src.NamespaceOrDefault(),
-		SourceName:           src.Name,
-		SourceType:           src.Type,
-		JWT:                  e.JWT,
-		Action:               src.Action,
-		Permissions:          src.Permissions,
-		Meta:                 meta,
-		Precedence:           src.Precedence,
-		DestinationPartition: e.PartitionOrEmpty(),
-		DestinationNS:        e.NamespaceOrDefault(),
-		DestinationName:      e.Name,
-		RaftIndex:            e.RaftIndex,
+		ID:                  src.LegacyID,
+		Description:         src.Description,
+		SourcePeer:          src.Peer,
+		SourceSamenessGroup: src.SamenessGroup,
+		SourceNS:            src.NamespaceOrDefault(),
+		SourceName:          src.Name,
+		SourceType:          src.Type,
+		JWT:                 e.JWT,
+		Action:              src.Action,
+		Permissions:         src.Permissions,
+		Meta:                meta,
+		Precedence:          src.Precedence,
+		DestinationNS:       e.NamespaceOrDefault(),
+		DestinationName:     e.Name,
+		RaftIndex:           e.RaftIndex,
 	}
+
+	ixn.setPartitions(src.PartitionOrEmpty(), e.PartitionOrEmpty())
 
 	if src.LegacyCreateTime != nil {
 		ixn.CreatedAt = *src.LegacyCreateTime
@@ -546,8 +546,7 @@ func (e *ServiceIntentionsConfigEntry) normalize(legacyWrite bool) error {
 			// since they are mutually exclusive with partition.
 			src.EnterpriseMeta.NormalizeNamespace()
 		} else {
-			src.EnterpriseMeta.MergeNoWildcard(&e.EnterpriseMeta)
-			src.EnterpriseMeta.Normalize()
+			normalizeSourceMeta(&src.EnterpriseMeta, &e.EnterpriseMeta)
 		}
 
 		// Compute the precedence only AFTER normalizing namespaces since the
