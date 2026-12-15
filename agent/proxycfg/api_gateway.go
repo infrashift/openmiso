@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"slices"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/leafcert"
@@ -255,8 +254,8 @@ func (h *handlerAPIGateway) watchListenerRefs(ctx context.Context, ag *configSna
 func stopDetachedRefs(ag *configSnapshotAPIGateway, seenRefs map[structs.ResourceReference]struct{}) {
 	ag.HTTPRoutes.ForEachKey(func(ref structs.ResourceReference) bool {
 		if _, ok := seenRefs[ref]; !ok {
-			ag.Upstreams.delete(ref)
-			ag.UpstreamsSet.delete(ref)
+			ag.Upstreams.delete(&ref)
+			ag.UpstreamsSet.delete(&ref)
 			ag.HTTPRoutes.CancelWatch(ref)
 		}
 		return true
@@ -264,8 +263,8 @@ func stopDetachedRefs(ag *configSnapshotAPIGateway, seenRefs map[structs.Resourc
 
 	ag.TCPRoutes.ForEachKey(func(ref structs.ResourceReference) bool {
 		if _, ok := seenRefs[ref]; !ok {
-			ag.Upstreams.delete(ref)
-			ag.UpstreamsSet.delete(ref)
+			ag.Upstreams.delete(&ref)
+			ag.UpstreamsSet.delete(&ref)
 			ag.TCPRoutes.CancelWatch(ref)
 		}
 		return true
@@ -344,7 +343,7 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 		EnterpriseMeta: *resp.Entry.GetEnterpriseMeta(),
 	}
 
-	parents, services, protocol, err := setRouteEntry(snap, ref, resp.Entry)
+	parents, services, protocol, err := setRouteEntry(snap, &ref, resp.Entry)
 	if err != nil {
 		return err
 	}
@@ -363,9 +362,9 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 	}
 
 	for listener, set := range upstreams {
-		snap.APIGateway.Upstreams.set(ref, listener, set)
+		snap.APIGateway.Upstreams.set(&ref, listener, set)
 	}
-	snap.APIGateway.UpstreamsSet.set(ref, seenUpstreamIDs)
+	snap.APIGateway.UpstreamsSet.set(&ref, seenUpstreamIDs)
 
 	// Stop the watches of the upstreams and the discovery chains that no
 	// route uses.
@@ -375,10 +374,10 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 
 // setRouteEntry stores an http-route or a tcp-route config entry. It returns
 // the parents of the route, its services and its protocol.
-func setRouteEntry(snap *ConfigSnapshot, ref structs.ResourceReference, entry structs.ConfigEntry) (parents []structs.ResourceReference, services []structs.ServiceName, protocol string, err error) {
+func setRouteEntry(snap *ConfigSnapshot, ref *structs.ResourceReference, entry structs.ConfigEntry) (parents []structs.ResourceReference, services []structs.ServiceName, protocol string, err error) {
 	switch route := entry.(type) {
 	case *structs.HTTPRouteConfigEntry:
-		snap.APIGateway.HTTPRoutes.Set(ref, route)
+		snap.APIGateway.HTTPRoutes.Set(*ref, route)
 		for i := range route.Rules {
 			for j := range route.Rules[i].Services {
 				services = append(services, route.Rules[i].Services[j].ServiceName())
@@ -386,7 +385,7 @@ func setRouteEntry(snap *ConfigSnapshot, ref structs.ResourceReference, entry st
 		}
 		return route.Parents, services, protocolHTTP, nil
 	case *structs.TCPRouteConfigEntry:
-		snap.APIGateway.TCPRoutes.Set(ref, route)
+		snap.APIGateway.TCPRoutes.Set(*ref, route)
 		for i := range route.Services {
 			services = append(services, route.Services[i].ServiceName())
 		}
@@ -402,9 +401,13 @@ func setRouteEntry(snap *ConfigSnapshot, ref structs.ResourceReference, entry st
 func (h *handlerAPIGateway) bindRouteService(snap *ConfigSnapshot, service *structs.ServiceName, parents []structs.ResourceReference, protocol string, upstreams map[APIGatewayListenerKey]structs.Upstreams) {
 	for name := range snap.APIGateway.Listeners {
 		listener := snap.APIGateway.Listeners[name]
-		bound := slices.ContainsFunc(parents, func(parent structs.ResourceReference) bool {
-			return h.referenceIsForListener(parent, &listener, snap)
-		})
+		bound := false
+		for i := range parents {
+			if h.referenceIsForListener(&parents[i], &listener, snap) {
+				bound = true
+				break
+			}
+		}
 		if !bound {
 			continue
 		}
@@ -481,7 +484,7 @@ func (h *handlerAPIGateway) recompileDiscoveryChains(snap *ConfigSnapshot) error
 // listener. The kind and the name must match the api-gateway config entry
 // that holds the listener. The reference must have no section name, or the
 // name of the listener as its section name.
-func (h *handlerAPIGateway) referenceIsForListener(ref structs.ResourceReference, listener *structs.APIGatewayListener, snap *ConfigSnapshot) bool {
+func (h *handlerAPIGateway) referenceIsForListener(ref *structs.ResourceReference, listener *structs.APIGatewayListener, snap *ConfigSnapshot) bool {
 	if ref.Kind != structs.APIGateway && ref.Kind != "" {
 		return false
 	}

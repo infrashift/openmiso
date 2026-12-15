@@ -2813,7 +2813,7 @@ func TestStateStore_Peering_ListDeleted(t *testing.T) {
 
 		err := tx.Insert(tablePeering, &pbpeering.Peering{
 			Name:        "foo",
-			Partition:   acl.DefaultPartitionName,
+			Partition:   "",
 			ID:          testFooPeerID,
 			DeletedAt:   timestamppb.New(time.Now()),
 			CreateIndex: 1,
@@ -2823,7 +2823,7 @@ func TestStateStore_Peering_ListDeleted(t *testing.T) {
 
 		err = tx.Insert(tablePeering, &pbpeering.Peering{
 			Name:        "bar",
-			Partition:   acl.DefaultPartitionName,
+			Partition:   "",
 			ID:          testBarPeerID,
 			CreateIndex: 2,
 			ModifyIndex: 2,
@@ -2832,7 +2832,7 @@ func TestStateStore_Peering_ListDeleted(t *testing.T) {
 
 		err = tx.Insert(tablePeering, &pbpeering.Peering{
 			Name:        "baz",
-			Partition:   acl.DefaultPartitionName,
+			Partition:   "",
 			ID:          testBazPeerID,
 			DeletedAt:   timestamppb.New(time.Now()),
 			CreateIndex: 3,

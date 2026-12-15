@@ -1061,7 +1061,7 @@ func TestStore_IntentionMatch_ConfigEntries(t *testing.T) {
 					{
 						Action:               structs.IntentionActionAllow,
 						SourceType:           structs.IntentionSourceConsul,
-						DestinationPartition: acl.DefaultPartitionName,
+						DestinationPartition: "",
 						DestinationNS:        "default",
 						DestinationName:      "foo",
 						SourcePeer:           "bar",
@@ -1073,7 +1073,7 @@ func TestStore_IntentionMatch_ConfigEntries(t *testing.T) {
 					{
 						Action:               structs.IntentionActionAllow,
 						SourceType:           structs.IntentionSourceConsul,
-						DestinationPartition: acl.DefaultPartitionName,
+						DestinationPartition: "",
 						DestinationNS:        "default",
 						DestinationName:      "foo",
 						SourcePeer:           "baz",
@@ -1628,7 +1628,7 @@ func TestStore_IntentionDecision(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			entry := structs.IntentionMatchEntry{
 				Namespace: structs.IntentionDefaultNamespace,
-				Partition: acl.DefaultPartitionName,
+				Partition: "",
 				Name:      tc.src,
 			}
 			_, intentions, err := s.IntentionMatchOne(nil, entry, structs.IntentionMatchSource, structs.IntentionTargetService)
@@ -1639,7 +1639,7 @@ func TestStore_IntentionDecision(t *testing.T) {
 			opts := IntentionDecisionOpts{
 				Target:           tc.dst,
 				Namespace:        structs.IntentionDefaultNamespace,
-				Partition:        acl.DefaultPartitionName,
+				Partition:        "",
 				Intentions:       intentions,
 				MatchType:        tc.matchType,
 				DefaultDecision:  tc.defaultDecision,

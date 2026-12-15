@@ -1931,7 +1931,7 @@ func TestInternal_GatewayIntentions(t *testing.T) {
 			Entries: []structs.IntentionMatchEntry{
 				{
 					Namespace: structs.IntentionDefaultNamespace,
-					Partition: acl.DefaultPartitionName,
+					Partition: "",
 					Name:      "terminating-gateway",
 				},
 			},
@@ -2056,7 +2056,7 @@ func TestInternal_GatewayIntentions_aclDeny(t *testing.T) {
 			Entries: []structs.IntentionMatchEntry{
 				{
 					Namespace: structs.IntentionDefaultNamespace,
-					Partition: acl.DefaultPartitionName,
+					Partition: "",
 					Name:      "terminating-gateway",
 				},
 			},
@@ -2573,7 +2573,7 @@ func TestInternal_ServiceGatewayService_Terminating(t *testing.T) {
 				RaftIndex:  structs.RaftIndex{},
 				Address:    "10.1.2.2",
 				Datacenter: "dc1",
-				Partition:  acl.DefaultPartitionName,
+				Partition:  "",
 			},
 			Service: &structs.NodeService{
 				Kind:    structs.ServiceKindTerminatingGateway,
@@ -2890,7 +2890,7 @@ func TestInternal_ServiceGatewayService_Terminating_Destination(t *testing.T) {
 				RaftIndex:  structs.RaftIndex{},
 				Address:    "127.0.0.1",
 				Datacenter: "dc1",
-				Partition:  acl.DefaultPartitionName,
+				Partition:  "",
 			},
 			Service: &structs.NodeService{
 				Kind:           structs.ServiceKindTerminatingGateway,

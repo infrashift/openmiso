@@ -1304,7 +1304,8 @@ func (c *graphCheck) checkIngress() error {
 // be strict.
 func (c *graphCheck) checkListener(e *structs.IngressGatewayConfigEntry, listener structs.IngressListener) error {
 	expectedProto := listener.Protocol
-	for _, service := range listener.Services {
+	for i := range listener.Services {
+		service := &listener.Services[i]
 		if service.Name == structs.WildcardSpecifier {
 			continue
 		}

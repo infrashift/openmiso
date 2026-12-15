@@ -5,16 +5,18 @@ package consul
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/infrashift/openmiso/acl"
 )
 
+// enterpriseCheckPartitions gives an error when partition is not the
+// default partition or the wildcard. TODO(ADR-0025): step 4 accepts each
+// partition that exists.
 func (b *PeeringBackend) enterpriseCheckPartitions(partition string) error {
-	if partition == "" || strings.EqualFold(partition, "default") {
+	if acl.IsDefaultPartition(partition) || partition == acl.WildcardPartitionName {
 		return nil
 	}
-	return fmt.Errorf("partitions are not supported yet")
+	return fmt.Errorf("%w: %q", acl.ErrPartitionNotFound, partition)
 }
 
 // enterpriseCheckNamespaces gives an error when namespace is not a valid

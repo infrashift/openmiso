@@ -615,8 +615,8 @@ func addVirtualIPServicesTxn(
 	if err != nil {
 		return 0, fmt.Errorf("failed to list service virtual IPs: %w", err)
 	}
-	for _, vip := range vips {
-		services[vip.Service.ServiceName] = struct{}{}
+	for i := range vips {
+		services[vips[i].Service.ServiceName] = struct{}{}
 	}
 	return idx, nil
 }

@@ -11,6 +11,19 @@ type AuthorizerContext struct {
 	// Namespace is the namespace of the resource. An empty value is the
 	// namespace default (ADR-0024).
 	Namespace string
+
+	// Partition is the partition of the resource. An empty value is the
+	// partition default (ADR-0025).
+	Partition string
+}
+
+// PartitionOrEmpty gives the normal form of the partition, or "" for the
+// partition default. A nil c gives "".
+func (c *AuthorizerContext) PartitionOrEmpty() string {
+	if c == nil {
+		return ""
+	}
+	return NormalizePartition(c.Partition)
 }
 
 // NamespaceOrEmpty gives the normal form of the namespace, or "" for the

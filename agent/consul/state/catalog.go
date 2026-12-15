@@ -1862,7 +1862,7 @@ func (s *Store) deleteServiceTxn(tx WriteTxn, idx uint64, nodeName, serviceID st
 	if service == nil {
 		return nil
 	}
-	if err := s.deleteServiceChecksTxn(tx, idx, nsq); err != nil {
+	if err := s.deleteServiceChecksTxn(tx, idx, &nsq); err != nil {
 		return err
 	}
 	if err := catalogUpdateCheckIndexes(tx, idx, entMeta, peerName); err != nil {
@@ -1890,8 +1890,8 @@ func (s *Store) deleteServiceTxn(tx WriteTxn, idx uint64, nodeName, serviceID st
 
 // deleteServiceChecksTxn deletes each check of the service instance of nsq.
 // The delete of a check also deletes the sessions of the check.
-func (s *Store) deleteServiceChecksTxn(tx WriteTxn, idx uint64, nsq NodeServiceQuery) error {
-	checks, err := tx.Get(tableChecks, indexNodeService, nsq)
+func (s *Store) deleteServiceChecksTxn(tx WriteTxn, idx uint64, nsq *NodeServiceQuery) error {
+	checks, err := tx.Get(tableChecks, indexNodeService, *nsq)
 	if err != nil {
 		return fmt.Errorf("failed service check lookup: %w", err)
 	}
@@ -2505,19 +2505,19 @@ type NodeServiceQuery struct {
 }
 
 // PeerOrEmpty gives the peer name of the query.
-func (q NodeServiceQuery) PeerOrEmpty() string {
+func (q NodeServiceQuery) PeerOrEmpty() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.PeerName
 }
 
 // NamespaceOrDefault gives the namespace of the query. The method exists
 // because the method of acl.EnterpriseMeta has a pointer receiver.
-func (q NodeServiceQuery) NamespaceOrDefault() string {
+func (q NodeServiceQuery) NamespaceOrDefault() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.EnterpriseMeta.NamespaceOrDefault()
 }
 
 // PartitionOrDefault gives the partition of the query. The method exists
 // because the method of acl.EnterpriseMeta has a pointer receiver.
-func (q NodeServiceQuery) PartitionOrDefault() string {
+func (q NodeServiceQuery) PartitionOrDefault() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.EnterpriseMeta.PartitionOrDefault()
 }
 
@@ -3016,7 +3016,7 @@ func checkServiceNodeTxn(tx ReadTxn, ws memdb.WatchSet, sn *structs.ServiceNode,
 		EnterpriseMeta: *sn.WithWildcardNamespace(),
 		PeerName:       sn.PeerName,
 	}
-	checks, err := appendChecksTxn(tx, ws, nil, nodeChecks, fallback.checks)
+	checks, err := appendChecksTxn(tx, ws, nil, &nodeChecks, fallback.checks)
 	if err != nil {
 		return structs.CheckServiceNode{}, err
 	}
@@ -3026,7 +3026,7 @@ func checkServiceNodeTxn(tx ReadTxn, ws memdb.WatchSet, sn *structs.ServiceNode,
 		EnterpriseMeta: sn.EnterpriseMeta,
 		PeerName:       sn.PeerName,
 	}
-	checks, err = appendChecksTxn(tx, ws, checks, serviceChecks, fallback.checks)
+	checks, err = appendChecksTxn(tx, ws, checks, &serviceChecks, fallback.checks)
 	if err != nil {
 		return structs.CheckServiceNode{}, err
 	}
@@ -3038,8 +3038,8 @@ func checkServiceNodeTxn(tx ReadTxn, ws memdb.WatchSet, sn *structs.ServiceNode,
 }
 
 // appendChecksTxn appends the checks of q to checks.
-func appendChecksTxn(tx ReadTxn, ws memdb.WatchSet, checks structs.HealthChecks, q NodeServiceQuery, fallbackCh <-chan struct{}) (structs.HealthChecks, error) {
-	iter, err := tx.Get(tableChecks, indexNodeService, q)
+func appendChecksTxn(tx ReadTxn, ws memdb.WatchSet, checks structs.HealthChecks, q *NodeServiceQuery, fallbackCh <-chan struct{}) (structs.HealthChecks, error) {
+	iter, err := tx.Get(tableChecks, indexNodeService, *q)
 	if err != nil {
 		return nil, fmt.Errorf("failed checks lookup: %w", err)
 	}
@@ -3445,7 +3445,8 @@ func ingressConfigGatewayServices(
 		return true, nil, nil
 	}
 	for _, listener := range entry.Listeners {
-		for _, service := range listener.Services {
+		for i := range listener.Services {
+			service := &listener.Services[i]
 			gatewayServices = append(gatewayServices, &structs.GatewayService{
 				Gateway:     gateway,
 				Service:     service.ToServiceName(),

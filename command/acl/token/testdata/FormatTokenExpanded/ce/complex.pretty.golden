@@ -23,7 +23,7 @@ Policies:
 
 Service Identities:
 	Name: gardener (Datacenters: middleearth-northwest)
-		Description: synthetic policy for service identity "gardener"
+		Description: synthetic policy for service identity "foo/gardener"
 		Rules:
 			service: "gardener": policy: "write"
 			service: "gardener-sidecar-proxy": policy: "write"
@@ -50,7 +50,7 @@ Roles:
 
 		Service Identities:
 			Name: foo (Datacenters: middleearth-southwest)
-				Description: synthetic policy for service identity "foo"
+				Description: synthetic policy for service identity "foo/foo"
 				Rules:
 					service: "foo": policy: "write"
 					service: "foo-sidecar-proxy": policy: "write"
@@ -100,7 +100,7 @@ Namespace Role Defaults:
 
 		Service Identities:
 			Name: web (Datacenters: middleearth-northeast)
-				Description: synthetic policy for service identity "web"
+				Description: synthetic policy for service identity "foo/web"
 				Rules:
 					service: "web": policy: "write"
 					service: "web-sidecar-proxy": policy: "write"

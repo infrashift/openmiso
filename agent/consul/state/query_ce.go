@@ -82,7 +82,7 @@ func prefixIndexFromQueryNoNamespace(arg interface{}) ([]byte, error) {
 
 // indexFromAuthMethodQuery gives the key of an auth method: the name in
 // lowercase and the namespace of the auth method (ADR-0024).
-func indexFromAuthMethodQuery(q AuthMethodQuery) ([]byte, error) {
+func indexFromAuthMethodQuery(q AuthMethodQuery) ([]byte, error) { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	var b indexBuilder
 	b.String(strings.ToLower(q.Value))
 	addNamespace(&b, q.AuthMethodEntMeta.NamespaceOrDefault())

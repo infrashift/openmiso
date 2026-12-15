@@ -88,7 +88,7 @@ func (m *ConfigSource) Watch(serviceID structs.ServiceID, nodeName, token string
 	cancel := func() {
 		cancelOnce.Do(func() {
 			cancelWatch()
-			m.cleanup(proxyID)
+			m.cleanup(&proxyID)
 			session.End()
 		})
 	}
@@ -103,7 +103,7 @@ func (m *ConfigSource) Watch(serviceID structs.ServiceID, nodeName, token string
 		w = &watch{closeCh: make(chan chan struct{}), numWatchers: 1}
 		m.watches[proxyID] = w
 
-		if err := m.startSync(w.closeCh, proxyID); err != nil {
+		if err := m.startSync(w.closeCh, &proxyID); err != nil {
 			delete(m.watches, proxyID)
 			cancelWatch()
 			session.End()
@@ -130,10 +130,10 @@ const syncRetryDelay = 5 * time.Second
 //
 // When the first fetch or register fails, startSync returns the error and
 // starts no goroutine.
-func (m *ConfigSource) startSync(closeCh <-chan chan struct{}, proxyID proxycfg.ProxyID) error {
+func (m *ConfigSource) startSync(closeCh <-chan chan struct{}, proxyID *proxycfg.ProxyID) error {
 	s := &syncer{
 		m:       m,
-		proxyID: proxyID,
+		proxyID: *proxyID,
 		closeCh: closeCh,
 		logger: m.Logger.With(
 			"proxy_service_id", proxyID.String(),
@@ -270,11 +270,11 @@ func (s *syncer) wait(ctx context.Context, ws memdb.WatchSet, retryCh <-chan tim
 
 // cleanup decrements the watchers counter for the given proxy, and if it has
 // reached zero, stops the sync goroutine (and de-registers the service).
-func (m *ConfigSource) cleanup(id proxycfg.ProxyID) {
+func (m *ConfigSource) cleanup(id *proxycfg.ProxyID) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	h := m.watches[id]
+	h := m.watches[*id]
 	h.numWatchers--
 
 	if h.numWatchers == 0 {
@@ -294,7 +294,7 @@ func (m *ConfigSource) cleanup(id proxycfg.ProxyID) {
 			// ConfigSource shuts down, so the goroutine stops also.
 		}
 
-		delete(m.watches, id)
+		delete(m.watches, *id)
 	}
 }
 

@@ -60,7 +60,7 @@ func (d *DNSServer) parseLocality(labels []string, _ *dnsConfig) (queryLocality,
 		locality.peerOrDatacenter = labels[1]
 		return locality, true
 	case len(labels)%2 == 0 && len(labels) <= maxLocalityLabels:
-		return parseLocalityPairs(locality, labels)
+		return parseLocalityPairs(&locality, labels)
 	default:
 		return queryLocality{}, false
 	}
@@ -78,8 +78,8 @@ func isLocalityKey(label string) bool {
 
 // parseLocalityPairs parses labels as pairs of <value>.<key>. Each key can
 // occur one time. The partition must be "default", and a query cannot have
-// both a datacenter and a peer.
-func parseLocalityPairs(locality queryLocality, labels []string) (queryLocality, bool) {
+// both a datacenter and a peer. It changes locality and gives a copy of it.
+func parseLocalityPairs(locality *queryLocality, labels []string) (queryLocality, bool) {
 	seen := make(map[string]bool, len(labels)/2)
 	for i := 0; i < len(labels); i += 2 {
 		value, key := labels[i], labels[i+1]
@@ -94,7 +94,7 @@ func parseLocalityPairs(locality queryLocality, labels []string) (queryLocality,
 		case localityKeyPeer:
 			locality.peer = value
 		case localityKeyNamespace:
-			ok = setLocalityNamespace(&locality, value)
+			ok = setLocalityNamespace(locality, value)
 		case localityKeyPartition:
 			ok = value == dnsDefaultPartition
 		default:
@@ -107,7 +107,7 @@ func parseLocalityPairs(locality queryLocality, labels []string) (queryLocality,
 	if locality.datacenter != "" && locality.peer != "" {
 		return queryLocality{}, false
 	}
-	return locality, true
+	return *locality, true
 }
 
 // setLocalityNamespace sets the namespace of the locality. It gives false

@@ -924,7 +924,10 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 
 	}
 	autoEncryptAllowTLS := boolVal(c.AutoEncrypt.AllowTLS)
-	autoConfig := b.autoConfigVal(c.AutoConfig, stringVal(c.Partition))
+	// TODO(ADR-0025): step 4 uses the partition setting of the agent. Until
+	// then the setting has no effect, and the agent is in the default
+	// partition.
+	autoConfig := b.autoConfigVal(c.AutoConfig, "")
 	if autoEncryptAllowTLS || autoConfig.Enabled {
 		connectEnabled = true
 	}

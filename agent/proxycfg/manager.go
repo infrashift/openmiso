@@ -140,7 +140,7 @@ func (m *Manager) RegisteredProxies(source ProxySource) []ProxyID {
 // resources. A different source can have the service already. For example,
 // the catalog has it, and then the server agent registers it locally. Then
 // Register does not change the service, unless overwrite is true.
-func (m *Manager) Register(id ProxyID, ns *structs.NodeService, source ProxySource, token string, overwrite bool) error {
+func (m *Manager) Register(id ProxyID, ns *structs.NodeService, source ProxySource, token string, overwrite bool) error { //nolint:gocritic // hugeParam: the method implements the ConfigManager interfaces and their generated mocks.
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -154,11 +154,11 @@ func (m *Manager) Register(id ProxyID, ns *structs.NodeService, source ProxySour
 			)
 		}
 	}()
-	return m.register(id, ns, source, token, overwrite)
+	return m.register(&id, ns, source, token, overwrite)
 }
 
-func (m *Manager) register(id ProxyID, ns *structs.NodeService, source ProxySource, token string, overwrite bool) error {
-	state, ok := m.proxies[id]
+func (m *Manager) register(id *ProxyID, ns *structs.NodeService, source ProxySource, token string, overwrite bool) error {
+	state, ok := m.proxies[*id]
 	if ok && !state.stoppedRunning() {
 		if state.source != source && !overwrite {
 			// Registered by a different source, leave as-is.
@@ -195,7 +195,7 @@ func (m *Manager) register(id ProxyID, ns *structs.NodeService, source ProxySour
 	if _, err = state.Watch(); err != nil {
 		return err
 	}
-	m.proxies[id] = state
+	m.proxies[*id] = state
 
 	// Start a goroutine that waits for changes and broadcasts them to watchers.
 	go m.notifyBroadcast(id, state)
@@ -204,7 +204,7 @@ func (m *Manager) register(id ProxyID, ns *structs.NodeService, source ProxySour
 
 // Deregister removes the given proxy service, but only if the same source
 // registered it.
-func (m *Manager) Deregister(id ProxyID, source ProxySource) {
+func (m *Manager) Deregister(id ProxyID, source ProxySource) { //nolint:gocritic // hugeParam: the method implements the ConfigManager interfaces and their generated mocks.
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -228,7 +228,7 @@ func (m *Manager) Deregister(id ProxyID, source ProxySource) {
 	// proxy is gone. Then their watches go away.
 }
 
-func (m *Manager) notifyBroadcast(proxyID ProxyID, state *state) {
+func (m *Manager) notifyBroadcast(proxyID *ProxyID, state *state) {
 	// Run until a defer in state.run closes ch.
 	for snap := range state.snapCh {
 		m.notify(&snap)
@@ -292,7 +292,7 @@ func (m *Manager) deliverLatest(snap *ConfigSnapshot, ch chan *ConfigSnapshot) {
 // Watch registers a watch on a proxy. The proxy can be absent. Then Watch does
 // not fail, but it delivers no updates until the proxy registers. If a valid
 // snapshot is in memory, Watch delivers it immediately.
-func (m *Manager) Watch(id ProxyID) (<-chan *ConfigSnapshot, CancelFunc) {
+func (m *Manager) Watch(id ProxyID) (<-chan *ConfigSnapshot, CancelFunc) { //nolint:gocritic // hugeParam: the method implements the ConfigManager interfaces and their generated mocks.
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -320,15 +320,15 @@ func (m *Manager) Watch(id ProxyID) (<-chan *ConfigSnapshot, CancelFunc) {
 	return ch, func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		m.closeWatchLocked(id, watchID)
+		m.closeWatchLocked(&id, watchID)
 	}
 }
 
-func (m *Manager) closeAllWatchers(proxyID ProxyID) {
+func (m *Manager) closeAllWatchers(proxyID *ProxyID) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	watchers, ok := m.watchers[proxyID]
+	watchers, ok := m.watchers[*proxyID]
 	if !ok {
 		return
 	}
@@ -340,13 +340,13 @@ func (m *Manager) closeAllWatchers(proxyID ProxyID) {
 
 // closeWatchLocked removes the state of a single watcher. The caller must
 // hold the lock.
-func (m *Manager) closeWatchLocked(proxyID ProxyID, watchID uint64) {
-	if watchers, ok := m.watchers[proxyID]; ok {
+func (m *Manager) closeWatchLocked(proxyID *ProxyID, watchID uint64) {
+	if watchers, ok := m.watchers[*proxyID]; ok {
 		if ch, ok := watchers[watchID]; ok {
 			delete(watchers, watchID)
 			close(ch)
 			if len(watchers) == 0 {
-				delete(m.watchers, proxyID)
+				delete(m.watchers, *proxyID)
 			}
 		}
 	}
@@ -360,7 +360,7 @@ func (m *Manager) Close() error {
 	// Close all current watchers first
 	for proxyID, watchers := range m.watchers {
 		for watchID := range watchers {
-			m.closeWatchLocked(proxyID, watchID)
+			m.closeWatchLocked(&proxyID, watchID)
 		}
 	}
 

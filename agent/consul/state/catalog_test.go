@@ -5604,7 +5604,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 				ID:        "",
 				Address:   "127.0.0.2",
 				Node:      "baz",
-				Partition: acl.DefaultPartitionName,
+				Partition: "",
 				RaftIndex: structs.RaftIndex{
 					CreateIndex: 12,
 					ModifyIndex: 12,
@@ -5652,7 +5652,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 				ID:        "",
 				Address:   "127.0.0.2",
 				Node:      "baz",
-				Partition: acl.DefaultPartitionName,
+				Partition: "",
 				RaftIndex: structs.RaftIndex{
 					CreateIndex: 12,
 					ModifyIndex: 12,
@@ -5713,7 +5713,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 				ID:        "",
 				Address:   "127.0.0.2",
 				Node:      "baz",
-				Partition: acl.DefaultPartitionName,
+				Partition: "",
 				RaftIndex: structs.RaftIndex{
 					CreateIndex: 12,
 					ModifyIndex: 12,
@@ -5750,7 +5750,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 				ID:        "",
 				Address:   "127.0.0.2",
 				Node:      "baz",
-				Partition: acl.DefaultPartitionName,
+				Partition: "",
 				RaftIndex: structs.RaftIndex{
 					CreateIndex: 12,
 					ModifyIndex: 12,
@@ -5808,7 +5808,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 				ID:        "",
 				Address:   "127.0.0.2",
 				Node:      "baz",
-				Partition: acl.DefaultPartitionName,
+				Partition: "",
 				RaftIndex: structs.RaftIndex{
 					CreateIndex: 12,
 					ModifyIndex: 12,
@@ -5857,7 +5857,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 				ID:        "",
 				Address:   "127.0.0.2",
 				Node:      "baz",
-				Partition: acl.DefaultPartitionName,
+				Partition: "",
 				RaftIndex: structs.RaftIndex{
 					CreateIndex: 12,
 					ModifyIndex: 12,
@@ -5881,7 +5881,7 @@ func TestStateStore_ServiceGateways_Terminating(t *testing.T) {
 				ID:        "",
 				Address:   "127.0.0.2",
 				Node:      "baz",
-				Partition: acl.DefaultPartitionName,
+				Partition: "",
 				RaftIndex: structs.RaftIndex{
 					CreateIndex: 12,
 					ModifyIndex: 12,

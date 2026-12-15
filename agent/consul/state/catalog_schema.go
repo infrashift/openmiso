@@ -176,7 +176,7 @@ func servicesTableSchema() *memdb.TableSchema {
 	}
 }
 
-func indexFromNodeServiceQuery(q NodeServiceQuery) ([]byte, error) {
+func indexFromNodeServiceQuery(q NodeServiceQuery) ([]byte, error) { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	var b indexBuilder
 	b.String(strings.ToLower(q.Node))
 	b.String(strings.ToLower(q.Service))
@@ -363,7 +363,7 @@ func checksTableSchema() *memdb.TableSchema {
 	}
 }
 
-func indexFromNodeCheckQuery(q NodeCheckQuery) ([]byte, error) {
+func indexFromNodeCheckQuery(q NodeCheckQuery) ([]byte, error) { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	if q.Node == "" || q.CheckID == "" {
 		return nil, errMissingValueForIndex
 	}
@@ -535,19 +535,19 @@ type peerIndexable interface {
 }
 
 // PeerOrEmpty gives the peer name, or "" for the local cluster.
-func (q NodeCheckQuery) PeerOrEmpty() string {
+func (q NodeCheckQuery) PeerOrEmpty() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.PeerName
 }
 
 // NamespaceOrDefault gives the namespace. acl.EnterpriseMeta has a pointer
 // receiver for this method, so the value type needs its own method.
-func (q NodeCheckQuery) NamespaceOrDefault() string {
+func (q NodeCheckQuery) NamespaceOrDefault() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.EnterpriseMeta.NamespaceOrDefault()
 }
 
 // PartitionOrDefault gives the partition. acl.EnterpriseMeta has a pointer
 // receiver for this method, so the value type needs its own method.
-func (q NodeCheckQuery) PartitionOrDefault() string {
+func (q NodeCheckQuery) PartitionOrDefault() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.EnterpriseMeta.PartitionOrDefault()
 }
 

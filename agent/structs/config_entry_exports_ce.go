@@ -12,8 +12,9 @@ import (
 func (e *ExportedServicesConfigEntry) validateServicesEnterprise() error {
 	for i, svc := range e.Services {
 		for j, consumer := range svc.Consumers {
+			// TODO(ADR-0025): step 7 accepts a partition consumer.
 			if !acl.IsDefaultPartition(consumer.Partition) {
-				return fmt.Errorf("Services[%d].Consumers[%d]: partitions are an enterprise-only feature", i, j)
+				return fmt.Errorf("Services[%d].Consumers[%d]: partition consumers are not supported yet", i, j)
 			}
 			if consumer.SamenessGroup != "" {
 				return fmt.Errorf("Services[%d].Consumers[%d]: sameness-groups are an enterprise-only feature", i, j)

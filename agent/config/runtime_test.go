@@ -25,7 +25,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
 
-	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/agent/checks"
 	"github.com/infrashift/openmiso/agent/consul"
@@ -2455,7 +2454,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 								Service:               "carrot",
 								ServiceSubset:         "kale",
 								Namespace:             "leek",
-								Partition:             acl.DefaultPartitionName,
+								Partition:             "",
 								PrefixRewrite:         "/alternate",
 								RequestTimeout:        99 * time.Second,
 								IdleTimeout:           99 * time.Second,

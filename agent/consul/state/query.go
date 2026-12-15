@@ -136,25 +136,25 @@ type KeyValueQuery struct {
 }
 
 // PeerOrEmpty gives the peer name, or "" for the local cluster.
-func (q KeyValueQuery) PeerOrEmpty() string {
+func (q KeyValueQuery) PeerOrEmpty() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.PeerName
 }
 
 // NamespaceOrDefault gives the namespace. acl.EnterpriseMeta has a pointer
 // receiver for this method, so the value type needs its own method.
-func (q KeyValueQuery) NamespaceOrDefault() string {
+func (q KeyValueQuery) NamespaceOrDefault() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.EnterpriseMeta.NamespaceOrDefault()
 }
 
 // PartitionOrDefault gives the partition. acl.EnterpriseMeta has a pointer
 // receiver for this method, so the value type needs its own method.
-func (q KeyValueQuery) PartitionOrDefault() string {
+func (q KeyValueQuery) PartitionOrDefault() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.EnterpriseMeta.PartitionOrDefault()
 }
 
 // indexFromKeyValueQuery gives an index key from the key and the value. The
 // key is case-sensitive.
-func indexFromKeyValueQuery(q KeyValueQuery) ([]byte, error) {
+func indexFromKeyValueQuery(q KeyValueQuery) ([]byte, error) { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	var b indexBuilder
 	b.String(q.Key)
 	b.String(q.Value)
@@ -170,12 +170,12 @@ type AuthMethodQuery struct {
 
 // NamespaceOrDefault gives the namespace. acl.EnterpriseMeta has a pointer
 // receiver for this method, so the value type needs its own method.
-func (q AuthMethodQuery) NamespaceOrDefault() string {
+func (q AuthMethodQuery) NamespaceOrDefault() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.EnterpriseMeta.NamespaceOrDefault()
 }
 
 // PartitionOrDefault gives the partition. acl.EnterpriseMeta has a pointer
 // receiver for this method, so the value type needs its own method.
-func (q AuthMethodQuery) PartitionOrDefault() string {
+func (q AuthMethodQuery) PartitionOrDefault() string { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	return q.EnterpriseMeta.PartitionOrDefault()
 }

@@ -286,9 +286,9 @@ func (h *healthChanges) markNode(node nodeTuple, typ changeType) {
 
 // markService marks a service instance. A direct change of the instance
 // replaces a mark, but an indirect mark does not replace a direct change.
-func (h *healthChanges) markService(key nodeServiceTuple, svcChange *serviceChange) {
-	if h.services[key].changeType == changeIndirect {
-		h.services[key] = *svcChange
+func (h *healthChanges) markService(key *nodeServiceTuple, svcChange *serviceChange) {
+	if h.services[*key].changeType == changeIndirect {
+		h.services[*key] = *svcChange
 	}
 }
 
@@ -305,7 +305,8 @@ func (h *healthChanges) add(change memdb.Change) {
 	case tableServices:
 		sn := asType[*structs.ServiceNode](changeObject(change))
 		srvChange := serviceChange{changeType: changeTypeFromChange(change), change: change}
-		h.markService(newNodeServiceTupleFromServiceNode(sn), &srvChange)
+		key := newNodeServiceTupleFromServiceNode(sn)
+		h.markService(&key, &srvChange)
 
 	case tableChecks:
 		h.addCheck(change)
@@ -326,7 +327,8 @@ func (h *healthChanges) addCheck(change memdb.Change) {
 			h.markNode(newNodeTupleFromHealthCheck(obj), changeIndirect)
 			return
 		}
-		h.markService(newNodeServiceTupleFromServiceHealthCheck(obj), &indirect)
+		key := newNodeServiceTupleFromServiceHealthCheck(obj)
+		h.markService(&key, &indirect)
 		return
 	}
 
@@ -336,12 +338,14 @@ func (h *healthChanges) addCheck(change memdb.Change) {
 		h.markNode(newNodeTupleFromHealthCheck(after), changeIndirect)
 		return
 	}
-	h.markService(newNodeServiceTupleFromServiceHealthCheck(after), &indirect)
+	afterKey := newNodeServiceTupleFromServiceHealthCheck(after)
+	h.markService(&afterKey, &indirect)
 
 	// A check that moved to a different service ID removes a check from
 	// the old service instance, so that instance changes too.
 	if before.ServiceID != after.ServiceID {
-		h.markService(newNodeServiceTupleFromServiceHealthCheck(before), &indirect)
+		beforeKey := newNodeServiceTupleFromServiceHealthCheck(before)
+		h.markService(&beforeKey, &indirect)
 	}
 }
 
@@ -440,7 +444,7 @@ func (h *healthChanges) serviceEvents(tx ReadTxn, idx uint64) ([]stream.Event, e
 		if _, ok := h.nodes[tuple.nodeTuple()]; ok {
 			continue
 		}
-		e, err := newServiceHealthEventForService(tx, idx, tuple)
+		e, err := newServiceHealthEventForService(tx, idx, &tuple)
 		if err != nil {
 			return nil, err
 		}
@@ -517,7 +521,7 @@ func (h *healthChanges) termGatewayServiceEvents(
 		if _, ok := h.services[tuple]; ok {
 			continue
 		}
-		e, err := newServiceHealthEventForService(tx, idx, tuple)
+		e, err := newServiceHealthEventForService(tx, idx, &tuple)
 		if err != nil {
 			return nil, err
 		}
@@ -768,7 +772,7 @@ func getNodeAndChecks(tx ReadTxn, node string, entMeta *acl.EnterpriseMeta, peer
 
 // newServiceHealthEventForService gives the register event of one service
 // instance.
-func newServiceHealthEventForService(tx ReadTxn, idx uint64, tuple nodeServiceTuple) (stream.Event, error) {
+func newServiceHealthEventForService(tx ReadTxn, idx uint64, tuple *nodeServiceTuple) (stream.Event, error) {
 	n, checks, err := getNodeAndChecks(tx, tuple.Node, &tuple.EntMeta, tuple.PeerName)
 	if err != nil {
 		return stream.Event{}, err

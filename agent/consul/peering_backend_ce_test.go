@@ -59,7 +59,7 @@ func TestPeeringBackend_RejectsPartition(t *testing.T) {
 	}
 	_, err = peeringClient.GenerateToken(ctx, &req)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "partitions are not supported yet")
+	require.Contains(t, err.Error(), "partition not found")
 }
 
 func TestPeeringBackend_IgnoresDefaultPartition(t *testing.T) {

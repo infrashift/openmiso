@@ -33,6 +33,17 @@ func newACLConfig(_ acl.ExportFetcher, _ *slog.Logger) *acl.Config {
 	}
 }
 
+// requirePartition gives the partition of entMeta its normal form. Then it
+// gives ErrPartitionNotFound when the partition is not default and not the
+// wildcard. TODO(ADR-0025): step 4 accepts each partition that exists.
+func requirePartition(entMeta *acl.EnterpriseMeta) error {
+	entMeta.NormalizePartition()
+	if p := entMeta.PartitionOrEmpty(); p != "" && p != acl.WildcardPartitionName {
+		return fmt.Errorf("%w: %q", acl.ErrPartitionNotFound, p)
+	}
+	return nil
+}
+
 // requireNamespace gives the namespace of entMeta its normal form. Then it
 // gives ErrNamespaceNotFound when the namespace is not default, not the
 // wildcard and does not exist (ADR-0024). A namespace with a delete request

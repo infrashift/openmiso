@@ -710,12 +710,12 @@ func (r routeUpstreamSet) hasUpstream(uid *UpstreamID) bool {
 	return false
 }
 
-func (r routeUpstreamSet) set(route structs.ResourceReference, set upstreamIDSet) {
-	r[route] = set
+func (r routeUpstreamSet) set(route *structs.ResourceReference, set upstreamIDSet) {
+	r[*route] = set
 }
 
-func (r routeUpstreamSet) delete(route structs.ResourceReference) {
-	delete(r, route)
+func (r routeUpstreamSet) delete(route *structs.ResourceReference) {
+	delete(r, *route)
 }
 
 type (
@@ -723,15 +723,15 @@ type (
 	listenerRouteUpstreams map[structs.ResourceReference]listenerUpstreamMap
 )
 
-func (l listenerRouteUpstreams) set(route structs.ResourceReference, listener APIGatewayListenerKey, upstreams structs.Upstreams) {
-	if _, ok := l[route]; !ok {
-		l[route] = make(listenerUpstreamMap)
+func (l listenerRouteUpstreams) set(route *structs.ResourceReference, listener APIGatewayListenerKey, upstreams structs.Upstreams) {
+	if _, ok := l[*route]; !ok {
+		l[*route] = make(listenerUpstreamMap)
 	}
-	l[route][listener] = upstreams
+	l[*route][listener] = upstreams
 }
 
-func (l listenerRouteUpstreams) delete(route structs.ResourceReference) {
-	delete(l, route)
+func (l listenerRouteUpstreams) delete(route *structs.ResourceReference) {
+	delete(l, *route)
 }
 
 type configSnapshotAPIGateway struct {
@@ -786,7 +786,7 @@ func (c *configSnapshotAPIGateway) synthesizeChains(logger *slog.Logger, datacen
 	for _, routeRef := range boundListener.Routes {
 		switch routeRef.Kind {
 		case structs.HTTPRoute:
-			chains = append(chains, c.addHTTPRoute(logger, synthesizer, datacenter, trustDomain, listener, routeRef)...)
+			chains = append(chains, c.addHTTPRoute(logger, synthesizer, datacenter, trustDomain, listener, &routeRef)...)
 		case structs.TCPRoute:
 			route, ok := c.TCPRoutes.Get(routeRef)
 			if !ok || listener.Protocol != structs.ListenerProtocolTCP {
@@ -810,7 +810,8 @@ func (c *configSnapshotAPIGateway) synthesizeChains(logger *slog.Logger, datacen
 
 	// reconstruct the upstreams
 	upstreams := make([]structs.Upstream, 0, len(services))
-	for _, service := range services {
+	for i := range services {
+		service := &services[i]
 		upstreams = append(upstreams, structs.Upstream{
 			DestinationName:      service.Name,
 			DestinationNamespace: service.NamespaceOrDefault(),
@@ -868,9 +869,9 @@ func (c *configSnapshotAPIGateway) addHTTPRoute(
 	synthesizer *discoverychain.GatewayChainSynthesizer,
 	datacenter, trustDomain string,
 	listener *structs.APIGatewayListener,
-	routeRef structs.ResourceReference,
+	routeRef *structs.ResourceReference,
 ) []*structs.CompiledDiscoveryChain {
-	route, ok := c.HTTPRoutes.Get(routeRef)
+	route, ok := c.HTTPRoutes.Get(*routeRef)
 	if !ok || listener.Protocol != structs.ListenerProtocolHTTP {
 		return nil
 	}

@@ -145,7 +145,7 @@ func TestPeeringService_GenerateToken(t *testing.T) {
 
 		expect := &pbpeering.Peering{
 			Name:      "peer-b",
-			Partition: acl.DefaultPartitionName,
+			Partition: "",
 			ID:        peerID,
 			State:     pbpeering.PeeringState_PENDING,
 			Meta:      map[string]string{"foo": "bar"},

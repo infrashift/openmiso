@@ -51,8 +51,8 @@ func (s *serverPeeredUpstreams) Notify(ctx context.Context, req *structs.Partiti
 			}
 
 			result := make([]structs.PeeredServiceName, 0, len(vips))
-			for _, vip := range vips {
-				result = append(result, vip.Service)
+			for i := range vips {
+				result = append(result, vips[i].Service)
 			}
 
 			return index, &structs.IndexedPeeredServiceList{

@@ -19,15 +19,16 @@ func NewEnterpriseMetaInDefaultPartition(namespace string) acl.EnterpriseMeta {
 }
 
 // ReplicationEnterpriseMeta gives the data that the ACL replication and the
-// config entry replication read: each namespace (ADR-0024).
+// config entry replication read: each namespace of the default partition.
+// The replication copies only the default partition (ADR-0024, ADR-0025).
 func ReplicationEnterpriseMeta() *acl.EnterpriseMeta {
-	return acl.WildcardEnterpriseMeta()
+	return WildcardEnterpriseMetaInDefaultPartition()
 }
 
 // WildcardEnterpriseMetaInDefaultPartition gives the data that matches all
-// namespaces.
+// namespaces of the default partition.
 func WildcardEnterpriseMetaInDefaultPartition() *acl.EnterpriseMeta {
-	return acl.WildcardEnterpriseMeta()
+	return &acl.EnterpriseMeta{Namespace: acl.WildcardName}
 }
 
 // DefaultEnterpriseMetaInDefaultPartition gives the data of the default
@@ -36,28 +37,28 @@ func DefaultEnterpriseMetaInDefaultPartition() *acl.EnterpriseMeta {
 	return &acl.EnterpriseMeta{}
 }
 
-// DefaultEnterpriseMetaInPartition gives the data of the default namespace.
-// OpenMiso has only the default partition.
-func DefaultEnterpriseMetaInPartition(_ string) *acl.EnterpriseMeta {
-	return &acl.EnterpriseMeta{}
+// DefaultEnterpriseMetaInPartition gives the data of the default namespace
+// of a partition.
+func DefaultEnterpriseMetaInPartition(partition string) *acl.EnterpriseMeta {
+	return &acl.EnterpriseMeta{Partition: acl.NormalizePartition(partition)}
 }
 
 // WildcardEnterpriseMetaInPartition gives the data that matches all
-// namespaces. OpenMiso has only the default partition.
-func WildcardEnterpriseMetaInPartition(_ string) *acl.EnterpriseMeta {
-	return acl.WildcardEnterpriseMeta()
+// namespaces of a partition.
+func WildcardEnterpriseMetaInPartition(partition string) *acl.EnterpriseMeta {
+	return &acl.EnterpriseMeta{Partition: acl.NormalizePartition(partition), Namespace: acl.WildcardName}
 }
 
-// NewEnterpriseMetaWithPartition gives the data of a namespace. OpenMiso has
-// only the default partition.
+// NewEnterpriseMetaWithPartition gives the data of a namespace in a
+// partition.
 func NewEnterpriseMetaWithPartition(partition, namespace string) acl.EnterpriseMeta {
 	return acl.NewEnterpriseMetaWithPartition(partition, namespace)
 }
 
-// NodeEnterpriseMetaInPartition gives the data of a node. Nodes are in the
-// default namespace.
-func NodeEnterpriseMetaInPartition(_ string) *acl.EnterpriseMeta {
-	return &acl.EnterpriseMeta{}
+// NodeEnterpriseMetaInPartition gives the data of a node in a partition.
+// Nodes are in the default namespace.
+func NodeEnterpriseMetaInPartition(partition string) *acl.EnterpriseMeta {
+	return &acl.EnterpriseMeta{Partition: acl.NormalizePartition(partition)}
 }
 
 // NodeEnterpriseMetaInDefaultPartition gives the data of a node. Nodes are
@@ -71,10 +72,13 @@ func (n *Node) FillAuthzContext(ctx *acl.AuthorizerContext) {
 		return
 	}
 	ctx.Peer = n.PeerName
+	ctx.Partition = acl.NormalizePartition(n.Partition)
 }
 
-func (n *Node) OverridePartition(_ string) {
-	n.Partition = ""
+// OverridePartition sets the partition of the node. The partition gets its
+// normal form.
+func (n *Node) OverridePartition(partition string) {
+	n.Partition = acl.NormalizePartition(partition)
 }
 
 func (_ *Coordinate) FillAuthzContext(_ *acl.AuthorizerContext) {}

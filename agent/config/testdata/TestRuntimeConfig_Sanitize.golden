@@ -10,7 +10,8 @@
         "ACLsEnabled": false,
         "Datacenter": "",
         "EnterpriseMeta": {
-            "Namespace": ""
+            "Namespace": "",
+            "Partition": ""
         },
         "NodeName": ""
     },
@@ -45,7 +46,8 @@
                 "Description": "",
                 "DisplayName": "",
                 "EnterpriseMeta": {
-                    "Namespace": ""
+                    "Namespace": "",
+                    "Partition": ""
                 },
                 "MaxTokenTTL": "0s",
                 "Name": "",
@@ -102,7 +104,8 @@
             "DisableRedirects": false,
             "DockerContainerID": "",
             "EnterpriseMeta": {
-                "Namespace": ""
+                "Namespace": "",
+                "Partition": ""
             },
             "FailuresBeforeCritical": 0,
             "FailuresBeforeWarning": 0,
@@ -378,7 +381,8 @@
             "Connect": null,
             "EnableTagOverride": false,
             "EnterpriseMeta": {
-                "Namespace": ""
+                "Namespace": "",
+                "Partition": ""
             },
             "ID": "",
             "Kind": "",

@@ -28,8 +28,17 @@ var ErrInvalidNamespaceName = errors.New("invalid namespace name") // semscope: 
 // starts and ends with a letter or a digit. Call NormalizeNamespace first
 // to make the name lowercase.
 func ValidateNamespaceName(name string) error {
-	if name == "" || len(name) > MaxNamespaceNameLength {
-		return fmt.Errorf("%w %q: use 1 to %d characters", ErrInvalidNamespaceName, name, MaxNamespaceNameLength)
+	if problem := labelProblem(name, MaxNamespaceNameLength); problem != "" {
+		return fmt.Errorf("%w %q: %s", ErrInvalidNamespaceName, name, problem)
+	}
+	return nil
+}
+
+// labelProblem gives the problem of a name that is not a lowercase DNS label
+// of 1 to maxLength characters. It gives "" for a valid name.
+func labelProblem(name string, maxLength int) string {
+	if name == "" || len(name) > maxLength {
+		return fmt.Sprintf("use 1 to %d characters", maxLength)
 	}
 	last := len(name) - 1
 	for i := range len(name) {
@@ -38,7 +47,7 @@ func ValidateNamespaceName(name string) error {
 		if alnum || (c == '-' && i != 0 && i != last) {
 			continue
 		}
-		return fmt.Errorf("%w %q: use lowercase letters, digits and hyphens, and start and end with a letter or a digit", ErrInvalidNamespaceName, name)
+		return "use lowercase letters, digits and hyphens, and start and end with a letter or a digit"
 	}
-	return nil
+	return ""
 }

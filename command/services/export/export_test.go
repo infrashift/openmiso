@@ -95,7 +95,8 @@ func TestExportCommand(t *testing.T) {
 		require.Contains(t, ui.ErrorWriter.String(), "Error reading config entry exported-services/other")
 	})
 
-	t.Run("initial config entry should be created w/ partitions", func(t *testing.T) {
+	// TODO(ADR-0025): step 7 accepts a partition consumer.
+	t.Run("a partition consumer is refused", func(t *testing.T) {
 		ui := cli.NewMockUi()
 		cmd := New(ui)
 
@@ -106,8 +107,8 @@ func TestExportCommand(t *testing.T) {
 		}
 
 		code := cmd.Run(args)
-		require.Equal(t, 0, code)
-		require.Contains(t, ui.OutputWriter.String(), "Successfully exported service")
+		require.Equal(t, 1, code)
+		require.Contains(t, ui.ErrorWriter.String(), "partition consumers are not supported yet")
 	})
 
 	t.Run("initial config entry should be created w/ peers", func(t *testing.T) {
@@ -125,7 +126,7 @@ func TestExportCommand(t *testing.T) {
 		require.Contains(t, ui.OutputWriter.String(), "Successfully exported service")
 	})
 
-	t.Run("existing config entry should be updated w/ new peers and partitions", func(t *testing.T) {
+	t.Run("existing config entry should be updated w/ new peers", func(t *testing.T) {
 		ui := cli.NewMockUi()
 
 		args := []string{
@@ -147,16 +148,6 @@ func TestExportCommand(t *testing.T) {
 		code = New(ui).Run(args)
 		require.Equal(t, 0, code)
 		require.Contains(t, ui.OutputWriter.String(), `Successfully exported service "testservice" to cluster peers "c"`)
-
-		args = []string{
-			"-http-addr=" + a.HTTPAddr(),
-			"-name=testservice",
-			"-consumer-partitions=d",
-		}
-
-		code = New(ui).Run(args)
-		require.Equal(t, 0, code)
-		require.Contains(t, ui.OutputWriter.String(), `Successfully exported service "testservice" to partitions "d"`)
 	})
 }
 

@@ -3,12 +3,14 @@
 
 package acl
 
-// The names of the partitions. TODO(ADR-0013): Phase 7 adds partitions.
+// The names of the partitions (ADR-0025).
 const (
-	// WildcardPartitionName matches all the partitions.
-	WildcardPartitionName = ""
-	// DefaultPartitionName is the name of the default partition.
-	DefaultPartitionName = ""
+	// WildcardPartitionName matches all the partitions. A write cannot use
+	// it.
+	WildcardPartitionName = WildcardName
+	// DefaultPartitionName is the name of the default partition. The normal
+	// form of this name in an EnterpriseMeta is "".
+	DefaultPartitionName = "default"
 )
 
 // DefaultNamespaceName is the name of the default namespace. The intention

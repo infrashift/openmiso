@@ -175,7 +175,7 @@ func copyProxyConfig(ns *structs.NodeService) structs.ConnectProxyConfig {
 // races on the NodeService. This is important for the maps and slices.
 //
 // Set the necessary dependencies of the returned state before a call to Watch.
-func newState(id ProxyID, ns *structs.NodeService, source ProxySource, token string, config *stateConfig, rateLimiter *rate.Limiter) (*state, error) {
+func newState(id *ProxyID, ns *structs.NodeService, source ProxySource, token string, config *stateConfig, rateLimiter *rate.Limiter) (*state, error) {
 	// The value 10 is almost arbitrary. It lets the 3 mandatory watches and
 	// some upstream watches send their first messages in parallel. Then the
 	// loops of the data sources do not block. A short block is not a problem,
@@ -227,7 +227,7 @@ func newKindHandler(config *stateConfig, s *serviceInstance, ch chan UpdateEvent
 	return handler, nil
 }
 
-func newServiceInstanceFromNodeService(id ProxyID, ns *structs.NodeService, token string) serviceInstance {
+func newServiceInstanceFromNodeService(id *ProxyID, ns *structs.NodeService, token string) serviceInstance {
 	proxyCfg := copyProxyConfig(ns)
 
 	taggedAddresses := make(map[string]structs.ServiceAddress)
@@ -243,7 +243,7 @@ func newServiceInstanceFromNodeService(id ProxyID, ns *structs.NodeService, toke
 	return serviceInstance{
 		kind:            ns.Kind,
 		service:         ns.Service,
-		proxyID:         id,
+		proxyID:         *id,
 		address:         ns.Address,
 		port:            ns.Port,
 		meta:            meta,

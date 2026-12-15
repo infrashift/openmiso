@@ -9,7 +9,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-func (nst nodeServiceTuple) nodeTuple() nodeTuple {
+func (nst *nodeServiceTuple) nodeTuple() nodeTuple {
 	return nodeTuple{
 		Node:      strings.ToLower(nst.Node),
 		Partition: "",

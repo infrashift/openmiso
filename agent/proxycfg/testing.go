@@ -776,7 +776,7 @@ func testConfigSnapshotFixture(
 		intentionDefaultAllow: false, // TODO: make configurable
 	}
 	testConfigSnapshotFixtureEnterprise(&config)
-	s := newServiceInstanceFromNodeService(ProxyID{ServiceID: ns.CompoundServiceID()}, ns, token)
+	s := newServiceInstanceFromNodeService(&ProxyID{ServiceID: ns.CompoundServiceID()}, ns, token)
 
 	handler, err := newKindHandler(&config, &s, nil) // NOTE: nil channel
 	if err != nil {

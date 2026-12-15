@@ -30,7 +30,7 @@ func Test_ComputeResolvedServiceConfig(t *testing.T) {
 	uids := []structs.PeeredServiceName{uid}
 
 	wildcard := structs.PeeredServiceName{
-		ServiceName: structs.NewServiceName(structs.WildcardSpecifier, acl.WildcardEnterpriseMeta()),
+		ServiceName: structs.NewServiceName(structs.WildcardSpecifier, structs.WildcardEnterpriseMetaInDefaultPartition()),
 	}
 
 	localMeshGW := structs.MeshGatewayConfig{Mode: structs.MeshGatewayModeLocal}

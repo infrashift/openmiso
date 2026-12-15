@@ -822,7 +822,7 @@ type queryLocality struct {
 	acl.EnterpriseMeta
 }
 
-func (l queryLocality) effectiveDatacenter(defaultDC string) string {
+func (l *queryLocality) effectiveDatacenter(defaultDC string) string {
 	// Prefer the value parsed from a query with explicit parts: <namespace>.ns.<partition>.ap.<datacenter>.dc
 	if l.datacenter != "" {
 		return l.datacenter

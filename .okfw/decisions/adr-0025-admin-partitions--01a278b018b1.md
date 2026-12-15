@@ -8,7 +8,7 @@ tags:
   - "phase-7"
 x-okfw-created: "2026-12-15T01:52:16-06:00"
 x-okfw-timestamp: "2026-12-15T01:52:16-06:00"
-description: "OpenMiso adds admin partitions from the public Consul documents, in eight steps, with the gossip step as an open question."
+description: "OpenMiso adds admin partitions from the public Consul documents, in eight steps, with a LAN gossip pool for each partition."
 sources:
   - resource: "https://developer.hashicorp.com/consul/docs/multi-tenant/admin-partition"
     id: "ap-overview"
@@ -28,7 +28,7 @@ sources:
 
 # ADR-0025: Admin partitions
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-15
 
 ## Context
@@ -71,9 +71,11 @@ sources:
 7. DNS and the mesh: the `.ap` labels, `destination_partition` and the partition consumers of `exported-services`. Also the SPIFFE IDs and the SNI names.
 8. The end: the end conditions.
 
-### Open question
+### Gossip
 
-- Step 6 changes the gossip layer of the servers. Each server then has one LAN pool for each partition. This is the isolation that the documents give, but it is a large change. A smaller choice: the client agents of each partition join the LAN pool of `default`, and only the data is in partitions. Steps 1 to 5 and 7 do not depend on this choice.
+- Each partition has its own LAN gossip pool on the servers. This is the isolation that the documents give, and `DisableGossip` stops the pool of a partition (user decision, 2026-12-15).
+- The user also considered a smaller choice: the client agents of each partition join the LAN pool of `default`. The user did not accept it, because the gossip traffic of the partitions is then not isolated.
+- Step 6 is a large change to the gossip layer of the servers. Steps 1 to 5 and 7 do not depend on it.
 
 ### End conditions
 

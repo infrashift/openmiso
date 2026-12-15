@@ -92,11 +92,11 @@ func (e *ExportedServicesConfigEntry) Validate() error {
 		return err
 	}
 
-	if err := e.validateServicesEnterprise(); err != nil {
+	if err := e.validateServices(); err != nil {
 		return err
 	}
 
-	return e.validateServices()
+	return e.validateServicesEnterprise()
 }
 
 func (e *ExportedServicesConfigEntry) validateServices() error {
