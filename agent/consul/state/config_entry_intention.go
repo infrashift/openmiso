@@ -223,13 +223,8 @@ func (s *ServiceIntentionSourceIndex) FromObject(obj interface{}) (ok bool, keys
 		if peer == "" {
 			peer = structs.LocalPeerKeyword
 		}
-		sn := src.SourceServiceName().String()
-
-		// Add 2 for the null terminator after each string.
-		buf := newIndexBuilder(len(peer) + len(sn) + 2)
-		buf.String(peer)
-		buf.String(sn)
-		vals = append(vals, buf.Bytes())
+		sn := src.SourceServiceName()
+		vals = append(vals, intentionSourceKey(peer, &sn))
 	}
 
 	if len(vals) == 0 {
@@ -249,13 +244,17 @@ func (s *ServiceIntentionSourceIndex) FromArgs(args ...interface{}) ([]byte, err
 		return nil, fmt.Errorf("argument must be a structs.ServiceID: %#v", args[0])
 	}
 	// An intention query cannot use a peered service as a source.
-	peer := structs.LocalPeerKeyword
-	sn := arg.String()
-	// Add 2 for the null terminator after each string.
-	buf := newIndexBuilder(len(peer) + len(sn) + 2)
-	buf.String(peer)
-	buf.String(sn)
-	return buf.Bytes(), nil
+	return intentionSourceKey(structs.LocalPeerKeyword, &arg), nil
+}
+
+// intentionSourceKey gives the peer, the name and the namespace of the
+// source of an intention, each with a null terminator (ADR-0024).
+func intentionSourceKey(peer string, sn *structs.ServiceName) []byte {
+	var b indexBuilder
+	b.String(peer)
+	b.String(sn.Name)
+	addNamespace(&b, sn.NamespaceOrDefault())
+	return b.Bytes()
 }
 
 // configIntentionsListTxn gives the intentions of all the service-intentions

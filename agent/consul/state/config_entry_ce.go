@@ -14,6 +14,9 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// indexFromConfigEntryKindName gives the key of a config entry query. The
+// key of one entry ends with the namespace (ADR-0024). A query for a kind
+// has no namespace part, so getConfigEntryKindsWithTxn filters the result.
 func indexFromConfigEntryKindName(arg interface{}) ([]byte, error) {
 	var b indexBuilder
 
@@ -28,33 +31,66 @@ func indexFromConfigEntryKindName(arg interface{}) ([]byte, error) {
 	case configentry.KindName:
 		b.String(strings.ToLower(n.Kind))
 		b.String(strings.ToLower(n.Name))
+		addNamespace(&b, n.NamespaceOrDefault())
 		return b.Bytes(), nil
 	}
 
 	return nil, fmt.Errorf("invalid type for ConfigEntryKindName query: %T", arg)
 }
 
-func validateConfigEntryEnterprise(_ ReadTxn, _ structs.ConfigEntry) error {
-	return nil
+// validateConfigEntryEnterprise gives an error when the namespace of the
+// entry cannot accept a write (ADR-0024).
+func validateConfigEntryEnterprise(tx ReadTxn, conf structs.ConfigEntry) error {
+	return namespaceWriteCheckTxn(tx, conf.GetEnterpriseMeta())
 }
 
-func getAllConfigEntriesWithTxn(tx ReadTxn, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableConfigEntries, indexID)
+// getAllConfigEntriesWithTxn gives the config entries of each kind in the
+// namespace of entMeta.
+func getAllConfigEntriesWithTxn(tx ReadTxn, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	iter, err := tx.Get(tableConfigEntries, indexID)
+	if err != nil {
+		return nil, err
+	}
+	return configEntriesInNamespace(iter, entMeta), nil
 }
 
+// getAllConfigEntriesByKindWithTxn gives the config entries of a kind in
+// each namespace.
 func getAllConfigEntriesByKindWithTxn(tx ReadTxn, kind string) (memdb.ResultIterator, error) {
-	return getConfigEntryKindsWithTxn(tx, kind, nil)
+	return getConfigEntryKindsWithTxn(tx, kind, acl.WildcardEnterpriseMeta())
 }
 
-func getConfigEntryKindsWithTxn(tx ReadTxn, kind string, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableConfigEntries, indexID+"_prefix", ConfigEntryKindQuery{Kind: kind})
+// getConfigEntryKindsWithTxn gives the config entries of a kind in the
+// namespace of entMeta.
+func getConfigEntryKindsWithTxn(tx ReadTxn, kind string, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	iter, err := tx.Get(tableConfigEntries, indexID+"_prefix", ConfigEntryKindQuery{Kind: kind})
+	if err != nil {
+		return nil, err
+	}
+	return configEntriesInNamespace(iter, entMeta), nil
+}
+
+// configEntriesInNamespace gives an iterator that keeps only the config
+// entries in the namespace of entMeta. The wildcard keeps all entries.
+func configEntriesInNamespace(iter memdb.ResultIterator, entMeta *acl.EnterpriseMeta) memdb.ResultIterator {
+	ns := strings.ToLower(entMeta.NamespaceOrDefault())
+	if ns == acl.WildcardName {
+		return iter
+	}
+	return memdb.NewFilterIterator(iter, func(raw interface{}) bool {
+		entry := asType[structs.ConfigEntry](raw)
+		return strings.ToLower(entry.GetEnterpriseMeta().NamespaceOrDefault()) != ns
+	})
 }
 
 // configIntentionsConvertToList gives the intentions of the
-// service-intentions config entries of the iterator.
-func configIntentionsConvertToList(iter memdb.ResultIterator, _ *acl.EnterpriseMeta) structs.Intentions {
+// service-intentions config entries of the iterator. Each entry is the
+// destination of its intentions, so the list keeps the entries in the
+// namespace of entMeta.
+func configIntentionsConvertToList(iter memdb.ResultIterator, entMeta *acl.EnterpriseMeta) structs.Intentions {
 	var results structs.Intentions
-	for v := iter.Next(); v != nil; v = iter.Next() {
+	entries := configEntriesInNamespace(iter, entMeta)
+	for v := entries.Next(); v != nil; v = entries.Next() {
 		entry := asType[*structs.ServiceIntentionsConfigEntry](v)
 		for _, src := range entry.Sources {
 			results = append(results, entry.ToIntention(src))

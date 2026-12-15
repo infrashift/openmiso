@@ -444,3 +444,83 @@ func TestDelay_Namespaces(t *testing.T) {
 	require.Equal(t, now.Add(time.Minute), d.GetExpiration("lock", teamA))
 	require.Equal(t, now.Add(time.Minute), d.GetExpiration("lock", &acl.EnterpriseMeta{Namespace: "TEAM-A"}))
 }
+
+func TestStore_NamespaceConfigEntries(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	teamA := acl.EnterpriseMeta{Namespace: "team-a"}
+
+	require.NoError(t, s.EnsureConfigEntry(2, &structs.ServiceConfigEntry{
+		Kind: structs.ServiceDefaults, Name: "web", Protocol: "http",
+	}))
+	require.NoError(t, s.EnsureConfigEntry(3, &structs.ServiceConfigEntry{
+		Kind: structs.ServiceDefaults, Name: "web", Protocol: "grpc", EnterpriseMeta: teamA,
+	}))
+
+	_, e, err := s.ConfigEntry(nil, structs.ServiceDefaults, "web", nil)
+	require.NoError(t, err)
+	require.Equal(t, "http", asType[*structs.ServiceConfigEntry](e).Protocol)
+	_, e, err = s.ConfigEntry(nil, structs.ServiceDefaults, "web", &teamA)
+	require.NoError(t, err)
+	require.Equal(t, "grpc", asType[*structs.ServiceConfigEntry](e).Protocol)
+
+	_, list, err := s.ConfigEntriesByKind(nil, structs.ServiceDefaults, &teamA)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	_, list, err = s.ConfigEntriesByKind(nil, "", nil)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	_, list, err = s.ConfigEntriesByKind(nil, structs.ServiceDefaults, acl.WildcardEnterpriseMeta())
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+
+	require.NoError(t, s.DeleteConfigEntry(4, structs.ServiceDefaults, "web", &teamA))
+	_, e, err = s.ConfigEntry(nil, structs.ServiceDefaults, "web", nil)
+	require.NoError(t, err)
+	require.NotNil(t, e, "a delete in team-a does not remove the entry of default")
+
+	err = s.EnsureConfigEntry(5, &structs.ServiceConfigEntry{
+		Kind: structs.ServiceDefaults, Name: "web", EnterpriseMeta: acl.EnterpriseMeta{Namespace: "missing"},
+	})
+	require.ErrorIs(t, err, acl.ErrNamespaceNotFound)
+}
+
+func TestStore_NamespaceIntentions(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	teamA := acl.EnterpriseMeta{Namespace: "team-a"}
+
+	require.NoError(t, s.EnsureConfigEntry(2, &structs.ServiceIntentionsConfigEntry{
+		Kind: structs.ServiceIntentions, Name: "db",
+		Sources: []*structs.SourceIntention{{Name: "web", Action: structs.IntentionActionAllow}},
+	}))
+	require.NoError(t, s.EnsureConfigEntry(3, &structs.ServiceIntentionsConfigEntry{
+		Kind: structs.ServiceIntentions, Name: "db", EnterpriseMeta: teamA,
+		Sources: []*structs.SourceIntention{{Name: "web", Action: structs.IntentionActionDeny, EnterpriseMeta: teamA}},
+	}))
+
+	_, list, err := s.Intentions(nil, nil)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, structs.IntentionActionAllow, list[0].Action)
+
+	_, list, err = s.Intentions(nil, &teamA)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, structs.IntentionActionDeny, list[0].Action)
+
+	_, list, err = s.Intentions(nil, acl.WildcardEnterpriseMeta())
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+
+	tx := s.db.Txn(false)
+	defer tx.Abort()
+	iter, err := tx.Get(tableConfigEntries, indexSource, structs.NewServiceName("web", &teamA))
+	require.NoError(t, err)
+	var n int
+	for v := iter.Next(); v != nil; v = iter.Next() {
+		n++
+		require.Equal(t, "team-a", asType[structs.ConfigEntry](v).GetEnterpriseMeta().NamespaceOrDefault())
+	}
+	require.Equal(t, 1, n, "the source index keeps the namespace of the source")
+}

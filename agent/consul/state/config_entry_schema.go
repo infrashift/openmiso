@@ -87,5 +87,6 @@ func indexFromConfigEntry(c structs.ConfigEntry) ([]byte, error) {
 	var b indexBuilder
 	b.String(strings.ToLower(c.GetKind()))
 	b.String(strings.ToLower(c.GetName()))
+	addNamespace(&b, c.GetEnterpriseMeta().NamespaceOrDefault())
 	return b.Bytes(), nil
 }

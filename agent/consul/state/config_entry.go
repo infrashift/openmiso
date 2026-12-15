@@ -77,10 +77,19 @@ func (s *ConfigEntryLinkIndex) FromObject(obj interface{}) (ok bool, vals [][]by
 	}
 
 	vals = make([][]byte, 0, len(linkedServices))
-	for _, linkedService := range linkedServices {
-		vals = append(vals, []byte(linkedService.String()+"\x00"))
+	for i := range linkedServices {
+		vals = append(vals, serviceIDKey(&linkedServices[i]))
 	}
 	return true, vals, nil
+}
+
+// serviceIDKey gives the ID and the namespace of a service, each with a null
+// terminator (ADR-0024).
+func serviceIDKey(sid *structs.ServiceID) []byte {
+	var b indexBuilder
+	b.String(sid.ID)
+	addNamespace(&b, sid.NamespaceOrDefault())
+	return b.Bytes()
 }
 
 // FromArgs gives the index value for one service ID.
@@ -92,8 +101,7 @@ func (s *ConfigEntryLinkIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("argument must be a structs.ServiceID: %#v", args[0])
 	}
-	// The null character ends the value.
-	return []byte(arg.String() + "\x00"), nil
+	return serviceIDKey(&arg), nil
 }
 
 // PrefixFromArgs gives the index value for one service ID without the null
