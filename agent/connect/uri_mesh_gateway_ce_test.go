@@ -19,13 +19,17 @@ func TestSpiffeIDMeshGatewayURI(t *testing.T) {
 		require.Equal(t, "spiffe://1234.miso/gateway/mesh/dc/dc1", mgw.URI().String())
 	})
 
-	t.Run("partitions are ignored", func(t *testing.T) {
+	t.Run("the URI keeps the partition (ADR-0025)", func(t *testing.T) {
 		mgw := &SpiffeIDMeshGateway{
 			Host:       "1234.miso",
 			Partition:  "foobar",
 			Datacenter: "dc1",
 		}
 
-		require.Equal(t, "spiffe://1234.miso/gateway/mesh/dc/dc1", mgw.URI().String())
+		require.Equal(t, "spiffe://1234.miso/ap/foobar/gateway/mesh/dc/dc1", mgw.URI().String())
+		require.Equal(t, "foobar", mgw.GetEnterpriseMeta().PartitionOrDefault())
+		parsed, err := ParseCertURI(mgw.URI())
+		require.NoError(t, err)
+		require.Equal(t, mgw, parsed)
 	})
 }

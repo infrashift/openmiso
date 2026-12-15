@@ -7,18 +7,22 @@ import (
 	envoy_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 
 	"github.com/infrashift/openmiso/acl"
-	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// nodeMetadataNamespace is the key of the namespace in the metadata of an
-// Envoy node. The bootstrap of `miso connect envoy` sets it.
-const nodeMetadataNamespace = "namespace"
+// The keys of the namespace and the partition in the metadata of an Envoy
+// node. The bootstrap of `miso connect envoy` sets them.
+const (
+	nodeMetadataNamespace = "namespace"
+	nodeMetadataPartition = "partition"
+)
 
-// parseEnterpriseMeta gives the namespace of the proxy from the metadata of
-// the Envoy node. A node without a namespace is in the default namespace
-// (ADR-0024).
+// parseEnterpriseMeta gives the partition and the namespace of the proxy from
+// the metadata of the Envoy node. A node without a value uses the default
+// value (ADR-0024, ADR-0025).
 func parseEnterpriseMeta(node *envoy_core_v3.Node) *acl.EnterpriseMeta {
-	ns := node.GetMetadata().GetFields()[nodeMetadataNamespace].GetStringValue()
-	entMeta := structs.NewEnterpriseMetaInDefaultPartition(acl.NormalizeNamespace(ns))
+	fields := node.GetMetadata().GetFields()
+	ns := fields[nodeMetadataNamespace].GetStringValue()
+	partition := fields[nodeMetadataPartition].GetStringValue()
+	entMeta := acl.NewEnterpriseMetaWithPartition(acl.NormalizePartition(partition), acl.NormalizeNamespace(ns))
 	return &entMeta
 }

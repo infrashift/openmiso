@@ -1460,6 +1460,9 @@ func (c *CAManager) AuthorizeAndSignCertificate(csr *x509.CertificateRequest, au
 	allow := authz.ToAllowAuthorizer()
 	switch v := spiffeID.(type) {
 	case *connect.SpiffeIDService:
+		if err := checkCSRTenancy(v.Partition, v.Namespace); err != nil {
+			return nil, err
+		}
 		v.GetEnterpriseMeta().FillAuthzContext(&authzContext)
 		if err := allow.ServiceWriteAllowed(v.Service, &authzContext); err != nil {
 			return nil, err
@@ -1473,12 +1476,18 @@ func (c *CAManager) AuthorizeAndSignCertificate(csr *x509.CertificateRequest, au
 				"we are %s", v.Datacenter, dc)
 		}
 	case *connect.SpiffeIDAgent:
+		if err := checkCSRTenancy(v.Partition, ""); err != nil {
+			return nil, err
+		}
 		v.GetEnterpriseMeta().FillAuthzContext(&authzContext)
 		if err := allow.NodeWriteAllowed(v.Agent, &authzContext); err != nil {
 			return nil, err
 		}
 	case *connect.SpiffeIDMeshGateway:
 		// TODO(peering): figure out what is appropriate here for ACLs
+		if err := checkCSRTenancy(v.Partition, ""); err != nil {
+			return nil, err
+		}
 		v.GetEnterpriseMeta().FillAuthzContext(&authzContext)
 		if err := allow.MeshWriteAllowed(&authzContext); err != nil {
 			return nil, err
@@ -1509,6 +1518,24 @@ func (c *CAManager) AuthorizeAndSignCertificate(csr *x509.CertificateRequest, au
 	}
 
 	return c.SignCertificate(csr, spiffeID)
+}
+
+// checkCSRTenancy gives an error when the partition or the namespace of the
+// identity in a CSR is not an exact name. An ACL check uses the partition and
+// the namespace of the token for a wildcard, so the CA must not sign one
+// (ADR-0025). An empty name is the default name.
+func checkCSRTenancy(partition, ns string) error {
+	if partition != "" {
+		if err := acl.ValidatePartitionName(partition); err != nil {
+			return connect.InvalidCSRError("SPIFFE ID in CSR: %v", err)
+		}
+	}
+	if ns != "" {
+		if err := acl.ValidateNamespaceName(ns); err != nil {
+			return connect.InvalidCSRError("SPIFFE ID in CSR: %v", err)
+		}
+	}
+	return nil
 }
 
 func (c *CAManager) SignCertificate(csr *x509.CertificateRequest, spiffeID connect.CertURI) (*structs.IssuedCert, error) {

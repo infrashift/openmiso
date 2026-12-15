@@ -29,4 +29,17 @@ func TestSpiffeIDServiceURI(t *testing.T) {
 		require.Equal(t, "spiffe://1234.miso/ns/other/dc/dc1/svc/web", svc.URI().String())
 		require.Equal(t, "other", svc.GetEnterpriseMeta().NamespaceOrDefault())
 	})
+
+	t.Run("the URI keeps the partition (ADR-0025)", func(t *testing.T) {
+		svc := &SpiffeIDService{
+			Host:       "1234.miso",
+			Partition:  "foobar",
+			Namespace:  "other",
+			Datacenter: "dc1",
+			Service:    "web",
+		}
+		require.Equal(t, "spiffe://1234.miso/ap/foobar/ns/other/dc/dc1/svc/web", svc.URI().String())
+		require.Equal(t, "foobar", svc.GetEnterpriseMeta().PartitionOrDefault())
+		require.Equal(t, "other", svc.GetEnterpriseMeta().NamespaceOrDefault())
+	})
 }

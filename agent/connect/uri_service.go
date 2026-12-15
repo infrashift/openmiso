@@ -37,18 +37,9 @@ func (id SpiffeIDService) URI() *url.URL {
 }
 
 func (id SpiffeIDService) uriPath() string {
-	path := fmt.Sprintf("/ns/%s/dc/%s/svc/%s",
+	return partitionPath(id.Partition) + fmt.Sprintf("/ns/%s/dc/%s/svc/%s",
 		id.NamespaceOrDefault(),
 		id.Datacenter,
 		id.Service,
 	)
-
-	// Although CE has no support for partitions, it still needs to be able to
-	// handle exportedPartition from peered Consul Enterprise clusters in order
-	// to generate the correct SpiffeID.
-	// We intentionally avoid using pbpartition.DefaultName here to be CE friendly.
-	if ap := id.PartitionOrDefault(); ap != "" && ap != "default" {
-		return "/ap/" + ap + path
-	}
-	return path
 }

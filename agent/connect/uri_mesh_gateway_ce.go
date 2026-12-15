@@ -9,12 +9,14 @@ import (
 	"github.com/infrashift/openmiso/acl"
 )
 
-// GetEnterpriseMeta will synthesize an EnterpriseMeta struct from the SpiffeIDAgent.
-// in CE this just returns an empty (but never nil) struct pointer
+// GetEnterpriseMeta gives the partition of the mesh gateway. The CA checks
+// mesh:write in this partition before it signs a CSR, so it must not drop
+// the partition (ADR-0025).
 func (id SpiffeIDMeshGateway) GetEnterpriseMeta() *acl.EnterpriseMeta {
-	return &acl.EnterpriseMeta{}
+	entMeta := acl.NewEnterpriseMetaWithPartition(id.Partition, "")
+	return &entMeta
 }
 
 func (id SpiffeIDMeshGateway) uriPath() string {
-	return fmt.Sprintf("/gateway/mesh/dc/%s", id.Datacenter)
+	return partitionPath(id.Partition) + fmt.Sprintf("/gateway/mesh/dc/%s", id.Datacenter)
 }

@@ -4,27 +4,19 @@
 package connect
 
 import (
-	"strings"
-
 	"github.com/infrashift/openmiso/acl"
 )
 
-// GetEnterpriseMeta gives the namespace of the SPIFFE ID in the default
-// partition. The CA checks service:write in this namespace before it signs
-// a CSR, so it must not drop the namespace (ADR-0024).
+// GetEnterpriseMeta gives the partition and the namespace of the SPIFFE ID.
+// The CA checks service:write in them before it signs a CSR, so it must not
+// drop them (ADR-0024, ADR-0025).
 func (id SpiffeIDService) GetEnterpriseMeta() *acl.EnterpriseMeta {
-	entMeta := acl.NewEnterpriseMetaWithPartition("", acl.NormalizeNamespace(id.Namespace))
+	entMeta := acl.NewEnterpriseMetaWithPartition(id.Partition, acl.NormalizeNamespace(id.Namespace))
 	return &entMeta
 }
 
-// PartitionOrDefault breaks from CE's pattern of returning empty strings.
-// Although CE has no support for partitions, it still needs to be able to
-// handle exportedPartition from peered Consul Enterprise clusters in order
-// to generate the correct SpiffeID.
+// PartitionOrDefault gives the partition of the service in lowercase, or
+// "default" when it is empty.
 func (id SpiffeIDService) PartitionOrDefault() string {
-	if id.Partition == "" {
-		return "default"
-	}
-
-	return strings.ToLower(id.Partition)
+	return acl.PartitionOrDefault(id.Partition)
 }

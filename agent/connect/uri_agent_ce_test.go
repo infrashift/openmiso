@@ -20,7 +20,7 @@ func TestSpiffeIDAgentURI(t *testing.T) {
 		require.Equal(t, "spiffe://1234.miso/agent/client/dc/dc1/id/123", agent.URI().String())
 	})
 
-	t.Run("partitions are ignored", func(t *testing.T) {
+	t.Run("the URI keeps the partition (ADR-0025)", func(t *testing.T) {
 		agent := &SpiffeIDAgent{
 			Host:       "1234.miso",
 			Partition:  "foobar",
@@ -28,6 +28,10 @@ func TestSpiffeIDAgentURI(t *testing.T) {
 			Agent:      "123",
 		}
 
-		require.Equal(t, "spiffe://1234.miso/agent/client/dc/dc1/id/123", agent.URI().String())
+		require.Equal(t, "spiffe://1234.miso/ap/foobar/agent/client/dc/dc1/id/123", agent.URI().String())
+		require.Equal(t, "foobar", agent.GetEnterpriseMeta().PartitionOrDefault())
+		parsed, err := ParseCertURI(agent.URI())
+		require.NoError(t, err)
+		require.Equal(t, agent, parsed)
 	})
 }

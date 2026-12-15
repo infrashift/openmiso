@@ -113,7 +113,10 @@ A client agent in a partition puts a request with no partition into its partitio
 - 7a: the `.ap` label of a DNS query. A query without the label uses the partition of the agent. The canonical name of a service or a node outside `default` has the `.ap` label.
 - 7b: `destination_partition` of an upstream, and the partition of the redirect and the failover targets of a service resolver.
 - 7c: the partition consumers of `exported-services`.
-- 7d: the partition in the SPIFFE IDs and the SNI names.
+- 7d-1: the partition in the identity of a service, an agent and a mesh gateway. This is the SPIFFE ID of a CSR and the Envoy node. Batch 7b already gives the partition to the SNI names.
+- 7d-2: the partition of the source and the destination of an intention.
+
+Security note for batch 7d-1 (OpenMiso decision): the CE stubs dropped the partition of a SPIFFE ID before the ACL check of the CA. So a token for `web` in `default` could get a certificate for `web` in `p1`. The CA now does the check in the partition of the SPIFFE ID. It also refuses a CSR with a partition or a namespace that is not an exact name. The reason is that the ACL check uses the token values for a wildcard.
 
 #### Design of batch 7c (OpenMiso decision)
 

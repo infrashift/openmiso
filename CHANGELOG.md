@@ -121,6 +121,8 @@ change it.
 - Security: the CA checks `service:write` for a certificate request in the namespace of its SPIFFE ID. Before, a token for `default/web` could get a certificate for `team-a/web` (ADR-0024).
 - Security: the Envoy RBAC rules, the intention match and the authorize endpoint use the namespaces of the intention. Before, an intention from `team-a/web` also allowed `default/web` (ADR-0024).
 - An Envoy proxy in a namespace gets its config: the xDS server reads the `namespace` of the node metadata (ADR-0024).
+- Security: the CA checks a certificate request in the partition of its SPIFFE ID. The SPIFFE ID of an agent and a mesh gateway has its partition. Before, a token in `default` could get a certificate for a service in another partition (ADR-0025).
+- An Envoy proxy in a partition gets its config: the xDS server reads the `partition` of the node metadata (ADR-0025).
 - An upstream has `destination_namespace`. Without it, the upstream is in the namespace of the local service (ADR-0024).
 - A `service-resolver` redirect and failover, a `service-splitter` split and a `service-router` route can name another namespace (ADR-0024).
 - The `proxy-defaults`, `mesh` and `jwt-provider` config entries are only in the `default` namespace, and they apply to the services of each namespace (ADR-0024).
