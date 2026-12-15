@@ -253,7 +253,7 @@ func intentionSourceKey(peer string, sn *structs.ServiceName) []byte {
 	var b indexBuilder
 	b.String(peer)
 	b.String(sn.Name)
-	addNamespace(&b, sn.NamespaceOrDefault())
+	addTenancy(&b, sn.PartitionOrDefault(), sn.NamespaceOrDefault())
 	return b.Bytes()
 }
 
@@ -401,11 +401,11 @@ func readSourceIntentionsFromConfigEntriesTxn(
 	)
 
 	names := getIntentionPrecedenceMatchServiceNames(serviceName, entMeta)
-	// A source "*/*" matches each service in each namespace. Only the
-	// source side has this form: a destination namespace cannot be the
-	// wildcard (ADR-0024).
+	// A source "*/*" matches each service in each namespace of the
+	// partition. Only the source side has this form: a destination
+	// namespace cannot be the wildcard (ADR-0024, ADR-0025).
 	if entMeta.NamespaceOrDefault() != structs.WildcardSpecifier {
-		names = append(names, structs.NewServiceName(structs.WildcardSpecifier, structs.WildcardEnterpriseMetaInDefaultPartition()))
+		names = append(names, structs.NewServiceName(structs.WildcardSpecifier, structs.WildcardEnterpriseMetaInPartition(entMeta.PartitionOrDefault())))
 	}
 	for _, sn := range names {
 		results, err = readSourceIntentionsFromConfigEntriesForServiceTxn(tx, ws, sn.Name, &sn.EnterpriseMeta, results, targetType)

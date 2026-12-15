@@ -45,8 +45,8 @@ func kvsTableSchema() *memdb.TableSchema {
 }
 
 // indexFromIDValue gives the index key of a KV entry or a tombstone. The
-// namespace comes first, because most KV queries use a prefix of the key
-// (ADR-0024).
+// partition and the namespace come first, because most KV queries use a
+// prefix of the key (ADR-0024, ADR-0025).
 func indexFromIDValue(e singleValueID) ([]byte, error) {
 	v := e.IDValue()
 	if v == "" {
@@ -54,6 +54,7 @@ func indexFromIDValue(e singleValueID) ([]byte, error) {
 	}
 
 	var b indexBuilder
+	b.String(strings.ToLower(e.PartitionOrDefault()))
 	b.String(strings.ToLower(e.NamespaceOrDefault()))
 	b.String(v)
 	return b.Bytes(), nil
@@ -62,7 +63,7 @@ func indexFromIDValue(e singleValueID) ([]byte, error) {
 // kvsPrefixKey gives the prefix key of a KV query as a string, for
 // DeletePrefix. See prefixIndexForIDValue.
 func kvsPrefixKey(prefix string, entMeta *acl.EnterpriseMeta) string {
-	return strings.ToLower(entMeta.NamespaceOrDefault()) + null + prefix
+	return strings.ToLower(entMeta.PartitionOrDefault()) + null + strings.ToLower(entMeta.NamespaceOrDefault()) + null + prefix
 }
 
 // kvsWriteCheckTxn gives an error when the namespace of the entry cannot

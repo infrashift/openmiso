@@ -44,10 +44,11 @@ func (d *Delay) GetExpiration(key string, entMeta *acl.EnterpriseMeta) time.Time
 	return expires
 }
 
-// delayKey gives the map key of a KV key. Two namespaces can have the same
-// KV key, so the map key has the namespace too (ADR-0024).
+// delayKey gives the map key of a KV key. Two namespaces or two partitions
+// can have the same KV key, so the map key has them too (ADR-0024,
+// ADR-0025).
 func delayKey(key string, entMeta *acl.EnterpriseMeta) string {
-	return strings.ToLower(entMeta.NamespaceOrDefault()) + null + key
+	return strings.ToLower(entMeta.PartitionOrDefault()) + null + strings.ToLower(entMeta.NamespaceOrDefault()) + null + key
 }
 
 // SetExpiration sets the end time of the lock delay of a key to now plus

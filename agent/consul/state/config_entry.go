@@ -88,7 +88,7 @@ func (s *ConfigEntryLinkIndex) FromObject(obj interface{}) (ok bool, vals [][]by
 func serviceIDKey(sid *structs.ServiceID) []byte {
 	var b indexBuilder
 	b.String(sid.ID)
-	addNamespace(&b, sid.NamespaceOrDefault())
+	addTenancy(&b, sid.PartitionOrDefault(), sid.NamespaceOrDefault())
 	return b.Bytes()
 }
 

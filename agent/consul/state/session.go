@@ -109,7 +109,7 @@ func indexFromNodeCheckIDSession(e *sessionCheck) ([]byte, error) {
 		return nil, errMissingValueForIndex
 	}
 	b.String(v)
-	addNamespace(&b, e.CheckID.NamespaceOrDefault())
+	addTenancy(&b, e.CheckID.PartitionOrDefault(), e.CheckID.NamespaceOrDefault())
 
 	v = strings.ToLower(e.Session)
 	if v == "" {

@@ -139,7 +139,7 @@ type namespaceIndexable interface {
 // the key of fn (ADR-0024). A query in the wildcard namespace gets no
 // namespace part. memdb finds each key that starts with the query key, so
 // that query finds the key in each namespace.
-func indexWithNamespace[T namespaceIndexable](
+func indexWithNamespace[T enterpriseIndexable](
 	fn func(T) ([]byte, error), // semscope: allow(NASA-P10-09) each schema gives a named index function.
 ) func(T) ([]byte, error) { // semscope: allow(NASA-P10-09) the result is an index function of a schema.
 	return func(e T) ([]byte, error) {
@@ -147,20 +147,24 @@ func indexWithNamespace[T namespaceIndexable](
 		if err != nil {
 			return nil, err
 		}
-		ns := strings.ToLower(e.NamespaceOrDefault())
-		if ns == acl.WildcardName {
-			return v, nil
-		}
-		b := newIndexBuilder(len(v) + len(ns) + 1)
+		partition, ns := e.PartitionOrDefault(), e.NamespaceOrDefault()
+		b := newIndexBuilder(len(v) + len(partition) + len(ns) + 2)
 		b.Raw(v)
-		b.String(ns)
+		addTenancy(b, partition, ns)
 		return b.Bytes(), nil
 	}
 }
 
-// addNamespace adds the namespace part of a key to b. The wildcard adds
-// nothing. See indexWithNamespace.
-func addNamespace(b *indexBuilder, ns string) {
+// addTenancy adds the partition part and the namespace part of a key to b
+// (ADR-0025). The partition comes first. A wildcard adds nothing for its
+// part. The wildcard partition adds no namespace part, because a key cannot
+// skip the partition part. See indexWithNamespace.
+func addTenancy(b *indexBuilder, partition, ns string) {
+	partition = strings.ToLower(acl.PartitionOrDefault(partition))
+	if partition == acl.WildcardPartitionName {
+		return
+	}
+	b.String(partition)
 	ns = strings.ToLower(ns)
 	if ns == acl.WildcardName {
 		return
@@ -168,17 +172,22 @@ func addNamespace(b *indexBuilder, ns string) {
 	b.String(ns)
 }
 
-// inNamespace gives an iterator that keeps only the objects in the namespace
-// ns. The wildcard namespace keeps all objects. Use it for a prefix query
-// that cannot put the namespace in its key (ADR-0024).
-func inNamespace(iter memdb.ResultIterator, ns string) memdb.ResultIterator {
+// inTenancy gives an iterator that keeps only the objects in the partition
+// and the namespace. A wildcard keeps all values of its part. Use it for a
+// prefix query that cannot put the partition and the namespace in its key
+// (ADR-0024, ADR-0025).
+func inTenancy(iter memdb.ResultIterator, partition, ns string) memdb.ResultIterator {
+	partition = strings.ToLower(acl.PartitionOrDefault(partition))
 	ns = strings.ToLower(ns)
-	if ns == acl.WildcardName {
+	if partition == acl.WildcardPartitionName && ns == acl.WildcardName {
 		return iter
 	}
 	return memdb.NewFilterIterator(iter, func(raw interface{}) bool {
-		obj, ok := raw.(namespaceIndexable)
-		assert.That(ok, "a table in a namespace holds values with a namespace")
-		return strings.ToLower(obj.NamespaceOrDefault()) != ns
+		obj, ok := raw.(enterpriseIndexable)
+		assert.That(ok, "a table in a namespace holds values with a partition and a namespace")
+		if partition != acl.WildcardPartitionName && strings.ToLower(obj.PartitionOrDefault()) != partition {
+			return true
+		}
+		return ns != acl.WildcardName && strings.ToLower(obj.NamespaceOrDefault()) != ns
 	})
 }

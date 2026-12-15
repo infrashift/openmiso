@@ -490,7 +490,7 @@ func (index *ServiceNameIndex) FromObject(obj interface{}) (ok bool, key []byte,
 func serviceNameKey(name *structs.ServiceName) []byte {
 	var b indexBuilder
 	b.String(strings.ToLower(name.Name))
-	addNamespace(&b, name.NamespaceOrDefault())
+	addTenancy(&b, name.PartitionOrDefault(), name.NamespaceOrDefault())
 	return b.Bytes()
 }
 
@@ -768,13 +768,13 @@ func indexFromKindServiceNameKindOnly(raw enterpriseIndexable) ([]byte, error) {
 	case *KindServiceName:
 		var b indexBuilder
 		b.String(strings.ToLower(string(x.Kind)))
-		addNamespace(&b, x.NamespaceOrDefault())
+		addTenancy(&b, x.PartitionOrDefault(), x.NamespaceOrDefault())
 		return b.Bytes(), nil
 
 	case Query:
 		var b indexBuilder
 		b.String(strings.ToLower(x.Value))
-		addNamespace(&b, x.NamespaceOrDefault())
+		addTenancy(&b, x.PartitionOrDefault(), x.NamespaceOrDefault())
 		return b.Bytes(), nil
 
 	default:

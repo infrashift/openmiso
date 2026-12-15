@@ -173,7 +173,7 @@ func indexNameFromACLPolicy(p *structs.ACLPolicy) ([]byte, error) {
 
 	var b indexBuilder
 	b.String(strings.ToLower(p.Name))
-	addNamespace(&b, p.NamespaceOrDefault())
+	addTenancy(&b, p.PartitionOrDefault(), p.NamespaceOrDefault())
 	return b.Bytes(), nil
 }
 
@@ -220,7 +220,7 @@ func indexNameFromACLRole(r *structs.ACLRole) ([]byte, error) {
 
 	var b indexBuilder
 	b.String(strings.ToLower(r.Name))
-	addNamespace(&b, r.NamespaceOrDefault())
+	addTenancy(&b, r.PartitionOrDefault(), r.NamespaceOrDefault())
 	return b.Bytes(), nil
 }
 
@@ -303,7 +303,7 @@ func indexAuthMethodFromACLBindingRule(r *structs.ACLBindingRule) ([]byte, error
 
 	var b indexBuilder
 	b.String(strings.ToLower(r.AuthMethod))
-	addNamespace(&b, r.NamespaceOrDefault())
+	addTenancy(&b, r.PartitionOrDefault(), r.NamespaceOrDefault())
 	return b.Bytes(), nil
 }
 
@@ -437,7 +437,7 @@ func indexServiceNameFromACLToken(token *structs.ACLToken) ([][]byte, error) {
 		if id != nil && id.ServiceName != "" {
 			var b indexBuilder
 			b.String(strings.ToLower(id.ServiceName))
-			addNamespace(&b, token.NamespaceOrDefault())
+			addTenancy(&b, token.PartitionOrDefault(), token.NamespaceOrDefault())
 			vals = append(vals, b.Bytes())
 		}
 	}
@@ -471,6 +471,6 @@ func indexNameFromACLAuthMethod(m *structs.ACLAuthMethod) ([]byte, error) {
 
 	var b indexBuilder
 	b.String(strings.ToLower(m.Name))
-	addNamespace(&b, m.NamespaceOrDefault())
+	addTenancy(&b, m.PartitionOrDefault(), m.NamespaceOrDefault())
 	return b.Bytes(), nil
 }

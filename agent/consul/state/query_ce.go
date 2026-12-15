@@ -85,7 +85,7 @@ func prefixIndexFromQueryNoNamespace(arg interface{}) ([]byte, error) {
 func indexFromAuthMethodQuery(q AuthMethodQuery) ([]byte, error) { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.
 	var b indexBuilder
 	b.String(strings.ToLower(q.Value))
-	addNamespace(&b, q.AuthMethodEntMeta.NamespaceOrDefault())
+	addTenancy(&b, q.AuthMethodEntMeta.PartitionOrDefault(), q.AuthMethodEntMeta.NamespaceOrDefault())
 	return b.Bytes(), nil
 }
 
@@ -94,6 +94,6 @@ func indexFromAuthMethodQuery(q AuthMethodQuery) ([]byte, error) { //nolint:gocr
 func indexFromNamespacedQuery(q Query) ([]byte, error) {
 	var b indexBuilder
 	b.String(strings.ToLower(q.Value))
-	addNamespace(&b, q.EnterpriseMeta.NamespaceOrDefault())
+	addTenancy(&b, q.EnterpriseMeta.PartitionOrDefault(), q.EnterpriseMeta.NamespaceOrDefault())
 	return b.Bytes(), nil
 }

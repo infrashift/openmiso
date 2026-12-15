@@ -22,10 +22,10 @@ func kvsIndexer() indexerSingleWithPrefix[singleValueID, singleValueID, any] {
 	}
 }
 
-// prefixIndexForIDValue gives the prefix key of a KV query: the namespace
-// with a null terminator, then the prefix of the key without a terminator.
-// A KV query cannot use the wildcard namespace, because the namespace comes
-// first in the key (ADR-0024).
+// prefixIndexForIDValue gives the prefix key of a KV query. The key has the
+// partition and the namespace, each with a null terminator. Then it has the
+// prefix of the KV key without a terminator. A KV query cannot use a wildcard, because the
+// partition and the namespace come first in the key (ADR-0024, ADR-0025).
 func prefixIndexForIDValue(arg interface{}) ([]byte, error) {
 	switch v := arg.(type) {
 	// DeletePrefix gives a string from kvsPrefixKey. Use it as it is.
@@ -34,11 +34,16 @@ func prefixIndexForIDValue(arg interface{}) ([]byte, error) {
 	case acl.EnterpriseMeta:
 		return nil, nil
 	case singleValueID:
+		partition := strings.ToLower(v.PartitionOrDefault())
+		if partition == acl.WildcardPartitionName {
+			return nil, fmt.Errorf("a KV query cannot use the wildcard partition")
+		}
 		ns := strings.ToLower(v.NamespaceOrDefault())
 		if ns == acl.WildcardName {
 			return nil, fmt.Errorf("a KV query cannot use the wildcard namespace")
 		}
 		var b indexBuilder
+		b.String(partition)
 		b.String(ns)
 		b.Raw([]byte(v.IDValue()))
 		return b.Bytes(), nil

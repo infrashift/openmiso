@@ -27,11 +27,11 @@ func testIndexerTableACLPolicies() map[string]indexerTestCase {
 		indexName: {
 			read: indexValue{
 				source:   Query{Value: "PolicyName"},
-				expected: []byte("policyname\x00default\x00"),
+				expected: []byte("policyname\x00default\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("policyname\x00default\x00"),
+				expected: []byte("policyname\x00default\x00default\x00"),
 			},
 		},
 	}
@@ -88,11 +88,11 @@ func testIndexerTableACLTokens() map[string]indexerTestCase {
 				source: AuthMethodQuery{
 					Value: "test-Auth-Method",
 				},
-				expected: []byte("test-auth-method\x00default\x00"),
+				expected: []byte("test-auth-method\x00default\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("test-auth-method\x00default\x00"),
+				expected: []byte("test-auth-method\x00default\x00default\x00"),
 			},
 		},
 	}
@@ -125,11 +125,11 @@ func testIndexerTableACLRoles() map[string]indexerTestCase {
 		indexName: {
 			read: indexValue{
 				source:   Query{Value: "RoLe"},
-				expected: []byte("role\x00default\x00"),
+				expected: []byte("role\x00default\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("role\x00default\x00"),
+				expected: []byte("role\x00default\x00default\x00"),
 			},
 		},
 		indexPolicies: {
@@ -166,11 +166,11 @@ func testIndexerTableACLBindingRules() map[string]indexerTestCase {
 		indexAuthMethod: {
 			read: indexValue{
 				source:   Query{Value: "BinDingRuLe"},
-				expected: []byte("bindingrule\x00default\x00"),
+				expected: []byte("bindingrule\x00default\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("bindingrule\x00default\x00"),
+				expected: []byte("bindingrule\x00default\x00default\x00"),
 			},
 		},
 	}

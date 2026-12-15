@@ -201,7 +201,7 @@ func catalogServiceListNoWildcard(tx ReadTxn, entMeta *acl.EnterpriseMeta, peerN
 	if err != nil {
 		return nil, err
 	}
-	return inNamespace(iter, entMeta.NamespaceOrDefault()), nil
+	return inTenancy(iter, entMeta.PartitionOrDefault(), entMeta.NamespaceOrDefault()), nil
 }
 
 // catalogServiceListByNode gives the service instances of a node in the
@@ -212,7 +212,7 @@ func catalogServiceListByNode(tx ReadTxn, node string, entMeta *acl.EnterpriseMe
 	if err != nil {
 		return nil, err
 	}
-	return inNamespace(iter, entMeta.NamespaceOrDefault()), nil
+	return inTenancy(iter, entMeta.PartitionOrDefault(), entMeta.NamespaceOrDefault()), nil
 }
 
 func catalogServiceLastExtinctionIndex(tx ReadTxn, _ *acl.EnterpriseMeta, peerName string) (interface{}, error) {
@@ -271,7 +271,7 @@ func catalogListChecksByNode(tx ReadTxn, q Query) (memdb.ResultIterator, error) 
 	if err != nil {
 		return nil, err
 	}
-	return inNamespace(iter, q.NamespaceOrDefault()), nil
+	return inTenancy(iter, q.PartitionOrDefault(), q.NamespaceOrDefault()), nil
 }
 
 func catalogInsertCheck(tx WriteTxn, chk *structs.HealthCheck, idx uint64) error {
@@ -330,13 +330,13 @@ func indexFromKindServiceName(arg interface{}) ([]byte, error) {
 	case KindServiceNameQuery:
 		b.String(strings.ToLower(string(n.Kind)))
 		b.String(strings.ToLower(n.Name))
-		addNamespace(&b, n.NamespaceOrDefault())
+		addTenancy(&b, n.PartitionOrDefault(), n.NamespaceOrDefault())
 		return b.Bytes(), nil
 
 	case *KindServiceName:
 		b.String(strings.ToLower(string(n.Kind)))
 		b.String(strings.ToLower(n.Service.Name))
-		addNamespace(&b, n.NamespaceOrDefault())
+		addTenancy(&b, n.PartitionOrDefault(), n.NamespaceOrDefault())
 		return b.Bytes(), nil
 
 	default:
@@ -366,6 +366,6 @@ func indexFromPeeredServiceName(psn structs.PeeredServiceName) ([]byte, error) {
 	var b indexBuilder
 	b.String(strings.ToLower(peer))
 	b.String(strings.ToLower(psn.ServiceName.Name))
-	addNamespace(&b, psn.ServiceName.NamespaceOrDefault())
+	addTenancy(&b, psn.ServiceName.PartitionOrDefault(), psn.ServiceName.NamespaceOrDefault())
 	return b.Bytes(), nil
 }

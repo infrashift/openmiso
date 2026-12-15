@@ -65,7 +65,7 @@ func indexFromNodeCheckID(e *sessionCheck) ([]byte, error) {
 		return nil, errMissingValueForIndex
 	}
 	b.String(v)
-	addNamespace(&b, e.CheckID.NamespaceOrDefault())
+	addTenancy(&b, e.CheckID.PartitionOrDefault(), e.CheckID.NamespaceOrDefault())
 
 	return b.Bytes(), nil
 }
@@ -128,7 +128,7 @@ func nodeSessionsTxn(tx ReadTxn, ws memdb.WatchSet, node string, entMeta *acl.En
 		return nil, fmt.Errorf("failed session lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
-	sessions := inNamespace(iter, entMeta.NamespaceOrDefault())
+	sessions := inTenancy(iter, entMeta.PartitionOrDefault(), entMeta.NamespaceOrDefault())
 
 	var result structs.Sessions
 	for raw := sessions.Next(); raw != nil; raw = sessions.Next() {
@@ -179,7 +179,7 @@ func (s *Store) SessionList(ws memdb.WatchSet, entMeta *acl.EnterpriseMeta) (uin
 		return 0, nil, fmt.Errorf("failed session lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
-	sessions := inNamespace(iter, entMeta.NamespaceOrDefault())
+	sessions := inTenancy(iter, entMeta.PartitionOrDefault(), entMeta.NamespaceOrDefault())
 	for raw := sessions.Next(); raw != nil; raw = sessions.Next() {
 		result = append(result, asType[*structs.Session](raw))
 	}

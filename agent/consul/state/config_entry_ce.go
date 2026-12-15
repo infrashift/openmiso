@@ -31,7 +31,7 @@ func indexFromConfigEntryKindName(arg interface{}) ([]byte, error) {
 	case configentry.KindName:
 		b.String(strings.ToLower(n.Kind))
 		b.String(strings.ToLower(n.Name))
-		addNamespace(&b, n.NamespaceOrDefault())
+		addTenancy(&b, n.PartitionOrDefault(), n.NamespaceOrDefault())
 		return b.Bytes(), nil
 	}
 
@@ -71,15 +71,20 @@ func getConfigEntryKindsWithTxn(tx ReadTxn, kind string, entMeta *acl.Enterprise
 }
 
 // configEntriesInNamespace gives an iterator that keeps only the config
-// entries in the namespace of entMeta. The wildcard keeps all entries.
+// entries in the partition and the namespace of entMeta. A wildcard keeps
+// each value of its part.
 func configEntriesInNamespace(iter memdb.ResultIterator, entMeta *acl.EnterpriseMeta) memdb.ResultIterator {
+	partition := strings.ToLower(entMeta.PartitionOrDefault())
 	ns := strings.ToLower(entMeta.NamespaceOrDefault())
-	if ns == acl.WildcardName {
+	if partition == acl.WildcardPartitionName && ns == acl.WildcardName {
 		return iter
 	}
 	return memdb.NewFilterIterator(iter, func(raw interface{}) bool {
-		entry := asType[structs.ConfigEntry](raw)
-		return strings.ToLower(entry.GetEnterpriseMeta().NamespaceOrDefault()) != ns
+		meta := asType[structs.ConfigEntry](raw).GetEnterpriseMeta()
+		if partition != acl.WildcardPartitionName && strings.ToLower(meta.PartitionOrDefault()) != partition {
+			return true
+		}
+		return ns != acl.WildcardName && strings.ToLower(meta.NamespaceOrDefault()) != ns
 	})
 }
 

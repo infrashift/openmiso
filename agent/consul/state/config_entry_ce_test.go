@@ -20,11 +20,11 @@ func testIndexerTableConfigEntries() map[string]indexerTestCase {
 					Kind: "Proxy-Defaults",
 					Name: "NaMe",
 				},
-				expected: []byte("proxy-defaults\x00name\x00default\x00"),
+				expected: []byte("proxy-defaults\x00name\x00default\x00default\x00"),
 			},
 			write: indexValue{
 				source:   &structs.ProxyConfigEntry{Name: "NaMe"},
-				expected: []byte("proxy-defaults\x00name\x00default\x00"),
+				expected: []byte("proxy-defaults\x00name\x00default\x00default\x00"),
 			},
 			prefix: []indexValue{
 				{

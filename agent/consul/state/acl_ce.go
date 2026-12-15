@@ -31,19 +31,21 @@ func aclPolicyGetByID(tx ReadTxn, id string, entMeta *acl.EnterpriseMeta) (watch
 	return watchCh, aclInNamespace(raw, entMeta), err
 }
 
-// aclInNamespace gives raw when it is in the namespace of entMeta, and nil
-// when it is not. A nil entMeta and the wildcard match each namespace.
+// aclInNamespace gives raw when it is in the partition and the namespace of
+// entMeta, and nil when it is not. A nil entMeta and a wildcard match each
+// value of its part.
 func aclInNamespace(raw interface{}, entMeta *acl.EnterpriseMeta) interface{} {
 	if raw == nil || entMeta == nil {
 		return raw
 	}
-	ns := strings.ToLower(entMeta.NamespaceOrDefault())
-	if ns == acl.WildcardName {
-		return raw
+	obj, ok := raw.(enterpriseIndexable)
+	assert.That(ok, "an ACL table holds values with a partition and a namespace")
+	partition := strings.ToLower(entMeta.PartitionOrDefault())
+	if partition != acl.WildcardPartitionName && strings.ToLower(obj.PartitionOrDefault()) != partition {
+		return nil
 	}
-	obj, ok := raw.(namespaceIndexable)
-	assert.That(ok, "an ACL table holds values with a namespace")
-	if strings.ToLower(obj.NamespaceOrDefault()) != ns {
+	ns := strings.ToLower(entMeta.NamespaceOrDefault())
+	if ns != acl.WildcardName && strings.ToLower(obj.NamespaceOrDefault()) != ns {
 		return nil
 	}
 	return raw
@@ -58,7 +60,7 @@ func aclListInNamespace(iter memdb.ResultIterator, err error, entMeta *acl.Enter
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-	return inNamespace(iter, entMeta.NamespaceOrDefault()), nil
+	return inTenancy(iter, entMeta.PartitionOrDefault(), entMeta.NamespaceOrDefault()), nil
 }
 
 // aclPolicyDeleteWithPolicy deletes a policy and sets the policies index.
@@ -346,6 +348,6 @@ func indexAuthMethodFromACLToken(t *structs.ACLToken) ([]byte, error) {
 
 	var b indexBuilder
 	b.String(strings.ToLower(t.AuthMethod))
-	addNamespace(&b, t.ACLAuthMethodEnterpriseMeta.ToEnterpriseMeta().NamespaceOrDefault())
+	addTenancy(&b, t.ACLAuthMethodEnterpriseMeta.ToEnterpriseMeta().PartitionOrDefault(), t.ACLAuthMethodEnterpriseMeta.ToEnterpriseMeta().NamespaceOrDefault())
 	return b.Bytes(), nil
 }

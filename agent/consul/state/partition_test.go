@@ -154,3 +154,58 @@ func TestStore_NamespacesOfEachPartition(t *testing.T) {
 	require.NoError(t, s.PartitionSet(6, &structs.Partition{Name: "p1", DeletedAt: &now}))
 	require.ErrorIs(t, s.NamespaceSet(7, &structs.Namespace{Name: "team-b", Partition: "p1"}), acl.ErrPartitionBeingDeleted)
 }
+
+func TestAddTenancy(t *testing.T) {
+	t.Parallel()
+	key := func(partition, ns string) string {
+		var b indexBuilder
+		b.String("name")
+		addTenancy(&b, partition, ns)
+		return string(b.Bytes())
+	}
+	require.Equal(t, "name\x00default\x00default\x00", key("", "default"))
+	require.Equal(t, "name\x00p1\x00team-a\x00", key("P1", "Team-A"))
+	require.Equal(t, "name\x00p1\x00", key("p1", acl.WildcardName), "a wildcard namespace leaves out its part")
+	require.Equal(t, "name\x00", key(acl.WildcardPartitionName, acl.WildcardName))
+	require.Equal(t, "name\x00", key(acl.WildcardPartitionName, "team-a"),
+		"a wildcard partition leaves out the namespace part too")
+	require.NotEqual(t, key("p1", "team-a"), key("p2", "team-a"))
+}
+
+func TestInTenancy(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+	tx := s.db.WriteTxn(1)
+	defer tx.Abort()
+	for _, m := range []acl.EnterpriseMeta{{}, {Partition: "p1"}, {Partition: "p1", Namespace: "team-a"}, {Partition: "p2", Namespace: "team-a"}} {
+		require.NoError(t, tx.Insert(tableConfigEntries, &structs.ServiceConfigEntry{
+			Kind: structs.ServiceDefaults, Name: "web-" + m.PartitionOrDefault() + "-" + m.NamespaceOrDefault(), EnterpriseMeta: m,
+		}))
+	}
+	count := func(partition, ns string) int {
+		iter, err := tx.Get(tableConfigEntries, indexID)
+		require.NoError(t, err)
+		n := 0
+		for it := inTenancy(iter, partition, ns); it.Next() != nil; {
+			n++
+		}
+		return n
+	}
+	require.Equal(t, 4, count(acl.WildcardPartitionName, acl.WildcardName))
+	require.Equal(t, 2, count("p1", acl.WildcardName))
+	require.Equal(t, 1, count("p1", "team-a"))
+	require.Equal(t, 2, count(acl.WildcardPartitionName, "team-a"))
+	require.Equal(t, 1, count("", "default"))
+}
+
+func TestKVKey_Partition(t *testing.T) {
+	t.Parallel()
+	a, err := indexFromIDValue(&structs.DirEntry{Key: "k", EnterpriseMeta: acl.EnterpriseMeta{Partition: "p1"}})
+	require.NoError(t, err)
+	b, err := indexFromIDValue(&structs.DirEntry{Key: "k", EnterpriseMeta: acl.EnterpriseMeta{Partition: "p2"}})
+	require.NoError(t, err)
+	require.NotEqual(t, a, b, "two partitions can have the same KV key")
+	_, err = prefixIndexForIDValue(Query{Value: "k", EnterpriseMeta: acl.EnterpriseMeta{Partition: acl.WildcardPartitionName}})
+	require.ErrorContains(t, err, "wildcard partition")
+	require.NotEqual(t, delayKey("k", &acl.EnterpriseMeta{Partition: "p1"}), delayKey("k", &acl.EnterpriseMeta{Partition: "p2"}))
+}

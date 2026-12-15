@@ -13,11 +13,11 @@ func testIndexerTableKVs() map[string]indexerTestCase {
 		indexID: {
 			read: indexValue{
 				source:   Query{Value: "TheKey"},
-				expected: []byte("default\x00TheKey\x00"),
+				expected: []byte("default\x00default\x00TheKey\x00"),
 			},
 			write: indexValue{
 				source:   &structs.DirEntry{Key: "TheKey"},
-				expected: []byte("default\x00TheKey\x00"),
+				expected: []byte("default\x00default\x00TheKey\x00"),
 			},
 			prefix: []indexValue{
 				{
@@ -30,11 +30,11 @@ func testIndexerTableKVs() map[string]indexerTestCase {
 				},
 				{
 					source:   Query{Value: "TheKey"},
-					expected: []byte("default\x00TheKey"),
+					expected: []byte("default\x00default\x00TheKey"),
 				},
 				{
 					source:   Query{Value: "TheKey", EnterpriseMeta: acl.EnterpriseMeta{Namespace: "Team-A"}},
-					expected: []byte("team-a\x00TheKey"),
+					expected: []byte("default\x00team-a\x00TheKey"),
 				},
 			},
 		},
@@ -46,11 +46,11 @@ func testIndexerTableTombstones() map[string]indexerTestCase {
 		indexID: {
 			read: indexValue{
 				source:   Query{Value: "TheKey"},
-				expected: []byte("default\x00TheKey\x00"),
+				expected: []byte("default\x00default\x00TheKey\x00"),
 			},
 			write: indexValue{
 				source:   &Tombstone{Key: "TheKey"},
-				expected: []byte("default\x00TheKey\x00"),
+				expected: []byte("default\x00default\x00TheKey\x00"),
 			},
 			prefix: []indexValue{
 				{
@@ -63,11 +63,11 @@ func testIndexerTableTombstones() map[string]indexerTestCase {
 				},
 				{
 					source:   Query{Value: "TheKey"},
-					expected: []byte("default\x00TheKey"),
+					expected: []byte("default\x00default\x00TheKey"),
 				},
 				{
 					source:   Query{Value: "TheKey", EnterpriseMeta: acl.EnterpriseMeta{Namespace: "Team-A"}},
-					expected: []byte("team-a\x00TheKey"),
+					expected: []byte("default\x00team-a\x00TheKey"),
 				},
 			},
 		},
