@@ -401,6 +401,12 @@ func readSourceIntentionsFromConfigEntriesTxn(
 	)
 
 	names := getIntentionPrecedenceMatchServiceNames(serviceName, entMeta)
+	// A source "*/*" matches each service in each namespace. Only the
+	// source side has this form: a destination namespace cannot be the
+	// wildcard (ADR-0024).
+	if entMeta.NamespaceOrDefault() != structs.WildcardSpecifier {
+		names = append(names, structs.NewServiceName(structs.WildcardSpecifier, structs.WildcardEnterpriseMetaInDefaultPartition()))
+	}
 	for _, sn := range names {
 		results, err = readSourceIntentionsFromConfigEntriesForServiceTxn(tx, ws, sn.Name, &sn.EnterpriseMeta, results, targetType)
 		if err != nil {

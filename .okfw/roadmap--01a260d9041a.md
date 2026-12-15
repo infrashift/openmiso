@@ -209,6 +209,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Step 7, batch 7a: the DNS names of a service accept a namespace: `.ns` labels, and the form `<service>.service.<namespace>.<datacenter>`. The `.connect`, `.ingress` and `.virtual` names use the same forms. Next: batch 7b, the upstreams and the names of the mesh.
    - Step 7, batch 7b-1: the identity of a service in a namespace. The CA checks a CSR in the namespace of its SPIFFE ID. The intentions, the RBAC rules, the authorize request and the Envoy node keep their namespace. This closes two security bugs of priority 2. Next: batch 7b-2, the upstreams and the discovery chain.
    - Step 7, batch 7b-2: the upstreams, the discovery chain, the proxycfg IDs and the proxy defaults of a service in a namespace. A resolver can redirect or fail over to another namespace. A terminating gateway wildcard links the services of its own namespace. Next: batch 7c, the intention precedence.
+   - Step 7, batch 7c: a match by source finds an intention with the source `*/*`. The nine precedence levels apply with namespaces. This completes step 7. Next: step 8, the end conditions and the metrics.
 2. Admin partitions.
 3. Audit logging of each HTTP request as JSON.
 4. Server operations: read replicas (servers that do not vote).

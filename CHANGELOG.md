@@ -88,6 +88,7 @@ change it.
 - A `service-resolver` redirect and failover, a `service-splitter` split and a `service-router` route can name another namespace (ADR-0024).
 - The `proxy-defaults`, `mesh` and `jwt-provider` config entries are only in the `default` namespace, and they apply to the services of each namespace (ADR-0024).
 - A terminating gateway wildcard with a namespace links the services of that namespace (ADR-0024).
+- A match by source now finds an intention with the source `*/*`, each service in each namespace. A match by destination already found it (ADR-0024).
 - `api`: `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`. Before, they took a go-hclog logger.
 - `connect`: `Config.Logger` and the functions that make a `Service` take a `*slog.Logger`. Before, they took a go-hclog logger. In `connect/proxy`, the functions that make a listener or a config watcher also take a `*slog.Logger`, and `NewUpstreamListener` takes a pointer to its `UpstreamConfig`.
 - `api/watch`: `Plan.RunWithClientAndLogger` takes a `*slog.Logger`. It replaces `RunWithClientAndHclog` and the old `RunWithClientAndLogger`, which took a `*log.Logger`. A plan with no logger writes to `slog.Default`.

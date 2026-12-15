@@ -749,3 +749,43 @@ func TestStore_GatewayWildcard_OtherNamespace(t *testing.T) {
 	}
 	require.Equal(t, []string{"team-a/db"}, names)
 }
+
+// TestStore_IntentionMatchSource_WildcardNamespace checks that a match by
+// source finds an intention whose source is "*/*", each service in each
+// namespace (ADR-0024).
+func TestStore_IntentionMatchSource_WildcardNamespace(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	require.NoError(t, s.NamespaceSet(2, &structs.Namespace{Name: "team-b"}))
+	teamB := structs.NewEnterpriseMetaInDefaultPartition("team-b")
+	entry := &structs.ServiceIntentionsConfigEntry{
+		Kind: structs.ServiceIntentions, Name: "api", EnterpriseMeta: teamB,
+		Sources: []*structs.SourceIntention{
+			{Name: "*", Namespace: "*", Action: structs.IntentionActionDeny},
+			{Name: "web", Namespace: "team-a", Action: structs.IntentionActionAllow},
+		},
+	}
+	// The endpoint normalizes the entry, and so computes the precedence.
+	require.NoError(t, entry.Normalize())
+	require.NoError(t, s.EnsureConfigEntry(3, entry))
+
+	_, out, err := s.IntentionMatch(nil, &structs.IntentionQueryMatch{
+		Type:    structs.IntentionMatchSource,
+		Entries: []structs.IntentionMatchEntry{{Namespace: "team-a", Name: "web"}},
+	})
+	require.NoError(t, err)
+	require.Len(t, out, 1)
+	require.Len(t, out[0], 2, "the exact source and the */* source match")
+	require.Equal(t, "team-a", out[0][0].SourceNS, "the exact source has the higher precedence")
+	require.Equal(t, 9, out[0][0].Precedence)
+	require.Equal(t, "*", out[0][1].SourceNS)
+	require.Equal(t, 7, out[0][1].Precedence)
+
+	_, dest, err := s.IntentionMatch(nil, &structs.IntentionQueryMatch{
+		Type:    structs.IntentionMatchDestination,
+		Entries: []structs.IntentionMatchEntry{{Namespace: "team-b", Name: "api"}},
+	})
+	require.NoError(t, err)
+	require.Len(t, dest[0], 2)
+}

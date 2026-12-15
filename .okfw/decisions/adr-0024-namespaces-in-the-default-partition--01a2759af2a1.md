@@ -147,6 +147,8 @@ sources:
 - The DNS token reads the services of another namespace only with a `namespace` block or a `namespace_prefix` block for that namespace.
 - An upstream has `destination_namespace`. The SPIFFE ID and the SNI name of a service have its namespace.
 - The intention match uses the nine levels of the public precedence table. When two intentions have the same level, `deny` wins.
+- A destination namespace cannot be the wildcard, so the levels 1 to 3 do not occur. In one destination, each source is unique, so two intentions that match one request do not have the same level (OpenMiso decision).
+- A match by source also reads the intentions with the source `*/*`. A match by destination does not use a wildcard namespace (OpenMiso decision).
 - An upstream without `destination_namespace` uses the namespace of the local service. An explicit `default` stays `default`. An upstream of a peer keeps the namespace of the peer.
 - A route, a split, a redirect and a failover without a namespace use the namespace of their config entry.
 - The proxy-defaults, mesh and jwt-provider entries are only in the default namespace. They apply to the services of each namespace (OpenMiso decision).
