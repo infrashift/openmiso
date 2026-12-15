@@ -267,14 +267,39 @@ func catalogInsertCheck(tx WriteTxn, chk *structs.HealthCheck, idx uint64) error
 	return nil
 }
 
-func validateRegisterRequestTxn(_ ReadTxn, _ *structs.RegisterRequest, _ bool) (*acl.EnterpriseMeta, error) {
-	return nil, nil
+// validateRegisterRequestTxn checks the namespaces of a register request.
+// The FSM calls it for each register request.
+func validateRegisterRequestTxn(_ ReadTxn, req *structs.RegisterRequest, _ bool) error {
+	return requireDefaultNamespaces(req)
 }
 
-// ValidateRegisterRequest checks the enterprise data of a register request.
-// TODO(ADR-0013): Phase 7 adds the checks.
-func (s *Store) ValidateRegisterRequest(_ *structs.RegisterRequest) (*acl.EnterpriseMeta, error) {
-	return nil, nil
+// ValidateRegisterRequest checks the namespaces of a register request. The
+// catalog endpoint calls it before the request goes to raft.
+func (s *Store) ValidateRegisterRequest(req *structs.RegisterRequest) (*acl.EnterpriseMeta, error) {
+	return nil, requireDefaultNamespaces(req)
+}
+
+// requireDefaultNamespaces gives an error when the request, its service or
+// one of its checks is not in the default namespace. It also gives each
+// namespace its normal form. TODO(ADR-0024): step 2 changes it to accept
+// each namespace that exists.
+func requireDefaultNamespaces(req *structs.RegisterRequest) error {
+	metas := []*acl.EnterpriseMeta{&req.EnterpriseMeta}
+	if req.Service != nil {
+		metas = append(metas, &req.Service.EnterpriseMeta)
+	}
+	if req.Check != nil {
+		metas = append(metas, &req.Check.EnterpriseMeta)
+	}
+	for _, chk := range req.Checks {
+		metas = append(metas, &chk.EnterpriseMeta)
+	}
+	for _, m := range metas {
+		if err := m.RequireDefaultNamespace(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func indexFromKindServiceName(arg interface{}) ([]byte, error) {

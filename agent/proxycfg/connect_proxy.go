@@ -215,19 +215,19 @@ func (s *handlerConnectProxy) watchExplicitUpstream(ctx context.Context, snap *C
 		}, "upstream:"+uid.String(), s.ch)
 	case structs.UpstreamDestTypeService, "":
 		if u.DestinationPeer != "" {
-			if err := s.setupWatchesForPeeredUpstream(ctx, &snap.ConnectProxy, uid, dc); err != nil {
+			if err := s.setupWatchesForPeeredUpstream(ctx, &snap.ConnectProxy, &uid, dc); err != nil {
 				return fmt.Errorf("failed to setup watches for peered upstream %q: %w", uid.String(), err)
 			}
 			return nil
 		}
-		return s.watchUpstreamChain(ctx, u, uid, dc)
+		return s.watchUpstreamChain(ctx, u, &uid, dc)
 	default:
 		return fmt.Errorf("unknown upstream type: %q", u.DestinationType)
 	}
 }
 
 // watchUpstreamChain watches the discovery chain of the service upstream u.
-func (s *handlerConnectProxy) watchUpstreamChain(ctx context.Context, u *structs.Upstream, uid UpstreamID, dc string) error {
+func (s *handlerConnectProxy) watchUpstreamChain(ctx context.Context, u *structs.Upstream, uid *UpstreamID, dc string) error {
 	// The default partition and namespace are those of this proxy service.
 	partition := s.proxyID.PartitionOrDefault()
 	if u.DestinationPartition != "" {
@@ -268,7 +268,7 @@ func (s *handlerConnectProxy) watchUpstreamChain(ctx context.Context, u *structs
 func (s *handlerConnectProxy) setupWatchesForPeeredUpstream(
 	ctx context.Context,
 	snapConnectProxy *configSnapshotConnectProxy,
-	uid UpstreamID,
+	uid *UpstreamID,
 	dc string,
 ) error {
 	logging.Trace(ctx, s.logger, "initializing watch of peered upstream", "upstream", uid)
@@ -280,7 +280,7 @@ func (s *handlerConnectProxy) setupWatchesForPeeredUpstream(
 	// the health watch only for a new upstream, and keep its cancel function,
 	// so that the cleanup of the upstream stops the watch. Before, each update
 	// started one more watch that nothing stopped.
-	if !snapConnectProxy.PeerUpstreamEndpoints.IsWatched(uid) {
+	if !snapConnectProxy.PeerUpstreamEndpoints.IsWatched(*uid) {
 		healthCtx, cancel := context.WithCancel(ctx)
 		err := s.dataSources.Health.Notify(healthCtx, &structs.ServiceSpecificRequest{
 			PeerName:   uid.Peer,
@@ -297,7 +297,7 @@ func (s *handlerConnectProxy) setupWatchesForPeeredUpstream(
 			cancel()
 			return fmt.Errorf("failed to watch health for %s: %w", uid, err)
 		}
-		snapConnectProxy.PeerUpstreamEndpoints.InitWatch(uid, cancel)
+		snapConnectProxy.PeerUpstreamEndpoints.InitWatch(*uid, cancel)
 	}
 
 	up := &handlerUpstreams{handlerState: s.handlerState}
@@ -448,7 +448,7 @@ func (s *handlerConnectProxy) handlePeeredUpstreams(ctx context.Context, u Updat
 		}
 		seenUpstreams[uid] = struct{}{}
 
-		if err := s.setupWatchesForPeeredUpstream(ctx, &snap.ConnectProxy, uid, s.source.Datacenter); err != nil {
+		if err := s.setupWatchesForPeeredUpstream(ctx, &snap.ConnectProxy, &uid, s.source.Datacenter); err != nil {
 			return fmt.Errorf("failed to setup watches for peered upstream %q: %w", uid.String(), err)
 		}
 	}
@@ -505,7 +505,7 @@ func (s *handlerConnectProxy) handleIntentionUpstreams(ctx context.Context, u Up
 	for _, svc := range resp.Services {
 		uid := NewUpstreamIDFromServiceName(svc)
 		seenUpstreams[uid] = struct{}{}
-		if err := s.watchIntentionUpstream(ctx, snap, svc, uid); err != nil {
+		if err := s.watchIntentionUpstream(ctx, snap, svc, &uid); err != nil {
 			return err
 		}
 	}
@@ -518,9 +518,9 @@ func (s *handlerConnectProxy) handleIntentionUpstreams(ctx context.Context, u Up
 
 // watchIntentionUpstream starts the watch of the discovery chain of the
 // upstream svc that the intentions infer.
-func (s *handlerConnectProxy) watchIntentionUpstream(ctx context.Context, snap *ConfigSnapshot, svc structs.ServiceName, uid UpstreamID) error {
+func (s *handlerConnectProxy) watchIntentionUpstream(ctx context.Context, snap *ConfigSnapshot, svc structs.ServiceName, uid *UpstreamID) error {
 	cfgMap := make(map[string]interface{})
-	upstream, ok := snap.ConnectProxy.UpstreamConfig[uid]
+	upstream, ok := snap.ConnectProxy.UpstreamConfig[*uid]
 	if ok {
 		cfgMap = upstream.Config
 	} else if defaults, ok := snap.ConnectProxy.UpstreamConfig[NewWildcardUID(&s.proxyID.EnterpriseMeta)]; ok {
@@ -530,7 +530,7 @@ func (s *handlerConnectProxy) watchIntentionUpstream(ctx context.Context, snap *
 		// applies the defaults.
 		upstream = defaults
 		cfgMap = defaults.Config
-		snap.ConnectProxy.UpstreamConfig[uid] = defaults
+		snap.ConnectProxy.UpstreamConfig[*uid] = defaults
 	}
 
 	cfg, err := parseReducedUpstreamConfig(cfgMap)
@@ -548,7 +548,7 @@ func (s *handlerConnectProxy) watchIntentionUpstream(ctx context.Context, snap *
 		meshGateway = upstream.MeshGateway
 	}
 	watchOpts := discoveryChainWatchOpts{
-		id:          uid,
+		id:          *uid,
 		name:        svc.Name,
 		namespace:   svc.NamespaceOrDefault(),
 		partition:   svc.PartitionOrDefault(),
@@ -566,11 +566,11 @@ func (s *handlerConnectProxy) watchIntentionUpstream(ctx context.Context, snap *
 // keepUpstream returns true if the cleanup of the intention upstreams must
 // keep the data of uid: an explicit upstream, or an upstream in
 // seenUpstreams.
-func keepUpstream(cp *configSnapshotConnectProxy, seenUpstreams map[UpstreamID]struct{}, uid UpstreamID) bool {
-	if upstream, ok := cp.UpstreamConfig[uid]; ok && !upstream.CentrallyConfigured {
+func keepUpstream(cp *configSnapshotConnectProxy, seenUpstreams map[UpstreamID]struct{}, uid *UpstreamID) bool {
+	if upstream, ok := cp.UpstreamConfig[*uid]; ok && !upstream.CentrallyConfigured {
 		return true
 	}
-	_, ok := seenUpstreams[uid]
+	_, ok := seenUpstreams[*uid]
 	return ok
 }
 
@@ -578,7 +578,7 @@ func keepUpstream(cp *configSnapshotConnectProxy, seenUpstreams map[UpstreamID]s
 // keepUpstream does not keep.
 func cleanupIntentionUpstreamWatches(cp *configSnapshotConnectProxy, seenUpstreams map[UpstreamID]struct{}) {
 	for uid, targets := range cp.WatchedUpstreams {
-		if keepUpstream(cp, seenUpstreams, uid) {
+		if keepUpstream(cp, seenUpstreams, &uid) {
 			continue
 		}
 		for targetID, cancelFn := range targets {
@@ -589,7 +589,7 @@ func cleanupIntentionUpstreamWatches(cp *configSnapshotConnectProxy, seenUpstrea
 		delete(cp.WatchedUpstreams, uid)
 	}
 	for uid, cancelMap := range cp.WatchedGateways {
-		if keepUpstream(cp, seenUpstreams, uid) {
+		if keepUpstream(cp, seenUpstreams, &uid) {
 			continue
 		}
 		for _, cancelFn := range cancelMap {
@@ -598,7 +598,7 @@ func cleanupIntentionUpstreamWatches(cp *configSnapshotConnectProxy, seenUpstrea
 		delete(cp.WatchedGateways, uid)
 	}
 	for uid, cancelFn := range cp.WatchedDiscoveryChains {
-		if keepUpstream(cp, seenUpstreams, uid) {
+		if keepUpstream(cp, seenUpstreams, &uid) {
 			continue
 		}
 		cancelFn()
@@ -610,12 +610,12 @@ func cleanupIntentionUpstreamWatches(cp *configSnapshotConnectProxy, seenUpstrea
 // the discovery chains of the upstreams that are gone.
 func cleanupIntentionUpstreamData(cp *configSnapshotConnectProxy, seenUpstreams map[UpstreamID]struct{}) {
 	for uid := range cp.WatchedUpstreamEndpoints {
-		if !keepUpstream(cp, seenUpstreams, uid) {
+		if !keepUpstream(cp, seenUpstreams, &uid) {
 			delete(cp.WatchedUpstreamEndpoints, uid)
 		}
 	}
 	for uid := range cp.WatchedGatewayEndpoints {
-		if !keepUpstream(cp, seenUpstreams, uid) {
+		if !keepUpstream(cp, seenUpstreams, &uid) {
 			delete(cp.WatchedGatewayEndpoints, uid)
 		}
 	}
@@ -635,7 +635,7 @@ func cleanupIntentionUpstreamData(cp *configSnapshotConnectProxy, seenUpstreams 
 	// event fills the DiscoveryChain entry again, and no known watch cleans
 	// it up.
 	for uid := range cp.DiscoveryChain {
-		if !keepUpstream(cp, seenUpstreams, uid) {
+		if !keepUpstream(cp, seenUpstreams, &uid) {
 			delete(cp.DiscoveryChain, uid)
 		}
 	}
@@ -654,7 +654,7 @@ func (s *handlerConnectProxy) handleUpstreamDestinations(ctx context.Context, u 
 	for _, svc := range resp.Services {
 		uid := NewUpstreamIDFromServiceName(svc)
 		seenUpstreams[uid] = struct{}{}
-		if err := s.watchDestination(ctx, snap, svc, uid); err != nil {
+		if err := s.watchDestination(ctx, snap, svc, &uid); err != nil {
 			return err
 		}
 	}
@@ -677,7 +677,7 @@ func (s *handlerConnectProxy) handleUpstreamDestinations(ctx context.Context, u 
 
 // watchDestination watches the service-defaults and the terminating gateways
 // of the destination svc.
-func (s *handlerConnectProxy) watchDestination(ctx context.Context, snap *ConfigSnapshot, svc structs.ServiceName, uid UpstreamID) error {
+func (s *handlerConnectProxy) watchDestination(ctx context.Context, snap *ConfigSnapshot, svc structs.ServiceName, uid *UpstreamID) error {
 	confCtx, cancelConf := context.WithCancel(ctx)
 	err := s.dataSources.ConfigEntry.Notify(confCtx, &structs.ConfigEntryQuery{
 		Kind:           structs.ServiceDefaults,
@@ -690,7 +690,7 @@ func (s *handlerConnectProxy) watchDestination(ctx context.Context, snap *Config
 		cancelConf()
 		return err
 	}
-	snap.ConnectProxy.DestinationsUpstream.InitWatch(uid, cancelConf)
+	snap.ConnectProxy.DestinationsUpstream.InitWatch(*uid, cancelConf)
 
 	gwCtx, cancelGW := context.WithCancel(ctx)
 	err = s.dataSources.ServiceGateways.Notify(gwCtx, &structs.ServiceSpecificRequest{
@@ -704,7 +704,7 @@ func (s *handlerConnectProxy) watchDestination(ctx context.Context, snap *Config
 		cancelGW()
 		return err
 	}
-	snap.ConnectProxy.DestinationGateways.InitWatch(uid, cancelGW)
+	snap.ConnectProxy.DestinationGateways.InitWatch(*uid, cancelGW)
 	return nil
 }
 

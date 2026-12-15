@@ -65,7 +65,7 @@ func setupTestVariationConfigEntriesAndSnapshot(
 	known := eventVariations1(c) || eventVariations2(c) || eventVariations3(c) || eventVariations4(c) ||
 		eventVariations5(c) || eventVariations6(c) || eventVariations7(c)
 	if !known {
-		c.events = append(c.events, extraUpdateEvents(t, variation, dbUID)...)
+		c.events = append(c.events, extraUpdateEvents(t, variation, &dbUID)...)
 	}
 	events = c.events
 

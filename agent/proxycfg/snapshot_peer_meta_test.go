@@ -26,7 +26,7 @@ func TestUpstreamPeerMeta_NoPeerMeta(t *testing.T) {
 		Service: &structs.NodeService{Service: "api"},
 	}}))
 	var ok bool
-	require.NotPanics(t, func() { _, ok = u.UpstreamPeerMeta(uid) })
+	require.NotPanics(t, func() { _, ok = u.UpstreamPeerMeta(&uid) })
 	require.False(t, ok)
 
 	meta := &structs.PeeringServiceMeta{SNI: []string{"api.default.peer1.external"}}
@@ -37,7 +37,7 @@ func TestUpstreamPeerMeta_NoPeerMeta(t *testing.T) {
 			Connect: structs.ServiceConnect{PeerMeta: meta},
 		},
 	}}))
-	got, ok := u.UpstreamPeerMeta(uid)
+	got, ok := u.UpstreamPeerMeta(&uid)
 	require.True(t, ok)
 	require.Equal(t, *meta, got)
 }

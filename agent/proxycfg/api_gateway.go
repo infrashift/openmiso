@@ -287,7 +287,7 @@ func stopDetachedRefs(ag *configSnapshotAPIGateway, seenRefs map[structs.Resourc
 // watches of each upstream that no route uses.
 func stopUnusedUpstreamWatches(ag *configSnapshotAPIGateway) {
 	for upstreamID, cancelDiscoChain := range ag.WatchedDiscoveryChains {
-		if ag.UpstreamsSet.hasUpstream(upstreamID) {
+		if ag.UpstreamsSet.hasUpstream(&upstreamID) {
 			continue
 		}
 
@@ -356,8 +356,8 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 		h.bindRouteService(snap, service, parents, protocol, upstreams)
 
 		upstreamID := NewUpstreamIDFromServiceName(*service)
-		seenUpstreamIDs.add(upstreamID)
-		if err := h.watchServiceChain(ctx, snap, service, upstreamID); err != nil {
+		seenUpstreamIDs.add(&upstreamID)
+		if err := h.watchServiceChain(ctx, snap, service, &upstreamID); err != nil {
 			return err
 		}
 	}
@@ -424,9 +424,9 @@ func (h *handlerAPIGateway) bindRouteService(snap *ConfigSnapshot, service *stru
 }
 
 // watchServiceChain watches the discovery chain of a service on a route.
-func (h *handlerAPIGateway) watchServiceChain(ctx context.Context, snap *ConfigSnapshot, service *structs.ServiceName, upstreamID UpstreamID) error {
+func (h *handlerAPIGateway) watchServiceChain(ctx context.Context, snap *ConfigSnapshot, service *structs.ServiceName, upstreamID *UpstreamID) error {
 	watchOpts := discoveryChainWatchOpts{
-		id:         upstreamID,
+		id:         *upstreamID,
 		name:       service.Name,
 		namespace:  service.NamespaceOrDefault(),
 		partition:  service.PartitionOrDefault(),

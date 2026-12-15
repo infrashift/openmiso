@@ -29,6 +29,6 @@ func parseInnerUpstreamIDString(input string) (string, *acl.EnterpriseMeta) {
 	return input, structs.DefaultEnterpriseMetaInDefaultPartition()
 }
 
-func (u UpstreamID) enterpriseIdentifierPrefix() string {
+func (u *UpstreamID) enterpriseIdentifierPrefix() string {
 	return ""
 }

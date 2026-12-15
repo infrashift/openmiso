@@ -126,8 +126,8 @@ sources:
 
 ### Steps
 
-1. The data model: `EnterpriseMeta.Namespace`, the name rules, the conversions and `structs.Namespace`. Nothing writes another namespace.
-2. The state store: the namespace table, the raft types, the FSM, the index keys and the wildcard reads.
+1. The data model: `EnterpriseMeta.Namespace`, the name rules and `structs.Namespace`. Nothing writes another namespace.
+2. The state store: the namespace table, the raft types, the FSM, the index keys, the wildcards and the conversions.
 3. ACL: the authorizer context, the rules parser, the ACL objects in a namespace, the defaults and the auth methods.
 4. The endpoints: RPC, HTTP, the namespace of a request, the local state of the agent and the CLI.
 5. The delete routine.

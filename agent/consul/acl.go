@@ -1105,10 +1105,16 @@ func (r *ACLResolver) ResolveTokenAndDefaultMeta(
 		entMeta.Merge(structs.DefaultEnterpriseMetaInDefaultPartition())
 	}
 
+	// TODO(ADR-0024): until step 4, only the default namespace exists.
+	err = entMeta.RequireDefaultNamespace()
+	if err != nil {
+		return resolver.Result{}, err
+	}
+
 	// Use the meta to fill in the ACL authorization context
 	entMeta.FillAuthzContext(authzContext)
 
-	return result, err
+	return result, nil
 }
 
 func filterACLWithAuthorizer(logger *slog.Logger, authorizer acl.Authorizer, subj interface{}) {

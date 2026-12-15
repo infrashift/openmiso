@@ -189,14 +189,14 @@ func (c *configSnapshotConnectProxy) isEmpty() bool {
 		len(c.PeerUpstreamEndpointsUseHostnames) == 0
 }
 
-func (c *configSnapshotConnectProxy) IsImplicitUpstream(uid UpstreamID) bool {
-	_, intentionImplicit := c.IntentionUpstreams[uid]
-	_, peeringImplicit := c.PeeredUpstreams[uid]
+func (c *configSnapshotConnectProxy) IsImplicitUpstream(uid *UpstreamID) bool {
+	_, intentionImplicit := c.IntentionUpstreams[*uid]
+	_, peeringImplicit := c.PeeredUpstreams[*uid]
 	return intentionImplicit || peeringImplicit
 }
 
-func (c *configSnapshotConnectProxy) GetUpstream(uid UpstreamID, entMeta *acl.EnterpriseMeta) (*structs.Upstream, bool) {
-	upstream, found := c.UpstreamConfig[uid]
+func (c *configSnapshotConnectProxy) GetUpstream(uid *UpstreamID, entMeta *acl.EnterpriseMeta) (*structs.Upstream, bool) {
+	upstream, found := c.UpstreamConfig[*uid]
 	// When the upstream has no config, use the wildcard defaults that come
 	// from service-defaults + proxy-defaults.
 	if !found {
@@ -695,15 +695,15 @@ func (c *configSnapshotMeshGateway) isEmptyPeering() bool {
 
 type upstreamIDSet map[UpstreamID]struct{}
 
-func (u upstreamIDSet) add(uid UpstreamID) {
-	u[uid] = struct{}{}
+func (u upstreamIDSet) add(uid *UpstreamID) {
+	u[*uid] = struct{}{}
 }
 
 type routeUpstreamSet map[structs.ResourceReference]upstreamIDSet
 
-func (r routeUpstreamSet) hasUpstream(uid UpstreamID) bool {
+func (r routeUpstreamSet) hasUpstream(uid *UpstreamID) bool {
 	for _, set := range r {
-		if _, ok := set[uid]; ok {
+		if _, ok := set[*uid]; ok {
 			return true
 		}
 	}
@@ -1194,8 +1194,8 @@ func (s *ConfigSnapshot) ToConfigSnapshotUpstreams() (*ConfigSnapshotUpstreams, 
 
 // UpstreamPeerMeta returns the peering service meta of a peered upstream. The
 // second result is false when the snapshot has no meta for the upstream.
-func (u *ConfigSnapshotUpstreams) UpstreamPeerMeta(uid UpstreamID) (structs.PeeringServiceMeta, bool) {
-	nodes, ok := u.PeerUpstreamEndpoints.Get(uid)
+func (u *ConfigSnapshotUpstreams) UpstreamPeerMeta(uid *UpstreamID) (structs.PeeringServiceMeta, bool) {
+	nodes, ok := u.PeerUpstreamEndpoints.Get(*uid)
 	if !ok || len(nodes) == 0 {
 		return structs.PeeringServiceMeta{}, false
 	}

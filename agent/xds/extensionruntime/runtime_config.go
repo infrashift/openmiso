@@ -60,7 +60,7 @@ func (rd *runtimeData) addConnectProxyUpstreams(cfgSnap *proxycfg.ConfigSnapshot
 	// TODO(peering): also use PeerUpstreamEndpoints, not only DiscoveryChain
 	// These are the discovery chains of the upstreams that have the Envoy Extensions of the local service.
 	for uid, chain := range cfgSnap.ConnectProxy.DiscoveryChain {
-		compoundServiceName := upstreamIDToCompoundServiceName(uid)
+		compoundServiceName := upstreamIDToCompoundServiceName(&uid)
 		rd.extensions[compoundServiceName] = convertEnvoyExtensions(chain.EnvoyExtensions)
 
 		primarySNI := connect.ServiceSNI(uid.Name, "", chain.Namespace, chain.Partition, cfgSnap.Datacenter, trustDomain)
@@ -97,7 +97,7 @@ func upstreamKindsAndVIPs(cfgSnap *proxycfg.ConfigSnapshot) (
 	kinds = make(map[api.CompoundServiceName]api.ServiceKind)
 	vips = make(map[api.CompoundServiceName]string)
 	for uid, upstreamData := range cfgSnap.ConnectProxy.WatchedUpstreamEndpoints {
-		sn := upstreamIDToCompoundServiceName(uid)
+		sn := upstreamIDToCompoundServiceName(&uid)
 		for _, serviceNodes := range upstreamData {
 			svc := firstService(serviceNodes)
 			if svc == nil {
@@ -208,7 +208,7 @@ func serviceNameToCompoundServiceName(svc structs.ServiceName) api.CompoundServi
 	}
 }
 
-func upstreamIDToCompoundServiceName(uid proxycfg.UpstreamID) api.CompoundServiceName {
+func upstreamIDToCompoundServiceName(uid *proxycfg.UpstreamID) api.CompoundServiceName {
 	return api.CompoundServiceName{
 		Name:      uid.Name,
 		Partition: uid.PartitionOrDefault(),

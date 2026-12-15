@@ -104,7 +104,7 @@ func (s *ResourceGenerator) makeAPIGatewayTCPListener(
 		return nil, nil //nolint:nilnil // No listener yet is not an error.
 	}
 
-	tcp, err := s.makeGatewayTCPListener(cfgSnap, address, uid, &u, chain, in.tlsContext)
+	tcp, err := s.makeGatewayTCPListener(cfgSnap, address, &uid, &u, chain, in.tlsContext)
 	if err != nil {
 		return nil, err
 	}

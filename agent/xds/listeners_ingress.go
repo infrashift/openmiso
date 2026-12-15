@@ -48,7 +48,7 @@ func (s *ResourceGenerator) makeIngressGatewayListeners(address string, cfgSnap 
 				continue
 			}
 			var tcp *gatewayTCPListener
-			tcp, err = s.makeGatewayTCPListener(cfgSnap, address, uid, &u, chain, tlsContext)
+			tcp, err = s.makeGatewayTCPListener(cfgSnap, address, &uid, &u, chain, tlsContext)
 			if err != nil {
 				return nil, err
 			}
@@ -78,7 +78,7 @@ type gatewayTCPListener struct {
 func (s *ResourceGenerator) makeGatewayTCPListener(
 	cfgSnap *proxycfg.ConfigSnapshot,
 	address string,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	u *structs.Upstream,
 	chain *structs.CompiledDiscoveryChain,
 	tlsContext *envoy_tls_v3.DownstreamTlsContext,

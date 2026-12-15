@@ -44,7 +44,7 @@ func TestPeerLoadAssignment_APIGatewayLocalMode(t *testing.T) {
 	g := NewResourceGenerator(t.Context(), testutil.Logger(t), nil, false)
 	uid := proxycfg.NewUpstreamIDFromTargetID(
 		structs.NewDiscoveryTarget(structs.DiscoveryTargetOpts{Service: "db", Peer: "cluster-01"}).ID)
-	la, err := g.makeUpstreamLoadAssignmentForPeerService(snap, "db-cluster", uid, structs.MeshGatewayModeLocal)
+	la, err := g.makeUpstreamLoadAssignmentForPeerService(snap, "db-cluster", &uid, structs.MeshGatewayModeLocal)
 	require.NoError(t, err)
 	require.NotNil(t, la, "the API gateway must use its local mesh gateways")
 	require.Len(t, la.Endpoints, 1)

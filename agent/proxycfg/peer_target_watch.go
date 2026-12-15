@@ -20,7 +20,7 @@ func (u *ConfigSnapshotUpstreams) stopPeerTargetWatch(targetID string) {
 		return
 	}
 
-	targetUsed, peerUsed := u.peerTargetInUse(targetUID)
+	targetUsed, peerUsed := u.peerTargetInUse(&targetUID)
 	if !targetUsed {
 		u.PeerUpstreamEndpoints.CancelWatch(targetUID)
 	}
@@ -31,14 +31,14 @@ func (u *ConfigSnapshotUpstreams) stopPeerTargetWatch(targetID string) {
 
 // peerTargetInUse tells if a chain target or an upstream still uses the peer
 // endpoints of targetUID. It also tells if one uses the trust bundle of the peer.
-func (u *ConfigSnapshotUpstreams) peerTargetInUse(targetUID UpstreamID) (targetUsed, peerUsed bool) {
+func (u *ConfigSnapshotUpstreams) peerTargetInUse(targetUID *UpstreamID) (targetUsed, peerUsed bool) {
 	assert.That(targetUID.Peer != "", "the caller gives only a peer target")
 	use := func(uid UpstreamID) {
 		if uid.Peer != targetUID.Peer {
 			return
 		}
 		peerUsed = true
-		if uid == targetUID {
+		if uid == *targetUID {
 			targetUsed = true
 		}
 	}

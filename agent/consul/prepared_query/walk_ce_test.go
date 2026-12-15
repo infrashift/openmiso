@@ -3,4 +3,6 @@
 
 package prepared_query
 
-var entMetaWalkFields = []string{}
+// entMetaWalkFields holds the fields of the embedded EnterpriseMeta that the
+// walk visits. The Namespace field came in ADR-0024.
+var entMetaWalkFields = []string{".Namespace:"}

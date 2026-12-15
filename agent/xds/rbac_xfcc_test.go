@@ -23,7 +23,7 @@ func TestXFCCPrincipal_FieldsAfterURI(t *testing.T) {
 		TrustDomain:       "peer.miso",
 		ExportedPartition: "default",
 	}
-	principal := xfccPrincipal(src)
+	principal := xfccPrincipal(&src)
 	pattern := principal.GetHeader().GetStringMatch().GetSafeRegex().GetRegex()
 	require.NotEmpty(t, pattern)
 	re := regexp.MustCompile(pattern)

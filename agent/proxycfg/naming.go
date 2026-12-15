@@ -120,7 +120,7 @@ func (u UpstreamID) String() string {
 }
 
 // GoString returns the same string as String.
-func (u UpstreamID) GoString() string {
+func (u *UpstreamID) GoString() string {
 	return u.String()
 }
 
@@ -172,7 +172,7 @@ func ParseUpstreamIDString(input string) (typ, dc, name string, meta *acl.Enterp
 //
 // Then CE and Enterprise make the same identifiers for the same upstream.
 // They omit the default namespaces and partitions.
-func (u UpstreamID) EnvoyID() string {
+func (u *UpstreamID) EnvoyID() string {
 	name := u.enterpriseIdentifierPrefix() + u.Name
 	typ := u.Type
 

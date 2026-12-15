@@ -627,6 +627,9 @@ func DecodeConfigEntry(raw map[string]interface{}) (ConfigEntry, error) {
 	if err := validateUnusedKeys(md.Unused); err != nil {
 		return nil, err
 	}
+	if err := requireDefaultNamespaceIn(entry); err != nil {
+		return nil, err
+	}
 	return entry, nil
 }
 

@@ -166,7 +166,7 @@ func (out *outboundResult) addUserListener(listenerJSON string) error {
 
 // userListenerOrLog returns the listener of the envoy_listener_json escape
 // hatch. When the JSON is not correct, it logs the error and returns nil.
-func (s *ResourceGenerator) userListenerOrLog(uid proxycfg.UpstreamID, listenerJSON string) *envoy_listener_v3.Listener {
+func (s *ResourceGenerator) userListenerOrLog(uid *proxycfg.UpstreamID, listenerJSON string) *envoy_listener_v3.Listener {
 	l, err := makeListenerFromUserConfig(listenerJSON)
 	if err != nil {
 		s.Logger.Error("failed to parse envoy_listener_json",
@@ -205,7 +205,7 @@ func (s *ResourceGenerator) newOutboundInput(cfgSnap *proxycfg.ConfigSnapshot) (
 // local bind port or socket path. The listener has one filter chain.
 func (s *ResourceGenerator) makeExplicitUpstreamListener(
 	cfgSnap *proxycfg.ConfigSnapshot,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	upstreamCfg *structs.Upstream,
 	balanceType string,
 	fc *envoy_listener_v3.FilterChain,
@@ -226,7 +226,7 @@ func (s *ResourceGenerator) makeExplicitUpstreamListener(
 // with a discovery chain.
 func (s *ResourceGenerator) addChainUpstreams(in *outboundInput, out *outboundResult) error {
 	for uid, chain := range in.cfgSnap.ConnectProxy.DiscoveryChain {
-		if err := s.addChainUpstream(in, out, uid, chain); err != nil {
+		if err := s.addChainUpstream(in, out, &uid, chain); err != nil {
 			return err
 		}
 	}
@@ -238,7 +238,7 @@ func (s *ResourceGenerator) addChainUpstreams(in *outboundInput, out *outboundRe
 func (s *ResourceGenerator) addChainUpstream(
 	in *outboundInput,
 	out *outboundResult,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 ) error {
 	cfgSnap := in.cfgSnap
@@ -312,7 +312,7 @@ func (s *ResourceGenerator) chainClusterName(in *outboundInput, chain *structs.C
 // could go to any of the instances.
 func (s *ResourceGenerator) chainVirtualIPs(
 	cfgSnap *proxycfg.ConfigSnapshot,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 ) map[string]struct{} {
 	uniqueAddrs := make(map[string]struct{})
@@ -325,7 +325,7 @@ func (s *ResourceGenerator) chainVirtualIPs(
 		}
 	}
 
-	endpoints := cfgSnap.ConnectProxy.WatchedUpstreamEndpoints[uid][chain.ID()]
+	endpoints := cfgSnap.ConnectProxy.WatchedUpstreamEndpoints[*uid][chain.ID()]
 	for i := range endpoints {
 		e := &endpoints[i]
 		if e.Service.Kind == structs.ServiceKind(structs.TerminatingGateway) {
@@ -360,7 +360,7 @@ func addEndpointVirtualIPs(uniqueAddrs map[string]struct{}, e *structs.CheckServ
 
 // logManyVirtualIPs logs a debug message when an upstream has more than two
 // virtual IPs.
-func (s *ResourceGenerator) logManyVirtualIPs(uid proxycfg.UpstreamID, uniqueAddrs map[string]struct{}) {
+func (s *ResourceGenerator) logManyVirtualIPs(uid *proxycfg.UpstreamID, uniqueAddrs map[string]struct{}) {
 	if len(uniqueAddrs) > 2 {
 		s.Logger.Debug("detected multiple virtual IPs for an upstream, all will be used to match traffic",
 			"upstream", uid, "ip_count", len(uniqueAddrs))
@@ -378,7 +378,7 @@ func (s *ResourceGenerator) addDestinationUpstreams(in *outboundInput, out *outb
 		}
 
 		if !structs.IsProtocolHTTPLike(svcConfig.Protocol) {
-			return s.addTCPDestination(in, out, uid, svcConfig)
+			return s.addTCPDestination(in, out, &uid, svcConfig)
 		}
 		// All the HTTP destinations on a port share one filter chain.
 		if _, ok := configuredPorts[svcConfig.Destination.Port]; ok {
@@ -416,7 +416,7 @@ func (s *ResourceGenerator) addHTTPDestination(in *outboundInput, out *outboundR
 func (s *ResourceGenerator) addTCPDestination(
 	in *outboundInput,
 	out *outboundResult,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	svcConfig *structs.ServiceConfigEntry,
 ) error {
 	for _, address := range svcConfig.Destination.Addresses {
@@ -446,7 +446,7 @@ func (s *ResourceGenerator) addTCPDestination(
 // discovery chains.
 func (s *ResourceGenerator) addPeeredUpstreams(in *outboundInput, out *outboundResult) error {
 	for _, uid := range in.cfgSnap.ConnectProxy.PeeredUpstreamIDs() {
-		if err := s.addPeeredUpstream(in, out, uid); err != nil {
+		if err := s.addPeeredUpstream(in, out, &uid); err != nil {
 			return err
 		}
 	}
@@ -455,7 +455,7 @@ func (s *ResourceGenerator) addPeeredUpstreams(in *outboundInput, out *outboundR
 
 // addPeeredUpstream adds the listener or the transparent filter chain of an
 // upstream from a cluster peer.
-func (s *ResourceGenerator) addPeeredUpstream(in *outboundInput, out *outboundResult, uid proxycfg.UpstreamID) error {
+func (s *ResourceGenerator) addPeeredUpstream(in *outboundInput, out *outboundResult, uid *proxycfg.UpstreamID) error {
 	cfgSnap := in.cfgSnap
 	upstreamCfg, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
 	if skip { // The upstream is not a known explicit or implicit upstream.
@@ -520,7 +520,7 @@ func (s *ResourceGenerator) addPeeredUpstream(in *outboundInput, out *outboundRe
 // cluster peer with a local bind port or socket path.
 func (s *ResourceGenerator) makePeeredExplicitListener(
 	cfgSnap *proxycfg.ConfigSnapshot,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	upstreamCfg *structs.Upstream,
 	cfg *structs.UpstreamConfig,
 	clusterName string,
@@ -545,9 +545,9 @@ func (s *ResourceGenerator) makePeeredExplicitListener(
 
 // peerVirtualIPs returns the virtual IPs of an upstream from a cluster peer.
 // The transparent proxy matches the traffic on these addresses.
-func (s *ResourceGenerator) peerVirtualIPs(cfgSnap *proxycfg.ConfigSnapshot, uid proxycfg.UpstreamID) map[string]struct{} {
+func (s *ResourceGenerator) peerVirtualIPs(cfgSnap *proxycfg.ConfigSnapshot, uid *proxycfg.UpstreamID) map[string]struct{} {
 	uniqueAddrs := make(map[string]struct{})
-	endpoints, ok := cfgSnap.ConnectProxy.PeerUpstreamEndpoints.Get(uid)
+	endpoints, ok := cfgSnap.ConnectProxy.PeerUpstreamEndpoints.Get(*uid)
 	if !ok {
 		return uniqueAddrs
 	}
@@ -723,7 +723,7 @@ func (s *ResourceGenerator) preparedQueryListeners(in *outboundInput) ([]proto.M
 
 		// The escape hatch replaces the listener of the upstream.
 		if cfg.EnvoyListenerJSON != "" {
-			if l := s.userListenerOrLog(uid, cfg.EnvoyListenerJSON); l != nil {
+			if l := s.userListenerOrLog(&uid, cfg.EnvoyListenerJSON); l != nil {
 				listeners = append(listeners, l)
 			}
 			continue
@@ -742,7 +742,7 @@ func (s *ResourceGenerator) preparedQueryListeners(in *outboundInput) ([]proto.M
 			return nil, err
 		}
 		listeners = append(listeners,
-			s.makeExplicitUpstreamListener(cfgSnap, uid, u, cfg.BalanceOutboundConnections, filterChain))
+			s.makeExplicitUpstreamListener(cfgSnap, &uid, u, cfg.BalanceOutboundConnections, filterChain))
 	}
 	return listeners, nil
 }
@@ -2408,7 +2408,7 @@ func simpleChainTarget(chain *structs.CompiledDiscoveryChain) (*structs.Discover
 }
 
 func (s *ResourceGenerator) getAndModifyUpstreamConfigForListener(
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	u *structs.Upstream,
 	chain *structs.CompiledDiscoveryChain,
 ) structs.UpstreamConfig {
@@ -2453,7 +2453,7 @@ func upstreamListenerProtocol(protocol string, chain *structs.CompiledDiscoveryC
 }
 
 func (s *ResourceGenerator) getAndModifyUpstreamConfigForPeeredListener(
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	u *structs.Upstream,
 	peerMeta structs.PeeringServiceMeta,
 ) structs.UpstreamConfig {

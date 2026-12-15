@@ -176,7 +176,7 @@ func (s *Store) ensureRegistrationTxn(tx WriteTxn, idx uint64, preserveIndexes b
 	if err := setRegistrationPeerNames(req); err != nil {
 		return err
 	}
-	if _, err := validateRegisterRequestTxn(tx, req, restore); err != nil {
+	if err := validateRegisterRequestTxn(tx, req, restore); err != nil {
 		return err
 	}
 	if err := s.ensureRegistrationNodeTxn(tx, idx, preserveIndexes, req); err != nil {

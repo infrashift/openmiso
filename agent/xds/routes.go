@@ -58,13 +58,13 @@ func (s *ResourceGenerator) routesForConnectProxy(cfgSnap *proxycfg.ConfigSnapsh
 		}
 
 		explicit := cfgSnap.ConnectProxy.UpstreamConfig[uid].HasLocalPortOrSocket()
-		implicit := cfgSnap.ConnectProxy.IsImplicitUpstream(uid)
+		implicit := cfgSnap.ConnectProxy.IsImplicitUpstream(&uid)
 		if !implicit && !explicit {
 			// Skip the discovery chain. It has no known explicit or implicit upstream.
 			continue
 		}
 
-		virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, uid, chain, []string{"*"}, false)
+		virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, &uid, chain, []string{"*"}, false)
 		if err != nil {
 			return nil, err
 		}
@@ -251,7 +251,7 @@ func (s *ResourceGenerator) routesForMeshGateway(cfgSnap *proxycfg.ConfigSnapsho
 
 		virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(
 			cfgSnap,
-			uid,
+			&uid,
 			chain,
 			[]string{"*"},
 			true,
@@ -368,7 +368,7 @@ func (s *ResourceGenerator) ingressListenerRoutes(
 		}
 
 		domains := generateUpstreamIngressDomains(listenerKey, u)
-		virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, uid, chain, domains, false)
+		virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, &uid, chain, domains, false)
 		if err != nil {
 			return nil, err
 		}
@@ -471,7 +471,7 @@ func (s *ResourceGenerator) apiGatewayListenerRoute(
 		}
 
 		domains := generateUpstreamAPIsDomains(readyListener.listenerKey, &upstream, consolidatedRoute.Hostnames)
-		virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, uid, chain, domains, false)
+		virtualHost, err := s.makeUpstreamRouteForDiscoveryChain(cfgSnap, &uid, chain, domains, false)
 		if err != nil {
 			return nil, err
 		}
@@ -590,7 +590,7 @@ func generateUpstreamAPIsDomains(listenerKey proxycfg.APIGatewayListenerKey, u *
 
 func (s *ResourceGenerator) makeUpstreamRouteForDiscoveryChain(
 	cfgSnap *proxycfg.ConfigSnapshot,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 	serviceDomains []string,
 	forMeshGateway bool,

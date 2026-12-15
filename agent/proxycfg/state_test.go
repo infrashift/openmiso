@@ -422,9 +422,10 @@ func ingressConfigWatchEvent(gwTLS, mixedTLS bool) UpdateEvent {
 	}
 }
 
-func upstreamIDForDC2(uid UpstreamID) UpstreamID {
-	uid.Datacenter = "dc2"
-	return uid
+func upstreamIDForDC2(uid *UpstreamID) UpstreamID {
+	id := *uid
+	id.Datacenter = "dc2"
+	return id
 }
 
 func discoChainSetWithEntries(entries ...structs.ConfigEntry) *configentry.DiscoveryChainSet {
@@ -3009,7 +3010,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
 						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
 						meshConfigEntryID:               genVerifyMeshConfigWatch(),
-						"discovery-chain:" + upstreamIDForDC2(dbUID).String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
+						"discovery-chain:" + upstreamIDForDC2(&dbUID).String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
 							Name:                 "db",
 							EvaluateInDatacenter: "dc2",
 							EvaluateInNamespace:  "default",
@@ -3035,7 +3036,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						wc := structs.NewServiceName(structs.WildcardSpecifier, structs.WildcardEnterpriseMetaInDefaultPartition())
 						wcUID := NewUpstreamIDFromServiceName(wc)
 						require.Contains(t, snap.ConnectProxy.UpstreamConfig, wcUID)
-						require.Contains(t, snap.ConnectProxy.UpstreamConfig, upstreamIDForDC2(dbUID))
+						require.Contains(t, snap.ConnectProxy.UpstreamConfig, upstreamIDForDC2(&dbUID))
 					},
 				},
 				// Valid snapshot after roots, leaf, and intentions
@@ -3077,7 +3078,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 				// The snapshot keeps the discovery chain updates.
 				{
 					requiredWatches: map[string]verifyWatchRequest{
-						"discovery-chain:" + upstreamIDForDC2(dbUID).String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
+						"discovery-chain:" + upstreamIDForDC2(&dbUID).String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
 							Name:                 "db",
 							EvaluateInDatacenter: "dc2",
 							EvaluateInNamespace:  "default",
@@ -3091,7 +3092,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					},
 					events: []UpdateEvent{
 						{
-							CorrelationID: "discovery-chain:" + upstreamIDForDC2(dbUID).String(),
+							CorrelationID: "discovery-chain:" + upstreamIDForDC2(&dbUID).String(),
 							Result: &structs.DiscoveryChainResponse{
 								Chain: discoverychain.TestCompileConfigEntries(t, "db", "default", "default", "dc2", "trustdomain.miso",
 									func(req *discoverychain.CompileRequest) {
@@ -3103,9 +3104,9 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 					},
 					verifySnapshot: func(t testing.TB, snap *ConfigSnapshot) {
 						require.Len(t, snap.ConnectProxy.WatchedGateways, 1)
-						require.Len(t, snap.ConnectProxy.WatchedGateways[upstreamIDForDC2(dbUID)], 1)
+						require.Len(t, snap.ConnectProxy.WatchedGateways[upstreamIDForDC2(&dbUID)], 1)
 						require.Len(t, snap.ConnectProxy.WatchedUpstreams, 1)
-						require.Len(t, snap.ConnectProxy.WatchedUpstreams[upstreamIDForDC2(dbUID)], 1)
+						require.Len(t, snap.ConnectProxy.WatchedUpstreams[upstreamIDForDC2(&dbUID)], 1)
 					},
 				},
 				// An empty list of upstreams removes only the implicit upstreams. The snapshot
@@ -3115,7 +3116,7 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						intentionsWatchID:               genVerifyIntentionWatch("api"),
 						intentionUpstreamsID:            genVerifyServiceSpecificRequest("api", "dc1", false),
 						intentionUpstreamsDestinationID: genVerifyServiceSpecificRequest("api", "dc1", false),
-						"discovery-chain:" + upstreamIDForDC2(dbUID).String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
+						"discovery-chain:" + upstreamIDForDC2(&dbUID).String(): genVerifyDiscoveryChainWatch(&structs.DiscoveryChainRequest{
 							Name:                 "db",
 							EvaluateInDatacenter: "dc2",
 							EvaluateInNamespace:  "default",
@@ -3149,11 +3150,11 @@ func TestState_WatchesAndUpdates(t *testing.T) {
 						// The empty update event does not remove the explicit upstreams, because the
 						// event is for intention upstreams.
 						require.Len(t, snap.ConnectProxy.DiscoveryChain, 1)
-						require.Contains(t, snap.ConnectProxy.DiscoveryChain, upstreamIDForDC2(dbUID))
+						require.Contains(t, snap.ConnectProxy.DiscoveryChain, upstreamIDForDC2(&dbUID))
 						require.Len(t, snap.ConnectProxy.WatchedGateways, 1)
-						require.Len(t, snap.ConnectProxy.WatchedGateways[upstreamIDForDC2(dbUID)], 1)
+						require.Len(t, snap.ConnectProxy.WatchedGateways[upstreamIDForDC2(&dbUID)], 1)
 						require.Len(t, snap.ConnectProxy.WatchedUpstreams, 1)
-						require.Len(t, snap.ConnectProxy.WatchedUpstreams[upstreamIDForDC2(dbUID)], 1)
+						require.Len(t, snap.ConnectProxy.WatchedUpstreams[upstreamIDForDC2(&dbUID)], 1)
 					},
 				},
 			},

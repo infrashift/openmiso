@@ -138,9 +138,10 @@ func makeWasmEnvoyExtension(proto, listener, locale string) []structs.EnvoyExten
 		code = map[string]interface{}{
 			"Remote": map[string]interface{}{
 				"HttpURI": map[string]interface{}{
+					// The upstream db of the snapshot is in the default
+					// namespace (ADR-0024). The partition stays default.
 					"Service": map[string]interface{}{
 						"Name":      "db",
-						"Namespace": "bar",
 						"Partition": "zip",
 					},
 					"URI": "https://db/plugin.wasm",

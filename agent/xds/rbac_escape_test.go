@@ -21,7 +21,7 @@ func TestMakeSpiffePattern_EscapesNames(t *testing.T) {
 		ServiceName: structs.NewServiceName("web.api", nil),
 		TrustDomain: "test.miso",
 	}
-	re := regexp.MustCompile(makeSpiffePattern(src))
+	re := regexp.MustCompile(makeSpiffePattern(&src))
 
 	cases := []struct {
 		id    string
@@ -43,7 +43,7 @@ func TestMakeSpiffePattern_Wildcard(t *testing.T) {
 		ServiceName: structs.NewServiceName(structs.WildcardSpecifier, nil),
 		TrustDomain: "test.miso",
 	}
-	re := regexp.MustCompile(makeSpiffePattern(src))
+	re := regexp.MustCompile(makeSpiffePattern(&src))
 	require.True(t, re.MatchString("spiffe://test.miso/ns/default/dc/dc1/svc/any-name"))
 	require.False(t, re.MatchString("spiffe://test.miso/ns/default/dc/dc1/svc/a/b"))
 }

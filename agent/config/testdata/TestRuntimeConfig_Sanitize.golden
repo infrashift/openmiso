@@ -9,7 +9,9 @@
         "ACLTokenTTL": "0s",
         "ACLsEnabled": false,
         "Datacenter": "",
-        "EnterpriseMeta": {},
+        "EnterpriseMeta": {
+            "Namespace": ""
+        },
         "NodeName": ""
     },
     "ACLTokenReplication": false,
@@ -40,7 +42,9 @@
                 "Config": {},
                 "Description": "",
                 "DisplayName": "",
-                "EnterpriseMeta": {},
+                "EnterpriseMeta": {
+                    "Namespace": ""
+                },
                 "MaxTokenTTL": "0s",
                 "Name": "",
                 "RaftIndex": {
@@ -95,7 +99,9 @@
             "DeregisterCriticalServiceAfter": "0s",
             "DisableRedirects": false,
             "DockerContainerID": "",
-            "EnterpriseMeta": {},
+            "EnterpriseMeta": {
+                "Namespace": ""
+            },
             "FailuresBeforeCritical": 0,
             "FailuresBeforeWarning": 0,
             "GRPC": "",
@@ -192,11 +198,13 @@
     "ExposeMaxPort": 0,
     "ExposeMinPort": 0,
     "GRPCAddrs": [],
+    "GRPCHandshakeTimeout": "0s",
+    "GRPCKeepaliveInterval": "0s",
+    "GRPCKeepaliveTimeout": "0s",
+    "GRPCMaxConnsPerClient": 0,
     "GRPCPort": 0,
     "GRPCTLSAddrs": [],
     "GRPCTLSPort": 0,
-    "GRPCKeepaliveInterval": "0s",
-    "GRPCKeepaliveTimeout": "0s",
     "GossipLANGossipInterval": "0s",
     "GossipLANGossipNodes": 0,
     "GossipLANProbeInterval": "0s",
@@ -220,8 +228,6 @@
     "HTTPResponseHeaders": {},
     "HTTPSAddrs": [],
     "HTTPSHandshakeTimeout": "0s",
-    "GRPCMaxConnsPerClient": 0,
-    "GRPCHandshakeTimeout": "0s",
     "HTTPSPort": 0,
     "HTTPUseCache": false,
     "KVMaxValueSize": 1234567800000000,
@@ -369,7 +375,9 @@
             "Checks": [],
             "Connect": null,
             "EnableTagOverride": false,
-            "EnterpriseMeta": {},
+            "EnterpriseMeta": {
+                "Namespace": ""
+            },
             "ID": "",
             "Kind": "",
             "Locality": null,
@@ -477,7 +485,6 @@
     },
     "TranslateWANAddrs": false,
     "TxnMaxReqLen": 5678000000000000,
-
     "UnixSocketGroup": "",
     "UnixSocketMode": "",
     "UnixSocketUser": "",

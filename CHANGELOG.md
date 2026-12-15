@@ -58,6 +58,7 @@ change it.
 
 ### Changed
 
+- A namespace other than `default` in a request body or in a config entry gets the error `namespace not found`. Before, a request body got the error "unknown field", and a config entry got "namespaces are a consul enterprise feature". The agent accepts `default` in these places now. Phase 7 adds namespaces (ADR-0024).
 - `api`: `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`. Before, they took a go-hclog logger.
 - `connect`: `Config.Logger` and the functions that make a `Service` take a `*slog.Logger`. Before, they took a go-hclog logger. In `connect/proxy`, the functions that make a listener or a config watcher also take a `*slog.Logger`, and `NewUpstreamListener` takes a pointer to its `UpstreamConfig`.
 - `api/watch`: `Plan.RunWithClientAndLogger` takes a `*slog.Logger`. It replaces `RunWithClientAndHclog` and the old `RunWithClientAndLogger`, which took a `*log.Logger`. A plan with no logger writes to `slog.Default`.

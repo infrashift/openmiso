@@ -115,7 +115,7 @@ func (s *ResourceGenerator) setTargetTLS(
 		tbs, _ := upstreamsSnapshot.UpstreamPeerTrustBundles.Get(targetUID.Peer)
 		rootPEMs = tbs.ConcatenatedRootPEMs()
 
-		peerMeta, found := upstreamsSnapshot.UpstreamPeerMeta(targetUID)
+		peerMeta, found := upstreamsSnapshot.UpstreamPeerMeta(&targetUID)
 		if !found {
 			s.Logger.Warn("failed to fetch upstream peering metadata", "target", targetUID)
 			return false, nil

@@ -51,7 +51,8 @@ func (s *handlerUpstreams) handleUpdateUpstreams(ctx context.Context, u UpdateEv
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
 		uidString := strings.TrimPrefix(u.CorrelationID, upstreamPeerWatchIDPrefix)
-		s.setPeerEndpoints(upstreamsSnapshot, UpstreamIDFromString(uidString), resp.Nodes)
+		uid := UpstreamIDFromString(uidString)
+		s.setPeerEndpoints(upstreamsSnapshot, &uid, resp.Nodes)
 		return nil
 	case strings.HasPrefix(u.CorrelationID, peerTrustBundleIDPrefix):
 		resp, ok := u.Result.(*pbpeering.TrustBundleReadResponse)
@@ -102,7 +103,7 @@ func (s *handlerUpstreams) handleDiscoveryChain(ctx context.Context, u UpdateEve
 	uidString := strings.TrimPrefix(u.CorrelationID, "discovery-chain:")
 	uid := UpstreamIDFromString(uidString)
 
-	known, err := knownChainUpstream(snap, uid)
+	known, err := knownChainUpstream(snap, &uid)
 	if err != nil {
 		return err
 	}
@@ -115,20 +116,20 @@ func (s *handlerUpstreams) handleDiscoveryChain(ctx context.Context, u UpdateEve
 	}
 
 	us.DiscoveryChain[uid] = resp.Chain
-	return s.resetWatchesFromChain(ctx, uid, resp.Chain, us)
+	return s.resetWatchesFromChain(ctx, &uid, resp.Chain, us)
 }
 
 // knownChainUpstream returns true if the snapshot has the upstream uid as an
 // explicit or implicit upstream.
-func knownChainUpstream(snap *ConfigSnapshot, uid UpstreamID) (bool, error) {
+func knownChainUpstream(snap *ConfigSnapshot, uid *UpstreamID) (bool, error) {
 	switch snap.Kind {
 	case structs.ServiceKindAPIGateway:
 		return snap.APIGateway.UpstreamsSet.hasUpstream(uid), nil
 	case structs.ServiceKindIngressGateway:
-		_, ok := snap.IngressGateway.UpstreamsSet[uid]
+		_, ok := snap.IngressGateway.UpstreamsSet[*uid]
 		return ok, nil
 	case structs.ServiceKindConnectProxy:
-		explicit := snap.ConnectProxy.UpstreamConfig[uid].HasLocalPortOrSocket()
+		explicit := snap.ConnectProxy.UpstreamConfig[*uid].HasLocalPortOrSocket()
 		return explicit || snap.ConnectProxy.IsImplicitUpstream(uid), nil
 	default:
 		return false, fmt.Errorf("discovery-chain watch fired for unsupported kind: %s", snap.Kind)
@@ -183,7 +184,7 @@ func setTargetPassthroughs(snap *ConfigSnapshot, us *ConfigSnapshotUpstreams, t 
 
 	passthroughs := make(map[string]struct{})
 	for _, node := range nodes {
-		if !dialedDirectly(snap, uid, targetID, node) {
+		if !dialedDirectly(snap, &uid, targetID, node) {
 			continue
 		}
 
@@ -215,7 +216,7 @@ func setTargetPassthroughs(snap *ConfigSnapshot, us *ConfigSnapshotUpstreams, t 
 
 // dialedDirectly returns true if a transparent proxy dials the node of the
 // target directly.
-func dialedDirectly(snap *ConfigSnapshot, uid UpstreamID, targetID string, node structs.CheckServiceNode) bool {
+func dialedDirectly(snap *ConfigSnapshot, uid *UpstreamID, targetID string, node structs.CheckServiceNode) bool {
 	if node.Service.Proxy.TransparentProxy.DialedDirectly {
 		return true
 	}
@@ -223,7 +224,7 @@ func dialedDirectly(snap *ConfigSnapshot, uid UpstreamID, targetID string, node 
 	// CheckServiceNodes do not include the service-defaults and the
 	// proxy-defaults, because the stream backend does not support the
 	// MergeCentralConfig field yet.
-	if chain := snap.ConnectProxy.DiscoveryChain[uid]; chain != nil {
+	if chain := snap.ConnectProxy.DiscoveryChain[*uid]; chain != nil {
 		if target := chain.Targets[targetID]; target != nil {
 			return target.TransparentProxy.DialedDirectly
 		}
@@ -276,26 +277,26 @@ func setMeshGatewayEndpoints(u UpdateEvent, us *ConfigSnapshotUpstreams) error {
 	return nil
 }
 
-func (s *handlerUpstreams) setPeerEndpoints(upstreamsSnapshot *ConfigSnapshotUpstreams, uid UpstreamID, nodes structs.CheckServiceNodes) {
+func (s *handlerUpstreams) setPeerEndpoints(upstreamsSnapshot *ConfigSnapshotUpstreams, uid *UpstreamID, nodes structs.CheckServiceNodes) {
 	filteredNodes := hostnameEndpoints(
 		s.logger,
 		GatewayKey{ /*empty so it never matches*/ },
 		nodes,
 	)
 	if len(filteredNodes) > 0 {
-		if set := upstreamsSnapshot.PeerUpstreamEndpoints.Set(uid, filteredNodes); set {
-			upstreamsSnapshot.PeerUpstreamEndpointsUseHostnames[uid] = struct{}{}
+		if set := upstreamsSnapshot.PeerUpstreamEndpoints.Set(*uid, filteredNodes); set {
+			upstreamsSnapshot.PeerUpstreamEndpointsUseHostnames[*uid] = struct{}{}
 		}
 	} else {
-		if set := upstreamsSnapshot.PeerUpstreamEndpoints.Set(uid, nodes); set {
-			delete(upstreamsSnapshot.PeerUpstreamEndpointsUseHostnames, uid)
+		if set := upstreamsSnapshot.PeerUpstreamEndpoints.Set(*uid, nodes); set {
+			delete(upstreamsSnapshot.PeerUpstreamEndpointsUseHostnames, *uid)
 		}
 	}
 }
 
 func (s *handlerUpstreams) resetWatchesFromChain(
 	ctx context.Context,
-	uid UpstreamID,
+	uid *UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 	snap *ConfigSnapshotUpstreams,
 ) error {
@@ -311,14 +312,14 @@ func (s *handlerUpstreams) resetWatchesFromChain(
 	// the chain.
 	//
 	// TODO(rb): content hash based add/remove
-	for targetID, cancelFn := range snap.WatchedUpstreams[uid] {
+	for targetID, cancelFn := range snap.WatchedUpstreams[*uid] {
 		logging.Trace(ctx, s.logger, "stopping watch of target",
 			"upstream", uid,
 			"chain", chain.ServiceName,
 			"target", targetID,
 		)
-		delete(snap.WatchedUpstreams[uid], targetID)
-		delete(snap.WatchedUpstreamEndpoints[uid], targetID)
+		delete(snap.WatchedUpstreams[*uid], targetID)
+		delete(snap.WatchedUpstreamEndpoints[*uid], targetID)
 		cancelFn()
 		snap.stopPeerTargetWatch(targetID)
 	}
@@ -335,18 +336,18 @@ func (s *handlerUpstreams) resetWatchesFromChain(
 }
 
 // initUpstreamWatchMaps makes the watch maps of the upstream uid.
-func initUpstreamWatchMaps(snap *ConfigSnapshotUpstreams, uid UpstreamID) {
-	if _, ok := snap.WatchedUpstreams[uid]; !ok {
-		snap.WatchedUpstreams[uid] = make(map[string]context.CancelFunc)
+func initUpstreamWatchMaps(snap *ConfigSnapshotUpstreams, uid *UpstreamID) {
+	if _, ok := snap.WatchedUpstreams[*uid]; !ok {
+		snap.WatchedUpstreams[*uid] = make(map[string]context.CancelFunc)
 	}
-	if _, ok := snap.WatchedUpstreamEndpoints[uid]; !ok {
-		snap.WatchedUpstreamEndpoints[uid] = make(map[string]structs.CheckServiceNodes)
+	if _, ok := snap.WatchedUpstreamEndpoints[*uid]; !ok {
+		snap.WatchedUpstreamEndpoints[*uid] = make(map[string]structs.CheckServiceNodes)
 	}
-	if _, ok := snap.WatchedGateways[uid]; !ok {
-		snap.WatchedGateways[uid] = make(map[string]context.CancelFunc)
+	if _, ok := snap.WatchedGateways[*uid]; !ok {
+		snap.WatchedGateways[*uid] = make(map[string]context.CancelFunc)
 	}
-	if _, ok := snap.WatchedGatewayEndpoints[uid]; !ok {
-		snap.WatchedGatewayEndpoints[uid] = make(map[string]structs.CheckServiceNodes)
+	if _, ok := snap.WatchedGatewayEndpoints[*uid]; !ok {
+		snap.WatchedGatewayEndpoints[*uid] = make(map[string]structs.CheckServiceNodes)
 	}
 }
 
@@ -354,7 +355,7 @@ func initUpstreamWatchMaps(snap *ConfigSnapshotUpstreams, uid UpstreamID) {
 // the keys of the mesh gateways that the targets need.
 func (s *handlerUpstreams) watchChainTargets(
 	ctx context.Context,
-	uid UpstreamID,
+	uid *UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 	snap *ConfigSnapshotUpstreams,
 ) (map[string]struct{}, error) {
@@ -383,7 +384,7 @@ func (s *handlerUpstreams) watchChainTargets(
 	if !watchedChainEndpoints && s.proxyCfg.Mode == structs.ProxyModeTransparent {
 		chainEntMeta := acl.NewEnterpriseMetaWithPartition(chain.Partition, chain.Namespace)
 		opts := targetWatchOpts{
-			upstreamID: uid,
+			upstreamID: *uid,
 			chainID:    chainID,
 			service:    chain.ServiceName,
 			filter:     "",
@@ -401,12 +402,12 @@ func (s *handlerUpstreams) watchChainTargets(
 // target in the local mesh gateway mode, it also watches the local gateways.
 func (s *handlerUpstreams) watchChainTarget(
 	ctx context.Context,
-	uid UpstreamID,
+	uid *UpstreamID,
 	target *structs.DiscoveryTarget,
 	snap *ConfigSnapshotUpstreams,
 ) error {
 	opts := targetWatchOpts{
-		upstreamID: uid,
+		upstreamID: *uid,
 		chainID:    target.ID,
 		service:    target.Service,
 		filter:     target.Subset.Filter,
@@ -460,13 +461,13 @@ func (s *handlerUpstreams) targetGatewayKey(target *structs.DiscoveryTarget) (st
 // that has no watch yet.
 func (s *handlerUpstreams) startGatewayWatches(
 	ctx context.Context,
-	uid UpstreamID,
+	uid *UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 	snap *ConfigSnapshotUpstreams,
 	needGateways map[string]struct{},
 ) error {
 	for key := range needGateways {
-		if _, ok := snap.WatchedGateways[uid][key]; ok {
+		if _, ok := snap.WatchedGateways[*uid][key]; ok {
 			continue
 		}
 		gwKey := gatewayKeyFromString(key)
@@ -485,14 +486,14 @@ func (s *handlerUpstreams) startGatewayWatches(
 			source:              *s.source,
 			token:               s.token,
 			key:                 gwKey,
-			upstreamID:          uid,
+			upstreamID:          *uid,
 		}
 		if err := watchMeshGateway(gwCtx, &opts); err != nil {
 			cancel()
 			return err
 		}
 
-		snap.WatchedGateways[uid][key] = cancel
+		snap.WatchedGateways[*uid][key] = cancel
 	}
 	return nil
 }
@@ -501,12 +502,12 @@ func (s *handlerUpstreams) startGatewayWatches(
 // that is not in needGateways.
 func (s *handlerUpstreams) stopGatewayWatches(
 	ctx context.Context,
-	uid UpstreamID,
+	uid *UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 	snap *ConfigSnapshotUpstreams,
 	needGateways map[string]struct{},
 ) {
-	for key, cancelFn := range snap.WatchedGateways[uid] {
+	for key, cancelFn := range snap.WatchedGateways[*uid] {
 		if _, ok := needGateways[key]; ok {
 			continue
 		}
@@ -518,8 +519,8 @@ func (s *handlerUpstreams) stopGatewayWatches(
 			"datacenter", gwKey.Datacenter,
 			"partition", gwKey.Partition,
 		)
-		delete(snap.WatchedGateways[uid], key)
-		delete(snap.WatchedGatewayEndpoints[uid], key)
+		delete(snap.WatchedGateways[*uid], key)
+		delete(snap.WatchedGatewayEndpoints[*uid], key)
 		cancelFn()
 	}
 }
@@ -584,12 +585,12 @@ func (s *handlerUpstreams) watchUpstreamTarget(ctx context.Context, snap *Config
 	if ok := snap.PeerUpstreamEndpoints.IsWatched(uid); !ok {
 		snap.PeerUpstreamEndpoints.InitWatch(uid, cancel)
 	}
-	return s.watchPeerTrustBundle(ctx, snap, uid)
+	return s.watchPeerTrustBundle(ctx, snap, &uid)
 }
 
 // watchPeerTrustBundle starts the watch of the trust bundle of the peer of
 // uid, if the peer has no watch yet.
-func (s *handlerUpstreams) watchPeerTrustBundle(ctx context.Context, snap *ConfigSnapshotUpstreams, uid UpstreamID) error {
+func (s *handlerUpstreams) watchPeerTrustBundle(ctx context.Context, snap *ConfigSnapshotUpstreams, uid *UpstreamID) error {
 	if snap.UpstreamPeerTrustBundles.IsWatched(uid.Peer) {
 		return nil
 	}

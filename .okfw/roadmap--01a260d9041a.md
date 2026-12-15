@@ -48,7 +48,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 - Done in Phase 4: the standard `log/syslog` package replaces go-syslog ([ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md)).
 - Done in Phase 4: OpenMiso supports Envoy 1.37 to 1.40. Two tests give the generated configuration to a real Envoy. See [Envoy version matrix](/architecture/envoy-version-matrix--01a2686e64bf.md).
 - Done in Phase 4: the Envoy integration tests run with Podman (`zmake test-envoy-integ`). The cold-start crash of the API gateway Envoy in the [bug register](/bugs/bug-register--01a260d90487.md) does not occur with Envoy 1.37 or 1.40.
-- Phase 7 writes the automated upgrades of autopilot again. Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it.
+- Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it. The automated upgrades of autopilot are on hold (Phase 7, item 4).
 
 ## Phase 5: steps
 
@@ -189,14 +189,21 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
 [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules. Each feature gets its own ADR before the work starts.
 
 1. Namespaces, with the default policies and roles of each namespace.
-   - [ADR-0024](/decisions/adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md) gives the plan in eight steps. They are the data model, the state store, ACL, the endpoints, the delete routine, the replication, DNS and the mesh, and the end. Only the default partition gets namespaces. Next: step 1.
+   - [ADR-0024](/decisions/adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md) gives the plan in eight steps. They are the data model, the state store, ACL, the endpoints, the delete routine, the replication, DNS and the mesh, and the end. Only the default partition gets namespaces.
+   - Step 1: `acl.EnterpriseMeta` has the field `Namespace`. An empty value is the default namespace, so old raft entries and snapshots do not change. `acl.ValidateNamespaceName` checks the name rules, and `structs.Namespace` is the definition. Until step 4, the ACL resolver, the register check of the state store and `DecodeConfigEntry` refuse each namespace other than `default`. The constructors, the wildcard helpers and the protobuf conversion still give `default` until step 2. The field makes `proxycfg.UpstreamID` and the `rbacService` of `xds` 80 bytes, so the functions take them by pointer. Next: step 2.
 2. Admin partitions.
 3. Audit logging of each HTTP request as JSON.
-4. Server operations: redundancy zones, read replicas (servers that do not vote) and automated upgrades.
+4. Server operations: read replicas (servers that do not vote).
+   - On hold: redundancy zones and automated upgrades. On 2026-12-14 the project owner put them on hold, because they add too much complexity. The owner can open them again when they become necessary.
 5. The snapshot agent: snapshots on a schedule, a maximum number of snapshots, and local or S3-compatible storage.
 6. The OIDC auth method for single sign-on. The tests use the Hydra helpers of [OIDC tests with Ory Hydra](/guides/oidc-tests-with-ory-hydra--01a268f4b3c9.md).
 7. CUE admission policies. These replace Sentinel.
 8. Selected features of Consul 1.17 and later. Record each feature in this roadmap before the work starts.
+
+## After Phase 7: publish OpenMiso, then fork consul-template
+
+1. Publish OpenMiso. At the end of Phase 7, make the private repository `infrashift/openmiso` on GitHub and push the `openmiso` branch to it. Do not push to `origin`, because it is the HashiCorp repository. The project owner decided this on 2026-12-14. After one or two months of tests, the owner can make the repository public.
+2. A consul-template fork. Fork the latest release of consul-template that has an open-source license. Then plan and do the changes that make it safer, as OpenMiso and OpenRonin do. On 2026-12-14, the `LICENSE` file of consul-template v0.43.1 (2026-10-21) was MPL-2.0. Examine the license again before the fork.
 
 ## Links to other projects
 

@@ -78,7 +78,7 @@ func (s *ResourceGenerator) connectProxyChainEndpoints(cfgSnap *proxycfg.ConfigS
 	// NOTE: When this loop skips a chain, clusters.go MUST also skip that discovery
 	// chain. So the set of endpoints agrees with the set of clusters.
 	for uid, chain := range cfgSnap.ConnectProxy.DiscoveryChain {
-		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
+		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(&uid, &cfgSnap.ProxyID.EnterpriseMeta)
 		if skip {
 			// Skip the discovery chain. It has no known explicit or implicit upstream.
 			continue
@@ -90,7 +90,7 @@ func (s *ResourceGenerator) connectProxyChainEndpoints(cfgSnap *proxycfg.ConfigS
 		}
 
 		es, err := s.endpointsFromDiscoveryChain(
-			uid,
+			&uid,
 			chain,
 			cfgSnap,
 			cfgSnap.Locality,
@@ -114,7 +114,7 @@ func (s *ResourceGenerator) connectProxyPeerEndpoints(cfgSnap *proxycfg.ConfigSn
 	// NOTE: When this loop skips an upstream, clusters.go MUST also skip that
 	// upstream. So the set of endpoints agrees with the set of clusters.
 	for _, uid := range cfgSnap.ConnectProxy.PeeredUpstreamIDs() {
-		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
+		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(&uid, &cfgSnap.ProxyID.EnterpriseMeta)
 		if skip {
 			// Skip the discovery chain. It has no known explicit or implicit upstream.
 			continue
@@ -127,13 +127,13 @@ func (s *ResourceGenerator) connectProxyPeerEndpoints(cfgSnap *proxycfg.ConfigSn
 			return nil, fmt.Errorf("trust bundle not ready for peer %s", uid.Peer)
 		}
 
-		clusterName := generatePeeredClusterName(uid, tbs)
+		clusterName := generatePeeredClusterName(&uid, tbs)
 
 		mgwMode := structs.MeshGatewayModeDefault
 		if upstream != nil {
 			mgwMode = upstream.MeshGateway.Mode
 		}
-		loadAssignment, err := s.makeUpstreamLoadAssignmentForPeerService(cfgSnap, clusterName, uid, mgwMode)
+		loadAssignment, err := s.makeUpstreamLoadAssignmentForPeerService(cfgSnap, clusterName, &uid, mgwMode)
 		if err != nil {
 			return nil, err
 		}
@@ -580,7 +580,7 @@ func (s *ResourceGenerator) endpointsFromSnapshotIngressGateway(cfgSnap *proxycf
 			}
 
 			es, err := s.endpointsFromDiscoveryChain(
-				uid,
+				&uid,
 				cfgSnap.IngressGateway.DiscoveryChain[uid],
 				cfgSnap,
 				proxycfg.GatewayKey{Datacenter: cfgSnap.Datacenter, Partition: u.DestinationPartition},
@@ -618,7 +618,7 @@ func (s *ResourceGenerator) endpointsFromSnapshotAPIGateway(cfgSnap *proxycfg.Co
 			}
 
 			endpoints, err := s.endpointsFromDiscoveryChain(
-				uid,
+				&uid,
 				cfgSnap.APIGateway.DiscoveryChain[uid],
 				cfgSnap,
 				proxycfg.GatewayKey{Datacenter: cfgSnap.Datacenter, Partition: u.DestinationPartition},
@@ -677,7 +677,7 @@ func peerTargetGatewayMode(
 func (s *ResourceGenerator) makeUpstreamLoadAssignmentForPeerService(
 	cfgSnap *proxycfg.ConfigSnapshot,
 	clusterName string,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	upstreamGatewayMode structs.MeshGatewayMode,
 ) (*envoy_endpoint_v3.ClusterLoadAssignment, error) {
 	var la *envoy_endpoint_v3.ClusterLoadAssignment
@@ -713,11 +713,11 @@ func (s *ResourceGenerator) makeUpstreamLoadAssignmentForPeerService(
 
 	// Also skip the peer instances that have a host name as their address.
 	// EDS cannot resolve host names, so CDS gives them.
-	if _, ok := upstreamsSnapshot.PeerUpstreamEndpointsUseHostnames[uid]; ok {
+	if _, ok := upstreamsSnapshot.PeerUpstreamEndpointsUseHostnames[*uid]; ok {
 		return la, nil
 	}
 
-	endpoints, ok := upstreamsSnapshot.PeerUpstreamEndpoints.Get(uid)
+	endpoints, ok := upstreamsSnapshot.PeerUpstreamEndpoints.Get(*uid)
 	if !ok {
 		return nil, nil
 	}
@@ -732,7 +732,7 @@ func (s *ResourceGenerator) makeUpstreamLoadAssignmentForPeerService(
 }
 
 func (s *ResourceGenerator) endpointsFromDiscoveryChain(
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 	cfgSnap *proxycfg.ConfigSnapshot,
 	gatewayKey proxycfg.GatewayKey,
@@ -753,7 +753,7 @@ func (s *ResourceGenerator) endpointsFromDiscoveryChain(
 	}
 
 	in := &chainEndpointsInput{
-		uid:               uid,
+		uid:               *uid,
 		chain:             chain,
 		cfgSnap:           cfgSnap,
 		gatewayKey:        gatewayKey,
@@ -807,7 +807,7 @@ type chainEndpointsInput struct {
 // connectProxyUpstreamGatewayMode returns the mesh gateway mode of the
 // upstream config of a connect proxy. It returns the default mode when there
 // is no upstream config.
-func connectProxyUpstreamGatewayMode(cfgSnap *proxycfg.ConfigSnapshot, uid proxycfg.UpstreamID) structs.MeshGatewayMode {
+func connectProxyUpstreamGatewayMode(cfgSnap *proxycfg.ConfigSnapshot, uid *proxycfg.UpstreamID) structs.MeshGatewayMode {
 	// semscope: allow(NASA-P10-07) the mode applies also to an upstream that the proxy skips
 	upstream, _ := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
 	if upstream == nil {
@@ -820,7 +820,7 @@ func connectProxyUpstreamGatewayMode(cfgSnap *proxycfg.ConfigSnapshot, uid proxy
 // escape hatch of the upstream. It returns nil when the upstream has no
 // escape hatch, or when the discovery chain is not the default chain.
 func (s *ResourceGenerator) endpointsEscapeHatchCluster(
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	chain *structs.CompiledDiscoveryChain,
 	upstreamConfigMap map[string]interface{},
 ) (*envoy_cluster_v3.Cluster, error) {
@@ -906,7 +906,7 @@ func (s *ResourceGenerator) targetGroupEndpoints(
 	targetUID := proxycfg.NewUpstreamIDFromTargetID(ti.TargetID)
 	if targetUID.Peer != "" {
 		mode := peerTargetGatewayMode(in.cfgSnap.Kind, in.mgwMode, in.chain.Targets[ti.TargetID])
-		return s.makeUpstreamLoadAssignmentForPeerService(in.cfgSnap, clusterName, targetUID, mode)
+		return s.makeUpstreamLoadAssignmentForPeerService(in.cfgSnap, clusterName, &targetUID, mode)
 	}
 
 	if !in.forMeshGateway && in.escapeHatchCluster == nil &&
@@ -949,8 +949,9 @@ func (s *ResourceGenerator) makeExportedUpstreamEndpointsForMeshGateway(cfgSnap 
 			return nil, err
 		}
 
+		uid := proxycfg.NewUpstreamIDFromServiceName(svc)
 		clusterEndpoints, err := s.endpointsFromDiscoveryChain(
-			proxycfg.NewUpstreamIDFromServiceName(svc),
+			&uid,
 			chain,
 			cfgSnap,
 			cfgSnap.Locality,

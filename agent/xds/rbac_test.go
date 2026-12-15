@@ -146,7 +146,7 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					},
 					Precedence:        9,
 					Skip:              false,
-					ComputedPrincipal: idPrincipal(nameWeb),
+					ComputedPrincipal: idPrincipal(&nameWeb),
 				},
 			},
 		},
@@ -172,7 +172,7 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					},
 					Precedence:        9,
 					Skip:              false,
-					ComputedPrincipal: idPrincipal(nameWeb),
+					ComputedPrincipal: idPrincipal(&nameWeb),
 				},
 			},
 		},
@@ -204,9 +204,9 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					Skip:        false,
 					ComputedPrincipal: andPrincipals(
 						[]*envoy_rbac_v3.Principal{
-							idPrincipal(nameWild),
+							idPrincipal(&nameWild),
 							notPrincipal(
-								idPrincipal(nameWeb),
+								idPrincipal(&nameWeb),
 							),
 						},
 					),
@@ -236,7 +236,7 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					},
 					Precedence:        9,
 					Skip:              false,
-					ComputedPrincipal: idPrincipal(nameWeb),
+					ComputedPrincipal: idPrincipal(&nameWeb),
 				},
 			},
 		},
@@ -263,7 +263,7 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					},
 					Precedence:        9,
 					Skip:              false,
-					ComputedPrincipal: idPrincipal(nameWeb),
+					ComputedPrincipal: idPrincipal(&nameWeb),
 				},
 				{
 					Source: nameWild,
@@ -276,9 +276,9 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					Skip:        false,
 					ComputedPrincipal: andPrincipals(
 						[]*envoy_rbac_v3.Principal{
-							idPrincipal(nameWild),
+							idPrincipal(&nameWild),
 							notPrincipal(
-								idPrincipal(nameWeb),
+								idPrincipal(&nameWeb),
 							),
 						},
 					),
@@ -327,7 +327,7 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					},
 					Precedence:        9,
 					Skip:              false,
-					ComputedPrincipal: idPrincipal(nameWeb),
+					ComputedPrincipal: idPrincipal(&nameWeb),
 				},
 				{
 					Source: nameWild,
@@ -340,9 +340,9 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					Skip:        false,
 					ComputedPrincipal: andPrincipals(
 						[]*envoy_rbac_v3.Principal{
-							idPrincipal(nameWild),
+							idPrincipal(&nameWild),
 							notPrincipal(
-								idPrincipal(nameWeb),
+								idPrincipal(&nameWeb),
 							),
 						},
 					),
@@ -372,7 +372,7 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					},
 					Precedence:        9,
 					Skip:              false,
-					ComputedPrincipal: idPrincipal(nameWeb),
+					ComputedPrincipal: idPrincipal(&nameWeb),
 				},
 			},
 		},
@@ -395,9 +395,9 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					Skip:        false,
 					ComputedPrincipal: andPrincipals(
 						[]*envoy_rbac_v3.Principal{
-							idPrincipal(nameWild),
+							idPrincipal(&nameWild),
 							notPrincipal(
-								idPrincipal(nameWeb),
+								idPrincipal(&nameWeb),
 							),
 						},
 					),
@@ -427,7 +427,7 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					Permissions:       nil,
 					Precedence:        9,
 					Skip:              false,
-					ComputedPrincipal: idPrincipal(nameWebPeered),
+					ComputedPrincipal: idPrincipal(&nameWebPeered),
 				},
 				{
 					Source: nameWildPeered,
@@ -440,9 +440,9 @@ func TestRemoveIntentionPrecedence(t *testing.T) {
 					Skip:        false,
 					ComputedPrincipal: andPrincipals(
 						[]*envoy_rbac_v3.Principal{
-							idPrincipal(nameWildPeered),
+							idPrincipal(&nameWildPeered),
 							notPrincipal(
-								idPrincipal(nameWebPeered),
+								idPrincipal(&nameWebPeered),
 							),
 						},
 					),
@@ -1098,8 +1098,8 @@ func TestIxnSourceMatches(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(fmt.Sprintf("%s%s cmp %s%s", tc.testerPeer, tc.tester, tc.againstPeer, tc.against), func(t *testing.T) {
 			matches := ixnSourceMatches(
-				rbacService{ServiceName: structs.ServiceNameFromString(tc.tester), Peer: tc.testerPeer},
-				rbacService{ServiceName: structs.ServiceNameFromString(tc.against), Peer: tc.againstPeer},
+				&rbacService{ServiceName: structs.ServiceNameFromString(tc.tester), Peer: tc.testerPeer},
+				&rbacService{ServiceName: structs.ServiceNameFromString(tc.against), Peer: tc.againstPeer},
 			)
 			assert.Equal(t, tc.matches, matches)
 		})

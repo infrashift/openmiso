@@ -141,7 +141,7 @@ func distributeNotSource(rbacIxns []*rbacIntention, i int) {
 		}
 		// [i] is the intention to distribute.
 		// [j] is the intention that can get NOT [i].
-		if ixnSourceMatches(rbacIxns[i].Source, rbacIxns[j].Source) {
+		if ixnSourceMatches(&rbacIxns[i].Source, &rbacIxns[j].Source) {
 			rbacIxns[j].NotSources = append(rbacIxns[j].NotSources, rbacIxns[i].Source)
 		}
 	}
@@ -420,14 +420,14 @@ func (r *rbacIntention) flattenPrincipalFromCert() *envoy_rbac_v3.Principal {
 	r.NotSources = simplifyNotSourceSlice(r.NotSources)
 
 	if len(r.NotSources) == 0 {
-		return idPrincipal(r.Source)
+		return idPrincipal(&r.Source)
 	}
 
 	andIDs := make([]*envoy_rbac_v3.Principal, 0, len(r.NotSources)+1)
-	andIDs = append(andIDs, idPrincipal(r.Source))
+	andIDs = append(andIDs, idPrincipal(&r.Source))
 	for _, src := range r.NotSources {
 		andIDs = append(andIDs, notPrincipal(
-			idPrincipal(src),
+			idPrincipal(&src),
 		))
 	}
 	return andPrincipals(andIDs)
@@ -437,14 +437,14 @@ func (r *rbacIntention) flattenPrincipalFromXFCC() *envoy_rbac_v3.Principal {
 	r.NotSources = simplifyNotSourceSlice(r.NotSources)
 
 	if len(r.NotSources) == 0 {
-		return xfccPrincipal(r.Source)
+		return xfccPrincipal(&r.Source)
 	}
 
 	andIDs := make([]*envoy_rbac_v3.Principal, 0, len(r.NotSources)+1)
-	andIDs = append(andIDs, xfccPrincipal(r.Source))
+	andIDs = append(andIDs, xfccPrincipal(&r.Source))
 	for _, src := range r.NotSources {
 		andIDs = append(andIDs, notPrincipal(
-			xfccPrincipal(src),
+			xfccPrincipal(&src),
 		))
 	}
 	return andPrincipals(andIDs)
@@ -524,7 +524,7 @@ func simplifyNotSourceSlice(notSources []rbacService) []rbacService {
 	// Sort, with the elements with the fewest wildcards first. The more specific
 	// elements have a higher precedence than the elements with more wildcards.
 	sort.SliceStable(notSources, func(i, j int) bool {
-		return countWild(notSources[i]) < countWild(notSources[j])
+		return countWild(&notSources[i]) < countWild(&notSources[j])
 	})
 
 	keep := make([]rbacService, 0, len(notSources))
@@ -534,7 +534,7 @@ func simplifyNotSourceSlice(notSources []rbacService) []rbacService {
 		for j := i + 1; j < len(notSources); j++ {
 			sj := notSources[j]
 
-			if ixnSourceMatches(si, sj) {
+			if ixnSourceMatches(&si, &sj) {
 				remove = true
 				break
 			}
@@ -913,7 +913,7 @@ func removeSameSourceIntentions(intentions structs.SimplifiedIntentions) structs
 // - (default/default/*, other/*/*) => false, "any service in "other" partition" does NOT include services in the default partition"
 //
 // Peer and partition must be exact names. Wildcards do not apply to them.
-func ixnSourceMatches(tester, against rbacService) bool {
+func ixnSourceMatches(tester, against *rbacService) bool {
 	// The same intention cannot occur two times here.
 	numWildTester := countWild(tester)
 	numWildAgainst := countWild(against)
@@ -932,7 +932,7 @@ func ixnSourceMatches(tester, against rbacService) bool {
 }
 
 // countWild counts the number of wildcard values in the given namespace and name.
-func countWild(src rbacService) int {
+func countWild(src *rbacService) int {
 	// If Partition is wildcard, panic because it's not supported
 	assert.That(src.PartitionOrDefault() != structs.WildcardSpecifier, "invalid state: intention references wildcard partition")
 	assert.That(src.Peer != structs.WildcardSpecifier, "invalid state: intention references wildcard peer")
@@ -990,7 +990,7 @@ func notPrincipal(id *envoy_rbac_v3.Principal) *envoy_rbac_v3.Principal {
 	}
 }
 
-func idPrincipal(src rbacService) *envoy_rbac_v3.Principal {
+func idPrincipal(src *rbacService) *envoy_rbac_v3.Principal {
 	pattern := makeSpiffePattern(src)
 	return authenticatedPatternPrincipal(pattern)
 }
@@ -1009,7 +1009,7 @@ func authenticatedPatternPrincipal(pattern string) *envoy_rbac_v3.Principal {
 	}
 }
 
-func xfccPrincipal(src rbacService) *envoy_rbac_v3.Principal {
+func xfccPrincipal(src *rbacService) *envoy_rbac_v3.Principal {
 	// This is the usual match.
 	idPattern := makeSpiffePattern(src)
 
@@ -1133,7 +1133,7 @@ func parseXFCCToDynamicMetaHTTPFilter() (*envoy_http_v3.HttpFilter, error) {
 	return makeEnvoyHTTPFilter("envoy.filters.http.header_to_metadata", cfg)
 }
 
-func makeSpiffePattern(src rbacService) string {
+func makeSpiffePattern(src *rbacService) string {
 	var (
 		host = src.TrustDomain
 		ap   = src.PartitionOrDefault()

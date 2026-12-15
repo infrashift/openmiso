@@ -184,12 +184,12 @@ func (s *ResourceGenerator) connectProxyChainClusters(cfgSnap *proxycfg.ConfigSn
 	// NOTE: When this function skips a chain, endpoints.go must also skip that
 	// chain. Then the sets of endpoints agree with the sets of clusters.
 	for uid, chain := range cfgSnap.ConnectProxy.DiscoveryChain {
-		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
+		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(&uid, &cfgSnap.ProxyID.EnterpriseMeta)
 		if skip {
 			continue
 		}
 
-		upstreamClusters, err := s.makeUpstreamClustersForDiscoveryChain(uid, upstream, chain, cfgSnap, false)
+		upstreamClusters, err := s.makeUpstreamClustersForDiscoveryChain(&uid, upstream, chain, cfgSnap, false)
 		if err != nil {
 			return nil, err
 		}
@@ -207,18 +207,18 @@ func (s *ResourceGenerator) connectProxyPeerClusters(cfgSnap *proxycfg.ConfigSna
 	// NOTE: When this function skips an upstream, endpoints.go must also skip
 	// that upstream. Then the sets of endpoints agree with the sets of clusters.
 	for _, uid := range cfgSnap.ConnectProxy.PeeredUpstreamIDs() {
-		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(uid, &cfgSnap.ProxyID.EnterpriseMeta)
+		upstream, skip := cfgSnap.ConnectProxy.GetUpstream(&uid, &cfgSnap.ProxyID.EnterpriseMeta)
 		if skip {
 			continue
 		}
 
-		peerMeta, found := cfgSnap.ConnectProxy.UpstreamPeerMeta(uid)
+		peerMeta, found := cfgSnap.ConnectProxy.UpstreamPeerMeta(&uid)
 		if !found {
 			s.Logger.Warn("failed to fetch upstream peering metadata for cluster", "uid", uid)
 		}
-		cfg := s.getAndModifyUpstreamConfigForPeeredListener(uid, upstream, peerMeta)
+		cfg := s.getAndModifyUpstreamConfigForPeeredListener(&uid, upstream, peerMeta)
 
-		upstreamCluster, err := s.makeUpstreamClusterForPeerService(uid, &cfg, peerMeta, cfgSnap)
+		upstreamCluster, err := s.makeUpstreamClusterForPeerService(&uid, &cfg, peerMeta, cfgSnap)
 		if err != nil {
 			return nil, err
 		}
@@ -547,7 +547,7 @@ func makeChainPassthroughCluster(
 		c.ConnectTimeout = durationpb.New(discoTarget.ConnectTimeout)
 	}
 
-	transportSocket, err := makeMTLSTransportSocket(cfgSnap, uid, sni)
+	transportSocket, err := makeMTLSTransportSocket(cfgSnap, &uid, sni)
 	if err != nil {
 		return nil, err
 	}
@@ -568,7 +568,7 @@ func makeDestinationPassthroughClusters(cfgSnap *proxycfg.ConfigSnapshot) ([]pro
 		// One Cluster per Destination Address
 		for _, address := range svcConfig.Destination.Addresses {
 			name := clusterNameForDestination(cfgSnap, uid.Name, address, uid.NamespaceOrDefault(), uid.PartitionOrDefault())
-			c, err := makeDestinationPassthroughCluster(cfgSnap, uid, name)
+			c, err := makeDestinationPassthroughCluster(cfgSnap, &uid, name)
 			if err != nil {
 				return err
 			}
@@ -586,7 +586,7 @@ func makeDestinationPassthroughClusters(cfgSnap *proxycfg.ConfigSnapshot) ([]pro
 // a destination.
 func makeDestinationPassthroughCluster(
 	cfgSnap *proxycfg.ConfigSnapshot,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	name string,
 ) (*envoy_cluster_v3.Cluster, error) {
 	c := &envoy_cluster_v3.Cluster{
@@ -610,7 +610,7 @@ func makeDestinationPassthroughCluster(
 	return c, nil
 }
 
-func makeMTLSTransportSocket(cfgSnap *proxycfg.ConfigSnapshot, uid proxycfg.UpstreamID, sni string) (*envoy_core_v3.TransportSocket, error) {
+func makeMTLSTransportSocket(cfgSnap *proxycfg.ConfigSnapshot, uid *proxycfg.UpstreamID, sni string) (*envoy_core_v3.TransportSocket, error) {
 	spiffeID := connect.SpiffeIDService{
 		Host:       cfgSnap.Roots.TrustDomain,
 		Partition:  uid.PartitionOrDefault(),
@@ -1149,7 +1149,7 @@ func (s *ResourceGenerator) clustersFromSnapshotIngressGateway(cfgSnap *proxycfg
 				return nil, fmt.Errorf("no discovery chain for upstream %q", uid)
 			}
 
-			upstreamClusters, err := s.makeUpstreamClustersForDiscoveryChain(uid, u, chain, cfgSnap, false)
+			upstreamClusters, err := s.makeUpstreamClustersForDiscoveryChain(&uid, u, chain, cfgSnap, false)
 			if err != nil {
 				return nil, err
 			}
@@ -1188,7 +1188,7 @@ func (s *ResourceGenerator) clustersFromSnapshotAPIGateway(cfgSnap *proxycfg.Con
 			}
 
 			// Make the upstream clusters of the discovery chain.
-			upstreamClusters, err := s.makeUpstreamClustersForDiscoveryChain(uid, upstream, chain, cfgSnap, false)
+			upstreamClusters, err := s.makeUpstreamClustersForDiscoveryChain(&uid, upstream, chain, cfgSnap, false)
 			if err != nil {
 				return nil, err
 			}
@@ -1330,7 +1330,7 @@ func localAppEndpoint(cfgSnap *proxycfg.ConfigSnapshot, port int) *envoy_endpoin
 }
 
 func (s *ResourceGenerator) makeUpstreamClusterForPeerService(
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	upstreamConfig *structs.UpstreamConfig,
 	peerMeta structs.PeeringServiceMeta,
 	cfgSnap *proxycfg.ConfigSnapshot,
@@ -1377,7 +1377,7 @@ func (s *ResourceGenerator) makeUpstreamClusterForPeerService(
 // makePeerServiceCluster returns the cluster of an upstream service that a
 // cluster peer exports, without the TLS context.
 func (s *ResourceGenerator) makePeerServiceCluster(
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	upstreamConfig *structs.UpstreamConfig,
 	cfgSnap *proxycfg.ConfigSnapshot,
 	clusterName string,
@@ -1422,10 +1422,10 @@ func (s *ResourceGenerator) makePeerServiceCluster(
 // when the cluster can use EDS.
 func peerServiceHostnameEndpoints(
 	cfgSnap *proxycfg.ConfigSnapshot,
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	upstreamConfig *structs.UpstreamConfig,
 ) structs.CheckServiceNodes {
-	if _, ok := cfgSnap.ConnectProxy.PeerUpstreamEndpointsUseHostnames[uid]; !ok {
+	if _, ok := cfgSnap.ConnectProxy.PeerUpstreamEndpointsUseHostnames[*uid]; !ok {
 		return nil
 	}
 	// With a local mesh gateway, the host names of the upstreams do not
@@ -1433,7 +1433,7 @@ func peerServiceHostnameEndpoints(
 	if upstreamConfig.MeshGateway.Mode == structs.MeshGatewayModeLocal {
 		return nil
 	}
-	ep, ok := cfgSnap.ConnectProxy.PeerUpstreamEndpoints.Get(uid)
+	ep, ok := cfgSnap.ConnectProxy.PeerUpstreamEndpoints.Get(*uid)
 	if !ok {
 		return nil
 	}
@@ -1546,7 +1546,7 @@ func finalizeUpstreamConfig(raw *structs.UpstreamConfig, chain *structs.Compiled
 }
 
 func (s *ResourceGenerator) makeUpstreamClustersForDiscoveryChain(
-	uid proxycfg.UpstreamID,
+	uid *proxycfg.UpstreamID,
 	upstream *structs.Upstream,
 	chain *structs.CompiledDiscoveryChain,
 	cfgSnap *proxycfg.ConfigSnapshot,
@@ -1571,7 +1571,7 @@ func (s *ResourceGenerator) makeUpstreamClustersForDiscoveryChain(
 
 	rawUpstreamConfig := s.parseChainUpstreamConfig(uid, upstream)
 	in := &chainClustersInput{
-		uid:               uid,
+		uid:               *uid,
 		chain:             chain,
 		cfgSnap:           cfgSnap,
 		upstreamsSnapshot: upstreamsSnapshot,
@@ -1601,7 +1601,7 @@ func (s *ResourceGenerator) makeUpstreamClustersForDiscoveryChain(
 
 // parseChainUpstreamConfig returns the upstream config without the defaults.
 // The upstream can be nil.
-func (s *ResourceGenerator) parseChainUpstreamConfig(uid proxycfg.UpstreamID, upstream *structs.Upstream) structs.UpstreamConfig {
+func (s *ResourceGenerator) parseChainUpstreamConfig(uid *proxycfg.UpstreamID, upstream *structs.Upstream) structs.UpstreamConfig {
 	upstreamConfigMap := make(map[string]interface{})
 	if upstream != nil {
 		upstreamConfigMap = upstream.Config
@@ -1850,9 +1850,10 @@ func (s *ResourceGenerator) makeExportedUpstreamClustersForMeshGateway(cfgSnap *
 	createdExportedClusters := make(map[string]struct{})
 	for _, svc := range cfgSnap.MeshGatewayValidExportedServices() {
 		chain := cfgSnap.MeshGateway.DiscoveryChain[svc]
+		uid := proxycfg.NewUpstreamIDFromServiceName(svc)
 
 		exportClusters, err := s.makeUpstreamClustersForDiscoveryChain(
-			proxycfg.NewUpstreamIDFromServiceName(svc),
+			&uid,
 			nil,
 			chain,
 			cfgSnap,
@@ -2268,7 +2269,7 @@ func (s *ResourceGenerator) setHTTP2ProtocolOptions(c *envoy_cluster_v3.Cluster)
 
 // generatePeeredClusterName returns an SNI-like cluster name which mimics PeeredServiceSNI
 // but excludes partition information which could be ambiguous (local vs remote partition).
-func generatePeeredClusterName(uid proxycfg.UpstreamID, tb *pbpeering.PeeringTrustBundle) string {
+func generatePeeredClusterName(uid *proxycfg.UpstreamID, tb *pbpeering.PeeringTrustBundle) string {
 	return strings.Join([]string{
 		uid.Name,
 		uid.NamespaceOrDefault(),
@@ -2294,7 +2295,7 @@ func (s *ResourceGenerator) getTargetClusterName(upstreamsSnapshot *proxycfg.Con
 			return ""
 		}
 
-		clusterName = generatePeeredClusterName(targetUID, tbs)
+		clusterName = generatePeeredClusterName(&targetUID, tbs)
 	}
 	clusterName = CustomizeClusterName(clusterName, chain)
 	if forMeshGateway {
