@@ -24,6 +24,9 @@ func indexFromCoordinate(c *structs.Coordinate) ([]byte, error) {
 	}
 
 	var b indexBuilder
+	if err := addNodePartition(&b, c.PartitionOrDefault()); err != nil {
+		return nil, err
+	}
 	b.String(strings.ToLower(c.Node))
 	b.String(strings.ToLower(c.Segment))
 	return b.Bytes(), nil
@@ -36,6 +39,9 @@ func indexNodeFromCoordinate(c *structs.Coordinate) ([]byte, error) {
 	}
 
 	var b indexBuilder
+	if err := addNodePartition(&b, c.PartitionOrDefault()); err != nil {
+		return nil, err
+	}
 	b.String(strings.ToLower(c.Node))
 	return b.Bytes(), nil
 }
@@ -48,8 +54,43 @@ func indexFromCoordinateQuery(q CoordinateQuery) ([]byte, error) {
 	}
 
 	var b indexBuilder
+	if err := addNodePartition(&b, q.PartitionOrDefault()); err != nil {
+		return nil, err
+	}
 	b.String(strings.ToLower(q.Node))
 	b.String(strings.ToLower(q.Segment))
+	return b.Bytes(), nil
+}
+
+// prefixIndexFromCoordinateQuery gives the prefix key of a query of the
+// coordinates: the partition and the node name. The wildcard partition gives
+// the prefix of all the keys. With the wildcard partition, a query cannot
+// have a node name (ADR-0025).
+func prefixIndexFromCoordinateQuery(arg any) ([]byte, error) {
+	var b indexBuilder
+	var partition, node string
+	switch v := arg.(type) {
+	case *acl.EnterpriseMeta:
+		partition = v.PartitionOrDefault()
+	case acl.EnterpriseMeta:
+		partition = v.PartitionOrDefault()
+	case Query:
+		partition, node = v.PartitionOrDefault(), v.Value
+	default:
+		return nil, fmt.Errorf("unexpected type %T for the coordinate prefix index", arg)
+	}
+	if strings.EqualFold(partition, acl.WildcardPartitionName) {
+		if node != "" {
+			return nil, errNodeKeyWildcardPartition
+		}
+		return nil, nil
+	}
+	if err := addNodePartition(&b, partition); err != nil {
+		return nil, err
+	}
+	if node != "" {
+		b.String(strings.ToLower(node))
+	}
 	return b.Bytes(), nil
 }
 
@@ -77,7 +118,7 @@ func coordinatesTableSchema() *memdb.TableSchema {
 				Indexer: indexerSingleWithPrefix[CoordinateQuery, *structs.Coordinate, any]{
 					readIndex:   indexFromCoordinateQuery,
 					writeIndex:  indexFromCoordinate,
-					prefixIndex: prefixIndexFromQueryNoNamespace,
+					prefixIndex: prefixIndexFromCoordinateQuery,
 				},
 			},
 			indexNode: {
@@ -85,7 +126,7 @@ func coordinatesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       false,
 				Indexer: indexerSingle[Query, *structs.Coordinate]{
-					readIndex:  indexFromQuery,
+					readIndex:  indexWithNodePartition(indexFromQuery),
 					writeIndex: indexNodeFromCoordinate,
 				},
 			},

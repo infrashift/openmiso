@@ -228,13 +228,13 @@ func indexFromUUIDQuery(q Query) ([]byte, error) {
 	return uuidStringToBytes(q.Value)
 }
 
+// prefixIndexFromUUIDWithPeerQuery gives the prefix key of a query for the
+// node ID: the peer name, the partition and the first part of the ID. See
+// addNodePrefix.
 func prefixIndexFromUUIDWithPeerQuery(q Query) ([]byte, error) {
 	var b indexBuilder
-	peername := q.PeerOrEmpty()
-	if peername == "" {
-		b.String(structs.LocalPeerKeyword)
-	} else {
-		b.String(strings.ToLower(peername))
+	if err := addNodePrefix(&b, q.PeerOrEmpty(), q.PartitionOrDefault()); err != nil {
+		return nil, err
 	}
 	uuidBytes, err := variableLengthUUIDStringToBytes(q.Value)
 	if err != nil {

@@ -35,11 +35,11 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 					Node:    "NoDe",
 					CheckID: "CheckId",
 				},
-				expected: []byte("~\x00node\x00checkid\x00default\x00default\x00"),
+				expected: []byte("~\x00default\x00node\x00checkid\x00default\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00node\x00checkid\x00default\x00default\x00"),
+				expected: []byte("~\x00default\x00node\x00checkid\x00default\x00default\x00"),
 			},
 			prefix: []indexValue{
 				{
@@ -48,7 +48,7 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 				},
 				{
 					source:   Query{Value: "nOdE"},
-					expected: []byte("~\x00node\x00"),
+					expected: []byte("~\x00default\x00node\x00"),
 				},
 			},
 			extra: []indexerTestCase{
@@ -59,11 +59,11 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 							CheckID:  "CheckId",
 							PeerName: "Peer1",
 						},
-						expected: []byte("peer1\x00node\x00checkid\x00default\x00default\x00"),
+						expected: []byte("peer1\x00default\x00node\x00checkid\x00default\x00default\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00node\x00checkid\x00default\x00default\x00"),
+						expected: []byte("peer1\x00default\x00node\x00checkid\x00default\x00default\x00"),
 					},
 					prefix: []indexValue{
 						{
@@ -71,7 +71,7 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 								Value:    "nOdE",
 								PeerName: "Peer1",
 							},
-							expected: []byte("peer1\x00node\x00"),
+							expected: []byte("peer1\x00default\x00node\x00"),
 						},
 					},
 				},
@@ -155,11 +155,11 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 				source: Query{
 					Value: "NoDe",
 				},
-				expected: []byte("~\x00node\x00"),
+				expected: []byte("~\x00default\x00node\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00node\x00"),
+				expected: []byte("~\x00default\x00node\x00"),
 			},
 			extra: []indexerTestCase{
 				{
@@ -168,11 +168,11 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 							Value:    "NoDe",
 							PeerName: "Peer1",
 						},
-						expected: []byte("peer1\x00node\x00"),
+						expected: []byte("peer1\x00default\x00node\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00node\x00"),
+						expected: []byte("peer1\x00default\x00node\x00"),
 					},
 				},
 			},
@@ -236,11 +236,11 @@ func testIndexerTableNodes() map[string]indexerTestCase {
 		indexID: {
 			read: indexValue{
 				source:   Query{Value: "NoDeId"},
-				expected: []byte("~\x00nodeid\x00"),
+				expected: []byte("~\x00default\x00nodeid\x00"),
 			},
 			write: indexValue{
 				source:   &structs.Node{Node: "NoDeId"},
-				expected: []byte("~\x00nodeid\x00"),
+				expected: []byte("~\x00default\x00nodeid\x00"),
 			},
 			prefix: []indexValue{
 				{
@@ -253,31 +253,31 @@ func testIndexerTableNodes() map[string]indexerTestCase {
 				},
 				{
 					source:   Query{Value: "NoDeId"},
-					expected: []byte("~\x00nodeid\x00"),
+					expected: []byte("~\x00default\x00nodeid\x00"),
 				},
 				{
 					source:   Query{},
-					expected: []byte("~\x00"),
+					expected: []byte("~\x00default\x00"),
 				},
 			},
 			extra: []indexerTestCase{
 				{
 					read: indexValue{
 						source:   Query{Value: "NoDeId", PeerName: "Peer1"},
-						expected: []byte("peer1\x00nodeid\x00"),
+						expected: []byte("peer1\x00default\x00nodeid\x00"),
 					},
 					write: indexValue{
 						source:   &structs.Node{Node: "NoDeId", PeerName: "Peer1"},
-						expected: []byte("peer1\x00nodeid\x00"),
+						expected: []byte("peer1\x00default\x00nodeid\x00"),
 					},
 					prefix: []indexValue{
 						{
 							source:   Query{PeerName: "Peer1"},
-							expected: []byte("peer1\x00"),
+							expected: []byte("peer1\x00default\x00"),
 						},
 						{
 							source:   Query{Value: "NoDeId", PeerName: "Peer1"},
-							expected: []byte("peer1\x00nodeid\x00"),
+							expected: []byte("peer1\x00default\x00nodeid\x00"),
 						},
 					},
 				},
@@ -286,34 +286,34 @@ func testIndexerTableNodes() map[string]indexerTestCase {
 		indexUUID: {
 			read: indexValue{
 				source:   Query{Value: uuid},
-				expected: append([]byte("~\x00"), uuidBuf...),
+				expected: append([]byte("~\x00default\x00"), uuidBuf...),
 			},
 			write: indexValue{
 				source: &structs.Node{
 					ID:   types.NodeID(uuid),
 					Node: "NoDeId",
 				},
-				expected: append([]byte("~\x00"), uuidBuf...),
+				expected: append([]byte("~\x00default\x00"), uuidBuf...),
 			},
 			prefix: []indexValue{
 				{ // partial length
 					source:   Query{Value: uuid[:6]},
-					expected: append([]byte("~\x00"), uuidBuf[:3]...),
+					expected: append([]byte("~\x00default\x00"), uuidBuf[:3]...),
 				},
 				{ // full length
 					source:   Query{Value: uuid},
-					expected: append([]byte("~\x00"), uuidBuf...),
+					expected: append([]byte("~\x00default\x00"), uuidBuf...),
 				},
 				{
 					source:   Query{},
-					expected: []byte("~\x00"),
+					expected: []byte("~\x00default\x00"),
 				},
 			},
 			extra: []indexerTestCase{
 				{
 					read: indexValue{
 						source:   Query{Value: uuid, PeerName: "Peer1"},
-						expected: append([]byte("peer1\x00"), uuidBuf...),
+						expected: append([]byte("peer1\x00default\x00"), uuidBuf...),
 					},
 					write: indexValue{
 						source: &structs.Node{
@@ -321,20 +321,20 @@ func testIndexerTableNodes() map[string]indexerTestCase {
 							PeerName: "Peer1",
 							Node:     "NoDeId",
 						},
-						expected: append([]byte("peer1\x00"), uuidBuf...),
+						expected: append([]byte("peer1\x00default\x00"), uuidBuf...),
 					},
 					prefix: []indexValue{
 						{ // partial length
 							source:   Query{Value: uuid[:6], PeerName: "Peer1"},
-							expected: append([]byte("peer1\x00"), uuidBuf[:3]...),
+							expected: append([]byte("peer1\x00default\x00"), uuidBuf[:3]...),
 						},
 						{ // full length
 							source:   Query{Value: uuid, PeerName: "Peer1"},
-							expected: append([]byte("peer1\x00"), uuidBuf...),
+							expected: append([]byte("peer1\x00default\x00"), uuidBuf...),
 						},
 						{
 							source:   Query{PeerName: "Peer1"},
-							expected: []byte("peer1\x00"),
+							expected: []byte("peer1\x00default\x00"),
 						},
 					},
 				},
@@ -346,7 +346,7 @@ func testIndexerTableNodes() map[string]indexerTestCase {
 					Key:   "KeY",
 					Value: "VaLuE",
 				},
-				expected: []byte("~\x00KeY\x00VaLuE\x00"),
+				expected: []byte("~\x00default\x00KeY\x00VaLuE\x00"),
 			},
 			writeMulti: indexValueMulti{
 				source: &structs.Node{
@@ -357,8 +357,8 @@ func testIndexerTableNodes() map[string]indexerTestCase {
 					},
 				},
 				expected: [][]byte{
-					[]byte("~\x00MaP-kEy-1\x00mAp-VaL-1\x00"),
-					[]byte("~\x00mAp-KeY-2\x00MaP-vAl-2\x00"),
+					[]byte("~\x00default\x00MaP-kEy-1\x00mAp-VaL-1\x00"),
+					[]byte("~\x00default\x00mAp-KeY-2\x00MaP-vAl-2\x00"),
 				},
 			},
 			extra: []indexerTestCase{
@@ -369,7 +369,7 @@ func testIndexerTableNodes() map[string]indexerTestCase {
 							Value:    "VaLuE",
 							PeerName: "Peer1",
 						},
-						expected: []byte("peer1\x00KeY\x00VaLuE\x00"),
+						expected: []byte("peer1\x00default\x00KeY\x00VaLuE\x00"),
 					},
 					writeMulti: indexValueMulti{
 						source: &structs.Node{
@@ -381,8 +381,8 @@ func testIndexerTableNodes() map[string]indexerTestCase {
 							PeerName: "Peer1",
 						},
 						expected: [][]byte{
-							[]byte("peer1\x00MaP-kEy-1\x00mAp-VaL-1\x00"),
-							[]byte("peer1\x00mAp-KeY-2\x00MaP-vAl-2\x00"),
+							[]byte("peer1\x00default\x00MaP-kEy-1\x00mAp-VaL-1\x00"),
+							[]byte("peer1\x00default\x00mAp-KeY-2\x00MaP-vAl-2\x00"),
 						},
 					},
 				},
@@ -413,11 +413,11 @@ func testIndexerTableServices() map[string]indexerTestCase {
 					Node:    "NoDeId",
 					Service: "SeRvIcE",
 				},
-				expected: []byte("~\x00nodeid\x00service\x00default\x00default\x00"),
+				expected: []byte("~\x00default\x00nodeid\x00service\x00default\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00nodeid\x00service\x00default\x00default\x00"),
+				expected: []byte("~\x00default\x00nodeid\x00service\x00default\x00default\x00"),
 			},
 			prefix: []indexValue{
 				{
@@ -430,11 +430,11 @@ func testIndexerTableServices() map[string]indexerTestCase {
 				},
 				{
 					source:   Query{},
-					expected: []byte("~\x00"),
+					expected: []byte("~\x00default\x00"),
 				},
 				{
 					source:   Query{Value: "NoDeId"},
-					expected: []byte("~\x00nodeid\x00"),
+					expected: []byte("~\x00default\x00nodeid\x00"),
 				},
 			},
 			extra: []indexerTestCase{
@@ -445,20 +445,20 @@ func testIndexerTableServices() map[string]indexerTestCase {
 							PeerName: "Peer1",
 							Service:  "SeRvIcE",
 						},
-						expected: []byte("peer1\x00nodeid\x00service\x00default\x00default\x00"),
+						expected: []byte("peer1\x00default\x00nodeid\x00service\x00default\x00default\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00nodeid\x00service\x00default\x00default\x00"),
+						expected: []byte("peer1\x00default\x00nodeid\x00service\x00default\x00default\x00"),
 					},
 					prefix: []indexValue{
 						{
 							source:   Query{Value: "NoDeId", PeerName: "Peer1"},
-							expected: []byte("peer1\x00nodeid\x00"),
+							expected: []byte("peer1\x00default\x00nodeid\x00"),
 						},
 						{
 							source:   Query{PeerName: "Peer1"},
-							expected: []byte("peer1\x00"),
+							expected: []byte("peer1\x00default\x00"),
 						},
 					},
 				},
@@ -469,11 +469,11 @@ func testIndexerTableServices() map[string]indexerTestCase {
 				source: Query{
 					Value: "NoDeId",
 				},
-				expected: []byte("~\x00nodeid\x00"),
+				expected: []byte("~\x00default\x00nodeid\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00nodeid\x00"),
+				expected: []byte("~\x00default\x00nodeid\x00"),
 			},
 			extra: []indexerTestCase{
 				{
@@ -482,11 +482,11 @@ func testIndexerTableServices() map[string]indexerTestCase {
 							Value:    "NoDeId",
 							PeerName: "Peer1",
 						},
-						expected: []byte("peer1\x00nodeid\x00"),
+						expected: []byte("peer1\x00default\x00nodeid\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00nodeid\x00"),
+						expected: []byte("peer1\x00default\x00nodeid\x00"),
 					},
 				},
 			},

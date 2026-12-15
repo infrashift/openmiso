@@ -4,6 +4,7 @@
 package state
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/types"
 )
 
 func TestStore_PartitionDefaultWithoutRow(t *testing.T) {
@@ -208,4 +210,68 @@ func TestKVKey_Partition(t *testing.T) {
 	_, err = prefixIndexForIDValue(Query{Value: "k", EnterpriseMeta: acl.EnterpriseMeta{Partition: acl.WildcardPartitionName}})
 	require.ErrorContains(t, err, "wildcard partition")
 	require.NotEqual(t, delayKey("k", &acl.EnterpriseMeta{Partition: "p1"}), delayKey("k", &acl.EnterpriseMeta{Partition: "p2"}))
+}
+
+// TestNodeKeys_Partition writes the rows in the tables, because the catalog
+// refuses a partition other than default until batch 2e of ADR-0025.
+func TestNodeKeys_Partition(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+	tx := s.db.WriteTxn(1)
+	for i, partition := range []string{"", "p1"} {
+		require.NoError(t, tx.Insert(tableNodes, &structs.Node{
+			ID: types.NodeID(fmt.Sprintf("00000000-0000-0000-0000-00000000000%d", i+1)), Node: "n1", Partition: partition,
+			Address: fmt.Sprintf("10.0.0.%d", i+1), Meta: map[string]string{"k": "v"},
+		}))
+		require.NoError(t, tx.Insert(tableServices, &structs.ServiceNode{
+			Node: "n1", ServiceID: "web", ServiceName: "web", EnterpriseMeta: acl.NewEnterpriseMetaWithPartition(partition, ""),
+		}))
+		require.NoError(t, tx.Insert(tableCoordinates, &structs.Coordinate{Node: "n1", Partition: partition, Coord: generateRandomCoordinate()}))
+	}
+	require.NoError(t, tx.Commit())
+
+	p1 := structs.NodeEnterpriseMetaInPartition("p1")
+	_, node, err := s.GetNode("n1", p1, "")
+	require.NoError(t, err)
+	require.Equal(t, "10.0.0.2", node.Address)
+	_, node, err = s.GetNode("n1", nil, "")
+	require.NoError(t, err)
+	require.Equal(t, "10.0.0.1", node.Address)
+	_, node, err = s.GetNodeID("00000000-0000-0000-0000-000000000001", p1, "")
+	require.NoError(t, err)
+	require.Nil(t, node, "a query for a node ID finds only the nodes of its partition")
+
+	_, nodes, err := s.Nodes(nil, p1, "")
+	require.NoError(t, err)
+	require.Len(t, nodes, 1)
+	_, nodes, err = s.Nodes(nil, structs.NodeEnterpriseMetaInPartition(acl.WildcardPartitionName), "")
+	require.NoError(t, err)
+	require.Len(t, nodes, 2, "the wildcard partition lists the nodes of each partition")
+	_, nodes, err = s.NodesByMeta(nil, map[string]string{"k": "v"}, p1, "")
+	require.NoError(t, err)
+	require.Len(t, nodes, 1)
+
+	_, services, err := s.NodeServices(nil, "n1", p1, "")
+	require.NoError(t, err)
+	require.Equal(t, "p1", services.Node.Partition)
+	_, coords, err := s.Coordinate(nil, "n1", p1)
+	require.NoError(t, err)
+	require.Len(t, coords, 1)
+	_, all, err := s.Coordinates(nil, p1)
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+
+	require.NoError(t, s.DeleteNode(2, "n1", p1, ""))
+	_, node, err = s.GetNode("n1", nil, "")
+	require.NoError(t, err)
+	require.NotNil(t, node, "a node delete in one partition keeps the node of the other partition")
+	_, services, err = s.NodeServices(nil, "n1", nil, "")
+	require.NoError(t, err)
+	require.Len(t, services.Services, 1)
+	_, coords, err = s.Coordinate(nil, "n1", nil)
+	require.NoError(t, err)
+	require.Len(t, coords, 1)
+
+	_, _, err = s.GetNode("n1", structs.NodeEnterpriseMetaInPartition(acl.WildcardPartitionName), "")
+	require.ErrorContains(t, err, errNodeKeyWildcardPartition.Error())
 }

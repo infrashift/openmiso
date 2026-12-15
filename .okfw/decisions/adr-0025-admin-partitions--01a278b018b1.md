@@ -59,6 +59,7 @@ sources:
 - A partition is only in the primary datacenter. The secondary datacenters refuse a partition other than `default`. The replication copies only `default` (from the documents).
 - Each partitioned table gets the partition in its index keys, immediately in front of the namespace part at the end of the key. memdb finds each key that starts with the query key. So a query with the wildcard namespace leaves out the namespace part, and a query with the wildcard partition leaves out both parts (OpenMiso decision). Step 2 changed this: the first plan put the partition first.
 - Each partition has its own namespaces. The key of the namespace table is the partition and the name (OpenMiso decision).
+- A node is in a partition. Each key that starts with a node name has the partition in front of the name, after the peer name. A query for one node cannot use the wildcard partition (OpenMiso decision).
 - The nodes, the coordinates, the peerings, the virtual IPs and the gateway services move into a partition. The ACL objects, the config entries, KV and the sessions get a partition with their namespace.
 
 ### Steps

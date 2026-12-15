@@ -29,6 +29,11 @@ func prefixIndexFromQuery(arg any) ([]byte, error) {
 	return nil, fmt.Errorf("unexpected type %T for Query prefix index", arg)
 }
 
+// prefixIndexFromQueryWithPeer gives the prefix key of a query of a node
+// table: the peer name, the partition and the node name (ADR-0025). The
+// wildcard partition gives the prefix of the peer. With the wildcard
+// partition, a query cannot have a node name. An EnterpriseMeta gives the
+// prefix of all the keys.
 func prefixIndexFromQueryWithPeer(arg any) ([]byte, error) {
 	var b indexBuilder
 	switch v := arg.(type) {
@@ -37,10 +42,19 @@ func prefixIndexFromQueryWithPeer(arg any) ([]byte, error) {
 	case acl.EnterpriseMeta:
 		return nil, nil
 	case Query:
-		if v.PeerOrEmpty() == "" {
-			b.String(structs.LocalPeerKeyword)
-		} else {
-			b.String(strings.ToLower(v.PeerOrEmpty()))
+		peer := v.PeerOrEmpty()
+		if peer == "" {
+			peer = structs.LocalPeerKeyword
+		}
+		b.String(strings.ToLower(peer))
+		if strings.EqualFold(v.PartitionOrDefault(), acl.WildcardPartitionName) {
+			if v.Value != "" {
+				return nil, errNodeKeyWildcardPartition
+			}
+			return b.Bytes(), nil
+		}
+		if err := addNodePartition(&b, v.PartitionOrDefault()); err != nil {
+			return nil, err
 		}
 		if v.Value == "" {
 			return b.Bytes(), nil

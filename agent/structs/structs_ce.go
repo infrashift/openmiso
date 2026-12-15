@@ -271,7 +271,7 @@ func (t *Intention) HasWildcardDestination() bool {
 }
 
 func (s *ServiceNode) NodeIdentity() Identity {
-	return Identity{ID: s.Node}
+	return Identity{ID: s.Node, EnterpriseMeta: *NodeEnterpriseMetaInPartition(s.PartitionOrDefault())}
 }
 
 type EnterpriseServiceUsage struct{}

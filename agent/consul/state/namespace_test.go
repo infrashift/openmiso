@@ -267,7 +267,7 @@ func TestStore_NamespaceCatalogDeleteNode(t *testing.T) {
 	_, all, err := s.ServiceNodes(nil, "web", acl.WildcardEnterpriseMeta(), "")
 	require.NoError(t, err)
 	require.Empty(t, all, "a node delete removes the services of each namespace")
-	_, checks, err := s.NodeChecks(nil, "n1", acl.WildcardEnterpriseMeta(), "")
+	_, checks, err := s.NodeChecks(nil, "n1", structs.WildcardEnterpriseMetaInDefaultPartition(), "")
 	require.NoError(t, err)
 	require.Empty(t, checks)
 }

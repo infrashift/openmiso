@@ -24,8 +24,8 @@ func sessionIndexer() indexerSingleWithPrefix[Query, *structs.Session, any] {
 
 func nodeSessionsIndexer() indexerSingle[singleValueID, *structs.Session] {
 	return indexerSingle[singleValueID, *structs.Session]{
-		readIndex:  indexFromIDValueLowerCase,
-		writeIndex: indexNodeFromSession,
+		readIndex:  indexWithNodePartition(indexFromIDValueLowerCase),
+		writeIndex: indexWithNodePartition(indexNodeFromSession),
 	}
 }
 
@@ -115,15 +115,19 @@ func insertSessionTxn(tx WriteTxn, session *structs.Session, idx uint64, updateM
 }
 
 // allNodeSessionsTxn gives the sessions of a node in each namespace.
-func allNodeSessionsTxn(tx ReadTxn, node, _ string) (structs.Sessions, error) {
-	return nodeSessionsTxn(tx, nil, node, acl.WildcardEnterpriseMeta())
+func allNodeSessionsTxn(tx ReadTxn, node, partition string) (structs.Sessions, error) {
+	entMeta := acl.NewEnterpriseMetaWithPartition(partition, acl.WildcardName)
+	return nodeSessionsTxn(tx, nil, node, &entMeta)
 }
 
 // nodeSessionsTxn gives the sessions of a node in the namespace of entMeta.
 // The node index has no namespace, so a filter removes the sessions of the
 // other namespaces.
 func nodeSessionsTxn(tx ReadTxn, ws memdb.WatchSet, node string, entMeta *acl.EnterpriseMeta) (structs.Sessions, error) {
-	iter, err := tx.Get(tableSessions, indexNode, Query{Value: node})
+	iter, err := tx.Get(tableSessions, indexNode, Query{
+		Value:          node,
+		EnterpriseMeta: *structs.NodeEnterpriseMetaInPartition(entMeta.PartitionOrDefault()),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed session lookup: %w", err)
 	}

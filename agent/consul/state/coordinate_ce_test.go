@@ -16,27 +16,27 @@ func testIndexerTableCoordinates() map[string]indexerTestCase {
 					Node:    "NoDeId",
 					Segment: "SeGmEnT",
 				},
-				expected: []byte("nodeid\x00segment\x00"),
+				expected: []byte("default\x00nodeid\x00segment\x00"),
 			},
 			write: indexValue{
 				source: &structs.Coordinate{
 					Node:    "NoDeId",
 					Segment: "SeGmEnT",
 				},
-				expected: []byte("nodeid\x00segment\x00"),
+				expected: []byte("default\x00nodeid\x00segment\x00"),
 			},
 			prefix: []indexValue{
 				{
 					source:   (*acl.EnterpriseMeta)(nil),
-					expected: nil,
+					expected: []byte("default\x00"),
 				},
 				{
 					source:   acl.EnterpriseMeta{},
-					expected: nil,
+					expected: []byte("default\x00"),
 				},
 				{
 					source:   Query{Value: "NoDeId"},
-					expected: []byte("nodeid\x00"),
+					expected: []byte("default\x00nodeid\x00"),
 				},
 			},
 		},
@@ -45,13 +45,13 @@ func testIndexerTableCoordinates() map[string]indexerTestCase {
 				source: Query{
 					Value: "NoDeId",
 				},
-				expected: []byte("nodeid\x00"),
+				expected: []byte("default\x00nodeid\x00"),
 			},
 			write: indexValue{
 				source: &structs.Coordinate{
 					Node: "NoDeId",
 				},
-				expected: []byte("nodeid\x00"),
+				expected: []byte("default\x00nodeid\x00"),
 			},
 		},
 	}

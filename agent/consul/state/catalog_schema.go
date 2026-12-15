@@ -4,6 +4,7 @@
 package state
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"reflect"
@@ -49,8 +50,8 @@ func nodesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       true,
 				Indexer: indexerSingleWithPrefix[Query, *structs.Node, any]{
-					readIndex:   indexWithPeerName(indexFromQuery),
-					writeIndex:  indexWithPeerName(indexFromNode),
+					readIndex:   indexWithNodePrefix(indexFromQuery),
+					writeIndex:  indexWithNodePrefix(indexFromNode),
 					prefixIndex: prefixIndexFromQueryWithPeer,
 				},
 			},
@@ -59,8 +60,8 @@ func nodesTableSchema() *memdb.TableSchema {
 				AllowMissing: true,
 				Unique:       true,
 				Indexer: indexerSingleWithPrefix[Query, *structs.Node, Query]{
-					readIndex:   indexWithPeerName(indexFromUUIDQuery),
-					writeIndex:  indexWithPeerName(indexIDFromNode),
+					readIndex:   indexWithNodePrefix(indexFromUUIDQuery),
+					writeIndex:  indexWithNodePrefix(indexIDFromNode),
 					prefixIndex: prefixIndexFromUUIDWithPeerQuery,
 				},
 			},
@@ -69,8 +70,8 @@ func nodesTableSchema() *memdb.TableSchema {
 				AllowMissing: true,
 				Unique:       false,
 				Indexer: indexerMulti[KeyValueQuery, *structs.Node]{
-					readIndex:       indexWithPeerName(indexFromKeyValueQuery),
-					writeIndexMulti: multiIndexWithPeerName(indexMetaFromNode),
+					readIndex:       indexWithNodePrefix(indexFromKeyValueQuery),
+					writeIndexMulti: multiIndexWithNodePrefix(indexMetaFromNode),
 				},
 			},
 		},
@@ -131,8 +132,8 @@ func servicesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       true,
 				Indexer: indexerSingleWithPrefix[NodeServiceQuery, *structs.ServiceNode, any]{
-					readIndex:   indexWithPeerName(indexWithNamespace(indexFromNodeServiceQuery)),
-					writeIndex:  indexWithPeerName(indexWithNamespace(indexFromServiceNode)),
+					readIndex:   indexWithNodePrefix(indexWithNamespace(indexFromNodeServiceQuery)),
+					writeIndex:  indexWithNodePrefix(indexWithNamespace(indexFromServiceNode)),
 					prefixIndex: prefixIndexFromQueryWithPeer,
 				},
 			},
@@ -141,8 +142,8 @@ func servicesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       false,
 				Indexer: indexerSingle[Query, nodeIdentifier]{
-					readIndex:  indexWithPeerName(indexFromQuery),
-					writeIndex: indexWithPeerName(indexFromNodeIdentity),
+					readIndex:  indexWithNodePrefix(indexFromQuery),
+					writeIndex: indexWithNodePrefix(indexFromNodeIdentity),
 				},
 			},
 			indexService: {
@@ -277,29 +278,95 @@ func indexWithPeerName[T peerIndexable](
 	}
 }
 
-// multiIndexWithPeerName gives an index function that puts the peer name
-// before each key of fn.
-func multiIndexWithPeerName[T any](
-	fn func(T) ([][]byte, error), // semscope: allow(NASA-P10-09) each schema gives a named index function.
-) func(T) ([][]byte, error) { // semscope: allow(NASA-P10-09) the result is a writeIndexMulti of a schema.
-	return func(raw T) ([][]byte, error) {
-		n, ok := any(raw).(peerIndexable)
-		if !ok {
-			return nil, fmt.Errorf("type must be peerIndexable: %T", raw)
-		}
+// errNodeKeyWildcardPartition is the error of a query for a node with the
+// wildcard partition. The partition comes before the node name in a node
+// key, so the key cannot leave out the partition (ADR-0025).
+// semscope: allow(NASA-P10-06) a sentinel error.
+var errNodeKeyWildcardPartition = errors.New("a query for a node cannot use the wildcard partition")
 
-		results, err := fn(raw)
+// peerPartitionIndexable is the interface of a value with a peer name and a
+// partition.
+type peerPartitionIndexable interface {
+	peerIndexable
+	partitionIndexable
+}
+
+// addNodePrefix adds the peer name and the partition of a node key to b.
+// A node is in a partition. So a key that starts with a node name gets the
+// partition in front of the name. Then a query for a node or for its
+// services finds only the values of the partition (ADR-0025).
+func addNodePrefix(b *indexBuilder, peer, partition string) error {
+	if peer == "" {
+		peer = structs.LocalPeerKeyword
+	}
+	b.String(strings.ToLower(peer))
+	return addNodePartition(b, partition)
+}
+
+// addNodePartition adds the partition of a node key to b. The wildcard
+// partition gives errNodeKeyWildcardPartition.
+func addNodePartition(b *indexBuilder, partition string) error {
+	partition = strings.ToLower(acl.PartitionOrDefault(partition))
+	if partition == acl.WildcardPartitionName {
+		return errNodeKeyWildcardPartition
+	}
+	b.String(partition)
+	return nil
+}
+
+// indexWithNodePrefix gives an index function that puts the peer name and
+// the partition before the key of fn. See addNodePrefix.
+func indexWithNodePrefix[T peerPartitionIndexable](
+	fn func(T) ([]byte, error), // semscope: allow(NASA-P10-09) each schema gives a named index function.
+) func(T) ([]byte, error) { // semscope: allow(NASA-P10-09) the result is an index function of a schema.
+	return func(e T) ([]byte, error) {
+		v, err := fn(e)
 		if err != nil {
 			return nil, err
 		}
+		b := newIndexBuilder(len(v) + 64)
+		if err := addNodePrefix(b, e.PeerOrEmpty(), e.PartitionOrDefault()); err != nil {
+			return nil, err
+		}
+		b.Raw(v)
+		return b.Bytes(), nil
+	}
+}
 
-		peername := n.PeerOrEmpty()
-		if peername == "" {
-			peername = structs.LocalPeerKeyword
+// indexWithNodePartition gives an index function that puts the partition
+// before the key of fn, for a node table without peers. See addNodePrefix.
+func indexWithNodePartition[T partitionIndexable](
+	fn func(T) ([]byte, error), // semscope: allow(NASA-P10-09) each schema gives a named index function.
+) func(T) ([]byte, error) { // semscope: allow(NASA-P10-09) the result is an index function of a schema.
+	return func(e T) ([]byte, error) {
+		v, err := fn(e)
+		if err != nil {
+			return nil, err
+		}
+		b := newIndexBuilder(len(v) + 32)
+		if err := addNodePartition(b, e.PartitionOrDefault()); err != nil {
+			return nil, err
+		}
+		b.Raw(v)
+		return b.Bytes(), nil
+	}
+}
+
+// multiIndexWithNodePrefix gives an index function that puts the peer name
+// and the partition before each key of fn. See addNodePrefix.
+func multiIndexWithNodePrefix[T peerPartitionIndexable](
+	fn func(T) ([][]byte, error), // semscope: allow(NASA-P10-09) each schema gives a named index function.
+) func(T) ([][]byte, error) { // semscope: allow(NASA-P10-09) the result is a writeIndexMulti of a schema.
+	return func(e T) ([][]byte, error) {
+		results, err := fn(e)
+		if err != nil {
+			return nil, err
 		}
 		for i, v := range results {
-			b := newIndexBuilder(len(v) + len(peername) + 1)
-			b.String(strings.ToLower(peername))
+			b := newIndexBuilder(len(v) + 64)
+			if err := addNodePrefix(b, e.PeerOrEmpty(), e.PartitionOrDefault()); err != nil {
+				return nil, err
+			}
 			b.Raw(v)
 			results[i] = b.Bytes()
 		}
@@ -318,8 +385,8 @@ func checksTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       true,
 				Indexer: indexerSingleWithPrefix[NodeCheckQuery, *structs.HealthCheck, any]{
-					readIndex:   indexWithPeerName(indexWithNamespace(indexFromNodeCheckQuery)),
-					writeIndex:  indexWithPeerName(indexWithNamespace(indexFromHealthCheck)),
+					readIndex:   indexWithNodePrefix(indexWithNamespace(indexFromNodeCheckQuery)),
+					writeIndex:  indexWithNodePrefix(indexWithNamespace(indexFromHealthCheck)),
 					prefixIndex: prefixIndexFromQueryWithPeer,
 				},
 			},
@@ -346,8 +413,8 @@ func checksTableSchema() *memdb.TableSchema {
 				AllowMissing: true,
 				Unique:       false,
 				Indexer: indexerSingle[Query, nodeIdentifier]{
-					readIndex:  indexWithPeerName(indexFromQuery),
-					writeIndex: indexWithPeerName(indexFromNodeIdentity),
+					readIndex:  indexWithNodePrefix(indexFromQuery),
+					writeIndex: indexWithNodePrefix(indexFromNodeIdentity),
 				},
 			},
 			indexNodeService: {

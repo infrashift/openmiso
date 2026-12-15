@@ -3186,7 +3186,10 @@ func nodeInfoTxn(tx ReadTxn, ws memdb.WatchSet, node *structs.Node, entMeta *acl
 		TaggedAddresses: node.TaggedAddresses,
 		Meta:            node.Meta,
 	}
-	services, err := catalogServiceListByNode(tx, node.Node, entMeta, node.PeerName, true)
+	// The key of a node has the partition of the node. A dump of each
+	// partition uses the partition of the node (ADR-0025).
+	nodeMeta := acl.NewEnterpriseMetaWithPartition(node.PartitionOrDefault(), entMeta.NamespaceOrDefault())
+	services, err := catalogServiceListByNode(tx, node.Node, &nodeMeta, node.PeerName, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed services lookup: %w", err)
 	}
@@ -3199,7 +3202,7 @@ func nodeInfoTxn(tx ReadTxn, ws memdb.WatchSet, node *structs.Node, entMeta *acl
 
 	checks, err := catalogListChecksByNode(tx, Query{
 		Value:          node.Node,
-		EnterpriseMeta: *entMeta,
+		EnterpriseMeta: nodeMeta,
 		PeerName:       node.PeerName,
 	})
 	if err != nil {

@@ -195,7 +195,8 @@ func catalogServiceKindMaxIndex(tx ReadTxn, ws memdb.WatchSet, kind structs.Serv
 // the namespace of entMeta.
 func catalogServiceListNoWildcard(tx ReadTxn, entMeta *acl.EnterpriseMeta, peerName string) (memdb.ResultIterator, error) {
 	q := Query{
-		PeerName: peerName,
+		PeerName:       peerName,
+		EnterpriseMeta: *structs.NodeEnterpriseMetaInPartition(entMeta.PartitionOrDefault()),
 	}
 	iter, err := tx.Get(tableServices, indexID+"_prefix", q)
 	if err != nil {
@@ -208,7 +209,11 @@ func catalogServiceListNoWildcard(tx ReadTxn, entMeta *acl.EnterpriseMeta, peerN
 // namespace of entMeta. The wildcard namespace gives the instances of each
 // namespace.
 func catalogServiceListByNode(tx ReadTxn, node string, entMeta *acl.EnterpriseMeta, peerName string, _ bool) (memdb.ResultIterator, error) {
-	iter, err := tx.Get(tableServices, indexNode, Query{Value: node, PeerName: peerName})
+	iter, err := tx.Get(tableServices, indexNode, Query{
+		Value:          node,
+		PeerName:       peerName,
+		EnterpriseMeta: *structs.NodeEnterpriseMetaInPartition(entMeta.PartitionOrDefault()),
+	})
 	if err != nil {
 		return nil, err
 	}
