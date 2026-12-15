@@ -11,12 +11,15 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// EnterpriseACLResolverDelegate gives the resolver the namespaces
-// (ADR-0024).
+// EnterpriseACLResolverDelegate gives the resolver the namespaces and the
+// partitions (ADR-0024, ADR-0025).
 type EnterpriseACLResolverDelegate interface {
 	// ResolveNamespace gives the namespace with the name, or nil when it
 	// does not exist. A client reads it with the token.
 	ResolveNamespace(partition, name, token string) (*structs.Namespace, error)
+	// ResolvePartition gives the partition with the name, or nil when it
+	// does not exist. A client reads it with the token.
+	ResolvePartition(name, token string) (*structs.Partition, error)
 }
 
 func (s *Server) replicationEnterpriseMeta() *acl.EnterpriseMeta {
@@ -33,13 +36,35 @@ func newACLConfig(_ acl.ExportFetcher, _ *slog.Logger) *acl.Config {
 	}
 }
 
+// identitySecret gives the secret of the identity, or "" for no identity.
+func identitySecret(identity structs.ACLIdentity) string {
+	if identity == nil {
+		return ""
+	}
+	return identity.SecretToken()
+}
+
 // requirePartition gives the partition of entMeta its normal form. Then it
-// gives ErrPartitionNotFound when the partition is not default and not the
-// wildcard. TODO(ADR-0025): step 4 accepts each partition that exists.
-func requirePartition(entMeta *acl.EnterpriseMeta) error {
+// gives ErrPartitionNotFound when the partition is not default, not the
+// wildcard and does not exist (ADR-0025). A partition with a delete request
+// still exists: a read can use it, and the state store refuses a write.
+// Only the primary datacenter has partitions, so a secondary datacenter
+// refuses each partition other than default.
+func (r *ACLResolver) requirePartition(entMeta *acl.EnterpriseMeta, identity structs.ACLIdentity) error {
 	entMeta.NormalizePartition()
-	if p := entMeta.PartitionOrEmpty(); p != "" && p != acl.WildcardPartitionName {
-		return fmt.Errorf("%w: %q", acl.ErrPartitionNotFound, p)
+	name := entMeta.PartitionOrEmpty()
+	if name == "" || name == acl.WildcardPartitionName {
+		return nil
+	}
+	if err := acl.ValidatePartitionName(name); err != nil {
+		return err
+	}
+	p, err := r.backend.ResolvePartition(name, identitySecret(identity))
+	if err != nil {
+		return err
+	}
+	if p == nil {
+		return fmt.Errorf("%w: %q", acl.ErrPartitionNotFound, name)
 	}
 	return nil
 }

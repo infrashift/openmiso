@@ -63,6 +63,8 @@ sources:
 - The rules of a token apply only in the partition of the token. The partition blocks apply only to a token in the `default` partition. The top-level rules of a block apply in the `default` namespace of the partition. Its `namespace` blocks apply in the namespaces of the partition (OpenMiso decision, like ADR-0024).
 - A partition block can have the `acl`, `key`, `node`, `service`, `session`, `mesh` and `peering` rules and the `namespace` blocks. The `operator`, `keyring`, `event`, `query` and `agent` rules are not in a partition block. The `operator`, `keyring`, `event`, `query` and snapshot rules apply to the whole cluster, so only a token in `default` can use them. A policy in another partition cannot have them (OpenMiso decision).
 - A token or a role links only the policies and the roles of its partition (OpenMiso decision).
+- A partition block gives read access to the partitions that it matches, like a namespace block (OpenMiso decision).
+- The policies `global-management` and `global-read-only` have a `partition_prefix` block with all the rules of a partition (OpenMiso decision).
 - The nodes, the coordinates, the peerings, the virtual IPs and the gateway services move into a partition. The ACL objects, the config entries, KV and the sessions get a partition with their namespace.
 
 ### Steps

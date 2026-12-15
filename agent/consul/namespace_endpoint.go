@@ -50,12 +50,9 @@ func (n *Namespace) Apply(args *structs.NamespaceApplyRequest, reply *structs.Na
 	}
 	defer metrics.MeasureSince([]string{metricNamespaceEndpoint, metricNamespaceApply}, time.Now())
 
+	// The state store refuses a namespace in a partition that does not
+	// exist or has a delete request (ADR-0025).
 	args.Namespace.Normalize()
-	// TODO(ADR-0025): step 4 accepts a namespace in each partition that
-	// exists.
-	if err := (&acl.EnterpriseMeta{Partition: args.Namespace.Partition}).RequireDefaultPartition(); err != nil {
-		return err
-	}
 	authz, err := n.srv.ResolveToken(args.Token)
 	if err != nil {
 		return err
@@ -209,14 +206,14 @@ func resolveNamespaceACLLinks(st *state.Store, ns *structs.Namespace) error {
 		return nil
 	}
 	for i := range ns.ACLs.PolicyDefaults {
-		link, err := resolveNamespaceLink(st, ns.Name, ns.ACLs.PolicyDefaults[i], false)
+		link, err := resolveNamespaceLink(st, ns.Partition, ns.Name, ns.ACLs.PolicyDefaults[i], false)
 		if err != nil {
 			return fmt.Errorf("policy default: %w", err)
 		}
 		ns.ACLs.PolicyDefaults[i] = link
 	}
 	for i := range ns.ACLs.RoleDefaults {
-		link, err := resolveNamespaceLink(st, ns.Name, ns.ACLs.RoleDefaults[i], true)
+		link, err := resolveNamespaceLink(st, ns.Partition, ns.Name, ns.ACLs.RoleDefaults[i], true)
 		if err != nil {
 			return fmt.Errorf("role default: %w", err)
 		}
@@ -226,10 +223,11 @@ func resolveNamespaceACLLinks(st *state.Store, ns *structs.Namespace) error {
 }
 
 // resolveNamespaceLink finds the target of one link by ID, or by name in the
-// namespace and then in default.
-func resolveNamespaceLink(st *state.Store, nsName string, link structs.ACLLink, role bool) (structs.ACLLink, error) {
-	nsMeta := structs.NewEnterpriseMetaInDefaultPartition(nsName)
-	scopes := []*acl.EnterpriseMeta{&nsMeta, structs.DefaultEnterpriseMetaInDefaultPartition()}
+// namespace and then in the namespace default of the partition.
+func resolveNamespaceLink(st *state.Store, partition, nsName string, link structs.ACLLink, role bool) (structs.ACLLink, error) {
+	nsMeta := acl.NewEnterpriseMetaWithPartition(partition, nsName)
+	defaultMeta := acl.NewEnterpriseMetaWithPartition(partition, "")
+	scopes := []*acl.EnterpriseMeta{&nsMeta, &defaultMeta}
 	for _, scope := range scopes {
 		id, name, err := lookupACLLinkTarget(st, link, role, scope)
 		if err != nil {
@@ -273,25 +271,32 @@ func lookupACLLinkTarget(st *state.Store, link structs.ACLLink, role bool, scope
 // serversSupportNamespaces reports whether each live server of the local
 // datacenter has the serf tag ft_ns=1 (ADR-0024).
 func (s *Server) serversSupportNamespaces() bool {
-	info := serversNamespacesInfo{supported: true}
+	return s.serversSupportFeature("ns")
+}
+
+// serversSupportFeature reports whether each live server of the local
+// datacenter has the serf tag ft_<flag>=1.
+func (s *Server) serversSupportFeature(flag string) bool {
+	info := serversFeatureInfo{flag: flag, supported: true}
 	s.router.CheckServers(s.config.Datacenter, info.update)
 	return info.supported && info.found
 }
 
-// serversNamespacesInfo collects the namespace support of the servers.
-type serversNamespacesInfo struct {
+// serversFeatureInfo collects the support of one feature of the servers.
+type serversFeatureInfo struct {
+	flag      string
 	supported bool
 	found     bool
 }
 
 // update adds one server. It stops the walk at the first server without
-// namespace support.
-func (i *serversNamespacesInfo) update(srv *metadata.Server) bool {
+// the feature.
+func (i *serversFeatureInfo) update(srv *metadata.Server) bool {
 	if srv.Status != serf.StatusAlive && srv.Status != serf.StatusFailed {
 		return true
 	}
 	i.found = true
-	if srv.FeatureFlags["ns"] == 1 {
+	if srv.FeatureFlags[i.flag] == 1 {
 		return true
 	}
 	i.supported = false

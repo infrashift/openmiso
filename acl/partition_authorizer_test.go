@@ -171,6 +171,9 @@ func TestPartitionAccess(t *testing.T) {
 	require.NoError(t, PartitionWriteAllowed(ManageAll(), "p2"))
 
 	blocks := partitionedAuthz(t, `partition: "p1": namespace: "team-a": policy: "write"`, "", "")
+	require.NoError(t, PartitionReadAllowed(blocks, "p1"), "a partition block gives read access to its partition")
+	require.Error(t, PartitionReadAllowed(blocks, "p2"))
+	require.Error(t, PartitionWriteAllowed(blocks, "p1"))
 	require.NoError(t, NamespaceWriteAllowed(blocks, "p1", "team-a"))
 	require.Error(t, NamespaceWriteAllowed(blocks, "", "team-a"), "the block applies only in its partition")
 	require.Error(t, NamespaceReadAllowed(ownP1, "", "default"))

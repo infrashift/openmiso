@@ -25,6 +25,14 @@ type clientNamespaceEntry struct {
 	fetched time.Time
 }
 
+// clientPartitionEntry is a partition in the cache of a client. p is nil
+// when the partition does not exist. It shares the cache of the namespaces,
+// with the key prefix "partition:" (ADR-0025).
+type clientPartitionEntry struct {
+	p       *structs.Partition
+	fetched time.Time
+}
+
 var clientACLCacheConfig = &structs.ACLCachesConfig{
 	// The ACL cache configuration on client agents is more conservative than
 	// on the servers. It is assumed that individual client agents will have
@@ -102,6 +110,35 @@ func (c *clientACLResolverBackend) ResolveNamespace(partition, name, token strin
 		c.namespaces.Add(key, clientNamespaceEntry{ns: resp.Namespace, fetched: time.Now()})
 	}
 	return resp.Namespace, nil
+}
+
+// ResolvePartition gives the partition with the name. A client reads it
+// from the servers with the token of the identity, and keeps it for the
+// role TTL. A token can always read its own partition (ADR-0025).
+func (c *clientACLResolverBackend) ResolvePartition(name, token string) (*structs.Partition, error) {
+	c.nsOnce.Do(c.makeNamespaceCache)
+	ttl := c.config.ACLResolverSettings.ACLRoleTTL
+	key := "partition:" + acl.PartitionOrDefault(name)
+	if c.namespaces != nil {
+		if raw, ok := c.namespaces.Get(key); ok {
+			if entry, ok := raw.(clientPartitionEntry); ok && time.Since(entry.fetched) < ttl {
+				return entry.p, nil
+			}
+		}
+	}
+	req := structs.PartitionReadRequest{
+		Datacenter:   c.config.Datacenter,
+		Name:         acl.NormalizePartition(name),
+		QueryOptions: structs.QueryOptions{Token: token, AllowStale: true},
+	}
+	var resp structs.PartitionResponse
+	if err := c.RPC(context.Background(), "Partition.Read", &req, &resp); err != nil {
+		return nil, err
+	}
+	if c.namespaces != nil {
+		c.namespaces.Add(key, clientPartitionEntry{p: resp.Partition, fetched: time.Now()})
+	}
+	return resp.Partition, nil
 }
 
 // makeNamespaceCache makes the namespace cache. Without a cache, each

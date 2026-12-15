@@ -88,6 +88,7 @@ change it.
 - A delete of a namespace marks it. The leader then deletes the services, checks, sessions, KV entries, config entries and ACL data of the namespace, and then the namespace. Until then, a read of the namespace shows `DeletedAt`, and a write into it gets `namespace is being deleted` (ADR-0024).
 - A secondary datacenter copies the namespaces from the primary datacenter. The ACL replication and the config entry replication now copy the data of each namespace. The replication token needs `operator:read` to copy the namespaces (ADR-0024).
 - DNS names of services accept a namespace: `web.service.team-a.ns.miso`, `web.service.team-a.ns.dc1.dc.miso` and `web.service.team-a.dc1.miso`. The `.connect`, `.ingress` and `.virtual` names accept the same labels. A name without a namespace uses `default` (ADR-0024).
+- The RPC rate limit counts `Namespace.Apply` as a write. Before, it counted it as a read (ADR-0024).
 - Security: a subscriber to the health events of a service gets only the events of its namespace. Before, a subscriber to `default/web` also got the events of `team-a/web` (ADR-0024).
 - Security: the CA checks `service:write` for a certificate request in the namespace of its SPIFFE ID. Before, a token for `default/web` could get a certificate for `team-a/web` (ADR-0024).
 - Security: the Envoy RBAC rules, the intention match and the authorize endpoint use the namespaces of the intention. Before, an intention from `team-a/web` also allowed `default/web` (ADR-0024).

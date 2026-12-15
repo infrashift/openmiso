@@ -11,9 +11,10 @@ import (
 
 const (
 	// EnterpriseACLPolicyGlobalManagement gives the policy global-management
-	// write access in each namespace (ADR-0024). The top-level rules apply
-	// only in the namespace of the token. The block has no node rules,
-	// because the nodes are not in a namespace.
+	// write access in each namespace and each partition (ADR-0024,
+	// ADR-0025). The top-level rules apply only in the namespace and the
+	// partition of the token. A namespace block has no node rules, because
+	// the nodes are not in a namespace. A partition block has them.
 	EnterpriseACLPolicyGlobalManagement = `
 namespace_prefix: "": {
 	policy: "write"
@@ -24,9 +25,32 @@ namespace_prefix: "": {
 		intentions: "write"
 	}
 	session_prefix: "": policy: "write"
+}
+partition_prefix: "": {
+	acl:     "write"
+	mesh:    "write"
+	peering: "write"
+	key_prefix: "": policy: "write"
+	node_prefix: "": policy: "write"
+	service_prefix: "": {
+		policy:     "write"
+		intentions: "write"
+	}
+	session_prefix: "": policy: "write"
+	namespace_prefix: "": {
+		policy: "write"
+		acl:    "write"
+		key_prefix: "": policy: "write"
+		service_prefix: "": {
+			policy:     "write"
+			intentions: "write"
+		}
+		session_prefix: "": policy: "write"
+	}
 }`
 	// EnterpriseACLPolicyGlobalReadOnly gives the policy global-read-only
-	// read access in each namespace (ADR-0024).
+	// read access in each namespace and each partition (ADR-0024,
+	// ADR-0025).
 	EnterpriseACLPolicyGlobalReadOnly = `
 namespace_prefix: "": {
 	policy: "read"
@@ -37,6 +61,28 @@ namespace_prefix: "": {
 		intentions: "read"
 	}
 	session_prefix: "": policy: "read"
+}
+partition_prefix: "": {
+	acl:     "read"
+	mesh:    "read"
+	peering: "read"
+	key_prefix: "": policy: "read"
+	node_prefix: "": policy: "read"
+	service_prefix: "": {
+		policy:     "read"
+		intentions: "read"
+	}
+	session_prefix: "": policy: "read"
+	namespace_prefix: "": {
+		policy: "read"
+		acl:    "read"
+		key_prefix: "": policy: "read"
+		service_prefix: "": {
+			policy:     "read"
+			intentions: "read"
+		}
+		session_prefix: "": policy: "read"
+	}
 }`
 
 	// aclPolicyTemplateServiceIdentity is the template used for synthesizing

@@ -8,6 +8,8 @@ import "github.com/infrashift/openmiso/agent/consul/rate"
 // Maps each net/rpc endpoint to a read or write operation type
 // for rate limiting purposes. Please be sure to update this list
 // if a net/rpc endpoint is removed.
+//
+// semscope: allow(NASA-P10-06) a read-only table of the operation type of each RPC.
 var rpcRateLimitSpecs = map[string]rate.OperationSpec{
 	"ACL.AuthMethodDelete":  {Type: rate.OperationTypeWrite, Category: rate.OperationCategoryACL},
 	"ACL.AuthMethodList":    {Type: rate.OperationTypeRead, Category: rate.OperationCategoryACL},
@@ -148,4 +150,8 @@ var rpcRateLimitSpecs = map[string]rate.OperationSpec{
 	"Namespace.Delete": {Type: rate.OperationTypeWrite, Category: rate.OperationCategoryPartition},
 	"Namespace.List":   {Type: rate.OperationTypeRead, Category: rate.OperationCategoryPartition},
 	"Namespace.Read":   {Type: rate.OperationTypeRead, Category: rate.OperationCategoryPartition},
+	"Namespace.Apply":  {Type: rate.OperationTypeWrite, Category: rate.OperationCategoryPartition},
+	"Partition.Apply":  {Type: rate.OperationTypeWrite, Category: rate.OperationCategoryPartition},
+	"Partition.List":   {Type: rate.OperationTypeRead, Category: rate.OperationCategoryPartition},
+	"Partition.Read":   {Type: rate.OperationTypeRead, Category: rate.OperationCategoryPartition},
 }

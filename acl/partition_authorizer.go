@@ -126,10 +126,17 @@ func (a *partitionedAuthorizer) NamespaceDecision(partition, name string, write 
 }
 
 // PartitionDecision gives the decision to read or write the partition name
-// itself (ADR-0025). A token can read its own partition. The operator rules
-// give the other access.
+// itself (ADR-0025). A token can read its own partition and each partition
+// that a partition block matches. The operator rules give the other access.
 func (a *partitionedAuthorizer) PartitionDecision(name string, write bool) EnforcementDecision {
-	if !write && NormalizePartition(name) == a.home {
+	if write {
+		return Default
+	}
+	name = NormalizePartition(name)
+	if name == a.home {
+		return Allow
+	}
+	if _, n := a.chain(&AuthorizerContext{Partition: name}); n > 0 {
 		return Allow
 	}
 	return Default

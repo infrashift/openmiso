@@ -211,7 +211,7 @@ func testKVSet(codec rpc.ClientCodec, token, ns, key string) error {
 }
 
 // TestNamespaceEndpoint_OtherPartition checks that the endpoint refuses a
-// namespace in a partition other than default until step 4 of ADR-0025.
+// namespace in a partition that does not exist (ADR-0025).
 func TestNamespaceEndpoint_OtherPartition(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")

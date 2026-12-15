@@ -654,6 +654,11 @@ func (d *ACLResolverTestDelegate) ResolveNamespace(_, name, _ string) (*structs.
 	return d.namespaces[name], nil
 }
 
+// ResolvePartition gives nil: the test delegate has no partitions.
+func (d *ACLResolverTestDelegate) ResolvePartition(_, _ string) (*structs.Partition, error) {
+	return nil, nil
+}
+
 func (d *ACLResolverTestDelegate) ResolveRoleFromID(roleID string) (bool, *structs.ACLRole, error) {
 	if !d.localRoles {
 		return false, nil, nil

@@ -98,3 +98,57 @@ type PartitionDeleteRequest struct {
 func (r *PartitionDeleteRequest) RequestDatacenter() string {
 	return r.Datacenter
 }
+
+// PartitionOp is the operation of a PartitionApplyRequest.
+type PartitionOp string
+
+const (
+	// PartitionOpUpsert adds or replaces a partition.
+	PartitionOpUpsert PartitionOp = "upsert"
+	// PartitionOpDelete marks a partition for delete. The leader then
+	// deletes its data and the partition (ADR-0025).
+	PartitionOpDelete PartitionOp = "delete"
+)
+
+// PartitionApplyRequest is the request of the RPC Partition.Apply.
+type PartitionApplyRequest struct {
+	// Datacenter is the target of the request.
+	Datacenter string
+	// Op is the operation.
+	Op PartitionOp
+	// Partition is the definition for an upsert. A delete uses only its
+	// name.
+	Partition Partition
+	WriteRequest
+}
+
+// RequestDatacenter gives the target datacenter of the request.
+func (r *PartitionApplyRequest) RequestDatacenter() string {
+	return r.Datacenter
+}
+
+// PartitionReadRequest is the request of the RPC Partition.Read.
+type PartitionReadRequest struct {
+	// Datacenter is the target of the request.
+	Datacenter string
+	// Name is the name of the partition.
+	Name string
+	QueryOptions
+}
+
+// RequestDatacenter gives the target datacenter of the request.
+func (r *PartitionReadRequest) RequestDatacenter() string {
+	return r.Datacenter
+}
+
+// PartitionResponse is the response of the RPC Partition.Read.
+type PartitionResponse struct {
+	Partition *Partition
+	QueryMeta
+}
+
+// PartitionListResponse is the response of the RPC Partition.List.
+type PartitionListResponse struct {
+	Partitions []*Partition
+	QueryMeta
+}

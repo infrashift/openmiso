@@ -191,6 +191,13 @@ func (s *serverACLResolverBackend) ResolveNamespace(partition, name, _ string) (
 	return ns, err
 }
 
+// ResolvePartition gives the partition with the name from the state store.
+// A server does not need the token.
+func (s *serverACLResolverBackend) ResolvePartition(name, _ string) (*structs.Partition, error) {
+	_, p, err := s.fsm.State().PartitionGet(nil, name)
+	return p, err
+}
+
 func (s *serverACLResolverBackend) ResolveRoleFromID(roleID string) (bool, *structs.ACLRole, error) {
 	index, role, err := s.fsm.State().ACLRoleGetByID(nil, roleID, nil)
 	if err != nil {
