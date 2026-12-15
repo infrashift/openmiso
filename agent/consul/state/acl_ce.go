@@ -318,9 +318,17 @@ func aclAuthMethodMaxIndex(tx ReadTxn, _ *structs.ACLAuthMethod, _ *acl.Enterpri
 }
 
 // aclAuthMethodUpsertValidateEnterprise gives an error when the namespace
-// of the auth method cannot accept a write (ADR-0024).
+// of the auth method cannot accept a write. It also gives an error for the
+// namespace rules of an auth method outside the namespace default
+// (ADR-0024).
 func aclAuthMethodUpsertValidateEnterprise(tx ReadTxn, method, _ *structs.ACLAuthMethod) error {
-	return namespaceWriteCheckTxn(tx, &method.EnterpriseMeta)
+	if err := namespaceWriteCheckTxn(tx, &method.EnterpriseMeta); err != nil {
+		return err
+	}
+	if len(method.NamespaceRules) > 0 && !method.InDefaultNamespace() {
+		return fmt.Errorf("only an auth method in the namespace default can have namespace rules")
+	}
+	return nil
 }
 
 // ACLAuthMethodUpsertValidateEnterprise checks the enterprise data of an auth

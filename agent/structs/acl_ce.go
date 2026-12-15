@@ -36,7 +36,24 @@ node: %[1]q: policy: "write"
 service_prefix: "": policy: "read"`
 )
 
-type ACLAuthMethodEnterpriseFields struct{}
+// ACLAuthMethodEnterpriseFields holds the namespace rules of an auth method
+// (ADR-0024).
+type ACLAuthMethodEnterpriseFields struct {
+	// NamespaceRules select the namespace of a new token. Only an auth method
+	// in the namespace default can have them.
+	NamespaceRules []*ACLAuthMethodNamespaceRule `json:",omitempty"`
+}
+
+// ACLAuthMethodNamespaceRule puts the tokens of an auth method in a
+// namespace.
+type ACLAuthMethodNamespaceRule struct {
+	// Selector is a bexpr expression for the verified identity of the
+	// login. An empty selector matches each identity.
+	Selector string `json:",omitempty"`
+	// BindNamespace is the namespace of the token. It can contain HIL
+	// variables of the identity, for example ${serviceaccount.namespace}.
+	BindNamespace string `json:",omitempty"`
+}
 
 // ACLAuthMethodEnterpriseMeta holds the namespace of the auth method of a
 // token. A rule of the auth method can put the token in another namespace

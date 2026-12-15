@@ -38,7 +38,9 @@
         "Authorizer": {
             "AllowReuse": false,
             "AuthMethod": {
-                "ACLAuthMethodEnterpriseFields": {},
+                "ACLAuthMethodEnterpriseFields": {
+                    "NamespaceRules": []
+                },
                 "Config": {},
                 "Description": "",
                 "DisplayName": "",

@@ -63,6 +63,9 @@ change it.
 - The ACL rules accept `namespace` and `namespace_prefix` blocks. A block
   holds the rules for the resources in the namespaces that it matches
   (ADR-0024).
+- An auth method in the namespace `default` accepts `NamespaceRules`. The
+  first rule that matches the identity of a login gives the namespace of the
+  new token (ADR-0024).
 
 ### Changed
 
