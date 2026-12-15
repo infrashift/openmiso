@@ -89,3 +89,64 @@ func TestNamespaceHTTP(t *testing.T) {
 	_, err = a.srv.NamespaceCRUD(httptest.NewRecorder(), anonymous)
 	require.ErrorContains(t, err, "Permission denied")
 }
+
+// TestNamespaceHTTP_AllFields writes and reads each field of a namespace
+// through the HTTP API (ADR-0024 end conditions).
+func TestNamespaceHTTP_AllFields(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	a := NewTestAgent(t, TestACLConfig(t))
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
+	testrpc.WaitForLeader(t, a.RPC, "dc1")
+
+	policyReq := structs.ACLPolicySetRequest{
+		Datacenter:   "dc1",
+		Policy:       structs.ACLPolicy{Name: "kv-read", Rules: `key_prefix: "": policy: "read"`},
+		WriteRequest: structs.WriteRequest{Token: "root"},
+	}
+	var policy structs.ACLPolicy
+	require.NoError(t, a.RPC(t.Context(), "ACL.PolicySet", &policyReq, &policy))
+	roleReq := structs.ACLRoleSetRequest{
+		Datacenter:   "dc1",
+		Role:         structs.ACLRole{Name: "reader", Policies: []structs.ACLRolePolicyLink{{ID: policy.ID}}},
+		WriteRequest: structs.WriteRequest{Token: "root"},
+	}
+	var role structs.ACLRole
+	require.NoError(t, a.RPC(t.Context(), "ACL.RoleSet", &roleReq, &role))
+
+	body := map[string]interface{}{
+		"Name":        "team-a",
+		"Description": "team a",
+		"ACLs": map[string]interface{}{
+			"PolicyDefaults": []map[string]string{{"Name": "kv-read"}},
+			"RoleDefaults":   []map[string]string{{"ID": role.ID}},
+		},
+		"Meta": map[string]string{"owner": "platform"},
+	}
+	_, err := a.srv.NamespaceCreate(httptest.NewRecorder(), namespaceRequest(t, http.MethodPut, "/v1/namespace", body))
+	require.NoError(t, err)
+
+	raw, err := a.srv.NamespaceCRUD(httptest.NewRecorder(), namespaceRequest(t, http.MethodGet, "/v1/namespace/team-a", nil))
+	require.NoError(t, err)
+	got, ok := raw.(*structs.Namespace)
+	require.True(t, ok)
+	require.Equal(t, "team a", got.Description)
+	require.Equal(t, []structs.ACLLink{{ID: policy.ID, Name: "kv-read"}}, got.ACLs.PolicyDefaults)
+	require.Equal(t, []structs.ACLLink{{ID: role.ID, Name: "reader"}}, got.ACLs.RoleDefaults)
+	require.Equal(t, map[string]string{"owner": "platform"}, got.Meta)
+	require.Nil(t, got.DeletedAt)
+	require.NotZero(t, got.CreateIndex)
+	require.NotZero(t, got.ModifyIndex)
+
+	_, err = a.srv.NamespaceCRUD(httptest.NewRecorder(), namespaceRequest(t, http.MethodDelete, "/v1/namespace/team-a", nil))
+	require.NoError(t, err)
+	raw, err = a.srv.NamespaceCRUD(httptest.NewRecorder(), namespaceRequest(t, http.MethodGet, "/v1/namespace/team-a", nil))
+	if err == nil {
+		deleted, isNS := raw.(*structs.Namespace)
+		require.True(t, isNS)
+		require.NotNil(t, deleted.DeletedAt, "a read before the leader deletes the namespace shows DeletedAt")
+	}
+}

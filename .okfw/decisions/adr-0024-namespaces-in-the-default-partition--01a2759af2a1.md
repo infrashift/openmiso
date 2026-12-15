@@ -181,6 +181,18 @@ sources:
 - A snapshot from before Phase 7 restores, and each object is in `default`.
 - Tests resolve each DNS name form of this ADR.
 
+### Result
+
+Step 8 checked each end condition. Each one is true:
+
+- Isolation: `TestNamespaceIsolation` checks the catalog, the health checks, KV, the sessions, the config entries, the intentions and the ACL policies. `TestNamespaceEndpoint_RequestNamespace`, `TestConnectCASign_Namespace` and `TestMakeRBACNetworkFilter_SourceNamespace` check more paths.
+- The fields: `TestNamespaceEndpoint_AllFields`, `TestNamespaceHTTP_AllFields` and `TestNamespaceCommands` check each field through RPC, HTTP and `miso namespace`.
+- The delete: `TestLeader_NamespaceDeletion` deletes each kind of data. `TestLeader_NamespaceDeletion_NewLeader` stops the routine of the leader, moves the leadership, and the new leader completes the delete. `TestNamespaceReplication` checks a secondary datacenter.
+- The snapshot: `TestFSM_RestoreSnapshotBeforePhase7` restores a snapshot of upstream Consul. Each object is in `default`, and only the `default` namespace exists.
+- DNS: `TestDNS_ParseLocality_Namespaces` and `TestDNS_ServiceLookup_Namespaces` resolve each name form.
+
+The LOC and findings metrics of Phase 7 go into the metrics page at the end of Phase 7.
+
 ## Consequences
 
 - Phase 7 changes many functions of the state store, ACL and the endpoints. The ratchet counts each changed function, so many old functions become smaller helper functions.

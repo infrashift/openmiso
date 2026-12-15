@@ -163,4 +163,15 @@ meta: owner: "ops"
 	defaults := read().ACLs.PolicyDefaults
 	require.Len(t, defaults, 1, "without -merge-acls the flags replace the defaults")
 	require.Equal(t, other.ID, defaults[0].ID)
+
+	role, _, err := client.ACL().RoleCreate(&api.ACLRole{Name: "team-b-role", Policies: []*api.ACLRolePolicyLink{{ID: policy.ID}}}, q)
+	require.NoError(t, err)
+	ui = cli.NewMockUi()
+	code, _, errOut = runCommand(nsupsert.NewUpdate(ui), ui, addr, auth, "-name=team-b", "-default-role-id="+role.ID, "-merge-acls")
+	require.Equal(t, 0, code, errOut)
+	acls := read().ACLs
+	require.Len(t, acls.PolicyDefaults, 1, "-merge-acls keeps the policy defaults")
+	require.Len(t, acls.RoleDefaults, 1)
+	require.Equal(t, role.ID, acls.RoleDefaults[0].ID)
+	require.Equal(t, "team-b-role", acls.RoleDefaults[0].Name)
 }

@@ -153,3 +153,72 @@ func TestConfigEntryDeleteRank(t *testing.T) {
 	}
 	require.Equal(t, []string{structs.ServiceIntentions, structs.ServiceRouter, structs.ServiceResolver, structs.ServiceDefaults, structs.ProxyDefaults}, kinds)
 }
+
+// TestLeader_NamespaceDeletion_NewLeader checks that a new leader continues
+// a namespace delete that the old leader did not finish (ADR-0024 end
+// conditions). The old leader does not run its delete routine, so only the
+// new leader can delete the data.
+func TestLeader_NamespaceDeletion_NewLeader(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	_, s1 := testServer(t)
+	t.Cleanup(func() { require.NoError(t, s1.Shutdown()) })
+	_, s2 := testServerDCBootstrap(t, "dc1", false)
+	t.Cleanup(func() { require.NoError(t, s2.Shutdown()) })
+	_, s3 := testServerDCBootstrap(t, "dc1", false)
+	t.Cleanup(func() { require.NoError(t, s3.Shutdown()) })
+	servers := []*Server{s1, s2, s3}
+	joinLAN(t, s2, s1)
+	joinLAN(t, s3, s1)
+	for _, s := range servers {
+		retry.Run(t, func(r *retry.R) { r.Check(wantPeers(s, 3)) })
+	}
+	testrpc.WaitForLeader(t, s1.RPC, "dc1")
+
+	codec := rpcClient(t, s1)
+	t.Cleanup(func() { require.NoError(t, codec.Close()) })
+	_, err := testNamespaceApply(codec, "", structs.NamespaceOpUpsert, structs.Namespace{Name: "team-a"})
+	require.NoError(t, err)
+	require.NoError(t, testKVSet(codec, "", "team-a", "app/one"))
+	require.NoError(t, testKVSet(codec, "", "team-a", "app/two"))
+
+	oldLeader := leaderOf(t, servers)
+	oldLeader.stopTenancyDeferredDeletion()
+	_, err = testNamespaceApply(codec, "", structs.NamespaceOpDelete, structs.Namespace{Name: "team-a"})
+	require.NoError(t, err)
+	teamA := structs.NewEnterpriseMetaInDefaultPartition("team-a")
+	retry.Run(t, func(r *retry.R) {
+		_, ns, getErr := oldLeader.fsm.State().NamespaceGet(nil, "team-a")
+		require.NoError(r, getErr)
+		require.NotNil(r, ns)
+		require.NotNil(r, ns.DeletedAt)
+	})
+	require.Positive(t, namespaceDataCount(t, oldLeader, &teamA), "the old leader does not delete the data")
+
+	require.NoError(t, oldLeader.raft.LeadershipTransfer().Error())
+	var newLeader *Server
+	retry.Run(t, func(r *retry.R) {
+		newLeader = leaderOf(r, servers)
+		require.NotSame(r, oldLeader, newLeader)
+	})
+	retry.Run(t, func(r *retry.R) {
+		_, ns, getErr := newLeader.fsm.State().NamespaceGet(nil, "team-a")
+		require.NoError(r, getErr)
+		require.Nil(r, ns, "the new leader deletes the data and the namespace")
+	})
+	require.Zero(t, namespaceDataCount(t, newLeader, &teamA))
+}
+
+// leaderOf gives the server of servers that is the leader.
+func leaderOf(t require.TestingT, servers []*Server) *Server {
+	for _, s := range servers {
+		if s.IsLeader() {
+			return s
+		}
+	}
+	require.Fail(t, "no leader")
+	return nil
+}

@@ -5,6 +5,8 @@ package fsm
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,6 +14,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/sdk/testutil"
+	snapshotarchive "github.com/infrashift/openmiso/snapshot"
 )
 
 func newNamespaceTestFSM(t *testing.T) *FSM {
@@ -76,4 +79,47 @@ func TestFSM_NamespaceSnapshotRestore(t *testing.T) {
 	}
 	require.Equal(t, []string{"default", "team-a", "team-b"}, names)
 	require.Equal(t, map[string]string{"k": "v"}, list[2].Meta)
+}
+
+// TestFSM_RestoreSnapshotBeforePhase7 restores a snapshot of upstream
+// Consul, made before OpenMiso had namespaces. Each object must be in the
+// default namespace, and the state must have no namespace row (ADR-0024).
+func TestFSM_RestoreSnapshotBeforePhase7(t *testing.T) {
+	t.Parallel()
+	in, err := os.Open(filepath.Join("..", "..", "..", "command", "snapshot", "inspect", "testdata", "backupWithKV.snap"))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, in.Close()) })
+
+	logger := testutil.Logger(t)
+	stateFile, _, err := snapshotarchive.Read(logger, in)
+	require.NoError(t, err)
+	// Restore closes the file.
+	t.Cleanup(func() { require.NoError(t, os.Remove(stateFile.Name())) })
+
+	fsm := NewFromDeps(Deps{Logger: logger, NewStateStore: func() *state.Store { return state.NewStateStore(nil) }})
+	require.NoError(t, fsm.Restore(stateFile))
+	st := fsm.State()
+
+	_, namespaces, err := st.NamespaceList(nil)
+	require.NoError(t, err)
+	require.Len(t, namespaces, 1)
+	require.Equal(t, "default", namespaces[0].Name)
+
+	wildcard := structs.WildcardEnterpriseMetaInDefaultPartition()
+	// A KV query cannot use the wildcard namespace. Only the default
+	// namespace exists, so the KV entries are in it.
+	_, entries, err := st.KVSList(nil, "", structs.DefaultEnterpriseMetaInDefaultPartition())
+	require.NoError(t, err)
+	require.NotEmpty(t, entries, "the snapshot has KV entries")
+	_, services, err := st.ServiceDump(nil, "", false, wildcard, "")
+	require.NoError(t, err)
+	require.NotEmpty(t, services, "the snapshot has services")
+	for _, svc := range services {
+		require.True(t, svc.Service.InDefaultNamespace(), svc.Service.ID)
+	}
+	_, tokens, err := st.ACLTokenListWithParameters(nil, &state.ACLTokenListParameters{Local: true, Global: true, EnterpriseMeta: wildcard})
+	require.NoError(t, err)
+	for _, tok := range tokens {
+		require.True(t, tok.InDefaultNamespace(), tok.AccessorID)
+	}
 }
