@@ -16,10 +16,10 @@ func NewEnterpriseMetaInDefaultPartition(namespace string) acl.EnterpriseMeta {
 	return acl.NewEnterpriseMetaWithPartition("", namespace)
 }
 
-// ReplicationEnterpriseMeta gives the data that the ACL replication reads.
-// TODO(ADR-0024): step 6 gives the wildcard namespace.
+// ReplicationEnterpriseMeta gives the data that the ACL replication and the
+// config entry replication read: each namespace (ADR-0024).
 func ReplicationEnterpriseMeta() *acl.EnterpriseMeta {
-	return &acl.EnterpriseMeta{}
+	return acl.WildcardEnterpriseMeta()
 }
 
 // WildcardEnterpriseMetaInDefaultPartition gives the data that matches all

@@ -42,11 +42,16 @@ func (s *Server) handleEnterpriseLeave() {
 	return
 }
 
-func (s *Server) establishEnterpriseLeadership(_ context.Context) error {
+// establishEnterpriseLeadership starts the namespace replication in a
+// secondary datacenter (ADR-0024).
+func (s *Server) establishEnterpriseLeadership(ctx context.Context) error {
+	s.startNamespaceReplication(ctx)
 	return nil
 }
 
+// revokeEnterpriseLeadership stops the namespace replication.
 func (s *Server) revokeEnterpriseLeadership() error {
+	s.stopNamespaceReplication()
 	return nil
 }
 

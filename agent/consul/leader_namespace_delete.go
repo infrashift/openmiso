@@ -66,18 +66,23 @@ func (s *Server) runNamespaceDeletions(ctx context.Context) error {
 			waitOrDone(ctx, namespaceDeleteRetryWait)
 			continue
 		}
-		pending, progress, err := s.namespaceDeletionRound(ctx, logger, limiter, all)
+		pending, progress, err := s.namespaceDeletionRound(ctx, logger, limiter, all, ws)
 		if err != nil {
 			return err
 		}
+		ws.Add(st.AbandonCh())
 		switch {
 		case !pending:
-			ws.Add(st.AbandonCh())
 			if err := ws.WatchCtx(ctx); err != nil {
 				return err
 			}
 		case !progress:
-			waitOrDone(ctx, namespaceDeleteRetryWait)
+			watchCtx, cancel := context.WithTimeout(ctx, namespaceDeleteRetryWait)
+			watchErr := ws.WatchCtx(watchCtx) // A timeout starts the next round.
+			cancel()
+			if watchErr != nil && ctx.Err() != nil {
+				return ctx.Err()
+			}
 		}
 	}
 	return ctx.Err()
@@ -86,7 +91,9 @@ func (s *Server) runNamespaceDeletions(ctx context.Context) error {
 // namespaceDeletionRound does one delete step for each namespace with a
 // delete request. pending is true when such a namespace exists. progress
 // is true when a step deleted data. err is the error of the end of ctx.
-func (s *Server) namespaceDeletionRound(ctx context.Context, logger *slog.Logger, limiter *rate.Limiter, all []*structs.Namespace) (pending, progress bool, err error) {
+// When a step cannot delete data, ws gets the watches of the data of the
+// namespace. Then a change of that data starts the next round.
+func (s *Server) namespaceDeletionRound(ctx context.Context, logger *slog.Logger, limiter *rate.Limiter, all []*structs.Namespace, ws memdb.WatchSet) (pending, progress bool, err error) {
 	for _, ns := range all {
 		if !ns.IsDeleted() {
 			continue
@@ -95,12 +102,17 @@ func (s *Server) namespaceDeletionRound(ctx context.Context, logger *slog.Logger
 		if err := limiter.Wait(ctx); err != nil {
 			return pending, progress, err
 		}
-		stepErr := s.namespaceDeleteStep(ns.Name)
+		stepErr := s.namespaceDeleteStep(ctx, ns.Name)
 		switch {
 		case stepErr == nil:
 			progress = true
 		case !errors.Is(stepErr, errNoNamespaceDeleteProgress):
 			logger.Warn("cannot delete the data of the namespace", "namespace", ns.Name, "error", stepErr)
+		default:
+			entMeta := structs.NewEnterpriseMetaInDefaultPartition(ns.Name)
+			if _, watchErr := namespaceHasData(s.fsm.State(), ws, &entMeta); watchErr != nil {
+				logger.Warn("cannot watch the data of the namespace", "namespace", ns.Name, "error", watchErr)
+			}
 		}
 	}
 	return pending, progress, nil
@@ -120,8 +132,9 @@ func waitOrDone(ctx context.Context, d time.Duration) {
 // deletes the catalog, session and KV data first, then the config
 // entries, then the ACL data, and last the namespace. A secondary
 // datacenter deletes only its own data: the primary datacenter owns the
-// config entries, the global ACL data and the namespace.
-func (s *Server) namespaceDeleteStep(name string) error {
+// config entries and the global ACL data. A secondary datacenter deletes
+// the namespace after the primary datacenter deleted it.
+func (s *Server) namespaceDeleteStep(ctx context.Context, name string) error {
 	st := s.fsm.State()
 	entMeta := structs.NewEnterpriseMetaInDefaultPartition(name)
 	primary := s.InPrimaryDatacenter()
@@ -142,12 +155,34 @@ func (s *Server) namespaceDeleteStep(name string) error {
 		return aclErr
 	}
 	if !primary {
-		return errNoNamespaceDeleteProgress
+		return s.deleteReplicatedNamespace(ctx, st, name)
 	}
 	_, err = s.raftApply(structs.NamespaceDeleteRequestType, &structs.NamespaceDeleteRequest{Name: name})
 	if err == nil {
 		s.loggers.Named(logging.Namespace).Info("deleted the namespace", "namespace", name)
 	}
+	return err
+}
+
+// deleteReplicatedNamespace deletes the namespace name in a secondary
+// datacenter when no data of it stays, and the primary datacenter does not
+// have it. Else it gives errNoNamespaceDeleteProgress.
+func (s *Server) deleteReplicatedNamespace(ctx context.Context, st *state.Store, name string) error {
+	entMeta := structs.NewEnterpriseMetaInDefaultPartition(name)
+	hasData, err := namespaceHasData(st, nil, &entMeta)
+	if err != nil || hasData {
+		return errors.Join(err, errNoNamespaceDeleteProgress)
+	}
+	req := structs.NamespaceSpecificRequest{Datacenter: s.config.PrimaryDatacenter, Name: name}
+	req.QueryOptions = s.replicationQueryOptions(0)
+	var resp structs.NamespaceResponse
+	if rpcErr := s.RPC(ctx, "Namespace.Read", &req, &resp); rpcErr != nil {
+		return rpcErr
+	}
+	if resp.Namespace != nil {
+		return errNoNamespaceDeleteProgress
+	}
+	_, err = s.raftApply(structs.NamespaceDeleteRequestType, &structs.NamespaceDeleteRequest{Name: name})
 	return err
 }
 

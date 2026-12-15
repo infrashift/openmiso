@@ -134,6 +134,9 @@ sources:
 ### Datacenters
 
 - In a WAN federation, the primary datacenter owns the namespaces. A write in a secondary datacenter goes to the primary datacenter. The secondary datacenters replicate the namespaces, as they replicate the ACL policies.
+- The namespace replication uses the rate limits of the config entry replication. It needs a replication token with `operator:read`. The replication deletes each namespace that is not in the list. So when the primary datacenter hides a namespace from the token, the round stops with an error (OpenMiso decision).
+- The ACL replication and the config entry replication read each namespace. An object can arrive before its namespace. Then the replication round fails with `namespace not found`, and the next round writes it (OpenMiso decision).
+- When the primary datacenter deletes a namespace, a secondary datacenter deletes it at once if no data of it stays. Else the secondary marks it for delete. Its delete routine deletes the local data, waits for the ACL replication and the config entry replication, and then deletes the namespace (OpenMiso decision).
 
 ### DNS and the mesh
 

@@ -79,6 +79,7 @@ change it.
 - The ACL login accepts the `authmethod-ns` query parameter. The CLI flag `-namespace` and the environment variable `MISO_NAMESPACE` select the namespace of a command (ADR-0024).
 - The policies `global-management` and `global-read-only` give their access in each namespace (ADR-0024).
 - A delete of a namespace marks it. The leader then deletes the services, checks, sessions, KV entries, config entries and ACL data of the namespace, and then the namespace. Until then, a read of the namespace shows `DeletedAt`, and a write into it gets `namespace is being deleted` (ADR-0024).
+- A secondary datacenter copies the namespaces from the primary datacenter. The ACL replication and the config entry replication now copy the data of each namespace. The replication token needs `operator:read` to copy the namespaces (ADR-0024).
 - `api`: `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`. Before, they took a go-hclog logger.
 - `connect`: `Config.Logger` and the functions that make a `Service` take a `*slog.Logger`. Before, they took a go-hclog logger. In `connect/proxy`, the functions that make a listener or a config watcher also take a `*slog.Logger`, and `NewUpstreamListener` takes a pointer to its `UpstreamConfig`.
 - `api/watch`: `Plan.RunWithClientAndLogger` takes a `*slog.Logger`. It replaces `RunWithClientAndHclog` and the old `RunWithClientAndLogger`, which took a `*log.Logger`. A plan with no logger writes to `slog.Default`.

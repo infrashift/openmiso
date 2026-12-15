@@ -198,6 +198,10 @@ type Server struct {
 	// federation states
 	federationStateReplicator *Replicator
 
+	// namespaceReplicator copies the namespaces from the primary datacenter
+	// (ADR-0024).
+	namespaceReplicator *Replicator
+
 	// dcSupportsFederationStates is used to determine whether we can
 	// replicate federation states or not. All servers in the local
 	// DC must be on a version of Consul supporting federation states
@@ -618,8 +622,8 @@ func (s *Server) setupEnterpriseAndLimits(config *Config, flat *Deps) error {
 	return nil
 }
 
-// setupReplicators makes the replicators of the config entries and of the
-// federation states. It stops the server when it returns an error.
+// setupReplicators makes the replicators of the config entries, of the
+// federation states and of the namespaces. It stops the server when it returns an error.
 func (s *Server) setupReplicators() error {
 	configReplicatorConfig := ReplicatorConfig{
 		Name:     logging.ConfigEntry,
@@ -653,6 +657,21 @@ func (s *Server) setupReplicators() error {
 	if err != nil {
 		s.Shutdown()
 		return err
+	}
+
+	namespaceReplicatorConfig := ReplicatorConfig{
+		Name: logging.Namespace,
+		Delegate: &IndexReplicator{
+			Delegate: &NamespaceReplicator{srv: s},
+			Logger:   logging.Named(s.loggers.Named(logging.Replication), logging.Namespace),
+		},
+		Rate:   s.config.ConfigReplicationRate,
+		Burst:  s.config.ConfigReplicationBurst,
+		Logger: s.logger,
+	}
+	s.namespaceReplicator, err = NewReplicator(&namespaceReplicatorConfig)
+	if err != nil {
+		return errors.Join(err, s.Shutdown())
 	}
 	return nil
 }
