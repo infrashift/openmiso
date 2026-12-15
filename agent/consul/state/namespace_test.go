@@ -675,3 +675,32 @@ func TestStore_NamespaceACLNodeIdentities(t *testing.T) {
 		AccessorID: testUUID(), SecretID: testUUID(), NodeIdentities: nodeIDs,
 	}))
 }
+
+// TestStore_IntentionMatch_Namespace checks that an intention match reads
+// the intentions of the namespace of the entry (ADR-0024).
+func TestStore_IntentionMatch_Namespace(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	teamA := structs.NewEnterpriseMetaInDefaultPartition("team-a")
+	require.NoError(t, s.EnsureConfigEntry(2, &structs.ServiceIntentionsConfigEntry{
+		Kind: structs.ServiceIntentions, Name: "api", EnterpriseMeta: teamA,
+		Sources: []*structs.SourceIntention{{Name: "web", Namespace: "team-a", Action: structs.IntentionActionAllow}},
+	}))
+
+	match := func(ns string) []structs.Intentions {
+		_, out, err := s.IntentionMatch(nil, &structs.IntentionQueryMatch{
+			Type:    structs.IntentionMatchDestination,
+			Entries: []structs.IntentionMatchEntry{{Namespace: ns, Name: "api"}},
+		})
+		require.NoError(t, err)
+		return out
+	}
+	inTeamA := match("team-a")
+	require.Len(t, inTeamA, 1)
+	require.Len(t, inTeamA[0], 1)
+	require.Equal(t, "team-a", inTeamA[0][0].SourceNS)
+	inDefault := match("default")
+	require.Len(t, inDefault, 1)
+	require.Empty(t, inDefault[0], "the default namespace has no intention for api")
+}

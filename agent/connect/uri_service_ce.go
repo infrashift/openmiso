@@ -9,10 +9,12 @@ import (
 	"github.com/infrashift/openmiso/acl"
 )
 
-// GetEnterpriseMeta will synthesize an EnterpriseMeta struct from the SpiffeIDService.
-// in CE this just returns an empty (but never nil) struct pointer
+// GetEnterpriseMeta gives the namespace of the SPIFFE ID in the default
+// partition. The CA checks service:write in this namespace before it signs
+// a CSR, so it must not drop the namespace (ADR-0024).
 func (id SpiffeIDService) GetEnterpriseMeta() *acl.EnterpriseMeta {
-	return &acl.EnterpriseMeta{}
+	entMeta := acl.NewEnterpriseMetaWithPartition("", acl.NormalizeNamespace(id.Namespace))
+	return &entMeta
 }
 
 // PartitionOrDefault breaks from CE's pattern of returning empty strings.

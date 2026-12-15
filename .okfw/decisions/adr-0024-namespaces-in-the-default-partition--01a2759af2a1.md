@@ -147,6 +147,7 @@ sources:
 - The DNS token reads the services of another namespace only with a `namespace` block or a `namespace_prefix` block for that namespace.
 - An upstream has `destination_namespace`. The SPIFFE ID and the SNI name of a service have its namespace.
 - The intention match uses the nine levels of the public precedence table. When two intentions have the same level, `deny` wins.
+- The source of an intention can name a namespace that does not exist, as it can name a service that does not exist. The destination namespace must exist (OpenMiso decision).
 
 ### Mixed versions
 
@@ -161,7 +162,8 @@ sources:
 4. The endpoints: RPC, HTTP, the namespace of a request, the local state of the agent and the CLI. Batch 4a: the RPC endpoint `Namespace` and its ACL checks. Batch 4b: the HTTP endpoints, the `api` module and `miso namespace`. Batch 4c: the namespace of each request and the namespace defaults on a client. Batch 4c also ends the guards of step 1. Batch 4d: the local state of the agent by namespace.
 5. The delete routine.
 6. The replication to the secondary datacenters.
-7. DNS, the upstreams, the intentions and the names of the mesh. Batch 7a: the DNS names. Batch 7b: the upstreams, the proxy config, the SPIFFE IDs and the SNI names. Batch 7c: the intention precedence.
+7. DNS, the upstreams, the intentions and the names of the mesh. Batch 7a: the DNS names. Batch 7b-1: the identity of a service in a namespace. This is the SPIFFE ID of a CSR, the intentions, the authorize request and the Envoy node. Batch 7b-2: the upstreams, the discovery chain, the proxycfg IDs and the proxy defaults. Batch 7c: the intention precedence.
+   - Security note (OpenMiso decision): the CE stubs gave `default` for the namespace of a SPIFFE ID and of an intention. So after step 4, a token for `default/web` could get a certificate for `team-a/web`. Also, the RBAC rules of Envoy did not separate the namespaces. Batch 7b-1 closes these gaps first.
 8. The end: the end conditions and the metrics.
 
 ### End conditions

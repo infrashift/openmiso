@@ -7,24 +7,38 @@ import (
 	"github.com/infrashift/openmiso/acl"
 )
 
+// namespaceMeta gives the meta of the namespace ns in the default
+// partition. The wildcard namespace stays the wildcard.
+func namespaceMeta(ns string) *acl.EnterpriseMeta {
+	entMeta := NewEnterpriseMetaInDefaultPartition(acl.NormalizeNamespace(ns))
+	return &entMeta
+}
+
+// SourceEnterpriseMeta gives the namespace of the source (ADR-0024).
 func (ixn *Intention) SourceEnterpriseMeta() *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+	return namespaceMeta(ixn.SourceNS)
 }
 
+// DestinationEnterpriseMeta gives the namespace of the destination
+// (ADR-0024).
 func (ixn *Intention) DestinationEnterpriseMeta() *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+	return namespaceMeta(ixn.DestinationNS)
 }
 
+// GetEnterpriseMeta gives the namespace of the match entry (ADR-0024).
 func (e *IntentionMatchEntry) GetEnterpriseMeta() *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+	return namespaceMeta(e.Namespace)
 }
 
+// SourceEnterpriseMeta gives the namespace of the source (ADR-0024).
 func (e *IntentionQueryExact) SourceEnterpriseMeta() *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+	return namespaceMeta(e.SourceNS)
 }
 
+// DestinationEnterpriseMeta gives the namespace of the destination
+// (ADR-0024).
 func (e *IntentionQueryExact) DestinationEnterpriseMeta() *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+	return namespaceMeta(e.DestinationNS)
 }
 
 // FillAuthzContext sets in ctx the namespace of the destination when

@@ -52,8 +52,17 @@ func TestCE_IntentionsCreate_failure(t *testing.T) {
 	t.Run("wildcard source and destination namespaces", func(t *testing.T) {
 		doCreate(t, "*", "*")
 	})
-	t.Run("non-default source namespace", func(t *testing.T) {
-		doCreate(t, "foo", "default")
+	t.Run("source namespace that does not exist", func(t *testing.T) {
+		// A source can name a namespace that does not exist yet, as it can
+		// name a service that does not exist yet (ADR-0024).
+		args := structs.TestIntention(t)
+		args.SourceNS = "foo"
+		args.SourceName = "*"
+		args.DestinationNS = "default"
+		args.DestinationName = "api"
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/connect/intentions", jsonReader(args))
+		_, err := a.srv.IntentionCreate(httptest.NewRecorder(), req)
+		require.NoError(t, err)
 	})
 	t.Run("non-default destination namespace", func(t *testing.T) {
 		doCreate(t, "default", "foo")

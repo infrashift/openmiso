@@ -42,7 +42,7 @@ func IntentionMatch(
 			return false
 		}
 
-		if ixn.DestinationNS != structs.WildcardSpecifier && ixn.DestinationNS != targetNS {
+		if ixn.DestinationNS != structs.WildcardSpecifier && !acl.EqualNamespaces(ixn.DestinationNS, targetNS) {
 			// Non-matching namespace
 			return false
 		}
@@ -61,7 +61,7 @@ func IntentionMatch(
 			return false
 		}
 
-		if ixn.SourceNS != structs.WildcardSpecifier && ixn.SourceNS != targetNS {
+		if ixn.SourceNS != structs.WildcardSpecifier && !acl.EqualNamespaces(ixn.SourceNS, targetNS) {
 			// Non-matching namespace
 			return false
 		}
