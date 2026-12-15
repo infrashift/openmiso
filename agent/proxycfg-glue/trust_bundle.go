@@ -39,12 +39,12 @@ type serverTrustBundle struct {
 func (s *serverTrustBundle) Notify(ctx context.Context, req *cachetype.TrustBundleReadRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
 	// Write access to a service in ANY namespace (one or more) is enough to
 	// read the trust bundle. So the check uses a wildcard.
-	entMeta := acl.NewEnterpriseMetaWithPartition(req.Request.Partition, acl.WildcardName)
+	entMeta := acl.RequestEnterpriseMeta(req.Request.Partition, acl.WildcardName)
 
 	return watch.ServerLocalNotify(ctx, correlationID, s.deps.GetStore,
 		func(ws memdb.WatchSet, store Store) (uint64, *pbpeering.TrustBundleReadResponse, error) {
 			var authzCtx acl.AuthorizerContext
-			authz, err := s.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, &entMeta, &authzCtx)
+			authz, err := s.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, entMeta, &authzCtx)
 			if err != nil {
 				return 0, nil, err
 			}
@@ -54,7 +54,7 @@ func (s *serverTrustBundle) Notify(ctx context.Context, req *cachetype.TrustBund
 
 			index, bundle, err := store.PeeringTrustBundleRead(ws, state.Query{
 				Value:          req.Request.Name,
-				EnterpriseMeta: *structs.NodeEnterpriseMetaInPartition(req.Request.Partition),
+				EnterpriseMeta: *structs.NodeEnterpriseMetaInPartition(entMeta.PartitionOrDefault()),
 			})
 			if err != nil {
 				return 0, nil, err
@@ -86,12 +86,12 @@ type serverTrustBundleList struct {
 }
 
 func (s *serverTrustBundleList) Notify(ctx context.Context, req *cachetype.TrustBundleListRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
-	entMeta := acl.NewEnterpriseMetaWithPartition(req.Request.Partition, req.Request.Namespace)
+	entMeta := acl.RequestEnterpriseMeta(req.Request.Partition, req.Request.Namespace)
 
 	return watch.ServerLocalNotify(ctx, correlationID, s.deps.GetStore,
 		func(ws memdb.WatchSet, store Store) (uint64, *pbpeering.TrustBundleListByServiceResponse, error) {
 			var authzCtx acl.AuthorizerContext
-			authz, err := s.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, &entMeta, &authzCtx)
+			authz, err := s.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, entMeta, &authzCtx)
 			if err != nil {
 				return 0, nil, err
 			}
@@ -105,9 +105,9 @@ func (s *serverTrustBundleList) Notify(ctx context.Context, req *cachetype.Trust
 			)
 			switch {
 			case req.Request.Kind == string(structs.ServiceKindMeshGateway):
-				index, bundles, err = store.PeeringTrustBundleList(ws, entMeta)
+				index, bundles, err = store.PeeringTrustBundleList(ws, *entMeta)
 			case req.Request.ServiceName != "":
-				index, bundles, err = store.TrustBundleListByService(ws, req.Request.ServiceName, s.deps.Datacenter, entMeta)
+				index, bundles, err = store.TrustBundleListByService(ws, req.Request.ServiceName, s.deps.Datacenter, *entMeta)
 			case req.Request.Kind != "":
 				err = errors.New("kind must be mesh-gateway if set")
 			default:

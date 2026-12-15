@@ -230,7 +230,7 @@ func (s *Server) applyNamespaceTxn(ops structs.TxnOps) error {
 // namespace of entMeta. It includes the data that peers imported.
 func namespaceDataOps(st *state.Store, entMeta *acl.EnterpriseMeta) (structs.TxnOps, error) {
 	ops := make(structs.TxnOps, 0, namespaceDeleteBatchSize)
-	peers, err := namespacePeerNames(st)
+	peers, err := namespacePeerNames(st, entMeta.PartitionOrDefault())
 	if err != nil {
 		return nil, err
 	}
@@ -255,9 +255,9 @@ func namespaceDataOps(st *state.Store, entMeta *acl.EnterpriseMeta) (structs.Txn
 }
 
 // namespacePeerNames gives "" for the local data and the name of each
-// peer.
-func namespacePeerNames(st *state.Store) ([]string, error) {
-	_, peerings, err := st.PeeringList(nil, *structs.DefaultEnterpriseMetaInDefaultPartition())
+// peer of the partition.
+func namespacePeerNames(st *state.Store, partition string) ([]string, error) {
+	_, peerings, err := st.PeeringList(nil, *structs.NodeEnterpriseMetaInPartition(partition))
 	if err != nil {
 		return nil, err
 	}

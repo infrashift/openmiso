@@ -90,10 +90,6 @@ func prefixIndexFromQueryWithPeerWildcardable(v Query) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-func prefixIndexFromQueryNoNamespace(arg interface{}) ([]byte, error) {
-	return prefixIndexFromQuery(arg)
-}
-
 // indexFromAuthMethodQuery gives the key of an auth method: the name in
 // lowercase and the namespace of the auth method (ADR-0024).
 func indexFromAuthMethodQuery(q AuthMethodQuery) ([]byte, error) { //nolint:gocritic // hugeParam: the memdb indexers take the query by value.

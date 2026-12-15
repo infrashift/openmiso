@@ -55,6 +55,7 @@ func TestPeeringBackend_RejectsPartition(t *testing.T) {
 	peeringClient := pbpeering.NewPeeringServiceClient(conn)
 
 	req := pbpeering.GenerateTokenRequest{
+		PeerName:  "east",
 		Partition: "test",
 	}
 	_, err = peeringClient.GenerateToken(ctx, &req)

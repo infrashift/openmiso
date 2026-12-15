@@ -13,7 +13,7 @@ import (
 	cachetype "github.com/infrashift/openmiso/agent/cache-types"
 	"github.com/infrashift/openmiso/agent/consul/watch"
 	"github.com/infrashift/openmiso/agent/proxycfg"
-	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
@@ -35,10 +35,9 @@ type serverPeeringList struct {
 }
 
 func (s *serverPeeringList) Notify(ctx context.Context, req *cachetype.PeeringListRequest, correlationID string, ch chan<- proxycfg.UpdateEvent) error {
-	entMeta := structs.DefaultEnterpriseMetaInPartition(req.Request.Partition)
-
 	return watch.ServerLocalNotify(ctx, correlationID, s.deps.GetStore,
 		func(ws memdb.WatchSet, store Store) (uint64, *pbpeering.PeeringListResponse, error) {
+			entMeta := acl.RequestEnterpriseMeta(req.Request.Partition, "")
 			var authzCtx acl.AuthorizerContext
 			authz, err := s.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, entMeta, &authzCtx)
 			if err != nil {
@@ -54,7 +53,7 @@ func (s *serverPeeringList) Notify(ctx context.Context, req *cachetype.PeeringLi
 			}
 			return index, &pbpeering.PeeringListResponse{
 				OBSOLETE_Index: index,
-				Peerings:       peerings,
+				Peerings:       aclfilter.ReadablePeerings(authz, peerings),
 			}, nil
 		},
 		dispatchBlockingQueryUpdate[*pbpeering.PeeringListResponse](ch),

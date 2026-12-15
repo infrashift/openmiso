@@ -37,15 +37,19 @@ func testIndexerTablePeering() map[string]indexerTestCase {
 					Value:          "TheNAME",
 					EnterpriseMeta: *structs.DefaultEnterpriseMetaInPartition("pArTition"),
 				},
-				expected: []byte("thename\x00"),
+				expected: []byte("partition\x00thename\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("thename\x00"),
+				expected: []byte("default\x00thename\x00"),
 			},
 			prefix: []indexValue{
 				{
 					source:   *structs.DefaultEnterpriseMetaInPartition("pArTition"),
+					expected: []byte("partition\x00"),
+				},
+				{
+					source:   *structs.DefaultEnterpriseMetaInPartition("*"),
 					expected: nil,
 				},
 			},

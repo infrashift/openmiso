@@ -51,10 +51,10 @@ func peeringTableSchema() *memdb.TableSchema {
 				Name:         indexName,
 				AllowMissing: false,
 				Unique:       true,
-				Indexer: indexerSingleWithPrefix[Query, *pbpeering.Peering, any]{
+				Indexer: indexerSingleWithPrefix[Query, *pbpeering.Peering, acl.EnterpriseMeta]{
 					readIndex:   indexPeeringFromQuery,
 					writeIndex:  indexFromPeering,
-					prefixIndex: prefixIndexFromQueryNoNamespace,
+					prefixIndex: prefixIndexPeering,
 				},
 			},
 			indexDeleted: {
@@ -80,12 +80,12 @@ func peeringTrustBundlesTableSchema() *memdb.TableSchema {
 				Name:         indexID,
 				AllowMissing: false,
 				Unique:       true,
-				Indexer: indexerSingleWithPrefix[Query, *pbpeering.PeeringTrustBundle, any]{
+				Indexer: indexerSingleWithPrefix[Query, *pbpeering.PeeringTrustBundle, acl.EnterpriseMeta]{
 					// The peering table uses the same index, because the
 					// query value is the peer name.
 					readIndex:   indexPeeringFromQuery,
 					writeIndex:  indexFromPeeringTrustBundle,
-					prefixIndex: prefixIndexFromQueryNoNamespace,
+					prefixIndex: prefixIndexPeering,
 				},
 			},
 		},
@@ -699,6 +699,9 @@ func prepareNewPeeringTxn(tx WriteTxn, idx uint64, p *pbpeering.Peering) error {
 	}
 	if !p.IsActive() {
 		return errors.New("cannot create a new peering marked for deletion")
+	}
+	if err := partitionWriteCheckTxn(tx, p.Partition); err != nil {
+		return err
 	}
 	if p.State == pbpeering.PeeringState_UNDEFINED {
 		p.State = pbpeering.PeeringState_PENDING

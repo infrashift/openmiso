@@ -29,6 +29,7 @@ import (
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/grpc-external/services/peerstream"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/agent/structs/aclfilter"
 	"github.com/infrashift/openmiso/lib"
 	"github.com/infrashift/openmiso/lib/retry"
 	"github.com/infrashift/openmiso/proto/private/pbcommon"
@@ -198,6 +199,19 @@ type Store interface {
 
 var peeringNotEnabledErr = grpcstatus.Error(codes.FailedPrecondition, "peering must be enabled to use this endpoint")
 
+// checkOnePartition gives an InvalidArgument error when partition is the
+// wildcard or is not a valid name. Only a list can use the wildcard
+// (ADR-0025).
+func (s *Server) checkOnePartition(partition string) error {
+	if partition == acl.WildcardPartitionName {
+		return grpcstatus.Error(codes.InvalidArgument, "this request does not accept the wildcard partition")
+	}
+	if err := s.Backend.EnterpriseCheckPartitions(partition); err != nil {
+		return grpcstatus.Error(codes.InvalidArgument, err.Error())
+	}
+	return nil
+}
+
 // GenerateToken implements the PeeringService RPC method to generate a
 // peering token which is the initial step in establishing a peering relationship
 // with other Consul clusters.
@@ -209,8 +223,8 @@ func (s *Server) GenerateToken(
 		return nil, peeringNotEnabledErr
 	}
 
-	if err := s.Backend.EnterpriseCheckPartitions(req.Partition); err != nil {
-		return nil, grpcstatus.Error(codes.InvalidArgument, err.Error())
+	if err := s.checkOnePartition(req.Partition); err != nil {
+		return nil, err
 	}
 	// validate prior to forwarding to the leader, this saves a network hop
 	if err := validatePeerName(req.PeerName); err != nil {
@@ -235,7 +249,7 @@ func (s *Server) GenerateToken(
 	defer metrics.MeasureSince([]string{"peering", "generate_token"}, time.Now())
 
 	var authzCtx acl.AuthorizerContext
-	entMeta := structs.DefaultEnterpriseMetaInPartition(req.Partition)
+	entMeta := acl.RequestEnterpriseMeta(req.Partition, "")
 	options, err := external.QueryOptionsFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -336,7 +350,7 @@ func (s *Server) GenerateToken(
 		ServerName:            serverName,
 		EstablishmentSecret:   secretID,
 		Remote: structs.PeeringTokenRemote{
-			Partition:  req.PartitionOrDefault(),
+			Partition:  entMeta.PartitionOrEmpty(),
 			Datacenter: s.Datacenter,
 			Locality:   s.Config.Locality,
 		},
@@ -361,6 +375,9 @@ func (s *Server) Establish(
 		return nil, peeringNotEnabledErr
 	}
 
+	if err := s.checkOnePartition(req.Partition); err != nil {
+		return nil, err
+	}
 	// validate prior to forwarding to the leader, this saves a network hop
 	if err := validatePeerName(req.PeerName); err != nil {
 		return nil, fmt.Errorf("%s is not a valid peer name: %w", req.PeerName, err)
@@ -391,7 +408,7 @@ func (s *Server) Establish(
 	defer metrics.MeasureSince([]string{"peering", "establish"}, time.Now())
 
 	var authzCtx acl.AuthorizerContext
-	entMeta := structs.DefaultEnterpriseMetaInPartition(req.Partition)
+	entMeta := acl.RequestEnterpriseMeta(req.Partition, "")
 	options, err := external.QueryOptionsFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -610,8 +627,8 @@ func (s *Server) PeeringRead(ctx context.Context, req *pbpeering.PeeringReadRequ
 		return nil, peeringNotEnabledErr
 	}
 
-	if err := s.Backend.EnterpriseCheckPartitions(req.Partition); err != nil {
-		return nil, grpcstatus.Error(codes.InvalidArgument, err.Error())
+	if err := s.checkOnePartition(req.Partition); err != nil {
+		return nil, err
 	}
 
 	options, err := external.QueryOptionsFromContext(ctx)
@@ -633,7 +650,7 @@ func (s *Server) PeeringRead(ctx context.Context, req *pbpeering.PeeringReadRequ
 	defer metrics.MeasureSince([]string{"peering", "read"}, time.Now())
 
 	var authzCtx acl.AuthorizerContext
-	entMeta := structs.DefaultEnterpriseMetaInPartition(req.Partition)
+	entMeta := acl.RequestEnterpriseMeta(req.Partition, "")
 
 	authz, err := s.Backend.ResolveTokenAndDefaultMeta(options.Token, entMeta, &authzCtx)
 	if err != nil {
@@ -709,7 +726,7 @@ func (s *Server) PeeringList(ctx context.Context, req *pbpeering.PeeringListRequ
 	}
 
 	var authzCtx acl.AuthorizerContext
-	entMeta := structs.DefaultEnterpriseMetaInPartition(req.Partition)
+	entMeta := acl.RequestEnterpriseMeta(req.Partition, "")
 
 	authz, err := s.Backend.ResolveTokenAndDefaultMeta(options.Token, entMeta, &authzCtx)
 	if err != nil {
@@ -732,7 +749,7 @@ func (s *Server) PeeringList(ctx context.Context, req *pbpeering.PeeringListRequ
 
 		// reconcile the actual peering state; need to copy over the ds for peering
 		var cPeerings []*pbpeering.Peering
-		for _, p := range peerings {
+		for _, p := range aclfilter.ReadablePeerings(authz, peerings) {
 			cp := s.reconcilePeering(p)
 			cPeerings = append(cPeerings, cp)
 		}
@@ -816,8 +833,11 @@ func (s *Server) PeeringWrite(ctx context.Context, req *pbpeering.PeeringWriteRe
 		return nil, peeringNotEnabledErr
 	}
 
-	if err := s.Backend.EnterpriseCheckPartitions(req.Peering.Partition); err != nil {
-		return nil, grpcstatus.Error(codes.InvalidArgument, err.Error())
+	if req.Peering == nil {
+		return nil, fmt.Errorf("missing required peering body")
+	}
+	if err := s.checkOnePartition(req.Peering.Partition); err != nil {
+		return nil, err
 	}
 
 	var resp *pbpeering.PeeringWriteResponse
@@ -834,7 +854,7 @@ func (s *Server) PeeringWrite(ctx context.Context, req *pbpeering.PeeringWriteRe
 	defer metrics.MeasureSince([]string{"peering", "write"}, time.Now())
 
 	var authzCtx acl.AuthorizerContext
-	entMeta := structs.DefaultEnterpriseMetaInPartition(req.Peering.Partition)
+	entMeta := acl.RequestEnterpriseMeta(req.Peering.Partition, "")
 	options, err := external.QueryOptionsFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -847,10 +867,6 @@ func (s *Server) PeeringWrite(ctx context.Context, req *pbpeering.PeeringWriteRe
 
 	if err := authz.ToAllowAuthorizer().PeeringWriteAllowed(&authzCtx); err != nil {
 		return nil, err
-	}
-
-	if req.Peering == nil {
-		return nil, fmt.Errorf("missing required peering body")
 	}
 
 	var id string
@@ -867,6 +883,7 @@ func (s *Server) PeeringWrite(ctx context.Context, req *pbpeering.PeeringWriteRe
 		id = peering.ID
 	}
 	req.Peering.ID = id
+	req.Peering.Partition = entMeta.PartitionOrEmpty()
 
 	err = s.Backend.PeeringWrite(req)
 	if err != nil {
@@ -880,8 +897,8 @@ func (s *Server) PeeringDelete(ctx context.Context, req *pbpeering.PeeringDelete
 		return nil, peeringNotEnabledErr
 	}
 
-	if err := s.Backend.EnterpriseCheckPartitions(req.Partition); err != nil {
-		return nil, grpcstatus.Error(codes.InvalidArgument, err.Error())
+	if err := s.checkOnePartition(req.Partition); err != nil {
+		return nil, err
 	}
 
 	var resp *pbpeering.PeeringDeleteResponse
@@ -898,7 +915,7 @@ func (s *Server) PeeringDelete(ctx context.Context, req *pbpeering.PeeringDelete
 	defer metrics.MeasureSince([]string{"peering", "delete"}, time.Now())
 
 	var authzCtx acl.AuthorizerContext
-	entMeta := structs.DefaultEnterpriseMetaInPartition(req.Partition)
+	entMeta := acl.RequestEnterpriseMeta(req.Partition, "")
 	options, err := external.QueryOptionsFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -959,8 +976,8 @@ func (s *Server) TrustBundleRead(ctx context.Context, req *pbpeering.TrustBundle
 		return nil, peeringNotEnabledErr
 	}
 
-	if err := s.Backend.EnterpriseCheckPartitions(req.Partition); err != nil {
-		return nil, grpcstatus.Error(codes.InvalidArgument, err.Error())
+	if err := s.checkOnePartition(req.Partition); err != nil {
+		return nil, err
 	}
 
 	options, err := external.QueryOptionsFromContext(ctx)
@@ -983,10 +1000,9 @@ func (s *Server) TrustBundleRead(ctx context.Context, req *pbpeering.TrustBundle
 
 	// Having the ability to write a service in ANY (at least one) namespace should be
 	// sufficient for reading the trust bundle, which is why we use a wildcard.
-	entMeta := acl.NewEnterpriseMetaWithPartition(req.Partition, acl.WildcardName)
-	entMeta.Normalize()
+	entMeta := acl.RequestEnterpriseMeta(req.Partition, acl.WildcardName)
 	var authzCtx acl.AuthorizerContext
-	authz, err := s.Backend.ResolveTokenAndDefaultMeta(options.Token, &entMeta, &authzCtx)
+	authz, err := s.Backend.ResolveTokenAndDefaultMeta(options.Token, entMeta, &authzCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -1000,7 +1016,7 @@ func (s *Server) TrustBundleRead(ctx context.Context, req *pbpeering.TrustBundle
 	err = blockingquery.Query(s.FSMServer, &options, &meta, func(ws memdb.WatchSet, store *state.Store) error {
 		idx, trustBundle, err := store.PeeringTrustBundleRead(ws, state.Query{
 			Value:          req.Name,
-			EnterpriseMeta: entMeta,
+			EnterpriseMeta: *entMeta,
 		})
 		if err != nil {
 			return fmt.Errorf("failed to read trust bundle for peer %s: %w", req.Name, err)
@@ -1037,8 +1053,8 @@ func (s *Server) TrustBundleListByService(ctx context.Context, req *pbpeering.Tr
 		return nil, peeringNotEnabledErr
 	}
 
-	if err := s.Backend.EnterpriseCheckPartitions(req.Partition); err != nil {
-		return nil, grpcstatus.Error(codes.InvalidArgument, err.Error())
+	if err := s.checkOnePartition(req.Partition); err != nil {
+		return nil, err
 	}
 	if err := s.Backend.EnterpriseCheckNamespaces(req.Namespace); err != nil {
 		return nil, grpcstatus.Error(codes.InvalidArgument, err.Error())
@@ -1066,9 +1082,9 @@ func (s *Server) TrustBundleListByService(ctx context.Context, req *pbpeering.Tr
 	defer metrics.MeasureSince([]string{"peering", "trust_bundle_list_by_service"}, time.Now())
 
 	var authzCtx acl.AuthorizerContext
-	entMeta := acl.NewEnterpriseMetaWithPartition(req.Partition, req.Namespace)
+	entMeta := acl.RequestEnterpriseMeta(req.Partition, req.Namespace)
 
-	authz, err := s.Backend.ResolveTokenAndDefaultMeta(options.Token, &entMeta, &authzCtx)
+	authz, err := s.Backend.ResolveTokenAndDefaultMeta(options.Token, entMeta, &authzCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -1086,9 +1102,9 @@ func (s *Server) TrustBundleListByService(ctx context.Context, req *pbpeering.Tr
 		)
 		switch {
 		case req.Kind == string(structs.ServiceKindMeshGateway):
-			idx, bundles, err = store.PeeringTrustBundleList(ws, entMeta)
+			idx, bundles, err = store.PeeringTrustBundleList(ws, *entMeta)
 		case req.ServiceName != "":
-			idx, bundles, err = store.TrustBundleListByService(ws, req.ServiceName, s.Datacenter, entMeta)
+			idx, bundles, err = store.TrustBundleListByService(ws, req.ServiceName, s.Datacenter, *entMeta)
 		case req.Kind != "":
 			return grpcstatus.Error(codes.InvalidArgument, "kind must be mesh-gateway if set")
 		default:

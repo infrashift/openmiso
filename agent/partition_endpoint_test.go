@@ -94,9 +94,17 @@ func TestPartitionHTTP(t *testing.T) {
 	_, _, err = client.KV().Get("k", &api.QueryOptions{Partition: "bad_name"})
 	require.ErrorContains(t, err, "Invalid query parameter \"partition\"")
 
-	// The peerings are not in the partitions yet.
-	_, _, err = client.Peerings().List(ctx, &api.QueryOptions{Partition: "tenant-a"})
-	require.ErrorContains(t, err, "the peerings are only in the default partition")
+	// Each partition has its own peerings (ADR-0025 batch 7e).
+	_, _, err = client.Peerings().GenerateToken(ctx, api.PeeringGenerateTokenRequest{PeerName: "east", Partition: "tenant-a"}, nil)
+	require.NoError(t, err)
+	for partition, want := range map[string]int{"tenant-a": 1, "default": 0, "*": 1} {
+		peerings, _, listErr := client.Peerings().List(ctx, &api.QueryOptions{Partition: partition})
+		require.NoError(t, listErr)
+		require.Len(t, peerings, want, partition)
+	}
+	peering, _, err := client.Peerings().Read(ctx, "east", &api.QueryOptions{Partition: "tenant-a"})
+	require.NoError(t, err)
+	require.Equal(t, "tenant-a", peering.Partition)
 
 	// The members of a partition come from its gossip pool.
 	members := func(partition string) *httptest.ResponseRecorder {

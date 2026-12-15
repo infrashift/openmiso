@@ -117,6 +117,15 @@ A client agent in a partition puts a request with no partition into its partitio
 - 7d-2: the partition of the source and the destination of an intention.
 - 7d-3: the services of other partitions as upstreams of a transparent proxy.
 - 7e: the peerings in a partition. The peering endpoints accept each partition that exists.
+- 7f: a request for `default` from a token of another partition. Some requests lose the name `default`, and the server then uses the partition of the token.
+
+#### Design of batch 7e (OpenMiso decision)
+
+- The keys of the peerings and the trust bundles have the partition in front of the peer name. So two partitions can have a peer with the same name, and a list reads only one partition.
+- A peering token has the partition of its peering. The imported services, the nodes and the trust bundle go into the partition of the peering.
+- Only a list can use the wildcard partition. The list has only the peerings that the token can read. A mesh gateway in `default` uses this list, so its token needs `peering:read` in each partition with a peering.
+- A partition delete first marks each peering of the partition. The peering delete routine then deletes the imported data, the trust bundle and the peering. The partition delete continues after that.
+- A request with the partition `default` uses `default`. A request with no partition uses the partition of the token.
 
 #### Design of batch 7d-3 (OpenMiso decision)
 

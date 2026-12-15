@@ -245,6 +245,13 @@ func NewEnterpriseMetaWithPartition(partition, namespace string) EnterpriseMeta 
 	return EnterpriseMeta{Partition: NormalizePartition(partition), Namespace: NormalizeNamespace(namespace)}
 }
 
+// RequestEnterpriseMeta gives the data of a request, for the function
+// ResolveTokenAndDefaultMeta. An empty value is the value of the token. So
+// "default" keeps its name here, and does not get the normal form (ADR-0025).
+func RequestEnterpriseMeta(partition, namespace string) *EnterpriseMeta {
+	return &EnterpriseMeta{Partition: strings.ToLower(partition), Namespace: strings.ToLower(namespace)}
+}
+
 // FillAuthzContext copies the partition and the namespace into the
 // authorizer context.
 func (m *EnterpriseMeta) FillAuthzContext(ctx *AuthorizerContext) {

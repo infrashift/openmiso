@@ -9,6 +9,7 @@ import (
 	stdmaps "maps"
 	"net"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/go-memdb"
@@ -2908,7 +2909,13 @@ func (s *Store) VirtualIPsForAllImportedServices(ws memdb.WatchSet, entMeta acl.
 	ws.Add(iter.WatchCh())
 
 	idx := maxIndexTxn(tx, partitionedIndexEntryName(tableServiceVirtualIPs+".imported", entMeta.PartitionOrDefault()))
-	return idx, collectVirtualIPs(iter), nil
+	// The key has the peer name in front of the partition, so the query gives
+	// the rows of all partitions.
+	partition := acl.EnterpriseMeta{Partition: entMeta.PartitionOrEmpty(), Namespace: acl.WildcardName}
+	vips := slices.DeleteFunc(collectVirtualIPs(iter), func(vip ServiceVirtualIP) bool {
+		return !partition.Matches(&vip.Service.ServiceName.EnterpriseMeta)
+	})
+	return idx, vips, nil
 }
 
 // ServiceNamesOfKind gives the service names of a kind in all partitions

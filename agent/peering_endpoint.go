@@ -41,12 +41,12 @@ func (s *HTTPHandlers) PeeringEndpoint(resp http.ResponseWriter, req *http.Reque
 // This assumes that the name and partition parameters are valid
 func (s *HTTPHandlers) peeringRead(resp http.ResponseWriter, req *http.Request, name string) (interface{}, error) {
 	var entMeta acl.EnterpriseMeta
-	if err := s.parsePeeringPartition(req, &entMeta); err != nil {
+	if err := s.parseEntMetaPartition(req, &entMeta); err != nil {
 		return nil, err
 	}
 	args := pbpeering.PeeringReadRequest{
 		Name:      name,
-		Partition: entMeta.PartitionOrEmpty(),
+		Partition: entMeta.Partition,
 	}
 
 	var dc string
@@ -81,11 +81,11 @@ func (s *HTTPHandlers) peeringRead(resp http.ResponseWriter, req *http.Request, 
 // PeeringList fetches all peerings in the datacenter in CE or in a given partition in Consul Enterprise.
 func (s *HTTPHandlers) PeeringList(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
 	var entMeta acl.EnterpriseMeta
-	if err := s.parsePeeringPartition(req, &entMeta); err != nil {
+	if err := s.parseEntMetaPartition(req, &entMeta); err != nil {
 		return nil, err
 	}
 	args := pbpeering.PeeringListRequest{
-		Partition: entMeta.PartitionOrEmpty(),
+		Partition: entMeta.Partition,
 	}
 
 	var dc string
@@ -132,11 +132,11 @@ func (s *HTTPHandlers) PeeringGenerateToken(resp http.ResponseWriter, req *http.
 	}
 
 	var entMeta acl.EnterpriseMeta
-	if err := s.parsePeeringPartition(req, &entMeta); err != nil {
+	if err := s.parseEntMetaPartition(req, &entMeta); err != nil {
 		return nil, err
 	}
 	if args.Partition == "" {
-		args.Partition = entMeta.PartitionOrEmpty()
+		args.Partition = entMeta.Partition
 	}
 
 	var token string
@@ -176,11 +176,11 @@ func (s *HTTPHandlers) PeeringEstablish(resp http.ResponseWriter, req *http.Requ
 	}
 
 	var entMeta acl.EnterpriseMeta
-	if err := s.parsePeeringPartition(req, &entMeta); err != nil {
+	if err := s.parseEntMetaPartition(req, &entMeta); err != nil {
 		return nil, err
 	}
 	if args.Partition == "" {
-		args.Partition = entMeta.PartitionOrEmpty()
+		args.Partition = entMeta.Partition
 	}
 
 	var token string
@@ -203,12 +203,12 @@ func (s *HTTPHandlers) PeeringEstablish(resp http.ResponseWriter, req *http.Requ
 // This assumes that the name and partition parameters are valid.
 func (s *HTTPHandlers) peeringDelete(resp http.ResponseWriter, req *http.Request, name string) (interface{}, error) {
 	var entMeta acl.EnterpriseMeta
-	if err := s.parsePeeringPartition(req, &entMeta); err != nil {
+	if err := s.parseEntMetaPartition(req, &entMeta); err != nil {
 		return nil, err
 	}
 	args := pbpeering.PeeringDeleteRequest{
 		Name:      name,
-		Partition: entMeta.PartitionOrEmpty(),
+		Partition: entMeta.Partition,
 	}
 
 	var token string
@@ -225,22 +225,4 @@ func (s *HTTPHandlers) peeringDelete(resp http.ResponseWriter, req *http.Request
 	}
 
 	return nil, nil
-}
-
-// errPeeringPartition is the reason of a peering request in a partition
-// other than default.
-const errPeeringPartition = "Invalid partition: the peerings are only in the default partition until step 7 of ADR-0025"
-
-// parsePeeringPartition sets the partition of entMeta from the request. It
-// refuses each partition other than default and the wildcard, because the
-// peerings are not in the partitions until step 7 of ADR-0025. The peering
-// backend also refuses a partition other than default in the body.
-func (s *HTTPHandlers) parsePeeringPartition(req *http.Request, entMeta *acl.EnterpriseMeta) error {
-	if err := s.parseEntMetaPartition(req, entMeta); err != nil {
-		return err
-	}
-	if p := entMeta.PartitionOrEmpty(); p != "" && p != acl.WildcardPartitionName {
-		return HTTPError{StatusCode: http.StatusBadRequest, Reason: errPeeringPartition}
-	}
-	return nil
 }

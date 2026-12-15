@@ -5,15 +5,19 @@ package consul
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/hashicorp/go-memdb"
 	"golang.org/x/time/rate"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/logging"
+	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
 // partitionDeletionRound does one delete step for each partition with a
@@ -39,7 +43,11 @@ func (s *Server) partitionDeletionRound(ctx context.Context, limiter *rate.Limit
 		if err := limiter.Wait(ctx); err != nil {
 			return pending, progress, err
 		}
-		if stepErr := s.partitionDeleteStep(p.Name); stepErr != nil {
+		stepErr := s.partitionDeleteStep(p.Name, ws)
+		if errors.Is(stepErr, errPeeringsStay) {
+			continue
+		}
+		if stepErr != nil {
 			logger.Warn("cannot delete the data of the partition", "partition", p.Name, "error", stepErr)
 			continue
 		}
@@ -48,11 +56,43 @@ func (s *Server) partitionDeletionRound(ctx context.Context, limiter *rate.Limit
 	return pending, progress, nil
 }
 
+// errPeeringsStay tells that the peerings of a partition have a deletion
+// mark, and that the peering delete routine has not deleted them yet.
+var errPeeringsStay = errors.New("the partition has peerings") // semscope: allow(NASA-P10-06) a sentinel error
+
+// partitionPeeringStep puts a deletion mark on one peering of the partition.
+// The peering delete routine then deletes the imported data, the trust bundle
+// and the peering. done is true when the function applied a write. When each
+// peering has a mark, the error is errPeeringsStay, and ws gets the watch of
+// the peerings.
+func (s *Server) partitionPeeringStep(st *state.Store, partition string, ws memdb.WatchSet) (done bool, err error) {
+	_, peerings, err := st.PeeringList(ws, *structs.NodeEnterpriseMetaInPartition(partition))
+	if err != nil || len(peerings) == 0 {
+		return false, err
+	}
+	for _, p := range peerings {
+		if p.State == pbpeering.PeeringState_DELETING {
+			continue
+		}
+		req := &pbpeering.PeeringWriteRequest{Peering: &pbpeering.Peering{
+			ID: p.ID, Name: p.Name, Partition: p.Partition,
+			State: pbpeering.PeeringState_DELETING, DeletedAt: timestamppb.New(time.Now().UTC()),
+			ManualServerAddresses: p.ManualServerAddresses, PeerServerAddresses: p.PeerServerAddresses,
+		}}
+		_, err := s.raftApplyProtobuf(structs.PeeringWriteType, req)
+		return err == nil, err
+	}
+	return false, errPeeringsStay
+}
+
 // partitionDeleteStep does one raft write for the partition name. It
-// deletes the data of each namespace of the partition first, then the
-// nodes, then the namespaces, and last the partition.
-func (s *Server) partitionDeleteStep(name string) error {
+// deletes the peerings first, then the data of each namespace of the
+// partition, the nodes, the namespaces, and last the partition.
+func (s *Server) partitionDeleteStep(name string, ws memdb.WatchSet) error {
 	st := s.fsm.State()
+	if done, err := s.partitionPeeringStep(st, name, ws); done || err != nil {
+		return err
+	}
 	_, namespaces, err := st.NamespaceList(nil, name)
 	if err != nil {
 		return err

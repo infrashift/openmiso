@@ -232,6 +232,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Batch 7d-1: the SPIFFE ID of a service, an agent and a mesh gateway keeps its partition. The CA checks a CSR in that partition, and it refuses a name that is not exact. The xDS server reads the partition of the Envoy node. This closes a security bug: a token in `default` could get a certificate for a service in another partition. Next: batch 7d-2, the partition in the intentions.
    - Batch 7d-2: an intention keeps the partition of its source and its destination. The match, the check, the ACL check and the RBAC rules of Envoy use it. This closes a security bug: a service in a partition got the intentions of the service with the same name in `default`. A source in `default` also stays there after a later write. Next: batch 7d-3, the upstreams of a transparent proxy.
    - Batch 7d-3: the upstreams of a transparent proxy are in its partition, or another partition exports them to it. Before, the services of all partitions were upstreams. Next: batch 7e, the peerings in a partition.
+   - Batch 7e: each partition has its own peerings and trust bundles. The peering endpoints and `miso peering` accept each partition that exists. A wildcard list has only the peerings that the token can read. A partition delete also deletes the peerings of the partition. Next: batch 7f, a request for `default` from a token of another partition.
 2. Admin partitions.
 3. Audit logging of each HTTP request as JSON.
 4. Server operations: read replicas (servers that do not vote).

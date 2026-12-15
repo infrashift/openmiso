@@ -27,7 +27,7 @@ func TestHTTP_Peering_GenerateToken_CE_Failure(t *testing.T) {
 	a := NewTestAgent(t, "")
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
-	t.Run("Doesn't allow partitions in CE HTTP requests", func(t *testing.T) {
+	t.Run("refuses a partition that does not exist", func(t *testing.T) {
 		reqBody := &pbpeering.GenerateTokenRequest{
 			PeerName: "peering-a",
 		}
@@ -40,7 +40,7 @@ func TestHTTP_Peering_GenerateToken_CE_Failure(t *testing.T) {
 		a.srv.h.ServeHTTP(resp, req)
 		require.Equal(t, http.StatusBadRequest, resp.Code)
 		body, _ := io.ReadAll(resp.Body)
-		require.Contains(t, string(body), "the peerings are only in the default partition")
+		require.Contains(t, string(body), "partition not found")
 	})
 }
 
@@ -54,7 +54,7 @@ func TestHTTP_PeeringEndpoint_CE_Failure(t *testing.T) {
 	a := NewTestAgent(t, "")
 	testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
-	t.Run("Doesn't allow partitions on PeeringEndpoint in CE HTTP requests", func(t *testing.T) {
+	t.Run("refuses a partition that does not exist", func(t *testing.T) {
 		req, err := http.NewRequest("GET", "/v1/peering/foo?partition=foo", nil)
 		require.NoError(t, err)
 		resp := httptest.NewRecorder()
@@ -62,7 +62,7 @@ func TestHTTP_PeeringEndpoint_CE_Failure(t *testing.T) {
 
 		require.Equal(t, http.StatusBadRequest, resp.Code)
 		body, _ := io.ReadAll(resp.Body)
-		require.Contains(t, string(body), "the peerings are only in the default partition")
+		require.Contains(t, string(body), "partition not found")
 
 		req2, err2 := http.NewRequest("DELETE", "/v1/peering/foo?partition=foo", nil)
 		require.NoError(t, err2)
@@ -71,6 +71,6 @@ func TestHTTP_PeeringEndpoint_CE_Failure(t *testing.T) {
 
 		require.Equal(t, http.StatusBadRequest, resp2.Code)
 		body2, _ := io.ReadAll(resp2.Body)
-		require.Contains(t, string(body2), "the peerings are only in the default partition")
+		require.Contains(t, string(body2), "partition not found")
 	})
 }
