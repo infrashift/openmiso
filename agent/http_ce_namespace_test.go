@@ -61,7 +61,8 @@ func TestParseEntMetaNoWildcard_Namespace(t *testing.T) {
 
 	require.NoError(t, s.parseEntMetaNoWildcard(namespaceTestRequest(t, "/v1/agent/services?ns=default", ""), &meta))
 	require.ErrorContains(t, s.parseEntMetaNoWildcard(namespaceTestRequest(t, "/v1/agent/services?ns=*", ""), &meta), "wildcard")
-	require.ErrorContains(t, s.parseEntMetaNoWildcard(namespaceTestRequest(t, "/v1/agent/services", "team-a"), &meta), "only the namespace default")
+	require.NoError(t, s.parseEntMetaNoWildcard(namespaceTestRequest(t, "/v1/agent/services", "team-a"), &meta))
+	require.Equal(t, "team-a", meta.Namespace)
 }
 
 func TestParseACLAuthMethodEnterpriseMeta_Namespace(t *testing.T) {

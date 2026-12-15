@@ -73,7 +73,7 @@ change it.
 
 ### Changed
 
-- A request can select a namespace with the `Namespace` field of the body, the `ns` query parameter or the `X-Miso-Namespace` header. Else the server uses the namespace of the token, or `default`. A namespace that does not exist gets the error `namespace not found`. The agent endpoints accept only `default` until the agent keeps its local state by namespace (ADR-0024).
+- A request can select a namespace with the `Namespace` field of the body, the `ns` query parameter or the `X-Miso-Namespace` header. Else the server uses the namespace of the token, or `default`. A namespace that does not exist gets the error `namespace not found`. The agent endpoints accept a namespace, but not the wildcard. A service or a check definition in a configuration file accepts `namespace` (ADR-0024).
 - The ACL login accepts the `authmethod-ns` query parameter. The CLI flag `-namespace` and the environment variable `MISO_NAMESPACE` select the namespace of a command (ADR-0024).
 - The policies `global-management` and `global-read-only` give their access in each namespace (ADR-0024).
 - `api`: `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`. Before, they took a go-hclog logger.

@@ -76,16 +76,12 @@ func (s *HTTPHandlers) validateEnterpriseIntentionNamespace(logName, ns string, 
 	return nil
 }
 
-// parseEntMetaNoWildcard is parseEntMeta for the endpoints of the local
-// agent. TODO(ADR-0024): until batch 4d, the local state of the agent has
-// no namespace, so these endpoints accept only the namespace default.
+// parseEntMetaNoWildcard is parseEntMeta without the wildcard namespace.
+// The endpoints of the local agent use it, because each local service and
+// check is in one namespace (ADR-0024).
 func (s *HTTPHandlers) parseEntMetaNoWildcard(req *http.Request, entMeta *acl.EnterpriseMeta) error {
-	ns, err := requestNamespace(req, false)
-	if err != nil {
+	if _, err := requestNamespace(req, false); err != nil {
 		return err
-	}
-	if ns != "" {
-		return HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Invalid namespace %q: the agent endpoints accept only the namespace default", ns)}
 	}
 	return s.parseEntMeta(req, entMeta)
 }

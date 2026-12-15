@@ -1585,10 +1585,16 @@ func (b *builder) validate(rt RuntimeConfig) error {
 		if err := s.Validate(); err != nil {
 			return fmt.Errorf("service %q: %s", s.Name, err)
 		}
+		if err := validateDefinitionNamespace(&s.EnterpriseMeta); err != nil {
+			return fmt.Errorf("service %q: %w", s.Name, err)
+		}
 	}
 	// Check for errors in the node check definitions
 	for _, c := range rt.Checks {
 		if err := c.CheckType().Validate(); err != nil {
+			return fmt.Errorf("check %q: %w", c.Name, err)
+		}
+		if err := validateDefinitionNamespace(&c.EnterpriseMeta); err != nil {
 			return fmt.Errorf("check %q: %w", c.Name, err)
 		}
 	}

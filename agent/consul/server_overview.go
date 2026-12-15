@@ -110,8 +110,8 @@ func getCatalogOverview(catalog *structs.CatalogContents) *structs.CatalogSummar
 	// partition/ns/service combination.
 	serviceSummaries := make(map[string]structs.HealthSummary)
 	for _, svc := range catalog.Services {
-		sid := structs.NewServiceID(svc.ServiceName, &svc.EnterpriseMeta)
-		summary, ok := serviceSummaries[sid.String()]
+		serviceKey := entMetaIDString(svc.ServiceName, svc.EnterpriseMeta)
+		summary, ok := serviceSummaries[serviceKey]
 		if !ok {
 			summary = structs.HealthSummary{
 				Name:           svc.ServiceName,
@@ -132,7 +132,7 @@ func getCatalogOverview(catalog *structs.CatalogContents) *structs.CatalogSummar
 		}
 
 		summary.Add(status)
-		serviceSummaries[sid.String()] = summary
+		serviceSummaries[serviceKey] = summary
 	}
 
 	// Compute the node summaries by taking the unhealthiest check for each node

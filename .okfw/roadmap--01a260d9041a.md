@@ -202,6 +202,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Step 4, batch 4a: the RPC endpoint `Namespace` with `Apply`, `Read` and `List`, and the ACL checks of a namespace. A create waits until each server has the serf tag `ft_ns=1`. Next: batch 4b, the HTTP endpoints and `miso namespace`.
    - Step 4, batch 4b: the HTTP endpoints `/v1/namespace` and `/v1/namespaces`, and the commands `miso namespace create`, `update`, `read`, `list` and `delete`. Next: batch 4c, the namespace of each request.
    - Step 4, batch 4c: the `ns` query parameter, the `X-Miso-Namespace` header and `authmethod-ns`. The server checks that the namespace exists. A client reads the namespace defaults through RPC. The built-in policies get a namespace block. Some types did not put their namespace in the ACL context, and batch 4c fixed them. The agent endpoints accept only `default` until batch 4d. Next: batch 4d, the local state of the agent by namespace.
+   - Step 4, batch 4d: the agent endpoints accept a namespace. A service or a check definition in a configuration file accepts `namespace`. The service overview keeps each namespace apart. This batch completes step 4. Next: step 5, the delete routine of a namespace.
 2. Admin partitions.
 3. Audit logging of each HTTP request as JSON.
 4. Server operations: read replicas (servers that do not vote).

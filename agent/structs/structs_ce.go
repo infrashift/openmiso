@@ -120,7 +120,13 @@ func ParseServiceIDString(input string) (string, *acl.EnterpriseMeta) {
 	return input, DefaultEnterpriseMetaInDefaultPartition()
 }
 
+// String gives the ID, with the namespace in front of it when the
+// namespace is not default: "team-a/web" (ADR-0024). Use it only for logs
+// and errors. ParseServiceIDString does not read this form.
 func (sid ServiceID) String() string {
+	if ns := sid.NamespaceOrEmpty(); ns != "" {
+		return ns + "/" + sid.ID
+	}
 	return sid.ID
 }
 
@@ -148,7 +154,12 @@ func (s ServiceList) Less(i, j int) bool {
 	return a.Name < b.Name
 }
 
+// String gives the ID, with the namespace in front of it when the
+// namespace is not default (ADR-0024). Use it only for logs and errors.
 func (cid CheckID) String() string {
+	if ns := cid.NamespaceOrEmpty(); ns != "" {
+		return ns + "/" + string(cid.ID)
+	}
 	return string(cid.ID)
 }
 

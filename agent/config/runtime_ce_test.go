@@ -155,3 +155,27 @@ func TestLoad_ReportingConfig(t *testing.T) {
 		require.Equal(t, false, result.RuntimeConfig.Reporting.License.Enabled)
 	})
 }
+
+func TestLoad_ServiceNamespace(t *testing.T) {
+	dir := testutil.TempDir(t, t.Name())
+	load := func(content string) (LoadResult, error) {
+		opts := LoadOpts{
+			Defaults:  []Source{LiteralSource{Name: "test", Config: Config{DataDir: &dir}}},
+			Overrides: []Source{FileSource{Name: "services.cue", Format: "cue", Data: content}},
+		}
+		patchLoadOptsShims(&opts)
+		return Load(opts)
+	}
+
+	result, err := load(`
+		services: web: {name: "web", port: 80, namespace: "Team-A"}
+		checks: disk: {name: "disk", ttl: "10s", namespace: "team-a"}
+	`)
+	require.NoError(t, err)
+	require.Len(t, result.RuntimeConfig.Services, 1)
+	require.Equal(t, "team-a", result.RuntimeConfig.Services[0].NamespaceOrEmpty())
+	require.Equal(t, "team-a", result.RuntimeConfig.Checks[0].NamespaceOrEmpty())
+
+	_, err = load(`services: web: {name: "web", port: 80, namespace: "bad_name"}`)
+	require.ErrorContains(t, err, "invalid namespace name")
+}

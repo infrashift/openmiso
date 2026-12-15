@@ -109,6 +109,7 @@ sources:
 - The auth method API documents this order, and OpenMiso uses it for each endpoint.
 - The agent keeps its local services and checks by namespace and ID. A service definition has a `namespace` field. A service does not get the namespace of its token.
 - The HTTP flags of the CLI get `-namespace`. The `api` module already reads the environment variable `MISO_NAMESPACE`.
+- The agent endpoints accept a namespace, but not the wildcard, because each local service and check is in one namespace. `ServiceID.String()` and `CheckID.String()` put the namespace in front of the ID outside `default`, for the logs and the errors. The watch IDs of `proxycfg` keep the 1.16.3 form until step 7 (OpenMiso decision).
 - The server refuses a request for a namespace that does not exist with `namespace not found`. A read can use a namespace with a delete request. The state store refuses a write into it.
 - A client agent reads the namespace defaults from the servers with the token of the request. It keeps at most 128 namespaces for the role TTL (OpenMiso decision).
 - The policies `global-management` and `global-read-only` get a `namespace_prefix ""` block. The block gives write or read access to the keys, services, intentions, sessions and ACL data of each namespace. It has no node rules, because the nodes are not in a namespace (OpenMiso decision).
