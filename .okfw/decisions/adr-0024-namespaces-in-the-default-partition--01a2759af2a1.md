@@ -142,6 +142,9 @@ sources:
 
 - A service name has the forms `[<tag>.]<service>.service[.<namespace>.ns][.<datacenter>.dc].<domain>` and `[<tag>.]<service>.service.<namespace>.<datacenter>.<domain>`. The `.connect` and the `.ingress` names use the same forms. A virtual IP name has the form `<service>.virtual[.<namespace>].<peer>.<domain>`. A `.ap` label accepts only `default`.
 - A name without a namespace label uses `default`. OpenMiso does not add an option that changes this.
+- The labels `ns`, `ap`, `dc` and `peer` can occur in each order, and each one time. A name with more than one of a label, a namespace name that is not valid, or the wildcard gets no answer (OpenMiso decision).
+- The canonical name of a service outside `default` has the form `<service>.service.<namespace>.ns.<datacenter>.dc.<domain>`. A service in `default` keeps the form of Consul 1.16 (OpenMiso decision).
+- The DNS token reads the services of another namespace only with a `namespace` block or a `namespace_prefix` block for that namespace.
 - An upstream has `destination_namespace`. The SPIFFE ID and the SNI name of a service have its namespace.
 - The intention match uses the nine levels of the public precedence table. When two intentions have the same level, `deny` wins.
 
@@ -158,7 +161,7 @@ sources:
 4. The endpoints: RPC, HTTP, the namespace of a request, the local state of the agent and the CLI. Batch 4a: the RPC endpoint `Namespace` and its ACL checks. Batch 4b: the HTTP endpoints, the `api` module and `miso namespace`. Batch 4c: the namespace of each request and the namespace defaults on a client. Batch 4c also ends the guards of step 1. Batch 4d: the local state of the agent by namespace.
 5. The delete routine.
 6. The replication to the secondary datacenters.
-7. DNS, the upstreams, the intentions and the names of the mesh.
+7. DNS, the upstreams, the intentions and the names of the mesh. Batch 7a: the DNS names. Batch 7b: the upstreams, the proxy config, the SPIFFE IDs and the SNI names. Batch 7c: the intention precedence.
 8. The end: the end conditions and the metrics.
 
 ### End conditions
