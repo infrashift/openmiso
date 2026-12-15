@@ -142,6 +142,10 @@ Usage: miso namespace <subcommand> [options] [args]
 
     $ miso namespace update -name team-a -description "Team A services"
 
+  Create or replace a namespace from a CUE or JSON file:
+
+    $ miso namespace write team-a.cue
+
   Show a namespace:
 
     $ miso namespace read -name team-a

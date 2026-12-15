@@ -96,6 +96,7 @@ import (
 	nslist "github.com/infrashift/openmiso/command/namespace/list"
 	nsread "github.com/infrashift/openmiso/command/namespace/read"
 	nsupsert "github.com/infrashift/openmiso/command/namespace/upsert"
+	nswrite "github.com/infrashift/openmiso/command/namespace/write"
 	"github.com/infrashift/openmiso/command/operator"
 	operauto "github.com/infrashift/openmiso/command/operator/autopilot"
 	operautoget "github.com/infrashift/openmiso/command/operator/autopilot/get"
@@ -255,6 +256,7 @@ func leaveToPeeringEntries() []entry {
 		{"namespace list", func(ui cli.UI) (cli.Command, error) { return nslist.New(ui), nil }},
 		{"namespace read", func(ui cli.UI) (cli.Command, error) { return nsread.New(ui), nil }},
 		{"namespace update", func(ui cli.UI) (cli.Command, error) { return nsupsert.NewUpdate(ui), nil }},
+		{"namespace write", func(ui cli.UI) (cli.Command, error) { return nswrite.New(ui), nil }},
 		{"operator", func(cli.UI) (cli.Command, error) { return operator.New(), nil }},
 		{"operator autopilot", func(cli.UI) (cli.Command, error) { return operauto.New(), nil }},
 		{"operator autopilot get-config", func(ui cli.UI) (cli.Command, error) { return operautoget.New(ui), nil }},

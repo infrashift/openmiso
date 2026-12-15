@@ -68,7 +68,9 @@ change it.
   new token (ADR-0024).
 - The HTTP API has the endpoints `PUT /v1/namespace`, `GET`, `PUT` and
   `DELETE /v1/namespace/<name>`, and `GET /v1/namespaces`. The CLI has the
-  commands `miso namespace create`, `update`, `read`, `list` and `delete`
+  commands `miso namespace create`, `update`, `read`, `list`, `delete` and
+  `write`. `write` reads a CUE or JSON file. `update` replaces the metadata
+  and the ACL defaults, or adds to them with `-merge-meta` and `-merge-acls`
   (ADR-0024).
 
 ### Changed

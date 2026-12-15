@@ -42,7 +42,11 @@ type cmd struct {
 	description    flags.StringValue
 	meta           flags.FlagMapValue
 	policyDefaults flags.AppendSliceValue
+	policyIDs      flags.AppendSliceValue
 	roleDefaults   flags.AppendSliceValue
+	roleIDs        flags.AppendSliceValue
+	mergeMeta      bool
+	mergeACLs      bool
 	format         string
 }
 
@@ -52,9 +56,19 @@ func (c *cmd) init() {
 	c.flags.Var(&c.description, "description", "The description of the namespace.")
 	c.flags.Var(&c.meta, "meta", "A key=value pair of metadata. You can use this flag more than one time.")
 	c.flags.Var(&c.policyDefaults, "default-policy-name", "The name of a policy that each token of the namespace gets. "+
-		"You can use this flag more than one time. In an update, the flag replaces the list.")
+		"You can use this flag more than one time.")
+	c.flags.Var(&c.policyIDs, "default-policy-id", "The ID of a policy that each token of the namespace gets. "+
+		"You can use this flag more than one time.")
 	c.flags.Var(&c.roleDefaults, "default-role-name", "The name of a role that each token of the namespace gets. "+
-		"You can use this flag more than one time. In an update, the flag replaces the list.")
+		"You can use this flag more than one time.")
+	c.flags.Var(&c.roleIDs, "default-role-id", "The ID of a role that each token of the namespace gets. "+
+		"You can use this flag more than one time.")
+	if !c.create {
+		c.flags.BoolVar(&c.mergeMeta, "merge-meta", false, "Add the -meta pairs to the metadata. "+
+			"Without this flag, the -meta pairs replace the metadata.")
+		c.flags.BoolVar(&c.mergeACLs, "merge-acls", false, "Add the default policies and roles of the flags "+
+			"to the current defaults. Without this flag, they replace the defaults.")
+	}
 	c.flags.StringVar(&c.format, "format", namespace.FormatPretty, namespace.FormatHelp)
 	c.http = &flags.HTTPFlags{}
 	flags.Merge(c.flags, c.http.ClientFlags())
@@ -124,31 +138,44 @@ func (c *cmd) definition(client *api.Client) (*api.Namespace, error) {
 	}
 	c.description.Merge(&ns.Description)
 	if len(c.meta) > 0 {
-		if ns.Meta == nil {
+		if ns.Meta == nil || !c.mergeMeta {
 			ns.Meta = make(map[string]string, len(c.meta))
 		}
 		for k, v := range c.meta {
 			ns.Meta[k] = v
 		}
 	}
-	if len(c.policyDefaults) == 0 && len(c.roleDefaults) == 0 {
+	policies := flagLinks(c.policyIDs, c.policyDefaults)
+	roles := flagLinks(c.roleIDs, c.roleDefaults)
+	if len(policies) == 0 && len(roles) == 0 {
 		return ns, nil
 	}
 	if ns.ACLs == nil {
 		ns.ACLs = &api.NamespaceACLConfig{}
 	}
-	if len(c.policyDefaults) > 0 {
-		ns.ACLs.PolicyDefaults = namedLinks(c.policyDefaults)
-	}
-	if len(c.roleDefaults) > 0 {
-		ns.ACLs.RoleDefaults = namedLinks(c.roleDefaults)
-	}
+	ns.ACLs.PolicyDefaults = c.combineLinks(ns.ACLs.PolicyDefaults, policies)
+	ns.ACLs.RoleDefaults = c.combineLinks(ns.ACLs.RoleDefaults, roles)
 	return ns, nil
 }
 
-// namedLinks gives one link for each name.
-func namedLinks(names []string) []api.ACLLink {
-	links := make([]api.ACLLink, 0, len(names))
+// combineLinks gives the links of the flags. With -merge-acls, it adds them
+// to the current links. Without flags for the list, it keeps the list.
+func (c *cmd) combineLinks(current, fromFlags []api.ACLLink) []api.ACLLink {
+	if len(fromFlags) == 0 {
+		return current
+	}
+	if !c.mergeACLs {
+		return fromFlags
+	}
+	return append(current, fromFlags...)
+}
+
+// flagLinks gives one link for each ID and one link for each name.
+func flagLinks(ids, names []string) []api.ACLLink {
+	links := make([]api.ACLLink, 0, len(ids)+len(names))
+	for _, id := range ids {
+		links = append(links, api.ACLLink{ID: id})
+	}
 	for _, n := range names {
 		links = append(links, api.ACLLink{Name: n})
 	}
@@ -185,7 +212,9 @@ Usage: miso namespace create [options] -name <name>
 Usage: miso namespace update [options] -name <name>
 
   Change a namespace. The command changes only the fields of the flags
-  that you give.
+  that you give. The -meta flags replace the metadata, and the default
+  policy and role flags replace the defaults. Use -merge-meta and
+  -merge-acls to add to the current values.
 
   Example:
 
