@@ -94,14 +94,26 @@ func TestPartitionHTTP(t *testing.T) {
 	_, _, err = client.KV().Get("k", &api.QueryOptions{Partition: "bad_name"})
 	require.ErrorContains(t, err, "Invalid query parameter \"partition\"")
 
-	// The peerings and the gossip pools are not in the partitions yet.
+	// The peerings are not in the partitions yet.
 	_, _, err = client.Peerings().List(ctx, &api.QueryOptions{Partition: "tenant-a"})
 	require.ErrorContains(t, err, "the peerings are only in the default partition")
-	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/agent/members?partition=tenant-a", http.NoBody)
-	req.Header.Set("X-Miso-Token", "root")
-	resp = httptest.NewRecorder()
-	a.srv.h.ServeHTTP(resp, req)
-	require.Contains(t, resp.Body.String(), "no gossip pool for the partition")
+
+	// The members of a partition come from its gossip pool.
+	members := func(partition string) *httptest.ResponseRecorder {
+		membersReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/agent/members?partition="+partition, http.NoBody)
+		membersReq.Header.Set("X-Miso-Token", "root")
+		rec := httptest.NewRecorder()
+		a.srv.h.ServeHTTP(rec, membersReq)
+		return rec
+	}
+	retry.Run(t, func(r *retry.R) {
+		rec := members("tenant-a")
+		require.Equal(r, http.StatusOK, rec.Code, rec.Body.String())
+		require.Contains(r, rec.Body.String(), `"ap":"tenant-a"`)
+	})
+	_, _, err = parts.Create(ctx, &api.Partition{Name: "quiet", DisableGossip: true}, nil)
+	require.NoError(t, err)
+	require.Contains(t, members("quiet").Body.String(), "no gossip pool for the partition")
 
 	_, err = parts.Delete(ctx, "tenant-a", nil)
 	require.NoError(t, err)

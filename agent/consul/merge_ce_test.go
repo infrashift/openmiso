@@ -64,7 +64,29 @@ func TestMerge_CE_LAN(t *testing.T) {
 					partition: "part1",
 				}),
 			},
-			expect: `member 'node1' part of partition 'part1'; partitions are not supported yet`,
+			expect: `member 'node1' is in the partition 'part1'; this gossip pool is for the partition 'default'`,
+		},
+		"node of the partition of the pool": {
+			partition: "part1",
+			members: []*serf.Member{
+				makeTestNode(t, testMember{
+					dc:        "dc1",
+					name:      "node1",
+					build:     "0.7.5",
+					partition: "part1",
+				}),
+			},
+		},
+		"node of the default partition in the pool of a partition": {
+			partition: "part1",
+			members: []*serf.Member{
+				makeTestNode(t, testMember{
+					dc:    "dc1",
+					name:  "node1",
+					build: "0.7.5",
+				}),
+			},
+			expect: `member 'node1' is in the partition 'default'; this gossip pool is for the partition 'part1'`,
 		},
 	}
 

@@ -335,6 +335,13 @@ type Server struct {
 	// LAN pool of each partition by label (ADR-0025 step 6).
 	lanMux *labelmux.Mux
 
+	// lanPools has the LAN pool of each partition other than default.
+	// lanPoolsClosed is true after the shutdown of the pools. The lock
+	// guards both (ADR-0025 step 6).
+	lanPoolsLock   sync.RWMutex
+	lanPools       map[string]*lanPool
+	lanPoolsClosed bool
+
 	// serfWAN is the Serf cluster maintained between DC's
 	// which SHOULD only consist of Consul servers
 	serfWAN                *serf.Serf
@@ -483,6 +490,7 @@ func NewServer(config *Config, flat Deps, externalGRPCServer *grpc.Server, incom
 	if err != nil {
 		return nil, err
 	}
+	go s.runPartitionPools()
 	err = s.startReporters(&flat)
 	if err != nil {
 		return nil, err
@@ -536,6 +544,7 @@ func newServerState(config *Config, flat *Deps, externalGRPCServer *grpc.Server,
 		connPool:                flat.ConnPool,
 		grpcConnPool:            flat.GRPCConnPool,
 		eventChLAN:              make(chan serf.Event, serfEventChSize),
+		lanPools:                make(map[string]*lanPool),
 		eventChWAN:              make(chan serf.Event, serfEventChSize),
 		logger:                  serverLogger,
 		loggers:                 loggers,
@@ -1630,9 +1639,6 @@ func (s *Server) RemoveFailedNode(node string, prune bool, entMeta *acl.Enterpri
 		removeFn = (*serf.Serf).RemoveFailedNode
 	}
 
-	if err := requireServerGossipPartition(entMeta.PartitionOrDefault()); err != nil {
-		return err
-	}
 	wanNode := node
 
 	// The Serf WAN pool stores members as node.datacenter

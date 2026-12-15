@@ -246,6 +246,9 @@ func (s *Server) setupSerfConfig(opts setupSerfOptions) (*serf.Config, error) {
 		s.config.OverrideInitialSerfTags(conf.Tags)
 	}
 
+	if !opts.WAN && !acl.IsDefaultPartition(opts.Partition) {
+		conf.Tags["ap"] = acl.NormalizePartition(opts.Partition)
+	}
 	if !opts.WAN && opts.Segment == "" {
 		if err := s.attachLANRoute(conf, opts.Partition); err != nil {
 			return nil, err

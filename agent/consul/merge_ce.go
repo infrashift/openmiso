@@ -7,6 +7,8 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/serf/serf"
+
+	"github.com/infrashift/openmiso/acl"
 )
 
 func (md *lanMergeDelegate) enterpriseNotifyMergeMember(m *serf.Member) error {
@@ -14,9 +16,9 @@ func (md *lanMergeDelegate) enterpriseNotifyMergeMember(m *serf.Member) error {
 		return fmt.Errorf("member '%s' is a FIPS build; OpenMiso has no FIPS build",
 			m.Name)
 	}
-	if memberPartition := m.Tags["ap"]; memberPartition != "" {
-		return fmt.Errorf("member '%s' part of partition '%s'; partitions are not supported yet",
-			m.Name, memberPartition)
+	if memberPartition := m.Tags["ap"]; !acl.EqualPartitions(memberPartition, md.partition) {
+		return fmt.Errorf("member '%s' is in the partition '%s'; this gossip pool is for the partition '%s'",
+			m.Name, acl.PartitionOrDefault(memberPartition), acl.PartitionOrDefault(md.partition))
 	}
 	if segment := m.Tags["segment"]; segment != "" {
 		return fmt.Errorf("member '%s' part of segment '%s'; network segments are not supported yet",

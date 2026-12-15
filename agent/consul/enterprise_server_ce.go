@@ -38,8 +38,14 @@ func (s *Server) handleEnterpriseNativeTLSConn(alpnProto string, conn net.Conn) 
 	return false
 }
 
+// handleEnterpriseLeave leaves the LAN pool of each partition (ADR-0025
+// step 6).
 func (s *Server) handleEnterpriseLeave() {
-	return
+	for name, pool := range s.partitionPools() {
+		if err := pool.Leave(); err != nil {
+			s.logger.Error("failed to leave the LAN pool of the partition", "partition", name, "error", err)
+		}
+	}
 }
 
 // establishEnterpriseLeadership starts the namespace replication in a
@@ -97,6 +103,7 @@ func (s *Server) setupSerfLAN(config *Config) error {
 }
 
 func (s *Server) shutdownSerfLAN() {
+	s.shutdownPartitionPools()
 	if s.serfLAN != nil {
 		s.serfLAN.Shutdown()
 	}

@@ -77,6 +77,11 @@ change it.
 - A partition delete removes the data of the partition, then its
   namespaces, and then the partition. The leader does the deletes in
   batches (ADR-0025).
+- Each server runs a LAN gossip pool for each partition on the serf LAN
+  port. The pool of a partition uses the memberlist label
+  `partition:<name>`. `DisableGossip` stops the pool of a partition. The
+  members, join, force-leave and keyring operations accept a partition
+  (ADR-0025).
 - An auth method in the namespace `default` accepts `NamespaceRules`. The
   first rule that matches the identity of a login gives the namespace of the
   new token (ADR-0024).

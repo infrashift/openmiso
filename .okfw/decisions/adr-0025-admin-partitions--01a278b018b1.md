@@ -95,7 +95,8 @@ sources:
 - Each server starts the pool of each partition that has no delete request and no `DisableGossip`. It stops the pool when the partition gets a delete request or `DisableGossip`. Each server watches the partition table, not only the leader.
 - The merge check of a pool refuses a member with the tag of another partition.
 - The leader puts the members of the pool of a partition into the catalog of that partition.
-- The members, join, force-leave, event and keyring operations select the pool of the partition. A keyring operation changes the keys of each pool.
+- The members, join, force-leave, event and keyring operations select the pool of the partition. A keyring operation changes the keys of each pool. All the pools of a server share one keyring, so a pool that starts later has the current keys. Only the pool of `default` writes the keyring file.
+- A server finds the other servers in the pool of `default`. It joins its pool of a partition to the same pool on each of them.
 - A client agent sets `partition` in its configuration. It sets the label and the tag `ap` of its pool. A server refuses a `partition` other than `default`.
 
 #### Batches of step 6

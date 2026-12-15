@@ -31,23 +31,14 @@ func (s *Server) enterpriseValidateJoinWAN() error {
 	return nil // no-op
 }
 
-// requireServerGossipPartition refuses a gossip operation in a partition
-// other than default. The servers have only the gossip pool of default
-// until step 6 of ADR-0025 adds a pool for each partition.
-func requireServerGossipPartition(partition string) error {
-	if acl.IsDefaultPartition(partition) {
-		return nil
-	}
-	return fmt.Errorf("%w: the servers have no gossip pool for the partition %q", acl.ErrPartitionNotFound, partition)
-}
-
 // JoinLAN joins the server to the LAN gossip pool of the datacenter. Each
 // target address is the Serf LAN address of a node in the datacenter.
 func (s *Server) JoinLAN(addrs []string, entMeta *acl.EnterpriseMeta) (int, error) {
-	if err := requireServerGossipPartition(entMeta.PartitionOrDefault()); err != nil {
+	pool, err := s.lanPoolOf(entMeta.PartitionOrDefault())
+	if err != nil {
 		return 0, err
 	}
-	return s.serfLAN.Join(addrs, true)
+	return pool.Join(addrs, true)
 }
 
 // removeFailedNode is used to remove a failed node from the cluster
@@ -70,7 +61,11 @@ func (s *Server) removeFailedNode(
 	var merr error
 
 	if node != "" {
-		if found, err := maybeRemove(s.serfLAN, node); err != nil {
+		pool, err := s.lanPoolOf(entMeta.PartitionOrDefault())
+		if err != nil {
+			return err
+		}
+		if found, err := maybeRemove(pool, node); err != nil {
 			merr = multierror.Append(merr, fmt.Errorf("could not remove failed node from LAN: %w", err))
 		} else if found {
 			foundAny = true
@@ -116,10 +111,11 @@ func (s *Server) LANMembers(filter LANMemberFilter) ([]serf.Member, error) {
 	if filter.Segment != "" {
 		return nil, structs.ErrSegmentsNotSupported
 	}
-	if err := requireServerGossipPartition(filter.PartitionOrDefault()); err != nil {
+	pool, err := s.lanPoolOf(filter.PartitionOrDefault())
+	if err != nil {
 		return nil, err
 	}
-	return s.LANMembersInAgentPartition(), nil
+	return pool.Members(), nil
 }
 
 func (s *Server) GetMatchingLANCoordinate(_, _ string) (*coordinate.Coordinate, error) {
@@ -148,6 +144,13 @@ func (s *Server) DoWithLANSerfs(
 	err := fn("", "", s.serfLAN)
 	if err != nil {
 		return errorFn("", "", err)
+	}
+	for name, pool := range s.partitionPools() {
+		if err := fn(name, PoolKindPartition, pool); err != nil {
+			if wrapped := errorFn(name, PoolKindPartition, err); wrapped != nil {
+				return wrapped
+			}
+		}
 	}
 	return nil
 }
