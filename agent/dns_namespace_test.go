@@ -36,7 +36,7 @@ func TestDNS_ParseLocality_Namespaces(t *testing.T) {
 		"ns and peer labels":  {[]string{"team-a", "ns", "east", "peer"}, want{ok: true, namespace: "team-a", peer: "east"}},
 		"ns, ap and dc":       {[]string{"team-a", "ns", "default", "ap", "dc2", "dc"}, want{ok: true, namespace: "team-a", datacenter: "dc2"}},
 		"dc label":            {[]string{"dc2", "dc"}, want{ok: true, namespace: "default", datacenter: "dc2"}},
-		"other partition":     {[]string{"team-a", "ns", "other", "ap"}, want{}},
+		"other partition":     {[]string{"team-a", "ns", "other", "ap"}, want{ok: true, namespace: "team-a"}},
 		"bad namespace":       {[]string{"team_a", "ns"}, want{}},
 		"bad unlabeled ns":    {[]string{"-team", "dc2"}, want{}},
 		"wildcard namespace":  {[]string{"*", "ns"}, want{}},

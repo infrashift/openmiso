@@ -88,6 +88,10 @@ change it.
   refuses the setting (ADR-0025).
 - A request for a partition that does not exist gets a 400 response, not a
   500 response.
+- A DNS query accepts the label `<partition>.ap`. A query without the
+  label uses the partition of the agent. The canonical DNS names of a
+  service and a node outside the default partition have the `.ap` label
+  (ADR-0025).
 - An auth method in the namespace `default` accepts `NamespaceRules`. The
   first rule that matches the identity of a login gives the namespace of the
   new token (ADR-0024).

@@ -1,0 +1,127 @@
+// Copyright (c) HashiCorp, Inc.
+// SPDX-License-Identifier: MPL-2.0
+
+package agent
+
+import (
+	"testing"
+
+	"github.com/miekg/dns"
+	"github.com/stretchr/testify/require"
+
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/testrpc"
+)
+
+func TestDNS_ParseLocality_Partitions(t *testing.T) {
+	t.Parallel()
+	type want struct {
+		ok                   bool
+		namespace, partition string
+		datacenter           string
+	}
+	cases := map[string]struct {
+		labels []string
+		want   want
+	}{
+		"partition":              {[]string{"p1", "ap"}, want{ok: true, namespace: "default", partition: "p1"}},
+		"ns before ap":           {[]string{"team-a", "ns", "p1", "ap", "dc2", "dc"}, want{ok: true, namespace: "team-a", partition: "p1", datacenter: "dc2"}},
+		"ap before ns":           {[]string{"p1", "ap", "team-a", "ns"}, want{ok: true, namespace: "team-a", partition: "p1"}},
+		"uppercase partition":    {[]string{"P1", "ap"}, want{ok: true, namespace: "default", partition: "p1"}},
+		"default partition":      {[]string{"Default", "ap"}, want{ok: true, namespace: "default", partition: "default"}},
+		"wildcard partition":     {[]string{"*", "ap"}, want{}},
+		"bad partition":          {[]string{"-p1", "ap"}, want{}},
+		"partition two times":    {[]string{"p1", "ap", "p2", "ap"}, want{}},
+		"partition and peer":     {[]string{"p1", "ap", "east", "peer"}, want{ok: true, namespace: "default", partition: "p1"}},
+		"agent partition stays":  {[]string{"team-a", "dc2"}, want{ok: true, namespace: "team-a", partition: "p9"}},
+		"agent partition change": {[]string{"default", "ap"}, want{ok: true, namespace: "default", partition: "default"}},
+	}
+	d := &DNSServer{defaultEnterpriseMeta: acl.NewEnterpriseMetaWithPartition("p9", "")}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, ok := d.parseLocality(tc.labels, nil)
+			require.Equal(t, tc.want.ok, ok)
+			if !ok {
+				return
+			}
+			require.Equal(t, tc.want.namespace, got.NamespaceOrDefault())
+			require.Equal(t, tc.want.partition, got.PartitionOrDefault())
+			require.Equal(t, tc.want.datacenter, got.datacenter)
+		})
+	}
+}
+
+func TestDNS_CanonicalNames_Partitions(t *testing.T) {
+	t.Parallel()
+	p1 := acl.NewEnterpriseMetaWithPartition("p1", "")
+	require.Equal(t, "web.service.dc1.miso", serviceCanonicalDNSName("web", "dc1", "miso", nil))
+	require.Equal(t, "web.service.default.ns.p1.ap.dc1.dc.miso", serviceCanonicalDNSName("web", "dc1", "miso", &p1))
+	lookup := serviceLookup{Datacenter: "dc1", EnterpriseMeta: p1}
+	require.Equal(t, "n1.node.p1.ap.dc1.dc.miso", nodeCanonicalDNSName(&lookup, "n1", "miso"))
+	lookup.EnterpriseMeta = acl.EnterpriseMeta{}
+	require.Equal(t, "n1.node.dc1.miso", nodeCanonicalDNSName(&lookup, "n1", "miso"))
+}
+
+// TestDNS_Partitions resolves a service and a node of a partition with the
+// .ap labels of ADR-0025.
+func TestDNS_Partitions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	a := NewTestAgent(t, "")
+	t.Cleanup(func() {
+		if err := a.Shutdown(); err != nil {
+			t.Logf("failed to stop the agent: %v", err)
+		}
+	})
+	testrpc.WaitForLeader(t, a.RPC, "dc1")
+	var created structs.Partition
+	upsert := structs.PartitionApplyRequest{Datacenter: "dc1", Op: structs.PartitionOpUpsert, Partition: structs.Partition{Name: "p1"}}
+	require.NoError(t, a.RPC(t.Context(), "Partition.Apply", &upsert, &created))
+
+	p1 := acl.NewEnterpriseMetaWithPartition("p1", "")
+	regs := []*structs.RegisterRequest{
+		{
+			Datacenter: "dc1", Node: "node-default", Address: "198.18.0.20",
+			Service: &structs.NodeService{Service: "web", Port: 80},
+		},
+		{
+			Datacenter: "dc1", Node: "node-p1", Address: "198.18.0.30", EnterpriseMeta: p1,
+			Service: &structs.NodeService{Service: "web", Port: 80, EnterpriseMeta: p1},
+		},
+	}
+	for _, reg := range regs {
+		var out struct{}
+		require.NoError(t, a.RPC(t.Context(), "Catalog.Register", reg, &out))
+	}
+
+	for question, expect := range map[string][]string{
+		"web.service.miso.":                        {"198.18.0.20"},
+		"web.service.default.ap.miso.":             {"198.18.0.20"},
+		"web.service.p1.ap.miso.":                  {"198.18.0.30"},
+		"web.service.default.ns.p1.ap.dc1.dc.miso": {"198.18.0.30"},
+		"node-p1.node.p1.ap.miso.":                 {"198.18.0.30"},
+		"node-p1.node.p1.ap.dc1.dc.miso.":          {"198.18.0.30"},
+		"node-p1.node.miso.":                       {},
+		"node-default.node.p1.ap.miso.":            {},
+		"web.service.nope.ap.miso.":                {},
+	} {
+		t.Run(question, func(t *testing.T) {
+			require.ElementsMatch(t, expect, dnsAnswerA(t, a, dns.Fqdn(question)))
+		})
+	}
+
+	t.Run("SRV target", func(t *testing.T) {
+		m := new(dns.Msg)
+		m.SetQuestion("web.service.p1.ap.miso.", dns.TypeSRV)
+		in, _, err := new(dns.Client).Exchange(m, a.DNSAddr())
+		require.NoError(t, err)
+		require.Len(t, in.Answer, 1)
+		srv, ok := in.Answer[0].(*dns.SRV)
+		require.True(t, ok)
+		require.Equal(t, "node-p1.node.p1.ap.dc1.dc.miso.", srv.Target)
+	})
+}

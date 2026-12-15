@@ -8,7 +8,6 @@ import (
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/config"
-	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // enterpriseDNSConfig holds the Enterprise DNS settings. CE has none.
@@ -25,18 +24,15 @@ const (
 	localityKeyPeer       = "peer"
 	localityKeyNamespace  = "ns"
 	localityKeyPartition  = "ap"
-
-	// dnsDefaultPartition is the only partition name that a DNS query
-	// accepts. acl.DefaultPartitionName is "" in OpenMiso.
-	dnsDefaultPartition = "default"
 )
 
 // maxLocalityLabels is the largest number of locality labels: one value and
 // one key for each of ns, ap, and dc or peer.
 const maxLocalityLabels = 6
 
-// parseLocality gets the namespace and the peer name or the datacenter from
-// the labels of a DNS query (ADR-0024). It accepts these forms:
+// parseLocality gets the namespace, the partition and the peer name or the
+// datacenter from the labels of a DNS query (ADR-0024, ADR-0025). It
+// accepts these forms:
 //   - no labels;
 //   - <datacenter or peer>;
 //   - <namespace>.<datacenter or peer>;
@@ -44,7 +40,8 @@ const maxLocalityLabels = 6
 //
 // A label without a key can hold a peer name or a datacenter, so the
 // function returns it as "peerOrDatacenter". The caller or the RPC handler
-// decides which one it is. A query without a namespace uses "default".
+// decides which one it is. A query without a namespace uses "default". A
+// query without a partition uses the partition of the agent.
 func (d *DNSServer) parseLocality(labels []string, _ *dnsConfig) (queryLocality, bool) {
 	locality := queryLocality{EnterpriseMeta: d.defaultEnterpriseMeta}
 	switch {
@@ -77,8 +74,8 @@ func isLocalityKey(label string) bool {
 }
 
 // parseLocalityPairs parses labels as pairs of <value>.<key>. Each key can
-// occur one time. The partition must be "default", and a query cannot have
-// both a datacenter and a peer. It changes locality and gives a copy of it.
+// occur one time, and a query cannot have both a datacenter and a peer. It
+// changes locality and gives a copy of it.
 func parseLocalityPairs(locality *queryLocality, labels []string) (queryLocality, bool) {
 	seen := make(map[string]bool, len(labels)/2)
 	for i := 0; i < len(labels); i += 2 {
@@ -96,7 +93,7 @@ func parseLocalityPairs(locality *queryLocality, labels []string) (queryLocality
 		case localityKeyNamespace:
 			ok = setLocalityNamespace(locality, value)
 		case localityKeyPartition:
-			ok = value == dnsDefaultPartition
+			ok = setLocalityPartition(locality, value)
 		default:
 			ok = false
 		}
@@ -112,11 +109,24 @@ func parseLocalityPairs(locality *queryLocality, labels []string) (queryLocality
 
 // setLocalityNamespace sets the namespace of the locality. It gives false
 // when name is not a valid namespace name. The wildcard is not valid.
+// The function keeps the partition of the locality.
 func setLocalityNamespace(locality *queryLocality, name string) bool {
 	if acl.ValidateNamespaceName(name) != nil {
 		return false
 	}
-	locality.EnterpriseMeta = structs.NewEnterpriseMetaInDefaultPartition(name)
+	locality.EnterpriseMeta = acl.NewEnterpriseMetaWithPartition(locality.PartitionOrEmpty(), name)
+	return true
+}
+
+// setLocalityPartition sets the partition of the locality (ADR-0025 step 7).
+// It keeps the namespace of the locality. It gives false when name is not a
+// valid partition name. The wildcard is not valid.
+func setLocalityPartition(locality *queryLocality, name string) bool {
+	partition := acl.NormalizePartition(name)
+	if partition != "" && acl.ValidatePartitionName(partition) != nil {
+		return false
+	}
+	locality.EnterpriseMeta = acl.NewEnterpriseMetaWithPartition(partition, locality.NamespaceOrEmpty())
 	return true
 }
 
@@ -132,13 +142,20 @@ func (d *DNSServer) parseSamenessGroupLocality(cfg *dnsConfig, labels []string) 
 
 // serviceCanonicalDNSName returns the canonical DNS name of a service. A
 // service outside the default namespace gets the form
-// <name>.service.<namespace>.ns.<datacenter>.dc.<domain> (ADR-0024).
+// <name>.service.<namespace>.ns.<datacenter>.dc.<domain> (ADR-0024). A
+// service outside the default partition gets the form
+// <name>.service.<namespace>.ns.<partition>.ap.<datacenter>.dc.<domain>
+// (ADR-0025).
 func serviceCanonicalDNSName(name, datacenter, domain string, entMeta *acl.EnterpriseMeta) string {
-	if entMeta == nil || entMeta.InDefaultNamespace() {
+	if entMeta == nil || (entMeta.InDefaultNamespace() && entMeta.InDefaultPartition()) {
 		return fmt.Sprintf("%s.%s.%s.%s", name, queryKindService, datacenter, domain)
 	}
-	return fmt.Sprintf("%s.%s.%s.%s.%s.%s.%s", name, queryKindService, entMeta.NamespaceOrDefault(),
-		localityKeyNamespace, datacenter, localityKeyDatacenter, domain)
+	if entMeta.InDefaultPartition() {
+		return fmt.Sprintf("%s.%s.%s.%s.%s.%s.%s", name, queryKindService, entMeta.NamespaceOrDefault(),
+			localityKeyNamespace, datacenter, localityKeyDatacenter, domain)
+	}
+	return fmt.Sprintf("%s.%s.%s.%s.%s.%s.%s.%s.%s", name, queryKindService, entMeta.NamespaceOrDefault(),
+		localityKeyNamespace, entMeta.PartitionOrDefault(), localityKeyPartition, datacenter, localityKeyDatacenter, domain)
 }
 
 // nodeCanonicalDNSName returns the canonical DNS name of a node.
@@ -150,6 +167,12 @@ func nodeCanonicalDNSName(lookup *serviceLookup, nodeName, respDomain string) st
 			nodeName,
 			lookup.PeerName,
 			respDomain)
+	}
+	// A node outside the default partition gets the form
+	// <node>.node.<partition>.ap.<datacenter>.dc.<domain> (ADR-0025).
+	if !lookup.InDefaultPartition() {
+		return fmt.Sprintf("%s.node.%s.%s.%s.%s.%s", nodeName, lookup.PartitionOrDefault(), localityKeyPartition,
+			lookup.Datacenter, localityKeyDatacenter, respDomain)
 	}
 	// Return a simpler format for non-peering nodes.
 	return fmt.Sprintf("%s.node.%s.%s", nodeName, lookup.Datacenter, respDomain)
