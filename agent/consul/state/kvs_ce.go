@@ -4,8 +4,8 @@
 package state
 
 import (
-	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/go-memdb"
 
@@ -22,22 +22,26 @@ func kvsIndexer() indexerSingleWithPrefix[singleValueID, singleValueID, any] {
 	}
 }
 
-// prefixIndexForIDValue gives the prefix key of a KV query.
+// prefixIndexForIDValue gives the prefix key of a KV query: the namespace
+// with a null terminator, then the prefix of the key without a terminator.
+// A KV query cannot use the wildcard namespace, because the namespace comes
+// first in the key (ADR-0024).
 func prefixIndexForIDValue(arg interface{}) ([]byte, error) {
 	switch v := arg.(type) {
-	// DeletePrefix gives a string. Use it as it is.
+	// DeletePrefix gives a string from kvsPrefixKey. Use it as it is.
 	case string:
 		return []byte(v), nil
 	case acl.EnterpriseMeta:
 		return nil, nil
 	case singleValueID:
-		var b indexBuilder
-		if v.IDValue() != "" {
-			// Remove the null terminator, so the key matches as a prefix.
-			b.String(v.IDValue())
+		ns := strings.ToLower(v.NamespaceOrDefault())
+		if ns == acl.WildcardName {
+			return nil, fmt.Errorf("a KV query cannot use the wildcard namespace")
 		}
-		prefix := bytes.Trim(b.Bytes(), "\x00")
-		return prefix, nil
+		var b indexBuilder
+		b.String(ns)
+		b.Raw([]byte(v.IDValue()))
+		return b.Bytes(), nil
 	}
 	return nil, fmt.Errorf("unexpected type %T for singleValueID prefix index", arg)
 }
@@ -63,11 +67,11 @@ func insertKVTxn(tx WriteTxn, entry *structs.DirEntry, updateMax, _ bool) error 
 
 // kvsListEntriesTxn gives the KV entries with the prefix and the highest
 // ModifyIndex of the entries.
-func kvsListEntriesTxn(tx ReadTxn, ws memdb.WatchSet, prefix string, _ acl.EnterpriseMeta) (uint64, structs.DirEntries, error) {
+func kvsListEntriesTxn(tx ReadTxn, ws memdb.WatchSet, prefix string, entMeta acl.EnterpriseMeta) (uint64, structs.DirEntries, error) {
 	var ents structs.DirEntries
 	var lindex uint64
 
-	entries, err := tx.Get(tableKVs, indexID+"_prefix", prefix)
+	entries, err := tx.Get(tableKVs, indexID+"_prefix", Query{Value: prefix, EnterpriseMeta: entMeta})
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed kvs lookup: %w", err)
 	}
@@ -86,7 +90,7 @@ func kvsListEntriesTxn(tx ReadTxn, ws memdb.WatchSet, prefix string, _ acl.Enter
 // kvsDeleteTreeTxn deletes each KV entry with the prefix, in the
 // transaction tx. It adds one tombstone for the prefix.
 func (s *Store) kvsDeleteTreeTxn(tx WriteTxn, idx uint64, prefix string, entMeta *acl.EnterpriseMeta) error {
-	deleted, err := tx.DeletePrefix(tableKVs, indexID+"_prefix", prefix)
+	deleted, err := tx.DeletePrefix(tableKVs, indexID+"_prefix", kvsPrefixKey(prefix, entMeta))
 	if err != nil {
 		return fmt.Errorf("failed recursive deleting kvs entry: %w", err)
 	}

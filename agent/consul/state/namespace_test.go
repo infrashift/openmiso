@@ -301,3 +301,146 @@ func TestStore_NamespaceVirtualIPsAndKindNames(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, names, 2, "each namespace has its own row")
 }
+
+func TestStore_NamespaceSessions(t *testing.T) {
+	s := testNamespacedCatalog(t)
+	teamA := acl.EnterpriseMeta{Namespace: "team-a"}
+
+	err := s.SessionCreate(20, &structs.Session{
+		ID: "11111111-2222-3333-4444-555555555555", Node: "n1",
+		EnterpriseMeta: acl.EnterpriseMeta{Namespace: "missing"},
+	})
+	require.ErrorIs(t, err, acl.ErrNamespaceNotFound)
+
+	sess := &structs.Session{
+		ID:             "aaaaaaaa-2222-3333-4444-555555555555",
+		Node:           "n1",
+		NodeChecks:     []string{"serf"},
+		ServiceChecks:  []structs.ServiceCheck{{ID: "web-check"}},
+		EnterpriseMeta: teamA,
+	}
+	require.NoError(t, s.SessionCreate(21, sess))
+
+	_, got, err := s.SessionGet(nil, sess.ID, nil)
+	require.NoError(t, err)
+	require.Nil(t, got, "a read in another namespace does not find the session")
+	_, got, err = s.SessionGet(nil, sess.ID, &teamA)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+
+	_, list, err := s.SessionList(nil, nil)
+	require.NoError(t, err)
+	require.Empty(t, list)
+	_, list, err = s.SessionListAll(nil)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	_, list, err = s.NodeSessions(nil, "n1", &teamA)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+
+	require.NoError(t, s.SessionDestroy(22, sess.ID, nil), "a destroy in another namespace does nothing")
+	_, got, err = s.SessionGet(nil, sess.ID, acl.WildcardEnterpriseMeta())
+	require.NoError(t, err)
+	require.NotNil(t, got)
+
+	// The service check of the default namespace has the same ID. It does not
+	// end the session.
+	require.NoError(t, s.EnsureCheck(23, &structs.HealthCheck{
+		Node: "n1", CheckID: "web-check", ServiceID: "web1", ServiceName: "web", Status: "critical",
+	}))
+	_, got, err = s.SessionGet(nil, sess.ID, &teamA)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+
+	require.NoError(t, s.EnsureCheck(24, &structs.HealthCheck{
+		Node: "n1", CheckID: "web-check", ServiceID: "web1", ServiceName: "web", Status: "critical",
+		EnterpriseMeta: teamA,
+	}))
+	_, got, err = s.SessionGet(nil, sess.ID, &teamA)
+	require.NoError(t, err)
+	require.Nil(t, got, "a critical check of the session ends the session")
+}
+
+func TestStore_NamespaceSessionsDeleteNode(t *testing.T) {
+	s := testNamespacedCatalog(t)
+	teamA := acl.EnterpriseMeta{Namespace: "team-a"}
+	sess := &structs.Session{ID: "bbbbbbbb-2222-3333-4444-555555555555", Node: "n1", EnterpriseMeta: teamA}
+	require.NoError(t, s.SessionCreate(20, sess))
+
+	require.NoError(t, s.DeleteNode(21, "n1", nil, ""))
+	_, got, err := s.SessionGet(nil, sess.ID, acl.WildcardEnterpriseMeta())
+	require.NoError(t, err)
+	require.Nil(t, got, "a node delete removes the sessions of each namespace")
+}
+
+func TestStore_NamespaceKVs(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	teamA := acl.EnterpriseMeta{Namespace: "team-a"}
+
+	require.NoError(t, s.KVSSet(2, &structs.DirEntry{Key: "app/one", Value: []byte("d")}))
+	require.NoError(t, s.KVSSet(3, &structs.DirEntry{Key: "app/one", Value: []byte("a"), EnterpriseMeta: teamA}))
+	require.NoError(t, s.KVSSet(4, &structs.DirEntry{Key: "app/two", Value: []byte("a2"), EnterpriseMeta: teamA}))
+
+	_, e, err := s.KVSGet(nil, "app/one", nil)
+	require.NoError(t, err)
+	require.Equal(t, "d", string(e.Value))
+	_, e, err = s.KVSGet(nil, "app/one", &teamA)
+	require.NoError(t, err)
+	require.Equal(t, "a", string(e.Value))
+
+	_, list, err := s.KVSList(nil, "app/", &teamA)
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+	_, list, err = s.KVSList(nil, "", nil)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+
+	_, _, err = s.KVSList(nil, "app/", acl.WildcardEnterpriseMeta())
+	require.ErrorContains(t, err, "wildcard")
+
+	require.NoError(t, s.KVSDeleteTree(5, "app/", &teamA))
+	_, list, err = s.KVSList(nil, "app/", &teamA)
+	require.NoError(t, err)
+	require.Empty(t, list)
+	_, e, err = s.KVSGet(nil, "app/one", nil)
+	require.NoError(t, err)
+	require.NotNil(t, e, "a tree delete in team-a does not remove the keys of default")
+
+	idx, _, err := s.KVSList(nil, "app/", &teamA)
+	require.NoError(t, err)
+	require.Equal(t, uint64(5), idx, "the tombstone of the namespace gives the index")
+}
+
+func TestStore_NamespaceKVWriteChecks(t *testing.T) {
+	s := testStateStore(t)
+	missing := acl.EnterpriseMeta{Namespace: "missing"}
+
+	err := s.KVSSet(1, &structs.DirEntry{Key: "k", EnterpriseMeta: missing})
+	require.ErrorIs(t, err, acl.ErrNamespaceNotFound)
+
+	_, err = s.KVSSetCAS(1, &structs.DirEntry{Key: "k", EnterpriseMeta: missing})
+	require.ErrorIs(t, err, acl.ErrNamespaceNotFound)
+
+	_, err = s.KVSLock(1, &structs.DirEntry{Key: "k", Session: "x", EnterpriseMeta: missing})
+	require.ErrorIs(t, err, acl.ErrNamespaceNotFound)
+
+	results, errs := s.TxnRW(1, structs.TxnOps{{KV: &structs.TxnKVOp{
+		Verb:   "set",
+		DirEnt: structs.DirEntry{Key: "k", EnterpriseMeta: missing},
+	}}})
+	require.Nil(t, results)
+	require.Len(t, errs, 1)
+	require.Contains(t, errs[0].Error(), "namespace not found")
+}
+
+func TestDelay_Namespaces(t *testing.T) {
+	d := NewDelay()
+	teamA := &acl.EnterpriseMeta{Namespace: "team-a"}
+	now := time.Now()
+	d.SetExpiration("lock", now, time.Minute, teamA)
+
+	require.True(t, d.GetExpiration("lock", nil).IsZero(), "the delay of team-a does not apply to default")
+	require.Equal(t, now.Add(time.Minute), d.GetExpiration("lock", teamA))
+	require.Equal(t, now.Add(time.Minute), d.GetExpiration("lock", &acl.EnterpriseMeta{Namespace: "TEAM-A"}))
+}

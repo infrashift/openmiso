@@ -168,6 +168,31 @@ func (s *Session) CheckIDs() []types.CheckID {
 	return checks
 }
 
+// NamespacedCheckIDs gives each check of the session with its namespace
+// (ADR-0024). The node checks and the checks of the old Checks field are in
+// the default namespace. A service check without a namespace is in the
+// namespace of the session.
+func (s *Session) NamespacedCheckIDs() []CheckID {
+	checks := make([]CheckID, 0, len(s.Checks)+len(s.NodeChecks)+len(s.ServiceChecks))
+	for _, c := range s.Checks {
+		checks = append(checks, CheckID{ID: c})
+	}
+	for _, c := range s.NodeChecks {
+		checks = append(checks, CheckID{ID: types.CheckID(c)})
+	}
+	for _, c := range s.ServiceChecks {
+		ns := c.Namespace
+		if ns == "" {
+			ns = s.NamespaceOrEmpty()
+		}
+		checks = append(checks, CheckID{
+			ID:             types.CheckID(c.ID),
+			EnterpriseMeta: acl.NewEnterpriseMetaWithPartition("", ns),
+		})
+	}
+	return checks
+}
+
 func (t *Intention) HasWildcardSource() bool {
 	return t.SourceName == WildcardSpecifier
 }

@@ -3231,7 +3231,7 @@ func setVersionMeta(dump *structs.NodeInfo, ns *structs.NodeService) {
 func checkSessionsTxn(tx ReadTxn, hc *structs.HealthCheck) ([]*sessionCheck, error) {
 	mappings, err := tx.Get(tableSessionChecks, indexNodeCheck, MultiQuery{
 		Value:          []string{hc.Node, string(hc.CheckID)},
-		EnterpriseMeta: *structs.DefaultEnterpriseMetaInPartition(hc.PartitionOrDefault()),
+		EnterpriseMeta: hc.EnterpriseMeta,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed session checks lookup: %w", err)

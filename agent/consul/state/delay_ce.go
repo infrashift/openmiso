@@ -4,6 +4,7 @@
 package state
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -21,7 +22,8 @@ import (
 // accepts gives a different FSM. Only the leader checks the delay, and the
 // followers apply the Raft log as it is.
 type Delay struct {
-	// delay maps each key to the end time of its delay.
+	// delay maps each namespace and key to the end time of its delay. See
+	// delayKey.
 	delay map[string]time.Time
 
 	// lock protects the delay map.
@@ -35,23 +37,30 @@ func NewDelay() *Delay {
 
 // GetExpiration gives the end time of the lock delay of a key. Only the
 // leader checks it, not KVSLock, because the clocks of the servers differ.
-func (d *Delay) GetExpiration(key string, _ *acl.EnterpriseMeta) time.Time {
+func (d *Delay) GetExpiration(key string, entMeta *acl.EnterpriseMeta) time.Time {
 	d.lock.RLock()
-	expires := d.delay[key]
+	expires := d.delay[delayKey(key, entMeta)]
 	d.lock.RUnlock()
 	return expires
 }
 
+// delayKey gives the map key of a KV key. Two namespaces can have the same
+// KV key, so the map key has the namespace too (ADR-0024).
+func delayKey(key string, entMeta *acl.EnterpriseMeta) string {
+	return strings.ToLower(entMeta.NamespaceOrDefault()) + null + key
+}
+
 // SetExpiration sets the end time of the lock delay of a key to now plus
 // delay.
-func (d *Delay) SetExpiration(key string, now time.Time, delay time.Duration, _ *acl.EnterpriseMeta) {
+func (d *Delay) SetExpiration(key string, now time.Time, delay time.Duration, entMeta *acl.EnterpriseMeta) {
 	d.lock.Lock()
 	defer d.lock.Unlock()
 
-	d.delay[key] = now.Add(delay)
+	mapKey := delayKey(key, entMeta)
+	d.delay[mapKey] = now.Add(delay)
 	time.AfterFunc(delay, func() {
 		d.lock.Lock()
-		delete(d.delay, key)
+		delete(d.delay, mapKey)
 		d.lock.Unlock()
 	})
 }

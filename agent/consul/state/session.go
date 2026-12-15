@@ -109,6 +109,7 @@ func indexFromNodeCheckIDSession(e *sessionCheck) ([]byte, error) {
 		return nil, errMissingValueForIndex
 	}
 	b.String(v)
+	addNamespace(&b, e.CheckID.NamespaceOrDefault())
 
 	v = strings.ToLower(e.Session)
 	if v == "" {
@@ -254,6 +255,9 @@ func sessionCreateTxn(tx WriteTxn, idx uint64, sess *structs.Session) error {
 		return ErrMissingNode
 	}
 
+	if err := namespaceWriteCheckTxn(tx, &sess.EnterpriseMeta); err != nil {
+		return err
+	}
 	if err := validateSessionChecksTxn(tx, sess); err != nil {
 		return err
 	}
@@ -275,16 +279,31 @@ func (s *Store) SessionGet(ws memdb.WatchSet, sessionID string, entMeta *acl.Ent
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-	watchCh, session, err := tx.FirstWatch(tableSessions, indexID, Query{Value: sessionID, EnterpriseMeta: *entMeta})
+	watchCh, raw, err := tx.FirstWatch(tableSessions, indexID, Query{Value: sessionID, EnterpriseMeta: *entMeta})
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed session lookup: %w", err)
 	}
 	ws.Add(watchCh)
 
-	if session != nil {
-		return idx, asType[*structs.Session](session), nil
+	if session := sessionInNamespace(raw, entMeta); session != nil {
+		return idx, session, nil
 	}
 	return idx, nil, nil
+}
+
+// sessionInNamespace gives the session of raw when it is in the namespace
+// of entMeta, or nil. The session ID is unique in all namespaces, so the ID
+// index has no namespace part (ADR-0024).
+func sessionInNamespace(raw interface{}, entMeta *acl.EnterpriseMeta) *structs.Session {
+	if raw == nil {
+		return nil
+	}
+	session := asType[*structs.Session](raw)
+	ns := strings.ToLower(entMeta.NamespaceOrDefault())
+	if ns != acl.WildcardName && ns != strings.ToLower(session.NamespaceOrDefault()) {
+		return nil
+	}
+	return session
 }
 
 // NodeSessions gives the active sessions of a node and the index of the
@@ -326,16 +345,16 @@ func (s *Store) deleteSessionTxn(tx WriteTxn, idx uint64, sessionID string, entM
 	if err != nil {
 		return fmt.Errorf("failed session lookup: %w", err)
 	}
-	if raw == nil {
+	session := sessionInNamespace(raw, entMeta)
+	if session == nil {
 		return nil
 	}
 
 	// Delete the session and write the new index.
-	session := asType[*structs.Session](raw)
 	if err := sessionDeleteWithSession(tx, session, idx); err != nil {
 		return fmt.Errorf("failed deleting session: %w", err)
 	}
-	if err := s.invalidateSessionKeysTxn(tx, idx, session, entMeta); err != nil {
+	if err := s.invalidateSessionKeysTxn(tx, idx, session); err != nil {
 		return err
 	}
 	if err := deleteSessionChecksTxn(tx, sessionID, entMeta); err != nil {
@@ -347,7 +366,7 @@ func (s *Store) deleteSessionTxn(tx WriteTxn, idx uint64, sessionID string, entM
 // invalidateSessionKeysTxn releases or deletes each KV entry that the
 // session holds, as the behavior of the session tells. Each key gets the
 // lock delay of the session.
-func (s *Store) invalidateSessionKeysTxn(tx WriteTxn, idx uint64, session *structs.Session, entMeta *acl.EnterpriseMeta) error {
+func (s *Store) invalidateSessionKeysTxn(tx WriteTxn, idx uint64, session *structs.Session) error {
 	// A session without keys still needs a known behavior.
 	if session.Behavior != structs.SessionKeysRelease && session.Behavior != structs.SessionKeysDelete {
 		return fmt.Errorf("unknown session behavior %#v", session.Behavior)
@@ -366,12 +385,14 @@ func (s *Store) invalidateSessionKeysTxn(tx WriteTxn, idx uint64, session *struc
 		kvs = append(kvs, asType[*structs.DirEntry](raw))
 	}
 
+	// Each key uses its own namespace. A session can hold keys of another
+	// namespace.
 	for _, entry := range kvs {
-		if err := s.invalidateSessionKeyTxn(tx, idx, session.Behavior, entry, entMeta); err != nil {
+		if err := s.invalidateSessionKeyTxn(tx, idx, session.Behavior, entry, &entry.EnterpriseMeta); err != nil {
 			return err
 		}
 		if delay > 0 {
-			s.lockDelay.SetExpiration(entry.Key, now, delay, entMeta)
+			s.lockDelay.SetExpiration(entry.Key, now, delay, &entry.EnterpriseMeta)
 		}
 	}
 	return nil

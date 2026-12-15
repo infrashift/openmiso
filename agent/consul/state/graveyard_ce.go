@@ -29,9 +29,12 @@ func (g *Graveyard) insertTombstoneWithTxn(tx WriteTxn, _ string, stone *Tombsto
 
 // GetMaxIndexTxn gives the highest index of the tombstones with a key that
 // starts with the prefix.
-func (g *Graveyard) GetMaxIndexTxn(tx ReadTxn, prefix string, _ *acl.EnterpriseMeta) (uint64, error) {
+func (g *Graveyard) GetMaxIndexTxn(tx ReadTxn, prefix string, entMeta *acl.EnterpriseMeta) (uint64, error) {
 	var lindex uint64
-	q := Query{Value: prefix, EnterpriseMeta: *structs.DefaultEnterpriseMetaInDefaultPartition()}
+	if entMeta == nil {
+		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
+	}
+	q := Query{Value: prefix, EnterpriseMeta: *entMeta}
 	stones, err := tx.Get(tableTombstones, indexID+"_prefix", q)
 	if err != nil {
 		return 0, fmt.Errorf("failed querying tombstones: %w", err)

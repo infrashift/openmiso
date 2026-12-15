@@ -35,6 +35,9 @@ func (s *Store) txnKVSWrite(tx WriteTxn, idx uint64, op *structs.TxnKVOp) (*stru
 	key := op.DirEnt.Key
 	switch op.Verb {
 	case api.KVSet:
+		if err := kvsWriteCheckTxn(tx, &op.DirEnt); err != nil {
+			return nil, err
+		}
 		return &op.DirEnt, kvsSetTxn(tx, idx, &op.DirEnt, false)
 	case api.KVDelete:
 		return nil, s.kvsDeleteTxn(tx, idx, key, &op.DirEnt.EnterpriseMeta)

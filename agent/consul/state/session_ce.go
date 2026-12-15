@@ -45,7 +45,7 @@ func sessionCheckIndexer() indexerSingle[Query, *sessionCheck] {
 
 func nodeChecksIndexer() indexerSingle[multiValueID, *sessionCheck] {
 	return indexerSingle[multiValueID, *sessionCheck]{
-		readIndex:  indexFromMultiValueID,
+		readIndex:  indexWithNamespace(indexFromMultiValueID),
 		writeIndex: indexFromNodeCheckID,
 	}
 }
@@ -65,6 +65,7 @@ func indexFromNodeCheckID(e *sessionCheck) ([]byte, error) {
 		return nil, errMissingValueForIndex
 	}
 	b.String(v)
+	addNamespace(&b, e.CheckID.NamespaceOrDefault())
 
 	return b.Bytes(), nil
 }
@@ -89,11 +90,12 @@ func insertSessionTxn(tx WriteTxn, session *structs.Session, idx uint64, updateM
 		return err
 	}
 
-	for _, checkID := range session.CheckIDs() {
+	for _, checkID := range session.NamespacedCheckIDs() {
 		mapping := &sessionCheck{
-			Node:    session.Node,
-			CheckID: structs.CheckID{ID: checkID},
-			Session: session.ID,
+			Node:           session.Node,
+			CheckID:        checkID,
+			Session:        session.ID,
+			EnterpriseMeta: session.EnterpriseMeta,
 		}
 		if err := tx.Insert(tableSessionChecks, mapping); err != nil {
 			return fmt.Errorf("failed inserting session check mapping: %w", err)
@@ -112,18 +114,21 @@ func insertSessionTxn(tx WriteTxn, session *structs.Session, idx uint64, updateM
 	return nil
 }
 
-// allNodeSessionsTxn gives the sessions of a node in each partition.
+// allNodeSessionsTxn gives the sessions of a node in each namespace.
 func allNodeSessionsTxn(tx ReadTxn, node, _ string) (structs.Sessions, error) {
-	return nodeSessionsTxn(tx, nil, node, nil)
+	return nodeSessionsTxn(tx, nil, node, acl.WildcardEnterpriseMeta())
 }
 
-// nodeSessionsTxn gives the sessions of a node.
-func nodeSessionsTxn(tx ReadTxn, ws memdb.WatchSet, node string, _ *acl.EnterpriseMeta) (structs.Sessions, error) {
-	sessions, err := tx.Get(tableSessions, indexNode, Query{Value: node})
+// nodeSessionsTxn gives the sessions of a node in the namespace of entMeta.
+// The node index has no namespace, so a filter removes the sessions of the
+// other namespaces.
+func nodeSessionsTxn(tx ReadTxn, ws memdb.WatchSet, node string, entMeta *acl.EnterpriseMeta) (structs.Sessions, error) {
+	iter, err := tx.Get(tableSessions, indexNode, Query{Value: node})
 	if err != nil {
 		return nil, fmt.Errorf("failed session lookup: %w", err)
 	}
-	ws.Add(sessions.WatchCh())
+	ws.Add(iter.WatchCh())
+	sessions := inNamespace(iter, entMeta.NamespaceOrDefault())
 
 	var result structs.Sessions
 	for raw := sessions.Next(); raw != nil; raw = sessions.Next() {
@@ -140,18 +145,22 @@ func sessionMaxIndex(tx ReadTxn, _ *acl.EnterpriseMeta) uint64 {
 // validateSessionChecksTxn checks that each check of the session exists and
 // is not critical.
 func validateSessionChecksTxn(tx ReadTxn, session *structs.Session) error {
-	for _, checkID := range session.CheckIDs() {
-		check, err := tx.First(tableChecks, indexID, NodeCheckQuery{Node: session.Node, CheckID: string(checkID)})
+	for _, checkID := range session.NamespacedCheckIDs() {
+		check, err := tx.First(tableChecks, indexID, NodeCheckQuery{
+			Node:           session.Node,
+			CheckID:        string(checkID.ID),
+			EnterpriseMeta: checkID.EnterpriseMeta,
+		})
 		if err != nil {
 			return fmt.Errorf("failed check lookup: %w", err)
 		}
 		if check == nil {
-			return fmt.Errorf("missing check '%s' registration", checkID)
+			return fmt.Errorf("missing check '%s' registration", checkID.ID)
 		}
 
 		status := asType[*structs.HealthCheck](check).Status
 		if status == api.HealthCritical {
-			return fmt.Errorf("check '%s' is in %s state", checkID, status)
+			return fmt.Errorf("check '%s' is in %s state", checkID.ID, status)
 		}
 	}
 	return nil
@@ -165,11 +174,12 @@ func (s *Store) SessionList(ws memdb.WatchSet, entMeta *acl.EnterpriseMeta) (uin
 	idx := sessionMaxIndex(tx, entMeta)
 
 	var result structs.Sessions
-	sessions, err := tx.Get(tableSessions, indexID+"_prefix", Query{})
+	iter, err := tx.Get(tableSessions, indexID+"_prefix", Query{})
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed session lookup: %w", err)
 	}
-	ws.Add(sessions.WatchCh())
+	ws.Add(iter.WatchCh())
+	sessions := inNamespace(iter, entMeta.NamespaceOrDefault())
 	for raw := sessions.Next(); raw != nil; raw = sessions.Next() {
 		result = append(result, asType[*structs.Session](raw))
 	}
@@ -182,7 +192,7 @@ func maxIndexTxnSessions(tx *memdb.Txn, _ *acl.EnterpriseMeta) uint64 {
 	return maxIndexTxn(tx, tableSessions)
 }
 
-// SessionListAll gives the active sessions of each partition.
+// SessionListAll gives the active sessions of each namespace.
 func (s *Store) SessionListAll(ws memdb.WatchSet) (uint64, structs.Sessions, error) {
-	return s.SessionList(ws, nil)
+	return s.SessionList(ws, acl.WildcardEnterpriseMeta())
 }

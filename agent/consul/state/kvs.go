@@ -5,6 +5,7 @@ package state
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/go-memdb"
@@ -43,7 +44,9 @@ func kvsTableSchema() *memdb.TableSchema {
 	}
 }
 
-// indexFromIDValue gives the index key of a value with a singleValueID.
+// indexFromIDValue gives the index key of a KV entry or a tombstone. The
+// namespace comes first, because most KV queries use a prefix of the key
+// (ADR-0024).
 func indexFromIDValue(e singleValueID) ([]byte, error) {
 	v := e.IDValue()
 	if v == "" {
@@ -51,8 +54,22 @@ func indexFromIDValue(e singleValueID) ([]byte, error) {
 	}
 
 	var b indexBuilder
+	b.String(strings.ToLower(e.NamespaceOrDefault()))
 	b.String(v)
 	return b.Bytes(), nil
+}
+
+// kvsPrefixKey gives the prefix key of a KV query as a string, for
+// DeletePrefix. See prefixIndexForIDValue.
+func kvsPrefixKey(prefix string, entMeta *acl.EnterpriseMeta) string {
+	return strings.ToLower(entMeta.NamespaceOrDefault()) + null + prefix
+}
+
+// kvsWriteCheckTxn gives an error when the namespace of the entry cannot
+// accept a write. A release of a lock does not call it, so a session can
+// end in a namespace with a delete request.
+func kvsWriteCheckTxn(tx ReadTxn, entry *structs.DirEntry) error {
+	return namespaceWriteCheckTxn(tx, &entry.EnterpriseMeta)
 }
 
 // tombstonesTableSchema gives the table schema of the tombstones. A KV
@@ -118,6 +135,9 @@ func (s *Store) KVSSet(idx uint64, entry *structs.DirEntry) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
+	if err := kvsWriteCheckTxn(tx, entry); err != nil {
+		return err
+	}
 	if err := kvsSetTxn(tx, idx, entry, false); err != nil {
 		return err
 	}
@@ -339,6 +359,9 @@ func (s *Store) KVSSetCAS(idx uint64, entry *structs.DirEntry) (bool, error) {
 // ModifyIndex is the ModifyIndex of the current entry. A ModifyIndex of 0
 // writes the entry only if the key has no entry.
 func kvsSetCASTxn(tx WriteTxn, idx uint64, entry *structs.DirEntry) (bool, error) {
+	if err := kvsWriteCheckTxn(tx, entry); err != nil {
+		return false, err
+	}
 	current, err := tx.First(tableKVs, indexID, entry)
 	if err != nil {
 		return false, fmt.Errorf("failed kvs lookup: %w", err)
@@ -399,6 +422,9 @@ func (s *Store) KVSLock(idx uint64, entry *structs.DirEntry) (bool, error) {
 func kvsLockTxn(tx WriteTxn, idx uint64, entry *structs.DirEntry) (bool, error) {
 	if entry.Session == "" {
 		return false, fmt.Errorf("missing session")
+	}
+	if err := kvsWriteCheckTxn(tx, entry); err != nil {
+		return false, err
 	}
 
 	sess, err := tx.First(tableSessions, indexID, Query{Value: entry.Session, EnterpriseMeta: entry.EnterpriseMeta})
