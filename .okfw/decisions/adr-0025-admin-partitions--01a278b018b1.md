@@ -106,6 +106,8 @@ sources:
 - 6c: the catalog of the members of each partition. The `Partition` field of the server and client configuration in `agent/consul`. A client of a partition uses the label and the `ap` tag of the partition.
 - 6d: the `partition` setting of a client agent in the agent configuration, and the tests of a client agent in a partition.
 
+A client agent in a partition puts a request with no partition into its partition. It refuses a request for another partition with a 400 response. A request for a partition that does not exist also gets a 400 response.
+
 ### End conditions
 
 - For each partitioned table, a test shows that a token in one partition cannot read or write the objects of another partition.

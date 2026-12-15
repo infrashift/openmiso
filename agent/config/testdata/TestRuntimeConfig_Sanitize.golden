@@ -199,7 +199,9 @@
     "EnableLocalScriptChecks": false,
     "EnableRemoteScriptChecks": false,
     "EncryptKey": "hidden",
-    "EnterpriseRuntimeConfig": {},
+    "EnterpriseRuntimeConfig": {
+        "Partition": ""
+    },
     "ExposeMaxPort": 0,
     "ExposeMinPort": 0,
     "GRPCAddrs": [],

@@ -437,6 +437,8 @@ func (s *HTTPHandlers) wrap(handler endpoint, methods []string) http.HandlerFunc
 			}
 
 			switch {
+			case isPartitionNotFound(err):
+				resp.WriteHeader(http.StatusBadRequest)
 			case isForbidden(err):
 				resp.WriteHeader(http.StatusForbidden)
 			case isRequestTooLarge(err):

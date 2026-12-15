@@ -82,6 +82,12 @@ change it.
   `partition:<name>`. `DisableGossip` stops the pool of a partition. The
   members, join, force-leave and keyring operations accept a partition
   (ADR-0025).
+- The agent setting `partition` puts a client agent into a partition. The
+  client joins the gossip pool of the partition on the servers, and its
+  node, services and checks go into the catalog of the partition. A server
+  refuses the setting (ADR-0025).
+- A request for a partition that does not exist gets a 400 response, not a
+  500 response.
 - An auth method in the namespace `default` accepts `NamespaceRules`. The
   first rule that matches the identity of a login gives the namespace of the
   new token (ADR-0024).

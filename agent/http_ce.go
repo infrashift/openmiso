@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -171,4 +172,11 @@ func (s *HTTPHandlers) agentGossipEnterpriseMeta(req *http.Request) (*acl.Enterp
 	}
 	meta := acl.NewEnterpriseMetaWithPartition(partition, "")
 	return &meta, nil
+}
+
+// isPartitionNotFound tells if err is a request for a partition that does not
+// exist. That is a client error (ADR-0025). The text of the error crosses the
+// RPC layer, but its type does not.
+func isPartitionNotFound(err error) bool {
+	return errors.Is(err, acl.ErrPartitionNotFound) || strings.Contains(err.Error(), acl.ErrPartitionNotFound.Error())
 }

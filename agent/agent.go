@@ -1421,6 +1421,7 @@ func applyClusterConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) er
 	cfg.GRPCTLSPort = runtimeCfg.GRPCTLSPort
 
 	cfg.Segment = runtimeCfg.SegmentName
+	cfg.Partition = runtimeCfg.PartitionOrEmpty()
 	if len(runtimeCfg.Segments) > 0 {
 		segments, err := segmentConfig(runtimeCfg)
 		if err != nil {

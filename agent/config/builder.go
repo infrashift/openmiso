@@ -24,6 +24,7 @@ import (
 	"github.com/hashicorp/memberlist"
 	"golang.org/x/time/rate"
 
+	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/cache"
 	"github.com/infrashift/openmiso/agent/checks"
 	"github.com/infrashift/openmiso/agent/connect/ca"
@@ -924,10 +925,7 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 
 	}
 	autoEncryptAllowTLS := boolVal(c.AutoEncrypt.AllowTLS)
-	// TODO(ADR-0025): step 4 uses the partition setting of the agent. Until
-	// then the setting has no effect, and the agent is in the default
-	// partition.
-	autoConfig := b.autoConfigVal(c.AutoConfig, "")
+	autoConfig := b.autoConfigVal(c.AutoConfig, acl.NormalizePartition(stringVal(c.Partition)))
 	if autoEncryptAllowTLS || autoConfig.Enabled {
 		connectEnabled = true
 	}
@@ -1688,7 +1686,7 @@ func (b *builder) validate(rt RuntimeConfig) error {
 		b.warn("%s", err.Error())
 	}
 
-	err := b.validateEnterpriseConfig(rt)
+	err := b.validateEnterpriseConfig(&rt)
 	return err
 }
 

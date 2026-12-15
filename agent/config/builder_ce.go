@@ -5,6 +5,9 @@ package config
 
 import (
 	"fmt"
+
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/structs"
 )
 
 // validateEnterpriseConfig is a function to validate the enterprise specific
@@ -25,9 +28,6 @@ func validateEnterpriseConfigKeys(config *Config) []error {
 	}
 	if len(config.Segments) > 0 {
 		add("segments")
-	}
-	if stringVal(config.Partition) != "" {
-		add("partition")
 	}
 	if stringVal(config.Autopilot.RedundancyZoneTag) != "" {
 		add("autopilot.redundancy_zone_tag")
@@ -77,10 +77,27 @@ func (e enterpriseConfigKeyError) Error() string {
 	return fmt.Sprintf("%q is not supported yet and has no effect", e.key)
 }
 
-func (*builder) BuildEnterpriseRuntimeConfig(_ *RuntimeConfig, _ *Config) error {
+// BuildEnterpriseRuntimeConfig sets the partition of the agent (ADR-0025
+// step 6). The ACL resolver of the agent uses the partition for the tokens
+// of the agent.
+func (*builder) BuildEnterpriseRuntimeConfig(rt *RuntimeConfig, c *Config) error {
+	rt.Partition = acl.NormalizePartition(stringVal(c.Partition))
+	rt.ACLResolverSettings.EnterpriseMeta = *structs.NodeEnterpriseMetaInPartition(rt.Partition)
 	return nil
 }
 
-func (*builder) validateEnterpriseConfig(_ RuntimeConfig) error {
+// validateEnterpriseConfig refuses a partition name that is not valid, and a
+// partition other than default on a server.
+func (*builder) validateEnterpriseConfig(rt *RuntimeConfig) error {
+	partition := rt.Partition
+	if partition == "" {
+		return nil
+	}
+	if err := acl.ValidatePartitionName(partition); err != nil {
+		return fmt.Errorf("partition: %w", err)
+	}
+	if rt.ServerMode {
+		return fmt.Errorf("partition: a server is always in the default partition, not in the partition %q", partition)
+	}
 	return nil
 }

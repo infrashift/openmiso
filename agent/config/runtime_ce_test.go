@@ -4,7 +4,6 @@
 package config
 
 import (
-	"net"
 	"os"
 	"testing"
 
@@ -44,13 +43,31 @@ func TestLoad_IntegrationWithFlags_CE(t *testing.T) {
 				server:    false
 				partition: "foo"
 			`},
-			expectedWarnings: []string{
-				`"partition" is not supported yet and has no effect`,
+			expected: func(rt *RuntimeConfig) {
+				rt.DataDir = dataDir
+				rt.ServerMode = false
+				rt.Partition = "foo"
+				rt.AutoConfig.Authorizer.AuthMethod.Partition = "foo"
 			},
+		},
+		{
+			desc: "default partition config on a client",
+			cue: []string{`
+				server:    false
+				partition: "Default"
+			`},
 			expected: func(rt *RuntimeConfig) {
 				rt.DataDir = dataDir
 				rt.ServerMode = false
 			},
+		},
+		{
+			desc: "partition config with a name that is not valid",
+			cue: []string{`
+				server:    false
+				partition: "-foo"
+			`},
+			expectedErr: `partition: invalid partition name "-foo"`,
 		},
 		{
 			desc: "partition config on a server",
@@ -58,19 +75,7 @@ func TestLoad_IntegrationWithFlags_CE(t *testing.T) {
 				server:    true
 				partition: "foo"
 			`},
-			expectedWarnings: []string{
-				`"partition" is not supported yet and has no effect`,
-			},
-			expected: func(rt *RuntimeConfig) {
-				rt.DataDir = dataDir
-				rt.ServerMode = true
-				rt.TLS.ServerMode = true
-				rt.LeaveOnTerm = false
-				rt.SkipLeaveOnInt = true
-				rt.RPCConfig.EnableStreaming = true
-				rt.GRPCTLSPort = 8503
-				rt.GRPCTLSAddrs = []net.Addr{defaultGrpcTlsAddr}
-			},
+			expectedErr: `partition: a server is always in the default partition, not in the partition "foo"`,
 		},
 	}
 
