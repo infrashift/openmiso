@@ -14,8 +14,8 @@ func (e *JWTProviderConfigEntry) validatePartitionAndNamespace() error {
 		return fmt.Errorf("Partitions are an enterprise only feature")
 	}
 
-	if acl.DefaultNamespaceName != e.NamespaceOrDefault() {
-		return fmt.Errorf("Namespaces are an enterprise only feature")
+	if err := requireDefaultNamespace(JWTProvider, &e.EnterpriseMeta); err != nil {
+		return err
 	}
 
 	return nil

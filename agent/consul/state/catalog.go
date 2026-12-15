@@ -3262,9 +3262,10 @@ func updateGatewayServices(tx WriteTxn, idx uint64, conf structs.ConfigEntry, en
 		return fmt.Errorf("failed to truncate gateway services table: %w", delErr)
 	}
 	for _, svc := range gatewayServices {
-		// A wildcard links the gateway to each service in the namespace.
+		// A wildcard links the gateway to each service in the namespace of
+		// the wildcard row, not in the namespace of the gateway (ADR-0024).
 		if svc.Service.Name == structs.WildcardSpecifier {
-			if nsErr := updateGatewayNamespace(tx, idx, svc, entMeta); nsErr != nil {
+			if nsErr := updateGatewayNamespace(tx, idx, svc, &svc.Service.EnterpriseMeta); nsErr != nil {
 				return fmt.Errorf("failed to associate gateway %q with wildcard: %w", gateway.String(), nsErr)
 			}
 			continue

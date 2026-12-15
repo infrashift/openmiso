@@ -8,6 +8,9 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// GetEnterpriseMeta gives the namespace where the compiler compiles the
+// chain (ADR-0024).
 func (c *compiler) GetEnterpriseMeta() *acl.EnterpriseMeta {
-	return structs.DefaultEnterpriseMetaInDefaultPartition()
+	entMeta := structs.NewEnterpriseMetaInDefaultPartition(c.evaluateInNamespace)
+	return &entMeta
 }

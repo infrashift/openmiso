@@ -84,6 +84,10 @@ change it.
 - Security: the CA checks `service:write` for a certificate request in the namespace of its SPIFFE ID. Before, a token for `default/web` could get a certificate for `team-a/web` (ADR-0024).
 - Security: the Envoy RBAC rules, the intention match and the authorize endpoint use the namespaces of the intention. Before, an intention from `team-a/web` also allowed `default/web` (ADR-0024).
 - An Envoy proxy in a namespace gets its config: the xDS server reads the `namespace` of the node metadata (ADR-0024).
+- An upstream has `destination_namespace`. Without it, the upstream is in the namespace of the local service (ADR-0024).
+- A `service-resolver` redirect and failover, a `service-splitter` split and a `service-router` route can name another namespace (ADR-0024).
+- The `proxy-defaults`, `mesh` and `jwt-provider` config entries are only in the `default` namespace, and they apply to the services of each namespace (ADR-0024).
+- A terminating gateway wildcard with a namespace links the services of that namespace (ADR-0024).
 - `api`: `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`. Before, they took a go-hclog logger.
 - `connect`: `Config.Logger` and the functions that make a `Service` take a `*slog.Logger`. Before, they took a go-hclog logger. In `connect/proxy`, the functions that make a listener or a config watcher also take a `*slog.Logger`, and `NewUpstreamListener` takes a pointer to its `UpstreamConfig`.
 - `api/watch`: `Plan.RunWithClientAndLogger` takes a `*slog.Logger`. It replaces `RunWithClientAndHclog` and the old `RunWithClientAndLogger`, which took a `*log.Logger`. A plan with no logger writes to `slog.Default`.

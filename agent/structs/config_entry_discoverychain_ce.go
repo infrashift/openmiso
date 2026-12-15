@@ -9,22 +9,30 @@ import (
 	"github.com/infrashift/openmiso/acl"
 )
 
-// GetEnterpriseMeta is used to synthesize the EnterpriseMeta struct from
-// fields in the ServiceRouteDestination
-func (dest *ServiceRouteDestination) GetEnterpriseMeta(_ *acl.EnterpriseMeta) *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+// namespaceOrParent gives the meta of ns. When ns is empty, it gives the
+// namespace of parent, the meta of the config entry. When parent is nil
+// too, it gives the default namespace (ADR-0024).
+func namespaceOrParent(ns string, parent *acl.EnterpriseMeta) *acl.EnterpriseMeta {
+	if ns == "" && parent != nil {
+		ns = parent.NamespaceOrEmpty()
+	}
+	entMeta := NewEnterpriseMetaInDefaultPartition(ns)
+	return &entMeta
 }
 
-// GetEnterpriseMeta is used to synthesize the EnterpriseMeta struct from
-// fields in the ServiceSplit
-func (split *ServiceSplit) GetEnterpriseMeta(_ *acl.EnterpriseMeta) *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+// GetEnterpriseMeta gives the namespace of the destination of the route.
+func (dest *ServiceRouteDestination) GetEnterpriseMeta(parent *acl.EnterpriseMeta) *acl.EnterpriseMeta {
+	return namespaceOrParent(dest.Namespace, parent)
 }
 
-// GetEnterpriseMeta is used to synthesize the EnterpriseMeta struct from
-// fields in the ServiceResolverRedirect
-func (redir *ServiceResolverRedirect) GetEnterpriseMeta(_ *acl.EnterpriseMeta) *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+// GetEnterpriseMeta gives the namespace of the split.
+func (split *ServiceSplit) GetEnterpriseMeta(parent *acl.EnterpriseMeta) *acl.EnterpriseMeta {
+	return namespaceOrParent(split.Namespace, parent)
+}
+
+// GetEnterpriseMeta gives the namespace of the redirect.
+func (redir *ServiceResolverRedirect) GetEnterpriseMeta(parent *acl.EnterpriseMeta) *acl.EnterpriseMeta {
+	return namespaceOrParent(redir.Namespace, parent)
 }
 
 // ValidateEnterprise validates that enterprise fields are only set
@@ -34,8 +42,8 @@ func (redir *ServiceResolverRedirect) ValidateEnterprise() error {
 		return fmt.Errorf("setting Partition is not supported yet")
 	}
 
-	if redir.Namespace != "" {
-		return fmt.Errorf("setting Namespace is not supported yet")
+	if err := validateTargetNamespace(redir.Namespace); err != nil {
+		return err
 	}
 
 	if redir.SamenessGroup != "" {
@@ -45,17 +53,16 @@ func (redir *ServiceResolverRedirect) ValidateEnterprise() error {
 	return nil
 }
 
-// GetEnterpriseMeta is used to synthesize the EnterpriseMeta struct from
-// fields in the ServiceResolverFailover
-func (failover *ServiceResolverFailover) GetEnterpriseMeta(_ *acl.EnterpriseMeta) *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+// GetEnterpriseMeta gives the namespace of the failover.
+func (failover *ServiceResolverFailover) GetEnterpriseMeta(parent *acl.EnterpriseMeta) *acl.EnterpriseMeta {
+	return namespaceOrParent(failover.Namespace, parent)
 }
 
 // ValidateEnterprise validates that enterprise fields are only set
 // with enterprise binaries.
 func (failover *ServiceResolverFailover) ValidateEnterprise() error {
-	if failover.Namespace != "" {
-		return fmt.Errorf("setting Namespace is not supported yet")
+	if err := validateTargetNamespace(failover.Namespace); err != nil {
+		return err
 	}
 
 	if failover.SamenessGroup != "" {
@@ -65,10 +72,9 @@ func (failover *ServiceResolverFailover) ValidateEnterprise() error {
 	return nil
 }
 
-// GetEnterpriseMeta is used to synthesize the EnterpriseMeta struct from
-// fields in the ServiceResolverFailoverTarget
-func (target *ServiceResolverFailoverTarget) GetEnterpriseMeta(_ *acl.EnterpriseMeta) *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+// GetEnterpriseMeta gives the namespace of the failover target.
+func (target *ServiceResolverFailoverTarget) GetEnterpriseMeta(parent *acl.EnterpriseMeta) *acl.EnterpriseMeta {
+	return namespaceOrParent(target.Namespace, parent)
 }
 
 // ValidateEnterprise validates that enterprise fields are only set
@@ -78,23 +84,29 @@ func (redir *ServiceResolverFailoverTarget) ValidateEnterprise() error {
 		return fmt.Errorf("setting Partition is not supported yet")
 	}
 
-	if redir.Namespace != "" {
-		return fmt.Errorf("setting Namespace is not supported yet")
+	return validateTargetNamespace(redir.Namespace)
+}
+
+// validateTargetNamespace gives an error when ns is not empty and not a
+// valid namespace name. The wildcard is not valid for a target (ADR-0024).
+func validateTargetNamespace(ns string) error {
+	if ns == "" {
+		return nil
 	}
-
-	return nil
+	return acl.ValidateNamespaceName(acl.NamespaceOrDefault(acl.NormalizeNamespace(ns)))
 }
 
-// GetEnterpriseMeta is used to synthesize the EnterpriseMeta struct from
-// fields in the DiscoveryChainRequest
+// GetEnterpriseMeta gives the namespace where the server compiles the
+// chain (ADR-0024).
 func (req *DiscoveryChainRequest) GetEnterpriseMeta() *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+	entMeta := NewEnterpriseMetaInDefaultPartition(req.EvaluateInNamespace)
+	return &entMeta
 }
 
-// WithEnterpriseMeta will populate the corresponding fields in the
-// DiscoveryChainRequest from the EnterpriseMeta struct
-func (req *DiscoveryChainRequest) WithEnterpriseMeta(_ *acl.EnterpriseMeta) {
-	// do nothing
+// WithEnterpriseMeta sets the namespace where the server compiles the
+// chain.
+func (req *DiscoveryChainRequest) WithEnterpriseMeta(entMeta *acl.EnterpriseMeta) {
+	req.EvaluateInNamespace = entMeta.NamespaceOrEmpty()
 }
 
 // ValidateEnterprise validates that enterprise fields are only set

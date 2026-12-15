@@ -704,3 +704,48 @@ func TestStore_IntentionMatch_Namespace(t *testing.T) {
 	require.Len(t, inDefault, 1)
 	require.Empty(t, inDefault[0], "the default namespace has no intention for api")
 }
+
+// TestStore_ProxyDefaults_Namespace checks that a service in a namespace
+// uses the proxy-defaults entry of the default namespace (ADR-0024).
+func TestStore_ProxyDefaults_Namespace(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	require.NoError(t, s.EnsureConfigEntry(2, &structs.ProxyConfigEntry{
+		Kind: structs.ProxyDefaults, Name: structs.ProxyConfigGlobal,
+		Config: map[string]interface{}{"protocol": "http"},
+	}))
+	teamA := structs.NewEnterpriseMetaInDefaultPartition("team-a")
+	_, res, err := s.ReadResolvedServiceConfigEntries(nil, "web", &teamA, nil, structs.ProxyModeDefault)
+	require.NoError(t, err)
+	proxy := res.ProxyDefaults[teamA.PartitionOrDefault()]
+	require.NotNil(t, proxy, "the service in team-a gets the global proxy-defaults")
+	require.Equal(t, "http", proxy.Config["protocol"])
+}
+
+// TestStore_GatewayWildcard_OtherNamespace checks the wildcard row of a
+// terminating gateway. The row links the services of its own namespace. It
+// does not link the services of the namespace of the gateway (ADR-0024).
+func TestStore_GatewayWildcard_OtherNamespace(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	testRegisterNode(t, s, 2, "node1")
+	teamA := structs.NewEnterpriseMetaInDefaultPartition("team-a")
+	require.NoError(t, s.EnsureService(3, "node1", &structs.NodeService{ID: "db", Service: "db", Port: 5432, EnterpriseMeta: teamA}))
+	require.NoError(t, s.EnsureService(4, "node1", &structs.NodeService{ID: "cache", Service: "cache", Port: 6379}))
+	require.NoError(t, s.EnsureConfigEntry(5, &structs.TerminatingGatewayConfigEntry{
+		Kind: structs.TerminatingGateway, Name: "gateway",
+		Services: []structs.LinkedService{{Name: "*", EnterpriseMeta: teamA}},
+	}))
+
+	_, linked, err := s.GatewayServices(nil, "gateway", nil)
+	require.NoError(t, err)
+	names := make([]string, 0, len(linked))
+	for _, gs := range linked {
+		if gs.Service.Name != structs.WildcardSpecifier {
+			names = append(names, gs.Service.String())
+		}
+	}
+	require.Equal(t, []string{"team-a/db"}, names)
+}

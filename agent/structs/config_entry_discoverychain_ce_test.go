@@ -35,7 +35,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 			validateErr: `Bad Failover["*"]: setting SamenessGroup is not supported yet`,
 		},
 		{
-			name: "failover with a namespace on CE",
+			name: "failover with a namespace (ADR-0024)",
 			entry: &ServiceResolverConfigEntry{
 				Kind: ServiceResolver,
 				Name: "test",
@@ -46,10 +46,9 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Bad Failover["*"]: setting Namespace is not supported yet`,
 		},
 		{
-			name: "failover Targets cannot set Namespace on CE",
+			name: "failover Targets can set Namespace (ADR-0024)",
 			entry: &ServiceResolverConfigEntry{
 				Kind: ServiceResolver,
 				Name: "test",
@@ -59,7 +58,6 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Bad Failover["*"].Targets[0]: setting Namespace is not supported yet`,
 		},
 		{
 			name: "failover Targets cannot set Partition on CE",
@@ -75,7 +73,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 			validateErr: `Bad Failover["*"].Targets[0]: setting Partition is not supported yet`,
 		},
 		{
-			name: "setting failover Namespace on CE",
+			name: "setting failover Namespace (ADR-0024)",
 			entry: &ServiceResolverConfigEntry{
 				Kind: ServiceResolver,
 				Name: "test",
@@ -83,7 +81,6 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					"*": {Namespace: "ns1"},
 				},
 			},
-			validateErr: `Bad Failover["*"]: setting Namespace is not supported yet`,
 		},
 		{
 			name: "setting failover Namespace on CE",
@@ -108,15 +105,27 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 			validateErr: `Redirect: setting SamenessGroup is not supported yet`,
 		},
 		{
-			name: "setting redirect Namespace on CE",
+			name: "setting redirect Namespace (ADR-0024)",
 			entry: &ServiceResolverConfigEntry{
 				Kind: ServiceResolver,
 				Name: "test",
 				Redirect: &ServiceResolverRedirect{
+					Service:   "other",
 					Namespace: "ns1",
 				},
 			},
-			validateErr: `Redirect: setting Namespace is not supported yet`,
+		},
+		{
+			name: "redirect Namespace that is not valid",
+			entry: &ServiceResolverConfigEntry{
+				Kind: ServiceResolver,
+				Name: "test",
+				Redirect: &ServiceResolverRedirect{
+					Service:   "other",
+					Namespace: "ns_1",
+				},
+			},
+			validateErr: `invalid namespace name "ns_1"`,
 		},
 		{
 			name: "setting redirect Partition on CE",

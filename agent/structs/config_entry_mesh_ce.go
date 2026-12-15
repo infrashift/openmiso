@@ -3,6 +3,7 @@
 
 package structs
 
+// validateEnterpriseMeta refuses a namespace other than default.
 func (e *MeshConfigEntry) validateEnterpriseMeta() error {
-	return nil
+	return requireDefaultNamespace(MeshConfig, &e.EnterpriseMeta)
 }

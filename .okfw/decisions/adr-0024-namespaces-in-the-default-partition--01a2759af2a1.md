@@ -147,6 +147,11 @@ sources:
 - The DNS token reads the services of another namespace only with a `namespace` block or a `namespace_prefix` block for that namespace.
 - An upstream has `destination_namespace`. The SPIFFE ID and the SNI name of a service have its namespace.
 - The intention match uses the nine levels of the public precedence table. When two intentions have the same level, `deny` wins.
+- An upstream without `destination_namespace` uses the namespace of the local service. An explicit `default` stays `default`. An upstream of a peer keeps the namespace of the peer.
+- A route, a split, a redirect and a failover without a namespace use the namespace of their config entry.
+- The proxy-defaults, mesh and jwt-provider entries are only in the default namespace. They apply to the services of each namespace (OpenMiso decision).
+- The string form of a service ID, a service name and an upstream ID is `<namespace>/<value>` outside `default`. In `default`, a value without a "/" keeps the form of Consul 1.16, so the cache keys and the Envoy names do not change. A value with a "/" gets the form `default/<value>` (OpenMiso decision).
+- Peering sends the same string form for a service outside `default`. OpenMiso did not test a peer of another Consul version with a namespace (OpenMiso decision).
 - The source of an intention can name a namespace that does not exist, as it can name a service that does not exist. The destination namespace must exist (OpenMiso decision).
 
 ### Mixed versions

@@ -41,10 +41,8 @@ func MergeNodeServiceWithCentralConfig(
 		// so we can learn about their configs.
 		for _, us := range ns.Proxy.Upstreams {
 			if us.DestinationType == "" || us.DestinationType == structs.UpstreamDestTypeService {
-				psn := us.DestinationID()
-				if psn.Peer == "" {
-					psn.ServiceName.EnterpriseMeta.Merge(&ns.EnterpriseMeta)
-				} else {
+				psn := us.DestinationIDIn(&ns.EnterpriseMeta)
+				if psn.Peer != "" {
 					// Peer services should not have their namespace overwritten.
 					psn.ServiceName.EnterpriseMeta.OverridePartition(ns.EnterpriseMeta.PartitionOrDefault())
 				}
@@ -206,7 +204,7 @@ func MergeServiceConfig(defaults *structs.ServiceConfigResponse, service *struct
 			continue
 		}
 
-		uid := us.DestinationID()
+		uid := us.DestinationIDIn(&ns.EnterpriseMeta)
 
 		// Normalize the partition field specially.
 		if uid.Peer != "" {

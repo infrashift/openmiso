@@ -1561,7 +1561,7 @@ func (s *Store) ReadResolvedServiceConfigEntries(
 
 	// The caller can calculate the mode again. This function uses it to know
 	// if it must read the implicit upstreams.
-	maxIndex, proxyConf, err := getProxyConfigEntryTxn(tx, ws, structs.ProxyConfigGlobal, nil, entMeta)
+	maxIndex, proxyConf, err := getProxyConfigEntryTxn(tx, ws, structs.ProxyConfigGlobal, nil)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -1888,7 +1888,7 @@ func (r *chainReader) readDefaults() error {
 		}
 
 		if _, ok := r.res.ProxyDefaults[svcID.PartitionOrDefault()]; !ok {
-			idx, proxy, err := getProxyConfigEntryTxn(r.tx, r.ws, structs.ProxyConfigGlobal, r.overrides, &svcID.EnterpriseMeta)
+			idx, proxy, err := getProxyConfigEntryTxn(r.tx, r.ws, structs.ProxyConfigGlobal, r.overrides)
 			if err != nil {
 				return err
 			}
@@ -1966,9 +1966,10 @@ func getProxyConfigEntryTxn(
 	ws memdb.WatchSet,
 	name string,
 	overrides map[configentry.KindName]structs.ConfigEntry,
-	entMeta *acl.EnterpriseMeta,
 ) (uint64, *structs.ProxyConfigEntry, error) {
-	return configEntryOfKindWithOverridesTxn[*structs.ProxyConfigEntry](tx, ws, structs.ProxyDefaults, name, overrides, entMeta)
+	// A proxy-defaults entry is in the default namespace. A service in each
+	// namespace uses it (ADR-0024).
+	return configEntryOfKindWithOverridesTxn[*structs.ProxyConfigEntry](tx, ws, structs.ProxyDefaults, name, overrides, structs.DefaultEnterpriseMetaInDefaultPartition())
 }
 
 // getServiceConfigEntryTxn gives a service-defaults entry, with the
@@ -2058,7 +2059,7 @@ func protocolForService(
 	ws memdb.WatchSet,
 	svc structs.ServiceName,
 ) (maxIdx uint64, protocol string, err error) {
-	maxIdx, proxyConfig, err := getProxyConfigEntryTxn(tx, ws, structs.ProxyConfigGlobal, nil, &svc.EnterpriseMeta)
+	maxIdx, proxyConfig, err := getProxyConfigEntryTxn(tx, ws, structs.ProxyConfigGlobal, nil)
 	if err != nil {
 		return 0, "", err
 	}

@@ -4,6 +4,8 @@
 package structs
 
 import (
+	"strings"
+
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/types"
 )
@@ -112,17 +114,53 @@ func NodeNameString(node string, _ *acl.EnterpriseMeta) string {
 	return node
 }
 
-func ServiceIDString(id string, _ *acl.EnterpriseMeta) string {
-	return id
+// namespaceSeparator separates the namespace and the value in the string
+// form of an ID or a name (ADR-0024).
+const namespaceSeparator = "/"
+
+// NamespacedString gives the string form of value in the namespace of
+// entMeta (ADR-0024):
+//   - outside the default namespace: "<namespace>/<value>";
+//   - in the default namespace: value, or "default/<value>" when value has
+//     a "/". So ParseNamespacedString can always read the form back.
+//
+// The form in the default namespace stays the form of Consul 1.16 for each
+// value without a "/".
+func NamespacedString(value string, entMeta *acl.EnterpriseMeta) string {
+	ns := entMeta.NamespaceOrEmpty()
+	if ns == "" && !strings.Contains(value, namespaceSeparator) {
+		return value
+	}
+	return acl.NamespaceOrDefault(ns) + namespaceSeparator + value
 }
 
+// ParseNamespacedString reads the form of NamespacedString. A prefix
+// before the first "/" is the namespace only when it is a valid namespace
+// name or the wildcard. Else the whole input is the value in the default
+// namespace.
+func ParseNamespacedString(input string) (string, *acl.EnterpriseMeta) {
+	prefix, value, found := strings.Cut(input, namespaceSeparator)
+	if !found || (prefix != WildcardSpecifier && acl.ValidateNamespaceName(prefix) != nil) {
+		return input, DefaultEnterpriseMetaInDefaultPartition()
+	}
+	entMeta := NewEnterpriseMetaInDefaultPartition(acl.NormalizeNamespace(prefix))
+	return value, &entMeta
+}
+
+// ServiceIDString gives the string form of the service ID id in the
+// namespace of entMeta. ParseServiceIDString reads it.
+func ServiceIDString(id string, entMeta *acl.EnterpriseMeta) string {
+	return NamespacedString(id, entMeta)
+}
+
+// ParseServiceIDString reads the form of ServiceIDString.
 func ParseServiceIDString(input string) (string, *acl.EnterpriseMeta) {
-	return input, DefaultEnterpriseMetaInDefaultPartition()
+	return ParseNamespacedString(input)
 }
 
 // String gives the ID, with the namespace in front of it when the
 // namespace is not default: "team-a/web" (ADR-0024). Use it only for logs
-// and errors. ParseServiceIDString does not read this form.
+// and errors. Use ServiceIDString for a form that a parser reads.
 func (sid ServiceID) String() string {
 	if ns := sid.NamespaceOrEmpty(); ns != "" {
 		return ns + "/" + sid.ID
@@ -130,27 +168,35 @@ func (sid ServiceID) String() string {
 	return sid.ID
 }
 
+// ServiceIDFromString reads the form of ServiceIDString.
 func ServiceIDFromString(input string) ServiceID {
-	id, _ := ParseServiceIDString(input)
-	return ServiceID{ID: id}
+	id, entMeta := ParseServiceIDString(input)
+	return ServiceID{ID: id, EnterpriseMeta: *entMeta}
 }
 
+// ParseServiceNameString reads the form of ServiceName.String.
 func ParseServiceNameString(input string) (string, *acl.EnterpriseMeta) {
-	return input, DefaultEnterpriseMetaInDefaultPartition()
+	return ParseNamespacedString(input)
 }
 
+// String gives the name in the form of NamespacedString. Peering sends this
+// form to the peers (ADR-0024).
 func (n ServiceName) String() string {
-	return n.Name
+	return NamespacedString(n.Name, &n.EnterpriseMeta)
 }
 
+// ServiceNameFromString reads the form of ServiceName.String.
 func ServiceNameFromString(input string) ServiceName {
-	id, _ := ParseServiceNameString(input)
-	return ServiceName{Name: id}
+	name, entMeta := ParseServiceNameString(input)
+	return ServiceName{Name: name, EnterpriseMeta: *entMeta}
 }
 
-// Less implements sort.Interface.
+// Less implements sort.Interface. It sorts by namespace, then by name.
 func (s ServiceList) Less(i, j int) bool {
 	a, b := s[i], s[j]
+	if nsA, nsB := a.NamespaceOrDefault(), b.NamespaceOrDefault(); nsA != nsB {
+		return nsA < nsB
+	}
 	return a.Name < b.Name
 }
 

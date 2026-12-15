@@ -208,6 +208,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Step 6: a leader routine in each secondary datacenter copies the namespaces from the primary datacenter. The ACL replication and the config entry replication now copy each namespace. A namespace delete in the primary datacenter also deletes the namespace and its local data in the secondary datacenters. This completes step 6. Next: step 7, DNS, the service mesh and the proxy config in each namespace.
    - Step 7, batch 7a: the DNS names of a service accept a namespace: `.ns` labels, and the form `<service>.service.<namespace>.<datacenter>`. The `.connect`, `.ingress` and `.virtual` names use the same forms. Next: batch 7b, the upstreams and the names of the mesh.
    - Step 7, batch 7b-1: the identity of a service in a namespace. The CA checks a CSR in the namespace of its SPIFFE ID. The intentions, the RBAC rules, the authorize request and the Envoy node keep their namespace. This closes two security bugs of priority 2. Next: batch 7b-2, the upstreams and the discovery chain.
+   - Step 7, batch 7b-2: the upstreams, the discovery chain, the proxycfg IDs and the proxy defaults of a service in a namespace. A resolver can redirect or fail over to another namespace. A terminating gateway wildcard links the services of its own namespace. Next: batch 7c, the intention precedence.
 2. Admin partitions.
 3. Audit logging of each HTTP request as JSON.
 4. Server operations: read replicas (servers that do not vote).
