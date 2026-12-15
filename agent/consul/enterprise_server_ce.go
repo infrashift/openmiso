@@ -100,6 +100,11 @@ func (s *Server) shutdownSerfLAN() {
 	if s.serfLAN != nil {
 		s.serfLAN.Shutdown()
 	}
+	if s.lanMux != nil {
+		if err := s.lanMux.Shutdown(); err != nil {
+			s.logger.Warn("cannot stop the LAN gossip transport", "error", err)
+		}
+	}
 }
 
 func addEnterpriseSerfTags(_ map[string]string, _ *acl.EnterpriseMeta) {

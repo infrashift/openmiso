@@ -13,6 +13,7 @@ import (
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
 )
 
@@ -104,9 +105,11 @@ func TestPartitionHTTP(t *testing.T) {
 
 	_, err = parts.Delete(ctx, "tenant-a", nil)
 	require.NoError(t, err)
-	got, _, err = parts.Read(ctx, "tenant-a", nil)
-	require.NoError(t, err)
-	require.NotNil(t, got.DeletedAt)
+	retry.Run(t, func(r *retry.R) {
+		gone, _, readErr := parts.Read(ctx, "tenant-a", nil)
+		require.NoError(r, readErr)
+		require.Nil(r, gone, "the leader deletes the data of the partition, and then the partition")
+	})
 	_, err = parts.Delete(ctx, "default", nil)
 	require.ErrorContains(t, err, "cannot delete the partition")
 }

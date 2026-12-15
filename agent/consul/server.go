@@ -40,6 +40,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/consul/authmethod/ssoauth"
 	"github.com/infrashift/openmiso/agent/consul/fsm"
+	"github.com/infrashift/openmiso/agent/consul/labelmux"
 	"github.com/infrashift/openmiso/agent/consul/multilimiter"
 	rpcRate "github.com/infrashift/openmiso/agent/consul/rate"
 	"github.com/infrashift/openmiso/agent/consul/reporting"
@@ -329,6 +330,10 @@ type Server struct {
 	//   default partition.
 	//
 	serfLAN *serf.Serf
+
+	// lanMux routes the packets and the streams of the serf LAN port to the
+	// LAN pool of each partition by label (ADR-0025 step 6).
+	lanMux *labelmux.Mux
 
 	// serfWAN is the Serf cluster maintained between DC's
 	// which SHOULD only consist of Consul servers

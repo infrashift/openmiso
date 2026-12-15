@@ -13,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
 	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
 )
 
@@ -91,13 +92,16 @@ func TestPartitionEndpoint_ApplyReadList(t *testing.T) {
 	_, err = testPartitionApply(codec, root, structs.PartitionOpDelete, &structs.Partition{Name: "default"})
 	require.ErrorContains(t, err, "cannot delete the partition")
 
+	// The leader deletes the namespace ns1 and then the partition. The
+	// state test TestStore_PartitionDeletedCannotReturn checks the refusal
+	// of a write during the delete.
 	_, err = testPartitionApply(codec, root, structs.PartitionOpDelete, &structs.Partition{Name: "team-a"})
 	require.NoError(t, err)
-	got, err = testPartitionRead(codec, root, "team-a")
-	require.NoError(t, err)
-	require.NotNil(t, got.DeletedAt, "a partition with a delete request stays until the leader deletes it")
-	_, err = testPartitionApply(codec, root, structs.PartitionOpUpsert, &structs.Partition{Name: "team-a"})
-	require.ErrorContains(t, err, acl.ErrPartitionBeingDeleted.Error())
+	retry.Run(t, func(r *retry.R) {
+		gone, readErr := testPartitionRead(codec, root, "team-a")
+		require.NoError(r, readErr)
+		require.Nil(r, gone)
+	})
 }
 
 func TestPartitionEndpoint_ACL(t *testing.T) {

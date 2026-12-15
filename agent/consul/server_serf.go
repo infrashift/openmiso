@@ -16,6 +16,8 @@ import (
 	"github.com/hashicorp/raft"
 	"github.com/hashicorp/serf/serf"
 
+	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/consul/labelmux"
 	"github.com/infrashift/openmiso/agent/consul/wanfed"
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/agent/structs"
@@ -244,7 +246,81 @@ func (s *Server) setupSerfConfig(opts setupSerfOptions) (*serf.Config, error) {
 		s.config.OverrideInitialSerfTags(conf.Tags)
 	}
 
+	if !opts.WAN && opts.Segment == "" {
+		if err := s.attachLANRoute(conf, opts.Partition); err != nil {
+			return nil, err
+		}
+	}
+
 	return conf, nil
+}
+
+// gossipLabel gives the memberlist label of the LAN pool of a partition.
+// The pool of the default partition has no label, so the agents of earlier
+// versions can join it (ADR-0025 step 6).
+func gossipLabel(partition string) string {
+	if acl.IsDefaultPartition(partition) {
+		return ""
+	}
+	return "partition:" + acl.NormalizePartition(partition)
+}
+
+// lanTransportRetries is the maximum number of binds of the LAN transport
+// on a dynamic port.
+const lanTransportRetries = 10
+
+// attachLANRoute gives conf a route of the LAN mux of the server, with the
+// label of the partition. The first call makes the mux on the serf LAN
+// port (ADR-0025 step 6).
+func (s *Server) attachLANRoute(conf *serf.Config, partition string) error {
+	ml := conf.MemberlistConfig
+	if s.lanMux == nil {
+		nt, err := newLANNetTransport(ml, conf.MetricLabels)
+		if err != nil {
+			return fmt.Errorf("could not set up the LAN network transport: %w", err)
+		}
+		s.lanMux = labelmux.New(nt, logging.Named(logging.Named(s.logger, logging.Memberlist), logging.LAN))
+	}
+	route, err := s.lanMux.Route(gossipLabel(partition))
+	if err != nil {
+		return err
+	}
+	ml.Transport = route
+	ml.Label = route.Label()
+	ml.SkipInboundLabelCheck = true
+	return nil
+}
+
+// newLANNetTransport binds the memberlist transport of ml. With the dynamic
+// port 0, it sets the bind and the advertise port of ml to the bound port,
+// as memberlist does.
+func newLANNetTransport(ml *memberlist.Config, labels []metrics.Label) (*memberlist.NetTransport, error) {
+	nc := &memberlist.NetTransportConfig{
+		BindAddrs:    []string{ml.BindAddr},
+		BindPort:     ml.BindPort,
+		Logger:       ml.Logger,
+		MetricLabels: labels,
+	}
+	limit := 1
+	if ml.BindPort == 0 {
+		limit = lanTransportRetries
+	}
+	var nt *memberlist.NetTransport
+	var err error
+	for range limit {
+		nt, err = memberlist.NewNetTransport(nc)
+		if err == nil || !strings.Contains(err.Error(), "address already in use") {
+			break
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if ml.BindPort == 0 {
+		port := nt.GetAutoBindPort()
+		ml.BindPort, ml.AdvertisePort = port, port
+	}
+	return nt, nil
 }
 
 // userEventName computes the name of a user event

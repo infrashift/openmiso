@@ -22,6 +22,7 @@ import (
 	apread "github.com/infrashift/openmiso/command/partition/read"
 	apupsert "github.com/infrashift/openmiso/command/partition/upsert"
 	apwrite "github.com/infrashift/openmiso/command/partition/write"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
 )
 
@@ -113,10 +114,12 @@ disable_gossip: true
 	require.Equal(t, 0, code, errOut)
 	require.Contains(t, out, "delete request")
 
-	ui = cli.NewMockUi()
-	code, out, errOut = runCommand(apread.New(ui), ui, addr, auth, "-name=tenant-a")
-	require.Equal(t, 0, code, errOut)
-	require.Contains(t, out, "Deleted at:")
+	retry.Run(t, func(r *retry.R) {
+		readUI := cli.NewMockUi()
+		readCode, _, readErr := runCommand(apread.New(readUI), readUI, addr, auth, "-name=tenant-a")
+		require.Equal(r, 1, readCode)
+		require.Contains(r, readErr, "does not exist", "the leader deletes the partition")
+	})
 
 	ui = cli.NewMockUi()
 	code, _, errOut = runCommand(apread.New(ui), ui, addr, auth, "-name=nothing")
