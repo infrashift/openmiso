@@ -80,10 +80,20 @@ func prefixIndexFromQueryNoNamespace(arg interface{}) ([]byte, error) {
 	return prefixIndexFromQuery(arg)
 }
 
-// indexFromAuthMethodQuery builds an index key where Query.Value is lowercase, and is
-// a required value.
+// indexFromAuthMethodQuery gives the key of an auth method: the name in
+// lowercase and the namespace of the auth method (ADR-0024).
 func indexFromAuthMethodQuery(q AuthMethodQuery) ([]byte, error) {
 	var b indexBuilder
 	b.String(strings.ToLower(q.Value))
+	addNamespace(&b, q.AuthMethodEntMeta.NamespaceOrDefault())
+	return b.Bytes(), nil
+}
+
+// indexFromNamespacedQuery gives the key of a query in a table in a
+// namespace: the value in lowercase and the namespace (ADR-0024).
+func indexFromNamespacedQuery(q Query) ([]byte, error) {
+	var b indexBuilder
+	b.String(strings.ToLower(q.Value))
+	addNamespace(&b, q.EnterpriseMeta.NamespaceOrDefault())
 	return b.Bytes(), nil
 }

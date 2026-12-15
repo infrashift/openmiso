@@ -38,14 +38,24 @@ service_prefix: "": policy: "read"`
 
 type ACLAuthMethodEnterpriseFields struct{}
 
-type ACLAuthMethodEnterpriseMeta struct{}
-
-func (_ *ACLAuthMethodEnterpriseMeta) FillWithEnterpriseMeta(_ *acl.EnterpriseMeta) {
-	// do nothing
+// ACLAuthMethodEnterpriseMeta holds the namespace of the auth method of a
+// token. A rule of the auth method can put the token in another namespace
+// (ADR-0024).
+type ACLAuthMethodEnterpriseMeta struct {
+	// AuthMethodNamespace is the namespace of the auth method. It is empty
+	// for the namespace default.
+	AuthMethodNamespace string `json:",omitempty"`
 }
 
-func (_ *ACLAuthMethodEnterpriseMeta) ToEnterpriseMeta() *acl.EnterpriseMeta {
-	return DefaultEnterpriseMetaInDefaultPartition()
+// FillWithEnterpriseMeta sets the namespace of the auth method.
+func (m *ACLAuthMethodEnterpriseMeta) FillWithEnterpriseMeta(entMeta *acl.EnterpriseMeta) {
+	m.AuthMethodNamespace = entMeta.NamespaceOrEmpty()
+}
+
+// ToEnterpriseMeta gives the namespace of the auth method.
+func (m *ACLAuthMethodEnterpriseMeta) ToEnterpriseMeta() *acl.EnterpriseMeta {
+	entMeta := NewEnterpriseMetaInDefaultPartition(m.AuthMethodNamespace)
+	return &entMeta
 }
 
 func aclServiceIdentityRules(svc string, _ *acl.EnterpriseMeta) string {

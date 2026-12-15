@@ -524,3 +524,135 @@ func TestStore_NamespaceIntentions(t *testing.T) {
 	}
 	require.Equal(t, 1, n, "the source index keeps the namespace of the source")
 }
+
+func TestStore_NamespaceACLPolicies(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	require.NoError(t, s.NamespaceSet(2, &structs.Namespace{Name: "team-b"}))
+	teamA := acl.EnterpriseMeta{Namespace: "team-a"}
+	teamB := acl.EnterpriseMeta{Namespace: "team-b"}
+
+	defaultID, teamAID, teamBID := testUUID(), testUUID(), testUUID()
+	require.NoError(t, s.ACLPolicySet(3, &structs.ACLPolicy{ID: defaultID, Name: "ops", Rules: `node_prefix "" { policy = "read" }`}))
+	require.NoError(t, s.ACLPolicySet(4, &structs.ACLPolicy{ID: teamAID, Name: "ops", Rules: `key_prefix "" { policy = "read" }`, EnterpriseMeta: teamA}))
+	require.NoError(t, s.ACLPolicySet(5, &structs.ACLPolicy{ID: teamBID, Name: "ops", Rules: `key_prefix "" { policy = "read" }`, EnterpriseMeta: teamB}))
+
+	_, p, err := s.ACLPolicyGetByName(nil, "ops", &teamA)
+	require.NoError(t, err)
+	require.Equal(t, teamAID, p.ID)
+	_, p, err = s.ACLPolicyGetByName(nil, "ops", nil)
+	require.NoError(t, err)
+	require.Equal(t, defaultID, p.ID)
+
+	_, p, err = s.ACLPolicyGetByID(nil, teamAID, &teamB)
+	require.NoError(t, err)
+	require.Nil(t, p, "a read by ID in team-b does not find a policy of team-a")
+	_, p, err = s.ACLPolicyGetByID(nil, teamAID, nil)
+	require.NoError(t, err)
+	require.NotNil(t, p, "a read by ID without a namespace finds the policy")
+
+	_, list, err := s.ACLPolicyList(nil, &teamA)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	_, list, err = s.ACLPolicyList(nil, acl.WildcardEnterpriseMeta())
+	require.NoError(t, err)
+	require.Len(t, list, 3)
+
+	// A token in team-a can link a policy of team-a or of default.
+	token := &structs.ACLToken{
+		AccessorID: testUUID(), SecretID: testUUID(), EnterpriseMeta: teamA,
+		Policies: []structs.ACLTokenPolicyLink{{ID: defaultID}, {ID: teamAID}},
+	}
+	require.NoError(t, s.ACLTokenSet(6, token))
+
+	// A token in team-a cannot link a policy of team-b.
+	err = s.ACLTokenSet(7, &structs.ACLToken{
+		AccessorID: testUUID(), SecretID: testUUID(), EnterpriseMeta: teamA,
+		Policies: []structs.ACLTokenPolicyLink{{ID: teamBID}},
+	})
+	require.ErrorContains(t, err, "no such policy")
+
+	// A token in default cannot link a policy of team-a.
+	err = s.ACLTokenSet(8, &structs.ACLToken{
+		AccessorID: testUUID(), SecretID: testUUID(),
+		Policies: []structs.ACLTokenPolicyLink{{ID: teamAID}},
+	})
+	require.ErrorContains(t, err, "no such policy")
+
+	_, got, err := s.ACLTokenGetBySecret(nil, token.SecretID, nil)
+	require.NoError(t, err)
+	require.NotNil(t, got, "a secret finds the token in each namespace")
+	_, got, err = s.ACLTokenGetByAccessor(nil, token.AccessorID, structs.DefaultEnterpriseMetaInDefaultPartition())
+	require.NoError(t, err)
+	require.Nil(t, got, "a read by accessor in default does not find a token of team-a")
+	_, got, err = s.ACLTokenGetByAccessor(nil, token.AccessorID, &teamA)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+
+	_, tokens, err := s.ACLTokenList(nil, true, true, "", "", "", nil, &teamA)
+	require.NoError(t, err)
+	require.Len(t, tokens, 1)
+	_, tokens, err = s.ACLTokenList(nil, true, true, "", "", "", nil, nil)
+	require.NoError(t, err)
+	require.Empty(t, tokens)
+
+	err = s.ACLPolicySet(9, &structs.ACLPolicy{ID: testUUID(), Name: "x", EnterpriseMeta: acl.EnterpriseMeta{Namespace: "missing"}})
+	require.ErrorIs(t, err, acl.ErrNamespaceNotFound)
+}
+
+func TestStore_NamespaceACLAuthMethods(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	teamA := acl.EnterpriseMeta{Namespace: "team-a"}
+
+	require.NoError(t, s.ACLAuthMethodSet(2, &structs.ACLAuthMethod{Name: "k8s", Type: "testing", Description: "default"}))
+	require.NoError(t, s.ACLAuthMethodSet(3, &structs.ACLAuthMethod{Name: "k8s", Type: "testing", Description: "team-a", EnterpriseMeta: teamA}))
+
+	_, m, err := s.ACLAuthMethodGetByName(nil, "k8s", &teamA)
+	require.NoError(t, err)
+	require.Equal(t, "team-a", m.Description)
+	_, m, err = s.ACLAuthMethodGetByName(nil, "k8s", nil)
+	require.NoError(t, err)
+	require.Equal(t, "default", m.Description)
+
+	_, methods, err := s.ACLAuthMethodList(nil, &teamA)
+	require.NoError(t, err)
+	require.Len(t, methods, 1)
+
+	require.NoError(t, s.ACLBindingRuleSet(4, &structs.ACLBindingRule{
+		ID: testUUID(), AuthMethod: "k8s", BindType: structs.BindingRuleBindTypeService, BindName: "a", EnterpriseMeta: teamA,
+	}))
+	require.NoError(t, s.ACLBindingRuleSet(5, &structs.ACLBindingRule{
+		ID: testUUID(), AuthMethod: "k8s", BindType: structs.BindingRuleBindTypeService, BindName: "d",
+	}))
+	_, rules, err := s.ACLBindingRuleList(nil, "k8s", &teamA)
+	require.NoError(t, err)
+	require.Len(t, rules, 1)
+	require.Equal(t, "a", rules[0].BindName)
+	_, rules, err = s.ACLBindingRuleList(nil, "", nil)
+	require.NoError(t, err)
+	require.Len(t, rules, 1)
+	require.Equal(t, "d", rules[0].BindName)
+
+	// The auth method in default puts a token in team-a. The token keeps the
+	// namespace of the auth method.
+	token := &structs.ACLToken{
+		AccessorID: testUUID(), SecretID: testUUID(), AuthMethod: "k8s", Local: true, EnterpriseMeta: teamA,
+		ServiceIdentities: []*structs.ACLServiceIdentity{{ServiceName: "web"}},
+	}
+	require.NoError(t, s.ACLTokenSet(6, token))
+
+	_, tokens, err := s.ACLTokenList(nil, true, true, "", "", "k8s", nil, &teamA)
+	require.NoError(t, err)
+	require.Len(t, tokens, 1, "the token of the auth method of default")
+	_, tokens, err = s.ACLTokenList(nil, true, true, "", "", "k8s", &teamA, &teamA)
+	require.NoError(t, err)
+	require.Empty(t, tokens, "the auth method of team-a made no token")
+
+	_, tokens, err = s.ACLTokenListWithParameters(nil, &ACLTokenListParameters{Local: true, Global: true, ServiceName: "web", EnterpriseMeta: &teamA})
+	require.NoError(t, err)
+	require.Len(t, tokens, 1)
+	_, tokens, err = s.ACLTokenListWithParameters(nil, &ACLTokenListParameters{Local: true, Global: true, ServiceName: "web"})
+	require.NoError(t, err)
+	require.Empty(t, tokens)
+}

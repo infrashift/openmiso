@@ -166,26 +166,38 @@ func (s *Store) CanBootstrapACLToken() (canBootstrap bool, resetIndex uint64, er
 
 // linkTargetName gives the name of the policy or role with the ID. found is
 // false when there is no such policy or role. It reads the stored object,
-// because the links of a role do not change its name.
+// because the links of a role do not change its name. The owner of a link in
+// the namespace of entMeta can link a target of that namespace or of the
+// namespace default (ADR-0024).
 func linkTargetName(tx ReadTxn, kind aclLinkKind, id string, entMeta *acl.EnterpriseMeta) (name string, found bool, err error) {
+	var raw interface{}
 	if kind == linkRole {
-		_, raw, roleErr := aclRoleGetByID(tx, id, entMeta)
-		if roleErr != nil {
-			return "", false, fmt.Errorf("failed acl role lookup: %w", roleErr)
-		}
-		if raw == nil {
-			return "", false, nil
-		}
-		return asType[*structs.ACLRole](raw).Name, true, nil
+		_, raw, err = aclRoleGetByID(tx, id, nil)
+	} else {
+		_, raw, err = aclPolicyGetByID(tx, id, nil)
 	}
-	_, raw, policyErr := aclPolicyGetByID(tx, id, entMeta)
-	if policyErr != nil {
-		return "", false, fmt.Errorf("failed acl policy lookup: %w", policyErr)
+	if err != nil {
+		return "", false, fmt.Errorf("failed acl %s lookup: %w", kind.singular(), err)
 	}
-	if raw == nil {
+	if raw == nil || !linkTargetInScope(raw, entMeta) {
 		return "", false, nil
 	}
+	if kind == linkRole {
+		return asType[*structs.ACLRole](raw).Name, true, nil
+	}
 	return asType[*structs.ACLPolicy](raw).Name, true, nil
+}
+
+// linkTargetInScope reports whether the owner of a link in the namespace of
+// entMeta can link the target raw. A nil entMeta is the namespace default.
+func linkTargetInScope(raw interface{}, entMeta *acl.EnterpriseMeta) bool {
+	target, ok := raw.(namespaceIndexable)
+	assert.That(ok, "an ACL link target has a namespace")
+	targetNS := acl.NormalizeNamespace(target.NamespaceOrDefault())
+	if targetNS == "" {
+		return true
+	}
+	return entMeta != nil && targetNS == entMeta.NamespaceOrEmpty()
 }
 
 // resolveLinks sets the name of each link from its ID before a write. It
@@ -918,6 +930,7 @@ func (s *Store) ACLPolicyList(ws memdb.WatchSet, entMeta *acl.EnterpriseMeta) (u
 	defer tx.Abort()
 
 	iter, err := tx.Get(tableACLPolicies, indexName+"_prefix", entMeta)
+	iter, err = aclListInNamespace(iter, err, entMeta)
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed acl policy lookup: %w", err)
 	}
@@ -1145,6 +1158,7 @@ func (s *Store) ACLRoleList(ws memdb.WatchSet, policy string, entMeta *acl.Enter
 	} else {
 		iter, err = tx.Get(tableACLRoles, indexName+"_prefix", entMeta)
 	}
+	iter, err = aclListInNamespace(iter, err, entMeta)
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed acl role lookup: %w", err)
 	}

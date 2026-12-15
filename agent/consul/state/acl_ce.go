@@ -11,6 +11,7 @@ import (
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 // updateTableIndexEntries sets the index of a table to modifyIndex, when it is
@@ -22,9 +23,42 @@ func updateTableIndexEntries(tx WriteTxn, tableName string, modifyIndex uint64, 
 	return nil
 }
 
-// aclPolicyGetByID gives the policy with the ID.
-func aclPolicyGetByID(tx ReadTxn, id string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
-	return tx.FirstWatch(tableACLPolicies, indexID, id)
+// aclPolicyGetByID gives the policy with the ID. An ID is unique in all
+// namespaces. A nil entMeta finds the policy in each namespace. If not, the
+// policy must be in the namespace of entMeta.
+func aclPolicyGetByID(tx ReadTxn, id string, entMeta *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
+	watchCh, raw, err = tx.FirstWatch(tableACLPolicies, indexID, id)
+	return watchCh, aclInNamespace(raw, entMeta), err
+}
+
+// aclInNamespace gives raw when it is in the namespace of entMeta, and nil
+// when it is not. A nil entMeta and the wildcard match each namespace.
+func aclInNamespace(raw interface{}, entMeta *acl.EnterpriseMeta) interface{} {
+	if raw == nil || entMeta == nil {
+		return raw
+	}
+	ns := strings.ToLower(entMeta.NamespaceOrDefault())
+	if ns == acl.WildcardName {
+		return raw
+	}
+	obj, ok := raw.(namespaceIndexable)
+	assert.That(ok, "an ACL table holds values with a namespace")
+	if strings.ToLower(obj.NamespaceOrDefault()) != ns {
+		return nil
+	}
+	return raw
+}
+
+// aclListInNamespace gives an iterator that keeps the objects in the
+// namespace of entMeta. A nil entMeta is the namespace default.
+func aclListInNamespace(iter memdb.ResultIterator, err error, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	if err != nil {
+		return nil, err
+	}
+	if entMeta == nil {
+		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
+	}
+	return inNamespace(iter, entMeta.NamespaceOrDefault()), nil
 }
 
 // aclPolicyDeleteWithPolicy deletes a policy and sets the policies index.
@@ -44,10 +78,10 @@ func aclPolicyMaxIndex(tx ReadTxn, _ *structs.ACLPolicy, _ *acl.EnterpriseMeta) 
 	return maxIndexTxn(tx, tableACLPolicies)
 }
 
-// aclPolicyUpsertValidateEnterprise checks the enterprise data of a policy.
-// TODO(ADR-0013): Phase 7 adds the checks.
-func aclPolicyUpsertValidateEnterprise(_ ReadTxn, _, _ *structs.ACLPolicy) error {
-	return nil
+// aclPolicyUpsertValidateEnterprise gives an error when the namespace of
+// the policy cannot accept a write (ADR-0024).
+func aclPolicyUpsertValidateEnterprise(tx ReadTxn, policy, _ *structs.ACLPolicy) error {
+	return namespaceWriteCheckTxn(tx, &policy.EnterpriseMeta)
 }
 
 // ACLPolicyUpsertValidateEnterprise checks the enterprise data of a policy.
@@ -58,35 +92,55 @@ func (s *Store) ACLPolicyUpsertValidateEnterprise(_, _ *structs.ACLPolicy) error
 
 // ACL Token Functions
 
-// aclTokenGetFromIndex gives the token with the ID in the index.
-func aclTokenGetFromIndex(tx ReadTxn, id, index string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
-	return tx.FirstWatch(tableACLTokens, index, id)
+// aclTokenGetFromIndex gives the token with the ID in the index. A secret ID
+// finds the token in each namespace, because the resolver does not know the
+// namespace of a secret. An accessor ID uses aclInNamespace.
+func aclTokenGetFromIndex(tx ReadTxn, id, index string, entMeta *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
+	watchCh, raw, err = tx.FirstWatch(tableACLTokens, index, id)
+	if index == indexID {
+		return watchCh, raw, err
+	}
+	return watchCh, aclInNamespace(raw, entMeta), err
 }
 
-// aclTokenListAll gives all the tokens.
-func aclTokenListAll(tx ReadTxn, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableACLTokens, indexID)
+// aclTokenListAll gives the tokens in the namespace of entMeta.
+func aclTokenListAll(tx ReadTxn, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	iter, err := tx.Get(tableACLTokens, indexID)
+	return aclListInNamespace(iter, err, entMeta)
 }
 
-// aclTokenListByPolicy gives the tokens that link to the policy.
-func aclTokenListByPolicy(tx ReadTxn, policy string, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableACLTokens, indexPolicies, Query{Value: policy})
+// aclTokenListByPolicy gives the tokens in the namespace of entMeta that
+// link to the policy.
+func aclTokenListByPolicy(tx ReadTxn, policy string, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	iter, err := tx.Get(tableACLTokens, indexPolicies, Query{Value: policy})
+	return aclListInNamespace(iter, err, entMeta)
 }
 
-// aclTokenListByRole gives the tokens that link to the role.
-func aclTokenListByRole(tx ReadTxn, role string, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableACLTokens, indexRoles, Query{Value: role})
+// aclTokenListByRole gives the tokens in the namespace of entMeta that link
+// to the role.
+func aclTokenListByRole(tx ReadTxn, role string, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	iter, err := tx.Get(tableACLTokens, indexRoles, Query{Value: role})
+	return aclListInNamespace(iter, err, entMeta)
 }
 
-// aclTokenListByAuthMethod gives the tokens of the auth method.
-func aclTokenListByAuthMethod(tx ReadTxn, authMethod string, _, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableACLTokens, indexAuthMethod, AuthMethodQuery{Value: authMethod})
+// aclTokenListByAuthMethod gives the tokens in the namespace of entMeta of
+// the auth method in the namespace of methodMeta.
+func aclTokenListByAuthMethod(tx ReadTxn, authMethod string, methodMeta, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	if methodMeta == nil {
+		methodMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
+	}
+	q := AuthMethodQuery{Value: authMethod, AuthMethodEntMeta: *methodMeta}
+	iter, err := tx.Get(tableACLTokens, indexAuthMethod, q)
+	return aclListInNamespace(iter, err, entMeta)
 }
 
-// aclTokenListByServiceName gives the tokens with a service identity of the
-// service.
-func aclTokenListByServiceName(tx ReadTxn, serviceName string, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableACLTokens, indexServiceName, Query{Value: serviceName})
+// aclTokenListByServiceName gives the tokens in the namespace of entMeta
+// with a service identity of the service.
+func aclTokenListByServiceName(tx ReadTxn, serviceName string, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	if entMeta == nil {
+		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
+	}
+	return tx.Get(tableACLTokens, indexServiceName, Query{Value: serviceName, EnterpriseMeta: *entMeta})
 }
 
 // aclTokenDeleteWithToken deletes a token and sets the tokens index.
@@ -106,10 +160,10 @@ func aclTokenMaxIndex(tx ReadTxn, _ *structs.ACLToken, _ *acl.EnterpriseMeta) ui
 	return maxIndexTxn(tx, tableACLTokens)
 }
 
-// aclTokenUpsertValidateEnterprise checks the enterprise data of a token.
-// TODO(ADR-0013): Phase 7 adds the checks.
-func aclTokenUpsertValidateEnterprise(_ WriteTxn, _, _ *structs.ACLToken) error {
-	return nil
+// aclTokenUpsertValidateEnterprise gives an error when the namespace of the
+// token cannot accept a write (ADR-0024).
+func aclTokenUpsertValidateEnterprise(tx WriteTxn, token, _ *structs.ACLToken) error {
+	return namespaceWriteCheckTxn(tx, &token.EnterpriseMeta)
 }
 
 // ACLTokenUpsertValidateEnterprise checks the enterprise data of a token.
@@ -120,9 +174,10 @@ func (s *Store) ACLTokenUpsertValidateEnterprise(_, _ *structs.ACLToken) error {
 
 // ACL Role Functions
 
-// aclRoleGetByID gives the role with the ID.
-func aclRoleGetByID(tx ReadTxn, id string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
-	return tx.FirstWatch(tableACLRoles, indexID, id)
+// aclRoleGetByID gives the role with the ID. See aclPolicyGetByID.
+func aclRoleGetByID(tx ReadTxn, id string, entMeta *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
+	watchCh, raw, err = tx.FirstWatch(tableACLRoles, indexID, id)
+	return watchCh, aclInNamespace(raw, entMeta), err
 }
 
 // aclRoleDeleteWithRole deletes a role and sets the roles index.
@@ -142,10 +197,10 @@ func aclRoleMaxIndex(tx ReadTxn, _ *structs.ACLRole, _ *acl.EnterpriseMeta) uint
 	return maxIndexTxn(tx, tableACLRoles)
 }
 
-// aclRoleUpsertValidateEnterprise checks the enterprise data of a role.
-// TODO(ADR-0013): Phase 7 adds the checks.
-func aclRoleUpsertValidateEnterprise(_ WriteTxn, _, _ *structs.ACLRole) error {
-	return nil
+// aclRoleUpsertValidateEnterprise gives an error when the namespace of the
+// role cannot accept a write (ADR-0024).
+func aclRoleUpsertValidateEnterprise(tx WriteTxn, role, _ *structs.ACLRole) error {
+	return namespaceWriteCheckTxn(tx, &role.EnterpriseMeta)
 }
 
 // ACLRoleUpsertValidateEnterprise checks the enterprise data of a role.
@@ -156,19 +211,27 @@ func (s *Store) ACLRoleUpsertValidateEnterprise(_, _ *structs.ACLRole) error {
 
 // ACL Binding Rule Functions
 
-// aclBindingRuleGetByID gives the binding rule with the ID.
-func aclBindingRuleGetByID(tx ReadTxn, id string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
-	return tx.FirstWatch(tableACLBindingRules, indexID, id)
+// aclBindingRuleGetByID gives the binding rule with the ID. See
+// aclPolicyGetByID.
+func aclBindingRuleGetByID(tx ReadTxn, id string, entMeta *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
+	watchCh, raw, err = tx.FirstWatch(tableACLBindingRules, indexID, id)
+	return watchCh, aclInNamespace(raw, entMeta), err
 }
 
-// aclBindingRuleList gives all the binding rules.
-func aclBindingRuleList(tx ReadTxn, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableACLBindingRules, indexID)
+// aclBindingRuleList gives the binding rules in the namespace of entMeta.
+func aclBindingRuleList(tx ReadTxn, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	iter, err := tx.Get(tableACLBindingRules, indexID)
+	return aclListInNamespace(iter, err, entMeta)
 }
 
-// aclBindingRuleListByAuthMethod gives the binding rules of the auth method.
-func aclBindingRuleListByAuthMethod(tx ReadTxn, method string, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableACLBindingRules, indexAuthMethod, Query{Value: method})
+// aclBindingRuleListByAuthMethod gives the binding rules of the auth method
+// in the namespace of entMeta. A binding rule is in the namespace of its auth
+// method.
+func aclBindingRuleListByAuthMethod(tx ReadTxn, method string, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	if entMeta == nil {
+		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
+	}
+	return tx.Get(tableACLBindingRules, indexAuthMethod, Query{Value: method, EnterpriseMeta: *entMeta})
 }
 
 // aclBindingRuleDeleteWithRule deletes a binding rule and sets the binding
@@ -189,10 +252,10 @@ func aclBindingRuleMaxIndex(tx ReadTxn, _ *structs.ACLBindingRule, _ *acl.Enterp
 	return maxIndexTxn(tx, tableACLBindingRules)
 }
 
-// aclBindingRuleUpsertValidateEnterprise checks the enterprise data of a
-// binding rule. TODO(ADR-0013): Phase 7 adds the checks.
-func aclBindingRuleUpsertValidateEnterprise(_ ReadTxn, _, _ *structs.ACLBindingRule) error {
-	return nil
+// aclBindingRuleUpsertValidateEnterprise gives an error when the namespace
+// of the binding rule cannot accept a write (ADR-0024).
+func aclBindingRuleUpsertValidateEnterprise(tx ReadTxn, rule, _ *structs.ACLBindingRule) error {
+	return namespaceWriteCheckTxn(tx, &rule.EnterpriseMeta)
 }
 
 // ACLBindingRuleUpsertValidateEnterprise checks the enterprise data of a
@@ -203,14 +266,19 @@ func (s *Store) ACLBindingRuleUpsertValidateEnterprise(_, _ *structs.ACLBindingR
 
 // ACL Auth Method Functions
 
-// aclAuthMethodGetByName gives the auth method with the name.
-func aclAuthMethodGetByName(tx ReadTxn, method string, _ *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
-	return tx.FirstWatch(tableACLAuthMethods, indexID, Query{Value: method})
+// aclAuthMethodGetByName gives the auth method with the name in the
+// namespace of entMeta. A nil entMeta is the namespace default.
+func aclAuthMethodGetByName(tx ReadTxn, method string, entMeta *acl.EnterpriseMeta) (watchCh <-chan struct{}, raw interface{}, err error) {
+	if entMeta == nil {
+		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
+	}
+	return tx.FirstWatch(tableACLAuthMethods, indexID, Query{Value: method, EnterpriseMeta: *entMeta})
 }
 
-// aclAuthMethodList gives all the auth methods.
-func aclAuthMethodList(tx ReadTxn, _ *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
-	return tx.Get(tableACLAuthMethods, indexID)
+// aclAuthMethodList gives the auth methods in the namespace of entMeta.
+func aclAuthMethodList(tx ReadTxn, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
+	iter, err := tx.Get(tableACLAuthMethods, indexID)
+	return aclListInNamespace(iter, err, entMeta)
 }
 
 // aclAuthMethodDeleteWithMethod deletes an auth method and sets the auth
@@ -231,10 +299,10 @@ func aclAuthMethodMaxIndex(tx ReadTxn, _ *structs.ACLAuthMethod, _ *acl.Enterpri
 	return maxIndexTxn(tx, tableACLAuthMethods)
 }
 
-// aclAuthMethodUpsertValidateEnterprise checks the enterprise data of an auth
-// method. TODO(ADR-0013): Phase 7 adds the checks.
-func aclAuthMethodUpsertValidateEnterprise(_ ReadTxn, _, _ *structs.ACLAuthMethod) error {
-	return nil
+// aclAuthMethodUpsertValidateEnterprise gives an error when the namespace
+// of the auth method cannot accept a write (ADR-0024).
+func aclAuthMethodUpsertValidateEnterprise(tx ReadTxn, method, _ *structs.ACLAuthMethod) error {
+	return namespaceWriteCheckTxn(tx, &method.EnterpriseMeta)
 }
 
 // ACLAuthMethodUpsertValidateEnterprise checks the enterprise data of an auth
@@ -252,6 +320,6 @@ func indexAuthMethodFromACLToken(t *structs.ACLToken) ([]byte, error) {
 
 	var b indexBuilder
 	b.String(strings.ToLower(t.AuthMethod))
-
+	addNamespace(&b, t.ACLAuthMethodEnterpriseMeta.ToEnterpriseMeta().NamespaceOrDefault())
 	return b.Bytes(), nil
 }

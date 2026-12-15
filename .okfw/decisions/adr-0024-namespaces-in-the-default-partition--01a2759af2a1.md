@@ -78,6 +78,9 @@ sources:
 - The checks of a node have no service. They are in the namespace `default`. A health query for a service in a namespace gets the checks of the node and the checks of the service.
 - The key of a config entry is the kind, the name and then the namespace. A list of a kind has no namespace part in its key, so the store filters the list by namespace. The link index of the discovery chain and the source index of the intentions also end with the namespace.
 - A service-intentions entry is the destination of its intentions. So a list of the intentions in a namespace keeps the entries in that namespace. A source can be in a different namespace.
+- The name keys of the ACL policies, the ACL roles and the auth methods end with the namespace. So two namespaces can have a policy with the same name. The auth method key of the binding rules and the service name key of the tokens also end with the namespace.
+- An ACL ID is unique in all namespaces. A read by ID with a namespace compares the namespace of the object after the lookup. A read by ID without a namespace finds the object in each namespace. The resolver uses this form. A read of a token by its secret ID also finds the token in each namespace.
+- A token has the field `AuthMethodNamespace`, the namespace of its auth method. A rule of an auth method in `default` can put the token in another namespace. So the auth method key of the tokens uses this field.
 - The index table keeps one entry for each table and each service name, for all namespaces. So a query that waits for a change can return when an object of another namespace changes. The result is the same, and the code stays simple (OpenMiso decision).
 - A write into a namespace that does not exist gets the error `namespace not found`. A write into a namespace that has a `DeletedAt` value gets the error `namespace is being deleted`. Until step 4, the server and the agent refuse each namespace other than `default`, as 1.16.3 does. The server does this in `validateEnterpriseRequest`. So steps 1 to 3 do not change the behavior.
 - A read or a list in a namespace that does not exist gives an empty result (OpenMiso decision).
@@ -137,7 +140,7 @@ sources:
 
 1. The data model: `EnterpriseMeta.Namespace`, the name rules and `structs.Namespace`. Nothing writes another namespace.
 2. The state store: the namespace table, the raft types, the FSM, the index keys, the wildcards and the conversions. Batch 2a: the table, the raft types, the FSM, the snapshot and the serf tag. Batch 2b: the index keys of the catalog, the wildcards and the conversions. Batch 2c: the index keys of KV and sessions, and their write checks. Batch 2d: the index keys of the config entries and the intentions, and their write checks. Step 3 adds the index keys of the ACL tables.
-3. ACL: the authorizer context, the rules parser, the ACL objects in a namespace, the defaults and the auth methods.
+3. ACL: the authorizer context, the rules parser, the ACL objects in a namespace, the defaults and the auth methods. Batch 3a: the index keys of the ACL tables, the link scope and the write checks. Batch 3b: the authorizer context and the namespace blocks of the rules. Batch 3c: the resolver and the defaults of a namespace. Batch 3d: the namespace rules of the auth methods.
 4. The endpoints: RPC, HTTP, the namespace of a request, the local state of the agent and the CLI.
 5. The delete routine.
 6. The replication to the secondary datacenters.

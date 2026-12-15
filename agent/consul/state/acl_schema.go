@@ -133,7 +133,7 @@ func tokenLocalityIndexes() map[string]*memdb.IndexSchema {
 			AllowMissing: true,
 			Unique:       false,
 			Indexer: indexerMulti[Query, *structs.ACLToken]{
-				readIndex:       indexFromQuery,
+				readIndex:       indexFromNamespacedQuery,
 				writeIndexMulti: indexServiceNameFromACLToken,
 			},
 		},
@@ -157,7 +157,7 @@ func policiesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       true,
 				Indexer: indexerSingleWithPrefix[Query, *structs.ACLPolicy, any]{
-					readIndex:   indexFromQuery,
+					readIndex:   indexFromNamespacedQuery,
 					writeIndex:  indexNameFromACLPolicy,
 					prefixIndex: prefixIndexFromQuery,
 				},
@@ -173,6 +173,7 @@ func indexNameFromACLPolicy(p *structs.ACLPolicy) ([]byte, error) {
 
 	var b indexBuilder
 	b.String(strings.ToLower(p.Name))
+	addNamespace(&b, p.NamespaceOrDefault())
 	return b.Bytes(), nil
 }
 
@@ -193,7 +194,7 @@ func rolesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       true,
 				Indexer: indexerSingleWithPrefix[Query, *structs.ACLRole, any]{
-					readIndex:   indexFromQuery,
+					readIndex:   indexFromNamespacedQuery,
 					writeIndex:  indexNameFromACLRole,
 					prefixIndex: prefixIndexFromQuery,
 				},
@@ -219,6 +220,7 @@ func indexNameFromACLRole(r *structs.ACLRole) ([]byte, error) {
 
 	var b indexBuilder
 	b.String(strings.ToLower(r.Name))
+	addNamespace(&b, r.NamespaceOrDefault())
 	return b.Bytes(), nil
 }
 
@@ -277,7 +279,7 @@ func bindingRulesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       false,
 				Indexer: indexerSingle[Query, *structs.ACLBindingRule]{
-					readIndex:  indexFromQuery,
+					readIndex:  indexFromNamespacedQuery,
 					writeIndex: indexAuthMethodFromACLBindingRule,
 				},
 			},
@@ -301,6 +303,7 @@ func indexAuthMethodFromACLBindingRule(r *structs.ACLBindingRule) ([]byte, error
 
 	var b indexBuilder
 	b.String(strings.ToLower(r.AuthMethod))
+	addNamespace(&b, r.NamespaceOrDefault())
 	return b.Bytes(), nil
 }
 
@@ -434,6 +437,7 @@ func indexServiceNameFromACLToken(token *structs.ACLToken) ([][]byte, error) {
 		if id != nil && id.ServiceName != "" {
 			var b indexBuilder
 			b.String(strings.ToLower(id.ServiceName))
+			addNamespace(&b, token.NamespaceOrDefault())
 			vals = append(vals, b.Bytes())
 		}
 	}
@@ -452,7 +456,7 @@ func authMethodsTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       true,
 				Indexer: indexerSingle[Query, *structs.ACLAuthMethod]{
-					readIndex:  indexFromQuery,
+					readIndex:  indexFromNamespacedQuery,
 					writeIndex: indexNameFromACLAuthMethod,
 				},
 			},
@@ -467,5 +471,6 @@ func indexNameFromACLAuthMethod(m *structs.ACLAuthMethod) ([]byte, error) {
 
 	var b indexBuilder
 	b.String(strings.ToLower(m.Name))
+	addNamespace(&b, m.NamespaceOrDefault())
 	return b.Bytes(), nil
 }
