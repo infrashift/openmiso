@@ -59,7 +59,7 @@ func newIsolationFixture(t *testing.T) *isolationFixture {
 	testrpc.WaitForLeader(t, srv.RPC, "dc1")
 	root := TestDefaultInitialManagementToken
 	for _, name := range []string{"team-a", "team-b"} {
-		_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{Name: name})
+		_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: name})
 		require.NoError(t, err)
 	}
 	token, err := upsertTestTokenWithPolicyRules(codec, root, "dc1", isolationRules)

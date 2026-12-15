@@ -61,7 +61,9 @@ func (r *NamespaceReplicator) FetchRemote(lastRemoteIndex uint64) (count int, li
 
 // FetchLocal reads the namespaces of this datacenter.
 func (r *NamespaceReplicator) FetchLocal() (count int, list interface{}, err error) {
-	_, local, err := r.srv.fsm.State().NamespaceList(nil)
+	// The replication copies only the namespaces of the default partition
+	// (ADR-0025).
+	_, local, err := r.srv.fsm.State().NamespaceList(nil, "")
 	if err != nil {
 		return 0, nil, err
 	}

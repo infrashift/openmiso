@@ -202,3 +202,44 @@ func (s *Store) PartitionList(ws memdb.WatchSet) (uint64, []*structs.Partition, 
 	}
 	return idx, result, nil
 }
+
+// partitionNamesTxn gives the normal names of all partitions: "" for the
+// default partition, and the name of each row.
+func partitionNamesTxn(tx ReadTxn, ws memdb.WatchSet) ([]string, error) {
+	iter, err := tx.Get(tablePartitions, indexID)
+	if err != nil {
+		return nil, fmt.Errorf("failed partition lookup: %w", err)
+	}
+	ws.Add(iter.WatchCh())
+	names := []string{""}
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		if name := acl.NormalizePartition(asType[*structs.Partition](raw).Name); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+// partitionWriteCheckTxn gives an error when a write cannot go into the
+// partition: the partition is not there, or it has a delete request. The
+// default partition always accepts writes. A write cannot use the wildcard.
+func partitionWriteCheckTxn(tx ReadTxn, partition string) error {
+	name := acl.NormalizePartition(partition)
+	if name == "" {
+		return nil
+	}
+	if name == acl.WildcardPartitionName {
+		return fmt.Errorf("%w %q: a write cannot use the wildcard", acl.ErrInvalidPartitionName, name)
+	}
+	p, err := partitionGetTxn(tx, nil, name)
+	if err != nil {
+		return err
+	}
+	if p == nil {
+		return fmt.Errorf("%w: %q", acl.ErrPartitionNotFound, name)
+	}
+	if p.IsDeleted() {
+		return fmt.Errorf("%w: %q", acl.ErrPartitionBeingDeleted, name)
+	}
+	return nil
+}

@@ -68,7 +68,7 @@ func TestNamespaceReplication(t *testing.T) {
 	require.NoError(t, s1.RPC(context.Background(), "ACL.PolicySet", &policy, &outPolicy))
 
 	retry.Run(t, func(r *retry.R) {
-		_, ns, err := s2.fsm.State().NamespaceGet(nil, "team-a")
+		_, ns, err := s2.fsm.State().NamespaceGet(nil, "", "team-a")
 		require.NoError(r, err)
 		require.NotNil(r, ns)
 		require.Equal(r, "team a", ns.Description)
@@ -82,7 +82,7 @@ func TestNamespaceReplication(t *testing.T) {
 	apply.Op = structs.NamespaceOpDelete
 	require.NoError(t, s1.RPC(context.Background(), "Namespace.Apply", &apply, &out))
 	retry.RunWith(&retry.Timer{Timeout: 20 * time.Second, Wait: 100 * time.Millisecond}, t, func(r *retry.R) {
-		_, ns, err := s2.fsm.State().NamespaceGet(nil, "team-a")
+		_, ns, err := s2.fsm.State().NamespaceGet(nil, "", "team-a")
 		require.NoError(r, err)
 		require.Nil(r, ns)
 	})

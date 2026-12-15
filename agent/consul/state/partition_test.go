@@ -106,3 +106,51 @@ func TestStore_PartitionWatch(t *testing.T) {
 	require.NoError(t, s.PartitionSet(1, &structs.Partition{Name: "team-a"}))
 	require.True(t, watchFired(ws))
 }
+
+func TestStore_NamespacesOfEachPartition(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+
+	require.ErrorIs(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a", Partition: "p1"}), acl.ErrPartitionNotFound,
+		"a namespace needs its partition")
+	require.NoError(t, s.PartitionSet(2, &structs.Partition{Name: "p1"}))
+	require.NoError(t, s.NamespaceSet(3, &structs.Namespace{Name: "team-a", Partition: "P1", Description: "p1"}))
+	require.NoError(t, s.NamespaceSet(4, &structs.Namespace{Name: "team-a", Description: "default"}))
+
+	_, ns, err := s.NamespaceGet(nil, "p1", "team-a")
+	require.NoError(t, err)
+	require.Equal(t, "p1", ns.Description)
+	require.Equal(t, "p1", ns.Partition)
+	_, ns, err = s.NamespaceGet(nil, "", "team-a")
+	require.NoError(t, err)
+	require.Equal(t, "default", ns.Description, "each partition has its own namespace with the name")
+
+	_, ns, err = s.NamespaceGet(nil, "p1", "default")
+	require.NoError(t, err)
+	require.Equal(t, structs.DefaultNamespaceInPartition("p1"), ns)
+	_, ns, err = s.NamespaceGet(nil, "p2", "team-a")
+	require.NoError(t, err)
+	require.Nil(t, ns)
+
+	listNames := func(partition string) []string {
+		_, list, listErr := s.NamespaceList(nil, partition)
+		require.NoError(t, listErr)
+		names := make([]string, 0, len(list))
+		for _, ns := range list {
+			names = append(names, acl.PartitionOrDefault(ns.Partition)+"/"+ns.Name)
+		}
+		return names
+	}
+	require.Equal(t, []string{"p1/default", "p1/team-a"}, listNames("p1"))
+	require.Equal(t, []string{"default/default", "default/team-a"}, listNames(""))
+	require.Equal(t, []string{"default/default", "default/team-a", "p1/default", "p1/team-a"}, listNames(acl.WildcardPartitionName))
+
+	require.NoError(t, s.NamespaceDelete(5, "p1", "team-a"))
+	_, ns, err = s.NamespaceGet(nil, "", "team-a")
+	require.NoError(t, err)
+	require.NotNil(t, ns, "a delete in one partition keeps the namespace of the other partition")
+
+	now := time.Now()
+	require.NoError(t, s.PartitionSet(6, &structs.Partition{Name: "p1", DeletedAt: &now}))
+	require.ErrorIs(t, s.NamespaceSet(7, &structs.Namespace{Name: "team-b", Partition: "p1"}), acl.ErrPartitionBeingDeleted)
+}

@@ -229,7 +229,7 @@ func (c *FSM) applyNamespaceDelete(buf []byte, index uint64) interface{} {
 
 	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricNamespace}, time.Now(),
 		[]metrics.Label{{Name: "op", Value: opDelete}})
-	return c.state.NamespaceDelete(index, req.Name)
+	return c.state.NamespaceDelete(index, req.Partition, req.Name)
 }
 
 func (c *FSM) applyRegister(buf []byte, index uint64) interface{} {

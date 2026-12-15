@@ -60,7 +60,8 @@ func (s *Server) runNamespaceDeletions(ctx context.Context) error {
 	for ctx.Err() == nil {
 		ws := memdb.NewWatchSet()
 		st := s.fsm.State()
-		_, all, err := st.NamespaceList(ws)
+		// TODO(ADR-0025): step 5 deletes the namespaces of each partition.
+		_, all, err := st.NamespaceList(ws, "")
 		if err != nil {
 			logger.Warn("cannot list the namespaces", "error", err)
 			waitOrDone(ctx, namespaceDeleteRetryWait)

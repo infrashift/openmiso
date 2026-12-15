@@ -111,7 +111,7 @@ func TestLeader_NamespaceDeletion(t *testing.T) {
 	root := TestDefaultInitialManagementToken
 
 	for _, name := range []string{"team-a", "team-b"} {
-		_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{Name: name})
+		_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: name})
 		require.NoError(t, err)
 		fillTestNamespace(t, srv, codec, root, structs.NewEnterpriseMetaInDefaultPartition(name))
 	}
@@ -120,19 +120,19 @@ func TestLeader_NamespaceDeletion(t *testing.T) {
 	before := namespaceDataCount(t, srv, &teamB)
 	require.Positive(t, before)
 
-	_, err := testNamespaceApply(codec, root, structs.NamespaceOpDelete, structs.Namespace{Name: "team-a"})
+	_, err := testNamespaceApply(codec, root, structs.NamespaceOpDelete, &structs.Namespace{Name: "team-a"})
 	require.NoError(t, err)
 	require.ErrorContains(t, testKVSet(codec, root, "team-a", "new"), acl.ErrNamespaceBeingDeleted.Error())
 
 	retry.Run(t, func(r *retry.R) {
-		_, ns, getErr := srv.fsm.State().NamespaceGet(nil, "team-a")
+		_, ns, getErr := srv.fsm.State().NamespaceGet(nil, "", "team-a")
 		require.NoError(r, getErr)
 		require.Nil(r, ns, "the leader deletes the namespace when no data stays")
 	})
 	require.Zero(t, namespaceDataCount(t, srv, &teamA))
 	require.Equal(t, before, namespaceDataCount(t, srv, &teamB), "the data of other namespaces stays")
 
-	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{Name: "team-a"})
+	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a"})
 	require.NoError(t, err, "the name can be used again")
 }
 
@@ -180,18 +180,18 @@ func TestLeader_NamespaceDeletion_NewLeader(t *testing.T) {
 
 	codec := rpcClient(t, s1)
 	t.Cleanup(func() { require.NoError(t, codec.Close()) })
-	_, err := testNamespaceApply(codec, "", structs.NamespaceOpUpsert, structs.Namespace{Name: "team-a"})
+	_, err := testNamespaceApply(codec, "", structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a"})
 	require.NoError(t, err)
 	require.NoError(t, testKVSet(codec, "", "team-a", "app/one"))
 	require.NoError(t, testKVSet(codec, "", "team-a", "app/two"))
 
 	oldLeader := leaderOf(t, servers)
 	oldLeader.stopTenancyDeferredDeletion()
-	_, err = testNamespaceApply(codec, "", structs.NamespaceOpDelete, structs.Namespace{Name: "team-a"})
+	_, err = testNamespaceApply(codec, "", structs.NamespaceOpDelete, &structs.Namespace{Name: "team-a"})
 	require.NoError(t, err)
 	teamA := structs.NewEnterpriseMetaInDefaultPartition("team-a")
 	retry.Run(t, func(r *retry.R) {
-		_, ns, getErr := oldLeader.fsm.State().NamespaceGet(nil, "team-a")
+		_, ns, getErr := oldLeader.fsm.State().NamespaceGet(nil, "", "team-a")
 		require.NoError(r, getErr)
 		require.NotNil(r, ns)
 		require.NotNil(r, ns.DeletedAt)
@@ -205,7 +205,7 @@ func TestLeader_NamespaceDeletion_NewLeader(t *testing.T) {
 		require.NotSame(r, oldLeader, newLeader)
 	})
 	retry.Run(t, func(r *retry.R) {
-		_, ns, getErr := newLeader.fsm.State().NamespaceGet(nil, "team-a")
+		_, ns, getErr := newLeader.fsm.State().NamespaceGet(nil, "", "team-a")
 		require.NoError(r, getErr)
 		require.Nil(r, ns, "the new leader deletes the data and the namespace")
 	})

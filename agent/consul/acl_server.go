@@ -186,8 +186,8 @@ func (s *serverACLResolverBackend) ResolvePolicyFromID(policyID string) (bool, *
 
 // ResolveNamespace gives the namespace with the name from the state store.
 // A server does not need the token.
-func (s *serverACLResolverBackend) ResolveNamespace(name, _ string) (*structs.Namespace, error) {
-	_, ns, err := s.fsm.State().NamespaceGet(nil, name)
+func (s *serverACLResolverBackend) ResolveNamespace(partition, name, _ string) (*structs.Namespace, error) {
+	_, ns, err := s.fsm.State().NamespaceGet(nil, partition, name)
 	return ns, err
 }
 

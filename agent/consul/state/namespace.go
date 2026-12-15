@@ -18,8 +18,10 @@ import (
 const tableNamespaces = "namespaces"
 
 // namespacesTableSchema gives the table schema of the namespaces (ADR-0024).
-// The table has no row for the default namespace until a write changes it.
-// A read gives the built-in definition when the row is not there.
+// The key is the partition and the name, because each partition has its own
+// namespaces (ADR-0025). The table has no row for the default namespace of
+// a partition until a write changes it. A read gives the built-in
+// definition when the row is not there.
 func namespacesTableSchema() *memdb.TableSchema {
 	return &memdb.TableSchema{
 		Name: tableNamespaces,
@@ -28,13 +30,46 @@ func namespacesTableSchema() *memdb.TableSchema {
 				Name:         indexID,
 				AllowMissing: false,
 				Unique:       true,
-				Indexer: &memdb.StringFieldIndex{
-					Field:     fieldName,
-					Lowercase: true,
+				Indexer: indexerSingleWithPrefix[Query, *structs.Namespace, Query]{
+					readIndex:   indexFromNamespaceQuery,
+					writeIndex:  indexFromNamespace,
+					prefixIndex: prefixIndexFromNamespaceQuery,
 				},
 			},
 		},
 	}
+}
+
+// namespaceQuery gives the read argument of the namespace name in a
+// partition.
+func namespaceQuery(partition, name string) Query {
+	return Query{Value: name, EnterpriseMeta: acl.EnterpriseMeta{Partition: partition}}
+}
+
+// indexFromNamespaceQuery gives the key of a namespace: the partition and
+// the name, in lowercase. "" is the default partition.
+func indexFromNamespaceQuery(q Query) ([]byte, error) {
+	var b indexBuilder
+	b.String(strings.ToLower(acl.PartitionOrDefault(q.Partition)))
+	b.String(strings.ToLower(q.Value))
+	return b.Bytes(), nil
+}
+
+// indexFromNamespace gives the key of a namespace row.
+func indexFromNamespace(ns *structs.Namespace) ([]byte, error) {
+	return indexFromNamespaceQuery(namespaceQuery(ns.Partition, ns.Name))
+}
+
+// prefixIndexFromNamespaceQuery gives the key prefix of the namespaces of a
+// partition. The wildcard partition gives no prefix, so a read gets each
+// namespace.
+func prefixIndexFromNamespaceQuery(q Query) ([]byte, error) {
+	if q.Partition == acl.WildcardPartitionName {
+		return nil, nil
+	}
+	var b indexBuilder
+	b.String(strings.ToLower(acl.PartitionOrDefault(q.Partition)))
+	return b.Bytes(), nil
 }
 
 // Namespaces gives the namespace rows of the snapshot.
@@ -83,7 +118,12 @@ func namespaceSetTxn(tx WriteTxn, idx uint64, ns *structs.Namespace) error {
 		return err
 	}
 
-	existing, err := tx.First(tableNamespaces, indexID, stored.Name)
+	if !stored.IsDeleted() {
+		if err := partitionWriteCheckTxn(tx, stored.Partition); err != nil {
+			return err
+		}
+	}
+	existing, err := tx.First(tableNamespaces, indexID, namespaceQuery(stored.Partition, stored.Name))
 	if err != nil {
 		return fmt.Errorf("failed namespace lookup: %w", err)
 	}
@@ -109,10 +149,10 @@ func namespaceSetTxn(tx WriteTxn, idx uint64, ns *structs.Namespace) error {
 	return nil
 }
 
-// NamespaceDelete removes the row of a namespace. It does not remove the
-// data of the namespace: the delete routine does that first (ADR-0024 step
-// 5). A delete of a namespace that is not there does nothing.
-func (s *Store) NamespaceDelete(idx uint64, name string) error {
+// NamespaceDelete removes the row of a namespace in a partition. It does not
+// remove the data of the namespace: the delete routine does that first
+// (ADR-0024 step 5). A delete of a namespace that is not there does nothing.
+func (s *Store) NamespaceDelete(idx uint64, partition, name string) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
 
@@ -120,7 +160,7 @@ func (s *Store) NamespaceDelete(idx uint64, name string) error {
 	if name == "" {
 		return fmt.Errorf("cannot delete the namespace %q", acl.DefaultNamespaceName)
 	}
-	existing, err := tx.First(tableNamespaces, indexID, name)
+	existing, err := tx.First(tableNamespaces, indexID, namespaceQuery(partition, name))
 	if err != nil {
 		return fmt.Errorf("failed namespace lookup: %w", err)
 	}
@@ -136,22 +176,22 @@ func (s *Store) NamespaceDelete(idx uint64, name string) error {
 	return tx.Commit()
 }
 
-// NamespaceGet gives a namespace. For the default namespace without a row,
-// it gives the built-in definition. For another namespace that is not
-// there, it gives nil.
-func (s *Store) NamespaceGet(ws memdb.WatchSet, name string) (uint64, *structs.Namespace, error) {
+// NamespaceGet gives a namespace of a partition. For the default namespace
+// without a row, it gives the built-in definition. For another namespace
+// that is not there, it gives nil.
+func (s *Store) NamespaceGet(ws memdb.WatchSet, partition, name string) (uint64, *structs.Namespace, error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
 	idx := maxIndexTxn(tx, tableNamespaces)
-	ns, err := namespaceGetTxn(tx, ws, name)
+	ns, err := namespaceGetTxn(tx, ws, partition, name)
 	return idx, ns, err
 }
 
 // namespaceGetTxn gives a namespace in the transaction tx. See NamespaceGet.
-func namespaceGetTxn(tx ReadTxn, ws memdb.WatchSet, name string) (*structs.Namespace, error) {
+func namespaceGetTxn(tx ReadTxn, ws memdb.WatchSet, partition, name string) (*structs.Namespace, error) {
 	lookup := acl.NamespaceOrDefault(acl.NormalizeNamespace(name))
-	watchCh, raw, err := tx.FirstWatch(tableNamespaces, indexID, lookup)
+	watchCh, raw, err := tx.FirstWatch(tableNamespaces, indexID, namespaceQuery(partition, lookup))
 	if err != nil {
 		return nil, fmt.Errorf("failed namespace lookup: %w", err)
 	}
@@ -160,37 +200,54 @@ func namespaceGetTxn(tx ReadTxn, ws memdb.WatchSet, name string) (*structs.Names
 		return asType[*structs.Namespace](raw), nil
 	}
 	if lookup == acl.DefaultNamespaceName {
-		return structs.DefaultNamespace(), nil
+		return structs.DefaultNamespaceInPartition(partition), nil
 	}
 	return nil, nil
 }
 
-// NamespaceList gives all namespaces in name order. The list always has the
-// default namespace.
-func (s *Store) NamespaceList(ws memdb.WatchSet) (uint64, []*structs.Namespace, error) {
+// NamespaceList gives the namespaces of a partition in name order. The
+// wildcard partition gives the namespaces of each partition, in partition
+// order and then in name order. The list always has the default namespace of
+// each partition that it covers.
+func (s *Store) NamespaceList(ws memdb.WatchSet, partition string) (uint64, []*structs.Namespace, error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	idx := maxIndexTxn(tx, tableNamespaces)
-	iter, err := tx.Get(tableNamespaces, indexID)
+	idx := maxIndexTxn(tx, tableNamespaces, tablePartitions)
+	iter, err := tx.Get(tableNamespaces, indexID+"_prefix", namespaceQuery(partition, ""))
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed namespace lookup: %w", err)
 	}
 	ws.Add(iter.WatchCh())
 
 	var result []*structs.Namespace
-	hasDefault := false
+	hasDefault := make(map[string]bool)
 	for raw := iter.Next(); raw != nil; raw = iter.Next() {
 		ns := asType[*structs.Namespace](raw)
-		hasDefault = hasDefault || ns.Name == acl.DefaultNamespaceName
+		if ns.Name == acl.DefaultNamespaceName {
+			hasDefault[ns.Partition] = true
+		}
 		result = append(result, ns)
 	}
-	if !hasDefault {
-		result = append(result, structs.DefaultNamespace())
-		slices.SortFunc(result, func(a, b *structs.Namespace) int {
-			return strings.Compare(a.Name, b.Name)
-		})
+
+	partitions := []string{acl.NormalizePartition(partition)}
+	if partition == acl.WildcardPartitionName {
+		partitions, err = partitionNamesTxn(tx, ws)
+		if err != nil {
+			return 0, nil, err
+		}
 	}
+	for _, p := range partitions {
+		if !hasDefault[p] {
+			result = append(result, structs.DefaultNamespaceInPartition(p))
+		}
+	}
+	slices.SortFunc(result, func(a, b *structs.Namespace) int {
+		if c := strings.Compare(a.Partition, b.Partition); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
 	return idx, result, nil
 }
 
@@ -209,7 +266,7 @@ func namespaceWriteCheckTxn(tx ReadTxn, entMeta *acl.EnterpriseMeta) error {
 	if name == acl.WildcardName {
 		return fmt.Errorf("%w %q: a write cannot use the wildcard", acl.ErrInvalidNamespaceName, name)
 	}
-	ns, err := namespaceGetTxn(tx, nil, name)
+	ns, err := namespaceGetTxn(tx, nil, entMeta.PartitionOrEmpty(), name)
 	if err != nil {
 		return err
 	}

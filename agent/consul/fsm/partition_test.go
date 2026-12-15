@@ -70,7 +70,7 @@ func TestFSM_PartitionSnapshotRestore(t *testing.T) {
 	require.Equal(t, []string{"default", "team-a", "team-b"}, names)
 	require.True(t, list[2].DisableGossip)
 
-	_, ns, err := fsm2.state.NamespaceGet(nil, "ns-a")
+	_, ns, err := fsm2.state.NamespaceGet(nil, "", "ns-a")
 	require.NoError(t, err)
 	require.NotNil(t, ns, "the namespaces come back after the partitions")
 }

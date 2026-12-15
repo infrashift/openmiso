@@ -10,6 +10,7 @@ import (
 
 	lru "github.com/hashicorp/golang-lru"
 
+	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
@@ -74,12 +75,14 @@ func (c *clientACLResolverBackend) ResolvePolicyFromID(policyID string) (bool, *
 
 // ResolveNamespace gives the namespace with the name. A client reads it
 // from the servers with the token of the identity, and keeps it for the
-// role TTL. A token can always read its own namespace (ADR-0024).
-func (c *clientACLResolverBackend) ResolveNamespace(name, token string) (*structs.Namespace, error) {
+// role TTL. A token can always read its own namespace (ADR-0024). The cache
+// key has the partition, because each partition has its own namespaces.
+func (c *clientACLResolverBackend) ResolveNamespace(partition, name, token string) (*structs.Namespace, error) {
 	c.nsOnce.Do(c.makeNamespaceCache)
 	ttl := c.config.ACLResolverSettings.ACLRoleTTL
+	key := acl.PartitionOrDefault(partition) + "/" + name
 	if c.namespaces != nil {
-		if raw, ok := c.namespaces.Get(name); ok {
+		if raw, ok := c.namespaces.Get(key); ok {
 			if entry, ok := raw.(clientNamespaceEntry); ok && time.Since(entry.fetched) < ttl {
 				return entry.ns, nil
 			}
@@ -88,6 +91,7 @@ func (c *clientACLResolverBackend) ResolveNamespace(name, token string) (*struct
 	req := structs.NamespaceSpecificRequest{
 		Datacenter:   c.config.Datacenter,
 		Name:         name,
+		Partition:    acl.NormalizePartition(partition),
 		QueryOptions: structs.QueryOptions{Token: token, AllowStale: true},
 	}
 	var resp structs.NamespaceResponse
@@ -95,7 +99,7 @@ func (c *clientACLResolverBackend) ResolveNamespace(name, token string) (*struct
 		return nil, err
 	}
 	if c.namespaces != nil {
-		c.namespaces.Add(name, clientNamespaceEntry{ns: resp.Namespace, fetched: time.Now()})
+		c.namespaces.Add(key, clientNamespaceEntry{ns: resp.Namespace, fetched: time.Now()})
 	}
 	return resp.Namespace, nil
 }

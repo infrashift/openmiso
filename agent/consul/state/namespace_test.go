@@ -19,17 +19,17 @@ func TestStore_NamespaceDefaultWithoutRow(t *testing.T) {
 	s := testStateStore(t)
 
 	for _, name := range []string{"", "default", "DEFAULT"} {
-		idx, ns, err := s.NamespaceGet(nil, name)
+		idx, ns, err := s.NamespaceGet(nil, "", name)
 		require.NoError(t, err)
 		require.Equal(t, uint64(0), idx)
 		require.Equal(t, structs.DefaultNamespace(), ns, name)
 	}
 
-	_, list, err := s.NamespaceList(nil)
+	_, list, err := s.NamespaceList(nil, "")
 	require.NoError(t, err)
 	require.Equal(t, []*structs.Namespace{structs.DefaultNamespace()}, list)
 
-	_, ns, err := s.NamespaceGet(nil, "team-a")
+	_, ns, err := s.NamespaceGet(nil, "", "team-a")
 	require.NoError(t, err)
 	require.Nil(t, ns)
 }
@@ -44,7 +44,7 @@ func TestStore_NamespaceSetGetList(t *testing.T) {
 	require.NoError(t, s.NamespaceSet(6, &structs.Namespace{Name: "alpha"}))
 	require.NoError(t, s.NamespaceSet(7, &structs.Namespace{Name: "team-b", Description: "new"}))
 
-	idx, got, err := s.NamespaceGet(nil, "TEAM-B")
+	idx, got, err := s.NamespaceGet(nil, "", "TEAM-B")
 	require.NoError(t, err)
 	require.Equal(t, uint64(7), idx)
 	require.Equal(t, "team-b", got.Name)
@@ -52,7 +52,7 @@ func TestStore_NamespaceSetGetList(t *testing.T) {
 	require.Nil(t, got.Meta, "an update replaces the definition")
 	require.Equal(t, structs.RaftIndex{CreateIndex: 5, ModifyIndex: 7}, got.RaftIndex)
 
-	_, list, err := s.NamespaceList(nil)
+	_, list, err := s.NamespaceList(nil, "")
 	require.NoError(t, err)
 	names := make([]string, 0, len(list))
 	for _, ns := range list {
@@ -84,7 +84,7 @@ func TestStore_NamespaceDeletedCannotReturn(t *testing.T) {
 	err := s.NamespaceSet(3, &structs.Namespace{Name: "gone"})
 	require.ErrorIs(t, err, acl.ErrNamespaceBeingDeleted)
 
-	_, got, err := s.NamespaceGet(nil, "gone")
+	_, got, err := s.NamespaceGet(nil, "", "gone")
 	require.NoError(t, err)
 	require.True(t, got.IsDeleted(), "a read of a namespace with a delete request still works")
 }
@@ -92,19 +92,19 @@ func TestStore_NamespaceDeletedCannotReturn(t *testing.T) {
 func TestStore_NamespaceDelete(t *testing.T) {
 	s := testStateStore(t)
 
-	require.ErrorContains(t, s.NamespaceDelete(1, "default"), "cannot delete")
-	require.ErrorContains(t, s.NamespaceDelete(1, ""), "cannot delete")
-	require.NoError(t, s.NamespaceDelete(1, "missing"))
+	require.ErrorContains(t, s.NamespaceDelete(1, "", "default"), "cannot delete")
+	require.ErrorContains(t, s.NamespaceDelete(1, "", ""), "cannot delete")
+	require.NoError(t, s.NamespaceDelete(1, "", "missing"))
 
 	require.NoError(t, s.NamespaceSet(2, &structs.Namespace{Name: "temp"}))
 	ws := memdb.NewWatchSet()
-	_, _, err := s.NamespaceGet(ws, "temp")
+	_, _, err := s.NamespaceGet(ws, "", "temp")
 	require.NoError(t, err)
 
-	require.NoError(t, s.NamespaceDelete(3, "TEMP"))
+	require.NoError(t, s.NamespaceDelete(3, "", "TEMP"))
 	require.True(t, watchFired(ws))
 
-	idx, got, err := s.NamespaceGet(nil, "temp")
+	idx, got, err := s.NamespaceGet(nil, "", "temp")
 	require.NoError(t, err)
 	require.Nil(t, got)
 	require.Equal(t, uint64(3), idx)
@@ -179,7 +179,7 @@ func TestStore_NamespaceSnapshotRestore(t *testing.T) {
 	}
 	require.NoError(t, restore.Commit())
 
-	idx, list, err := s2.NamespaceList(nil)
+	idx, list, err := s2.NamespaceList(nil, "")
 	require.NoError(t, err)
 	require.Equal(t, uint64(5), idx)
 	require.Len(t, list, 2)

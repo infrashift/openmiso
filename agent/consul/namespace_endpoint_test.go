@@ -17,11 +17,11 @@ import (
 	"github.com/infrashift/openmiso/testrpc"
 )
 
-func testNamespaceApply(codec rpc.ClientCodec, token string, op structs.NamespaceOp, ns structs.Namespace) (*structs.Namespace, error) {
+func testNamespaceApply(codec rpc.ClientCodec, token string, op structs.NamespaceOp, ns *structs.Namespace) (*structs.Namespace, error) {
 	args := structs.NamespaceApplyRequest{
 		Datacenter:   "dc1",
 		Op:           op,
-		Namespace:    ns,
+		Namespace:    *ns,
 		WriteRequest: structs.WriteRequest{Token: token},
 	}
 	var out structs.Namespace
@@ -63,7 +63,7 @@ func TestNamespaceEndpoint_ApplyReadList(t *testing.T) {
 	policy, err := upsertTestPolicyWithRules(codec, root, "dc1", `key_prefix: "": policy: "read"`)
 	require.NoError(t, err)
 
-	out, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{
+	out, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{
 		Name:        "Team-A",
 		Description: "team a",
 		ACLs:        &structs.NamespaceACLConfig{PolicyDefaults: []structs.ACLLink{{Name: policy.Name}}},
@@ -81,25 +81,25 @@ func TestNamespaceEndpoint_ApplyReadList(t *testing.T) {
 	require.Len(t, list.Namespaces, 2)
 	require.False(t, list.ResultsFilteredByACLs)
 
-	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{Name: "bad_name"})
+	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: "bad_name"})
 	require.ErrorContains(t, err, "invalid namespace name")
 
-	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{
+	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{
 		Name: "team-b",
 		ACLs: &structs.NamespaceACLConfig{PolicyDefaults: []structs.ACLLink{{Name: "missing-policy"}}},
 	})
 	require.ErrorContains(t, err, "no target for the link")
 
-	_, err = testNamespaceApply(codec, root, structs.NamespaceOpDelete, structs.Namespace{Name: "default"})
+	_, err = testNamespaceApply(codec, root, structs.NamespaceOpDelete, &structs.Namespace{Name: "default"})
 	require.ErrorContains(t, err, "cannot delete the namespace")
 
-	_, err = testNamespaceApply(codec, root, structs.NamespaceOpDelete, structs.Namespace{Name: "team-a"})
+	_, err = testNamespaceApply(codec, root, structs.NamespaceOpDelete, &structs.Namespace{Name: "team-a"})
 	require.NoError(t, err)
 	got = testNamespaceRead(t, codec, root, "team-a")
 	require.NotNil(t, got, "a namespace with a delete request stays until the leader deletes it")
 	require.NotNil(t, got.DeletedAt)
 
-	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{Name: "team-a"})
+	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a"})
 	require.ErrorContains(t, err, acl.ErrNamespaceBeingDeleted.Error())
 }
 
@@ -119,16 +119,16 @@ func TestNamespaceEndpoint_ACL(t *testing.T) {
 	root := TestDefaultInitialManagementToken
 
 	for _, name := range []string{"team-a", "team-b"} {
-		_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{Name: name})
+		_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: name})
 		require.NoError(t, err)
 	}
 
 	token, err := upsertTestTokenWithPolicyRules(codec, root, "dc1", `namespace: "team-a": policy: "write"`)
 	require.NoError(t, err)
 
-	_, err = testNamespaceApply(codec, token.SecretID, structs.NamespaceOpUpsert, structs.Namespace{Name: "team-a", Description: "mine"})
+	_, err = testNamespaceApply(codec, token.SecretID, structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a", Description: "mine"})
 	require.NoError(t, err)
-	_, err = testNamespaceApply(codec, token.SecretID, structs.NamespaceOpUpsert, structs.Namespace{Name: "team-b"})
+	_, err = testNamespaceApply(codec, token.SecretID, structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-b"})
 	require.True(t, acl.IsErrPermissionDenied(err), "no write access to team-b: %v", err)
 
 	list := testNamespaceList(t, codec, token.SecretID)
@@ -160,7 +160,7 @@ func TestNamespaceEndpoint_RequestNamespace(t *testing.T) {
 	testrpc.WaitForLeader(t, srv.RPC, "dc1")
 	root := TestDefaultInitialManagementToken
 
-	_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{Name: "team-a"})
+	_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a"})
 	require.NoError(t, err)
 
 	put := func(ns string) error {
@@ -208,4 +208,25 @@ func testKVSet(codec rpc.ClientCodec, token, ns, key string) error {
 	}
 	var ok bool
 	return msgpackrpc.CallWithCodec(codec, "KVS.Apply", &args, &ok)
+}
+
+// TestNamespaceEndpoint_OtherPartition checks that the endpoint refuses a
+// namespace in a partition other than default until step 4 of ADR-0025.
+func TestNamespaceEndpoint_OtherPartition(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	_, srv, codec := testACLServerWithConfig(t, nil, false)
+	t.Cleanup(func() { require.NoError(t, codec.Close()) })
+	testrpc.WaitForLeader(t, srv.RPC, "dc1")
+	root := TestDefaultInitialManagementToken
+
+	_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a", Partition: "p1"})
+	require.ErrorContains(t, err, acl.ErrPartitionNotFound.Error())
+
+	out, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a", Partition: "Default"})
+	require.NoError(t, err)
+	require.Empty(t, out.Partition, "the default partition has the normal form")
 }

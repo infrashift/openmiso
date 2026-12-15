@@ -650,7 +650,7 @@ func (d *ACLResolverTestDelegate) ResolvePolicyFromID(policyID string) (bool, *s
 }
 
 // ResolveNamespace gives the namespace of the test, or nil.
-func (d *ACLResolverTestDelegate) ResolveNamespace(name, _ string) (*structs.Namespace, error) {
+func (d *ACLResolverTestDelegate) ResolveNamespace(_, name, _ string) (*structs.Namespace, error) {
 	return d.namespaces[name], nil
 }
 

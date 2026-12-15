@@ -16,7 +16,7 @@ import (
 type EnterpriseACLResolverDelegate interface {
 	// ResolveNamespace gives the namespace with the name, or nil when it
 	// does not exist. A client reads it with the token.
-	ResolveNamespace(name, token string) (*structs.Namespace, error)
+	ResolveNamespace(partition, name, token string) (*structs.Namespace, error)
 }
 
 func (s *Server) replicationEnterpriseMeta() *acl.EnterpriseMeta {
@@ -60,9 +60,9 @@ func (r *ACLResolver) requireNamespace(entMeta *acl.EnterpriseMeta, identity str
 	var ns *structs.Namespace
 	var err error
 	if identity != nil {
-		ns, err = r.backend.ResolveNamespace(name, identity.SecretToken())
+		ns, err = r.backend.ResolveNamespace(entMeta.PartitionOrEmpty(), name, identity.SecretToken())
 	} else {
-		ns, err = r.backend.ResolveNamespace(name, "")
+		ns, err = r.backend.ResolveNamespace(entMeta.PartitionOrEmpty(), name, "")
 	}
 	if err != nil {
 		return err
@@ -82,7 +82,7 @@ func (r *ACLResolver) resolveEnterpriseDefaultsForIdentity(identity structs.ACLI
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-	ns, err := r.backend.ResolveNamespace(entMeta.NamespaceOrDefault(), identity.SecretToken())
+	ns, err := r.backend.ResolveNamespace(entMeta.PartitionOrEmpty(), entMeta.NamespaceOrDefault(), identity.SecretToken())
 	if err != nil || ns == nil || ns.ACLs == nil {
 		return nil, err
 	}

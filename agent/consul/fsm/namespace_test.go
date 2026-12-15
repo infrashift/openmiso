@@ -35,7 +35,7 @@ func TestFSM_NamespaceUpsertDelete(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, fsm.Apply(makeLog(buf)))
 
-	_, ns, err := fsm.state.NamespaceGet(nil, "team-a")
+	_, ns, err := fsm.state.NamespaceGet(nil, "", "team-a")
 	require.NoError(t, err)
 	require.Equal(t, "a", ns.Description)
 
@@ -51,7 +51,7 @@ func TestFSM_NamespaceUpsertDelete(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, fsm.Apply(makeLog(buf)))
 
-	_, ns, err = fsm.state.NamespaceGet(nil, "team-a")
+	_, ns, err = fsm.state.NamespaceGet(nil, "", "team-a")
 	require.NoError(t, err)
 	require.Nil(t, ns)
 }
@@ -70,7 +70,7 @@ func TestFSM_NamespaceSnapshotRestore(t *testing.T) {
 	fsm2 := newNamespaceTestFSM(t)
 	require.NoError(t, fsm2.Restore(sink))
 
-	idx, list, err := fsm2.state.NamespaceList(nil)
+	idx, list, err := fsm2.state.NamespaceList(nil, "")
 	require.NoError(t, err)
 	require.Equal(t, uint64(4), idx)
 	names := make([]string, 0, len(list))
@@ -100,7 +100,7 @@ func TestFSM_RestoreSnapshotBeforePhase7(t *testing.T) {
 	require.NoError(t, fsm.Restore(stateFile))
 	st := fsm.State()
 
-	_, namespaces, err := st.NamespaceList(nil)
+	_, namespaces, err := st.NamespaceList(nil, "")
 	require.NoError(t, err)
 	require.Len(t, namespaces, 1)
 	require.Equal(t, "default", namespaces[0].Name)

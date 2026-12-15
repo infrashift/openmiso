@@ -35,7 +35,7 @@ func TestConnectCASign_Namespace(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, codec.Close()) })
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
 
-	_, err := testNamespaceApply(codec, "root", structs.NamespaceOpUpsert, structs.Namespace{Name: "team-a"})
+	_, err := testNamespaceApply(codec, "root", structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a"})
 	require.NoError(t, err)
 
 	defaultToken, err := upsertTestTokenWithPolicyRules(codec, "root", "dc1", `service: web: policy: "write"`)

@@ -34,6 +34,9 @@ type NamespaceACLConfig struct {
 type Namespace struct {
 	// Name is the name of the namespace. It is a DNS label in lowercase.
 	Name string
+	// Partition is the partition of the namespace. An empty value is the
+	// default partition. Each partition has its own namespaces (ADR-0025).
+	Partition string `json:",omitempty"`
 	// Description is free text. OpenMiso does not use it.
 	Description string `json:",omitempty"`
 	// ACLs holds the policy defaults and the role defaults.
@@ -49,15 +52,24 @@ type Namespace struct {
 
 // DefaultNamespace gives the definition of the default namespace.
 func DefaultNamespace() *Namespace {
+	return DefaultNamespaceInPartition("")
+}
+
+// DefaultNamespaceInPartition gives the definition of the default namespace
+// of a partition. Each partition has a default namespace (ADR-0025).
+func DefaultNamespaceInPartition(partition string) *Namespace {
 	return &Namespace{
 		Name:        acl.DefaultNamespaceName,
+		Partition:   acl.NormalizePartition(partition),
 		Description: DefaultNamespaceDescription,
 	}
 }
 
-// Normalize makes the name lowercase.
+// Normalize makes the name lowercase, and gives the partition its normal
+// form.
 func (n *Namespace) Normalize() {
 	n.Name = strings.ToLower(n.Name)
+	n.Partition = acl.NormalizePartition(n.Partition)
 }
 
 // Verify gives an error when the definition is not valid. Call Normalize
@@ -65,6 +77,11 @@ func (n *Namespace) Normalize() {
 func (n *Namespace) Verify() error {
 	if err := acl.ValidateNamespaceName(n.Name); err != nil {
 		return err
+	}
+	if n.Partition != "" {
+		if err := acl.ValidatePartitionName(n.Partition); err != nil {
+			return err
+		}
 	}
 	if err := validateMetadata(n.Meta, false, nil); err != nil {
 		return fmt.Errorf("invalid namespace meta: %w", err)
@@ -139,6 +156,9 @@ type NamespaceDeleteRequest struct {
 	Datacenter string
 	// Name is the name of the namespace.
 	Name string
+	// Partition is the partition of the namespace. An empty value is the
+	// default partition (ADR-0025).
+	Partition string `json:",omitempty"`
 
 	WriteRequest
 }
@@ -182,6 +202,9 @@ type NamespaceSpecificRequest struct {
 	Datacenter string
 	// Name is the name of the namespace.
 	Name string
+	// Partition is the partition of the namespace. An empty value is the
+	// default partition (ADR-0025).
+	Partition string `json:",omitempty"`
 	QueryOptions
 }
 

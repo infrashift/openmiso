@@ -39,7 +39,7 @@ func TestNamespaceEndpoint_AllFields(t *testing.T) {
 		},
 		Meta: map[string]string{"owner": "platform"},
 	}
-	created, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, in)
+	created, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &in)
 	require.NoError(t, err)
 
 	got := testNamespaceRead(t, codec, root, "team-a")
@@ -55,7 +55,7 @@ func TestNamespaceEndpoint_AllFields(t *testing.T) {
 	in.Description = "team a, changed"
 	in.ACLs = nil
 	in.Meta = map[string]string{"owner": "apps"}
-	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, in)
+	_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &in)
 	require.NoError(t, err)
 	changed := testNamespaceRead(t, codec, root, "team-a")
 	require.Equal(t, "team a, changed", changed.Description)

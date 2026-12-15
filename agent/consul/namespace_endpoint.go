@@ -51,6 +51,11 @@ func (n *Namespace) Apply(args *structs.NamespaceApplyRequest, reply *structs.Na
 	defer metrics.MeasureSince([]string{metricNamespaceEndpoint, metricNamespaceApply}, time.Now())
 
 	args.Namespace.Normalize()
+	// TODO(ADR-0025): step 4 accepts a namespace in each partition that
+	// exists.
+	if err := (&acl.EnterpriseMeta{Partition: args.Namespace.Partition}).RequireDefaultPartition(); err != nil {
+		return err
+	}
 	authz, err := n.srv.ResolveToken(args.Token)
 	if err != nil {
 		return err
@@ -63,7 +68,7 @@ func (n *Namespace) Apply(args *structs.NamespaceApplyRequest, reply *structs.Na
 	case structs.NamespaceOpUpsert:
 		return n.upsert(&args.Namespace, reply)
 	case structs.NamespaceOpDelete:
-		return n.markDeleted(args.Namespace.Name)
+		return n.markDeleted(args.Namespace.Partition, args.Namespace.Name)
 	default:
 		return fmt.Errorf("invalid namespace operation %q", args.Op)
 	}
@@ -79,7 +84,7 @@ func (n *Namespace) upsert(ns, reply *structs.Namespace) error {
 	ns.DeletedAt = nil
 
 	st := n.srv.fsm.State()
-	_, existing, err := st.NamespaceGet(nil, ns.Name)
+	_, existing, err := st.NamespaceGet(nil, ns.Partition, ns.Name)
 	if err != nil {
 		return err
 	}
@@ -96,7 +101,7 @@ func (n *Namespace) upsert(ns, reply *structs.Namespace) error {
 	if applyErr := n.raftApply(&structs.NamespaceUpsertRequest{Namespace: *ns}); applyErr != nil {
 		return applyErr
 	}
-	_, stored, err := n.srv.fsm.State().NamespaceGet(nil, ns.Name)
+	_, stored, err := n.srv.fsm.State().NamespaceGet(nil, ns.Partition, ns.Name)
 	if err != nil {
 		return err
 	}
@@ -106,13 +111,14 @@ func (n *Namespace) upsert(ns, reply *structs.Namespace) error {
 	return nil
 }
 
-// markDeleted sets DeletedAt of the namespace name. It refuses the namespace
-// default. A delete of a namespace that does not exist does nothing.
-func (n *Namespace) markDeleted(name string) error {
+// markDeleted sets DeletedAt of the namespace name in partition. It refuses
+// the namespace default. A delete of a namespace that does not exist does
+// nothing.
+func (n *Namespace) markDeleted(partition, name string) error {
 	if name == acl.DefaultNamespaceName || name == "" {
 		return fmt.Errorf("cannot delete the namespace %q", acl.DefaultNamespaceName)
 	}
-	_, existing, err := n.srv.fsm.State().NamespaceGet(nil, name)
+	_, existing, err := n.srv.fsm.State().NamespaceGet(nil, partition, name)
 	if err != nil || existing == nil || existing.IsDeleted() {
 		return err
 	}
@@ -153,7 +159,7 @@ func (n *Namespace) Read(args *structs.NamespaceSpecificRequest, reply *structs.
 
 	return n.srv.blockingQuery(&args.QueryOptions, &reply.QueryMeta,
 		func(ws memdb.WatchSet, st *state.Store) error {
-			index, ns, err := st.NamespaceGet(ws, name)
+			index, ns, err := st.NamespaceGet(ws, args.Partition, name)
 			if err != nil {
 				return err
 			}
@@ -180,7 +186,7 @@ func (n *Namespace) List(args *structs.DCSpecificRequest, reply *structs.Namespa
 
 	return n.srv.blockingQuery(&args.QueryOptions, &reply.QueryMeta,
 		func(ws memdb.WatchSet, st *state.Store) error {
-			index, all, err := st.NamespaceList(ws)
+			index, all, err := st.NamespaceList(ws, args.PartitionOrEmpty())
 			if err != nil {
 				return err
 			}
