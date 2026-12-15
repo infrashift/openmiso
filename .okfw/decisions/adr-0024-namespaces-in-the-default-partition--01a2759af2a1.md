@@ -127,6 +127,9 @@ sources:
 - A delete sets `DeletedAt` through raft. A read of the namespace still works.
 - A leader routine deletes the data of each marked namespace, table by table. Each raft write deletes at most 128 objects. When no data stays, the routine deletes the namespace with `NamespaceDeleteRequestType`.
 - `DeletedAt` is in the state, so a new leader continues the delete.
+- The routine deletes the data in this order. First, one transaction deletes the services, the checks, the sessions and the KV entries, also the data that peers imported. Then it deletes the config entries. Last, it deletes the ACL tokens, binding rules, auth methods, roles and policies. It deletes the config entries that use other entries first, so that each delete keeps the discovery chains valid (OpenMiso decision).
+- Each raft write deletes at most 128 objects, and the routine does at most 10 raft writes each second. When a delete fails, the routine waits 10 seconds and tries again (OpenMiso decision).
+- A secondary datacenter deletes only its own data and its local tokens. The primary datacenter deletes the config entries, the global ACL data and the namespace (OpenMiso decision).
 
 ### Datacenters
 
