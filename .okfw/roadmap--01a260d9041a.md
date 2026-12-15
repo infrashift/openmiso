@@ -200,6 +200,7 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Step 3, batch 3c: a server applies the policy defaults and the role defaults of the namespace of a token. It reads them each time that it resolves the token. Done.
    - Step 3, batch 3d: an auth method in `default` accepts `NamespaceRules`. The first rule that matches a login gives the namespace of the token. This batch completes step 3.
    - Step 4, batch 4a: the RPC endpoint `Namespace` with `Apply`, `Read` and `List`, and the ACL checks of a namespace. A create waits until each server has the serf tag `ft_ns=1`. Next: batch 4b, the HTTP endpoints and `miso namespace`.
+   - Step 4, batch 4b: the HTTP endpoints `/v1/namespace` and `/v1/namespaces`, and the commands `miso namespace create`, `update`, `read`, `list` and `delete`. Next: batch 4c, the namespace of each request.
 2. Admin partitions.
 3. Audit logging of each HTTP request as JSON.
 4. Server operations: read replicas (servers that do not vote).

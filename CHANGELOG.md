@@ -66,6 +66,10 @@ change it.
 - An auth method in the namespace `default` accepts `NamespaceRules`. The
   first rule that matches the identity of a login gives the namespace of the
   new token (ADR-0024).
+- The HTTP API has the endpoints `PUT /v1/namespace`, `GET`, `PUT` and
+  `DELETE /v1/namespace/<name>`, and `GET /v1/namespaces`. The CLI has the
+  commands `miso namespace create`, `update`, `read`, `list` and `delete`
+  (ADR-0024).
 
 ### Changed
 
