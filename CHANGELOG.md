@@ -124,6 +124,7 @@ change it.
 - Security: the CA checks a certificate request in the partition of its SPIFFE ID. The SPIFFE ID of an agent and a mesh gateway has its partition. Before, a token in `default` could get a certificate for a service in another partition (ADR-0025).
 - Security: an intention keeps the partition of its source and its destination. Before, a service in a partition got the intentions of the service with the same name in `default` (ADR-0025).
 - Security: a source in `default` stays there when its `service-intentions` entry is in another namespace or partition. Before, a later write of the entry moved the source to the namespace of the entry (ADR-0024, ADR-0025).
+- The upstreams of a transparent proxy are in its partition, or another partition exports them to it (ADR-0025).
 - An Envoy proxy in a partition gets its config: the xDS server reads the `partition` of the node metadata (ADR-0025).
 - An upstream has `destination_namespace`. Without it, the upstream is in the namespace of the local service (ADR-0024).
 - A `service-resolver` redirect and failover, a `service-splitter` split and a `service-router` route can name another namespace (ADR-0024).

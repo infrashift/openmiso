@@ -115,7 +115,14 @@ A client agent in a partition puts a request with no partition into its partitio
 - 7c: the partition consumers of `exported-services`.
 - 7d-1: the partition in the identity of a service, an agent and a mesh gateway. This is the SPIFFE ID of a CSR and the Envoy node. Batch 7b already gives the partition to the SNI names.
 - 7d-2: the partition of the source and the destination of an intention.
-- 7d-3: the services of other partitions as upstreams of a transparent proxy. The intention topology uses the services of all partitions. It must use only the services in the partition of the proxy and the services that other partitions export to it.
+- 7d-3: the services of other partitions as upstreams of a transparent proxy.
+- 7e: the peerings in a partition. The peering endpoints accept each partition that exists.
+
+#### Design of batch 7d-3 (OpenMiso decision)
+
+- The intentions of a transparent proxy give its upstreams. A service in another partition is an upstream only when its partition exports it to the partition of the proxy. Before this batch, the services of all partitions were upstreams.
+- The exports limit only the list of candidates. The intentions then allow or refuse each candidate, as for a service in the same partition.
+- A change of the exports wakes the watch, so the proxy gets its new upstreams immediately.
 
 #### Design of batch 7d-2 (OpenMiso decision)
 

@@ -493,6 +493,12 @@ func (s *Store) intentionTopologyTxn(
 	}
 	maxIdx = max(maxIdx, idx)
 
+	idx, err = removeUnexportedTxn(tx, ws, query, candidates)
+	if err != nil {
+		return 0, nil, err
+	}
+	maxIdx = max(maxIdx, idx)
+
 	opts := IntentionDecisionOpts{
 		Intentions:       intentions,
 		MatchType:        decisionType,
@@ -543,8 +549,51 @@ func (s *Store) topologyDecisions(
 	return result, nil
 }
 
+// removeUnexportedTxn removes from candidates each service of a partition
+// that cannot connect to the target, or that the target cannot connect to.
+// A service can connect to an upstream in its own partition. It can connect
+// to an upstream in another partition only when that partition exports the
+// upstream to it (ADR-0025).
+//
+// The function adds the exports that it reads to ws.
+func removeUnexportedTxn(
+	tx ReadTxn,
+	ws memdb.WatchSet,
+	query *topologyQuery,
+	candidates map[structs.ServiceName]struct{},
+) (uint64, error) {
+	var maxIdx uint64
+	home := query.target.PartitionOrDefault()
+	exports := make(map[string][]structs.ExportedService)
+	for candidate := range candidates {
+		partition := candidate.PartitionOrDefault()
+		if acl.EqualPartitions(partition, home) {
+			continue
+		}
+
+		upstream, consumer := candidate, home
+		if query.downstreams {
+			upstream, consumer = query.target, partition
+		}
+		provider := upstream.PartitionOrDefault()
+		services, ok := exports[provider]
+		if !ok {
+			idx, found, err := partitionExportsTxn(tx, ws, provider)
+			if err != nil {
+				return 0, fmt.Errorf("failed to read the exports of partition %q: %w", provider, err)
+			}
+			services, exports[provider] = found, found
+			maxIdx = max(maxIdx, idx)
+		}
+		if !exportedToPartition(services, upstream.Name, upstream.NamespaceOrDefault(), consumer) {
+			delete(candidates, candidate)
+		}
+	}
+	return maxIdx, nil
+}
+
 // topologyCandidatesTxn gives the services that can be upstreams or
-// downstreams.
+// downstreams, in all partitions. See removeUnexportedTxn.
 //
 // TODO(tproxy): the result includes services without a proxy. They cannot
 // be upstreams or downstreams. Think about a limit to the services that

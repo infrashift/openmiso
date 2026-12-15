@@ -24,7 +24,7 @@ func (s *Store) ServiceExportedToPartition(partition, ns, service, consumer stri
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	exports, err := partitionExportsTxn(tx, partition)
+	_, exports, err := partitionExportsTxn(tx, nil, partition)
 	if err != nil {
 		return false, err
 	}
@@ -38,7 +38,7 @@ func (s *Store) NodeExportedToPartition(partition, node, consumer string) (bool,
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	exports, err := partitionExportsTxn(tx, partition)
+	_, exports, err := partitionExportsTxn(tx, nil, partition)
 	if err != nil || len(exports) == 0 {
 		return false, err
 	}
@@ -57,13 +57,13 @@ func (s *Store) NodeExportedToPartition(partition, node, consumer string) (bool,
 }
 
 // partitionExportsTxn gives the services that the partition exports.
-func partitionExportsTxn(tx ReadTxn, partition string) ([]structs.ExportedService, error) {
+func partitionExportsTxn(tx ReadTxn, ws memdb.WatchSet, partition string) (uint64, []structs.ExportedService, error) {
 	entMeta := structs.DefaultEnterpriseMetaInPartition(partition)
-	_, exports, err := getSimplifiedExportedServices(tx, nil, nil, *entMeta)
+	idx, exports, err := getSimplifiedExportedServices(tx, ws, nil, *entMeta)
 	if err != nil || exports == nil {
-		return nil, err
+		return idx, nil, err
 	}
-	return exports.Services, nil
+	return idx, exports.Services, nil
 }
 
 // exportedToPartition reports whether the exports give the service to the
