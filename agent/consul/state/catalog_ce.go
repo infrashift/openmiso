@@ -342,11 +342,32 @@ func checkRegisterNamespacesTxn(tx ReadTxn, req *structs.RegisterRequest) error 
 		metas = append(metas, &chk.EnterpriseMeta)
 	}
 	for _, m := range metas {
+		if req.PeerName != "" {
+			if err := importWriteCheckTxn(tx, m); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := namespaceWriteCheckTxn(tx, m); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// importWriteCheckTxn checks the tenancy of an import from a peer. It gives an
+// error when the partition does not accept writes, or when the name of the
+// namespace is not valid.
+// The namespace is a name of the peer, so it does not need to exist here
+// (ADR-0025).
+func importWriteCheckTxn(tx ReadTxn, entMeta *acl.EnterpriseMeta) error {
+	if err := partitionWriteCheckTxn(tx, entMeta.PartitionOrEmpty()); err != nil {
+		return err
+	}
+	if entMeta.NamespaceOrEmpty() == acl.WildcardName {
+		return fmt.Errorf("%w %q: a write cannot use the wildcard", acl.ErrInvalidNamespaceName, acl.WildcardName)
+	}
+	return acl.CheckPeerNamespace(entMeta)
 }
 
 func indexFromKindServiceName(arg interface{}) ([]byte, error) {

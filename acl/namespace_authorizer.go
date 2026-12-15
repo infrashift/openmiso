@@ -78,10 +78,11 @@ func newNamespacedAuthorizer(merged *Policy, home string, conf *Config) (*namesp
 // chain gives the authorizers for the namespace of the context, in the order
 // of use, and their number. The order is the exact block, the longest prefix
 // block that matches and the top-level rules. A wildcard context uses the
-// namespace of the token.
+// namespace of the token. An object of a peer also uses it, because the
+// namespace of a peer is not a local namespace.
 func (a *namespacedAuthorizer) chain(ctx *AuthorizerContext) (out [maxNamespaceChain]Authorizer, n int) {
 	ns := ctx.NamespaceOrEmpty()
-	if ns == WildcardName {
+	if ns == WildcardName || ctx.PeerOrEmpty() != "" {
 		ns = a.home
 	}
 	name := NamespaceOrDefault(ns)

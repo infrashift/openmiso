@@ -260,6 +260,18 @@ func (m *EnterpriseMeta) WithNames() EnterpriseMeta {
 	return EnterpriseMeta{Partition: m.PartitionOrDefault(), Namespace: m.NamespaceOrDefault()}
 }
 
+// CheckPeerNamespace gives the namespace of m its normal form. Then it gives
+// ErrInvalidNamespaceName when the name is not valid. The namespace is a name
+// of the peer, so it does not need to exist in the local cluster (ADR-0025).
+// The wildcard is valid in a query.
+func CheckPeerNamespace(m *EnterpriseMeta) error {
+	m.NormalizeNamespace()
+	if m.Namespace == "" || m.Namespace == WildcardName {
+		return nil
+	}
+	return ValidateNamespaceName(m.Namespace)
+}
+
 // FillAuthzContext copies the partition and the namespace into the
 // authorizer context.
 func (m *EnterpriseMeta) FillAuthzContext(ctx *AuthorizerContext) {

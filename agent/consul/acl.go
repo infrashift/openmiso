@@ -1105,10 +1105,7 @@ func (r *ACLResolver) ResolveTokenAndDefaultMeta(
 		entMeta.Merge(structs.DefaultEnterpriseMetaInDefaultPartition())
 	}
 
-	if err := r.requirePartition(entMeta, result.ACLIdentity); err != nil {
-		return resolver.Result{}, err
-	}
-	if err := r.requireNamespace(entMeta, result.ACLIdentity); err != nil {
+	if err := r.requireTenancy(entMeta, result.ACLIdentity, authzContext.PeerOrEmpty()); err != nil {
 		return resolver.Result{}, err
 	}
 

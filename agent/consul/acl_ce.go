@@ -75,6 +75,19 @@ func identitySecret(identity structs.ACLIdentity) string {
 	return identity.SecretToken()
 }
 
+// requireTenancy checks that the partition and the namespace of entMeta exist.
+// The namespace of an object of a peer is a name of the peer, so the function
+// checks only that the name is valid (ADR-0025).
+func (r *ACLResolver) requireTenancy(entMeta *acl.EnterpriseMeta, identity structs.ACLIdentity, peer string) error {
+	if err := r.requirePartition(entMeta, identity); err != nil {
+		return err
+	}
+	if peer != "" {
+		return acl.CheckPeerNamespace(entMeta)
+	}
+	return r.requireNamespace(entMeta, identity)
+}
+
 // requirePartition gives the partition of entMeta its normal form. Then it
 // gives ErrPartitionNotFound when the partition is not default, not the
 // wildcard and does not exist (ADR-0025). A partition with a delete request

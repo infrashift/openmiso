@@ -233,3 +233,80 @@ func TestPeering_Partition_Replication(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, nodes)
 }
+
+// TestPeering_Namespace_Replication checks the import of a service of the
+// namespace team-a. The importer has no namespace team-a, because a namespace
+// of a peer is not a local namespace (ADR-0025 batch 8b).
+func TestPeering_Namespace_Replication(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+	root := TestDefaultInitialManagementToken
+	acceptor, acceptorClient := testPeeringServer(t, "dc1")
+	dialer, dialerClient := testPeeringServer(t, "dc2")
+	teamA := structs.NewEnterpriseMetaInDefaultPartition("team-a")
+	write := structs.WriteRequest{Token: root}
+	applyNamespace := func(srv *Server, op structs.NamespaceOp) {
+		t.Helper()
+		args := structs.NamespaceApplyRequest{Datacenter: srv.config.Datacenter, Op: op, Namespace: structs.Namespace{Name: "team-a"}, WriteRequest: write}
+		var out structs.Namespace
+		require.NoError(t, srv.RPC(t.Context(), "Namespace.Apply", &args, &out))
+	}
+	applyNamespace(acceptor, structs.NamespaceOpUpsert)
+	var ignored struct{}
+	require.NoError(t, acceptor.RPC(t.Context(), "Catalog.Register", &structs.RegisterRequest{
+		Datacenter: "dc1", Node: "node1", Address: "10.0.0.1", WriteRequest: write,
+		Service: &structs.NodeService{Service: "web", Port: 80, Connect: structs.ServiceConnect{Native: true}, EnterpriseMeta: teamA},
+	}, &ignored))
+	var applied bool
+	require.NoError(t, acceptor.RPC(t.Context(), "ConfigEntry.Apply", &structs.ConfigEntryRequest{
+		Datacenter: "dc1", Op: structs.ConfigEntryUpsert, WriteRequest: write,
+		Entry: &structs.ExportedServicesConfigEntry{Name: "default", Services: []structs.ExportedService{
+			{Name: "web", Namespace: "team-a", Consumers: []structs.ServiceConsumer{{Peer: "dialer"}}},
+		}},
+	}, &applied))
+	resp, err := acceptorClient.GenerateToken(withToken(t, root), &pbpeering.GenerateTokenRequest{PeerName: "dialer"})
+	require.NoError(t, err)
+	encoded := resp.PeeringToken
+	_, err = dialerClient.Establish(withToken(t, root), &pbpeering.EstablishRequest{PeerName: "acceptor", PeeringToken: encoded})
+	require.NoError(t, err)
+
+	imported := func(r require.TestingT, entMeta acl.EnterpriseMeta) int {
+		_, nodes, readErr := dialer.fsm.State().CheckServiceNodes(nil, "web", &entMeta, "acceptor")
+		require.NoError(r, readErr)
+		return len(nodes)
+	}
+	retry.Run(t, func(r *retry.R) { require.Equal(r, 1, imported(r, teamA)) })
+	require.Zero(t, imported(t, acl.EnterpriseMeta{}), "the service is not in the namespace default")
+
+	// A token of a local service can read the imported service.
+	reader, err := upsertTestTokenWithPolicyRules(rpcClient(t, dialer), root, "dc2", `service: "api": policy: "write"`)
+	require.NoError(t, err)
+	query := structs.ServiceSpecificRequest{
+		Datacenter: "dc2", ServiceName: "web", PeerName: "acceptor", EnterpriseMeta: teamA,
+		QueryOptions: structs.QueryOptions{Token: reader.SecretID},
+	}
+	var found structs.IndexedCheckServiceNodes
+	require.NoError(t, dialer.RPC(t.Context(), "Health.ServiceNodes", &query, &found))
+	require.Len(t, found.Nodes, 1)
+	require.Equal(t, "team-a", found.Nodes[0].Service.NamespaceOrDefault())
+	query.PeerName = ""
+	require.ErrorContains(t, dialer.RPC(t.Context(), "Health.ServiceNodes", &query, &found), acl.ErrNamespaceNotFound.Error())
+
+	// The delete of a local namespace keeps the data of the peer.
+	applyNamespace(dialer, structs.NamespaceOpUpsert)
+	applyNamespace(dialer, structs.NamespaceOpDelete)
+	retry.Run(t, func(r *retry.R) {
+		_, ns, getErr := dialer.fsm.State().NamespaceGet(nil, "", "team-a")
+		require.NoError(r, getErr)
+		require.Nil(r, ns)
+	})
+	require.Equal(t, 1, imported(t, teamA))
+
+	// The importer deletes the service when the exporter deletes it.
+	require.NoError(t, acceptor.RPC(t.Context(), "Catalog.Deregister", &structs.DeregisterRequest{
+		Datacenter: "dc1", Node: "node1", ServiceID: "web", EnterpriseMeta: teamA, WriteRequest: write,
+	}, &ignored))
+	retry.Run(t, func(r *retry.R) { require.Zero(r, imported(r, teamA)) })
+}

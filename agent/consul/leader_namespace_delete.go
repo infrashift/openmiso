@@ -227,46 +227,26 @@ func (s *Server) applyNamespaceTxn(ops structs.TxnOps) error {
 
 // namespaceDataOps gives at most namespaceDeleteBatchSize delete
 // operations for the services, checks, sessions and KV entries of the
-// namespace of entMeta. It includes the data that peers imported.
+// namespace of entMeta. It does not include the data that peers imported,
+// because the namespace of a peer is not a local namespace (ADR-0025).
 func namespaceDataOps(st *state.Store, entMeta *acl.EnterpriseMeta) (structs.TxnOps, error) {
 	ops := make(structs.TxnOps, 0, namespaceDeleteBatchSize)
-	peers, err := namespacePeerNames(st, entMeta.PartitionOrDefault())
+	_, nodes, err := st.ServiceDump(nil, "", false, entMeta, structs.DefaultPeerKeyword)
 	if err != nil {
 		return nil, err
 	}
-	for _, peer := range peers {
-		_, nodes, err := st.ServiceDump(nil, "", false, entMeta, peer)
-		if err != nil {
-			return nil, err
+	for _, csn := range nodes {
+		if len(ops) >= namespaceDeleteBatchSize {
+			return ops, nil
 		}
-		for _, csn := range nodes {
-			if len(ops) >= namespaceDeleteBatchSize {
-				return ops, nil
-			}
-			ops = append(ops, &structs.TxnOp{Service: &structs.TxnServiceOp{
-				Verb: api.ServiceDelete, Node: csn.Node.Node, Service: *csn.Service,
-			}})
-		}
+		ops = append(ops, &structs.TxnOp{Service: &structs.TxnServiceOp{
+			Verb: api.ServiceDelete, Node: csn.Node.Node, Service: *csn.Service,
+		}})
 	}
 	if len(ops) > 0 {
 		return ops, nil
 	}
 	return namespaceCheckSessionKVOps(st, entMeta, ops)
-}
-
-// namespacePeerNames gives "" for the local data and the name of each
-// peer of the partition.
-func namespacePeerNames(st *state.Store, partition string) ([]string, error) {
-	_, peerings, err := st.PeeringList(nil, *structs.NodeEnterpriseMetaInPartition(partition))
-	if err != nil {
-		return nil, err
-	}
-	names := make([]string, 0, len(peerings)+1)
-	names = append(names, "")
-	for _, p := range peerings {
-		names = append(names, p.Name)
-	}
-	return names, nil
 }
 
 // namespaceCheckSessionKVOps appends to ops the delete operations of the

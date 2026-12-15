@@ -51,7 +51,9 @@ func (h *Server) Subscribe(req *pbsubscribe.SubscribeRequest, serverStream pbsub
 	defer logging.Trace(ctx, logger, "subscription closed")
 
 	entMeta := req.EnterpriseMeta()
-	authz, err := h.Backend.ResolveTokenAndDefaultMeta(req.Token, &entMeta, nil)
+	var peerCtx acl.AuthorizerContext
+	peerCtx.Peer = req.GetNamedSubject().GetPeerName()
+	authz, err := h.Backend.ResolveTokenAndDefaultMeta(req.Token, &entMeta, &peerCtx)
 	if err != nil {
 		return err
 	}

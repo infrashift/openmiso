@@ -124,6 +124,13 @@ A client agent in a partition puts a request with no partition into its partitio
 - 8a: the tests of the end conditions, and the ACL checks that did not use the partition.
 - 8b: the partition and the namespace of a service in a health stream and a peering stream.
 
+#### Design of batch 8b (OpenMiso decision)
+
+- A health stream and a peering stream keep the partition and the namespace of a service, a check and a node.
+- An imported service goes into the partition of the peering. It keeps the namespace that it has in the peer.
+- The namespace of a peer is not a local namespace, also when the names are equal. So the importer does not need a namespace with that name, and a delete of the local namespace keeps the imported data.
+- For an object of a peer, an ACL check uses the rules for the namespace of the token. The rules for imported services do not change: `service:write` on one name or read access to all services.
+
 #### Design of batch 8a (OpenMiso decision)
 
 - Each ACL check uses the partition and the namespace of the object. The checks of a node, a coordinate, a gossip member and a service of the local agent did not use them before.
@@ -185,6 +192,18 @@ The documents say that an export to a partition makes the service available in t
 - A delete removes all data of the partition and then the partition, also after a change of the leader.
 - A snapshot from before this ADR restores, and each object is in `default`.
 - Tests resolve each DNS name form with `.ap`.
+
+### Result
+
+Step 8 checked each end condition. Each one is true:
+
+- Isolation: `TestPartitionIsolation` reads and writes each table with a token of another partition. `TestPeering_Partition` checks the peerings. `TestConnectCASign_Partition`, `TestRequestForDefaultPartition` and `TestCatalogRegister_StoredObjects` check more paths.
+- The fields: `TestPartitionEndpoint_ApplyReadList`, `TestPartitionHTTP` and `TestPartitionCommands` check each field through RPC, HTTP and `miso partition`.
+- The delete: `TestLeader_PartitionDeletion` deletes each kind of data. `TestLeader_PartitionDeletion_NewLeader` stops the routine of the leader, moves the leadership, and the new leader completes the delete.
+- The snapshot: `TestFSM_RestoreSnapshotBeforePhase7` restores a snapshot of upstream Consul. Each object is in `default`, and only the `default` partition exists.
+- DNS: `TestDNS_ParseLocality_Partitions` and `TestDNS_Partitions` resolve each name form.
+
+The LOC and findings metrics of Phase 7 go into the metrics page at the end of Phase 7.
 
 ## Consequences
 

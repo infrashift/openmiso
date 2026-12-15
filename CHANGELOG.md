@@ -130,6 +130,7 @@ change it.
 - Security: `/v1/agent/services` and `/v1/agent/members` use the rules of the token for the namespace and the partition of each result. The responses of the local agent show the namespace and the partition of a service and a check (ADR-0024, ADR-0025).
 - Security: a request for the partition or the namespace `default` uses `default`. Before, with a token of another partition or namespace, the server used the partition or the namespace of the token. So a delete could remove the wrong data (ADR-0024, ADR-0025).
 - A DNS query without the `.ap` label uses the partition of the agent, also when the DNS token is in another partition (ADR-0025).
+- A service that a peer exports keeps its namespace in the cluster that imports it. That cluster does not need a namespace with that name, and a delete of a local namespace keeps the imported services (ADR-0024, ADR-0025).
 - Each partition has its own cluster peerings. The peering endpoints and `miso peering` accept each partition that exists, and a partition delete also deletes its peerings (ADR-0025).
 - An Envoy proxy in a partition gets its config: the xDS server reads the `partition` of the node metadata (ADR-0025).
 - An upstream has `destination_namespace`. Without it, the upstream is in the namespace of the local service (ADR-0024).

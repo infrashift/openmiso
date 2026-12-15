@@ -9,5 +9,8 @@ import (
 	"github.com/infrashift/openmiso/acl"
 )
 
-func randEnterpriseMeta(_ *acl.EnterpriseMeta, _ fuzz.Continue) {
+// randEnterpriseMeta sets a partition and a namespace in the normal form.
+func randEnterpriseMeta(m *acl.EnterpriseMeta, c fuzz.Continue) {
+	names := []string{"", "a", "team-b"}
+	m.Partition, m.Namespace = names[c.Intn(len(names))], names[c.Intn(len(names))]
 }

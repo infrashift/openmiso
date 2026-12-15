@@ -8,10 +8,15 @@ import (
 	"github.com/infrashift/openmiso/proto/private/pbcommon"
 )
 
-func EnterpriseMetaToStructs(_ *pbcommon.EnterpriseMeta) acl.EnterpriseMeta {
-	return acl.EnterpriseMeta{}
+// EnterpriseMetaToStructs gives the partition and the namespace of s
+// (ADR-0024, ADR-0025).
+func EnterpriseMetaToStructs(s *pbcommon.EnterpriseMeta) acl.EnterpriseMeta {
+	var t acl.EnterpriseMeta
+	pbcommon.EnterpriseMetaToStructs(s, &t)
+	return t
 }
 
-func NewEnterpriseMetaFromStructs(_ acl.EnterpriseMeta) *pbcommon.EnterpriseMeta {
-	return &pbcommon.EnterpriseMeta{}
+// NewEnterpriseMetaFromStructs gives the protobuf form of t.
+func NewEnterpriseMetaFromStructs(t acl.EnterpriseMeta) *pbcommon.EnterpriseMeta {
+	return pbcommon.NewEnterpriseMetaFromStructs(t)
 }

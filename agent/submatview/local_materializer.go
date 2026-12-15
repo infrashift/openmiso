@@ -99,7 +99,9 @@ func (m *LocalMaterializer) subscribeOnce(ctx context.Context, req *pbsubscribe.
 	m.handler = initialHandler(req.Index)
 
 	entMeta := req.EnterpriseMeta()
-	authz, err := m.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, &entMeta, nil)
+	var peerCtx acl.AuthorizerContext
+	peerCtx.Peer = req.GetNamedSubject().GetPeerName()
+	authz, err := m.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, &entMeta, &peerCtx)
 	if err != nil {
 		return err
 	}
