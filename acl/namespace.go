@@ -15,6 +15,10 @@ const MaxNamespaceNameLength = 63
 // ErrNamespaceNotFound is the error for a namespace that does not exist.
 var ErrNamespaceNotFound = errors.New("namespace not found") // semscope: allow(NASA-P10-06) a sentinel error
 
+// ErrNamespaceBeingDeleted is the error for a write into a namespace that
+// has a delete request.
+var ErrNamespaceBeingDeleted = errors.New("namespace is being deleted") // semscope: allow(NASA-P10-06) a sentinel error
+
 // ErrInvalidNamespaceName is the error for a namespace name that does not
 // obey the name rules of ADR-0024.
 var ErrInvalidNamespaceName = errors.New("invalid namespace name") // semscope: allow(NASA-P10-06) a sentinel error

@@ -89,6 +89,8 @@ const (
 	RaftLogVerifierCheckpoint                   = 41 // Only used for log verifier, no-op on FSM.
 	_                                           = 42 // Not used. The v2 resource API used this type.
 	UpdateVirtualIPRequestType                  = 43
+	NamespaceUpsertRequestType                  = 44 // ADR-0024.
+	NamespaceDeleteRequestType                  = 45 // ADR-0024.
 )
 
 const (
@@ -109,11 +111,9 @@ const (
 	TODOPeerKeyword = ""
 )
 
-// if a new request type is added above it must be
-// added to the map below
-
-// requestTypeStrings is used for snapshot enhance
-// any new request types added must be placed here
+// requestTypeStrings gives the name of each message type. The snapshot tools
+// use it. Add each new message type to this map.
+// semscope: allow(NASA-P10-06) a read-only table of the names of the message types
 var requestTypeStrings = map[MessageType]string{
 	RegisterRequestType:             "Register",
 	DeregisterRequestType:           "Deregister",
@@ -157,6 +157,8 @@ var requestTypeStrings = map[MessageType]string{
 	PeeringSecretsWriteType:         "PeeringSecret",
 	RaftLogVerifierCheckpoint:       "RaftLogVerifierCheckpoint",
 	UpdateVirtualIPRequestType:      "UpdateManualVirtualIPRequestType",
+	NamespaceUpsertRequestType:      "NamespaceUpsert",
+	NamespaceDeleteRequestType:      "NamespaceDelete",
 }
 
 const (

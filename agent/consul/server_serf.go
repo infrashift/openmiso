@@ -140,6 +140,10 @@ func (s *Server) setupSerfConfig(opts setupSerfOptions) (*serf.Config, error) {
 	// feature flag: advertise support for federation states
 	conf.Tags["ft_fs"] = "1"
 
+	// Feature flag: this server knows the namespace raft types (ADR-0024).
+	// The leader writes a namespace only when each server has this flag.
+	conf.Tags["ft_ns"] = "1"
+
 	var subLoggerName string
 	if opts.WAN {
 		subLoggerName = logging.WAN

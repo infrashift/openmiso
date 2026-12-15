@@ -173,3 +173,35 @@ func (n *Namespace) Clone() *Namespace {
 	}
 	return &c
 }
+
+// NamespaceUpsertRequest adds or replaces a namespace. The raft type is
+// NamespaceUpsertRequestType.
+type NamespaceUpsertRequest struct {
+	// Datacenter is the target of the request.
+	Datacenter string
+	// Namespace is the new definition.
+	Namespace Namespace
+
+	WriteRequest
+}
+
+// RequestDatacenter gives the target datacenter of the request.
+func (r *NamespaceUpsertRequest) RequestDatacenter() string {
+	return r.Datacenter
+}
+
+// NamespaceDeleteRequest removes a namespace. The raft type is
+// NamespaceDeleteRequestType.
+type NamespaceDeleteRequest struct {
+	// Datacenter is the target of the request.
+	Datacenter string
+	// Name is the name of the namespace.
+	Name string
+
+	WriteRequest
+}
+
+// RequestDatacenter gives the target datacenter of the request.
+func (r *NamespaceDeleteRequest) RequestDatacenter() string {
+	return r.Datacenter
+}

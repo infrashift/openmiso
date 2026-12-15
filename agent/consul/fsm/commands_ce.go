@@ -26,6 +26,7 @@ const (
 	metricBindingRule    = "bindingrule"
 	metricAuthMethod     = "authmethod"
 	metricSystemMetadata = "system_metadata"
+	metricNamespace      = "namespace"
 	metricPeering        = "peering"
 	metricConfigEntry    = "config_entry"
 
@@ -126,6 +127,10 @@ func aclCommandSummaries() []prometheus.SummaryDefinition {
 			Name: []string{metricFSM, metricPeering},
 			Help: "Measures the time it takes to apply a peering operation to the FSM.",
 		},
+		{
+			Name: []string{metricFSM, metricNamespace},
+			Help: "Measures the time it takes to apply a namespace operation to the FSM.",
+		},
 		// TODO(kit): We make the config-entry fsm summaries from the request. We can
 		//  declare them statically when we know all of the names, but this patch does not do it.
 		//  We know the config-entries, so we must add these in the future.
@@ -175,7 +180,29 @@ func commandTable() map[structs.MessageType]unboundCommand {
 		structs.PeeringTrustBundleDeleteType:    (*FSM).applyPeeringTrustBundleDelete,
 		structs.PeeringSecretsWriteType:         (*FSM).applyPeeringSecretsWrite,
 		structs.UpdateVirtualIPRequestType:      (*FSM).applyManualVirtualIPs,
+		structs.NamespaceUpsertRequestType:      (*FSM).applyNamespaceUpsert,
+		structs.NamespaceDeleteRequestType:      (*FSM).applyNamespaceDelete,
 	}
+}
+
+// applyNamespaceUpsert adds or replaces a namespace (ADR-0024).
+func (c *FSM) applyNamespaceUpsert(buf []byte, index uint64) interface{} {
+	var req structs.NamespaceUpsertRequest
+	c.mustDecode(structs.Decode(buf, &req), "namespace upsert request")
+
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricNamespace}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opUpsert}})
+	return c.state.NamespaceSet(index, &req.Namespace)
+}
+
+// applyNamespaceDelete removes a namespace (ADR-0024).
+func (c *FSM) applyNamespaceDelete(buf []byte, index uint64) interface{} {
+	var req structs.NamespaceDeleteRequest
+	c.mustDecode(structs.Decode(buf, &req), "namespace delete request")
+
+	defer metrics.MeasureSinceWithLabels([]string{metricFSM, metricNamespace}, time.Now(),
+		[]metrics.Label{{Name: "op", Value: opDelete}})
+	return c.state.NamespaceDelete(index, req.Name)
 }
 
 func (c *FSM) applyRegister(buf []byte, index uint64) interface{} {

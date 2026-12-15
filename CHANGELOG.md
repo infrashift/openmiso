@@ -55,6 +55,8 @@ change it.
 - `zmake test-oidc` runs the OIDC and JWT auth method tests against a real
   Ory Hydra in a container. `scripts/oidc-test-idp.sh` starts the same Hydra
   for a manual test.
+- Each server sets the serf tag `ft_ns=1`. The tag tells the leader that the
+  server can read namespaces (ADR-0024).
 
 ### Changed
 

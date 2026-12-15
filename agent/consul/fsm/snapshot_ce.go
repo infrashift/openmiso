@@ -48,6 +48,7 @@ func restorerTable() map[structs.MessageType]restorer {
 		structs.PeeringWriteType:             restorePeering,
 		structs.PeeringTrustBundleWriteType:  restorePeeringTrustBundle,
 		structs.PeeringSecretsWriteType:      restorePeeringSecrets,
+		structs.NamespaceUpsertRequestType:   restoreNamespace,
 	}
 }
 
@@ -55,6 +56,7 @@ func restorerTable() map[structs.MessageType]restorer {
 func persistCE(s *snapshot, sink raft.SnapshotSink, encoder *codec.Encoder) error {
 	// semscope: allow(NASA-P10-09) the list holds one persist method for each record group.
 	persisters := []func(raft.SnapshotSink, *codec.Encoder) error{
+		s.persistNamespaces,
 		s.persistVirtualIPs,
 		s.persistNodes,
 		s.persistSessions,
@@ -373,6 +375,16 @@ func (s *snapshot) persistSystemMetadata(sink raft.SnapshotSink, encoder *codec.
 	return persistSlice(sink, encoder, structs.SystemMetadataRequestType, entries)
 }
 
+// persistNamespaces writes a record for each namespace row (ADR-0024). The
+// records come first, so a restore has the namespaces before their data.
+func (s *snapshot) persistNamespaces(sink raft.SnapshotSink, encoder *codec.Encoder) error {
+	namespaces, err := s.state.Namespaces()
+	if err != nil {
+		return err
+	}
+	return persistSlice(sink, encoder, structs.NamespaceUpsertRequestType, namespaces)
+}
+
 func (s *snapshot) persistIndex(sink raft.SnapshotSink, encoder *codec.Encoder) error {
 	iter, err := s.state.Indexes()
 	if err != nil {
@@ -613,6 +625,15 @@ func restoreSystemMetadata(_ *SnapshotHeader, restore *state.Restore, decoder *c
 		return err
 	}
 	return restore.SystemMetadataEntry(&req)
+}
+
+// restoreNamespace adds a namespace row from a snapshot record.
+func restoreNamespace(_ *SnapshotHeader, restore *state.Restore, decoder *codec.Decoder) error {
+	var ns structs.Namespace
+	if err := decoder.Decode(&ns); err != nil {
+		return err
+	}
+	return restore.Namespace(&ns)
 }
 
 func restoreServiceVirtualIP(_ *SnapshotHeader, restore *state.Restore, decoder *codec.Decoder) error {

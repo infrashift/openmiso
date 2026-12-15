@@ -69,7 +69,7 @@ sources:
 - `acl.EnterpriseMeta` gets the field `Namespace string` with `omitempty` in JSON and in msgpack. An empty value means `default`. Old raft logs and old snapshots have no value, so each old object is in `default`.
 - `structs.Namespace` has the fields of the public definition. `Meta` uses the limits of the service metadata. `PolicyDefaults` and `RoleDefaults` are lists of `ACLLink`. The server keeps the ID of each link.
 - Two raft message types are new: `NamespaceUpsertRequestType` (44) and `NamespaceDeleteRequestType` (45). The FSM snapshot writes the namespaces.
-- The leader writes the namespace `default` when it starts, if the namespace is not there.
+- The state store has no row for `default` until a write changes it. A read or a list gives the built-in definition when the row is not there. So no server writes a namespace raft entry before each server can read it (OpenMiso decision). Step 2 changed this decision. The first plan was that the leader writes the row when it starts.
 - The state store adds the namespace as the first part of each index key of a table in a namespace. memdb builds the indexes again at each start, so the stored data does not change.
 - A write into a namespace that does not exist gets the error `namespace not found`. A write into a namespace that has a `DeletedAt` value gets the error `namespace is being deleted`. Until step 4, the server and the agent refuse each namespace other than `default`, as 1.16.3 does. The server does this in `validateEnterpriseRequest`. So steps 1 to 3 do not change the behavior.
 - A read or a list in a namespace that does not exist gives an empty result (OpenMiso decision).
@@ -123,11 +123,12 @@ sources:
 ### Mixed versions
 
 - A server of an earlier OpenMiso version does not know the `Namespace` field. It can put the objects of each namespace in `default`. So the leader refuses a namespace create until each server runs a version with namespaces (OpenMiso decision).
+- Each server sets the serf tag `ft_ns=1`, as `ft_fs` does for federation states. All OpenMiso versions report the same version number, so the leader uses this tag and not the version.
 
 ### Steps
 
 1. The data model: `EnterpriseMeta.Namespace`, the name rules and `structs.Namespace`. Nothing writes another namespace.
-2. The state store: the namespace table, the raft types, the FSM, the index keys, the wildcards and the conversions.
+2. The state store: the namespace table, the raft types, the FSM, the index keys, the wildcards and the conversions. Batch 2a: the table, the raft types, the FSM, the snapshot and the serf tag. Batch 2b: the index keys of the catalog. Batch 2c: the index keys of KV and sessions. Batch 2d: the index keys of the config entries and the intentions. Batch 2e: the wildcards and the conversions. Step 3 adds the index keys of the ACL tables.
 3. ACL: the authorizer context, the rules parser, the ACL objects in a namespace, the defaults and the auth methods.
 4. The endpoints: RPC, HTTP, the namespace of a request, the local state of the agent and the CLI.
 5. The delete routine.
