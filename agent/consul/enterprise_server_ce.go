@@ -72,16 +72,10 @@ func (s *Server) validateEnterpriseIntentionPartition(partition string) error {
 	return errors.New("partitions are not supported yet")
 }
 
-func (s *Server) validateEnterpriseIntentionNamespace(ns string, _ bool) error {
-	if ns == "" {
-		return nil
-	} else if strings.ToLower(ns) == structs.IntentionDefaultNamespace {
-		return nil
-	}
-
-	// No special handling for wildcard namespaces as they are pointless in CE.
-
-	return errors.New("namespaces are not supported yet")
+// validateEnterpriseIntentionNamespace refuses an invalid namespace name in
+// an intention, and the wildcard when wildcardOK is false (ADR-0024).
+func (s *Server) validateEnterpriseIntentionNamespace(ns string, wildcardOK bool) error {
+	return structs.ValidateIntentionNamespace(ns, wildcardOK)
 }
 
 // setupSerfLAN is used to setup and initialize a Serf for the LAN

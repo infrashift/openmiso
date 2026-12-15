@@ -81,24 +81,32 @@ func (n *NodeInfo) FillAuthzContext(ctx *acl.AuthorizerContext) {
 	ctx.Peer = n.PeerName
 }
 
-// FillAuthzContext stub
-func (_ *DirEntry) FillAuthzContext(_ *acl.AuthorizerContext) {}
+// FillAuthzContext sets the namespace of the key in ctx (ADR-0024).
+func (d *DirEntry) FillAuthzContext(ctx *acl.AuthorizerContext) {
+	d.EnterpriseMeta.FillAuthzContext(ctx)
+}
 
-// FillAuthzContext stub
+// FillAuthzContext does nothing. The data of the request is the data of a
+// node, and the nodes are not in a namespace. The service and the checks
+// of the request have their own namespace.
 func (_ *RegisterRequest) FillAuthzContext(_ *acl.AuthorizerContext) {}
 
 func (_ *RegisterRequest) GetEnterpriseMeta() *acl.EnterpriseMeta {
 	return nil
 }
 
-// CE Stub
+// FillAuthzContext does nothing, because the nodes are not in a namespace.
 func (op *TxnNodeOp) FillAuthzContext(ctx *acl.AuthorizerContext) {}
 
-// CE Stub
-func (_ *TxnServiceOp) FillAuthzContext(_ *acl.AuthorizerContext) {}
+// FillAuthzContext sets the namespace of the service in ctx (ADR-0024).
+func (op *TxnServiceOp) FillAuthzContext(ctx *acl.AuthorizerContext) {
+	op.Service.FillAuthzContext(ctx)
+}
 
-// CE Stub
-func (_ *TxnCheckOp) FillAuthzContext(_ *acl.AuthorizerContext) {}
+// FillAuthzContext sets the namespace of the check in ctx (ADR-0024).
+func (op *TxnCheckOp) FillAuthzContext(ctx *acl.AuthorizerContext) {
+	op.Check.FillAuthzContext(ctx)
+}
 
 func NodeNameString(node string, _ *acl.EnterpriseMeta) string {
 	return node

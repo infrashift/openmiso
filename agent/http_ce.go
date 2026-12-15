@@ -12,21 +12,44 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// parseEntMeta sets the namespace of entMeta from the request (ADR-0024).
+// The query parameter "ns" comes first, then the header X-Miso-Namespace.
+// A namespace in the body comes before both, so parseEntMeta does not
+// change a namespace that entMeta already has. When the request has no
+// namespace, the server uses the namespace of the token, or default.
 func (s *HTTPHandlers) parseEntMeta(req *http.Request, entMeta *acl.EnterpriseMeta) error {
-	if headerNS := req.Header.Get("X-Miso-Namespace"); headerNS != "" {
-		return HTTPError{
-			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid header: \"X-Miso-Namespace\" - namespaces are not supported yet",
-		}
+	ns, err := requestNamespace(req, true)
+	if err != nil {
+		return err
 	}
-	if queryNS := req.URL.Query().Get("ns"); queryNS != "" {
-		return HTTPError{
-			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid query parameter: \"ns\" - namespaces are not supported yet",
-		}
+	if entMeta != nil && entMeta.Namespace == "" {
+		entMeta.Namespace = ns
 	}
-
 	return s.parseEntMetaPartition(req, entMeta)
+}
+
+// requestNamespace gives the normal form of the namespace of the query
+// parameter "ns" or of the header X-Miso-Namespace, or "". It refuses an
+// invalid name, and the wildcard when wildcardOK is false.
+func requestNamespace(req *http.Request, wildcardOK bool) (string, error) {
+	source, ns := "query parameter \"ns\"", req.URL.Query().Get("ns")
+	if ns == "" {
+		source, ns = "header \"X-Miso-Namespace\"", req.Header.Get("X-Miso-Namespace")
+	}
+	if ns == "" {
+		return "", nil
+	}
+	ns = strings.ToLower(ns)
+	if ns == acl.WildcardName {
+		if wildcardOK {
+			return ns, nil
+		}
+		return "", HTTPError{StatusCode: http.StatusBadRequest, Reason: "Invalid " + source + ": this endpoint does not accept the wildcard namespace"}
+	}
+	if err := acl.ValidateNamespaceName(ns); err != nil {
+		return "", HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Invalid %s: %v", source, err)}
+	}
+	return acl.NormalizeNamespace(ns), nil
 }
 
 func (s *HTTPHandlers) validateEnterpriseIntentionPartition(logName, partition string) error {
@@ -44,52 +67,48 @@ func (s *HTTPHandlers) validateEnterpriseIntentionPartition(logName, partition s
 	}
 }
 
-func (s *HTTPHandlers) validateEnterpriseIntentionNamespace(logName, ns string, _ bool) error {
-	if ns == "" {
-		return nil
-	} else if strings.ToLower(ns) == structs.IntentionDefaultNamespace {
-		return nil
+// validateEnterpriseIntentionNamespace refuses an invalid namespace name in
+// an intention, and the wildcard when wildcardOK is false.
+func (s *HTTPHandlers) validateEnterpriseIntentionNamespace(logName, ns string, wildcardOK bool) error {
+	if err := structs.ValidateIntentionNamespace(ns, wildcardOK); err != nil {
+		return HTTPError{StatusCode: http.StatusBadRequest, Reason: "Invalid " + logName + "(" + ns + "): " + err.Error()}
 	}
-
-	// No special handling for wildcard namespaces as they are pointless in CE.
-
-	return HTTPError{
-		StatusCode: http.StatusBadRequest,
-		Reason:     "Invalid " + logName + "(" + ns + ")" + ": namespaces are not supported yet",
-	}
+	return nil
 }
 
-func (s *HTTPHandlers) parseEntMetaNoWildcard(req *http.Request, _ *acl.EnterpriseMeta) error {
-	return s.parseEntMeta(req, nil)
+// parseEntMetaNoWildcard is parseEntMeta for the endpoints of the local
+// agent. TODO(ADR-0024): until batch 4d, the local state of the agent has
+// no namespace, so these endpoints accept only the namespace default.
+func (s *HTTPHandlers) parseEntMetaNoWildcard(req *http.Request, entMeta *acl.EnterpriseMeta) error {
+	ns, err := requestNamespace(req, false)
+	if err != nil {
+		return err
+	}
+	if ns != "" {
+		return HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Invalid namespace %q: the agent endpoints accept only the namespace default", ns)}
+	}
+	return s.parseEntMeta(req, entMeta)
 }
 
+// rewordUnknownEnterpriseFieldError gives err. The bodies accept the
+// field Namespace since ADR-0024, so no field needs other words.
 func (s *HTTPHandlers) rewordUnknownEnterpriseFieldError(err error) error {
-	if err == nil {
-		return nil
-	}
-
-	msg := err.Error()
-
-	if strings.Contains(msg, "json: unknown field ") {
-		quotedField := strings.TrimPrefix(msg, "json: unknown field ")
-
-		switch quotedField {
-		case `"Namespace"`:
-			return fmt.Errorf("%w - namespaces are not supported yet", err)
-		}
-	}
-
 	return err
 }
 
-func parseACLAuthMethodEnterpriseMeta(req *http.Request, _ *structs.ACLAuthMethodEnterpriseMeta) error {
-	if methodNS := req.URL.Query().Get("authmethod-ns"); methodNS != "" {
-		return HTTPError{
-			StatusCode: http.StatusBadRequest,
-			Reason:     "Invalid query parameter: \"authmethod-ns\" - namespaces are not supported yet",
-		}
+// parseACLAuthMethodEnterpriseMeta sets the namespace of the auth method
+// from the query parameter "authmethod-ns".
+func parseACLAuthMethodEnterpriseMeta(req *http.Request, meta *structs.ACLAuthMethodEnterpriseMeta) error {
+	methodNS := strings.ToLower(req.URL.Query().Get("authmethod-ns"))
+	if methodNS == "" {
+		return nil
 	}
-
+	if err := acl.ValidateNamespaceName(methodNS); err != nil {
+		return HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Invalid query parameter \"authmethod-ns\": %v", err)}
+	}
+	if meta != nil {
+		meta.AuthMethodNamespace = acl.NormalizeNamespace(methodNS)
+	}
 	return nil
 }
 

@@ -10,8 +10,34 @@ import (
 )
 
 const (
-	EnterpriseACLPolicyGlobalManagement = ""
-	EnterpriseACLPolicyGlobalReadOnly   = ""
+	// EnterpriseACLPolicyGlobalManagement gives the policy global-management
+	// write access in each namespace (ADR-0024). The top-level rules apply
+	// only in the namespace of the token. The block has no node rules,
+	// because the nodes are not in a namespace.
+	EnterpriseACLPolicyGlobalManagement = `
+namespace_prefix: "": {
+	policy: "write"
+	acl:    "write"
+	key_prefix: "": policy: "write"
+	service_prefix: "": {
+		policy:     "write"
+		intentions: "write"
+	}
+	session_prefix: "": policy: "write"
+}`
+	// EnterpriseACLPolicyGlobalReadOnly gives the policy global-read-only
+	// read access in each namespace (ADR-0024).
+	EnterpriseACLPolicyGlobalReadOnly = `
+namespace_prefix: "": {
+	policy: "read"
+	acl:    "read"
+	key_prefix: "": policy: "read"
+	service_prefix: "": {
+		policy:     "read"
+		intentions: "read"
+	}
+	session_prefix: "": policy: "read"
+}`
 
 	// aclPolicyTemplateServiceIdentity is the template used for synthesizing
 	// policies for service identities.

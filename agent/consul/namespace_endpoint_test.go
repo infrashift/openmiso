@@ -13,6 +13,7 @@ import (
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/testrpc"
 )
 
@@ -142,4 +143,69 @@ func TestNamespaceEndpoint_ACL(t *testing.T) {
 	var out structs.NamespaceResponse
 	err = msgpackrpc.CallWithCodec(codec, "Namespace.Read", &args, &out)
 	require.True(t, acl.IsErrPermissionDenied(err), "no read access to team-b: %v", err)
+}
+
+func TestNamespaceEndpoint_RequestNamespace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	_, srv, codec := testACLServerWithConfig(t, nil, false)
+	t.Cleanup(func() {
+		if err := codec.Close(); err != nil {
+			t.Logf("failed to close the RPC client: %v", err)
+		}
+	})
+	testrpc.WaitForLeader(t, srv.RPC, "dc1")
+	root := TestDefaultInitialManagementToken
+
+	_, err := testNamespaceApply(codec, root, structs.NamespaceOpUpsert, structs.Namespace{Name: "team-a"})
+	require.NoError(t, err)
+
+	put := func(ns string) error {
+		return testKVSet(codec, root, ns, "app/config")
+	}
+	get := func(ns string) structs.DirEntries {
+		args := structs.KeyRequest{
+			Datacenter:     "dc1",
+			Key:            "app/config",
+			EnterpriseMeta: structs.NewEnterpriseMetaInDefaultPartition(ns),
+			QueryOptions:   structs.QueryOptions{Token: root},
+		}
+		var out structs.IndexedDirEntries
+		require.NoError(t, msgpackrpc.CallWithCodec(codec, "KVS.Get", &args, &out))
+		return out.Entries
+	}
+
+	require.NoError(t, put("team-a"))
+	entries := get("team-a")
+	require.Len(t, entries, 1)
+	require.Equal(t, "team-a", string(entries[0].Value))
+	require.Empty(t, get(""), "the key of team-a is not in default")
+
+	require.ErrorContains(t, put("missing"), "namespace not found")
+	require.ErrorContains(t, put("Bad_Name"), "invalid namespace name")
+
+	limited, err := upsertTestTokenWithPolicyRules(codec, root, "dc1", `key_prefix: "": policy: "write"`)
+	require.NoError(t, err)
+	err = testKVSet(codec, limited.SecretID, "team-a", "app/other")
+	require.True(t, acl.IsErrPermissionDenied(err), "top-level rules apply only in the namespace of the token: %v", err)
+}
+
+// testKVSet writes the key into the namespace ns. The value is the name of
+// the namespace.
+func testKVSet(codec rpc.ClientCodec, token, ns, key string) error {
+	args := structs.KVSRequest{
+		Datacenter: "dc1",
+		Op:         api.KVSet,
+		DirEnt: structs.DirEntry{
+			Key:            key,
+			Value:          []byte(ns),
+			EnterpriseMeta: structs.NewEnterpriseMetaInDefaultPartition(ns),
+		},
+		WriteRequest: structs.WriteRequest{Token: token},
+	}
+	var ok bool
+	return msgpackrpc.CallWithCodec(codec, "KVS.Apply", &args, &ok)
 }

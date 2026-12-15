@@ -588,3 +588,29 @@ func TestStructs_ACLPolicies_CompileTokenNamespace(t *testing.T) {
 	require.Equal(t, acl.Allow, inTeamA.KeyWrite("k", teamA), "the cache keeps one authorizer for each token namespace")
 	require.Equal(t, acl.Default, inTeamA.KeyWrite("k", nil))
 }
+
+func TestStructs_ACLBuiltinPolicies_AllNamespaces(t *testing.T) {
+	cache, err := NewACLCaches(&ACLCachesConfig{ParsedPolicies: 4, Authorizers: 4})
+	require.NoError(t, err)
+	compile := func(id string) acl.Authorizer {
+		builtin := ACLBuiltinPolicies[id]
+		authz, err := ACLPolicies{&builtin}.Compile(cache, &acl.Config{})
+		require.NoError(t, err)
+		return authz
+	}
+	manage := compile(ACLPolicyGlobalManagementID)
+	readOnly := compile(ACLPolicyGlobalReadOnlyID)
+
+	teamA := &acl.AuthorizerContext{Namespace: "team-a"}
+	require.Equal(t, acl.Allow, manage.KeyWrite("k", teamA))
+	require.Equal(t, acl.Allow, manage.ServiceWrite("web", teamA))
+	require.Equal(t, acl.Allow, manage.IntentionWrite("web", teamA))
+	require.Equal(t, acl.Allow, manage.ACLWrite(teamA))
+	require.Equal(t, acl.Allow, manage.KeyWrite("k", nil))
+	require.Equal(t, acl.Allow, manage.NodeWrite("n", nil), "the block has no node rules")
+	require.Equal(t, acl.Allow, manage.OperatorWrite(nil))
+
+	require.Equal(t, acl.Allow, readOnly.KeyRead("k", teamA))
+	require.Equal(t, acl.Deny, readOnly.KeyWrite("k", teamA))
+	require.Equal(t, acl.Allow, readOnly.NodeRead("n", nil))
+}

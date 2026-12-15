@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
 	"strings"
 	"time"
 
@@ -90,63 +89,6 @@ func validateACLLinks(what string, links []ACLLink) error {
 		}
 	}
 	return nil
-}
-
-// maxNamespaceWalk is the maximum number of values that
-// requireDefaultNamespaceIn examines.
-const maxNamespaceWalk = 1 << 16
-
-// errNamespaceWalkTooLarge is the error for a value that has too many parts.
-var errNamespaceWalkTooLarge = errors.New("the value has too many parts to check the namespaces") // semscope: allow(NASA-P10-06) a sentinel error
-
-// requireDefaultNamespaceIn gives an error for the first acl.EnterpriseMeta
-// in v that is not in the default namespace. It uses a stack, not
-// recursion. TODO(ADR-0024): until step 4, DecodeConfigEntry uses it to
-// refuse a namespace in a config entry, as 1.16.3 did.
-func requireDefaultNamespaceIn(v any) error {
-	metaType := reflect.TypeFor[acl.EnterpriseMeta]()
-	stack := []reflect.Value{reflect.ValueOf(v)}
-	for seen := 0; len(stack) > 0; seen++ {
-		if seen >= maxNamespaceWalk {
-			return errNamespaceWalkTooLarge
-		}
-		cur := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if cur.Kind() == reflect.Struct && cur.Type() == metaType {
-			ns := acl.NormalizeNamespace(cur.FieldByName("Namespace").String())
-			if ns != "" {
-				return fmt.Errorf("%w: %q", acl.ErrNamespaceNotFound, ns)
-			}
-			continue
-		}
-		stack = appendNamespaceWalkChildren(stack, cur)
-	}
-	return nil
-}
-
-// appendNamespaceWalkChildren appends the parts of cur to stack.
-func appendNamespaceWalkChildren(stack []reflect.Value, cur reflect.Value) []reflect.Value {
-	switch cur.Kind() {
-	case reflect.Pointer, reflect.Interface:
-		if !cur.IsNil() {
-			stack = append(stack, cur.Elem())
-		}
-	case reflect.Struct:
-		for i := range cur.NumField() {
-			stack = append(stack, cur.Field(i))
-		}
-	case reflect.Slice, reflect.Array:
-		for i := range cur.Len() {
-			stack = append(stack, cur.Index(i))
-		}
-	case reflect.Map:
-		iter := cur.MapRange()
-		for iter.Next() {
-			stack = append(stack, iter.Value())
-		}
-	default:
-	}
-	return stack
 }
 
 // IsDeleted reports whether the namespace has a delete request.
@@ -259,4 +201,21 @@ type NamespaceResponse struct {
 type NamespaceListResponse struct {
 	Namespaces []*Namespace
 	QueryMeta
+}
+
+// ValidateIntentionNamespace refuses an invalid namespace name in an
+// intention. "" and "default" give the namespace default. The wildcard is
+// valid only when wildcardOK is true (ADR-0024).
+func ValidateIntentionNamespace(ns string, wildcardOK bool) error {
+	ns = strings.ToLower(ns)
+	switch {
+	case ns == "" || ns == IntentionDefaultNamespace:
+		return nil
+	case ns == WildcardSpecifier && wildcardOK:
+		return nil
+	case ns == WildcardSpecifier:
+		return errors.New("the wildcard namespace is not valid here")
+	default:
+		return acl.ValidateNamespaceName(ns)
+	}
 }

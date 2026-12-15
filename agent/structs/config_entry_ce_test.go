@@ -11,45 +11,37 @@ import (
 	"github.com/infrashift/openmiso/internal/cueconfig"
 )
 
+// TestDecodeConfigEntry_CE checks that DecodeConfigEntry keeps each
+// namespace. The state store checks that the namespace exists (ADR-0024).
 func TestDecodeConfigEntry_CE(t *testing.T) {
+	t.Parallel()
 
 	for _, tc := range []struct {
-		name      string
-		camel     string
-		snake     string
-		expect    ConfigEntry
-		expectErr string
+		name string
+		body string
+		top  string
 	}{
 		{
-			name: "namespaces invalid top level",
-			snake: `
+			name: "top level snake case",
+			body: `
 				kind:      "terminating-gateway"
 				name:      "terminating-gateway"
 				namespace: "foo"
 			`,
-			camel: `
+			top: "foo",
+		},
+		{
+			name: "top level camel case",
+			body: `
 				Kind:      "terminating-gateway"
 				Name:      "terminating-gateway"
 				Namespace: "foo"
 			`,
-			expectErr: `namespace not found: "foo"`,
+			top: "foo",
 		},
 		{
-			name: "namespaces invalid deep",
-			snake: `
-				kind: "ingress-gateway"
-				name: "ingress-web"
-				listeners: [{
-					port:     8080
-					protocol: "http"
-					services: [{
-						name:      "web"
-						hosts:     ["test.example.com", "test2.example.com"]
-						namespace: "frontend"
-					}]
-				}]
-			`,
-			camel: `
+			name: "deep",
+			body: `
 				Kind:      "ingress-gateway"
 				Name:      "ingress-web"
 				Namespace: "blah"
@@ -63,31 +55,20 @@ func TestDecodeConfigEntry_CE(t *testing.T) {
 					}]
 				}]
 			`,
-			expectErr: `namespace not found: "`,
+			top: "blah",
 		},
 	} {
-		tc := tc
-
-		testbody := func(t *testing.T, body string) {
-			raw, err := cueconfig.DecodeMap("config entry", body)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			raw, err := cueconfig.DecodeMap("config entry", tc.body)
 			require.NoError(t, err)
 
 			got, err := DecodeConfigEntry(raw)
-			if tc.expectErr != "" {
-				require.Nil(t, got)
-				require.Error(t, err)
-				requireContainsLower(t, err.Error(), tc.expectErr)
-			} else {
-				require.NoError(t, err)
-				require.Equal(t, tc.expect, got)
+			require.NoError(t, err)
+			require.Equal(t, tc.top, got.GetEnterpriseMeta().NamespaceOrEmpty())
+			if ingress, ok := got.(*IngressGatewayConfigEntry); ok {
+				require.Equal(t, "frontend", ingress.Listeners[0].Services[0].NamespaceOrEmpty())
 			}
-		}
-
-		t.Run(tc.name+" (snake case)", func(t *testing.T) {
-			testbody(t, tc.snake)
-		})
-		t.Run(tc.name+" (camel case)", func(t *testing.T) {
-			testbody(t, tc.camel)
 		})
 	}
 }

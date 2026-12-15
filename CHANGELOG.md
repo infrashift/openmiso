@@ -73,7 +73,9 @@ change it.
 
 ### Changed
 
-- A namespace other than `default` in a request body or in a config entry gets the error `namespace not found`. Before, a request body got the error "unknown field", and a config entry got "namespaces are a consul enterprise feature". The agent accepts `default` in these places now. Phase 7 adds namespaces (ADR-0024).
+- A request can select a namespace with the `Namespace` field of the body, the `ns` query parameter or the `X-Miso-Namespace` header. Else the server uses the namespace of the token, or `default`. A namespace that does not exist gets the error `namespace not found`. The agent endpoints accept only `default` until the agent keeps its local state by namespace (ADR-0024).
+- The ACL login accepts the `authmethod-ns` query parameter. The CLI flag `-namespace` and the environment variable `MISO_NAMESPACE` select the namespace of a command (ADR-0024).
+- The policies `global-management` and `global-read-only` give their access in each namespace (ADR-0024).
 - `api`: `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`. Before, they took a go-hclog logger.
 - `connect`: `Config.Logger` and the functions that make a `Service` take a `*slog.Logger`. Before, they took a go-hclog logger. In `connect/proxy`, the functions that make a listener or a config watcher also take a `*slog.Logger`, and `NewUpstreamListener` takes a pointer to its `UpstreamConfig`.
 - `api/watch`: `Plan.RunWithClientAndLogger` takes a `*slog.Logger`. It replaces `RunWithClientAndHclog` and the old `RunWithClientAndLogger`, which took a `*log.Logger`. A plan with no logger writes to `slog.Default`.

@@ -27,25 +27,34 @@ func (e *IntentionQueryExact) DestinationEnterpriseMeta() *acl.EnterpriseMeta {
 	return DefaultEnterpriseMetaInDefaultPartition()
 }
 
-// FillAuthzContext can fill in an acl.AuthorizerContext object to setup
-// extra parameters for ACL enforcement. In CE there is currently nothing
-// extra to be done.
-func (_ *Intention) FillAuthzContext(_ *acl.AuthorizerContext, _ bool) {
-	// do nothing
+// FillAuthzContext sets in ctx the namespace of the destination when
+// destination is true, else the namespace of the source (ADR-0024).
+func (ixn *Intention) FillAuthzContext(ctx *acl.AuthorizerContext, destination bool) {
+	if ctx == nil {
+		return
+	}
+	if destination {
+		ctx.Namespace = acl.NormalizeNamespace(ixn.DestinationNS)
+		return
+	}
+	ctx.Namespace = acl.NormalizeNamespace(ixn.SourceNS)
 }
 
-// FillAuthzContext can fill in an acl.AuthorizerContext object to setup
-// extra parameters for ACL enforcement. In CE there is currently nothing
-// extra to be done.
-func (_ *IntentionMatchEntry) FillAuthzContext(_ *acl.AuthorizerContext) {
-	// do nothing
+// FillAuthzContext sets the namespace of the entry in ctx (ADR-0024).
+func (e *IntentionMatchEntry) FillAuthzContext(ctx *acl.AuthorizerContext) {
+	if ctx == nil {
+		return
+	}
+	ctx.Namespace = acl.NormalizeNamespace(e.Namespace)
 }
 
-// FillAuthzContext can fill in an acl.AuthorizerContext object to setup
-// extra parameters for ACL enforcement. In CE there is currently nothing
-// extra to be done.
-func (_ *IntentionQueryCheck) FillAuthzContext(_ *acl.AuthorizerContext) {
-	// do nothing
+// FillAuthzContext sets the namespace of the destination in ctx. The ACL
+// check of an intention check uses the destination (ADR-0024).
+func (q *IntentionQueryCheck) FillAuthzContext(ctx *acl.AuthorizerContext) {
+	if ctx == nil {
+		return
+	}
+	ctx.Namespace = acl.NormalizeNamespace(q.DestinationNS)
 }
 
 // FillPartitionAndNamespace will fill in empty source and destination partition/namespaces.

@@ -101,21 +101,6 @@ func TestEnterpriseMeta_AddToHash(t *testing.T) {
 	require.NotEqual(t, empty[:], sum(EnterpriseMeta{Namespace: "team-1"}))
 }
 
-func TestEnterpriseMeta_RequireDefaultOrWildcardNamespace(t *testing.T) {
-	t.Parallel()
-	var nilMeta *EnterpriseMeta
-	require.NoError(t, nilMeta.RequireDefaultOrWildcardNamespace())
-
-	m := EnterpriseMeta{Namespace: "Default"}
-	require.NoError(t, m.RequireDefaultOrWildcardNamespace())
-	require.Empty(t, m.Namespace, "the check gives the name its normal form")
-
-	other := EnterpriseMeta{Namespace: "team-1"}
-	require.ErrorIs(t, other.RequireDefaultOrWildcardNamespace(), ErrNamespaceNotFound)
-	wild := EnterpriseMeta{Namespace: WildcardName}
-	require.NoError(t, wild.RequireDefaultOrWildcardNamespace())
-}
-
 func TestWildcardHelpers(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, WildcardName, WildcardEnterpriseMeta().Namespace)

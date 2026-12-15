@@ -1105,10 +1105,7 @@ func (r *ACLResolver) ResolveTokenAndDefaultMeta(
 		entMeta.Merge(structs.DefaultEnterpriseMetaInDefaultPartition())
 	}
 
-	// TODO(ADR-0024): until step 4, a request can only use the default
-	// namespace or the wildcard.
-	err = entMeta.RequireDefaultOrWildcardNamespace()
-	if err != nil {
+	if err := r.requireNamespace(entMeta, result.ACLIdentity); err != nil {
 		return resolver.Result{}, err
 	}
 

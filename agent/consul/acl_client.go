@@ -4,8 +4,25 @@
 package consul
 
 import (
+	"context"
+	"sync"
+	"time"
+
+	lru "github.com/hashicorp/golang-lru"
+
 	"github.com/infrashift/openmiso/agent/structs"
 )
+
+// clientNamespaceCacheSize is the maximum number of namespaces that a
+// client keeps for the namespace defaults (ADR-0024).
+const clientNamespaceCacheSize = 128
+
+// clientNamespaceEntry is a namespace in the cache of a client. ns is nil
+// when the namespace does not exist.
+type clientNamespaceEntry struct {
+	ns      *structs.Namespace
+	fetched time.Time
+}
 
 var clientACLCacheConfig = &structs.ACLCachesConfig{
 	// The ACL cache configuration on client agents is more conservative than
@@ -28,6 +45,11 @@ var clientACLCacheConfig = &structs.ACLCachesConfig{
 type clientACLResolverBackend struct {
 	// TODO: un-embed
 	*Client
+
+	// nsOnce makes namespaces on the first use.
+	nsOnce sync.Once
+	// namespaces holds the namespaces of the namespace defaults, by name.
+	namespaces *lru.Cache
 }
 
 func (c *clientACLResolverBackend) IsServerManagementToken(_ string) bool {
@@ -50,10 +72,43 @@ func (c *clientACLResolverBackend) ResolvePolicyFromID(policyID string) (bool, *
 	return false, nil, nil
 }
 
-// ResolveNamespace gives nil, because a client cannot read the namespaces
-// yet. TODO(ADR-0024): step 4 adds an RPC for the namespace defaults.
-func (c *clientACLResolverBackend) ResolveNamespace(_ string) (*structs.Namespace, error) {
-	return nil, nil
+// ResolveNamespace gives the namespace with the name. A client reads it
+// from the servers with the token of the identity, and keeps it for the
+// role TTL. A token can always read its own namespace (ADR-0024).
+func (c *clientACLResolverBackend) ResolveNamespace(name, token string) (*structs.Namespace, error) {
+	c.nsOnce.Do(c.makeNamespaceCache)
+	ttl := c.config.ACLResolverSettings.ACLRoleTTL
+	if c.namespaces != nil {
+		if raw, ok := c.namespaces.Get(name); ok {
+			if entry, ok := raw.(clientNamespaceEntry); ok && time.Since(entry.fetched) < ttl {
+				return entry.ns, nil
+			}
+		}
+	}
+	req := structs.NamespaceSpecificRequest{
+		Datacenter:   c.config.Datacenter,
+		Name:         name,
+		QueryOptions: structs.QueryOptions{Token: token, AllowStale: true},
+	}
+	var resp structs.NamespaceResponse
+	if err := c.RPC(context.Background(), "Namespace.Read", &req, &resp); err != nil {
+		return nil, err
+	}
+	if c.namespaces != nil {
+		c.namespaces.Add(name, clientNamespaceEntry{ns: resp.Namespace, fetched: time.Now()})
+	}
+	return resp.Namespace, nil
+}
+
+// makeNamespaceCache makes the namespace cache. Without a cache, each
+// resolve reads the namespace from the servers.
+func (c *clientACLResolverBackend) makeNamespaceCache() {
+	cache, err := lru.New(clientNamespaceCacheSize)
+	if err != nil {
+		c.logger.Warn("cannot make the namespace cache", "error", err)
+		return
+	}
+	c.namespaces = cache
 }
 
 func (c *clientACLResolverBackend) ResolveRoleFromID(roleID string) (bool, *structs.ACLRole, error) {

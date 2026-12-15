@@ -4,6 +4,7 @@
 package consul
 
 import (
+	"fmt"
 	"log/slog"
 
 	"github.com/infrashift/openmiso/acl"
@@ -13,9 +14,9 @@ import (
 // EnterpriseACLResolverDelegate gives the resolver the namespaces
 // (ADR-0024).
 type EnterpriseACLResolverDelegate interface {
-	// ResolveNamespace gives the namespace with the name, or nil when the
-	// backend cannot read the namespaces.
-	ResolveNamespace(name string) (*structs.Namespace, error)
+	// ResolveNamespace gives the namespace with the name, or nil when it
+	// does not exist. A client reads it with the token.
+	ResolveNamespace(name, token string) (*structs.Namespace, error)
 }
 
 func (s *Server) replicationEnterpriseMeta() *acl.EnterpriseMeta {
@@ -32,6 +33,35 @@ func newACLConfig(_ acl.ExportFetcher, _ *slog.Logger) *acl.Config {
 	}
 }
 
+// requireNamespace gives the namespace of entMeta its normal form. Then it
+// gives ErrNamespaceNotFound when the namespace is not default, not the
+// wildcard and does not exist (ADR-0024). A namespace with a delete request
+// still exists: a read can use it, and the state store refuses a write.
+func (r *ACLResolver) requireNamespace(entMeta *acl.EnterpriseMeta, identity structs.ACLIdentity) error {
+	entMeta.NormalizeNamespace()
+	name := entMeta.NamespaceOrEmpty()
+	if name == "" || name == acl.WildcardName {
+		return nil
+	}
+	if err := acl.ValidateNamespaceName(name); err != nil {
+		return err
+	}
+	var ns *structs.Namespace
+	var err error
+	if identity != nil {
+		ns, err = r.backend.ResolveNamespace(name, identity.SecretToken())
+	} else {
+		ns, err = r.backend.ResolveNamespace(name, "")
+	}
+	if err != nil {
+		return err
+	}
+	if ns == nil {
+		return fmt.Errorf("%w: %q", acl.ErrNamespaceNotFound, name)
+	}
+	return nil
+}
+
 // resolveEnterpriseDefaultsForIdentity gives the authorizer of the policy
 // defaults and the role defaults of the namespace of the identity. It reads
 // the namespace each time, so a change of the defaults applies to each
@@ -41,7 +71,7 @@ func (r *ACLResolver) resolveEnterpriseDefaultsForIdentity(identity structs.ACLI
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-	ns, err := r.backend.ResolveNamespace(entMeta.NamespaceOrDefault())
+	ns, err := r.backend.ResolveNamespace(entMeta.NamespaceOrDefault(), identity.SecretToken())
 	if err != nil || ns == nil || ns.ACLs == nil {
 		return nil, err
 	}

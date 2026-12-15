@@ -87,9 +87,9 @@ func (f *HTTPFlags) ServerFlags() *flag.FlagSet {
 func (f *HTTPFlags) MultiTenancyFlags() *flag.FlagSet {
 	fs := flag.NewFlagSet("", flag.ContinueOnError)
 	fs.Var(&f.namespace, "namespace",
-		"Specifies the namespace to query. If not provided, the namespace will be inferred "+
-			"from the request's ACL token, or will default to the `default` namespace. "+
-			"namespaces are not supported yet.")
+		"The namespace of the request. When you do not give it, the server uses the "+
+			"namespace of the ACL token, or the `default` namespace. You can also set "+
+			"the MISO_NAMESPACE environment variable.")
 	f.AddPartitionFlag(fs)
 	return fs
 }

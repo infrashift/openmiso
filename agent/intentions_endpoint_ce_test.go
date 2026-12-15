@@ -36,7 +36,15 @@ func TestCE_IntentionsCreate_failure(t *testing.T) {
 	}
 
 	t.Run("wildcard source namespace", func(t *testing.T) {
-		doCreate(t, "*", "default")
+		// An intention from each namespace is valid (ADR-0024).
+		args := structs.TestIntention(t)
+		args.SourceNS = "*"
+		args.SourceName = "*"
+		args.DestinationNS = "default"
+		args.DestinationName = "*"
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/connect/intentions", jsonReader(args))
+		_, err := a.srv.IntentionCreate(httptest.NewRecorder(), req)
+		require.NoError(t, err)
 	})
 	t.Run("wildcard destination namespace", func(t *testing.T) {
 		doCreate(t, "default", "*")
