@@ -35,11 +35,11 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 					Node:    "NoDe",
 					CheckID: "CheckId",
 				},
-				expected: []byte("~\x00node\x00checkid\x00"),
+				expected: []byte("~\x00node\x00checkid\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00node\x00checkid\x00"),
+				expected: []byte("~\x00node\x00checkid\x00default\x00"),
 			},
 			prefix: []indexValue{
 				{
@@ -59,11 +59,11 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 							CheckID:  "CheckId",
 							PeerName: "Peer1",
 						},
-						expected: []byte("peer1\x00node\x00checkid\x00"),
+						expected: []byte("peer1\x00node\x00checkid\x00default\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00node\x00checkid\x00"),
+						expected: []byte("peer1\x00node\x00checkid\x00default\x00"),
 					},
 					prefix: []indexValue{
 						{
@@ -80,21 +80,21 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 		indexStatus: {
 			read: indexValue{
 				source:   Query{Value: "PASSING"},
-				expected: []byte("~\x00passing\x00"),
+				expected: []byte("~\x00passing\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00passing\x00"),
+				expected: []byte("~\x00passing\x00default\x00"),
 			},
 			extra: []indexerTestCase{
 				{
 					read: indexValue{
 						source:   Query{Value: "PASSING", PeerName: "Peer1"},
-						expected: []byte("peer1\x00passing\x00"),
+						expected: []byte("peer1\x00passing\x00default\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00passing\x00"),
+						expected: []byte("peer1\x00passing\x00default\x00"),
 					},
 				},
 			},
@@ -102,21 +102,21 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 		indexService: {
 			read: indexValue{
 				source:   Query{Value: "ServiceName"},
-				expected: []byte("~\x00servicename\x00"),
+				expected: []byte("~\x00servicename\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00servicename\x00"),
+				expected: []byte("~\x00servicename\x00default\x00"),
 			},
 			extra: []indexerTestCase{
 				{
 					read: indexValue{
 						source:   Query{Value: "ServiceName", PeerName: "Peer1"},
-						expected: []byte("peer1\x00servicename\x00"),
+						expected: []byte("peer1\x00servicename\x00default\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00servicename\x00"),
+						expected: []byte("peer1\x00servicename\x00default\x00"),
 					},
 				},
 			},
@@ -127,11 +127,11 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 					Node:    "NoDe",
 					Service: "SeRvIcE",
 				},
-				expected: []byte("~\x00node\x00service\x00"),
+				expected: []byte("~\x00node\x00service\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00node\x00service\x00"),
+				expected: []byte("~\x00node\x00service\x00default\x00"),
 			},
 			extra: []indexerTestCase{
 				{
@@ -141,11 +141,11 @@ func testIndexerTableChecks() map[string]indexerTestCase {
 							PeerName: "Peer1",
 							Service:  "SeRvIcE",
 						},
-						expected: []byte("peer1\x00node\x00service\x00"),
+						expected: []byte("peer1\x00node\x00service\x00default\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00node\x00service\x00"),
+						expected: []byte("peer1\x00node\x00service\x00default\x00"),
 					},
 				},
 			},
@@ -199,31 +199,31 @@ func testIndexerTableGatewayServices() map[string]indexerTestCase {
 					structs.ServiceName{Name: "SerVice"},
 					50123,
 				},
-				expected: []byte("gateway\x00service\x00" + encodedPort),
+				expected: []byte("gateway\x00default\x00service\x00default\x00" + encodedPort),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("gateway\x00service\x00" + encodedPort),
+				expected: []byte("gateway\x00default\x00service\x00default\x00" + encodedPort),
 			},
 		},
 		indexGateway: {
 			read: indexValue{
 				source:   structs.ServiceName{Name: "GateWay"},
-				expected: []byte("gateway\x00"),
+				expected: []byte("gateway\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("gateway\x00"),
+				expected: []byte("gateway\x00default\x00"),
 			},
 		},
 		indexService: {
 			read: indexValue{
 				source:   structs.ServiceName{Name: "SerVice"},
-				expected: []byte("service\x00"),
+				expected: []byte("service\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("service\x00"),
+				expected: []byte("service\x00default\x00"),
 			},
 		},
 	}
@@ -413,11 +413,11 @@ func testIndexerTableServices() map[string]indexerTestCase {
 					Node:    "NoDeId",
 					Service: "SeRvIcE",
 				},
-				expected: []byte("~\x00nodeid\x00service\x00"),
+				expected: []byte("~\x00nodeid\x00service\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00nodeid\x00service\x00"),
+				expected: []byte("~\x00nodeid\x00service\x00default\x00"),
 			},
 			prefix: []indexValue{
 				{
@@ -445,11 +445,11 @@ func testIndexerTableServices() map[string]indexerTestCase {
 							PeerName: "Peer1",
 							Service:  "SeRvIcE",
 						},
-						expected: []byte("peer1\x00nodeid\x00service\x00"),
+						expected: []byte("peer1\x00nodeid\x00service\x00default\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00nodeid\x00service\x00"),
+						expected: []byte("peer1\x00nodeid\x00service\x00default\x00"),
 					},
 					prefix: []indexValue{
 						{
@@ -494,21 +494,21 @@ func testIndexerTableServices() map[string]indexerTestCase {
 		indexService: {
 			read: indexValue{
 				source:   Query{Value: "ServiceName"},
-				expected: []byte("~\x00servicename\x00"),
+				expected: []byte("~\x00servicename\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00servicename\x00"),
+				expected: []byte("~\x00servicename\x00default\x00"),
 			},
 			extra: []indexerTestCase{
 				{
 					read: indexValue{
 						source:   Query{Value: "ServiceName", PeerName: "Peer1"},
-						expected: []byte("peer1\x00servicename\x00"),
+						expected: []byte("peer1\x00servicename\x00default\x00"),
 					},
 					write: indexValue{
 						source:   objWPeer,
-						expected: []byte("peer1\x00servicename\x00"),
+						expected: []byte("peer1\x00servicename\x00default\x00"),
 					},
 				},
 			},
@@ -516,14 +516,14 @@ func testIndexerTableServices() map[string]indexerTestCase {
 		indexConnect: {
 			read: indexValue{
 				source:   Query{Value: "ConnectName"},
-				expected: []byte("~\x00connectname\x00"),
+				expected: []byte("~\x00connectname\x00default\x00"),
 			},
 			write: indexValue{
 				source: &structs.ServiceNode{
 					ServiceName:    "ConnectName",
 					ServiceConnect: structs.ServiceConnect{Native: true},
 				},
-				expected: []byte("~\x00connectname\x00"),
+				expected: []byte("~\x00connectname\x00default\x00"),
 			},
 			extra: []indexerTestCase{
 				{
@@ -535,7 +535,7 @@ func testIndexerTableServices() map[string]indexerTestCase {
 								DestinationServiceName: "ConnectName",
 							},
 						},
-						expected: []byte("~\x00connectname\x00"),
+						expected: []byte("~\x00connectname\x00default\x00"),
 					},
 				},
 				{
@@ -548,7 +548,7 @@ func testIndexerTableServices() map[string]indexerTestCase {
 							},
 							PeerName: "Peer1",
 						},
-						expected: []byte("peer1\x00connectname\x00"),
+						expected: []byte("peer1\x00connectname\x00default\x00"),
 					},
 				},
 				{
@@ -569,7 +569,7 @@ func testIndexerTableServices() map[string]indexerTestCase {
 				{
 					read: indexValue{
 						source:   Query{Value: "ConnectName", PeerName: "Peer1"},
-						expected: []byte("peer1\x00connectname\x00"),
+						expected: []byte("peer1\x00connectname\x00default\x00"),
 					},
 					write: indexValue{
 						source: &structs.ServiceNode{
@@ -577,7 +577,7 @@ func testIndexerTableServices() map[string]indexerTestCase {
 							ServiceConnect: structs.ServiceConnect{Native: true},
 							PeerName:       "Peer1",
 						},
-						expected: []byte("peer1\x00connectname\x00"),
+						expected: []byte("peer1\x00connectname\x00default\x00"),
 					},
 				},
 			},
@@ -585,13 +585,13 @@ func testIndexerTableServices() map[string]indexerTestCase {
 		indexKind: {
 			read: indexValue{
 				source:   Query{Value: "connect-proxy"},
-				expected: []byte("~\x00connect-proxy\x00"),
+				expected: []byte("~\x00connect-proxy\x00default\x00"),
 			},
 			write: indexValue{
 				source: &structs.ServiceNode{
 					ServiceKind: structs.ServiceKindConnectProxy,
 				},
-				expected: []byte("~\x00connect-proxy\x00"),
+				expected: []byte("~\x00connect-proxy\x00default\x00"),
 			},
 			extra: []indexerTestCase{
 				{
@@ -600,7 +600,7 @@ func testIndexerTableServices() map[string]indexerTestCase {
 							ServiceName: "ServiceName",
 							ServiceKind: structs.ServiceKindTypical,
 						},
-						expected: []byte("~\x00\x00"),
+						expected: []byte("~\x00\x00default\x00"),
 					},
 				},
 				{
@@ -610,20 +610,20 @@ func testIndexerTableServices() map[string]indexerTestCase {
 							ServiceKind: structs.ServiceKindTypical,
 							PeerName:    "Peer1",
 						},
-						expected: []byte("peer1\x00\x00"),
+						expected: []byte("peer1\x00\x00default\x00"),
 					},
 				},
 				{
 					read: indexValue{
 						source:   Query{Value: "connect-proxy", PeerName: "Peer1"},
-						expected: []byte("peer1\x00connect-proxy\x00"),
+						expected: []byte("peer1\x00connect-proxy\x00default\x00"),
 					},
 					write: indexValue{
 						source: &structs.ServiceNode{
 							ServiceKind: structs.ServiceKindConnectProxy,
 							PeerName:    "Peer1",
 						},
-						expected: []byte("peer1\x00connect-proxy\x00"),
+						expected: []byte("peer1\x00connect-proxy\x00default\x00"),
 					},
 				},
 			},
@@ -658,11 +658,11 @@ func testIndexerTableServiceVirtualIPs() map[string]indexerTestCase {
 						Name: "foo",
 					},
 				},
-				expected: []byte("~\x00foo\x00"),
+				expected: []byte("~\x00foo\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("~\x00foo\x00"),
+				expected: []byte("~\x00foo\x00default\x00"),
 			},
 			prefix: []indexValue{
 				{
@@ -688,11 +688,11 @@ func testIndexerTableServiceVirtualIPs() map[string]indexerTestCase {
 							},
 							Peer: "Billing",
 						},
-						expected: []byte("peer:billing\x00foo\x00"),
+						expected: []byte("peer:billing\x00foo\x00default\x00"),
 					},
 					write: indexValue{
 						source:   peeredObj,
-						expected: []byte("peer:billing\x00foo\x00"),
+						expected: []byte("peer:billing\x00foo\x00default\x00"),
 					},
 				},
 			},
@@ -717,21 +717,21 @@ func testIndexerTableKindServiceNames() map[string]indexerTestCase {
 					},
 					Kind: structs.ServiceKindConnectProxy,
 				},
-				expected: []byte("connect-proxy\x00web-sidecar-proxy\x00"),
+				expected: []byte("connect-proxy\x00web-sidecar-proxy\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("connect-proxy\x00web-sidecar-proxy\x00"),
+				expected: []byte("connect-proxy\x00web-sidecar-proxy\x00default\x00"),
 			},
 		},
 		indexKind: {
 			read: indexValue{
 				source:   Query{Value: string(structs.ServiceKindConnectProxy)},
-				expected: []byte("connect-proxy\x00"),
+				expected: []byte("connect-proxy\x00default\x00"),
 			},
 			write: indexValue{
 				source:   obj,
-				expected: []byte("connect-proxy\x00"),
+				expected: []byte("connect-proxy\x00default\x00"),
 			},
 		},
 	}

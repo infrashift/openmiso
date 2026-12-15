@@ -43,16 +43,17 @@ func ValidateNamespaceName(name string) error {
 	return nil
 }
 
-// RequireDefaultNamespace gives the namespace of m its normal form. Then it
-// gives ErrNamespaceNotFound when the namespace is not the default
-// namespace. TODO(ADR-0024): until step 4, the server and the agent use it
-// to refuse each other namespace, as 1.16.3 did.
-func (m *EnterpriseMeta) RequireDefaultNamespace() error {
+// RequireDefaultOrWildcardNamespace gives the namespace of m its normal
+// form. Then it gives ErrNamespaceNotFound when the namespace is not the
+// default namespace or the wildcard. A read can use the wildcard. The state
+// store refuses a write with the wildcard. TODO(ADR-0024): until step 4, the
+// server uses it to refuse each other namespace, as 1.16.3 did.
+func (m *EnterpriseMeta) RequireDefaultOrWildcardNamespace() error {
 	if m == nil {
 		return nil
 	}
 	m.NormalizeNamespace()
-	if m.Namespace == "" {
+	if m.Namespace == "" || m.Namespace == WildcardName {
 		return nil
 	}
 	return fmt.Errorf("%w: %q", ErrNamespaceNotFound, m.Namespace)

@@ -29,10 +29,9 @@ func DefaultEnterpriseMeta() *EnterpriseMeta {
 }
 
 // WildcardEnterpriseMeta gives the data that matches all namespaces and
-// all partitions. TODO(ADR-0024): until step 2, it gives the default
-// namespace, because the state store has no namespace in its indexes.
+// all partitions.
 func WildcardEnterpriseMeta() *EnterpriseMeta {
-	return &EnterpriseMeta{}
+	return &EnterpriseMeta{Namespace: WildcardName}
 }
 
 // EstimateSize gives the size of the data in bytes.
@@ -177,9 +176,8 @@ func (m *EnterpriseMeta) LessThan(other *EnterpriseMeta) bool {
 }
 
 // WithWildcardNamespace gives a copy of m with the wildcard namespace.
-// TODO(ADR-0024): until step 2, it gives the default namespace.
-func (m *EnterpriseMeta) WithWildcardNamespace() *EnterpriseMeta {
-	return &EnterpriseMeta{}
+func (*EnterpriseMeta) WithWildcardNamespace() *EnterpriseMeta {
+	return &EnterpriseMeta{Namespace: WildcardName}
 }
 
 // UnsetPartition removes the partition.
@@ -189,9 +187,10 @@ func (m *EnterpriseMeta) UnsetPartition() {}
 func (m *EnterpriseMeta) OverridePartition(_ string) {}
 
 // NewEnterpriseMetaWithPartition gives the data for a partition and a
-// namespace. TODO(ADR-0024): until step 2, it gives the default namespace.
-func NewEnterpriseMetaWithPartition(_, _ string) EnterpriseMeta {
-	return EnterpriseMeta{}
+// namespace. OpenMiso has only the default partition. The namespace gets its
+// normal form.
+func NewEnterpriseMetaWithPartition(_, namespace string) EnterpriseMeta {
+	return EnterpriseMeta{Namespace: NormalizeNamespace(namespace)}
 }
 
 // FillAuthzContext copies the namespace and the partition into the

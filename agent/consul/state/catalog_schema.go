@@ -131,8 +131,8 @@ func servicesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       true,
 				Indexer: indexerSingleWithPrefix[NodeServiceQuery, *structs.ServiceNode, any]{
-					readIndex:   indexWithPeerName(indexFromNodeServiceQuery),
-					writeIndex:  indexWithPeerName(indexFromServiceNode),
+					readIndex:   indexWithPeerName(indexWithNamespace(indexFromNodeServiceQuery)),
+					writeIndex:  indexWithPeerName(indexWithNamespace(indexFromServiceNode)),
 					prefixIndex: prefixIndexFromQueryWithPeer,
 				},
 			},
@@ -150,8 +150,8 @@ func servicesTableSchema() *memdb.TableSchema {
 				AllowMissing: true,
 				Unique:       false,
 				Indexer: indexerSingle[Query, *structs.ServiceNode]{
-					readIndex:  indexWithPeerName(indexFromQuery),
-					writeIndex: indexWithPeerName(indexServiceNameFromServiceNode),
+					readIndex:  indexWithPeerName(indexWithNamespace(indexFromQuery)),
+					writeIndex: indexWithPeerName(indexWithNamespace(indexServiceNameFromServiceNode)),
 				},
 			},
 			indexConnect: {
@@ -159,8 +159,8 @@ func servicesTableSchema() *memdb.TableSchema {
 				AllowMissing: true,
 				Unique:       false,
 				Indexer: indexerSingle[Query, *structs.ServiceNode]{
-					readIndex:  indexWithPeerName(indexFromQuery),
-					writeIndex: indexWithPeerName(indexConnectNameFromServiceNode),
+					readIndex:  indexWithPeerName(indexWithNamespace(indexFromQuery)),
+					writeIndex: indexWithPeerName(indexWithNamespace(indexConnectNameFromServiceNode)),
 				},
 			},
 			indexKind: {
@@ -168,8 +168,8 @@ func servicesTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       false,
 				Indexer: indexerSingle[Query, *structs.ServiceNode]{
-					readIndex:  indexWithPeerName(indexFromQuery),
-					writeIndex: indexWithPeerName(indexKindFromServiceNode),
+					readIndex:  indexWithPeerName(indexWithNamespace(indexFromQuery)),
+					writeIndex: indexWithPeerName(indexWithNamespace(indexKindFromServiceNode)),
 				},
 			},
 		},
@@ -318,8 +318,8 @@ func checksTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       true,
 				Indexer: indexerSingleWithPrefix[NodeCheckQuery, *structs.HealthCheck, any]{
-					readIndex:   indexWithPeerName(indexFromNodeCheckQuery),
-					writeIndex:  indexWithPeerName(indexFromHealthCheck),
+					readIndex:   indexWithPeerName(indexWithNamespace(indexFromNodeCheckQuery)),
+					writeIndex:  indexWithPeerName(indexWithNamespace(indexFromHealthCheck)),
 					prefixIndex: prefixIndexFromQueryWithPeer,
 				},
 			},
@@ -328,8 +328,8 @@ func checksTableSchema() *memdb.TableSchema {
 				AllowMissing: false,
 				Unique:       false,
 				Indexer: indexerSingle[Query, *structs.HealthCheck]{
-					readIndex:  indexWithPeerName(indexFromQuery),
-					writeIndex: indexWithPeerName(indexStatusFromHealthCheck),
+					readIndex:  indexWithPeerName(indexWithNamespace(indexFromQuery)),
+					writeIndex: indexWithPeerName(indexWithNamespace(indexStatusFromHealthCheck)),
 				},
 			},
 			indexService: {
@@ -337,8 +337,8 @@ func checksTableSchema() *memdb.TableSchema {
 				AllowMissing: true,
 				Unique:       false,
 				Indexer: indexerSingle[Query, *structs.HealthCheck]{
-					readIndex:  indexWithPeerName(indexFromQuery),
-					writeIndex: indexWithPeerName(indexServiceNameFromHealthCheck),
+					readIndex:  indexWithPeerName(indexWithNamespace(indexFromQuery)),
+					writeIndex: indexWithPeerName(indexWithNamespace(indexServiceNameFromHealthCheck)),
 				},
 			},
 			indexNode: {
@@ -355,8 +355,8 @@ func checksTableSchema() *memdb.TableSchema {
 				AllowMissing: true,
 				Unique:       false,
 				Indexer: indexerSingle[NodeServiceQuery, *structs.HealthCheck]{
-					readIndex:  indexWithPeerName(indexFromNodeServiceQuery),
-					writeIndex: indexWithPeerName(indexNodeServiceFromHealthCheck),
+					readIndex:  indexWithPeerName(indexWithNamespace(indexFromNodeServiceQuery)),
+					writeIndex: indexWithPeerName(indexWithNamespace(indexNodeServiceFromHealthCheck)),
 				},
 			},
 		},
@@ -482,11 +482,16 @@ func (index *ServiceNameIndex) FromObject(obj interface{}) (ok bool, key []byte,
 	if !ok {
 		return false, nil, fmt.Errorf("field 'ServiceName' is not of type structs.ServiceName")
 	}
+	return true, serviceNameKey(&name), nil
+}
 
-	// Use the lowercase name and a null terminator.
-	id := strings.ToLower(name.String()) + "\x00"
-
-	return true, []byte(id), nil
+// serviceNameKey gives the lowercase name and the namespace of a service,
+// each with a null terminator (ADR-0024).
+func serviceNameKey(name *structs.ServiceName) []byte {
+	var b indexBuilder
+	b.String(strings.ToLower(name.Name))
+	addNamespace(&b, name.NamespaceOrDefault())
+	return b.Bytes()
 }
 
 // FromArgs gives the lowercase key of one structs.ServiceName argument.
@@ -498,11 +503,7 @@ func (index *ServiceNameIndex) FromArgs(args ...interface{}) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("argument must be of type structs.ServiceName: %#v", args[0])
 	}
-
-	// Use the lowercase name and a null terminator.
-	id := strings.ToLower(name.String()) + "\x00"
-
-	return []byte(strings.ToLower(id)), nil
+	return serviceNameKey(&name), nil
 }
 
 // PrefixFromArgs gives the key of FromArgs without the null terminator.
@@ -767,11 +768,13 @@ func indexFromKindServiceNameKindOnly(raw enterpriseIndexable) ([]byte, error) {
 	case *KindServiceName:
 		var b indexBuilder
 		b.String(strings.ToLower(string(x.Kind)))
+		addNamespace(&b, x.NamespaceOrDefault())
 		return b.Bytes(), nil
 
 	case Query:
 		var b indexBuilder
 		b.String(strings.ToLower(x.Value))
+		addNamespace(&b, x.NamespaceOrDefault())
 		return b.Bytes(), nil
 
 	default:

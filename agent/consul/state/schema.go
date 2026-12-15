@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/go-memdb"
 
+	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/lib/assert"
 )
 
@@ -131,4 +132,52 @@ type partitionIndexable interface {
 
 type namespaceIndexable interface {
 	NamespaceOrDefault() string
+}
+
+// indexWithNamespace gives an index function that puts the namespace after
+// the key of fn (ADR-0024). A query in the wildcard namespace gets no
+// namespace part. memdb finds each key that starts with the query key, so
+// that query finds the key in each namespace.
+func indexWithNamespace[T namespaceIndexable](
+	fn func(T) ([]byte, error), // semscope: allow(NASA-P10-09) each schema gives a named index function.
+) func(T) ([]byte, error) { // semscope: allow(NASA-P10-09) the result is an index function of a schema.
+	return func(e T) ([]byte, error) {
+		v, err := fn(e)
+		if err != nil {
+			return nil, err
+		}
+		ns := strings.ToLower(e.NamespaceOrDefault())
+		if ns == acl.WildcardName {
+			return v, nil
+		}
+		b := newIndexBuilder(len(v) + len(ns) + 1)
+		b.Raw(v)
+		b.String(ns)
+		return b.Bytes(), nil
+	}
+}
+
+// addNamespace adds the namespace part of a key to b. The wildcard adds
+// nothing. See indexWithNamespace.
+func addNamespace(b *indexBuilder, ns string) {
+	ns = strings.ToLower(ns)
+	if ns == acl.WildcardName {
+		return
+	}
+	b.String(ns)
+}
+
+// inNamespace gives an iterator that keeps only the objects in the namespace
+// ns. The wildcard namespace keeps all objects. Use it for a prefix query
+// that cannot put the namespace in its key (ADR-0024).
+func inNamespace(iter memdb.ResultIterator, ns string) memdb.ResultIterator {
+	ns = strings.ToLower(ns)
+	if ns == acl.WildcardName {
+		return iter
+	}
+	return memdb.NewFilterIterator(iter, func(raw interface{}) bool {
+		obj, ok := raw.(namespaceIndexable)
+		assert.That(ok, "a table in a namespace holds values with a namespace")
+		return strings.ToLower(obj.NamespaceOrDefault()) != ns
+	})
 }

@@ -1222,10 +1222,7 @@ func serviceListTxn(tx ReadTxn, ws memdb.WatchSet, entMeta *acl.EnterpriseMeta, 
 		entMeta = structs.NodeEnterpriseMetaInDefaultPartition()
 	}
 	idx := catalogServicesMaxIndex(tx, entMeta, peerName)
-	services, err := tx.Get(tableServices, indexID+"_prefix", Query{
-		EnterpriseMeta: *entMeta,
-		PeerName:       peerName,
-	})
+	services, err := catalogServiceListNoWildcard(tx, entMeta, peerName)
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed querying services: %w", err)
 	}
@@ -1524,11 +1521,7 @@ func (s *Store) ServiceAddressNodes(ws memdb.WatchSet, address string, entMeta *
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
 	idx := catalogServicesMaxIndex(tx, entMeta, peerName)
-	q := Query{
-		EnterpriseMeta: *entMeta,
-		PeerName:       peerName,
-	}
-	services, err := tx.Get(tableServices, indexID+"_prefix", q)
+	services, err := catalogServiceListNoWildcard(tx, entMeta, peerName)
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed service lookup: %w", err)
 	}
@@ -3121,11 +3114,7 @@ func serviceDumpAllTxn(tx ReadTxn, ws memdb.WatchSet, entMeta *acl.EnterpriseMet
 	if entMeta == nil {
 		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
-	q := Query{
-		EnterpriseMeta: *entMeta,
-		PeerName:       peerName,
-	}
-	services, err := tx.Get(tableServices, indexID+"_prefix", q)
+	services, err := catalogServiceListNoWildcard(tx, entMeta, peerName)
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed service lookup: %w", err)
 	}

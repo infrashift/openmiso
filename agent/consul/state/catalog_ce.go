@@ -191,15 +191,28 @@ func catalogServiceKindMaxIndex(tx ReadTxn, ws memdb.WatchSet, kind structs.Serv
 	return maxIndexWatchTxn(tx, ws, serviceKindIndexName(kind, nil, peerName))
 }
 
-func catalogServiceListNoWildcard(tx ReadTxn, _ *acl.EnterpriseMeta, peerName string) (memdb.ResultIterator, error) {
+// catalogServiceListNoWildcard gives each service instance of the peer in
+// the namespace of entMeta.
+func catalogServiceListNoWildcard(tx ReadTxn, entMeta *acl.EnterpriseMeta, peerName string) (memdb.ResultIterator, error) {
 	q := Query{
 		PeerName: peerName,
 	}
-	return tx.Get(tableServices, indexID+"_prefix", q)
+	iter, err := tx.Get(tableServices, indexID+"_prefix", q)
+	if err != nil {
+		return nil, err
+	}
+	return inNamespace(iter, entMeta.NamespaceOrDefault()), nil
 }
 
-func catalogServiceListByNode(tx ReadTxn, node string, _ *acl.EnterpriseMeta, peerName string, _ bool) (memdb.ResultIterator, error) {
-	return tx.Get(tableServices, indexNode, Query{Value: node, PeerName: peerName})
+// catalogServiceListByNode gives the service instances of a node in the
+// namespace of entMeta. The wildcard namespace gives the instances of each
+// namespace.
+func catalogServiceListByNode(tx ReadTxn, node string, entMeta *acl.EnterpriseMeta, peerName string, _ bool) (memdb.ResultIterator, error) {
+	iter, err := tx.Get(tableServices, indexNode, Query{Value: node, PeerName: peerName})
+	if err != nil {
+		return nil, err
+	}
+	return inNamespace(iter, entMeta.NamespaceOrDefault()), nil
 }
 
 func catalogServiceLastExtinctionIndex(tx ReadTxn, _ *acl.EnterpriseMeta, peerName string) (interface{}, error) {
@@ -250,8 +263,15 @@ func catalogChecksMaxIndex(tx ReadTxn, _ *acl.EnterpriseMeta, peerName string) u
 	return maxIndexTxn(tx, peeredIndexEntryName(tableChecks, peerName))
 }
 
+// catalogListChecksByNode gives the checks of the node of q in the namespace
+// of q. The node index has no namespace, so a filter removes the checks of
+// the other namespaces.
 func catalogListChecksByNode(tx ReadTxn, q Query) (memdb.ResultIterator, error) {
-	return tx.Get(tableChecks, indexNode, q)
+	iter, err := tx.Get(tableChecks, indexNode, q)
+	if err != nil {
+		return nil, err
+	}
+	return inNamespace(iter, q.NamespaceOrDefault()), nil
 }
 
 func catalogInsertCheck(tx WriteTxn, chk *structs.HealthCheck, idx uint64) error {
@@ -310,11 +330,13 @@ func indexFromKindServiceName(arg interface{}) ([]byte, error) {
 	case KindServiceNameQuery:
 		b.String(strings.ToLower(string(n.Kind)))
 		b.String(strings.ToLower(n.Name))
+		addNamespace(&b, n.NamespaceOrDefault())
 		return b.Bytes(), nil
 
 	case *KindServiceName:
 		b.String(strings.ToLower(string(n.Kind)))
 		b.String(strings.ToLower(n.Service.Name))
+		addNamespace(&b, n.NamespaceOrDefault())
 		return b.Bytes(), nil
 
 	default:
@@ -344,5 +366,6 @@ func indexFromPeeredServiceName(psn structs.PeeredServiceName) ([]byte, error) {
 	var b indexBuilder
 	b.String(strings.ToLower(peer))
 	b.String(strings.ToLower(psn.ServiceName.Name))
+	addNamespace(&b, psn.ServiceName.NamespaceOrDefault())
 	return b.Bytes(), nil
 }

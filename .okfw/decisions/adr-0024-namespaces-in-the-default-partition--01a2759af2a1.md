@@ -70,7 +70,10 @@ sources:
 - `structs.Namespace` has the fields of the public definition. `Meta` uses the limits of the service metadata. `PolicyDefaults` and `RoleDefaults` are lists of `ACLLink`. The server keeps the ID of each link.
 - Two raft message types are new: `NamespaceUpsertRequestType` (44) and `NamespaceDeleteRequestType` (45). The FSM snapshot writes the namespaces.
 - The state store has no row for `default` until a write changes it. A read or a list gives the built-in definition when the row is not there. So no server writes a namespace raft entry before each server can read it (OpenMiso decision). Step 2 changed this decision. The first plan was that the leader writes the row when it starts.
-- The state store adds the namespace as the first part of each index key of a table in a namespace. memdb builds the indexes again at each start, so the stored data does not change.
+- The state store adds the namespace as the last part of each index key of a table in a namespace. memdb builds the indexes again at each start, so the stored data does not change. memdb finds each key that starts with the query key. So a query with the wildcard namespace leaves out the namespace part, and it finds the key in each namespace. This is an OpenMiso decision. Step 2 changed it: the first plan put the namespace first.
+- An index that has no namespace part, for example the node index of the services, gets a filter. The filter removes the objects of the other namespaces. A node delete uses the node index without the filter, so it removes the services and the checks of each namespace.
+- The checks of a node have no service. They are in the namespace `default`. A health query for a service in a namespace gets the checks of the node and the checks of the service.
+- The index table keeps one entry for each table and each service name, for all namespaces. So a query that waits for a change can return when an object of another namespace changes. The result is the same, and the code stays simple (OpenMiso decision).
 - A write into a namespace that does not exist gets the error `namespace not found`. A write into a namespace that has a `DeletedAt` value gets the error `namespace is being deleted`. Until step 4, the server and the agent refuse each namespace other than `default`, as 1.16.3 does. The server does this in `validateEnterpriseRequest`. So steps 1 to 3 do not change the behavior.
 - A read or a list in a namespace that does not exist gives an empty result (OpenMiso decision).
 
@@ -128,7 +131,7 @@ sources:
 ### Steps
 
 1. The data model: `EnterpriseMeta.Namespace`, the name rules and `structs.Namespace`. Nothing writes another namespace.
-2. The state store: the namespace table, the raft types, the FSM, the index keys, the wildcards and the conversions. Batch 2a: the table, the raft types, the FSM, the snapshot and the serf tag. Batch 2b: the index keys of the catalog. Batch 2c: the index keys of KV and sessions. Batch 2d: the index keys of the config entries and the intentions. Batch 2e: the wildcards and the conversions. Step 3 adds the index keys of the ACL tables.
+2. The state store: the namespace table, the raft types, the FSM, the index keys, the wildcards and the conversions. Batch 2a: the table, the raft types, the FSM, the snapshot and the serf tag. Batch 2b: the index keys of the catalog, the wildcards and the conversions. Batch 2c: the index keys of KV and sessions, and their write checks. Batch 2d: the index keys of the config entries and the intentions, and their write checks. Step 3 adds the index keys of the ACL tables.
 3. ACL: the authorizer context, the rules parser, the ACL objects in a namespace, the defaults and the auth methods.
 4. The endpoints: RPC, HTTP, the namespace of a request, the local state of the agent and the CLI.
 5. The delete routine.

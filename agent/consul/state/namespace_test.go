@@ -185,3 +185,119 @@ func TestStore_NamespaceSnapshotRestore(t *testing.T) {
 	require.Len(t, list, 2)
 	require.Equal(t, "changed", list[1].Description)
 }
+
+// testNamespacedCatalog writes the node n1 and a node check. It also writes
+// the service "web" (ID web1) and a service check in the namespaces default
+// and team-a.
+func testNamespacedCatalog(t *testing.T) *Store {
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	require.NoError(t, s.EnsureNode(2, &structs.Node{Node: "n1", Address: "127.0.0.1"}))
+	require.NoError(t, s.EnsureCheck(3, &structs.HealthCheck{
+		Node: "n1", CheckID: "serf", Status: "passing",
+	}))
+	for i, ns := range []string{"", "team-a"} {
+		meta := acl.EnterpriseMeta{Namespace: ns}
+		idx := uint64(4 + 2*i)
+		require.NoError(t, s.EnsureService(idx, "n1", &structs.NodeService{
+			ID: "web1", Service: "web", Port: 8080 + i, EnterpriseMeta: meta,
+		}))
+		require.NoError(t, s.EnsureCheck(idx+1, &structs.HealthCheck{
+			Node: "n1", CheckID: "web-check", ServiceID: "web1", ServiceName: "web",
+			Status: "passing", EnterpriseMeta: meta,
+		}))
+	}
+	return s
+}
+
+func TestStore_NamespaceCatalogKeys(t *testing.T) {
+	s := testNamespacedCatalog(t)
+	teamA := &acl.EnterpriseMeta{Namespace: "team-a"}
+
+	_, def, err := s.ServiceNodes(nil, "web", nil, "")
+	require.NoError(t, err)
+	require.Len(t, def, 1)
+	require.Equal(t, 8080, def[0].ServicePort)
+
+	_, inA, err := s.ServiceNodes(nil, "web", teamA, "")
+	require.NoError(t, err)
+	require.Len(t, inA, 1)
+	require.Equal(t, 8081, inA[0].ServicePort)
+
+	_, all, err := s.ServiceNodes(nil, "web", acl.WildcardEnterpriseMeta(), "")
+	require.NoError(t, err)
+	require.Len(t, all, 2)
+
+	_, nodeSvcs, err := s.NodeServices(nil, "n1", teamA, "")
+	require.NoError(t, err)
+	require.Len(t, nodeSvcs.Services, 1)
+	require.Equal(t, 8081, nodeSvcs.Services["web1"].Port)
+
+	_, list, err := s.ServiceList(nil, teamA, "")
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, "team-a", list[0].NamespaceOrEmpty())
+}
+
+func TestStore_NamespaceCatalogChecks(t *testing.T) {
+	s := testNamespacedCatalog(t)
+	teamA := &acl.EnterpriseMeta{Namespace: "team-a"}
+
+	_, csn, err := s.CheckServiceNodes(nil, "web", teamA, "")
+	require.NoError(t, err)
+	require.Len(t, csn, 1)
+	ids := make([]string, 0, len(csn[0].Checks))
+	for _, c := range csn[0].Checks {
+		ids = append(ids, string(c.CheckID)+"/"+c.NamespaceOrDefault())
+	}
+	require.ElementsMatch(t, []string{"serf/default", "web-check/team-a"}, ids,
+		"a service in a namespace gets the node checks of the default namespace")
+
+	_, checks, err := s.NodeChecks(nil, "n1", teamA, "")
+	require.NoError(t, err)
+	require.Len(t, checks, 1)
+	require.Equal(t, "web-check", string(checks[0].CheckID))
+}
+
+func TestStore_NamespaceCatalogDeleteNode(t *testing.T) {
+	s := testNamespacedCatalog(t)
+
+	require.NoError(t, s.DeleteNode(10, "n1", nil, ""))
+
+	_, all, err := s.ServiceNodes(nil, "web", acl.WildcardEnterpriseMeta(), "")
+	require.NoError(t, err)
+	require.Empty(t, all, "a node delete removes the services of each namespace")
+	_, checks, err := s.NodeChecks(nil, "n1", acl.WildcardEnterpriseMeta(), "")
+	require.NoError(t, err)
+	require.Empty(t, checks)
+}
+
+func TestStore_NamespaceVirtualIPsAndKindNames(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.SystemMetadataSet(1, &structs.SystemMetadataEntry{
+		Key: structs.SystemMetadataVirtualIPsEnabled, Value: "true",
+	}))
+	require.NoError(t, s.NamespaceSet(2, &structs.Namespace{Name: "team-a"}))
+	require.NoError(t, s.EnsureNode(3, &structs.Node{Node: "n1", Address: "127.0.0.1"}))
+
+	vips := make(map[string]string)
+	for i, ns := range []string{"", "team-a"} {
+		meta := acl.EnterpriseMeta{Namespace: ns}
+		require.NoError(t, s.EnsureService(uint64(4+i), "n1", &structs.NodeService{
+			ID: "web1", Service: "web", Port: 8080,
+			Connect:        structs.ServiceConnect{Native: true},
+			EnterpriseMeta: meta,
+		}))
+		vip, err := s.VirtualIPForService(structs.PeeredServiceName{
+			ServiceName: structs.NewServiceName("web", &meta),
+		})
+		require.NoError(t, err)
+		require.NotEmpty(t, vip)
+		vips[ns] = vip
+	}
+	require.NotEqual(t, vips[""], vips["team-a"], "each namespace gets its own virtual IP")
+
+	_, names, err := s.ServiceNamesOfKind(nil, structs.ServiceKindConnectEnabled)
+	require.NoError(t, err)
+	require.Len(t, names, 2, "each namespace has its own row")
+}

@@ -8,50 +8,60 @@ import (
 	"github.com/infrashift/openmiso/types"
 )
 
-// TODO(acl-move-enterprise-meta) sync this with enterprise
-var emptyEnterpriseMeta = acl.EnterpriseMeta{}
+// Each helper below gives a new value. The callers can change the value, so
+// the helpers do not share one package value (ADR-0024).
 
-// TODO(partition): stop using this
-func NewEnterpriseMetaInDefaultPartition(_ string) acl.EnterpriseMeta {
-	return emptyEnterpriseMeta
+// NewEnterpriseMetaInDefaultPartition gives the data of a namespace.
+func NewEnterpriseMetaInDefaultPartition(namespace string) acl.EnterpriseMeta {
+	return acl.NewEnterpriseMetaWithPartition("", namespace)
 }
 
-// ReplicationEnterpriseMeta stub
+// ReplicationEnterpriseMeta gives the data that the ACL replication reads.
+// TODO(ADR-0024): step 6 gives the wildcard namespace.
 func ReplicationEnterpriseMeta() *acl.EnterpriseMeta {
-	return &emptyEnterpriseMeta
+	return &acl.EnterpriseMeta{}
 }
 
-// TODO(partition): stop using this
+// WildcardEnterpriseMetaInDefaultPartition gives the data that matches all
+// namespaces.
 func WildcardEnterpriseMetaInDefaultPartition() *acl.EnterpriseMeta {
-	return &emptyEnterpriseMeta
+	return acl.WildcardEnterpriseMeta()
 }
 
-// TODO(partition): stop using this
+// DefaultEnterpriseMetaInDefaultPartition gives the data of the default
+// namespace.
 func DefaultEnterpriseMetaInDefaultPartition() *acl.EnterpriseMeta {
-	return &emptyEnterpriseMeta
+	return &acl.EnterpriseMeta{}
 }
 
-// DefaultEnterpriseMetaInPartition stub
+// DefaultEnterpriseMetaInPartition gives the data of the default namespace.
+// OpenMiso has only the default partition.
 func DefaultEnterpriseMetaInPartition(_ string) *acl.EnterpriseMeta {
-	return &emptyEnterpriseMeta
+	return &acl.EnterpriseMeta{}
 }
 
-// WildcardEnterpriseMetaInPartition stub
+// WildcardEnterpriseMetaInPartition gives the data that matches all
+// namespaces. OpenMiso has only the default partition.
 func WildcardEnterpriseMetaInPartition(_ string) *acl.EnterpriseMeta {
-	return &emptyEnterpriseMeta
+	return acl.WildcardEnterpriseMeta()
 }
 
-func NewEnterpriseMetaWithPartition(_, _ string) acl.EnterpriseMeta {
-	return emptyEnterpriseMeta
+// NewEnterpriseMetaWithPartition gives the data of a namespace. OpenMiso has
+// only the default partition.
+func NewEnterpriseMetaWithPartition(partition, namespace string) acl.EnterpriseMeta {
+	return acl.NewEnterpriseMetaWithPartition(partition, namespace)
 }
 
+// NodeEnterpriseMetaInPartition gives the data of a node. Nodes are in the
+// default namespace.
 func NodeEnterpriseMetaInPartition(_ string) *acl.EnterpriseMeta {
-	return &emptyEnterpriseMeta
+	return &acl.EnterpriseMeta{}
 }
 
-// TODO(partition): stop using this
+// NodeEnterpriseMetaInDefaultPartition gives the data of a node. Nodes are
+// in the default namespace.
 func NodeEnterpriseMetaInDefaultPartition() *acl.EnterpriseMeta {
-	return &emptyEnterpriseMeta
+	return &acl.EnterpriseMeta{}
 }
 
 func (n *Node) FillAuthzContext(ctx *acl.AuthorizerContext) {
