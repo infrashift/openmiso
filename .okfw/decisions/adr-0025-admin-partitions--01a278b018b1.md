@@ -106,14 +106,14 @@ sources:
 - 6c: the catalog of the members of each partition. The `Partition` field of the server and client configuration in `agent/consul`. A client of a partition uses the label and the `ap` tag of the partition.
 - 6d: the `partition` setting of a client agent in the agent configuration, and the tests of a client agent in a partition.
 
+A client agent in a partition puts a request with no partition into its partition. It refuses a request for another partition with a 400 response. A request for a partition that does not exist also gets a 400 response.
+
 #### Batches of step 7 (OpenMiso decision)
 
 - 7a: the `.ap` label of a DNS query. A query without the label uses the partition of the agent. The canonical name of a service or a node outside `default` has the `.ap` label.
 - 7b: `destination_partition` of an upstream, and the partition of the redirect and the failover targets of a service resolver.
 - 7c: the partition consumers of `exported-services`.
 - 7d: the partition in the SPIFFE IDs and the SNI names.
-
-A client agent in a partition puts a request with no partition into its partition. It refuses a request for another partition with a 400 response. A request for a partition that does not exist also gets a 400 response.
 
 ### End conditions
 

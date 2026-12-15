@@ -60,7 +60,7 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 			},
 		},
 		{
-			name: "failover Targets cannot set Partition on CE",
+			name: "setting failover Targets Partition (ADR-0025)",
 			entry: &ServiceResolverConfigEntry{
 				Kind: ServiceResolver,
 				Name: "test",
@@ -70,7 +70,19 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 					},
 				},
 			},
-			validateErr: `Bad Failover["*"].Targets[0]: setting Partition is not supported yet`,
+		},
+		{
+			name: "failover Targets with the wildcard partition",
+			entry: &ServiceResolverConfigEntry{
+				Kind: ServiceResolver,
+				Name: "test",
+				Failover: map[string]ServiceResolverFailover{
+					"*": {
+						Targets: []ServiceResolverFailoverTarget{{Partition: "*"}},
+					},
+				},
+			},
+			validateErr: `Bad Failover["*"].Targets[0]: invalid partition name "*"`,
 		},
 		{
 			name: "setting failover Namespace (ADR-0024)",
@@ -128,15 +140,27 @@ func TestServiceResolverConfigEntry_CE(t *testing.T) {
 			validateErr: `invalid namespace name "ns_1"`,
 		},
 		{
-			name: "setting redirect Partition on CE",
+			name: "setting redirect Partition (ADR-0025)",
 			entry: &ServiceResolverConfigEntry{
 				Kind: ServiceResolver,
 				Name: "test",
 				Redirect: &ServiceResolverRedirect{
+					Service:   "other",
 					Partition: "ap1",
 				},
 			},
-			validateErr: `Redirect: setting Partition is not supported yet`,
+		},
+		{
+			name: "redirect Partition that is not valid",
+			entry: &ServiceResolverConfigEntry{
+				Kind: ServiceResolver,
+				Name: "test",
+				Redirect: &ServiceResolverRedirect{
+					Service:   "other",
+					Partition: "ap_1",
+				},
+			},
+			validateErr: `invalid partition name "ap_1"`,
 		},
 	}
 

@@ -7,8 +7,9 @@ import (
 	"github.com/infrashift/openmiso/acl"
 )
 
-// GetEnterpriseMetadata gives the namespace of the target (ADR-0024).
+// GetEnterpriseMetadata gives the partition and the namespace of the target
+// (ADR-0024, ADR-0025).
 func (t *DiscoveryTarget) GetEnterpriseMetadata() *acl.EnterpriseMeta {
-	entMeta := NewEnterpriseMetaInDefaultPartition(t.Namespace)
+	entMeta := acl.NewEnterpriseMetaWithPartition(t.Partition, t.Namespace)
 	return &entMeta
 }

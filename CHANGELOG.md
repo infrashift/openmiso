@@ -92,6 +92,8 @@ change it.
   label uses the partition of the agent. The canonical DNS names of a
   service and a node outside the default partition have the `.ap` label
   (ADR-0025).
+- An upstream accepts `destination_partition`. A service resolver accepts a
+  partition in a redirect and in a failover target (ADR-0025).
 - An auth method in the namespace `default` accepts `NamespaceRules`. The
   first rule that matches the identity of a login gives the namespace of the
   new token (ADR-0024).
