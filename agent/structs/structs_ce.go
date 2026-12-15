@@ -81,10 +81,20 @@ func (n *Node) OverridePartition(partition string) {
 	n.Partition = acl.NormalizePartition(partition)
 }
 
-func (_ *Coordinate) FillAuthzContext(_ *acl.AuthorizerContext) {}
+// FillAuthzContext sets the partition of the node of the coordinate in ctx
+// (ADR-0025). The nodes are in the default namespace.
+func (c *Coordinate) FillAuthzContext(ctx *acl.AuthorizerContext) {
+	c.GetEnterpriseMeta().FillAuthzContext(ctx)
+}
 
+// FillAuthzContext sets the peer and the partition of the node in ctx
+// (ADR-0025). The nodes are in the default namespace.
 func (n *NodeInfo) FillAuthzContext(ctx *acl.AuthorizerContext) {
+	if ctx == nil {
+		return
+	}
 	ctx.Peer = n.PeerName
+	n.GetEnterpriseMeta().FillAuthzContext(ctx)
 }
 
 // FillAuthzContext sets the namespace of the key in ctx (ADR-0024).
@@ -92,17 +102,21 @@ func (d *DirEntry) FillAuthzContext(ctx *acl.AuthorizerContext) {
 	d.EnterpriseMeta.FillAuthzContext(ctx)
 }
 
-// FillAuthzContext does nothing. The data of the request is the data of a
-// node, and the nodes are not in a namespace. The service and the checks
-// of the request have their own namespace.
-func (_ *RegisterRequest) FillAuthzContext(_ *acl.AuthorizerContext) {}
+// FillAuthzContext sets the partition of the node in ctx (ADR-0025). The
+// nodes are in the default namespace. The service and the checks of the
+// request have their own context.
+func (r *RegisterRequest) FillAuthzContext(ctx *acl.AuthorizerContext) {
+	NodeEnterpriseMetaInPartition(r.PartitionOrEmpty()).FillAuthzContext(ctx)
+}
 
 func (_ *RegisterRequest) GetEnterpriseMeta() *acl.EnterpriseMeta {
 	return nil
 }
 
-// FillAuthzContext does nothing, because the nodes are not in a namespace.
-func (op *TxnNodeOp) FillAuthzContext(ctx *acl.AuthorizerContext) {}
+// FillAuthzContext sets the partition of the node in ctx (ADR-0025).
+func (op *TxnNodeOp) FillAuthzContext(ctx *acl.AuthorizerContext) {
+	op.Node.FillAuthzContext(ctx)
+}
 
 // FillAuthzContext sets the namespace of the service in ctx (ADR-0024).
 func (op *TxnServiceOp) FillAuthzContext(ctx *acl.AuthorizerContext) {

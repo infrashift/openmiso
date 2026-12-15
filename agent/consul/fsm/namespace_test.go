@@ -105,6 +105,17 @@ func TestFSM_RestoreSnapshotBeforePhase7(t *testing.T) {
 	require.Len(t, namespaces, 1)
 	require.Equal(t, "default", namespaces[0].Name)
 
+	_, partitions, err := st.PartitionList(nil)
+	require.NoError(t, err)
+	require.Len(t, partitions, 1)
+	require.Equal(t, "default", partitions[0].Name)
+	_, nodes, err := st.Nodes(nil, structs.NodeEnterpriseMetaInDefaultPartition(), "")
+	require.NoError(t, err)
+	require.NotEmpty(t, nodes, "the snapshot has nodes")
+	for _, n := range nodes {
+		require.Equal(t, "default", n.PartitionOrDefault(), n.Node)
+	}
+
 	wildcard := structs.WildcardEnterpriseMetaInDefaultPartition()
 	// A KV query cannot use the wildcard namespace. Only the default
 	// namespace exists, so the KV entries are in it.
@@ -115,11 +126,11 @@ func TestFSM_RestoreSnapshotBeforePhase7(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, services, "the snapshot has services")
 	for _, svc := range services {
-		require.True(t, svc.Service.InDefaultNamespace(), svc.Service.ID)
+		require.True(t, svc.Service.InDefaultNamespace() && svc.Service.InDefaultPartition(), svc.Service.ID)
 	}
 	_, tokens, err := st.ACLTokenListWithParameters(nil, &state.ACLTokenListParameters{Local: true, Global: true, EnterpriseMeta: wildcard})
 	require.NoError(t, err)
 	for _, tok := range tokens {
-		require.True(t, tok.InDefaultNamespace(), tok.AccessorID)
+		require.True(t, tok.InDefaultNamespace() && tok.InDefaultPartition(), tok.AccessorID)
 	}
 }

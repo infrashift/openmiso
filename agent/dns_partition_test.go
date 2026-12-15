@@ -13,6 +13,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 	agenttoken "github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
 )
 
@@ -127,7 +128,12 @@ func TestDNS_Partitions(t *testing.T) {
 	upsert := structs.PartitionApplyRequest{Datacenter: "dc1", Op: structs.PartitionOpUpsert, Partition: structs.Partition{Name: "p1"}}
 	require.NoError(t, a.RPC(t.Context(), "Partition.Apply", &upsert, &created))
 
+	ns := structs.NamespaceApplyRequest{Datacenter: "dc1", Op: structs.NamespaceOpUpsert, Namespace: structs.Namespace{Name: "team-a", Partition: "p1"}}
+	var createdNS structs.Namespace
+	require.NoError(t, a.RPC(t.Context(), "Namespace.Apply", &ns, &createdNS))
+
 	p1 := acl.NewEnterpriseMetaWithPartition("p1", "")
+	p1TeamA := acl.NewEnterpriseMetaWithPartition("p1", "team-a")
 	regs := []*structs.RegisterRequest{
 		{
 			Datacenter: "dc1", Node: "node-default", Address: "198.18.0.20",
@@ -136,6 +142,17 @@ func TestDNS_Partitions(t *testing.T) {
 		{
 			Datacenter: "dc1", Node: "node-p1", Address: "198.18.0.30", EnterpriseMeta: p1,
 			Service: &structs.NodeService{Service: "web", Port: 80, EnterpriseMeta: p1},
+		},
+		{
+			Datacenter: "dc1", Node: "node-p1", Address: "198.18.0.30", EnterpriseMeta: p1,
+			Service: &structs.NodeService{
+				Kind: structs.ServiceKindConnectProxy, Service: "web-proxy", Port: 21000,
+				Proxy: structs.ConnectProxyConfig{DestinationServiceName: "web"}, EnterpriseMeta: p1,
+			},
+		},
+		{
+			Datacenter: "dc1", Node: "node-p1", Address: "198.18.0.30", EnterpriseMeta: p1,
+			Service: &structs.NodeService{Service: "api", Port: 81, EnterpriseMeta: p1TeamA},
 		},
 	}
 	for _, reg := range regs {
@@ -153,11 +170,25 @@ func TestDNS_Partitions(t *testing.T) {
 		"node-p1.node.miso.":                       {},
 		"node-default.node.p1.ap.miso.":            {},
 		"web.service.nope.ap.miso.":                {},
+		"web.service.p1.ap.dc1.dc.miso.":           {"198.18.0.30"},
+		"api.service.team-a.ns.p1.ap.miso.":        {"198.18.0.30"},
+		"api.service.p1.ap.team-a.ns.miso.":        {"198.18.0.30"},
+		"api.service.team-a.ns.miso.":              {},
+		"api.service.p1.ap.miso.":                  {},
+		"web.connect.p1.ap.miso.":                  {"198.18.0.30"},
+		"web.connect.default.ap.miso.":             {},
 	} {
 		t.Run(question, func(t *testing.T) {
 			require.ElementsMatch(t, expect, dnsAnswerA(t, a, dns.Fqdn(question)))
 		})
 	}
+
+	t.Run("virtual", func(t *testing.T) {
+		retry.Run(t, func(r *retry.R) {
+			require.Len(r, dnsAnswerA(r, a, "web.virtual.p1.ap.miso."), 1)
+		})
+		require.Empty(t, dnsAnswerA(t, a, "web.virtual.default.ap.miso."))
+	})
 
 	t.Run("SRV target", func(t *testing.T) {
 		m := new(dns.Msg)

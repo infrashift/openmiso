@@ -125,6 +125,9 @@ change it.
 - Security: an intention keeps the partition of its source and its destination. Before, a service in a partition got the intentions of the service with the same name in `default` (ADR-0025).
 - Security: a source in `default` stays there when its `service-intentions` entry is in another namespace or partition. Before, a later write of the entry moved the source to the namespace of the entry (ADR-0024, ADR-0025).
 - The upstreams of a transparent proxy are in its partition, or another partition exports them to it (ADR-0025).
+- Security: the ACL checks of a node use its partition. Before, a token of the default partition could register, change and delete the nodes of another partition, and read their coordinates (ADR-0025).
+- Security: a register request needs write access to the service and the node that it replaces, in each namespace and partition. Before, the server did this check only in `default` (ADR-0024, ADR-0025).
+- Security: `/v1/agent/services` and `/v1/agent/members` use the rules of the token for the namespace and the partition of each result. The responses of the local agent show the namespace and the partition of a service and a check (ADR-0024, ADR-0025).
 - Security: a request for the partition or the namespace `default` uses `default`. Before, with a token of another partition or namespace, the server used the partition or the namespace of the token. So a delete could remove the wrong data (ADR-0024, ADR-0025).
 - A DNS query without the `.ap` label uses the partition of the agent, also when the DNS token is in another partition (ADR-0025).
 - Each partition has its own cluster peerings. The peering endpoints and `miso peering` accept each partition that exists, and a partition delete also deletes its peerings (ADR-0025).

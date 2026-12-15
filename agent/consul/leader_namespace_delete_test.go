@@ -177,21 +177,8 @@ func TestLeader_NamespaceDeletion_NewLeader(t *testing.T) {
 	}
 	t.Parallel()
 
-	_, s1 := testServer(t)
-	t.Cleanup(func() { require.NoError(t, s1.Shutdown()) })
-	_, s2 := testServerDCBootstrap(t, "dc1", false)
-	t.Cleanup(func() { require.NoError(t, s2.Shutdown()) })
-	_, s3 := testServerDCBootstrap(t, "dc1", false)
-	t.Cleanup(func() { require.NoError(t, s3.Shutdown()) })
-	servers := []*Server{s1, s2, s3}
-	joinLAN(t, s2, s1)
-	joinLAN(t, s3, s1)
-	for _, s := range servers {
-		retry.Run(t, func(r *retry.R) { r.Check(wantPeers(s, 3)) })
-	}
-	testrpc.WaitForLeader(t, s1.RPC, "dc1")
-
-	codec := rpcClient(t, s1)
+	servers := threeTestServers(t)
+	codec := rpcClient(t, servers[0])
 	t.Cleanup(func() { require.NoError(t, codec.Close()) })
 	_, err := testNamespaceApply(codec, "", structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a"})
 	require.NoError(t, err)
@@ -211,18 +198,100 @@ func TestLeader_NamespaceDeletion_NewLeader(t *testing.T) {
 	})
 	require.Positive(t, namespaceDataCount(t, oldLeader, &teamA), "the old leader does not delete the data")
 
-	require.NoError(t, oldLeader.raft.LeadershipTransfer().Error())
-	var newLeader *Server
-	retry.Run(t, func(r *retry.R) {
-		newLeader = leaderOf(r, servers)
-		require.NotSame(r, oldLeader, newLeader)
-	})
+	newLeader := moveTestLeadership(t, servers, oldLeader)
 	retry.Run(t, func(r *retry.R) {
 		_, ns, getErr := newLeader.fsm.State().NamespaceGet(nil, "", "team-a")
 		require.NoError(r, getErr)
 		require.Nil(r, ns, "the new leader deletes the data and the namespace")
 	})
 	require.Zero(t, namespaceDataCount(t, newLeader, &teamA))
+}
+
+// threeTestServers gives a cluster of three servers with a leader.
+func threeTestServers(t *testing.T) []*Server {
+	t.Helper()
+	_, s1 := testServer(t)
+	t.Cleanup(func() { require.NoError(t, s1.Shutdown()) })
+	_, s2 := testServerDCBootstrap(t, "dc1", false)
+	t.Cleanup(func() { require.NoError(t, s2.Shutdown()) })
+	_, s3 := testServerDCBootstrap(t, "dc1", false)
+	t.Cleanup(func() { require.NoError(t, s3.Shutdown()) })
+	servers := []*Server{s1, s2, s3}
+	joinLAN(t, s2, s1)
+	joinLAN(t, s3, s1)
+	for _, s := range servers {
+		retry.Run(t, func(r *retry.R) { r.Check(wantPeers(s, 3)) })
+	}
+	testrpc.WaitForLeader(t, s1.RPC, "dc1")
+	return servers
+}
+
+// moveTestLeadership moves the leadership away from oldLeader and gives the
+// new leader.
+func moveTestLeadership(t *testing.T, servers []*Server, oldLeader *Server) *Server {
+	t.Helper()
+	require.NoError(t, oldLeader.raft.LeadershipTransfer().Error())
+	var newLeader *Server
+	retry.Run(t, func(r *retry.R) {
+		newLeader = leaderOf(r, servers)
+		require.NotSame(r, oldLeader, newLeader)
+	})
+	return newLeader
+}
+
+// TestLeader_PartitionDeletion_NewLeader checks that a new leader continues a
+// partition delete that the old leader did not finish (ADR-0025 end
+// conditions). The old leader does not run its delete routine.
+func TestLeader_PartitionDeletion_NewLeader(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	servers := threeTestServers(t)
+	codec := rpcClient(t, servers[0])
+	t.Cleanup(func() { require.NoError(t, codec.Close()) })
+	oldLeader := leaderOf(t, servers)
+	// Each server must show that it supports partitions.
+	retry.Run(t, func(r *retry.R) {
+		_, err := testPartitionApply(codec, "", structs.PartitionOpUpsert, &structs.Partition{Name: "p1"})
+		require.NoError(r, err)
+	})
+	_, err := testNamespaceApply(codec, "", structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a", Partition: "p1"})
+	require.NoError(t, err)
+	p1Default, p1TeamA := acl.NewEnterpriseMetaWithPartition("p1", ""), acl.NewEnterpriseMetaWithPartition("p1", "team-a")
+	for _, entMeta := range []acl.EnterpriseMeta{p1Default, p1TeamA} {
+		reg := structs.RegisterRequest{
+			Datacenter: "dc1", Node: "node-p1", Address: "198.18.0.1", EnterpriseMeta: p1Default,
+			Service: &structs.NodeService{ID: "web", Service: "web", EnterpriseMeta: entMeta},
+		}
+		var ignored struct{}
+		require.NoError(t, msgpackrpc.CallWithCodec(codec, "Catalog.Register", &reg, &ignored))
+		kv := structs.KVSRequest{Datacenter: "dc1", Op: api.KVSet, DirEnt: structs.DirEntry{Key: "k", EnterpriseMeta: entMeta}}
+		var ok bool
+		require.NoError(t, msgpackrpc.CallWithCodec(codec, "KVS.Apply", &kv, &ok))
+	}
+
+	oldLeader.stopTenancyDeferredDeletion()
+	_, err = testPartitionApply(codec, "", structs.PartitionOpDelete, &structs.Partition{Name: "p1"})
+	require.NoError(t, err)
+	_, p, err := oldLeader.fsm.State().PartitionGet(nil, "p1")
+	require.NoError(t, err)
+	require.NotNil(t, p)
+	require.True(t, p.IsDeleted())
+	require.Positive(t, namespaceDataCount(t, oldLeader, &p1TeamA), "the old leader does not delete the data")
+
+	newLeader := moveTestLeadership(t, servers, oldLeader)
+	retry.Run(t, func(r *retry.R) {
+		_, part, getErr := newLeader.fsm.State().PartitionGet(nil, "p1")
+		require.NoError(r, getErr)
+		require.Nil(r, part, "the new leader deletes the data and the partition")
+	})
+	require.Zero(t, namespaceDataCount(t, newLeader, &p1Default))
+	require.Zero(t, namespaceDataCount(t, newLeader, &p1TeamA))
+	_, nodes, err := newLeader.fsm.State().Nodes(nil, &p1Default, "")
+	require.NoError(t, err)
+	require.Empty(t, nodes)
 }
 
 // leaderOf gives the server of servers that is the leader.

@@ -299,12 +299,27 @@ func validateRegisterRequestTxn(tx ReadTxn, req *structs.RegisterRequest, _ bool
 	return checkRegisterNamespacesTxn(tx, req)
 }
 
-// ValidateRegisterRequest checks the namespaces of a register request. The
-// catalog endpoint calls it before the request goes to raft.
+// ValidateRegisterRequest checks the partition and the namespaces of a
+// register request. It gives the partition of the node and the namespace of the
+// service, or of the first check when the request has no service. The caller
+// uses them to find the stored objects that the request replaces.
 func (s *Store) ValidateRegisterRequest(req *structs.RegisterRequest) (*acl.EnterpriseMeta, error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
-	return nil, checkRegisterNamespacesTxn(tx, req)
+	if err := checkRegisterNamespacesTxn(tx, req); err != nil {
+		return nil, err
+	}
+	var namespace string
+	switch {
+	case req.Service != nil:
+		namespace = req.Service.NamespaceOrEmpty()
+	case req.Check != nil:
+		namespace = req.Check.NamespaceOrEmpty()
+	case len(req.Checks) > 0:
+		namespace = req.Checks[0].NamespaceOrEmpty()
+	}
+	entMeta := acl.NewEnterpriseMetaWithPartition(req.PartitionOrEmpty(), namespace)
+	return &entMeta, nil
 }
 
 // checkRegisterNamespacesTxn gives an error when the request, its service or

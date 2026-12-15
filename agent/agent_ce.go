@@ -17,11 +17,17 @@ import (
 // enterpriseAgent embeds fields that we only access in consul-enterprise builds
 type enterpriseAgent struct{}
 
-// fillAgentServiceEnterpriseMeta is a noop stub for the func defined agent_ent.go
-func fillAgentServiceEnterpriseMeta(_ *api.AgentService, _ *acl.EnterpriseMeta) {}
+// fillAgentServiceEnterpriseMeta sets the partition and the namespace of s.
+// The default values are "" (ADR-0024, ADR-0025).
+func fillAgentServiceEnterpriseMeta(s *api.AgentService, entMeta *acl.EnterpriseMeta) {
+	s.Partition, s.Namespace = entMeta.PartitionOrEmpty(), entMeta.NamespaceOrEmpty()
+}
 
-// fillHealthCheckEnterpriseMeta is a noop stub for the func defined agent_ent.go
-func fillHealthCheckEnterpriseMeta(_ *api.HealthCheck, _ *acl.EnterpriseMeta) {}
+// fillHealthCheckEnterpriseMeta sets the partition and the namespace of c.
+// The default values are "" (ADR-0024, ADR-0025).
+func fillHealthCheckEnterpriseMeta(c *api.HealthCheck, entMeta *acl.EnterpriseMeta) {
+	c.Partition, c.Namespace = entMeta.PartitionOrEmpty(), entMeta.NamespaceOrEmpty()
+}
 
 // initEnterprise is a noop stub for the func defined agent_ent.go
 func (a *Agent) initEnterprise(consulCfg *consul.Config) error {

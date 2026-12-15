@@ -119,6 +119,18 @@ A client agent in a partition puts a request with no partition into its partitio
 - 7e: the peerings in a partition. The peering endpoints accept each partition that exists.
 - 7f: a request for `default` from a token of another partition. Some requests lose the name `default`, and the server then uses the partition of the token.
 
+#### Batches of step 8 (OpenMiso decision)
+
+- 8a: the tests of the end conditions, and the ACL checks that did not use the partition.
+- 8b: the partition and the namespace of a service in a health stream and a peering stream.
+
+#### Design of batch 8a (OpenMiso decision)
+
+- Each ACL check uses the partition and the namespace of the object. The checks of a node, a coordinate, a gossip member and a service of the local agent did not use them before.
+- A register request needs write access to each stored object that it replaces. The server finds the stored objects in the partition of the node and in the namespace of the service.
+- A check can be in a different namespace from the service of the request. Then the token needs write access to the stored service of the check.
+- A policy in a partition cannot have the rule `operator`. To manage the namespaces of its partition, a token uses a `namespace` block with the policy `write`.
+
 #### Design of batch 7f (OpenMiso decision)
 
 - In a request, an empty partition is the partition of the token. The name `default` is the default partition. The same rule applies to the namespaces.

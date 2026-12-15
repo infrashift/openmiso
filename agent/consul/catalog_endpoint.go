@@ -178,6 +178,11 @@ func (c *Catalog) Register(args *structs.RegisterRequest, reply *struct{}) error
 		return vetErr
 	}
 	for _, check := range args.Checks {
+		if !acl.EqualNamespaces(check.NamespaceOrEmpty(), entMeta.NamespaceOrEmpty()) {
+			if vetErr := vetCheckServiceWithACL(authz, state, check); vetErr != nil {
+				return vetErr
+			}
+		}
 		if vetErr := vetStoredCheckWithACL(authz, state, check); vetErr != nil {
 			return vetErr
 		}
@@ -298,7 +303,10 @@ func vetRegisterWithACL(
 	// the given service, and that we can write to any existing service that
 	// is being modified by id (if any).
 	if subj.Service != nil {
-		if err := authz.ToAllowAuthorizer().ServiceWriteAllowed(subj.Service.Service, &authzContext); err != nil {
+		// The service has its own namespace.
+		var serviceCtx acl.AuthorizerContext
+		subj.Service.FillAuthzContext(&serviceCtx)
+		if err := authz.ToAllowAuthorizer().ServiceWriteAllowed(subj.Service.Service, &serviceCtx); err != nil {
 			return err
 		}
 
@@ -353,6 +361,11 @@ func vetRegisterWithACL(
 		// already been vetted above, and might be being registered
 		// along with its checks.
 		if subj.Service != nil && subj.Service.ID == check.ServiceID {
+			continue
+		}
+		if subj.Service != nil && !acl.EqualNamespaces(subj.Service.NamespaceOrEmpty(), check.NamespaceOrEmpty()) {
+			// ns has only the services of the namespace of the service.
+			// The caller uses vetCheckServiceWithACL for the other checks.
 			continue
 		}
 

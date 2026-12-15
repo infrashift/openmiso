@@ -5,10 +5,12 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/hashicorp/serf/serf"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/acl"
@@ -176,4 +178,69 @@ func TestHTTP_RequestForDefaultPartition(t *testing.T) {
 	pair, _, err = client.KV().Get("k", &api.QueryOptions{Partition: "p1"})
 	require.NoError(t, err)
 	require.NotNil(t, pair, "the delete in default does not change p1")
+}
+
+// TestAgentFilters_Tenancy checks the ACL filters of the local agent. The
+// rules of a token apply only in its partition and its namespace (ADR-0025
+// batch 8a).
+func TestAgentFilters_Tenancy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+	a := NewTestAgent(t, TestACLConfig(t))
+	t.Cleanup(func() {
+		if err := a.Shutdown(); err != nil {
+			t.Logf("failed to stop the agent: %v", err)
+		}
+	})
+	testrpc.WaitForLeader(t, a.RPC, "dc1")
+	client := testPartitionClient(t, a)
+	_, _, err := client.Partitions().Create(t.Context(), &api.Partition{Name: "p1"}, nil)
+	require.NoError(t, err)
+	_, _, err = client.Namespaces().Create(&api.Namespace{Name: "team-a"}, nil)
+	require.NoError(t, err)
+
+	makeToken := func(partition, rules string) string {
+		t.Helper()
+		opts := &api.WriteOptions{Partition: partition}
+		policy, _, createErr := client.ACL().PolicyCreate(&api.ACLPolicy{Name: "filters", Partition: partition, Rules: rules}, opts)
+		require.NoError(t, createErr)
+		token, _, createErr := client.ACL().TokenCreate(&api.ACLToken{Partition: partition, Policies: []*api.ACLLink{{ID: policy.ID}}}, opts)
+		require.NoError(t, createErr)
+		return token.SecretID
+	}
+	rules := `node_prefix: "": policy: "read"
+service_prefix: "": policy: "read"`
+	inDefault, inP1 := makeToken("default", rules), makeToken("p1", rules)
+
+	members := func(r require.TestingT, token, partition string) int {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/agent/members?partition="+partition, nil)
+		req.Header.Set("X-Miso-Token", token)
+		resp := httptest.NewRecorder()
+		a.srv.h.ServeHTTP(resp, req)
+		require.Equal(r, http.StatusOK, resp.Code, resp.Body.String())
+		var out []serf.Member
+		require.NoError(r, json.Unmarshal(resp.Body.Bytes(), &out))
+		return len(out)
+	}
+	retry.Run(t, func(r *retry.R) {
+		// The server starts the pool of the partition after the write.
+		require.Equal(r, 1, members(r, "root", "p1"))
+	})
+	require.Equal(t, 1, members(t, inP1, "p1"))
+	require.Equal(t, 1, members(t, inDefault, "default"))
+	require.Zero(t, members(t, inDefault, "p1"))
+	require.Zero(t, members(t, inP1, "default"))
+
+	require.NoError(t, client.Agent().ServiceRegister(&api.AgentServiceRegistration{Name: "web", Port: 80, Namespace: "team-a"}))
+	inTeamA := &api.QueryOptions{Namespace: "team-a"}
+	services, err := client.Agent().ServicesWithFilterOpts("", inTeamA)
+	require.NoError(t, err)
+	require.Len(t, services, 1)
+	require.Equal(t, "team-a", services["web"].Namespace)
+	inTeamA.Token = inDefault
+	services, err = client.Agent().ServicesWithFilterOpts("", inTeamA)
+	require.NoError(t, err)
+	require.Empty(t, services, "the rules of the namespace default do not apply in team-a")
 }
