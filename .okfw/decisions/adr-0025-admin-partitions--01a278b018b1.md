@@ -1,0 +1,89 @@
+---
+x-okfw-id: "01a278b0-18b1-74ba-9347-da61c4c6ff78"
+title: "ADR-0025: Admin partitions"
+type: "ADR"
+tags:
+  - "adr"
+  - "partitions"
+  - "phase-7"
+x-okfw-created: "2026-12-15T01:52:16-06:00"
+x-okfw-timestamp: "2026-12-15T01:52:16-06:00"
+description: "OpenMiso adds admin partitions from the public Consul documents, in eight steps, with the gossip step as an open question."
+sources:
+  - resource: "https://developer.hashicorp.com/consul/docs/multi-tenant/admin-partition"
+    id: "ap-overview"
+  - resource: "https://developer.hashicorp.com/consul/api-docs/admin-partitions"
+    id: "ap-api"
+  - resource: "https://developer.hashicorp.com/consul/commands/partition"
+    id: "ap-cli"
+  - resource: "https://developer.hashicorp.com/consul/docs/reference/config-entry/exported-services"
+    id: "exported-services"
+  - resource: "https://developer.hashicorp.com/consul/docs/reference/acl/rule"
+    id: "acl-rules"
+  - resource: "https://developer.hashicorp.com/consul/docs/discover/service/static"
+    id: "dns"
+---
+
+# ADR-0025: Admin partitions
+
+# ADR-0025: Admin partitions
+
+**Status:** Proposed
+**Date:** 2026-12-15
+
+## Context
+
+- Admin partitions are item 2 of Phase 7 in the [Roadmap](/roadmap--01a260d9041a.md). [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md) gives the rules: the feature goes in the CE seams, and it comes from public documents only ([ADR-0001](/decisions/adr-0001-hard-fork-and-clean-room-policy--01a260d9041f.md)).
+- [ADR-0024](/decisions/adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md) added namespaces in the default partition. Each object now has a namespace. `acl.DefaultPartitionName` is "", and the code refuses each partition other than `default`.
+- The public documents give these facts (see the sources of this concept):
+  - A partition is one level above the namespaces. Each partition has its own namespaces, and it gets a `default` namespace when an operator makes it. The data of one partition is not visible in another partition.
+  - The nodes are in a partition. The `proxy-defaults` and `mesh` config entries apply only in their partition.
+  - The servers are in the `default` partition. A client agent is in one partition.
+  - Each partition has its own LAN gossip pool. With `DisableGossip`, no client agent can join the partition.
+  - The definition has the fields `Name`, `Description`, `DisableGossip`, `CreateIndex`, `ModifyIndex` and `DeletedAt`. The name is a DNS hostname label.
+  - The API has `PUT /v1/partition`, `GET`, `PUT` and `DELETE /v1/partition/:name`, and `GET /v1/partitions`. A read needs `operator:read`, and a write needs `operator:write`. A token can always read its own partition.
+  - A delete marks the partition. Then the servers delete its data in the background, and then the partition.
+  - The `exported-services` entry of a partition names the consumers of its services: a peer or a partition.
+  - The ACL rules have `partition` and `partition_prefix` blocks. Each block can have `namespace` and `namespace_prefix` blocks. The `mesh` and `peering` rules are in a partition block.
+  - A DNS name has the label `.ap`. Without it, a query uses the partition of the agent.
+  - WAN federation and the replication use only the `default` partition. An operator makes a partition only in the primary datacenter.
+  - A peering between two partitions of one datacenter is not possible.
+
+## Decision
+
+- OpenMiso adds admin partitions from the public documents. The steps below give the order.
+- Where the documents do not give a rule, the partitions use the namespace rules of ADR-0024. These are the name rules, the lowercase names, the delete routine, the request order and the mixed versions (OpenMiso decision).
+- The server refuses a delete of the `default` partition (OpenMiso decision).
+- A partition has no `Meta` field, because the documents do not give one (OpenMiso decision).
+- The partition of a request comes from the first source with a value. The order is: the body, the `partition` parameter, the header `X-Miso-Partition`, the token and the agent (OpenMiso decision).
+- A partition is only in the primary datacenter. The secondary datacenters refuse a partition other than `default`. The replication copies only `default` (from the documents).
+- Each partitioned table gets the partition as the first part of its index keys, in front of the namespace (OpenMiso decision).
+- The nodes, the coordinates, the peerings, the virtual IPs and the gateway services move into a partition. The ACL objects, the config entries, KV and the sessions get a partition with their namespace.
+
+### Steps
+
+1. The data model: `EnterpriseMeta.Partition`, the name rules and `structs.Partition`. Nothing writes another partition.
+2. The state store: the partition table, the raft types, the FSM, the snapshot and the serf tag `ft_ap`. Also the partition in each index key.
+3. ACL: the `partition` and `partition_prefix` blocks, the token in a partition, and the resolver.
+4. The endpoints: RPC, HTTP, `miso partition`, the partition of a request, and the `partition` setting of a client agent.
+5. The delete routine: it deletes the namespaces of the partition first, and then the partition.
+6. Gossip: the LAN gossip pool of each partition and `DisableGossip`. Open question for the user (see below).
+7. DNS and the mesh: the `.ap` labels, `destination_partition` and the partition consumers of `exported-services`. Also the SPIFFE IDs and the SNI names.
+8. The end: the end conditions.
+
+### Open question
+
+- Step 6 changes the gossip layer of the servers. Each server then has one LAN pool for each partition. This is the isolation that the documents give, but it is a large change. A smaller choice: the client agents of each partition join the LAN pool of `default`, and only the data is in partitions. Steps 1 to 5 and 7 do not depend on this choice.
+
+### End conditions
+
+- For each partitioned table, a test shows that a token in one partition cannot read or write the objects of another partition.
+- Tests check each field of the partition endpoints and of `miso partition`.
+- A delete removes all data of the partition and then the partition, also after a change of the leader.
+- A snapshot from before this ADR restores, and each object is in `default`.
+- Tests resolve each DNS name form with `.ap`.
+
+## Consequences
+
+- Each index key gets one more part. The step 2 of ADR-0024 showed the size of this work.
+- The CE refusals of a partition, for example in the peering backend and in the resolver redirects, go away step by step.
