@@ -180,9 +180,7 @@ func (s *Server) shutdownPartitionPools() {
 	}
 }
 
-// partitionEventLoop handles the events of the pool of partition. Step 6c
-// of ADR-0025 puts the members into the catalog of the partition. Until
-// then, the loop handles only the user events.
+// partitionEventLoop handles the events of the pool of partition.
 func (s *Server) partitionEventLoop(partition string, pool *lanPool) {
 	// semscope: allow(NASA-P10-02) the loop runs until the pool stops
 	for {
@@ -192,12 +190,29 @@ func (s *Server) partitionEventLoop(partition string, pool *lanPool) {
 		case <-s.shutdownCh:
 			return
 		case e := <-pool.eventCh:
-			if ue, ok := e.(serf.UserEvent); ok {
-				s.localEvent(ue)
-				continue
-			}
-			s.logger.Debug("gossip event of a partition", "partition", partition, "event", e.EventType().String())
+			s.handlePartitionEvent(partition, e)
 		}
+	}
+}
+
+// handlePartitionEvent handles one event of the pool of partition. The
+// leader puts the members that are not servers into the catalog of the
+// partition.
+func (s *Server) handlePartitionEvent(partition string, e serf.Event) {
+	switch ev := e.(type) {
+	case serf.UserEvent:
+		s.localEvent(ev)
+	case serf.MemberEvent:
+		members := make([]serf.Member, 0, len(ev.Members))
+		for _, m := range ev.Members {
+			if reconcilablePoolMember(m, partition) {
+				members = append(members, m)
+			}
+		}
+		ev.Members = members
+		s.localMemberEvent(ev)
+	default:
+		s.logger.Debug("gossip event of a partition", "partition", partition, "event", e.EventType().String())
 	}
 }
 

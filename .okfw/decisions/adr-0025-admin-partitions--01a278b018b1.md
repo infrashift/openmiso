@@ -103,8 +103,8 @@ sources:
 
 - 6a: the routing transport. The pool of `default` uses it. Nothing else changes.
 - 6b: the pool of each partition on the servers, the merge check and the operations of the pools.
-- 6c: the catalog of the members of each partition.
-- 6d: the `partition` setting of a client agent, and the tests of a client in a partition.
+- 6c: the catalog of the members of each partition. The `Partition` field of the server and client configuration in `agent/consul`. A client of a partition uses the label and the `ap` tag of the partition.
+- 6d: the `partition` setting of a client agent in the agent configuration, and the tests of a client agent in a partition.
 
 ### End conditions
 

@@ -148,6 +148,10 @@ type Config struct {
 	// (Enterprise-only) The network segment this agent is part of.
 	Segment string
 
+	// Partition is the admin partition of a client agent. A server is
+	// always in the default partition (ADR-0025 step 6).
+	Partition string
+
 	// (Enterprise-only) Segments is a list of network segments for a server to
 	// bind on.
 	Segments []NetworkSegment

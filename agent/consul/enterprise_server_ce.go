@@ -114,6 +114,11 @@ func (s *Server) shutdownSerfLAN() {
 	}
 }
 
-func addEnterpriseSerfTags(_ map[string]string, _ *acl.EnterpriseMeta) {
-	// do nothing
+// addEnterpriseSerfTags sets the ap tag of a member in a partition other
+// than default (ADR-0025 step 6).
+func addEnterpriseSerfTags(tags map[string]string, entMeta *acl.EnterpriseMeta) {
+	if entMeta == nil || acl.IsDefaultPartition(entMeta.PartitionOrEmpty()) {
+		return
+	}
+	tags["ap"] = acl.NormalizePartition(entMeta.PartitionOrEmpty())
 }

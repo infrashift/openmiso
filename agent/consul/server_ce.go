@@ -16,6 +16,7 @@ import (
 
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/reporting"
+	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/lib"
 )
@@ -162,27 +163,59 @@ func (s *Server) DoWithLANSerfs(
 func (s *Server) reconcile() (err error) {
 	defer metrics.MeasureSince([]string{"leader", "reconcile"}, time.Now())
 
-	members := s.serfLAN.Members()
+	if err := s.reconcilePool(s.serfLAN, ""); err != nil {
+		return err
+	}
+	for name, pool := range s.partitionPools() {
+		if err := s.reconcilePool(pool, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reconcilePool reconciles the members of the LAN pool of partition with
+// the catalog of the partition. Then it reaps the nodes of the partition
+// that are not in the pool.
+func (s *Server) reconcilePool(pool *serf.Serf, partition string) error {
 	knownMembers := make(map[string]struct{})
-	for _, member := range members {
-		memberName := strings.ToLower(member.Name)
+	for _, member := range pool.Members() {
+		if !reconcilablePoolMember(member, partition) {
+			continue
+		}
 		if err := s.reconcileMember(member); err != nil {
 			return err
 		}
-		knownMembers[memberName] = struct{}{}
+		knownMembers[strings.ToLower(member.Name)] = struct{}{}
 	}
 
 	// Reconcile any members that have been reaped while we were not the
 	// leader.
-	return s.reconcileReaped(knownMembers, nil)
+	return s.reconcileReaped(knownMembers, structs.NodeEnterpriseMetaInPartition(partition))
+}
+
+// reconcilablePoolMember tells if the leader puts member of the pool of
+// partition into the catalog. The servers are only in the catalog of the
+// default partition. A member must be in the partition of its pool.
+func reconcilablePoolMember(member serf.Member, partition string) bool {
+	if acl.IsDefaultPartition(partition) {
+		return acl.IsDefaultPartition(member.Tags["ap"])
+	}
+	if member.Tags["role"] == metadata.ServerRole {
+		return false
+	}
+	return acl.EqualPartitions(member.Tags["ap"], partition)
 }
 
 func (s *Server) addEnterpriseStats(stats map[string]map[string]string) {
 	// no-op
 }
 
+// getSerfMemberEnterpriseMeta gives the partition of member from its ap
+// tag. A member with no ap tag is in the default partition (ADR-0025 step
+// 6).
 func getSerfMemberEnterpriseMeta(member serf.Member) *acl.EnterpriseMeta {
-	return structs.NodeEnterpriseMetaInDefaultPartition()
+	return structs.NodeEnterpriseMetaInPartition(member.Tags["ap"])
 }
 
 func addSerfMetricsLabels(conf *serf.Config, wan bool, segment string, partition string, areaID string) {

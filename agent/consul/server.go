@@ -517,6 +517,9 @@ func checkServerConfig(config *Config) error {
 	if err := config.CheckACL(); err != nil {
 		return err
 	}
+	if !acl.IsDefaultPartition(config.Partition) {
+		return fmt.Errorf("a server is always in the default partition, not in the partition %q", config.Partition)
+	}
 	return nil
 }
 

@@ -956,9 +956,12 @@ func (s *Server) shouldHandleMember(member serf.Member) bool {
 	if valid, dc := isConsulNode(member); valid && dc == s.config.Datacenter {
 		return true
 	}
+	// A server is only in the catalog of the default partition (ADR-0025
+	// step 6).
 	if valid, parts := metadata.IsConsulServer(member); valid &&
 		parts.Segment == "" &&
-		parts.Datacenter == s.config.Datacenter {
+		parts.Datacenter == s.config.Datacenter &&
+		acl.IsDefaultPartition(member.Tags["ap"]) {
 		return true
 	}
 	return false
@@ -1072,6 +1075,8 @@ AFTER_CHECK:
 			Name:    structs.SerfCheckName,
 			Status:  api.HealthPassing,
 			Output:  structs.SerfCheckAliveOutput,
+			// The check is in the partition of the node (ADR-0025 step 6).
+			EnterpriseMeta: *nodeEntMeta,
 		},
 		EnterpriseMeta: *nodeEntMeta,
 		NodeMeta: map[string]string{
@@ -1139,6 +1144,8 @@ func (s *Server) handleFailedMember(member serf.Member, nodeEntMeta *acl.Enterpr
 			Name:    structs.SerfCheckName,
 			Status:  api.HealthCritical,
 			Output:  structs.SerfCheckFailedOutput,
+			// The check is in the partition of the node (ADR-0025 step 6).
+			EnterpriseMeta: *nodeEntMeta,
 		},
 
 		// If there's existing information about the node, do not

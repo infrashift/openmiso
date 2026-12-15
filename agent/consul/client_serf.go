@@ -53,6 +53,10 @@ func (c *Client) setupSerf(conf *serf.Config, ch chan serf.Event, path string) (
 		partition: c.config.AgentEnterpriseMeta().PartitionOrDefault(),
 	}
 
+	// The servers route the gossip of the partition by this label (ADR-0025
+	// step 6). The default partition has no label.
+	conf.MemberlistConfig.Label = gossipLabel(c.config.Partition)
+
 	conf.SnapshotPath = filepath.Join(c.config.DataDir, path)
 	if err := lib.EnsurePath(conf.SnapshotPath, false); err != nil {
 		return nil, err

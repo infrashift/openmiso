@@ -8,6 +8,7 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
+// AgentEnterpriseMeta gives the partition of the agent.
 func (c *Config) AgentEnterpriseMeta() *acl.EnterpriseMeta {
-	return structs.NodeEnterpriseMetaInDefaultPartition()
+	return structs.NodeEnterpriseMetaInPartition(c.Partition)
 }
