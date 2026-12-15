@@ -252,6 +252,14 @@ func RequestEnterpriseMeta(partition, namespace string) *EnterpriseMeta {
 	return &EnterpriseMeta{Partition: strings.ToLower(partition), Namespace: strings.ToLower(namespace)}
 }
 
+// WithNames gives a copy of m with the name "default" for each default
+// value. Use it for a request when m is the correct partition and namespace.
+// A server gives an empty value the value of the token, so a request with an
+// empty value can go to another partition (ADR-0025).
+func (m *EnterpriseMeta) WithNames() EnterpriseMeta {
+	return EnterpriseMeta{Partition: m.PartitionOrDefault(), Namespace: m.NamespaceOrDefault()}
+}
+
 // FillAuthzContext copies the partition and the namespace into the
 // authorizer context.
 func (m *EnterpriseMeta) FillAuthzContext(ctx *AuthorizerContext) {

@@ -74,7 +74,10 @@ func (ixn *Intention) FillPartitionAndNamespace(entMeta *acl.EnterpriseMeta, fil
 	if ixn == nil {
 		return
 	}
-	ns := entMeta.NamespaceOrEmpty()
+	var ns, partition string
+	if entMeta != nil {
+		ns, partition = entMeta.Namespace, entMeta.Partition
+	}
 	if fillDefault && ns == "" {
 		ns = IntentionDefaultNamespace
 	}
@@ -85,7 +88,6 @@ func (ixn *Intention) FillPartitionAndNamespace(entMeta *acl.EnterpriseMeta, fil
 		ixn.DestinationNS = ns
 	}
 
-	partition := entMeta.PartitionOrEmpty()
 	if ixn.SourcePartition == "" && ixn.SourcePeer == "" && ixn.SourceSamenessGroup == "" {
 		ixn.SourcePartition = partition
 	}

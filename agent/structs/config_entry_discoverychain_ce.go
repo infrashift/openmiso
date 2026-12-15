@@ -113,17 +113,17 @@ func validateTargetNamespace(ns string) error {
 }
 
 // GetEnterpriseMeta gives the partition and the namespace where the server
-// compiles the chain (ADR-0024, ADR-0025).
+// compiles the chain (ADR-0024, ADR-0025). An empty value is the value of the
+// token, so ResolveTokenAndDefaultMeta must set it.
 func (req *DiscoveryChainRequest) GetEnterpriseMeta() *acl.EnterpriseMeta {
-	entMeta := acl.NewEnterpriseMetaWithPartition(req.EvaluateInPartition, req.EvaluateInNamespace)
-	return &entMeta
+	return acl.RequestEnterpriseMeta(req.EvaluateInPartition, req.EvaluateInNamespace)
 }
 
 // WithEnterpriseMeta sets the partition and the namespace where the server
 // compiles the chain.
 func (req *DiscoveryChainRequest) WithEnterpriseMeta(entMeta *acl.EnterpriseMeta) {
-	req.EvaluateInNamespace = entMeta.NamespaceOrEmpty()
-	req.EvaluateInPartition = entMeta.PartitionOrEmpty()
+	req.EvaluateInNamespace = entMeta.Namespace
+	req.EvaluateInPartition = entMeta.Partition
 }
 
 // ValidateEnterprise validates that enterprise fields are only set

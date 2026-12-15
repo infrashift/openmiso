@@ -48,9 +48,9 @@ func (req *SubscribeRequest) EnterpriseMeta() acl.EnterpriseMeta {
 	}
 
 	if sub := req.GetNamedSubject(); sub != nil {
-		return acl.NewEnterpriseMetaWithPartition(sub.Partition, sub.Namespace)
+		return *acl.RequestEnterpriseMeta(sub.Partition, sub.Namespace)
 	}
 
 	// Deprecated top-level Partition and Namespace fields.
-	return acl.NewEnterpriseMetaWithPartition(req.Partition, req.Namespace)
+	return *acl.RequestEnterpriseMeta(req.Partition, req.Namespace)
 }

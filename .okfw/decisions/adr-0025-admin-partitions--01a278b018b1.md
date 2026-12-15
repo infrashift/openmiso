@@ -67,7 +67,7 @@ sources:
 - The policies `global-management` and `global-read-only` have a `partition_prefix` block with all the rules of a partition (OpenMiso decision).
 - The delete routine deletes the data of each namespace of the partition, then the nodes, then the namespaces, and last the partition. The state store refuses a partition delete while the partition has a namespace other than `default` (OpenMiso decision).
 - The HTTP API reads the partition from the body, then the query parameter `partition`, then the header `X-Miso-Partition`. The token and then `default` give the partition of a request without one (OpenMiso decision).
-- Until step 6, a server refuses to join, list or remove the gossip members of a partition other than `default`. Until step 7, the peering endpoints refuse a partition other than `default` (OpenMiso decision).
+- Until step 6, a server refuses to join, list or remove the gossip members of a partition other than `default`. Until batch 7e, the peering endpoints refuse a partition other than `default` (OpenMiso decision).
 - The nodes, the coordinates, the peerings, the virtual IPs and the gateway services move into a partition. The ACL objects, the config entries, KV and the sessions get a partition with their namespace.
 
 ### Steps
@@ -118,6 +118,14 @@ A client agent in a partition puts a request with no partition into its partitio
 - 7d-3: the services of other partitions as upstreams of a transparent proxy.
 - 7e: the peerings in a partition. The peering endpoints accept each partition that exists.
 - 7f: a request for `default` from a token of another partition. Some requests lose the name `default`, and the server then uses the partition of the token.
+
+#### Design of batch 7f (OpenMiso decision)
+
+- In a request, an empty partition is the partition of the token. The name `default` is the default partition. The same rule applies to the namespaces.
+- In stored data, the normal form of `default` stays empty. So only the server gives a request its normal form, after it resolves the token.
+- The HTTP API keeps the name `default` of the query parameter, the header and the body. The subscriptions, the discovery chain requests and the Envoy bootstrap requests also keep it.
+- A proxy knows the partition and the namespace of each request. `DataSources.WithNames` puts the two names into the requests of a proxy, so the token has no effect on them.
+- A DNS query always has the names. A query without the `.ap` label uses the partition of the agent, not the partition of the DNS token.
 
 #### Design of batch 7e (OpenMiso decision)
 

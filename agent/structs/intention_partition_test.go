@@ -111,3 +111,16 @@ func TestIntention_ToConfigEntry_DefaultSource(t *testing.T) {
 		require.Equal(t, NewServiceName("db", &dst), got.DestinationServiceName(), dst)
 	}
 }
+
+// TestIntention_FillPartitionAndNamespace_ClientNames checks that a client
+// keeps the name "default" of a request. For an empty value, the server uses
+// the partition of the token (ADR-0025 batch 7f).
+func TestIntention_FillPartitionAndNamespace_ClientNames(t *testing.T) {
+	t.Parallel()
+	var ixn Intention
+	ixn.FillPartitionAndNamespace(&acl.EnterpriseMeta{Partition: "default", Namespace: "default"}, false)
+	require.Equal(t, "default", ixn.SourcePartition)
+	require.Equal(t, "default", ixn.DestinationPartition)
+	require.Equal(t, "default", ixn.SourceNS)
+	require.Equal(t, "default", ixn.DestinationNS)
+}

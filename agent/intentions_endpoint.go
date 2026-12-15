@@ -488,18 +488,18 @@ func parseIntentionStringComponent(input string, entMeta *acl.EnterpriseMeta, al
 			return nil, fmt.Errorf("need to specify the service name as well")
 		}
 
-		ns := entMeta.NamespaceOrEmpty()
-		ap := entMeta.PartitionOrEmpty()
+		ns := entMeta.Namespace
+		ap := entMeta.Partition
 		return &parsedIntentionInput{ap: ap, ns: ns, name: ss[0]}, nil
 	case 2: // peer:peer/name OR namespace/name
 		if strings.HasPrefix(ss[0], "peer:") {
 			peerName := strings.TrimPrefix(ss[0], "peer:")
-			ns := entMeta.NamespaceOrEmpty()
+			ns := entMeta.Namespace
 
 			return &parsedIntentionInput{peer: peerName, ns: ns, name: ss[1]}, nil
 		}
 
-		ap := entMeta.PartitionOrEmpty()
+		ap := entMeta.Partition
 		return &parsedIntentionInput{ap: ap, ns: ss[0], name: ss[1]}, nil
 	case 3: // peer:peer/namespace/name OR partition/namespace/name
 		if strings.HasPrefix(ss[0], "peer:") {

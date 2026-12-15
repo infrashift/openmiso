@@ -170,3 +170,16 @@ func (r *staticResolver) ResolveTokenAndDefaultMeta(_ string, entMeta *acl.Enter
 	defer r.mu.Unlock()
 	return resolver.Result{Authorizer: r.authorizer}, nil
 }
+
+// homeResolver gives an empty partition the partition home, as the resolver
+// of a server does for a token of that partition.
+type homeResolver struct {
+	home  string
+	authz acl.Authorizer
+}
+
+func (r homeResolver) ResolveTokenAndDefaultMeta(_ string, entMeta *acl.EnterpriseMeta, authzContext *acl.AuthorizerContext) (resolver.Result, error) {
+	entMeta.Merge(&acl.EnterpriseMeta{Partition: r.home})
+	entMeta.FillAuthzContext(authzContext)
+	return resolver.Result{Authorizer: r.authz}, nil
+}

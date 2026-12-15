@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/submatview"
 	"github.com/infrashift/openmiso/logging"
@@ -988,4 +989,19 @@ func TestConfigEntryListView_Reset(t *testing.T) {
 	}}
 	view.Reset()
 	require.Equal(t, emptyMap, view.state)
+}
+
+// TestNewMaterializerRequest_DefaultNames checks that the request keeps the
+// name "default". A server gives an empty value the value of the token
+// (ADR-0025 batch 7f).
+func TestNewMaterializerRequest_DefaultNames(t *testing.T) {
+	t.Parallel()
+	for _, meta := range []acl.EnterpriseMeta{
+		{},
+		{Partition: "default", Namespace: "default"},
+		{Partition: "p1", Namespace: "team-a"},
+	} {
+		req := NewMaterializerRequest(structs.ServiceSpecificRequest{ServiceName: "web", EnterpriseMeta: meta})(1)
+		require.Equal(t, meta, req.EnterpriseMeta())
+	}
 }

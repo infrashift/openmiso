@@ -561,7 +561,7 @@ func (d *DNSServer) servicePTR(cfg *dnsConfig, name, qName string) []dns.RR {
 			AllowStale: cfg.AllowStale,
 		},
 		ServiceAddress: serviceAddress,
-		EnterpriseMeta: *d.defaultEnterpriseMeta.WithWildcardNamespace(),
+		EnterpriseMeta: acl.EnterpriseMeta{Partition: d.defaultEnterpriseMeta.PartitionOrDefault(), Namespace: acl.WildcardName},
 	}
 
 	var out structs.IndexedServiceNodes
@@ -702,11 +702,12 @@ func (d *DNSServer) addSOA(cfg *dnsConfig, msg *dns.Msg, questionName string) {
 
 func (d *DNSServer) nameservers(questionName string, cfg *dnsConfig, cn cnameScope) (ns, extra []dns.RR) {
 	out, err := d.lookupServiceNodes(cfg, &serviceLookup{
-		Datacenter:     d.agent.config.Datacenter,
-		Service:        structs.ConsulServiceName,
-		Connect:        false,
-		Ingress:        false,
-		EnterpriseMeta: d.defaultEnterpriseMeta,
+		Datacenter: d.agent.config.Datacenter,
+		Service:    structs.ConsulServiceName,
+		Connect:    false,
+		Ingress:    false,
+		// The servers are in the default partition (ADR-0025).
+		EnterpriseMeta: structs.DefaultEnterpriseMetaInDefaultPartition().WithNames(),
 	})
 	if err != nil {
 		d.logger.Warn("Unable to get list of servers", "error", err)
@@ -922,7 +923,7 @@ func (d *DNSServer) dispatchService(cfg *dnsConfig, q *dnsQuery, req, resp *dns.
 			Service:        service,
 			Tag:            tag,
 			CNAMEs:         cn,
-			EnterpriseMeta: locality.EnterpriseMeta,
+			EnterpriseMeta: locality.WithNames(),
 		}
 		// A lookup can use a datacenter or a peer, but not the two.
 		if lookup.PeerName != "" {
@@ -979,7 +980,7 @@ func (d *DNSServer) dispatchGatewayService(cfg *dnsConfig, q *dnsQuery, req, res
 		Connect:        q.kind == queryKindConnect,
 		Ingress:        q.kind == queryKindIngress,
 		CNAMEs:         cn,
-		EnterpriseMeta: locality.EnterpriseMeta,
+		EnterpriseMeta: locality.WithNames(),
 	}
 	return d.serviceLookup(cfg, &lookup, req, resp)
 }
@@ -997,7 +998,7 @@ func (d *DNSServer) dispatchVirtual(cfg *dnsConfig, q *dnsQuery, resp *dns.Msg) 
 		// IPs, so a virtual IP is not unique across all datacenters.
 		PeerName:       locality.peer,
 		ServiceName:    q.parts[len(q.parts)-1],
-		EnterpriseMeta: locality.EnterpriseMeta,
+		EnterpriseMeta: locality.WithNames(),
 		QueryOptions: structs.QueryOptions{
 			Token: d.agent.tokens.UserToken(),
 		},
@@ -1045,7 +1046,7 @@ func (d *DNSServer) dispatchNode(cfg *dnsConfig, q *dnsQuery, req, resp *dns.Msg
 		// The node name can have a ".", so join all the parts.
 		Node:           strings.Join(q.parts, "."),
 		CNAMEs:         cn,
-		EnterpriseMeta: locality.EnterpriseMeta,
+		EnterpriseMeta: locality.WithNames(),
 	}
 	// A lookup can use a datacenter or a peer, but not the two.
 	if lookup.PeerName != "" {

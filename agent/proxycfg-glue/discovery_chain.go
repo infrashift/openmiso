@@ -43,27 +43,17 @@ func (s *serverCompiledDiscoveryChain) Notify(ctx context.Context, req *structs.
 		return s.remoteSource.Notify(ctx, req, correlationID, ch)
 	}
 
-	entMeta := req.GetEnterpriseMeta()
-
 	evalDC := req.EvaluateInDatacenter
 	if evalDC == "" {
 		evalDC = s.deps.Datacenter
 	}
 
-	compileReq := discoverychain.CompileRequest{
-		ServiceName:            req.Name,
-		EvaluateInNamespace:    entMeta.NamespaceOrDefault(),
-		EvaluateInPartition:    entMeta.PartitionOrDefault(),
-		EvaluateInDatacenter:   evalDC,
-		OverrideMeshGateway:    req.OverrideMeshGateway,
-		OverrideProtocol:       req.OverrideProtocol,
-		OverrideConnectTimeout: req.OverrideConnectTimeout,
-	}
-
 	return watch.ServerLocalNotify(ctx, correlationID, s.deps.GetStore,
 		func(ws memdb.WatchSet, store Store) (uint64, *structs.DiscoveryChainResponse, error) {
+			// The ACL check and the query use the same partition and namespace.
+			entMeta := req.GetEnterpriseMeta()
 			var authzContext acl.AuthorizerContext
-			authz, err := s.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, req.GetEnterpriseMeta(), &authzContext)
+			authz, err := s.deps.ACLResolver.ResolveTokenAndDefaultMeta(req.Token, entMeta, &authzContext)
 			if err != nil {
 				return 0, nil, err
 			}
@@ -74,6 +64,15 @@ func (s *serverCompiledDiscoveryChain) Notify(ctx context.Context, req *structs.
 				return 0, nil, denyErr
 			}
 
+			compileReq := discoverychain.CompileRequest{
+				ServiceName:            req.Name,
+				EvaluateInNamespace:    entMeta.NamespaceOrDefault(),
+				EvaluateInPartition:    entMeta.PartitionOrDefault(),
+				EvaluateInDatacenter:   evalDC,
+				OverrideMeshGateway:    req.OverrideMeshGateway,
+				OverrideProtocol:       req.OverrideProtocol,
+				OverrideConnectTimeout: req.OverrideConnectTimeout,
+			}
 			index, chain, entries, err := store.ServiceDiscoveryChain(ws, req.Name, entMeta, &compileReq)
 			if err != nil {
 				return 0, nil, err

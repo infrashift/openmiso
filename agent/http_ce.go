@@ -29,9 +29,10 @@ func (s *HTTPHandlers) parseEntMeta(req *http.Request, entMeta *acl.EnterpriseMe
 	return s.parseEntMetaPartition(req, entMeta)
 }
 
-// requestNamespace gives the normal form of the namespace of the query
-// parameter "ns" or of the header X-Miso-Namespace, or "". It refuses an
-// invalid name, and the wildcard when wildcardOK is false.
+// requestNamespace gives the lowercase namespace of the query parameter "ns"
+// or of the header X-Miso-Namespace, or "". The name "default" stays, because
+// a server gives an empty namespace the namespace of the token. The function
+// refuses an invalid name, and the wildcard when wildcardOK is false.
 func requestNamespace(req *http.Request, wildcardOK bool) (string, error) {
 	source, ns := "query parameter \"ns\"", req.URL.Query().Get("ns")
 	if ns == "" {
@@ -50,7 +51,7 @@ func requestNamespace(req *http.Request, wildcardOK bool) (string, error) {
 	if err := acl.ValidateNamespaceName(ns); err != nil {
 		return "", HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Invalid %s: %v", source, err)}
 	}
-	return acl.NormalizeNamespace(ns), nil
+	return ns, nil
 }
 
 func (s *HTTPHandlers) validateEnterpriseIntentionPartition(logName, partition string) error {
@@ -134,9 +135,11 @@ func (s *HTTPHandlers) parseEntMetaPartition(req *http.Request, meta *acl.Enterp
 	return nil
 }
 
-// requestPartition gives the normal form of the partition of the query
-// parameter "partition" or of the header X-Miso-Partition, or "". It
-// refuses an invalid name, and the wildcard when wildcardOK is false.
+// requestPartition gives the lowercase partition of the query parameter
+// "partition" or of the header X-Miso-Partition, or "". The name "default"
+// stays, because a server gives an empty partition the partition of the
+// token. The function refuses an invalid name, and the wildcard when
+// wildcardOK is false.
 func requestPartition(req *http.Request, wildcardOK bool) (string, error) {
 	source, partition := "query parameter \"partition\"", req.URL.Query().Get("partition")
 	if partition == "" {
@@ -155,7 +158,7 @@ func requestPartition(req *http.Request, wildcardOK bool) (string, error) {
 	if err := acl.ValidatePartitionName(partition); err != nil {
 		return "", HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Invalid %s: %v", source, err)}
 	}
-	return acl.NormalizePartition(partition), nil
+	return partition, nil
 }
 
 // agentGossipEnterpriseMeta gives the partition of a request to the gossip

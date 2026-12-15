@@ -99,6 +99,26 @@ func TestServerCompiledDiscoveryChain(t *testing.T) {
 	})
 }
 
+// TestServerCompiledDiscoveryChain_Partition checks that the ACL check and
+// the query use the same partition (ADR-0025 batch 7f).
+func TestServerCompiledDiscoveryChain_Partition(t *testing.T) {
+	t.Parallel()
+	store := state.NewStateStore(nil)
+	require.NoError(t, store.CASetConfig(1, &structs.CAConfiguration{ClusterID: "cluster-id"}))
+	dataSource := ServerCompiledDiscoveryChain(ServerDataSourceDeps{
+		ACLResolver: homeResolver{home: "p1", authz: acl.AllowAll()},
+		Datacenter:  "dc1",
+		GetStore:    func() Store { return store },
+	}, nil)
+	for partition, want := range map[string]string{"": "p1", "p1": "p1", "default": "default"} {
+		eventCh := make(chan proxycfg.UpdateEvent)
+		req := &structs.DiscoveryChainRequest{Name: "web", Datacenter: "dc1", EvaluateInPartition: partition}
+		require.NoError(t, dataSource.Notify(t.Context(), req, "", eventCh))
+		result := getEventResult[*structs.DiscoveryChainResponse](t, eventCh)
+		require.Equal(t, want, result.Chain.Partition, "request for %q", partition)
+	}
+}
+
 func newMockCompiledDiscoveryChain(t *testing.T) *mockCompiledDiscoveryChain {
 	m := &mockCompiledDiscoveryChain{}
 	m.Test(t)

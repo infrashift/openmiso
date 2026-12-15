@@ -133,3 +133,47 @@ func TestPartitionHTTP(t *testing.T) {
 	_, err = parts.Delete(ctx, "default", nil)
 	require.ErrorContains(t, err, "cannot delete the partition")
 }
+
+// TestHTTP_RequestForDefaultPartition checks a request for the partition
+// default with a token of another partition. The request must not use the
+// partition of the token (ADR-0025 batch 7f).
+func TestHTTP_RequestForDefaultPartition(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+	a := NewTestAgent(t, TestACLConfig(t))
+	t.Cleanup(func() {
+		if err := a.Shutdown(); err != nil {
+			t.Logf("failed to stop the agent: %v", err)
+		}
+	})
+	testrpc.WaitForLeader(t, a.RPC, "dc1")
+	client := testPartitionClient(t, a)
+	_, _, err := client.Partitions().Create(t.Context(), &api.Partition{Name: "p1"}, nil)
+	require.NoError(t, err)
+	inP1 := &api.WriteOptions{Partition: "p1"}
+	_, _, err = client.Namespaces().Create(&api.Namespace{Name: "team-a", Partition: "p1"}, inP1)
+	require.NoError(t, err)
+	policy, _, err := client.ACL().PolicyCreate(&api.ACLPolicy{Name: "kv", Partition: "p1", Rules: `key_prefix: "": policy: "write"`}, inP1)
+	require.NoError(t, err)
+	token, _, err := client.ACL().TokenCreate(&api.ACLToken{Partition: "p1", Policies: []*api.ACLLink{{ID: policy.ID}}}, inP1)
+	require.NoError(t, err)
+
+	for partition, value := range map[string]string{"p1": "in p1", "default": "in default"} {
+		_, err = client.KV().Put(&api.KVPair{Key: "k", Value: []byte(value)}, &api.WriteOptions{Partition: partition})
+		require.NoError(t, err)
+	}
+	pair, _, err := client.KV().Get("k", &api.QueryOptions{Token: token.SecretID})
+	require.NoError(t, err)
+	require.Equal(t, "in p1", string(pair.Value))
+	for _, name := range []string{"default", "Default"} {
+		_, _, err = client.KV().Get("k", &api.QueryOptions{Token: token.SecretID, Partition: name})
+		require.ErrorContains(t, err, "Permission denied", name)
+		_, err = client.KV().DeleteTree("", &api.WriteOptions{Token: token.SecretID, Partition: name})
+		require.ErrorContains(t, err, "Permission denied", name)
+	}
+	pair, _, err = client.KV().Get("k", &api.QueryOptions{Partition: "p1"})
+	require.NoError(t, err)
+	require.NotNil(t, pair, "the delete in default does not change p1")
+}

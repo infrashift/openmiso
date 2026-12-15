@@ -378,3 +378,20 @@ func TestGetEnvoyBootstrapParams_PermissionDenied(t *testing.T) {
 	require.Equal(t, codes.PermissionDenied.String(), status.Code(err).String())
 	require.Nil(t, resp)
 }
+
+// TestGetEnvoyBootstrapParams_DefaultPartition checks that the resolver gets
+// the name "default" of the request (ADR-0025 batch 7f).
+func TestGetEnvoyBootstrapParams_DefaultPartition(t *testing.T) {
+	aclResolver := &MockACLResolver{}
+	want := &acl.EnterpriseMeta{Partition: "default", Namespace: "default"}
+	aclResolver.On("ResolveTokenAndDefaultMeta", mock.Anything, want, mock.Anything).
+		Return(resolver.Result{}, acl.ErrNotFound)
+	ctx, err := external.ContextWithQueryOptions(context.Background(), structs.QueryOptions{Token: testToken})
+	require.NoError(t, err)
+	client := testClient(t, NewServer(Config{Logger: logging.NewDiscard(), ACLResolver: aclResolver}))
+	_, err = client.GetEnvoyBootstrapParams(ctx, &pbdataplane.GetEnvoyBootstrapParamsRequest{
+		Partition: "Default", Namespace: "default",
+	})
+	require.Equal(t, codes.Unauthenticated.String(), status.Code(err).String())
+	aclResolver.AssertExpectations(t)
+}

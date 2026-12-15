@@ -35,7 +35,7 @@ func TestParseEntMeta_Namespace(t *testing.T) {
 		{name: "header", target: "/v1/kv/a", header: "team-b", want: "team-b"},
 		{name: "query before header", target: "/v1/kv/a?ns=team-a", header: "team-b", want: "team-a"},
 		{name: "body before query", target: "/v1/kv/a?ns=team-a", body: "team-c", want: "team-c"},
-		{name: "default", target: "/v1/kv/a?ns=default", want: ""},
+		{name: "default", target: "/v1/kv/a?ns=Default", want: "default"},
 		{name: "wildcard", target: "/v1/kv/a?ns=*", want: "*"},
 		{name: "invalid", target: "/v1/kv/a?ns=bad_name", err: "invalid namespace name"},
 	}
@@ -60,6 +60,8 @@ func TestParseEntMetaNoWildcard_Namespace(t *testing.T) {
 	var meta acl.EnterpriseMeta
 
 	require.NoError(t, s.parseEntMetaNoWildcard(namespaceTestRequest(t, "/v1/agent/services?ns=default", ""), &meta))
+	require.Equal(t, "default", meta.Namespace, "the name stays, because the token can have another namespace")
+	meta = acl.EnterpriseMeta{}
 	require.ErrorContains(t, s.parseEntMetaNoWildcard(namespaceTestRequest(t, "/v1/agent/services?ns=*", ""), &meta), "wildcard")
 	require.NoError(t, s.parseEntMetaNoWildcard(namespaceTestRequest(t, "/v1/agent/services", "team-a"), &meta))
 	require.Equal(t, "team-a", meta.Namespace)

@@ -29,7 +29,7 @@ func (s *HTTPHandlers) validateRequestPartition(resp http.ResponseWriter, entMet
 // defaultMetaPartitionToAgent puts a request with no partition into the
 // partition of the agent (ADR-0025 step 6).
 func (s *HTTPHandlers) defaultMetaPartitionToAgent(entMeta *acl.EnterpriseMeta) {
-	if entMeta.PartitionOrEmpty() == "" {
-		entMeta.OverridePartition(s.agent.AgentEnterpriseMeta().PartitionOrEmpty())
+	if entMeta.Partition == "" {
+		entMeta.Partition = s.agent.AgentEnterpriseMeta().PartitionOrDefault()
 	}
 }

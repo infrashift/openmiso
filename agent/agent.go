@@ -4643,7 +4643,7 @@ func (a *Agent) proxyDataSources() proxycfg.DataSources {
 	}
 
 	a.fillEnterpriseProxyDataSources(&sources)
-	return sources
+	return sources.WithNames()
 }
 
 // persistServerMetadata periodically writes a server's metadata to a file
