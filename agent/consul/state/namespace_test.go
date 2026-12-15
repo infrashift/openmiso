@@ -656,3 +656,22 @@ func TestStore_NamespaceACLAuthMethods(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, tokens)
 }
+
+func TestStore_NamespaceACLNodeIdentities(t *testing.T) {
+	s := testStateStore(t)
+	require.NoError(t, s.NamespaceSet(1, &structs.Namespace{Name: "team-a"}))
+	teamA := acl.EnterpriseMeta{Namespace: "team-a"}
+	nodeIDs := []*structs.ACLNodeIdentity{{NodeName: "n1", Datacenter: "dc1"}}
+
+	err := s.ACLTokenSet(2, &structs.ACLToken{
+		AccessorID: testUUID(), SecretID: testUUID(), NodeIdentities: nodeIDs, EnterpriseMeta: teamA,
+	})
+	require.ErrorContains(t, err, "node identities are only allowed in the namespace default")
+
+	err = s.ACLRoleSet(3, &structs.ACLRole{ID: testUUID(), Name: "r", NodeIdentities: nodeIDs, EnterpriseMeta: teamA})
+	require.ErrorContains(t, err, "node identities are only allowed in the namespace default")
+
+	require.NoError(t, s.ACLTokenSet(4, &structs.ACLToken{
+		AccessorID: testUUID(), SecretID: testUUID(), NodeIdentities: nodeIDs,
+	}))
+}

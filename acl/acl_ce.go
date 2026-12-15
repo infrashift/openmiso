@@ -15,9 +15,12 @@ const (
 // code uses the same name.
 const DefaultNamespaceName = "default"
 
-// EnterpriseConfig holds the enterprise settings of Config. TODO(ADR-0013):
-// it has no fields yet.
-type EnterpriseConfig struct{}
+// EnterpriseConfig holds the enterprise settings of Config.
+type EnterpriseConfig struct {
+	// TokenNamespace is the namespace of the token of the authorizer. ""
+	// is the namespace default (ADR-0024).
+	TokenNamespace string
+}
 
 // Close releases the resources of the enterprise settings.
 func (*EnterpriseConfig) Close() {

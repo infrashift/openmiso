@@ -161,9 +161,23 @@ func aclTokenMaxIndex(tx ReadTxn, _ *structs.ACLToken, _ *acl.EnterpriseMeta) ui
 }
 
 // aclTokenUpsertValidateEnterprise gives an error when the namespace of the
-// token cannot accept a write (ADR-0024).
+// token cannot accept a write. It also gives an error for a node identity of
+// a token outside the namespace default (ADR-0024).
 func aclTokenUpsertValidateEnterprise(tx WriteTxn, token, _ *structs.ACLToken) error {
-	return namespaceWriteCheckTxn(tx, &token.EnterpriseMeta)
+	if err := namespaceWriteCheckTxn(tx, &token.EnterpriseMeta); err != nil {
+		return err
+	}
+	return checkNodeIdentityNamespace(len(token.NodeIdentities), &token.EnterpriseMeta)
+}
+
+// checkNodeIdentityNamespace gives an error when an object outside the
+// namespace default has node identities. A node identity gives node write
+// access, and only a token in default can get it (ADR-0024).
+func checkNodeIdentityNamespace(count int, entMeta *acl.EnterpriseMeta) error {
+	if count == 0 || entMeta.InDefaultNamespace() {
+		return nil
+	}
+	return fmt.Errorf("node identities are only allowed in the namespace default, not in %q", entMeta.NamespaceOrDefault())
 }
 
 // ACLTokenUpsertValidateEnterprise checks the enterprise data of a token.
@@ -198,9 +212,13 @@ func aclRoleMaxIndex(tx ReadTxn, _ *structs.ACLRole, _ *acl.EnterpriseMeta) uint
 }
 
 // aclRoleUpsertValidateEnterprise gives an error when the namespace of the
-// role cannot accept a write (ADR-0024).
+// role cannot accept a write. It also gives an error for a node identity of a
+// role outside the namespace default (ADR-0024).
 func aclRoleUpsertValidateEnterprise(tx WriteTxn, role, _ *structs.ACLRole) error {
-	return namespaceWriteCheckTxn(tx, &role.EnterpriseMeta)
+	if err := namespaceWriteCheckTxn(tx, &role.EnterpriseMeta); err != nil {
+		return err
+	}
+	return checkNodeIdentityNamespace(len(role.NodeIdentities), &role.EnterpriseMeta)
 }
 
 // ACLRoleUpsertValidateEnterprise checks the enterprise data of a role.

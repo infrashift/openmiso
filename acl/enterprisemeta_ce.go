@@ -17,9 +17,9 @@ type EnterpriseMeta struct {
 }
 
 // ToEnterprisePolicyMeta gives the enterprise data of a policy in the same
-// namespace. It gives nil.
+// namespace.
 func (m *EnterpriseMeta) ToEnterprisePolicyMeta() *EnterprisePolicyMeta {
-	return nil
+	return &EnterprisePolicyMeta{Namespace: m.NamespaceOrEmpty()}
 }
 
 // DefaultEnterpriseMeta gives the default namespace of the default
@@ -193,9 +193,14 @@ func NewEnterpriseMetaWithPartition(_, namespace string) EnterpriseMeta {
 	return EnterpriseMeta{Namespace: NormalizeNamespace(namespace)}
 }
 
-// FillAuthzContext copies the namespace and the partition into the
-// authorizer context. TODO(ADR-0024): step 3 adds the namespace.
-func (*EnterpriseMeta) FillAuthzContext(_ *AuthorizerContext) {}
+// FillAuthzContext copies the namespace into the authorizer context.
+// OpenMiso has only the default partition.
+func (m *EnterpriseMeta) FillAuthzContext(ctx *AuthorizerContext) {
+	if ctx == nil {
+		return
+	}
+	ctx.Namespace = m.NamespaceOrEmpty()
+}
 
 // NormalizeNamespace gives the normal form of a namespace name. The name
 // becomes lowercase, and the default namespace becomes "".

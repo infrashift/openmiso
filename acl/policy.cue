@@ -17,6 +17,21 @@ package acl
 	intentions?: string
 }
 
+// #NamespacePolicy is the set of rules of one namespace block (ADR-0024).
+// The policy field sets the access to the namespace itself.
+#NamespacePolicy: {
+	policy?:         string
+	acl?:            string
+	key?:            [string]: #Rule
+	key_prefix?:     [string]: #Rule
+	node?:           [string]: #Rule
+	node_prefix?:    [string]: #Rule
+	service?:        [string]: #ServiceRule
+	service_prefix?: [string]: #ServiceRule
+	session?:        [string]: #Rule
+	session_prefix?: [string]: #Rule
+}
+
 // #Policy is the set of rules of one ACL policy. A definition is closed, so
 // an unknown key is an error.
 #Policy: {
@@ -39,4 +54,6 @@ package acl
 	operator?:       string
 	mesh?:           string
 	peering?:        string
+	namespace?:        [string]: #NamespacePolicy
+	namespace_prefix?: [string]: #NamespacePolicy
 }

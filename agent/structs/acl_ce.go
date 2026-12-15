@@ -67,7 +67,7 @@ func aclNodeIdentityRules(node string, _ *acl.EnterpriseMeta) string {
 }
 
 func (p *ACLPolicy) EnterprisePolicyMeta() *acl.EnterprisePolicyMeta {
-	return nil
+	return p.ToEnterprisePolicyMeta()
 }
 
 func (t *ACLToken) NodeIdentityList() []*ACLNodeIdentity {

@@ -759,12 +759,19 @@ func (policies ACLPolicyListStubs) Sort() {
 	})
 }
 
+// parsedPolicyCacheKey gives the key of the parsed policy in the cache. The
+// namespace changes the checks of the rules, so it is part of the key
+// (ADR-0024). Call SetHash first.
+func parsedPolicyCacheKey(policy *ACLPolicy) string {
+	return fmt.Sprintf("%x/%s", policy.Hash, policy.NamespaceOrEmpty())
+}
+
 func (policies ACLPolicies) resolveWithCache(cache *ACLCaches, entConf *acl.Config) ([]*acl.Policy, error) {
 	// Parse the policies
 	parsed := make([]*acl.Policy, 0, len(policies))
 	for _, policy := range policies {
 		policy.SetHash(false)
-		cacheKey := fmt.Sprintf("%x", policy.Hash)
+		cacheKey := parsedPolicyCacheKey(policy)
 		cachedPolicy := cache.GetParsedPolicy(cacheKey)
 		if cachedPolicy != nil {
 			// policies are content hashed so no need to check the age
@@ -785,8 +792,12 @@ func (policies ACLPolicies) resolveWithCache(cache *ACLCaches, entConf *acl.Conf
 }
 
 func (policies ACLPolicies) Compile(cache *ACLCaches, entConf *acl.Config) (acl.Authorizer, error) {
-	// Determine the cache key
+	// The namespace of the token changes the authorizer, so it is part of the
+	// key (ADR-0024).
 	cacheKey := policies.HashKey()
+	if entConf != nil && entConf.TokenNamespace != "" {
+		cacheKey += "/" + acl.NormalizeNamespace(entConf.TokenNamespace)
+	}
 	entry := cache.GetAuthorizer(cacheKey)
 	if entry != nil {
 		// the hash key takes into account the policy contents. There is no reason to expire this cache or check its age.

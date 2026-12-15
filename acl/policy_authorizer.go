@@ -304,12 +304,6 @@ func singleRule(policy string) (*policyAuthorizerRule, error) {
 	return &policyAuthorizerRule{access: access}, nil
 }
 
-func newPolicyAuthorizer(policies []*Policy, ent *Config) (*policyAuthorizer, error) {
-	policy := MergePolicies(policies)
-
-	return newPolicyAuthorizerFromRules(&policy.PolicyRules, ent)
-}
-
 func newPolicyAuthorizerFromRules(rules *PolicyRules, ent *Config) (*policyAuthorizer, error) {
 	p := &policyAuthorizer{
 		agentRules:         radix.New(),

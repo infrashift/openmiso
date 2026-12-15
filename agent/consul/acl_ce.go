@@ -48,4 +48,12 @@ func (_ *ACLResolver) resolveLocallyManagedEnterpriseToken(_ string) (structs.AC
 	return nil, nil, false
 }
 
-func setEnterpriseConf(entMeta *acl.EnterpriseMeta, conf *acl.Config) {}
+// setEnterpriseConf sets the namespace of the token in conf. A nil entMeta
+// is the namespace default (ADR-0024).
+func setEnterpriseConf(entMeta *acl.EnterpriseMeta, conf *acl.Config) {
+	if entMeta == nil {
+		conf.TokenNamespace = ""
+		return
+	}
+	conf.TokenNamespace = entMeta.NamespaceOrEmpty()
+}

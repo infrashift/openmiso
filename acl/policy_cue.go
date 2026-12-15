@@ -61,7 +61,42 @@ func parseCUERules(rules string) (*Policy, error) {
 	if err := decodeRuleLists(v, p); err != nil {
 		return nil, err
 	}
+	if err := decodeNamespaceBlocks(v, "namespace", &p.Namespaces); err != nil {
+		return nil, err
+	}
+	if err := decodeNamespaceBlocks(v, "namespace_prefix", &p.NamespacePrefixes); err != nil {
+		return nil, err
+	}
 	return p, nil
+}
+
+// decodeNamespaceBlocks adds the blocks of the CUE field name to dst. The
+// blocks keep the order of the text (ADR-0024).
+func decodeNamespaceBlocks(v cue.Value, name string, dst *[]*NamespaceRule) error {
+	f := v.LookupPath(cue.MakePath(cue.Str(name)))
+	if !f.Exists() {
+		return nil
+	}
+	it, err := f.Fields()
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	for it.Next() {
+		label := it.Selector().Unquoted()
+		block := &Policy{}
+		if err := decodeRuleLists(it.Value(), block); err != nil {
+			return fmt.Errorf("%s %q: %w", name, label, err)
+		}
+		rule := &NamespaceRule{Name: label, PolicyRules: block.PolicyRules}
+		if err := decodeString(it.Value(), "acl", &rule.ACL); err != nil {
+			return fmt.Errorf("%s %q: %w", name, label, err)
+		}
+		if err := decodeString(it.Value(), "policy", &rule.Policy); err != nil {
+			return fmt.Errorf("%s %q: %w", name, label, err)
+		}
+		*dst = append(*dst, rule)
+	}
+	return nil
 }
 
 // decodeString sets dst to the string field name, if the field exists.

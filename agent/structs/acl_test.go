@@ -4,7 +4,6 @@
 package structs
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -453,7 +452,7 @@ func TestStructs_ACLPolicies_resolveWithCache(t *testing.T) {
 
 	t.Run("Check Cache", func(t *testing.T) {
 		for i := range testPolicies {
-			entry := cache.GetParsedPolicy(fmt.Sprintf("%x", testPolicies[i].Hash))
+			entry := cache.GetParsedPolicy(parsedPolicyCacheKey(testPolicies[i]))
 			require.NotNil(t, entry)
 
 			// set this to detect using from the cache next time
@@ -567,4 +566,25 @@ func TestStructs_ACLPolicies_Compile(t *testing.T) {
 		require.Equal(t, acl.Deny, authz.ServiceRead("foo", nil))
 		require.Equal(t, acl.Deny, authz.ACLRead(nil))
 	})
+}
+
+func TestStructs_ACLPolicies_CompileTokenNamespace(t *testing.T) {
+	cache, err := NewACLCaches(&ACLCachesConfig{ParsedPolicies: 4, Authorizers: 4})
+	require.NoError(t, err)
+	policies := ACLPolicies{&ACLPolicy{
+		ID:    "8e0d1a8b-7c1e-4ec5-9b0f-2a4a0f2c1d11",
+		Name:  "kv",
+		Rules: `key_prefix: "": policy: "write"`,
+	}}
+
+	inDefault, err := policies.Compile(cache, &acl.Config{})
+	require.NoError(t, err)
+	inTeamA, err := policies.Compile(cache, &acl.Config{EnterpriseConfig: acl.EnterpriseConfig{TokenNamespace: "team-a"}})
+	require.NoError(t, err)
+
+	teamA := &acl.AuthorizerContext{Namespace: "team-a"}
+	require.Equal(t, acl.Allow, inDefault.KeyWrite("k", nil))
+	require.Equal(t, acl.Default, inDefault.KeyWrite("k", teamA))
+	require.Equal(t, acl.Allow, inTeamA.KeyWrite("k", teamA), "the cache keeps one authorizer for each token namespace")
+	require.Equal(t, acl.Default, inTeamA.KeyWrite("k", nil))
 }

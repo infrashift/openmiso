@@ -60,6 +60,9 @@ change it.
 - An ACL token has the field `AuthMethodNamespace`: the namespace of the auth
   method that made the token. It is empty for the namespace `default`
   (ADR-0024).
+- The ACL rules accept `namespace` and `namespace_prefix` blocks. A block
+  holds the rules for the resources in the namespaces that it matches
+  (ADR-0024).
 
 ### Changed
 

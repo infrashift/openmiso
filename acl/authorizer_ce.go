@@ -7,6 +7,19 @@ package acl
 type AuthorizerContext struct {
 	// Peer is the name of the peer that exports the resource.
 	Peer string
+
+	// Namespace is the namespace of the resource. An empty value is the
+	// namespace default (ADR-0024).
+	Namespace string
+}
+
+// NamespaceOrEmpty gives the normal form of the namespace, or "" for the
+// namespace default. A nil c gives "".
+func (c *AuthorizerContext) NamespaceOrEmpty() string {
+	if c == nil {
+		return ""
+	}
+	return NormalizeNamespace(c.Namespace)
 }
 
 // PeerOrEmpty gives the peer name, or "" when c is nil.
