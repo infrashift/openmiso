@@ -4,6 +4,7 @@
 package consul
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -491,6 +492,22 @@ func (m *Internal) ServiceGateways(args *structs.ServiceSpecificRequest, reply *
 	return err
 }
 
+// intentionKey identifies an intention by its source and its destination. An
+// intention of a service-intentions config entry has no ID.
+type intentionKey struct {
+	source, destination structs.ServiceName
+	peer, samenessGroup string
+}
+
+func intentionKeyOf(ixn *structs.Intention) intentionKey {
+	return intentionKey{
+		source:        structs.NewServiceName(ixn.SourceName, ixn.SourceEnterpriseMeta()),
+		destination:   structs.NewServiceName(ixn.DestinationName, ixn.DestinationEnterpriseMeta()),
+		peer:          ixn.SourcePeer,
+		samenessGroup: ixn.SourceSamenessGroup,
+	}
+}
+
 // GatewayIntentions Match returns the set of intentions that match the given source/destination.
 func (m *Internal) GatewayIntentions(args *structs.IntentionQueryRequest, reply *structs.IndexedIntentions) error {
 	// Forward if necessary
@@ -498,28 +515,21 @@ func (m *Internal) GatewayIntentions(args *structs.IntentionQueryRequest, reply 
 		return err
 	}
 
-	if len(args.Match.Entries) > 1 {
-		return fmt.Errorf("Expected 1 gateway name, got %d", len(args.Match.Entries))
+	if args.Match == nil || len(args.Match.Entries) != 1 {
+		return errors.New("expected 1 gateway name in the match entries")
 	}
+	gateway := args.Match.Entries[0]
 
-	// Get the ACL token for the request for the checks below.
-	var entMeta acl.EnterpriseMeta
+	// An empty partition or namespace is the one of the token.
+	entMeta := acl.RequestEnterpriseMeta(gateway.Partition, gateway.Namespace)
 	var authzContext acl.AuthorizerContext
-
-	authz, err := m.srv.ResolveTokenAndDefaultMeta(args.Token, &entMeta, &authzContext)
+	authz, err := m.srv.ResolveTokenAndDefaultMeta(args.Token, entMeta, &authzContext)
 	if err != nil {
 		return err
 	}
 
-	if args.Match.Entries[0].Namespace == "" {
-		args.Match.Entries[0].Namespace = entMeta.NamespaceOrDefault()
-	}
-	if err := m.srv.validateEnterpriseIntentionNamespace(args.Match.Entries[0].Namespace, true); err != nil {
-		return fmt.Errorf("Invalid match entry namespace %q: %v", args.Match.Entries[0].Namespace, err)
-	}
-
 	// We need read access to the gateway we're trying to find intentions for, so check that first.
-	if err := authz.ToAllowAuthorizer().ServiceReadAllowed(args.Match.Entries[0].Name, &authzContext); err != nil {
+	if err := authz.ToAllowAuthorizer().ServiceReadAllowed(gateway.Name, &authzContext); err != nil {
 		return err
 	}
 
@@ -528,7 +538,7 @@ func (m *Internal) GatewayIntentions(args *structs.IntentionQueryRequest, reply 
 		&reply.QueryMeta,
 		func(ws memdb.WatchSet, state *state.Store) error {
 			var maxIdx uint64
-			idx, gatewayServices, err := state.GatewayServices(ws, args.Match.Entries[0].Name, &entMeta)
+			idx, gatewayServices, err := state.GatewayServices(ws, gateway.Name, entMeta)
 			if err != nil {
 				return err
 			}
@@ -537,7 +547,7 @@ func (m *Internal) GatewayIntentions(args *structs.IntentionQueryRequest, reply 
 			}
 
 			// Loop over the gateway <-> serviceName mappings and fetch all intentions for each
-			seen := make(map[string]bool)
+			seen := make(map[intentionKey]bool)
 			result := make(structs.Intentions, 0)
 
 			for _, gs := range gatewayServices {
@@ -556,9 +566,9 @@ func (m *Internal) GatewayIntentions(args *structs.IntentionQueryRequest, reply 
 
 				// Deduplicate wildcard intentions
 				for _, ixn := range intentions {
-					if !seen[ixn.ID] {
+					if key := intentionKeyOf(ixn); !seen[key] {
 						result = append(result, ixn)
-						seen[ixn.ID] = true
+						seen[key] = true
 					}
 				}
 			}

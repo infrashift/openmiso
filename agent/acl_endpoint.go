@@ -12,7 +12,6 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
-	"github.com/infrashift/openmiso/lib"
 )
 
 // aclCreateResponse is used to wrap the ACL ID
@@ -46,7 +45,7 @@ func (s *HTTPHandlers) ACLBootstrap(resp http.ResponseWriter, req *http.Request)
 	// Handle optional request body
 	if req.ContentLength > 0 {
 		var bootstrapSecretRequest api.BootstrapRequest
-		if err := lib.DecodeJSON(req.Body, &bootstrapSecretRequest); err != nil {
+		if err := decodeBody(req.Body, &bootstrapSecretRequest); err != nil {
 			return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Request decoding failed: %v", err)}
 		}
 		args.BootstrapSecret = bootstrapSecretRequest.BootstrapSecret
@@ -224,7 +223,7 @@ func (s *HTTPHandlers) aclPolicyWriteInternal(_resp http.ResponseWriter, req *ht
 		return nil, err
 	}
 
-	if err := s.rewordUnknownEnterpriseFieldError(lib.DecodeJSON(req.Body, &args.Policy)); err != nil {
+	if err := s.rewordUnknownEnterpriseFieldError(decodeBody(req.Body, &args.Policy)); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Policy decoding failed: %v", err)}
 	}
 
@@ -445,7 +444,7 @@ func (s *HTTPHandlers) aclTokenSetInternal(req *http.Request, tokenAccessorID st
 		return nil, err
 	}
 
-	if err := s.rewordUnknownEnterpriseFieldError(lib.DecodeJSON(req.Body, &args.ACLToken)); err != nil {
+	if err := s.rewordUnknownEnterpriseFieldError(decodeBody(req.Body, &args.ACLToken)); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Token decoding failed: %v", err)}
 	}
 
@@ -503,7 +502,7 @@ func (s *HTTPHandlers) ACLTokenClone(resp http.ResponseWriter, req *http.Request
 	if err := s.parseEntMeta(req, &args.ACLToken.EnterpriseMeta); err != nil {
 		return nil, err
 	}
-	if err := s.rewordUnknownEnterpriseFieldError(lib.DecodeJSON(req.Body, &args.ACLToken)); err != nil {
+	if err := s.rewordUnknownEnterpriseFieldError(decodeBody(req.Body, &args.ACLToken)); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Token decoding failed: %v", err)}
 	}
 	s.parseToken(req, &args.Token)
@@ -649,7 +648,7 @@ func (s *HTTPHandlers) ACLRoleWrite(resp http.ResponseWriter, req *http.Request,
 		return nil, err
 	}
 
-	if err := s.rewordUnknownEnterpriseFieldError(lib.DecodeJSON(req.Body, &args.Role)); err != nil {
+	if err := s.rewordUnknownEnterpriseFieldError(decodeBody(req.Body, &args.Role)); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Role decoding failed: %v", err)}
 	}
 
@@ -802,7 +801,7 @@ func (s *HTTPHandlers) ACLBindingRuleWrite(resp http.ResponseWriter, req *http.R
 		return nil, err
 	}
 
-	if err := s.rewordUnknownEnterpriseFieldError(lib.DecodeJSON(req.Body, &args.BindingRule)); err != nil {
+	if err := s.rewordUnknownEnterpriseFieldError(decodeBody(req.Body, &args.BindingRule)); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("BindingRule decoding failed: %v", err)}
 	}
 
@@ -952,7 +951,7 @@ func (s *HTTPHandlers) ACLAuthMethodWrite(resp http.ResponseWriter, req *http.Re
 		return nil, err
 	}
 
-	if err := s.rewordUnknownEnterpriseFieldError(lib.DecodeJSON(req.Body, &args.AuthMethod)); err != nil {
+	if err := s.rewordUnknownEnterpriseFieldError(decodeBody(req.Body, &args.AuthMethod)); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("AuthMethod decoding failed: %v", err)}
 	}
 
@@ -1009,7 +1008,7 @@ func (s *HTTPHandlers) ACLLogin(resp http.ResponseWriter, req *http.Request) (in
 		return nil, err
 	}
 
-	if err := s.rewordUnknownEnterpriseFieldError(lib.DecodeJSON(req.Body, &args.Auth)); err != nil {
+	if err := s.rewordUnknownEnterpriseFieldError(decodeBody(req.Body, &args.Auth)); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Failed to decode request body: %v", err)}
 	}
 

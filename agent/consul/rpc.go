@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hashicorp/consul-net-rpc/net/rpc"
 	"github.com/hashicorp/go-connlimit"
 	"github.com/hashicorp/go-memdb"
 	"github.com/hashicorp/go-metrics"
@@ -413,6 +414,7 @@ func (s *Server) handleMultiplexV2(conn net.Conn) {
 func (s *Server) handleConsulConn(conn net.Conn) {
 	defer conn.Close()
 	rpcCodec := msgpackrpc.NewCodecFromHandle(true, true, conn, structs.MsgpackHandle)
+	// semscope: allow(NASA-P10-02) the loop serves requests until the connection or the server closes
 	for {
 		select {
 		case <-s.shutdownCh:
@@ -420,7 +422,7 @@ func (s *Server) handleConsulConn(conn net.Conn) {
 		default:
 		}
 
-		if err := s.rpcServer.ServeRequest(rpcCodec); err != nil {
+		if err := s.serveRPCRequest(s.rpcServer, rpcCodec); err != nil {
 			//EOF or closed are not considered as errors.
 			if err == io.EOF || strings.Contains(err.Error(), "closed") {
 				return
@@ -442,10 +444,24 @@ func (s *Server) handleConsulConn(conn net.Conn) {
 	}
 }
 
+// serveRPCRequest serves one request. It changes a panic of a handler into an
+// error, as the gRPC servers do. Without this, one bad request stops the
+// server. The caller closes the connection after the error, because the client
+// does not get a response.
+func (s *Server) serveRPCRequest(server *rpc.Server, codec rpc.ServerCodec) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = middleware.NewPanicHandler(s.logger)(r)
+		}
+	}()
+	return server.ServeRequest(codec)
+}
+
 // handleInsecureConsulConn is used to service a single Consul INSECURERPC connection
 func (s *Server) handleInsecureConn(conn net.Conn) {
 	defer conn.Close()
 	rpcCodec := msgpackrpc.NewCodecFromHandle(true, true, conn, structs.MsgpackHandle)
+	// semscope: allow(NASA-P10-02) the loop serves requests until the connection or the server closes
 	for {
 		select {
 		case <-s.shutdownCh:
@@ -453,7 +469,7 @@ func (s *Server) handleInsecureConn(conn net.Conn) {
 		default:
 		}
 
-		if err := s.insecureRPCServer.ServeRequest(rpcCodec); err != nil {
+		if err := s.serveRPCRequest(s.insecureRPCServer, rpcCodec); err != nil {
 			if err != io.EOF && !strings.Contains(err.Error(), "closed") {
 				s.rpcLogger().Error("INSECURERPC error",
 					"conn", logConn(conn),

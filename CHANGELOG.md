@@ -624,6 +624,12 @@ change it.
 
 ### Security
 
+- A request without its body does not stop a server. Before, a `POST` to
+  `/v1/query` with the body `null` stopped the server that a client agent
+  used, and the request did not need a token. A server now gives an error
+  for each panic in an RPC handler, and it continues.
+- The HTTP API refuses `null` as a body or as a list item when an endpoint
+  needs an object there.
 - `miso tls ca create` and `miso tls cert create` make each file with `O_EXCL`. They do not replace a file that appears after the check, and they do not write through a symlink. The key file has the mode 0600.
 - `miso debug` writes its files with the mode 0600 and makes its directories with the mode 0700. Before, other users could read the configuration, the logs and the profiles in the debug output. The command also makes the output directory in one step, so it does not use a directory that already exists.
 - `snapshot.Read`, which `miso snapshot inspect` and the restore of a server use, removes its temp file when the snapshot is not correct. Before, the temp file kept a part of the snapshot data, with secrets.

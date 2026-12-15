@@ -563,6 +563,10 @@ func (s *Intention) Match(args *structs.IntentionQueryRequest, reply *structs.In
 		return err
 	}
 
+	if args.Match == nil {
+		return errors.New("the request must have a match")
+	}
+
 	// Get the ACL token for the request for the checks below.
 	var entMeta acl.EnterpriseMeta
 	authz, err := s.srv.ResolveTokenAndDefaultMeta(args.Token, &entMeta, nil)

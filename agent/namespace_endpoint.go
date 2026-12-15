@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/lib"
 )
 
 // namespacePathPrefix is the path of one namespace (ADR-0024).
@@ -70,7 +69,7 @@ func (s *HTTPHandlers) namespaceWrite(_ http.ResponseWriter, req *http.Request, 
 	args := structs.NamespaceApplyRequest{Datacenter: s.agent.config.Datacenter, Op: structs.NamespaceOpUpsert}
 	s.parseDC(req, &args.Datacenter)
 	s.parseToken(req, &args.Token)
-	if err := lib.DecodeJSON(req.Body, &args.Namespace); err != nil {
+	if err := decodeBody(req.Body, &args.Namespace); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Namespace decoding failed: %v", err)}
 	}
 	if pathName != "" {

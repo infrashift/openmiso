@@ -130,7 +130,7 @@ func (c *Coordinate) Update(args *structs.CoordinateUpdateRequest, reply *struct
 	// Older clients can send coordinates with invalid numeric values like
 	// NaN and Inf. We guard against these coming in, though newer clients
 	// should never send these.
-	if !args.Coord.IsValid() {
+	if args.Coord == nil || !args.Coord.IsValid() {
 		return fmt.Errorf("invalid coordinate")
 	}
 

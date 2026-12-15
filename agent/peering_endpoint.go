@@ -15,7 +15,6 @@ import (
 	external "github.com/infrashift/openmiso/agent/grpc-external"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
-	"github.com/infrashift/openmiso/lib"
 	"github.com/infrashift/openmiso/proto/private/pbpeering"
 )
 
@@ -122,7 +121,7 @@ func (s *HTTPHandlers) PeeringGenerateToken(resp http.ResponseWriter, req *http.
 	}
 
 	var apiRequest api.PeeringGenerateTokenRequest
-	if err := lib.DecodeJSON(req.Body, &apiRequest); err != nil {
+	if err := decodeBody(req.Body, &apiRequest); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Body decoding failed: %v", err)}
 	}
 
@@ -163,7 +162,7 @@ func (s *HTTPHandlers) PeeringEstablish(resp http.ResponseWriter, req *http.Requ
 	}
 
 	var apiRequest api.PeeringEstablishRequest
-	if err := lib.DecodeJSON(req.Body, &apiRequest); err != nil {
+	if err := decodeBody(req.Body, &apiRequest); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Body decoding failed: %v", err)}
 	}
 

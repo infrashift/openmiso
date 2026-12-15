@@ -4,6 +4,7 @@
 package consul
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -54,6 +55,10 @@ func (p *PreparedQuery) Apply(args *structs.PreparedQueryRequest, reply *string)
 		return err
 	}
 	defer metrics.MeasureSince([]string{"prepared-query", "apply"}, time.Now())
+
+	if args.Query == nil {
+		return errors.New("the request must have a prepared query")
+	}
 
 	// Validate the ID. We must create new IDs before applying to the Raft
 	// log since it's not deterministic.

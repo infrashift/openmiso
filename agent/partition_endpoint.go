@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/lib"
 )
 
 // partitionPathPrefix is the path of one partition (ADR-0025).
@@ -70,7 +69,7 @@ func (s *HTTPHandlers) partitionWrite(_ http.ResponseWriter, req *http.Request, 
 	args := structs.PartitionApplyRequest{Datacenter: s.agent.config.Datacenter, Op: structs.PartitionOpUpsert}
 	s.parseDC(req, &args.Datacenter)
 	s.parseToken(req, &args.Token)
-	if err := lib.DecodeJSON(req.Body, &args.Partition); err != nil {
+	if err := decodeBody(req.Body, &args.Partition); err != nil {
 		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Partition decoding failed: %v", err)}
 	}
 	if pathName != "" {

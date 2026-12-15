@@ -603,8 +603,14 @@ func (s *HTTPHandlers) Index(resp http.ResponseWriter, req *http.Request) {
 	}
 }
 
+// decodeBody decodes the JSON body of a request into out. It refuses a null
+// body or a null list item when the result is a nil pointer, because the
+// handlers use these pointers.
 func decodeBody(body io.Reader, out interface{}) error {
-	return lib.DecodeJSON(body, out)
+	if err := lib.DecodeJSON(body, out); err != nil {
+		return err
+	}
+	return refuseNull(out)
 }
 
 // decodeBodyDeprecated is deprecated, please ues decodeBody above.

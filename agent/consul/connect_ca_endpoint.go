@@ -103,6 +103,10 @@ func (s *ConnectCA) ConfigurationSet(
 		return err
 	}
 
+	if args.Config == nil {
+		return errors.New("the request must have a CA configuration")
+	}
+
 	return s.srv.caManager.UpdateConfiguration(args)
 }
 

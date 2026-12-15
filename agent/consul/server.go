@@ -1773,7 +1773,7 @@ func (s *Server) RPC(ctx context.Context, method string, args interface{}, reply
 		metrics.IncrCounter([]string{"client", "rpc", "exceeded"}, 1)
 		return structs.ErrRPCRateExceeded
 	}
-	if err := s.rpcServer.ServeRequest(codec); err != nil {
+	if err := s.serveRPCRequest(s.rpcServer, codec); err != nil {
 		return err
 	}
 	return codec.err

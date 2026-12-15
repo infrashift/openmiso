@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/infrashift/openmiso/agent/structs"
-	"github.com/infrashift/openmiso/lib"
 	"github.com/infrashift/openmiso/types"
 )
 
@@ -43,7 +42,7 @@ func (s *HTTPHandlers) SessionCreate(resp http.ResponseWriter, req *http.Request
 
 	// Handle optional request body
 	if req.ContentLength > 0 {
-		if err := s.rewordUnknownEnterpriseFieldError(lib.DecodeJSON(req.Body, &args.Session)); err != nil {
+		if err := s.rewordUnknownEnterpriseFieldError(decodeBody(req.Body, &args.Session)); err != nil {
 			return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Request decode failed: %v", err)}
 		}
 	}
