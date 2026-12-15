@@ -67,7 +67,59 @@ func parseCUERules(rules string) (*Policy, error) {
 	if err := decodeNamespaceBlocks(v, "namespace_prefix", &p.NamespacePrefixes); err != nil {
 		return nil, err
 	}
+	if err := decodePartitionBlocks(v, "partition", &p.Partitions); err != nil {
+		return nil, err
+	}
+	if err := decodePartitionBlocks(v, "partition_prefix", &p.PartitionPrefixes); err != nil {
+		return nil, err
+	}
 	return p, nil
+}
+
+// partitionStrings gives the string fields of a partition block and their
+// destinations in rule.
+func partitionStrings(rule *PartitionRule) []struct {
+	field string
+	dst   *string
+} {
+	return []struct {
+		field string
+		dst   *string
+	}{{string(ResourceACL), &rule.ACL}, {string(ResourceMesh), &rule.Mesh}, {string(ResourcePeering), &rule.Peering}}
+}
+
+// decodePartitionBlocks adds the blocks of the CUE field name to dst. The
+// blocks keep the order of the text (ADR-0025).
+func decodePartitionBlocks(v cue.Value, name string, dst *[]*PartitionRule) error {
+	f := v.LookupPath(cue.MakePath(cue.Str(name)))
+	if !f.Exists() {
+		return nil
+	}
+	it, err := f.Fields()
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	for it.Next() {
+		label := it.Selector().Unquoted()
+		block := &Policy{}
+		if err := decodeRuleLists(it.Value(), block); err != nil {
+			return fmt.Errorf("%s %q: %w", name, label, err)
+		}
+		rule := &PartitionRule{Name: label, PolicyRules: block.PolicyRules}
+		for _, s := range partitionStrings(rule) {
+			if err := decodeString(it.Value(), s.field, s.dst); err != nil {
+				return fmt.Errorf("%s %q: %w", name, label, err)
+			}
+		}
+		if err := decodeNamespaceBlocks(it.Value(), "namespace", &rule.Namespaces); err != nil {
+			return fmt.Errorf("%s %q: %w", name, label, err)
+		}
+		if err := decodeNamespaceBlocks(it.Value(), "namespace_prefix", &rule.NamespacePrefixes); err != nil {
+			return fmt.Errorf("%s %q: %w", name, label, err)
+		}
+		*dst = append(*dst, rule)
+	}
+	return nil
 }
 
 // decodeNamespaceBlocks adds the blocks of the CUE field name to dst. The

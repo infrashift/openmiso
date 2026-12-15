@@ -60,7 +60,7 @@ func (n *Namespace) Apply(args *structs.NamespaceApplyRequest, reply *structs.Na
 	if err != nil {
 		return err
 	}
-	if err := acl.NamespaceWriteAllowed(authz, args.Namespace.Name); err != nil {
+	if err := acl.NamespaceWriteAllowed(authz, args.Namespace.Partition, args.Namespace.Name); err != nil {
 		return err
 	}
 
@@ -153,7 +153,7 @@ func (n *Namespace) Read(args *structs.NamespaceSpecificRequest, reply *structs.
 	if err != nil {
 		return err
 	}
-	if err := acl.NamespaceReadAllowed(authz, name); err != nil {
+	if err := acl.NamespaceReadAllowed(authz, args.Partition, name); err != nil {
 		return err
 	}
 
@@ -192,7 +192,7 @@ func (n *Namespace) List(args *structs.DCSpecificRequest, reply *structs.Namespa
 			}
 			visible := make([]*structs.Namespace, 0, len(all))
 			for _, ns := range all {
-				if acl.NamespaceReadAllowed(authz, ns.Name) == nil {
+				if acl.NamespaceReadAllowed(authz, ns.Partition, ns.Name) == nil {
 					visible = append(visible, ns)
 				}
 			}

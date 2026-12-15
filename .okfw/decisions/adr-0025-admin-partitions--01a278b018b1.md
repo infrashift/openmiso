@@ -60,6 +60,9 @@ sources:
 - Each partitioned table gets the partition in its index keys, immediately in front of the namespace part at the end of the key. memdb finds each key that starts with the query key. So a query with the wildcard namespace leaves out the namespace part, and a query with the wildcard partition leaves out both parts (OpenMiso decision). Step 2 changed this: the first plan put the partition first.
 - Each partition has its own namespaces. The key of the namespace table is the partition and the name (OpenMiso decision).
 - A node is in a partition. Each key that starts with a node name has the partition in front of the name, after the peer name. A query for one node cannot use the wildcard partition (OpenMiso decision).
+- The rules of a token apply only in the partition of the token. The partition blocks apply only to a token in the `default` partition. The top-level rules of a block apply in the `default` namespace of the partition. Its `namespace` blocks apply in the namespaces of the partition (OpenMiso decision, like ADR-0024).
+- A partition block can have the `acl`, `key`, `node`, `service`, `session`, `mesh` and `peering` rules and the `namespace` blocks. The `operator`, `keyring`, `event`, `query` and `agent` rules are not in a partition block. The `operator`, `keyring`, `event`, `query` and snapshot rules apply to the whole cluster, so only a token in `default` can use them. A policy in another partition cannot have them (OpenMiso decision).
+- A token or a role links only the policies and the roles of its partition (OpenMiso decision).
 - The nodes, the coordinates, the peerings, the virtual IPs and the gateway services move into a partition. The ACL objects, the config entries, KV and the sessions get a partition with their namespace.
 
 ### Steps

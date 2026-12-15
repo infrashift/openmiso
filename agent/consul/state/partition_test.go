@@ -337,3 +337,43 @@ func TestEventSubjectService_Tenancy(t *testing.T) {
 	override := EventSubjectService{Key: "web", overrideKey: "api", overrideNamespace: "team-b", overridePartition: "p2"}
 	require.Equal(t, "p2/team-b/api", override.String())
 }
+
+func TestStore_PartitionACLLinks(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+	require.NoError(t, s.PartitionSet(1, &structs.Partition{Name: "p1"}))
+	require.NoError(t, s.PartitionSet(2, &structs.Partition{Name: "p2"}))
+	p1 := acl.NewEnterpriseMetaWithPartition("p1", "")
+	p2 := acl.NewEnterpriseMetaWithPartition("p2", "")
+
+	defaultID, p1ID, p2ID := testUUID(), testUUID(), testUUID()
+	require.NoError(t, s.ACLPolicySet(3, &structs.ACLPolicy{ID: defaultID, Name: "ops", Rules: `node_prefix "" { policy = "read" }`}))
+	require.NoError(t, s.ACLPolicySet(4, &structs.ACLPolicy{ID: p1ID, Name: "ops", Rules: `node_prefix "" { policy = "write" }`, EnterpriseMeta: p1}))
+	require.NoError(t, s.ACLPolicySet(5, &structs.ACLPolicy{ID: p2ID, Name: "ops", Rules: `node_prefix "" { policy = "write" }`, EnterpriseMeta: p2}))
+	require.ErrorIs(t, s.ACLPolicySet(6, &structs.ACLPolicy{ID: testUUID(), Name: "x", EnterpriseMeta: acl.NewEnterpriseMetaWithPartition("p3", "")}),
+		acl.ErrPartitionNotFound)
+
+	_, p, err := s.ACLPolicyGetByName(nil, "ops", &p1)
+	require.NoError(t, err)
+	require.Equal(t, p1ID, p.ID, "each partition has its own policy names")
+	_, p, err = s.ACLPolicyGetByID(nil, p1ID, &p2)
+	require.NoError(t, err)
+	require.Nil(t, p, "a read by ID in p2 does not find a policy of p1")
+
+	require.NoError(t, s.ACLTokenSet(7, &structs.ACLToken{
+		AccessorID: testUUID(), SecretID: testUUID(), EnterpriseMeta: p1,
+		Policies: []structs.ACLTokenPolicyLink{{ID: p1ID}},
+	}))
+	for _, id := range []string{defaultID, p2ID} {
+		err = s.ACLTokenSet(8, &structs.ACLToken{
+			AccessorID: testUUID(), SecretID: testUUID(), EnterpriseMeta: p1,
+			Policies: []structs.ACLTokenPolicyLink{{ID: id}},
+		})
+		require.ErrorContains(t, err, "no such policy", "a token in p1 links only the policies of p1")
+	}
+	err = s.ACLTokenSet(9, &structs.ACLToken{
+		AccessorID: testUUID(), SecretID: testUUID(),
+		Policies: []structs.ACLTokenPolicyLink{{ID: p1ID}},
+	})
+	require.ErrorContains(t, err, "no such policy", "a token in default cannot link a policy of p1")
+}

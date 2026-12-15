@@ -32,6 +32,26 @@ package acl
 	session_prefix?: [string]: #Rule
 }
 
+// #PartitionPolicy is the set of rules of one partition block (ADR-0025).
+// The top-level rules apply in the default namespace of the partition. The
+// block has no rule for the whole cluster: no agent, event, query, keyring
+// or operator rule.
+#PartitionPolicy: {
+	acl?:              string
+	key?:              [string]: #Rule
+	key_prefix?:       [string]: #Rule
+	node?:             [string]: #Rule
+	node_prefix?:      [string]: #Rule
+	service?:          [string]: #ServiceRule
+	service_prefix?:   [string]: #ServiceRule
+	session?:          [string]: #Rule
+	session_prefix?:   [string]: #Rule
+	mesh?:             string
+	peering?:          string
+	namespace?:        [string]: #NamespacePolicy
+	namespace_prefix?: [string]: #NamespacePolicy
+}
+
 // #Policy is the set of rules of one ACL policy. A definition is closed, so
 // an unknown key is an error.
 #Policy: {
@@ -56,4 +76,6 @@ package acl
 	peering?:        string
 	namespace?:        [string]: #NamespacePolicy
 	namespace_prefix?: [string]: #NamespacePolicy
+	partition?:        [string]: #PartitionPolicy
+	partition_prefix?: [string]: #PartitionPolicy
 }

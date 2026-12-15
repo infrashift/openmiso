@@ -188,11 +188,21 @@ func linkTargetName(tx ReadTxn, kind aclLinkKind, id string, entMeta *acl.Enterp
 	return asType[*structs.ACLPolicy](raw).Name, true, nil
 }
 
-// linkTargetInScope reports whether the owner of a link in the namespace of
-// entMeta can link the target raw. A nil entMeta is the namespace default.
+// linkTargetInScope reports whether the owner of a link in the partition and
+// the namespace of entMeta can link the target raw. A nil entMeta is the
+// namespace default of the default partition. The target must be in the
+// partition of the owner (ADR-0025). In the partition, it must be in the
+// namespace of the owner or in the namespace default (ADR-0024).
 func linkTargetInScope(raw interface{}, entMeta *acl.EnterpriseMeta) bool {
-	target, ok := raw.(namespaceIndexable)
-	assert.That(ok, "an ACL link target has a namespace")
+	target, ok := raw.(enterpriseIndexable)
+	assert.That(ok, "an ACL link target has a partition and a namespace")
+	ownerPartition := ""
+	if entMeta != nil {
+		ownerPartition = entMeta.PartitionOrEmpty()
+	}
+	if acl.NormalizePartition(target.PartitionOrDefault()) != ownerPartition {
+		return false
+	}
 	targetNS := acl.NormalizeNamespace(target.NamespaceOrDefault())
 	if targetNS == "" {
 		return true

@@ -792,11 +792,11 @@ func (policies ACLPolicies) resolveWithCache(cache *ACLCaches, entConf *acl.Conf
 }
 
 func (policies ACLPolicies) Compile(cache *ACLCaches, entConf *acl.Config) (acl.Authorizer, error) {
-	// The namespace of the token changes the authorizer, so it is part of the
-	// key (ADR-0024).
+	// The partition and the namespace of the token change the authorizer,
+	// so they are part of the key (ADR-0024, ADR-0025).
 	cacheKey := policies.HashKey()
-	if entConf != nil && entConf.TokenNamespace != "" {
-		cacheKey += "/" + acl.NormalizeNamespace(entConf.TokenNamespace)
+	if entConf != nil && (entConf.TokenNamespace != "" || entConf.TokenPartition != "") {
+		cacheKey += "/" + acl.NormalizePartition(entConf.TokenPartition) + "/" + acl.NormalizeNamespace(entConf.TokenNamespace)
 	}
 	entry := cache.GetAuthorizer(cacheKey)
 	if entry != nil {

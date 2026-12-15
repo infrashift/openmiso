@@ -159,12 +159,14 @@ func (_ *ACLResolver) resolveLocallyManagedEnterpriseToken(_ string) (structs.AC
 	return nil, nil, false
 }
 
-// setEnterpriseConf sets the namespace of the token in conf. A nil entMeta
-// is the namespace default (ADR-0024).
+// setEnterpriseConf sets the partition and the namespace of the token in
+// conf. A nil entMeta is the namespace default of the default partition
+// (ADR-0024, ADR-0025).
 func setEnterpriseConf(entMeta *acl.EnterpriseMeta, conf *acl.Config) {
-	if entMeta == nil {
-		conf.TokenNamespace = ""
-		return
+	var partition, ns string
+	if entMeta != nil {
+		partition, ns = entMeta.PartitionOrEmpty(), entMeta.NamespaceOrEmpty()
 	}
-	conf.TokenNamespace = entMeta.NamespaceOrEmpty()
+	conf.TokenNamespace = ns
+	conf.TokenPartition = partition
 }

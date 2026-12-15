@@ -104,11 +104,11 @@ func (a *namespacedAuthorizer) chain(ctx *AuthorizerContext) (out [maxNamespaceC
 	return out, n
 }
 
-// NamespaceDecision gives the decision to read or write the namespace name
+// namespaceDecision gives the decision to read or write the namespace name
 // itself (ADR-0024). A token can read its own namespace. The policy of the
 // exact block or of the longest prefix block gives the access. A block
 // without a policy gives read access.
-func (a *namespacedAuthorizer) NamespaceDecision(name string, write bool) EnforcementDecision {
+func (a *namespacedAuthorizer) namespaceDecision(name string, write bool) EnforcementDecision {
 	name = NamespaceOrDefault(NormalizeNamespace(name))
 	if !write && name == NamespaceOrDefault(a.home) {
 		return Allow

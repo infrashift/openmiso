@@ -22,6 +22,9 @@ type EnterpriseConfig struct {
 	// TokenNamespace is the namespace of the token of the authorizer. ""
 	// is the namespace default (ADR-0024).
 	TokenNamespace string
+	// TokenPartition is the partition of the token of the authorizer. ""
+	// is the default partition (ADR-0025).
+	TokenPartition string
 }
 
 // Close releases the resources of the enterprise settings.

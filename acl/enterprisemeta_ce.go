@@ -20,9 +20,9 @@ type EnterpriseMeta struct {
 }
 
 // ToEnterprisePolicyMeta gives the enterprise data of a policy in the same
-// namespace.
+// partition and namespace.
 func (m *EnterpriseMeta) ToEnterprisePolicyMeta() *EnterprisePolicyMeta {
-	return &EnterprisePolicyMeta{Namespace: m.NamespaceOrEmpty()}
+	return &EnterprisePolicyMeta{Namespace: m.NamespaceOrEmpty(), Partition: m.PartitionOrEmpty()}
 }
 
 // DefaultEnterpriseMeta gives the default namespace of the default

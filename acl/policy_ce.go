@@ -14,6 +14,9 @@ type EnterprisePolicyMeta struct {
 	// Namespace is the namespace of the policy. An empty value is the
 	// namespace default (ADR-0024).
 	Namespace string
+	// Partition is the partition of the policy. An empty value is the
+	// default partition (ADR-0025).
+	Partition string
 }
 
 // namespaceOrEmpty gives the namespace of the policy, or "" for the
@@ -23,6 +26,15 @@ func (m *EnterprisePolicyMeta) namespaceOrEmpty() string {
 		return ""
 	}
 	return NormalizeNamespace(m.Namespace)
+}
+
+// partitionOrEmpty gives the partition of the policy, or "" for the default
+// partition. A nil m gives "".
+func (m *EnterprisePolicyMeta) partitionOrEmpty() string {
+	if m == nil {
+		return ""
+	}
+	return NormalizePartition(m.Partition)
 }
 
 // EnterpriseRule holds the enterprise part of a rule. OpenMiso keeps no data
@@ -45,18 +57,46 @@ type NamespaceRule struct {
 	PolicyRules
 }
 
-// EnterprisePolicyRules holds the namespace blocks of a policy.
+// PartitionRule holds the rules of one partition block or one partition
+// prefix block (ADR-0025). The top-level rules of the block apply in the
+// default namespace of the partition. The namespace blocks apply in the
+// namespaces of the partition.
+type PartitionRule struct {
+	// Name is the partition name, or the prefix of a partition_prefix block.
+	Name string
+	// PolicyRules are the rules for the resources in the partition.
+	PolicyRules
+	// Namespaces are the namespace blocks of the partition.
+	Namespaces []*NamespaceRule
+	// NamespacePrefixes are the namespace_prefix blocks of the partition.
+	NamespacePrefixes []*NamespaceRule
+}
+
+// EnterprisePolicyRules holds the namespace and partition blocks of a
+// policy.
 type EnterprisePolicyRules struct {
 	// Namespaces are the namespace blocks.
 	Namespaces []*NamespaceRule
 	// NamespacePrefixes are the namespace_prefix blocks.
 	NamespacePrefixes []*NamespaceRule
+	// Partitions are the partition blocks.
+	Partitions []*PartitionRule
+	// PartitionPrefixes are the partition_prefix blocks.
+	PartitionPrefixes []*PartitionRule
 }
 
-// Check checks the namespace blocks. An exact block needs a valid namespace
-// name. A prefix block can have an empty prefix, which matches each
-// namespace.
+// Check checks the namespace and partition blocks. An exact block needs a
+// valid name. A prefix block can have an empty prefix, which matches each
+// name.
 func (r *EnterprisePolicyRules) Check(conf *Config) error {
+	if err := r.checkNamespaceBlocks(conf); err != nil {
+		return err
+	}
+	return r.checkPartitionBlocks(conf)
+}
+
+// checkNamespaceBlocks checks the namespace blocks.
+func (r *EnterprisePolicyRules) checkNamespaceBlocks(conf *Config) error {
 	for _, ns := range r.Namespaces {
 		if err := ValidateNamespaceName(ns.Name); err != nil {
 			return fmt.Errorf("namespace block: %w", err)
@@ -74,6 +114,36 @@ func (r *EnterprisePolicyRules) Check(conf *Config) error {
 		}
 	}
 	return nil
+}
+
+// checkPartitionBlocks checks the partition blocks.
+func (r *EnterprisePolicyRules) checkPartitionBlocks(conf *Config) error {
+	for _, p := range r.Partitions {
+		if err := ValidatePartitionName(p.Name); err != nil {
+			return fmt.Errorf("partition block: %w", err)
+		}
+		if err := p.check(conf); err != nil {
+			return fmt.Errorf("partition %q: %w", p.Name, err)
+		}
+	}
+	for _, p := range r.PartitionPrefixes {
+		if p.Name != strings.ToLower(p.Name) {
+			return fmt.Errorf("partition_prefix %q: use lowercase letters", p.Name)
+		}
+		if err := p.check(conf); err != nil {
+			return fmt.Errorf("partition_prefix %q: %w", p.Name, err)
+		}
+	}
+	return nil
+}
+
+// check checks the rules of the block and its namespace blocks.
+func (r *PartitionRule) check(conf *Config) error {
+	if err := r.Check(conf); err != nil {
+		return err
+	}
+	inner := EnterprisePolicyRules{Namespaces: r.Namespaces, NamespacePrefixes: r.NamespacePrefixes}
+	return inner.Check(conf)
 }
 
 // check checks the access level of the block and its rules.
@@ -98,7 +168,37 @@ func decodeRules(rules string, _ *Config, meta *EnterprisePolicyMeta) (*Policy, 
 			return nil, err
 		}
 	}
+	if meta.partitionOrEmpty() != "" {
+		if err := checkPartitionedPolicy(p); err != nil {
+			return nil, err
+		}
+	}
 	return p, nil
+}
+
+// errPartitionedPolicyRule is the error of a rule that a policy in a
+// partition other than default cannot have.
+//
+// semscope: allow(NASA-P10-06) a sentinel error.
+var errPartitionedPolicyRule = errors.New("a policy in a partition other than default cannot have this rule")
+
+// checkPartitionedPolicy checks a policy in a partition other than default
+// (ADR-0025). The policy cannot have a partition block, or an operator,
+// keyring, event or query rule. These rules apply to the whole cluster.
+func checkPartitionedPolicy(p *Policy) error {
+	switch {
+	case len(p.Partitions) > 0 || len(p.PartitionPrefixes) > 0:
+		return fmt.Errorf("partition block: %w", errPartitionedPolicyRule)
+	case p.Operator != "":
+		return fmt.Errorf("operator: %w", errPartitionedPolicyRule)
+	case p.Keyring != "":
+		return fmt.Errorf("keyring: %w", errPartitionedPolicyRule)
+	case len(p.Events) > 0 || len(p.EventPrefixes) > 0:
+		return fmt.Errorf("event: %w", errPartitionedPolicyRule)
+	case len(p.PreparedQueries) > 0 || len(p.PreparedQueryPrefixes) > 0:
+		return fmt.Errorf("query: %w", errPartitionedPolicyRule)
+	}
+	return nil
 }
 
 // checkNamespacedPolicy checks a policy in a namespace other than default
@@ -108,6 +208,8 @@ func checkNamespacedPolicy(p *Policy) error {
 	switch {
 	case len(p.Namespaces) > 0 || len(p.NamespacePrefixes) > 0:
 		return fmt.Errorf("namespace block: %w", errNamespacedPolicyRule)
+	case len(p.Partitions) > 0 || len(p.PartitionPrefixes) > 0:
+		return fmt.Errorf("partition block: %w", errNamespacedPolicyRule)
 	case p.Operator != "":
 		return fmt.Errorf("operator: %w", errNamespacedPolicyRule)
 	case p.Keyring != "":

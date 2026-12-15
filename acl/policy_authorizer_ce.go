@@ -15,11 +15,20 @@ func (authz *enterprisePolicyAuthorizer) enforce(_ *EnterpriseRule, _ *Authorize
 }
 
 // NewPolicyAuthorizer merges the policies and gives an Authorizer for them.
-// The top-level rules apply only in the namespace of the token, so each
-// token gets a namespacedAuthorizer (ADR-0024).
+// The top-level rules apply only in the partition and the namespace of the
+// token, so each token gets a partitionedAuthorizer (ADR-0024, ADR-0025).
 func NewPolicyAuthorizer(policies []*Policy, entConfig *Config) (Authorizer, error) {
 	merged := MergePolicies(policies)
-	return newNamespacedAuthorizer(merged, tokenNamespace(entConfig), entConfig)
+	return newPartitionedAuthorizer(merged, tokenPartition(entConfig), tokenNamespace(entConfig), entConfig)
+}
+
+// tokenPartition gives the normal form of the partition of the token of the
+// configuration. A nil conf gives "".
+func tokenPartition(conf *Config) string {
+	if conf == nil {
+		return ""
+	}
+	return NormalizePartition(conf.TokenPartition)
 }
 
 // tokenNamespace gives the normal form of the namespace of the token of the

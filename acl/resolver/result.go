@@ -30,9 +30,15 @@ func (a Result) Identity() structs.ACLIdentity {
 }
 
 // NamespaceDecision gives the decision to read or write the namespace name
-// itself (ADR-0024).
-func (a Result) NamespaceDecision(name string, write bool) acl.EnforcementDecision {
-	return acl.NamespaceDecisionOf(a.Authorizer, name, write)
+// of the partition itself (ADR-0024, ADR-0025).
+func (a Result) NamespaceDecision(partition, name string, write bool) acl.EnforcementDecision {
+	return acl.NamespaceDecisionOf(a.Authorizer, partition, name, write)
+}
+
+// PartitionDecision gives the decision to read or write the partition name
+// itself (ADR-0025).
+func (a Result) PartitionDecision(name string, write bool) acl.EnforcementDecision {
+	return acl.PartitionDecisionOf(a.Authorizer, name, write)
 }
 
 // ToAllowAuthorizer gives an AllowAuthorizer that names the accessor in
