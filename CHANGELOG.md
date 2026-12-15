@@ -94,6 +94,10 @@ change it.
   (ADR-0025).
 - An upstream accepts `destination_partition`. A service resolver accepts a
   partition in a redirect and in a failover target (ADR-0025).
+- An `exported-services` config entry can be in each partition, and a consumer
+  can be a partition. A token of the consumer partition can read the exported
+  service when its own rules give `service:read` and `node:read` for the same
+  names. An export gives no write access (ADR-0025).
 - An auth method in the namespace `default` accepts `NamespaceRules`. The
   first rule that matches the identity of a login gives the namespace of the
   new token (ADR-0024).
@@ -123,7 +127,6 @@ change it.
 - A terminating gateway wildcard with a namespace links the services of that namespace (ADR-0024).
 - A match by source now finds an intention with the source `*/*`, each service in each namespace. A match by destination already found it (ADR-0024).
 - A request with a partition that does not exist gets the error `partition not found`. Before, the server ignored the `Partition` field of a request body (ADR-0025).
-- An `exported-services` consumer with a partition gets the error `partition consumers are not supported yet`. Before, the server accepted the consumer and did not use it (ADR-0025).
 - `api`: `DefaultConfigWithLogger` and `watch.Plan.Logger` take a `*slog.Logger`. Before, they took a go-hclog logger.
 - `connect`: `Config.Logger` and the functions that make a `Service` take a `*slog.Logger`. Before, they took a go-hclog logger. In `connect/proxy`, the functions that make a listener or a config watcher also take a `*slog.Logger`, and `NewUpstreamListener` takes a pointer to its `UpstreamConfig`.
 - `api/watch`: `Plan.RunWithClientAndLogger` takes a `*slog.Logger`. It replaces `RunWithClientAndHclog` and the old `RunWithClientAndLogger`, which took a `*log.Logger`. A plan with no logger writes to `slog.Default`.

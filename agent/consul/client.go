@@ -136,7 +136,7 @@ func NewClient(config *Config, deps Deps) (*Client, error) {
 		Logger:          c.logger,
 		DisableDuration: aclClientDisabledTTL,
 		CacheConfig:     clientACLCacheConfig,
-		ACLConfig:       newACLConfig(&partitionInfoNoop{}, c.logger),
+		ACLConfig:       newACLConfig(nil, c.logger),
 		Tokens:          deps.Tokens,
 	}
 	var err error

@@ -1134,9 +1134,3 @@ func filterACL(r *ACLResolver, tokenSecretID string, subj interface{}) error {
 	filterACLWithAuthorizer(r.logger, authorizer, subj)
 	return nil
 }
-
-type partitionInfoNoop struct{}
-
-func (p *partitionInfoNoop) ExportsForPartition(partition string) acl.ExportedServices {
-	return acl.ExportedServices{}
-}

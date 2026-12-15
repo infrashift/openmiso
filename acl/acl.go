@@ -31,18 +31,20 @@ type Config struct {
 	EnterpriseConfig
 }
 
-// ExportFetcher gives the services that a partition exports.
-type ExportFetcher interface {
-	// ExportsForPartition gives the exported services of a partition.
-	ExportsForPartition(partition string) ExportedServices
-}
+// SidecarProxySuffix is the end of the name of the sidecar proxy of a
+// service. An export of a service also exports its sidecar proxy.
+const SidecarProxySuffix = "-sidecar-proxy"
 
-// ExportedServices holds the services that a partition exports.
-type ExportedServices struct {
-	// Data maps a namespace to a service to the partitions that get the
-	// service. It also has the names of the sidecar proxies. For example,
-	// when "web" is in the map, "web-sidecar-proxy" is also in the map.
-	Data map[string]map[string][]string
+// ExportFetcher reads the exported services of the partitions (ADR-0025).
+// Each function reads the current exports, so an authorizer in a cache uses
+// each change of the exports.
+type ExportFetcher interface {
+	// ServiceExported reports whether the partition exports the service in
+	// the namespace ns to the partition consumer.
+	ServiceExported(partition, ns, service, consumer string) bool
+	// NodeExported reports whether the node in the partition has an instance
+	// of a service that the partition exports to the partition consumer.
+	NodeExported(partition, node, consumer string) bool
 }
 
 // GetWildcardName gives the wildcard name of the configuration. When c is

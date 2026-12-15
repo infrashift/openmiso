@@ -51,8 +51,8 @@ func validateInnerEnterpriseMeta(_, _ *acl.EnterpriseMeta) error {
 }
 
 func validateExportedServicesName(name string) error {
-	if name != "default" {
-		return fmt.Errorf(`exported-services Name must be "default"`)
+	if err := acl.ValidatePartitionName(name); err != nil {
+		return fmt.Errorf("exported-services Name must be the name of the partition: %w", err)
 	}
 	return nil
 }

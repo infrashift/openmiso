@@ -115,6 +115,20 @@ A client agent in a partition puts a request with no partition into its partitio
 - 7c: the partition consumers of `exported-services`.
 - 7d: the partition in the SPIFFE IDs and the SNI names.
 
+#### Design of batch 7c (OpenMiso decision)
+
+The documents say that an export to a partition makes the service available in that partition. They also say that a read needs a token in the partition of the query, with `service:read` and `node:read`. They do not say that the export changes the rules of a token. The rules of a token apply only in its own partition (see Decision). So the export must give a limited read to the tokens of the consumer partition. These are the rules:
+
+- The `exported-services` entry of partition A can name partition B as a consumer. The name must be valid. The wildcard and A itself are not valid.
+- A token of B can read the service S in namespace N of A, and its sidecar proxy, when two conditions are true. A exports N/S to B, and the rules of the token give `service:read` for S in namespace N of B.
+- A token of B can read a node of A when two conditions are true. The node has an instance of a service that A exports to B. Also, the rules of the token give `node:read` for the node name in B.
+- The export gives only read access. It does not give `service:write`, `intention:read` or any other access in A. The read access is the full `service:read` access to S. It includes the config entries with the name S and the discovery chain of S in A.
+- An export adds access only when the rules of the token give no decision for A. So a `deny` rule in a partition block has precedence over an export.
+- An exact export has precedence over a wildcard export, as with the exports to a peer. A wildcard does not export the service of the servers (`miso`). A service that comes from a peer is not an export.
+- Only the servers use these rules, because they read the exports from the state store. The rules read the current exports at each check, so each new request uses a change of the exports.
+- A change of the exports closes the event subscriptions of the tokens in the old and the new consumer partitions. The subscribers then connect again and get a new snapshot. A query that waits for an index does not stop for a change of the exports. It uses the change when it returns.
+- The name of an `exported-services` entry is the name of its partition. The partition of the entry must exist. The consumer partition can be absent. If an operator makes a partition with that name later, the export applies to it.
+
 ### End conditions
 
 - For each partitioned table, a test shows that a token in one partition cannot read or write the objects of another partition.

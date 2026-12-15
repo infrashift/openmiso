@@ -1289,7 +1289,9 @@ func (a ServiceAddress) ToAPIServiceAddress() api.ServiceAddress {
 	return api.ServiceAddress{Address: a.Address, Port: a.Port}
 }
 
-const SidecarProxySuffix = "-sidecar-proxy"
+// SidecarProxySuffix is the end of the name of the sidecar proxy of a
+// service.
+const SidecarProxySuffix = acl.SidecarProxySuffix
 
 // NodeService is a service provided by a node
 type NodeService struct {

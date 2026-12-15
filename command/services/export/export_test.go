@@ -95,22 +95,6 @@ func TestExportCommand(t *testing.T) {
 		require.Contains(t, ui.ErrorWriter.String(), "Error reading config entry exported-services/other")
 	})
 
-	// TODO(ADR-0025): step 7 accepts a partition consumer.
-	t.Run("a partition consumer is refused", func(t *testing.T) {
-		ui := cli.NewMockUi()
-		cmd := New(ui)
-
-		args := []string{
-			"-http-addr=" + a.HTTPAddr(),
-			"-name=testservice",
-			"-consumer-partitions=a,b",
-		}
-
-		code := cmd.Run(args)
-		require.Equal(t, 1, code)
-		require.Contains(t, ui.ErrorWriter.String(), "partition consumers are not supported yet")
-	})
-
 	t.Run("initial config entry should be created w/ peers", func(t *testing.T) {
 		ui := cli.NewMockUi()
 		cmd := New(ui)
@@ -148,6 +132,44 @@ func TestExportCommand(t *testing.T) {
 		code = New(ui).Run(args)
 		require.Equal(t, 0, code)
 		require.Contains(t, ui.OutputWriter.String(), `Successfully exported service "testservice" to cluster peers "c"`)
+	})
+
+	// An export to a partition is valid since ADR-0025 batch 7c.
+	t.Run("a partition can be a consumer", func(t *testing.T) {
+		ui := cli.NewMockUi()
+
+		args := []string{
+			"-http-addr=" + a.HTTPAddr(),
+			"-name=partitioned",
+			"-consumer-partitions=a,b",
+		}
+
+		code := New(ui).Run(args)
+		require.Equal(t, 0, code, "err: %s", ui.ErrorWriter.String())
+		require.Contains(t, ui.OutputWriter.String(), `Successfully exported service "partitioned" to partitions "a,b"`)
+
+		entry, _, err := a.Client().ConfigEntries().Get(api.ExportedServices, "default", nil)
+		require.NoError(t, err)
+		exports, ok := entry.(*api.ExportedServicesConfigEntry)
+		require.True(t, ok)
+		require.Contains(t, exports.Services, api.ExportedService{
+			Name:      "partitioned",
+			Consumers: []api.ServiceConsumer{{Partition: "a"}, {Partition: "b"}},
+		})
+	})
+
+	t.Run("a partition cannot be its own consumer", func(t *testing.T) {
+		ui := cli.NewMockUi()
+
+		args := []string{
+			"-http-addr=" + a.HTTPAddr(),
+			"-name=partitioned",
+			"-consumer-partitions=default",
+		}
+
+		code := New(ui).Run(args)
+		require.Equal(t, 1, code)
+		require.Contains(t, ui.ErrorWriter.String(), "a partition cannot export a service to itself")
 	})
 }
 

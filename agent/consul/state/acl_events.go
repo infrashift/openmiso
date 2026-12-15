@@ -6,6 +6,7 @@ package state
 import (
 	memdb "github.com/hashicorp/go-memdb"
 
+	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/consul/stream"
 	"github.com/infrashift/openmiso/agent/structs"
 )
@@ -42,8 +43,52 @@ func aclChangeSecretIDs(tx ReadTxn, change memdb.Change) ([]string, error) {
 		return appendSecretIDsFromTokenIterator(nil, tokens), nil
 	case tableACLPolicies:
 		return aclPolicySecretIDs(tx, asType[*structs.ACLPolicy](changeObject(change)))
+	case tableConfigEntries:
+		return exportChangeSecretIDs(tx, change)
 	}
 	return nil, nil
+}
+
+// exportChangeSecretIDs gives the secret IDs of the tokens in each partition
+// that is a consumer before or after the change of an exported-services
+// entry. An export gives read access to those tokens (ADR-0025).
+func exportChangeSecretIDs(tx ReadTxn, change memdb.Change) ([]string, error) {
+	consumers := make(map[string]struct{})
+	addConsumerPartitions(consumers, change.Before)
+	addConsumerPartitions(consumers, change.After)
+
+	var secretIDs []string
+	for partition := range consumers {
+		entMeta := acl.NewEnterpriseMetaWithPartition(partition, acl.WildcardName)
+		tokens, err := aclTokenListAll(tx, &entMeta)
+		if err != nil {
+			return nil, err
+		}
+		secretIDs = appendSecretIDsFromTokenIterator(secretIDs, tokens)
+		if acl.IsDefaultPartition(partition) {
+			// A subscriber with no token uses the anonymous token, which is
+			// in the default partition.
+			secretIDs = append(secretIDs, "")
+		}
+	}
+	return secretIDs, nil
+}
+
+// addConsumerPartitions adds each partition that is a consumer of the config
+// entry raw to consumers. It does nothing for an entry of another kind and
+// for nil.
+func addConsumerPartitions(consumers map[string]struct{}, raw interface{}) {
+	entry, ok := raw.(*structs.ExportedServicesConfigEntry)
+	if !ok {
+		return
+	}
+	for _, svc := range entry.Services {
+		for _, c := range svc.Consumers {
+			if c.Partition != "" {
+				consumers[acl.PartitionOrDefault(c.Partition)] = struct{}{}
+			}
+		}
+	}
 }
 
 // aclPolicySecretIDs gives the secret IDs of the tokens that link to the

@@ -38,23 +38,46 @@ func TestExportedServicesConfigEntry_CE(t *testing.T) {
 				},
 			},
 		},
+		"normalize: names of partitions (ADR-0025)": {
+			entry: &ExportedServicesConfigEntry{
+				Name: "P1",
+				Services: []ExportedService{
+					{Name: "web", Consumers: []ServiceConsumer{{Partition: "P2"}, {Partition: "Default"}, {Peer: "Bar"}}},
+				},
+			},
+			expected: &ExportedServicesConfigEntry{
+				Name: "p1",
+				Services: []ExportedService{
+					{Name: "web", Consumers: []ServiceConsumer{{Partition: "p2"}, {Partition: "default"}, {Peer: "Bar"}}},
+				},
+				EnterpriseMeta: *DefaultEnterpriseMetaInPartition("p1"),
+			},
+		},
 		"validate: empty name": {
 			entry: &ExportedServicesConfigEntry{
 				Name: "",
 			},
-			validateErr: `exported-services Name must be "default"`,
+			validateErr: `exported-services Name must be the name of the partition`,
 		},
 		"validate: wildcard name": {
 			entry: &ExportedServicesConfigEntry{
 				Name: WildcardSpecifier,
 			},
-			validateErr: `exported-services Name must be "default"`,
+			validateErr: `exported-services Name must be the name of the partition`,
 		},
-		"validate: other name": {
+		"validate: consumer partition that is not valid": {
 			entry: &ExportedServicesConfigEntry{
-				Name: "foo",
+				Name:     "default",
+				Services: []ExportedService{{Name: "web", Consumers: []ServiceConsumer{{Partition: "ap_1"}}}},
 			},
-			validateErr: `exported-services Name must be "default"`,
+			validateErr: `Services[0].Consumers[0]: invalid partition name "ap_1"`,
+		},
+		"validate: export to its own partition": {
+			entry: &ExportedServicesConfigEntry{
+				Name:     "p1",
+				Services: []ExportedService{{Name: "web", Consumers: []ServiceConsumer{{Partition: "P1"}}}},
+			},
+			validateErr: `Services[0].Consumers[0]: a partition cannot export a service to itself`,
 		},
 		"validate: sameness groups are enterprise only": {
 			entry: &ExportedServicesConfigEntry{

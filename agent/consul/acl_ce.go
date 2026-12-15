@@ -26,14 +26,45 @@ func (s *Server) replicationEnterpriseMeta() *acl.EnterpriseMeta {
 	return structs.ReplicationEnterpriseMeta()
 }
 
+// serverPartitionInfo gives the exports from the state store of the server.
 func serverPartitionInfo(s *Server) acl.ExportFetcher {
-	return &partitionInfoNoop{}
+	return &serverExports{srv: s}
 }
 
-func newACLConfig(_ acl.ExportFetcher, _ *slog.Logger) *acl.Config {
+// newACLConfig gives the ACL configuration of the resolver. A nil exports
+// means that an export gives no access.
+func newACLConfig(exports acl.ExportFetcher, _ *slog.Logger) *acl.Config {
 	return &acl.Config{
-		WildcardName: structs.WildcardSpecifier,
+		WildcardName:     structs.WildcardSpecifier,
+		EnterpriseConfig: acl.EnterpriseConfig{Exports: exports},
 	}
+}
+
+// serverExports reads the exported services from the state store of a
+// server (ADR-0025). After an error it gives false, so an error gives no
+// access.
+type serverExports struct {
+	srv *Server
+}
+
+// ServiceExported implements acl.ExportFetcher.
+func (e *serverExports) ServiceExported(partition, ns, service, consumer string) bool {
+	ok, err := e.srv.fsm.State().ServiceExportedToPartition(partition, ns, service, consumer)
+	if err != nil {
+		e.srv.logger.Error("failed to read the exported services", "partition", acl.PartitionOrDefault(partition), "error", err)
+		return false
+	}
+	return ok
+}
+
+// NodeExported implements acl.ExportFetcher.
+func (e *serverExports) NodeExported(partition, node, consumer string) bool {
+	ok, err := e.srv.fsm.State().NodeExportedToPartition(partition, node, consumer)
+	if err != nil {
+		e.srv.logger.Error("failed to read the exported services of a node", "partition", acl.PartitionOrDefault(partition), "node", node, "error", err)
+		return false
+	}
+	return ok
 }
 
 // identitySecret gives the secret of the identity, or "" for no identity.

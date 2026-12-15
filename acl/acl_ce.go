@@ -25,6 +25,9 @@ type EnterpriseConfig struct {
 	// TokenPartition is the partition of the token of the authorizer. ""
 	// is the default partition (ADR-0025).
 	TokenPartition string
+	// Exports reads the exported services of the other partitions. With nil,
+	// an export gives no access (ADR-0025).
+	Exports ExportFetcher
 }
 
 // Close releases the resources of the enterprise settings.

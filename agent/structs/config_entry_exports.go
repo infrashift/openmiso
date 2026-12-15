@@ -73,11 +73,21 @@ func (e *ExportedServicesConfigEntry) Normalize() error {
 	if e == nil {
 		return fmt.Errorf("config entry is nil")
 	}
+	if e.Name != "" {
+		e.Name = acl.PartitionOrDefault(e.Name)
+	}
 	e.EnterpriseMeta = *DefaultEnterpriseMetaInPartition(e.Name)
 	e.EnterpriseMeta.Normalize()
 
 	for i := range e.Services {
 		e.Services[i].Namespace = acl.NormalizeNamespace(e.Services[i].Namespace)
+		for j := range e.Services[i].Consumers {
+			// An empty partition stays empty, because the consumer is not a
+			// partition then.
+			if c := &e.Services[i].Consumers[j]; c.Partition != "" {
+				c.Partition = acl.PartitionOrDefault(c.Partition)
+			}
+		}
 	}
 
 	return nil

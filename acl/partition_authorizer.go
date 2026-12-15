@@ -31,6 +31,9 @@ type partitionedAuthorizer struct {
 	exact map[string]*namespacedAuthorizer
 	// prefixes has the partition_prefix blocks, the longest prefix first.
 	prefixes []partitionPrefixAuthorizer
+	// exports reads the exported services of the other partitions. It is nil
+	// when the exports give no access.
+	exports ExportFetcher
 }
 
 // maxPartitionChain is the maximum number of authorizers for one partition:
@@ -47,6 +50,9 @@ func newPartitionedAuthorizer(merged *Policy, home, homeNS string, conf *Config)
 		return nil, err
 	}
 	a := &partitionedAuthorizer{home: home, homeAuthz: homeAuthz, exact: make(map[string]*namespacedAuthorizer)}
+	if conf != nil {
+		a.exports = conf.Exports
+	}
 	if home != "" {
 		return a, nil
 	}
@@ -345,8 +351,21 @@ func (a *partitionedAuthorizer) KeyWritePrefix(name string, ctx *AuthorizerConte
 	return Default
 }
 
-// NodeRead uses the rules of the partition of the context.
+// NodeRead uses the rules of the partition of the context. When they give no
+// decision, an export of that partition can give read access.
 func (a *partitionedAuthorizer) NodeRead(name string, ctx *AuthorizerContext) EnforcementDecision {
+	if d := a.nodeReadByRules(name, ctx); d != Default {
+		return d
+	}
+	if a.exportedNodeRead(name, ctx) {
+		return Allow
+	}
+	return Default
+}
+
+// nodeReadByRules gives the decision of the rules of the partition of the
+// context, without the exports.
+func (a *partitionedAuthorizer) nodeReadByRules(name string, ctx *AuthorizerContext) EnforcementDecision {
 	chain, n := a.chain(ctx)
 	for i := range n {
 		if d := chain[i].NodeRead(name, ctx); d != Default {
@@ -367,8 +386,21 @@ func (a *partitionedAuthorizer) NodeWrite(name string, ctx *AuthorizerContext) E
 	return Default
 }
 
-// ServiceRead uses the rules of the partition of the context.
+// ServiceRead uses the rules of the partition of the context. When they give
+// no decision, an export of that partition can give read access.
 func (a *partitionedAuthorizer) ServiceRead(name string, ctx *AuthorizerContext) EnforcementDecision {
+	if d := a.serviceReadByRules(name, ctx); d != Default {
+		return d
+	}
+	if a.exportedServiceRead(name, ctx) {
+		return Allow
+	}
+	return Default
+}
+
+// serviceReadByRules gives the decision of the rules of the partition of the
+// context, without the exports.
+func (a *partitionedAuthorizer) serviceReadByRules(name string, ctx *AuthorizerContext) EnforcementDecision {
 	chain, n := a.chain(ctx)
 	for i := range n {
 		if d := chain[i].ServiceRead(name, ctx); d != Default {
