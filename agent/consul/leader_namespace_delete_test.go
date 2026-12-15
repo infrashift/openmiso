@@ -13,35 +13,48 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/authmethod/testauth"
 	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/structs"
+	"github.com/infrashift/openmiso/api"
 	msgpackrpc "github.com/infrashift/openmiso/internal/msgpackrpc"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/infrashift/openmiso/testrpc"
 )
 
 // fillTestNamespace writes one object of each kind into the namespace of
-// entMeta.
+// entMeta. In a partition other than default, the service and the session
+// are on the node "node-<partition>" of the partition.
 func fillTestNamespace(t *testing.T, srv *Server, codec rpc.ClientCodec, token string, entMeta acl.EnterpriseMeta) {
 	t.Helper()
-	ns := entMeta.NamespaceOrEmpty()
+	node := srv.config.NodeName
+	if p := entMeta.PartitionOrEmpty(); p != "" {
+		node = "node-" + p
+	}
 
 	reg := structs.RegisterRequest{
-		Datacenter: "dc1", Node: srv.config.NodeName, Address: "127.0.0.1",
-		Service:      &structs.NodeService{ID: "web", Service: "web", Port: 80, EnterpriseMeta: entMeta},
-		Check:        &structs.HealthCheck{CheckID: "web-alive", Name: "web-alive", ServiceID: "web", EnterpriseMeta: entMeta},
-		WriteRequest: structs.WriteRequest{Token: token},
+		Datacenter: "dc1", Node: node, Address: "127.0.0.1",
+		Service:        &structs.NodeService{ID: "web", Service: "web", Port: 80, EnterpriseMeta: entMeta},
+		Check:          &structs.HealthCheck{CheckID: "web-alive", Name: "web-alive", ServiceID: "web", EnterpriseMeta: entMeta},
+		EnterpriseMeta: acl.NewEnterpriseMetaWithPartition(entMeta.PartitionOrEmpty(), ""),
+		WriteRequest:   structs.WriteRequest{Token: token},
 	}
 	var ignored struct{}
 	require.NoError(t, msgpackrpc.CallWithCodec(codec, "Catalog.Register", &reg, &ignored))
 
 	sess := structs.SessionRequest{
 		Datacenter: "dc1", Op: structs.SessionCreate,
-		Session:      structs.Session{Node: srv.config.NodeName, EnterpriseMeta: entMeta},
+		Session:      structs.Session{Node: node, EnterpriseMeta: entMeta},
 		WriteRequest: structs.WriteRequest{Token: token},
 	}
 	var sessionID string
 	require.NoError(t, msgpackrpc.CallWithCodec(codec, "Session.Apply", &sess, &sessionID))
 
-	require.NoError(t, testKVSet(codec, token, ns, "app/config"))
+	kv := structs.KVSRequest{
+		Datacenter:   "dc1",
+		Op:           api.KVSet,
+		DirEnt:       structs.DirEntry{Key: "app/config", Value: []byte("v"), EnterpriseMeta: entMeta},
+		WriteRequest: structs.WriteRequest{Token: token},
+	}
+	var kvOK bool
+	require.NoError(t, msgpackrpc.CallWithCodec(codec, "KVS.Apply", &kv, &kvOK))
 
 	for _, entry := range []structs.ConfigEntry{
 		&structs.ServiceConfigEntry{Kind: structs.ServiceDefaults, Name: "web", Protocol: "http", EnterpriseMeta: entMeta},
@@ -221,4 +234,60 @@ func leaderOf(t require.TestingT, servers []*Server) *Server {
 	}
 	require.Fail(t, "no leader")
 	return nil
+}
+
+// TestLeader_PartitionDeletion checks that the leader deletes the data of
+// a partition with a delete request, and then the partition (ADR-0025
+// step 5). The data of the other partitions stays.
+func TestLeader_PartitionDeletion(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	_, srv, codec := testACLServerWithConfig(t, nil, false)
+	t.Cleanup(func() {
+		if err := codec.Close(); err != nil {
+			t.Logf("failed to close the RPC client: %v", err)
+		}
+	})
+	testrpc.WaitForLeader(t, srv.RPC, "dc1")
+	root := TestDefaultInitialManagementToken
+
+	for _, name := range []string{"p1", "p2"} {
+		_, err := testPartitionApply(codec, root, structs.PartitionOpUpsert, &structs.Partition{Name: name})
+		require.NoError(t, err)
+		_, err = testNamespaceApply(codec, root, structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a", Partition: name})
+		require.NoError(t, err)
+		fillTestNamespace(t, srv, codec, root, acl.NewEnterpriseMetaWithPartition(name, ""))
+		fillTestNamespace(t, srv, codec, root, acl.NewEnterpriseMetaWithPartition(name, "team-a"))
+	}
+	p1Default := acl.NewEnterpriseMetaWithPartition("p1", "")
+	p1TeamA := acl.NewEnterpriseMetaWithPartition("p1", "team-a")
+	p2TeamA := acl.NewEnterpriseMetaWithPartition("p2", "team-a")
+	before := namespaceDataCount(t, srv, &p2TeamA)
+	require.Positive(t, before)
+	require.Positive(t, namespaceDataCount(t, srv, &p1Default))
+
+	_, err := testPartitionApply(codec, root, structs.PartitionOpDelete, &structs.Partition{Name: "p1"})
+	require.NoError(t, err)
+
+	retry.Run(t, func(r *retry.R) {
+		_, p, getErr := srv.fsm.State().PartitionGet(nil, "p1")
+		require.NoError(r, getErr)
+		require.Nil(r, p, "the leader deletes the partition when no data stays")
+	})
+	st := srv.fsm.State()
+	require.Zero(t, namespaceDataCount(t, srv, &p1Default))
+	require.Zero(t, namespaceDataCount(t, srv, &p1TeamA))
+	_, nodes, err := st.Nodes(nil, &p1Default, "")
+	require.NoError(t, err)
+	require.Empty(t, nodes)
+	_, ns, err := st.NamespaceGet(nil, "p1", "team-a")
+	require.NoError(t, err)
+	require.Nil(t, ns)
+	require.Equal(t, before, namespaceDataCount(t, srv, &p2TeamA), "the data of other partitions stays")
+
+	_, err = testPartitionApply(codec, root, structs.PartitionOpUpsert, &structs.Partition{Name: "p1"})
+	require.NoError(t, err, "the name can be used again")
 }

@@ -60,8 +60,7 @@ func (s *Server) runNamespaceDeletions(ctx context.Context) error {
 	for ctx.Err() == nil {
 		ws := memdb.NewWatchSet()
 		st := s.fsm.State()
-		// TODO(ADR-0025): step 5 deletes the namespaces of each partition.
-		_, all, err := st.NamespaceList(ws, "")
+		_, all, err := st.NamespaceList(ws, acl.WildcardPartitionName)
 		if err != nil {
 			logger.Warn("cannot list the namespaces", "error", err)
 			waitOrDone(ctx, namespaceDeleteRetryWait)
@@ -71,22 +70,35 @@ func (s *Server) runNamespaceDeletions(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		partPending, partProgress, err := s.partitionDeletionRound(ctx, limiter, ws)
+		if err != nil {
+			return err
+		}
 		ws.Add(st.AbandonCh())
-		switch {
-		case !pending:
-			if err := ws.WatchCtx(ctx); err != nil {
-				return err
-			}
-		case !progress:
-			watchCtx, cancel := context.WithTimeout(ctx, namespaceDeleteRetryWait)
-			watchErr := ws.WatchCtx(watchCtx) // A timeout starts the next round.
-			cancel()
-			if watchErr != nil && ctx.Err() != nil {
-				return ctx.Err()
-			}
+		if err := waitForDeletionWork(ctx, ws, pending || partPending, progress || partProgress); err != nil {
+			return err
 		}
 	}
 	return ctx.Err()
+}
+
+// waitForDeletionWork waits before the next round of the delete routine.
+// Without pending work, it waits for a change of ws. When a round made no
+// progress, it waits for a change of ws or for namespaceDeleteRetryWait.
+// It gives an error only at the end of ctx.
+func waitForDeletionWork(ctx context.Context, ws memdb.WatchSet, pending, progress bool) error {
+	switch {
+	case !pending:
+		return ws.WatchCtx(ctx)
+	case !progress:
+		watchCtx, cancel := context.WithTimeout(ctx, namespaceDeleteRetryWait)
+		watchErr := ws.WatchCtx(watchCtx) // A timeout starts the next round.
+		cancel()
+		if watchErr != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 // namespaceDeletionRound does one delete step for each namespace with a
@@ -103,14 +115,14 @@ func (s *Server) namespaceDeletionRound(ctx context.Context, logger *slog.Logger
 		if err := limiter.Wait(ctx); err != nil {
 			return pending, progress, err
 		}
-		stepErr := s.namespaceDeleteStep(ctx, ns.Name)
+		stepErr := s.namespaceDeleteStep(ctx, ns.Partition, ns.Name)
 		switch {
 		case stepErr == nil:
 			progress = true
 		case !errors.Is(stepErr, errNoNamespaceDeleteProgress):
-			logger.Warn("cannot delete the data of the namespace", "namespace", ns.Name, "error", stepErr)
+			logger.Warn("cannot delete the data of the namespace", "partition", ns.Partition, "namespace", ns.Name, "error", stepErr)
 		default:
-			entMeta := structs.NewEnterpriseMetaInDefaultPartition(ns.Name)
+			entMeta := acl.NewEnterpriseMetaWithPartition(ns.Partition, ns.Name)
 			if _, watchErr := namespaceHasData(s.fsm.State(), ws, &entMeta); watchErr != nil {
 				logger.Warn("cannot watch the data of the namespace", "namespace", ns.Name, "error", watchErr)
 			}
@@ -129,40 +141,50 @@ func waitOrDone(ctx context.Context, d time.Duration) {
 	}
 }
 
-// namespaceDeleteStep does one raft write for the namespace name. It
-// deletes the catalog, session and KV data first, then the config
-// entries, then the ACL data, and last the namespace. A secondary
-// datacenter deletes only its own data: the primary datacenter owns the
-// config entries and the global ACL data. A secondary datacenter deletes
-// the namespace after the primary datacenter deleted it.
-func (s *Server) namespaceDeleteStep(ctx context.Context, name string) error {
+// namespaceDeleteStep does one raft write for the namespace name of the
+// partition. It deletes the data of the namespace first (see
+// tenancyDataStep), and last the namespace. A secondary datacenter deletes
+// only its own data: the primary datacenter owns the config entries and
+// the global ACL data. A secondary datacenter deletes the namespace after
+// the primary datacenter deleted it. Only the primary datacenter has
+// partitions other than default.
+func (s *Server) namespaceDeleteStep(ctx context.Context, partition, name string) error {
 	st := s.fsm.State()
-	entMeta := structs.NewEnterpriseMetaInDefaultPartition(name)
+	entMeta := acl.NewEnterpriseMetaWithPartition(partition, name)
 	primary := s.InPrimaryDatacenter()
 
-	ops, err := namespaceDataOps(st, &entMeta)
-	if err != nil {
+	if done, err := s.tenancyDataStep(st, &entMeta, primary); done || err != nil {
 		return err
-	}
-	if len(ops) > 0 {
-		return s.applyNamespaceTxn(ops)
-	}
-	if primary {
-		if done, cfgErr := s.deleteNamespaceConfigEntry(st, &entMeta); done || cfgErr != nil {
-			return cfgErr
-		}
-	}
-	if done, aclErr := s.deleteNamespaceACLData(st, &entMeta, primary); done || aclErr != nil {
-		return aclErr
 	}
 	if !primary {
 		return s.deleteReplicatedNamespace(ctx, st, name)
 	}
-	_, err = s.raftApply(structs.NamespaceDeleteRequestType, &structs.NamespaceDeleteRequest{Name: name})
+	_, err := s.raftApply(structs.NamespaceDeleteRequestType, &structs.NamespaceDeleteRequest{Name: name, Partition: partition})
 	if err == nil {
-		s.loggers.Named(logging.Namespace).Info("deleted the namespace", "namespace", name)
+		s.loggers.Named(logging.Namespace).Info("deleted the namespace", "partition", partition, "namespace", name)
 	}
 	return err
+}
+
+// tenancyDataStep does one raft write for the data of the namespace of
+// entMeta. It deletes the catalog, session and KV data first, then the
+// config entries, then the ACL data. done is true when it applied a write.
+// A secondary datacenter does not delete the config entries and the global
+// ACL data.
+func (s *Server) tenancyDataStep(st *state.Store, entMeta *acl.EnterpriseMeta, primary bool) (done bool, err error) {
+	ops, err := namespaceDataOps(st, entMeta)
+	if err != nil {
+		return false, err
+	}
+	if len(ops) > 0 {
+		return true, s.applyNamespaceTxn(ops)
+	}
+	if primary {
+		if cfgDone, cfgErr := s.deleteNamespaceConfigEntry(st, entMeta); cfgDone || cfgErr != nil {
+			return cfgDone, cfgErr
+		}
+	}
+	return s.deleteNamespaceACLData(st, entMeta, primary)
 }
 
 // deleteReplicatedNamespace deletes the namespace name in a secondary

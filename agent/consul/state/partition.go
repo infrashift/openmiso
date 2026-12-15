@@ -118,9 +118,11 @@ func partitionSetTxn(tx WriteTxn, idx uint64, p *structs.Partition) error {
 	return nil
 }
 
-// PartitionDelete removes the row of a partition. It does not remove the
-// data of the partition: the delete routine does that first (ADR-0025 step
-// 5). A delete of a partition that is not there does nothing.
+// PartitionDelete removes the row of a partition, and the row of its
+// default namespace if there is one. It does not remove the other data of
+// the partition: the delete routine does that first (ADR-0025 step 5). It
+// refuses while the partition has a namespace other than default. A delete
+// of a partition that is not there does nothing.
 func (s *Store) PartitionDelete(idx uint64, name string) error {
 	tx := s.db.WriteTxn(idx)
 	defer tx.Abort()
@@ -136,6 +138,9 @@ func (s *Store) PartitionDelete(idx uint64, name string) error {
 	if existing == nil {
 		return nil
 	}
+	if err := deletePartitionNamespacesTxn(tx, idx, name); err != nil {
+		return err
+	}
 	if err := tx.Delete(tablePartitions, existing); err != nil {
 		return fmt.Errorf("failed deleting partition: %w", err)
 	}
@@ -143,6 +148,31 @@ func (s *Store) PartitionDelete(idx uint64, name string) error {
 		return fmt.Errorf("failed updating index: %w", err)
 	}
 	return tx.Commit()
+}
+
+// deletePartitionNamespacesTxn removes the row of the default namespace of
+// the partition. It gives an error when the partition has another
+// namespace row.
+func deletePartitionNamespacesTxn(tx WriteTxn, idx uint64, partition string) error {
+	iter, err := tx.Get(tableNamespaces, indexID+"_prefix", namespaceQuery(partition, ""))
+	if err != nil {
+		return fmt.Errorf("failed namespace lookup: %w", err)
+	}
+	var defaultRow *structs.Namespace
+	for raw := iter.Next(); raw != nil; raw = iter.Next() {
+		ns := asType[*structs.Namespace](raw)
+		if acl.NormalizeNamespace(ns.Name) != "" {
+			return fmt.Errorf("cannot delete the partition %q: it has the namespace %q", partition, ns.Name)
+		}
+		defaultRow = ns
+	}
+	if defaultRow == nil {
+		return nil
+	}
+	if err := tx.Delete(tableNamespaces, defaultRow); err != nil {
+		return fmt.Errorf("failed deleting namespace: %w", err)
+	}
+	return tx.Insert(tableIndex, &IndexEntry{tableNamespaces, idx})
 }
 
 // PartitionGet gives a partition. For the default partition without a row,

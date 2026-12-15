@@ -65,6 +65,7 @@ sources:
 - A token or a role links only the policies and the roles of its partition (OpenMiso decision).
 - A partition block gives read access to the partitions that it matches, like a namespace block (OpenMiso decision).
 - The policies `global-management` and `global-read-only` have a `partition_prefix` block with all the rules of a partition (OpenMiso decision).
+- The delete routine deletes the data of each namespace of the partition, then the nodes, then the namespaces, and last the partition. The state store refuses a partition delete while the partition has a namespace other than `default` (OpenMiso decision).
 - The HTTP API reads the partition from the body, then the query parameter `partition`, then the header `X-Miso-Partition`. The token and then `default` give the partition of a request without one (OpenMiso decision).
 - Until step 6, a server refuses to join, list or remove the gossip members of a partition other than `default`. Until step 7, the peering endpoints refuse a partition other than `default` (OpenMiso decision).
 - The nodes, the coordinates, the peerings, the virtual IPs and the gateway services move into a partition. The ACL objects, the config entries, KV and the sessions get a partition with their namespace.
@@ -74,9 +75,9 @@ sources:
 1. The data model: `EnterpriseMeta.Partition`, the name rules and `structs.Partition`. Nothing writes another partition.
 2. The state store: the partition table, the raft types, the FSM, the snapshot and the serf tag `ft_ap`. Also the partition in each index key.
 3. ACL: the `partition` and `partition_prefix` blocks, the token in a partition, and the resolver.
-4. The endpoints: RPC, HTTP, `miso partition`, the partition of a request, and the `partition` setting of a client agent.
+4. The endpoints: RPC, HTTP, `miso partition` and the partition of a request. Step 6 has the `partition` setting of a client agent.
 5. The delete routine: it deletes the namespaces of the partition first, and then the partition.
-6. Gossip: the LAN gossip pool of each partition and `DisableGossip`. The user decided this (see Gossip).
+6. Gossip: the LAN gossip pool of each partition, `DisableGossip` and the `partition` setting of a client agent. The user decided this (see Gossip).
 7. DNS and the mesh: the `.ap` labels, `destination_partition` and the partition consumers of `exported-services`. Also the SPIFFE IDs and the SNI names.
 8. The end: the end conditions.
 
@@ -84,7 +85,25 @@ sources:
 
 - Each partition has its own LAN gossip pool on the servers. This is the isolation that the documents give, and `DisableGossip` stops the pool of a partition (user decision, 2026-12-15).
 - The user also considered a smaller choice: the client agents of each partition join the LAN pool of `default`. The user did not accept it, because the gossip traffic of the partitions is then not isolated.
-- Step 6 is a large change to the gossip layer of the servers. Steps 1 to 5 and 7 do not depend on it.
+- Step 6 is a large change to the gossip layer of the servers. Steps 1 to 5 and 7 do not depend on it. A client agent in a partition cannot join the servers before step 6, so step 6 also has the `partition` setting of a client agent.
+
+#### Design of step 6 (OpenMiso decision)
+
+- All the LAN pools of a server use the one serf LAN port. The pools do not get more ports, because an operator cannot open a new port for each new partition.
+- The pool of a partition uses the memberlist label `partition:<name>`. Memberlist puts the label in front of each packet and each stream. With gossip encryption, AES-GCM uses the label as additional data, so a changed label makes the packet invalid. The pool of `default` has no label, so the agents of earlier versions continue to work.
+- A routing transport has the one network listener. It removes the label of each packet and each stream, and gives the packet or the stream to the pool of the label. It drops a packet with an unknown label, and closes a stream with an unknown label. Each pool sets `SkipInboundLabelCheck`, because the routing transport does that check.
+- Each server starts the pool of each partition that has no delete request and no `DisableGossip`. It stops the pool when the partition gets a delete request or `DisableGossip`. Each server watches the partition table, not only the leader.
+- The merge check of a pool refuses a member with the tag of another partition.
+- The leader puts the members of the pool of a partition into the catalog of that partition.
+- The members, join, force-leave, event and keyring operations select the pool of the partition. A keyring operation changes the keys of each pool.
+- A client agent sets `partition` in its configuration. It sets the label and the tag `ap` of its pool. A server refuses a `partition` other than `default`.
+
+#### Batches of step 6
+
+- 6a: the routing transport. The pool of `default` uses it. Nothing else changes.
+- 6b: the pool of each partition on the servers, the merge check and the operations of the pools.
+- 6c: the catalog of the members of each partition.
+- 6d: the `partition` setting of a client agent, and the tests of a client in a partition.
 
 ### End conditions
 

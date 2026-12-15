@@ -99,6 +99,32 @@ func TestStore_PartitionDeletedCannotReturn(t *testing.T) {
 	require.NoError(t, s.PartitionDelete(6, "a"), "a delete of a missing partition does nothing")
 }
 
+// TestStore_PartitionDeleteNamespaces checks the namespaces of a partition
+// delete (ADR-0025 step 5). The delete refuses while the partition has a
+// namespace other than default. It removes the row of its default
+// namespace.
+func TestStore_PartitionDeleteNamespaces(t *testing.T) {
+	t.Parallel()
+	s := testStateStore(t)
+	require.NoError(t, s.PartitionSet(1, &structs.Partition{Name: "p1"}))
+	require.NoError(t, s.NamespaceSet(2, &structs.Namespace{Name: "default", Partition: "p1", Description: "own"}))
+	require.NoError(t, s.NamespaceSet(3, &structs.Namespace{Name: "team-a", Partition: "p1"}))
+	require.NoError(t, s.NamespaceSet(4, &structs.Namespace{Name: "team-a"}))
+
+	require.ErrorContains(t, s.PartitionDelete(5, "p1"), `it has the namespace "team-a"`)
+	require.NoError(t, s.NamespaceDelete(6, "p1", "team-a"))
+	require.NoError(t, s.PartitionDelete(7, "p1"))
+
+	_, all, err := s.NamespaceList(nil, acl.WildcardPartitionName)
+	require.NoError(t, err)
+	for _, ns := range all {
+		require.NotEqual(t, "p1", ns.Partition, "no namespace row of p1 stays")
+	}
+	_, ns, err := s.NamespaceGet(nil, "", "team-a")
+	require.NoError(t, err)
+	require.NotNil(t, ns, "the namespaces of other partitions stay")
+}
+
 func TestStore_PartitionWatch(t *testing.T) {
 	t.Parallel()
 	s := testStateStore(t)

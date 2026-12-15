@@ -74,6 +74,9 @@ change it.
   `miso partition` manage the admin partitions. The HTTP API accepts the
   query parameter `partition` and the header `X-Miso-Partition`. Only the
   primary datacenter has partitions (ADR-0025).
+- A partition delete removes the data of the partition, then its
+  namespaces, and then the partition. The leader does the deletes in
+  batches (ADR-0025).
 - An auth method in the namespace `default` accepts `NamespaceRules`. The
   first rule that matches the identity of a login gives the namespace of the
   new token (ADR-0024).
