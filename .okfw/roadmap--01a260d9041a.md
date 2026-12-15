@@ -196,7 +196,8 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Step 2, batch 2c: the KV keys and the tombstones start with the namespace, and the lock delay has the namespace. The sessions, their checks and the node lists of the sessions use the namespace. A write of a KV entry or of a session into a namespace that is not there gets `namespace not found`. Done.
    - Step 2, batch 2d: the keys of the config entries, of the discovery chain links and of the intention sources have the namespace. A list of config entries or of intentions keeps only the entries of the namespace. A write of a config entry into a namespace that is not there gets `namespace not found`. Done.
    - Step 3, batch 3a: the name keys of the ACL policies, the roles and the auth methods have the namespace. A token or a role can link a policy or a role of its namespace or of `default`. A token has the field `AuthMethodNamespace`. Done.
-   - Step 3, batch 3b: the authorizer context has the namespace. The rules accept `namespace` and `namespace_prefix` blocks. The top-level rules of a token apply only in its namespace. A token outside `default` gets no global access and no node identity. Next: batch 3c, the resolver and the defaults of a namespace.
+   - Step 3, batch 3b: the authorizer context has the namespace. The rules accept `namespace` and `namespace_prefix` blocks. The top-level rules of a token apply only in its namespace. A token outside `default` gets no global access and no node identity. Done.
+   - Step 3, batch 3c: a server applies the policy defaults and the role defaults of the namespace of a token. It reads them each time that it resolves the token. Next: batch 3d, the namespace rules of the auth methods.
 2. Admin partitions.
 3. Audit logging of each HTTP request as JSON.
 4. Server operations: read replicas (servers that do not vote).

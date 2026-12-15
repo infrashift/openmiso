@@ -418,6 +418,7 @@ type ACLResolverTestDelegate struct {
 	enabled         bool
 	datacenter      string
 	legacy          bool
+	namespaces      map[string]*structs.Namespace
 	localTokens     bool
 	localPolicies   bool
 	localRoles      bool
@@ -646,6 +647,11 @@ func (d *ACLResolverTestDelegate) ResolvePolicyFromID(policyID string) (bool, *s
 		return true, nil, acl.ErrNotFound
 	}
 	return testPolicyForID(policyID)
+}
+
+// ResolveNamespace gives the namespace of the test, or nil.
+func (d *ACLResolverTestDelegate) ResolveNamespace(name string) (*structs.Namespace, error) {
+	return d.namespaces[name], nil
 }
 
 func (d *ACLResolverTestDelegate) ResolveRoleFromID(roleID string) (bool, *structs.ACLRole, error) {

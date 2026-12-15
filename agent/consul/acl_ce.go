@@ -10,8 +10,13 @@ import (
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
-// EnterpriseACLResolverDelegate stub
-type EnterpriseACLResolverDelegate interface{}
+// EnterpriseACLResolverDelegate gives the resolver the namespaces
+// (ADR-0024).
+type EnterpriseACLResolverDelegate interface {
+	// ResolveNamespace gives the namespace with the name, or nil when the
+	// backend cannot read the namespaces.
+	ResolveNamespace(name string) (*structs.Namespace, error)
+}
 
 func (s *Server) replicationEnterpriseMeta() *acl.EnterpriseMeta {
 	return structs.ReplicationEnterpriseMeta()
@@ -27,8 +32,73 @@ func newACLConfig(_ acl.ExportFetcher, _ *slog.Logger) *acl.Config {
 	}
 }
 
+// resolveEnterpriseDefaultsForIdentity gives the authorizer of the policy
+// defaults and the role defaults of the namespace of the identity. It reads
+// the namespace each time, so a change of the defaults applies to each
+// token at once (ADR-0024). It gives nil when the namespace has no defaults.
 func (r *ACLResolver) resolveEnterpriseDefaultsForIdentity(identity structs.ACLIdentity) (acl.Authorizer, error) {
-	return nil, nil
+	entMeta := identity.EnterpriseMetadata()
+	if entMeta == nil {
+		entMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
+	}
+	ns, err := r.backend.ResolveNamespace(entMeta.NamespaceOrDefault())
+	if err != nil || ns == nil || ns.ACLs == nil {
+		return nil, err
+	}
+	defaults := &namespaceDefaultsIdentity{
+		ACLIdentity: identity,
+		policyIDs:   aclLinkIDs(ns.ACLs.PolicyDefaults),
+		roleIDs:     aclLinkIDs(ns.ACLs.RoleDefaults),
+	}
+	if len(defaults.policyIDs) == 0 && len(defaults.roleIDs) == 0 {
+		return nil, nil
+	}
+	policies, err := r.resolvePoliciesForIdentity(defaults)
+	if err != nil || len(policies) == 0 {
+		return nil, err
+	}
+	var conf acl.Config
+	if r.aclConf != nil {
+		conf = *r.aclConf
+	}
+	setEnterpriseConf(entMeta, &conf)
+	return policies.Compile(r.cache, &conf)
+}
+
+// namespaceDefaultsIdentity is an identity with the policy defaults and the
+// role defaults of a namespace. It has the ID, the secret and the namespace
+// of the token, and no service or node identities.
+type namespaceDefaultsIdentity struct {
+	structs.ACLIdentity
+	policyIDs []string
+	roleIDs   []string
+}
+
+// PolicyIDs gives the IDs of the policy defaults.
+func (d *namespaceDefaultsIdentity) PolicyIDs() []string { return d.policyIDs }
+
+// RoleIDs gives the IDs of the role defaults.
+func (d *namespaceDefaultsIdentity) RoleIDs() []string { return d.roleIDs }
+
+// ServiceIdentityList gives no service identities.
+func (d *namespaceDefaultsIdentity) ServiceIdentityList() []*structs.ACLServiceIdentity {
+	return nil
+}
+
+// NodeIdentityList gives no node identities.
+func (d *namespaceDefaultsIdentity) NodeIdentityList() []*structs.ACLNodeIdentity {
+	return nil
+}
+
+// aclLinkIDs gives the IDs of the links that have an ID.
+func aclLinkIDs(links []structs.ACLLink) []string {
+	ids := make([]string, 0, len(links))
+	for _, l := range links {
+		if l.ID != "" {
+			ids = append(ids, l.ID)
+		}
+	}
+	return ids
 }
 
 // resolveEnterpriseIdentityAndRoles will resolve an enterprise identity to an additional set of roles

@@ -50,6 +50,12 @@ func (c *clientACLResolverBackend) ResolvePolicyFromID(policyID string) (bool, *
 	return false, nil, nil
 }
 
+// ResolveNamespace gives nil, because a client cannot read the namespaces
+// yet. TODO(ADR-0024): step 4 adds an RPC for the namespace defaults.
+func (c *clientACLResolverBackend) ResolveNamespace(_ string) (*structs.Namespace, error) {
+	return nil, nil
+}
+
 func (c *clientACLResolverBackend) ResolveRoleFromID(roleID string) (bool, *structs.ACLRole, error) {
 	// clients do no local role resolution at the moment
 	return false, nil, nil

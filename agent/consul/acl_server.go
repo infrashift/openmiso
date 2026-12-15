@@ -184,6 +184,12 @@ func (s *serverACLResolverBackend) ResolvePolicyFromID(policyID string) (bool, *
 	return s.InPrimaryDatacenter() || index > 0, policy, acl.ErrNotFound
 }
 
+// ResolveNamespace gives the namespace with the name from the state store.
+func (s *serverACLResolverBackend) ResolveNamespace(name string) (*structs.Namespace, error) {
+	_, ns, err := s.fsm.State().NamespaceGet(nil, name)
+	return ns, err
+}
+
 func (s *serverACLResolverBackend) ResolveRoleFromID(roleID string) (bool, *structs.ACLRole, error) {
 	index, role, err := s.fsm.State().ACLRoleGetByID(nil, roleID, nil)
 	if err != nil {
