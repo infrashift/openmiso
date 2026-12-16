@@ -45,7 +45,8 @@ jobs:
         run: scripts/run.sh tools-install
 
       - name: Run the CI workflow
-        run: scripts/run.sh ci
+        # The source scan of "vuln" needs more memory than the runner has.
+        run: scripts/run.sh ci VULN_MODE=binary
 
       - name: Upload the reports
         if: always()

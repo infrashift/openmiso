@@ -37,6 +37,9 @@ DIST_ARCHES := amd64 arm64
 GOTEST_GROUP ?= agent consul command connect quick
 # VULN_STRICT=1 makes "vuln" fail on a reachable vulnerability (Phase 4).
 VULN_STRICT ?= 0
+# VULN_MODE=binary makes "vuln" scan the built program, not the source of the
+# main module. It needs 0.2 GB of memory, not 17 GB.
+VULN_MODE ?= source
 HELP_FILE := Makefile
 
 .DEFAULT_GOAL := help
@@ -96,7 +99,7 @@ licenses:
 
 ## vuln: report reachable vulnerabilities with govulncheck (VULN_STRICT=1 fails on one)
 vuln:
-	GOVULNCHECK="$(GOVULNCHECK)" VULN_STRICT=$(VULN_STRICT) scripts/vuln.sh
+	GO="$(GO)" GOVULNCHECK="$(GOVULNCHECK)" VULN_STRICT=$(VULN_STRICT) VULN_MODE=$(VULN_MODE) scripts/vuln.sh
 
 ## wiki: check the OKF wiki schema and links
 wiki:

@@ -29,7 +29,7 @@ OpenMiso uses the infrashift toolchain: zmake, semscope, lexiscope, whac, okfw a
   - `lint-docs`: lexiscope with ASD-STE100 ([Style guide](/guides/asd-ste100-style-guide--01a260d9048d.md))
   - `lint-go`: golangci-lint in strict mode
   - `secrets`: whac
-  - `vuln`: govulncheck
+  - `vuln`: govulncheck. The source scan of the main module needs 17 GB of memory, and a GitHub runner has less. So the CI workflow uses `VULN_MODE=binary`, which scans the built program with 0.2 GB. At `5e0fef5`, the two scans find the same 10 vulnerabilities. Run the source scan on a developer computer.
   - `licenses`: the license of each Go module dependency, from the build and the tests (`scripts/licenses.sh`). A Business Source, Server Side Public or Elastic license fails the gate. A module with no license file fails the gate, unless `ci/license-allow.txt` gives the module and the reason ([ADR-0001](/decisions/adr-0001-hard-fork-and-clean-room-policy--01a260d9041f.md))
   - `wiki`: okfw
   - `changelog`: Keep a Changelog 1.1.0
