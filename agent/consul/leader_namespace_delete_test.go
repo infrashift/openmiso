@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/consul-net-rpc/net/rpc"
+	"github.com/hashicorp/raft"
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/acl"
@@ -219,10 +220,16 @@ func threeTestServers(t *testing.T) []*Server {
 	servers := []*Server{s1, s2, s3}
 	joinLAN(t, s2, s1)
 	joinLAN(t, s3, s1)
-	for _, s := range servers {
-		retry.Run(t, func(r *retry.R) { r.Check(wantPeers(s, 3)) })
-	}
 	testrpc.WaitForLeader(t, s1.RPC, "dc1")
+	// A server can become the leader only after autopilot makes it a voter.
+	retry.RunWith(retry.ThirtySeconds(), t, func(r *retry.R) {
+		future := leaderOf(r, servers).raft.GetConfiguration()
+		require.NoError(r, future.Error())
+		require.Len(r, future.Configuration().Servers, len(servers))
+		for _, member := range future.Configuration().Servers {
+			require.Equal(r, raft.Voter, member.Suffrage)
+		}
+	})
 	return servers
 }
 

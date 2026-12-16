@@ -39,6 +39,14 @@ OpenMiso uses the infrashift toolchain: zmake, semscope, lexiscope, whac, okfw a
 - gotestsum runs the tests. It runs a failed test again, up to 2 times. The file `bin/reports/test-reruns-<group>.txt` lists each test that passed only on a rerun. Add each one to the [Bug register](/bugs/bug-register--01a260d90487.md).
 - One CI workflow (`.github/workflows/ci.yml`) runs `scripts/run.sh ci`.
 
+### Test groups of a batch (2026-12-15)
+
+`zmake verify` runs only the `quick` test group and the other Go modules. It does not run the groups `agent`, `consul`, `command` and `connect` of `ci/test-core.json`. So `zmake verify` alone does not show that a change of these packages is correct.
+
+- Before the commit of a batch, run `zmake verify`. Then run `zmake test GOTEST_GROUP=<group>` for each of the four groups.
+- Run one group at a time. All groups at the same time cause timeouts. On 2026-12-15, 18 tests failed in such a run, and no test failed in the final result of the separate runs.
+- Read `bin/reports/test-reruns-<group>.txt` after each run, and put each flaky test in the bug register.
+
 ## Consequences
 
 - New code and changed code must pass all gates.

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/consul"
 	"github.com/infrashift/openmiso/agent/structs"
 	agenttoken "github.com/infrashift/openmiso/agent/token"
 	"github.com/infrashift/openmiso/api"
@@ -124,6 +125,14 @@ func TestDNS_Partitions(t *testing.T) {
 		}
 	})
 	testrpc.WaitForLeader(t, a.RPC, "dc1")
+	server, ok := a.delegate.(*consul.Server)
+	require.True(t, ok)
+	// A service gets its virtual IP only when it registers after this key.
+	retry.Run(t, func(r *retry.R) {
+		_, entry, err := server.FSM().State().SystemMetadataGet(nil, structs.SystemMetadataVirtualIPsEnabled)
+		require.NoError(r, err)
+		require.NotNil(r, entry)
+	})
 	var created structs.Partition
 	upsert := structs.PartitionApplyRequest{Datacenter: "dc1", Op: structs.PartitionOpUpsert, Partition: structs.Partition{Name: "p1"}}
 	require.NoError(t, a.RPC(t.Context(), "Partition.Apply", &upsert, &created))
