@@ -467,19 +467,21 @@ func makeTLSParametersFromGatewayTLSConfig(tlsCfg structs.GatewayTLSConfig) *env
 
 func makeInlineTLSContextFromGatewayTLSConfig(tlsCfg *structs.GatewayTLSConfig, cert *structs.InlineCertificateConfigEntry) *envoy_tls_v3.CommonTlsContext {
 	return &envoy_tls_v3.CommonTlsContext{
-		TlsParams: makeTLSParametersFromGatewayTLSConfig(*tlsCfg),
-		TlsCertificates: []*envoy_tls_v3.TlsCertificate{{
-			CertificateChain: &envoy_core_v3.DataSource{
-				Specifier: &envoy_core_v3.DataSource_InlineString{
-					InlineString: lib.EnsureTrailingNewline(cert.Certificate),
-				},
-			},
-			PrivateKey: &envoy_core_v3.DataSource{
-				Specifier: &envoy_core_v3.DataSource_InlineString{
-					InlineString: lib.EnsureTrailingNewline(cert.PrivateKey),
-				},
-			},
-		}},
+		TlsParams:       makeTLSParametersFromGatewayTLSConfig(*tlsCfg),
+		TlsCertificates: []*envoy_tls_v3.TlsCertificate{makeInlineTLSCertificate(cert)},
+	}
+}
+
+func makeInlineTLSCertificate(cert *structs.InlineCertificateConfigEntry) *envoy_tls_v3.TlsCertificate {
+	return &envoy_tls_v3.TlsCertificate{
+		CertificateChain: pemSource(cert.Certificate),
+		PrivateKey:       pemSource(cert.PrivateKey),
+	}
+}
+
+func pemSource(pem string) *envoy_core_v3.DataSource {
+	return &envoy_core_v3.DataSource{
+		Specifier: &envoy_core_v3.DataSource_InlineString{InlineString: lib.EnsureTrailingNewline(pem)},
 	}
 }
 

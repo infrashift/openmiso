@@ -45,18 +45,29 @@ func (s *ResourceGenerator) makeAPIGatewayListeners(address string, cfgSnap *pro
 // apiGatewayListenerInput is the TLS data of one ready listener of an API
 // gateway.
 type apiGatewayListenerInput struct {
-	ready      *readyListener
-	certs      []structs.InlineCertificateConfigEntry
-	withTLS    bool
-	tlsContext *envoy_tls_v3.DownstreamTlsContext
-	tlsCfg     *structs.GatewayTLSConfig
+	ready *readyListener
+	certs []structs.InlineCertificateConfigEntry
+	// secretNames has the certificates of a listener that has a
+	// file-system-certificate. Then certs is empty.
+	secretNames []string
+	withTLS     bool
+	tlsContext  *envoy_tls_v3.DownstreamTlsContext
+	tlsCfg      *structs.GatewayTLSConfig
 }
 
 // newAPIGatewayListenerInput collects the certificates and the TLS config of a
 // ready listener.
 func newAPIGatewayListenerInput(cfgSnap *proxycfg.ConfigSnapshot, ready *readyListener) (*apiGatewayListenerInput, error) {
 	var certs []structs.InlineCertificateConfigEntry
+	var secretNames []string
+	fromStream := hasFileCertificate(ready.boundListenerCfg.Certificates)
 	for _, certRef := range ready.boundListenerCfg.Certificates {
+		if fromStream {
+			if secretCertificate(cfgSnap, &certRef) != nil {
+				secretNames = append(secretNames, certificateSecretName(&certRef))
+			}
+			continue
+		}
 		cert, ok := cfgSnap.APIGateway.Certificates.Get(certRef)
 		if !ok {
 			continue
@@ -77,11 +88,12 @@ func newAPIGatewayListenerInput(cfgSnap *proxycfg.ConfigSnapshot, ready *readyLi
 	}
 
 	return &apiGatewayListenerInput{
-		ready:      ready,
-		certs:      certs,
-		withTLS:    len(ready.boundListenerCfg.Certificates) > 0,
-		tlsContext: tlsContext,
-		tlsCfg:     tlsCfg,
+		ready:       ready,
+		certs:       certs,
+		secretNames: secretNames,
+		withTLS:     len(ready.boundListenerCfg.Certificates) > 0,
+		tlsContext:  tlsContext,
+		tlsCfg:      tlsCfg,
 	}, nil
 }
 
@@ -115,7 +127,7 @@ func (s *ResourceGenerator) makeAPIGatewayTCPListener(
 
 	// construct SNI filter chains
 	listenerKey := in.ready.listenerKey
-	l.FilterChains, err = makeInlineOverrideFilterChains(cfgSnap, in.tlsCfg, listenerKey.Protocol, &listenerFilterOpts{
+	l.FilterChains, err = makeCertificateFilterChains(cfgSnap, in, &listenerFilterOpts{
 		useRDS:     tcp.useRDS,
 		protocol:   listenerKey.Protocol,
 		routeName:  listenerKey.RouteName(),
@@ -123,7 +135,7 @@ func (s *ResourceGenerator) makeAPIGatewayTCPListener(
 		statPrefix: ingressUpstreamStatPrefix,
 		accessLogs: &cfgSnap.Proxy.AccessLogs,
 		logger:     s.Logger,
-	}, in.certs)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +163,7 @@ func (s *ResourceGenerator) makeAPIGatewaySharedListener(
 	// via SDS.
 	sniFilterChains := []*envoy_listener_v3.FilterChain{}
 	if in.withTLS {
-		chains, err := makeInlineOverrideFilterChains(cfgSnap, in.tlsCfg, listenerKey.Protocol, filterOpts, in.certs)
+		chains, err := makeCertificateFilterChains(cfgSnap, in, filterOpts)
 		if err != nil {
 			return nil, err
 		}
@@ -291,6 +303,21 @@ func resolveAPIListenerTLSConfig(listenerTLSCfg *structs.APIGatewayTLSConfigurat
 	return &mergedCfg, nil
 }
 
+// makeCertificateFilterChains makes the filter chains of the certificates of a
+// listener. The server does not know the hosts of a certificate in files. So the
+// certificates from secrets are in one filter chain, and Envoy selects one.
+func makeCertificateFilterChains(cfgSnap *proxycfg.ConfigSnapshot, in *apiGatewayListenerInput, filterOpts *listenerFilterOpts) ([]*envoy_listener_v3.FilterChain, error) {
+	protocol := in.ready.listenerKey.Protocol
+	if len(in.secretNames) == 0 {
+		return makeInlineOverrideFilterChains(cfgSnap, in.tlsCfg, protocol, filterOpts, in.certs)
+	}
+	chain, err := makeInlineFilterChain(*filterOpts, protocol, "default", nil, makeSecretTLSContext(in.tlsCfg, in.secretNames))
+	if err != nil {
+		return nil, err
+	}
+	return []*envoy_listener_v3.FilterChain{chain}, nil
+}
+
 // makeInlineOverrideFilterChains makes the filter chains of the inline
 // certificates of a listener. With more than one certificate, each
 // certificate gets a filter chain for its own hosts, and a default chain uses
@@ -388,8 +415,8 @@ func uniqueCertHosts(cert *structs.InlineCertificateConfigEntry, overlappingHost
 	return hosts, nil
 }
 
-// makeInlineFilterChain makes the filter chain of one inline certificate for
-// the hosts. It changes filterOpts, so the caller gives a copy.
+// makeInlineFilterChain makes the filter chain of one TLS context for the
+// hosts. It changes filterOpts, so the caller gives a copy.
 func makeInlineFilterChain(
 	filterOpts listenerFilterOpts, //nolint:gocritic // hugeParam: a copy that the function changes.
 	protocol, name string,

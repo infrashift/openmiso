@@ -500,9 +500,10 @@ func (s *Store) ConfigEntryUsage() (uint64, ConfigEntryUsage, error) {
 	tx := s.db.ReadTxn()
 	defer tx.Abort()
 
-	configEntries := make(map[string]int, len(structs.AllConfigEntryKinds))
+	kinds := structs.AllConfigEntryKinds()
+	configEntries := make(map[string]int, len(kinds))
 	var maxIdx uint64
-	for _, kind := range structs.AllConfigEntryKinds {
+	for _, kind := range kinds {
 		configEntry, err := firstUsageEntry(nil, tx, configEntryUsageTableName(kind))
 		if err != nil {
 			return 0, ConfigEntryUsage{}, fmt.Errorf("failed config entry usage lookup: %w", err)

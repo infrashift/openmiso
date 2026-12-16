@@ -820,7 +820,8 @@ func (e *APIGatewayConfigEntry) validateListeners() error {
 		ListenerProtocolTCP:  true,
 	}
 	allowedCertificateKinds := map[string]bool{
-		InlineCertificate: true,
+		InlineCertificate:     true,
+		FileSystemCertificate: true,
 	}
 
 	for _, listener := range e.Listeners {
@@ -839,7 +840,7 @@ func (e *APIGatewayConfigEntry) validateListeners() error {
 		}
 		for _, certificate := range listener.TLS.Certificates {
 			if !allowedCertificateKinds[certificate.Kind] {
-				return fmt.Errorf("unsupported certificate kind: %q, must be 'inline-certificate'", certificate.Kind)
+				return fmt.Errorf("unsupported certificate kind: %q, must be 'inline-certificate' or 'file-system-certificate'", certificate.Kind)
 			}
 			if certificate.Name == "" {
 				return fmt.Errorf("certificate reference must have a name")
@@ -1013,7 +1014,8 @@ func (e *BoundAPIGatewayConfigEntry) Normalize() error {
 
 func (e *BoundAPIGatewayConfigEntry) Validate() error {
 	allowedCertificateKinds := map[string]bool{
-		InlineCertificate: true,
+		InlineCertificate:     true,
+		FileSystemCertificate: true,
 	}
 	allowedRouteKinds := map[string]bool{
 		HTTPRoute: true,
@@ -1026,7 +1028,7 @@ func (e *BoundAPIGatewayConfigEntry) Validate() error {
 	for _, listener := range e.Listeners {
 		for _, certificate := range listener.Certificates {
 			if !allowedCertificateKinds[certificate.Kind] {
-				return fmt.Errorf("unsupported certificate kind: %q, must be 'inline-certificate'", certificate.Kind)
+				return fmt.Errorf("unsupported certificate kind: %q, must be 'inline-certificate' or 'file-system-certificate'", certificate.Kind)
 			}
 			if certificate.Name == "" {
 				return fmt.Errorf("certificate reference must have a name")

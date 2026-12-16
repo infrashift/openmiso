@@ -41,8 +41,10 @@ const (
 	APIGateway         string = "api-gateway"
 	BoundAPIGateway    string = "bound-api-gateway"
 	InlineCertificate  string = "inline-certificate"
-	HTTPRoute          string = "http-route"
-	TCPRoute           string = "tcp-route"
+	// FileSystemCertificate is the kind of a certificate in files (ADR-0031).
+	FileSystemCertificate string = "file-system-certificate"
+	HTTPRoute             string = "http-route"
+	TCPRoute              string = "tcp-route"
 	// TODO: decide if we want to highlight 'ip' keyword in the name of RateLimitIPConfig
 	RateLimitIPConfig string = "control-plane-request-limit"
 	JWTProvider       string = "jwt-provider"
@@ -55,25 +57,29 @@ const (
 	ConnectionExactBalance = "exact_balance"
 )
 
-var AllConfigEntryKinds = []string{
-	ServiceDefaults,
-	ProxyDefaults,
-	ServiceRouter,
-	ServiceSplitter,
-	ServiceResolver,
-	IngressGateway,
-	TerminatingGateway,
-	ServiceIntentions,
-	MeshConfig,
-	ExportedServices,
-	SamenessGroup,
-	APIGateway,
-	BoundAPIGateway,
-	HTTPRoute,
-	TCPRoute,
-	InlineCertificate,
-	RateLimitIPConfig,
-	JWTProvider,
+// AllConfigEntryKinds returns each kind of config entry.
+func AllConfigEntryKinds() []string {
+	return []string{
+		ServiceDefaults,
+		ProxyDefaults,
+		ServiceRouter,
+		ServiceSplitter,
+		ServiceResolver,
+		IngressGateway,
+		TerminatingGateway,
+		ServiceIntentions,
+		MeshConfig,
+		ExportedServices,
+		SamenessGroup,
+		APIGateway,
+		BoundAPIGateway,
+		HTTPRoute,
+		TCPRoute,
+		InlineCertificate,
+		FileSystemCertificate,
+		RateLimitIPConfig,
+		JWTProvider,
+	}
 }
 
 // ConfigEntry is the interface for centralized configuration stored in Raft.
@@ -738,6 +744,8 @@ func MakeConfigEntry(kind, name string) (ConfigEntry, error) {
 		return &BoundAPIGatewayConfigEntry{Name: name}, nil
 	case InlineCertificate:
 		return &InlineCertificateConfigEntry{Name: name}, nil
+	case FileSystemCertificate:
+		return &FileSystemCertificateConfigEntry{Name: name}, nil
 	case HTTPRoute:
 		return &HTTPRouteConfigEntry{Name: name}, nil
 	case TCPRoute:

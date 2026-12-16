@@ -30,6 +30,7 @@ if [[ ${#cases[@]} -eq 0 ]]; then
     case-api-gateway-http-simple
     case-api-gateway-http-failover
     case-api-gateway-tcp-simple
+    case-api-gateway-http-file-system-certificate
     case-ingress-gateway-simple
     case-ingress-gateway-sds
     case-terminating-gateway-simple

@@ -79,6 +79,8 @@ const (
 	Topic_SamenessGroup Topic = 15
 	// JWTProvider topic contains events for changes to jwt-provider
 	Topic_JWTProvider Topic = 16
+	// FileSystemCertificate topic contains events for changes to file-system-certificates.
+	Topic_FileSystemCertificate Topic = 17
 )
 
 // Enum value maps for Topic.
@@ -101,25 +103,27 @@ var (
 		14: "IPRateLimit",
 		15: "SamenessGroup",
 		16: "JWTProvider",
+		17: "FileSystemCertificate",
 	}
 	Topic_value = map[string]int32{
-		"Unknown":              0,
-		"ServiceHealth":        1,
-		"ServiceHealthConnect": 2,
-		"MeshConfig":           3,
-		"ServiceResolver":      4,
-		"IngressGateway":       5,
-		"ServiceIntentions":    6,
-		"ServiceList":          7,
-		"ServiceDefaults":      8,
-		"APIGateway":           9,
-		"TCPRoute":             10,
-		"HTTPRoute":            11,
-		"InlineCertificate":    12,
-		"BoundAPIGateway":      13,
-		"IPRateLimit":          14,
-		"SamenessGroup":        15,
-		"JWTProvider":          16,
+		"Unknown":               0,
+		"ServiceHealth":         1,
+		"ServiceHealthConnect":  2,
+		"MeshConfig":            3,
+		"ServiceResolver":       4,
+		"IngressGateway":        5,
+		"ServiceIntentions":     6,
+		"ServiceList":           7,
+		"ServiceDefaults":       8,
+		"APIGateway":            9,
+		"TCPRoute":              10,
+		"HTTPRoute":             11,
+		"InlineCertificate":     12,
+		"BoundAPIGateway":       13,
+		"IPRateLimit":           14,
+		"SamenessGroup":         15,
+		"JWTProvider":           16,
+		"FileSystemCertificate": 17,
 	}
 )
 
@@ -944,7 +948,7 @@ const file_private_pbsubscribe_subscribe_proto_rawDesc = "" +
 	"\x02Op\x18\x01 \x01(\x0e2\x14.subscribe.CatalogOpR\x02Op\x12\x12\n" +
 	"\x04Name\x18\x02 \x01(\tR\x04Name\x12P\n" +
 	"\x0eEnterpriseMeta\x18\x03 \x01(\v2(.openmiso.internal.common.EnterpriseMetaR\x0eEnterpriseMeta\x12\x1a\n" +
-	"\bPeerName\x18\x04 \x01(\tR\bPeerName*\xc5\x02\n" +
+	"\bPeerName\x18\x04 \x01(\tR\bPeerName*\xe0\x02\n" +
 	"\x05Topic\x12\v\n" +
 	"\aUnknown\x10\x00\x12\x11\n" +
 	"\rServiceHealth\x10\x01\x12\x18\n" +
@@ -965,7 +969,8 @@ const file_private_pbsubscribe_subscribe_proto_rawDesc = "" +
 	"\x0fBoundAPIGateway\x10\r\x12\x0f\n" +
 	"\vIPRateLimit\x10\x0e\x12\x11\n" +
 	"\rSamenessGroup\x10\x0f\x12\x0f\n" +
-	"\vJWTProvider\x10\x10*)\n" +
+	"\vJWTProvider\x10\x10\x12\x19\n" +
+	"\x15FileSystemCertificate\x10\x11*)\n" +
 	"\tCatalogOp\x12\f\n" +
 	"\bRegister\x10\x00\x12\x0e\n" +
 	"\n" +

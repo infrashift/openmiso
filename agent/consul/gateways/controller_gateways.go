@@ -61,7 +61,7 @@ func (r *apiGatewayReconciler) Reconcile(ctx context.Context, req controller.Req
 		return reconcileEntry(r.fsm.State(), r.logger, ctx, req, r.reconcileHTTPRoute, r.cleanupRoute)
 	case structs.TCPRoute:
 		return reconcileEntry(r.fsm.State(), r.logger, ctx, req, r.reconcileTCPRoute, r.cleanupRoute)
-	case structs.InlineCertificate:
+	case structs.InlineCertificate, structs.FileSystemCertificate:
 		return r.enqueueCertificateReferencedGateways(r.fsm.State(), ctx, req)
 	default:
 		return nil
@@ -566,6 +566,11 @@ func NewAPIGatewayController(stateFSM *fsm.FSM, publisher state.EventPublisher, 
 	).Subscribe(
 		&stream.SubscribeRequest{
 			Topic:   state.EventTopicInlineCertificate,
+			Subject: stream.SubjectWildcard,
+		},
+	).Subscribe(
+		&stream.SubscribeRequest{
+			Topic:   state.EventTopicFileSystemCertificate,
 			Subject: stream.SubjectWildcard,
 		})
 }
@@ -1142,7 +1147,7 @@ func requestLogger(logger *slog.Logger, request controller.Request) *slog.Logger
 // certificateRequestLogger returns a logger that adds some certificate-specific fields to the given logger
 func certificateRequestLogger(logger *slog.Logger, request controller.Request) *slog.Logger {
 	meta := request.Meta
-	return logger.With("inline-certificate", request.Name, "namespace", meta.NamespaceOrDefault(), "partition", meta.PartitionOrDefault())
+	return logger.With(request.Kind, request.Name, "namespace", meta.NamespaceOrDefault(), "partition", meta.PartitionOrDefault())
 }
 
 // gatewayRequestLogger returns a logger that adds some gateway-specific fields to the given logger

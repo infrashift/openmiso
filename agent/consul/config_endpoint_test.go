@@ -583,7 +583,7 @@ func TestConfigEntry_ListAll(t *testing.T) {
 	t.Run("all kinds", func(t *testing.T) {
 		args := structs.ConfigEntryListAllRequest{
 			Datacenter: "dc1",
-			Kinds:      structs.AllConfigEntryKinds,
+			Kinds:      structs.AllConfigEntryKinds(),
 		}
 		var out structs.IndexedGenericConfigEntries
 		require.NoError(t, msgpackrpc.CallWithCodec(codec, "ConfigEntry.ListAll", &args, &out))
@@ -734,6 +734,7 @@ func TestConfigEntry_List_Filter_UnsupportedType(t *testing.T) {
 		structs.APIGateway,
 		structs.BoundAPIGateway,
 		structs.InlineCertificate,
+		structs.FileSystemCertificate,
 		structs.HTTPRoute,
 		structs.TCPRoute,
 		structs.JWTProvider,
@@ -867,7 +868,7 @@ func TestConfigEntry_ListAll_ACLDeny(t *testing.T) {
 	// This should filter out the "db" service since we don't have permissions for it.
 	args := structs.ConfigEntryListAllRequest{
 		Datacenter:   s1.config.Datacenter,
-		Kinds:        structs.AllConfigEntryKinds,
+		Kinds:        structs.AllConfigEntryKinds(),
 		QueryOptions: structs.QueryOptions{Token: id},
 	}
 	var out structs.IndexedGenericConfigEntries
@@ -2701,7 +2702,7 @@ func Test_gateWriteToSecondary_AllowedKinds(t *testing.T) {
 		kind      string
 	}
 
-	for _, kind := range structs.AllConfigEntryKinds {
+	for _, kind := range structs.AllConfigEntryKinds() {
 		if kind == structs.ExportedServices {
 			continue
 		}

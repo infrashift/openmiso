@@ -765,6 +765,8 @@ type configSnapshotAPIGateway struct {
 	HTTPRoutes   watch.Map[structs.ResourceReference, *structs.HTTPRouteConfigEntry]
 	TCPRoutes    watch.Map[structs.ResourceReference, *structs.TCPRouteConfigEntry]
 	Certificates watch.Map[structs.ResourceReference, *structs.InlineCertificateConfigEntry]
+	// FileCertificates has the certificates in files (ADR-0031).
+	FileCertificates watch.Map[structs.ResourceReference, *structs.FileSystemCertificateConfigEntry]
 
 	// LeafCertWatchCancel is a CancelFunc. The handler uses it to start the
 	// leaf cert watch of this gateway again with different parameters.

@@ -606,7 +606,7 @@ func TestStateStore_Usage_ConfigEntries(t *testing.T) {
 		i, usage, err := s.ConfigEntryUsage()
 		require.NoError(t, err)
 		require.Equal(t, uint64(0), i)
-		for _, kind := range structs.AllConfigEntryKinds {
+		for _, kind := range structs.AllConfigEntryKinds() {
 			require.Equal(t, 0, usage.ConfigByKind[kind])
 		}
 	})

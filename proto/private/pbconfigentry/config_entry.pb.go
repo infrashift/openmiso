@@ -30,19 +30,20 @@ const (
 type Kind int32
 
 const (
-	Kind_KindUnknown           Kind = 0
-	Kind_KindMeshConfig        Kind = 1
-	Kind_KindServiceResolver   Kind = 2
-	Kind_KindIngressGateway    Kind = 3
-	Kind_KindServiceIntentions Kind = 4
-	Kind_KindServiceDefaults   Kind = 5
-	Kind_KindInlineCertificate Kind = 6
-	Kind_KindAPIGateway        Kind = 7
-	Kind_KindBoundAPIGateway   Kind = 8
-	Kind_KindHTTPRoute         Kind = 9
-	Kind_KindTCPRoute          Kind = 10
-	Kind_KindSamenessGroup     Kind = 11
-	Kind_KindJWTProvider       Kind = 12
+	Kind_KindUnknown               Kind = 0
+	Kind_KindMeshConfig            Kind = 1
+	Kind_KindServiceResolver       Kind = 2
+	Kind_KindIngressGateway        Kind = 3
+	Kind_KindServiceIntentions     Kind = 4
+	Kind_KindServiceDefaults       Kind = 5
+	Kind_KindInlineCertificate     Kind = 6
+	Kind_KindAPIGateway            Kind = 7
+	Kind_KindBoundAPIGateway       Kind = 8
+	Kind_KindHTTPRoute             Kind = 9
+	Kind_KindTCPRoute              Kind = 10
+	Kind_KindSamenessGroup         Kind = 11
+	Kind_KindJWTProvider           Kind = 12
+	Kind_KindFileSystemCertificate Kind = 13
 )
 
 // Enum value maps for Kind.
@@ -61,21 +62,23 @@ var (
 		10: "KindTCPRoute",
 		11: "KindSamenessGroup",
 		12: "KindJWTProvider",
+		13: "KindFileSystemCertificate",
 	}
 	Kind_value = map[string]int32{
-		"KindUnknown":           0,
-		"KindMeshConfig":        1,
-		"KindServiceResolver":   2,
-		"KindIngressGateway":    3,
-		"KindServiceIntentions": 4,
-		"KindServiceDefaults":   5,
-		"KindInlineCertificate": 6,
-		"KindAPIGateway":        7,
-		"KindBoundAPIGateway":   8,
-		"KindHTTPRoute":         9,
-		"KindTCPRoute":          10,
-		"KindSamenessGroup":     11,
-		"KindJWTProvider":       12,
+		"KindUnknown":               0,
+		"KindMeshConfig":            1,
+		"KindServiceResolver":       2,
+		"KindIngressGateway":        3,
+		"KindServiceIntentions":     4,
+		"KindServiceDefaults":       5,
+		"KindInlineCertificate":     6,
+		"KindAPIGateway":            7,
+		"KindBoundAPIGateway":       8,
+		"KindHTTPRoute":             9,
+		"KindTCPRoute":              10,
+		"KindSamenessGroup":         11,
+		"KindJWTProvider":           12,
+		"KindFileSystemCertificate": 13,
 	}
 )
 
@@ -634,6 +637,7 @@ type ConfigEntry struct {
 	//	*ConfigEntry_InlineCertificate
 	//	*ConfigEntry_SamenessGroup
 	//	*ConfigEntry_JWTProvider
+	//	*ConfigEntry_FileSystemCertificate
 	Entry         isConfigEntry_Entry `protobuf_oneof:"Entry"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -812,6 +816,15 @@ func (x *ConfigEntry) GetJWTProvider() *JWTProvider {
 	return nil
 }
 
+func (x *ConfigEntry) GetFileSystemCertificate() *FileSystemCertificate {
+	if x != nil {
+		if x, ok := x.Entry.(*ConfigEntry_FileSystemCertificate); ok {
+			return x.FileSystemCertificate
+		}
+	}
+	return nil
+}
+
 type isConfigEntry_Entry interface {
 	isConfigEntry_Entry()
 }
@@ -864,6 +877,10 @@ type ConfigEntry_JWTProvider struct {
 	JWTProvider *JWTProvider `protobuf:"bytes,16,opt,name=JWTProvider,proto3,oneof"`
 }
 
+type ConfigEntry_FileSystemCertificate struct {
+	FileSystemCertificate *FileSystemCertificate `protobuf:"bytes,17,opt,name=FileSystemCertificate,proto3,oneof"`
+}
+
 func (*ConfigEntry_MeshConfig) isConfigEntry_Entry() {}
 
 func (*ConfigEntry_ServiceResolver) isConfigEntry_Entry() {}
@@ -887,6 +904,8 @@ func (*ConfigEntry_InlineCertificate) isConfigEntry_Entry() {}
 func (*ConfigEntry_SamenessGroup) isConfigEntry_Entry() {}
 
 func (*ConfigEntry_JWTProvider) isConfigEntry_Entry() {}
+
+func (*ConfigEntry_FileSystemCertificate) isConfigEntry_Entry() {}
 
 // mog annotation:
 //
@@ -4958,6 +4977,74 @@ func (x *InlineCertificate) GetPrivateKey() string {
 
 // mog annotation:
 //
+// target=github.com/infrashift/openmiso/agent/structs.FileSystemCertificateConfigEntry
+// output=config_entry.gen.go
+// name=Structs
+// ignore-fields=Kind,Name,RaftIndex,EnterpriseMeta
+type FileSystemCertificate struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Meta  map[string]string      `protobuf:"bytes,1,rep,name=Meta,proto3" json:"Meta,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// The path of the certificate file.
+	Certificate string `protobuf:"bytes,2,opt,name=Certificate,proto3" json:"Certificate,omitempty"`
+	// The path of the private key file.
+	PrivateKey    string `protobuf:"bytes,3,opt,name=PrivateKey,proto3" json:"PrivateKey,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileSystemCertificate) Reset() {
+	*x = FileSystemCertificate{}
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileSystemCertificate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileSystemCertificate) ProtoMessage() {}
+
+func (x *FileSystemCertificate) ProtoReflect() protoreflect.Message {
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileSystemCertificate.ProtoReflect.Descriptor instead.
+func (*FileSystemCertificate) Descriptor() ([]byte, []int) {
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{56}
+}
+
+func (x *FileSystemCertificate) GetMeta() map[string]string {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *FileSystemCertificate) GetCertificate() string {
+	if x != nil {
+		return x.Certificate
+	}
+	return ""
+}
+
+func (x *FileSystemCertificate) GetPrivateKey() string {
+	if x != nil {
+		return x.PrivateKey
+	}
+	return ""
+}
+
+// mog annotation:
+//
 // target=github.com/infrashift/openmiso/agent/structs.HTTPRouteConfigEntry
 // output=config_entry.gen.go
 // name=Structs
@@ -4975,7 +5062,7 @@ type HTTPRoute struct {
 
 func (x *HTTPRoute) Reset() {
 	*x = HTTPRoute{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[56]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4987,7 +5074,7 @@ func (x *HTTPRoute) String() string {
 func (*HTTPRoute) ProtoMessage() {}
 
 func (x *HTTPRoute) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[56]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5000,7 +5087,7 @@ func (x *HTTPRoute) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPRoute.ProtoReflect.Descriptor instead.
 func (*HTTPRoute) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{56}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *HTTPRoute) GetMeta() map[string]string {
@@ -5054,7 +5141,7 @@ type HTTPRouteRule struct {
 
 func (x *HTTPRouteRule) Reset() {
 	*x = HTTPRouteRule{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[57]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5066,7 +5153,7 @@ func (x *HTTPRouteRule) String() string {
 func (*HTTPRouteRule) ProtoMessage() {}
 
 func (x *HTTPRouteRule) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[57]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5079,7 +5166,7 @@ func (x *HTTPRouteRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPRouteRule.ProtoReflect.Descriptor instead.
 func (*HTTPRouteRule) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{57}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *HTTPRouteRule) GetFilters() *HTTPFilters {
@@ -5121,7 +5208,7 @@ type HTTPMatch struct {
 
 func (x *HTTPMatch) Reset() {
 	*x = HTTPMatch{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[58]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5133,7 +5220,7 @@ func (x *HTTPMatch) String() string {
 func (*HTTPMatch) ProtoMessage() {}
 
 func (x *HTTPMatch) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[58]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5146,7 +5233,7 @@ func (x *HTTPMatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPMatch.ProtoReflect.Descriptor instead.
 func (*HTTPMatch) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{58}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *HTTPMatch) GetHeaders() []*HTTPHeaderMatch {
@@ -5194,7 +5281,7 @@ type HTTPHeaderMatch struct {
 
 func (x *HTTPHeaderMatch) Reset() {
 	*x = HTTPHeaderMatch{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[59]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5206,7 +5293,7 @@ func (x *HTTPHeaderMatch) String() string {
 func (*HTTPHeaderMatch) ProtoMessage() {}
 
 func (x *HTTPHeaderMatch) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[59]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5219,7 +5306,7 @@ func (x *HTTPHeaderMatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPHeaderMatch.ProtoReflect.Descriptor instead.
 func (*HTTPHeaderMatch) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{59}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *HTTPHeaderMatch) GetMatch() HTTPHeaderMatchType {
@@ -5259,7 +5346,7 @@ type HTTPPathMatch struct {
 
 func (x *HTTPPathMatch) Reset() {
 	*x = HTTPPathMatch{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[60]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5271,7 +5358,7 @@ func (x *HTTPPathMatch) String() string {
 func (*HTTPPathMatch) ProtoMessage() {}
 
 func (x *HTTPPathMatch) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[60]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5284,7 +5371,7 @@ func (x *HTTPPathMatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPPathMatch.ProtoReflect.Descriptor instead.
 func (*HTTPPathMatch) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{60}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *HTTPPathMatch) GetMatch() HTTPPathMatchType {
@@ -5318,7 +5405,7 @@ type HTTPQueryMatch struct {
 
 func (x *HTTPQueryMatch) Reset() {
 	*x = HTTPQueryMatch{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[61]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5330,7 +5417,7 @@ func (x *HTTPQueryMatch) String() string {
 func (*HTTPQueryMatch) ProtoMessage() {}
 
 func (x *HTTPQueryMatch) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[61]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5343,7 +5430,7 @@ func (x *HTTPQueryMatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPQueryMatch.ProtoReflect.Descriptor instead.
 func (*HTTPQueryMatch) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{61}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *HTTPQueryMatch) GetMatch() HTTPQueryMatchType {
@@ -5382,7 +5469,7 @@ type HTTPFilters struct {
 
 func (x *HTTPFilters) Reset() {
 	*x = HTTPFilters{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[62]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5394,7 +5481,7 @@ func (x *HTTPFilters) String() string {
 func (*HTTPFilters) ProtoMessage() {}
 
 func (x *HTTPFilters) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[62]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5407,7 +5494,7 @@ func (x *HTTPFilters) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPFilters.ProtoReflect.Descriptor instead.
 func (*HTTPFilters) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{62}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *HTTPFilters) GetHeaders() []*HTTPHeaderFilter {
@@ -5438,7 +5525,7 @@ type URLRewrite struct {
 
 func (x *URLRewrite) Reset() {
 	*x = URLRewrite{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[63]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5450,7 +5537,7 @@ func (x *URLRewrite) String() string {
 func (*URLRewrite) ProtoMessage() {}
 
 func (x *URLRewrite) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[63]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5463,7 +5550,7 @@ func (x *URLRewrite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use URLRewrite.ProtoReflect.Descriptor instead.
 func (*URLRewrite) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{63}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *URLRewrite) GetPath() string {
@@ -5489,7 +5576,7 @@ type HTTPHeaderFilter struct {
 
 func (x *HTTPHeaderFilter) Reset() {
 	*x = HTTPHeaderFilter{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[64]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5501,7 +5588,7 @@ func (x *HTTPHeaderFilter) String() string {
 func (*HTTPHeaderFilter) ProtoMessage() {}
 
 func (x *HTTPHeaderFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[64]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5514,7 +5601,7 @@ func (x *HTTPHeaderFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPHeaderFilter.ProtoReflect.Descriptor instead.
 func (*HTTPHeaderFilter) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{64}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *HTTPHeaderFilter) GetAdd() map[string]string {
@@ -5557,7 +5644,7 @@ type HTTPService struct {
 
 func (x *HTTPService) Reset() {
 	*x = HTTPService{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[65]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5569,7 +5656,7 @@ func (x *HTTPService) String() string {
 func (*HTTPService) ProtoMessage() {}
 
 func (x *HTTPService) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[65]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5582,7 +5669,7 @@ func (x *HTTPService) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPService.ProtoReflect.Descriptor instead.
 func (*HTTPService) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{65}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *HTTPService) GetName() string {
@@ -5631,7 +5718,7 @@ type TCPRoute struct {
 
 func (x *TCPRoute) Reset() {
 	*x = TCPRoute{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[66]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5643,7 +5730,7 @@ func (x *TCPRoute) String() string {
 func (*TCPRoute) ProtoMessage() {}
 
 func (x *TCPRoute) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[66]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5656,7 +5743,7 @@ func (x *TCPRoute) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TCPRoute.ProtoReflect.Descriptor instead.
 func (*TCPRoute) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{66}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *TCPRoute) GetMeta() map[string]string {
@@ -5703,7 +5790,7 @@ type TCPService struct {
 
 func (x *TCPService) Reset() {
 	*x = TCPService{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[67]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5715,7 +5802,7 @@ func (x *TCPService) String() string {
 func (*TCPService) ProtoMessage() {}
 
 func (x *TCPService) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[67]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5728,7 +5815,7 @@ func (x *TCPService) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TCPService.ProtoReflect.Descriptor instead.
 func (*TCPService) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{67}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *TCPService) GetName() string {
@@ -5766,7 +5853,7 @@ type SamenessGroup struct {
 
 func (x *SamenessGroup) Reset() {
 	*x = SamenessGroup{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[68]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5778,7 +5865,7 @@ func (x *SamenessGroup) String() string {
 func (*SamenessGroup) ProtoMessage() {}
 
 func (x *SamenessGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[68]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5791,7 +5878,7 @@ func (x *SamenessGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SamenessGroup.ProtoReflect.Descriptor instead.
 func (*SamenessGroup) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{68}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *SamenessGroup) GetName() string {
@@ -5851,7 +5938,7 @@ type SamenessGroupMember struct {
 
 func (x *SamenessGroupMember) Reset() {
 	*x = SamenessGroupMember{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[69]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5863,7 +5950,7 @@ func (x *SamenessGroupMember) String() string {
 func (*SamenessGroupMember) ProtoMessage() {}
 
 func (x *SamenessGroupMember) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[69]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5876,7 +5963,7 @@ func (x *SamenessGroupMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SamenessGroupMember.ProtoReflect.Descriptor instead.
 func (*SamenessGroupMember) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{69}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *SamenessGroupMember) GetPartition() string {
@@ -5916,7 +6003,7 @@ type JWTProvider struct {
 
 func (x *JWTProvider) Reset() {
 	*x = JWTProvider{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[70]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5928,7 +6015,7 @@ func (x *JWTProvider) String() string {
 func (*JWTProvider) ProtoMessage() {}
 
 func (x *JWTProvider) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[70]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5941,7 +6028,7 @@ func (x *JWTProvider) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWTProvider.ProtoReflect.Descriptor instead.
 func (*JWTProvider) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{70}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *JWTProvider) GetJSONWebKeySet() *JSONWebKeySet {
@@ -6015,7 +6102,7 @@ type JSONWebKeySet struct {
 
 func (x *JSONWebKeySet) Reset() {
 	*x = JSONWebKeySet{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[71]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6027,7 +6114,7 @@ func (x *JSONWebKeySet) String() string {
 func (*JSONWebKeySet) ProtoMessage() {}
 
 func (x *JSONWebKeySet) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[71]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6040,7 +6127,7 @@ func (x *JSONWebKeySet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JSONWebKeySet.ProtoReflect.Descriptor instead.
 func (*JSONWebKeySet) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{71}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *JSONWebKeySet) GetLocal() *LocalJWKS {
@@ -6072,7 +6159,7 @@ type LocalJWKS struct {
 
 func (x *LocalJWKS) Reset() {
 	*x = LocalJWKS{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[72]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6084,7 +6171,7 @@ func (x *LocalJWKS) String() string {
 func (*LocalJWKS) ProtoMessage() {}
 
 func (x *LocalJWKS) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[72]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6097,7 +6184,7 @@ func (x *LocalJWKS) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalJWKS.ProtoReflect.Descriptor instead.
 func (*LocalJWKS) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{72}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *LocalJWKS) GetJWKS() string {
@@ -6135,7 +6222,7 @@ type RemoteJWKS struct {
 
 func (x *RemoteJWKS) Reset() {
 	*x = RemoteJWKS{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[73]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6147,7 +6234,7 @@ func (x *RemoteJWKS) String() string {
 func (*RemoteJWKS) ProtoMessage() {}
 
 func (x *RemoteJWKS) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[73]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6160,7 +6247,7 @@ func (x *RemoteJWKS) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoteJWKS.ProtoReflect.Descriptor instead.
 func (*RemoteJWKS) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{73}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *RemoteJWKS) GetURI() string {
@@ -6222,7 +6309,7 @@ type JWKSCluster struct {
 
 func (x *JWKSCluster) Reset() {
 	*x = JWKSCluster{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[74]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6234,7 +6321,7 @@ func (x *JWKSCluster) String() string {
 func (*JWKSCluster) ProtoMessage() {}
 
 func (x *JWKSCluster) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[74]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6247,7 +6334,7 @@ func (x *JWKSCluster) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWKSCluster.ProtoReflect.Descriptor instead.
 func (*JWKSCluster) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{74}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *JWKSCluster) GetDiscoveryType() string {
@@ -6286,7 +6373,7 @@ type JWKSTLSCertificate struct {
 
 func (x *JWKSTLSCertificate) Reset() {
 	*x = JWKSTLSCertificate{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[75]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6298,7 +6385,7 @@ func (x *JWKSTLSCertificate) String() string {
 func (*JWKSTLSCertificate) ProtoMessage() {}
 
 func (x *JWKSTLSCertificate) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[75]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6311,7 +6398,7 @@ func (x *JWKSTLSCertificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWKSTLSCertificate.ProtoReflect.Descriptor instead.
 func (*JWKSTLSCertificate) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{75}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *JWKSTLSCertificate) GetCaCertificateProviderInstance() *JWKSTLSCertProviderInstance {
@@ -6343,7 +6430,7 @@ type JWKSTLSCertProviderInstance struct {
 
 func (x *JWKSTLSCertProviderInstance) Reset() {
 	*x = JWKSTLSCertProviderInstance{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[76]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6355,7 +6442,7 @@ func (x *JWKSTLSCertProviderInstance) String() string {
 func (*JWKSTLSCertProviderInstance) ProtoMessage() {}
 
 func (x *JWKSTLSCertProviderInstance) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[76]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6368,7 +6455,7 @@ func (x *JWKSTLSCertProviderInstance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWKSTLSCertProviderInstance.ProtoReflect.Descriptor instead.
 func (*JWKSTLSCertProviderInstance) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{76}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *JWKSTLSCertProviderInstance) GetInstanceName() string {
@@ -6402,7 +6489,7 @@ type JWKSTLSCertTrustedCA struct {
 
 func (x *JWKSTLSCertTrustedCA) Reset() {
 	*x = JWKSTLSCertTrustedCA{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[77]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6414,7 +6501,7 @@ func (x *JWKSTLSCertTrustedCA) String() string {
 func (*JWKSTLSCertTrustedCA) ProtoMessage() {}
 
 func (x *JWKSTLSCertTrustedCA) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[77]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6427,7 +6514,7 @@ func (x *JWKSTLSCertTrustedCA) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWKSTLSCertTrustedCA.ProtoReflect.Descriptor instead.
 func (*JWKSTLSCertTrustedCA) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{77}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *JWKSTLSCertTrustedCA) GetFilename() string {
@@ -6474,7 +6561,7 @@ type JWKSRetryPolicy struct {
 
 func (x *JWKSRetryPolicy) Reset() {
 	*x = JWKSRetryPolicy{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[78]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6486,7 +6573,7 @@ func (x *JWKSRetryPolicy) String() string {
 func (*JWKSRetryPolicy) ProtoMessage() {}
 
 func (x *JWKSRetryPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[78]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6499,7 +6586,7 @@ func (x *JWKSRetryPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWKSRetryPolicy.ProtoReflect.Descriptor instead.
 func (*JWKSRetryPolicy) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{78}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *JWKSRetryPolicy) GetNumRetries() int32 {
@@ -6533,7 +6620,7 @@ type RetryPolicyBackOff struct {
 
 func (x *RetryPolicyBackOff) Reset() {
 	*x = RetryPolicyBackOff{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[79]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6545,7 +6632,7 @@ func (x *RetryPolicyBackOff) String() string {
 func (*RetryPolicyBackOff) ProtoMessage() {}
 
 func (x *RetryPolicyBackOff) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[79]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6558,7 +6645,7 @@ func (x *RetryPolicyBackOff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryPolicyBackOff.ProtoReflect.Descriptor instead.
 func (*RetryPolicyBackOff) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{79}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *RetryPolicyBackOff) GetBaseInterval() *durationpb.Duration {
@@ -6591,7 +6678,7 @@ type JWTLocation struct {
 
 func (x *JWTLocation) Reset() {
 	*x = JWTLocation{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[80]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6603,7 +6690,7 @@ func (x *JWTLocation) String() string {
 func (*JWTLocation) ProtoMessage() {}
 
 func (x *JWTLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[80]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6616,7 +6703,7 @@ func (x *JWTLocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWTLocation.ProtoReflect.Descriptor instead.
 func (*JWTLocation) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{80}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *JWTLocation) GetHeader() *JWTLocationHeader {
@@ -6656,7 +6743,7 @@ type JWTLocationHeader struct {
 
 func (x *JWTLocationHeader) Reset() {
 	*x = JWTLocationHeader{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[81]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6668,7 +6755,7 @@ func (x *JWTLocationHeader) String() string {
 func (*JWTLocationHeader) ProtoMessage() {}
 
 func (x *JWTLocationHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[81]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6681,7 +6768,7 @@ func (x *JWTLocationHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWTLocationHeader.ProtoReflect.Descriptor instead.
 func (*JWTLocationHeader) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{81}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *JWTLocationHeader) GetName() string {
@@ -6719,7 +6806,7 @@ type JWTLocationQueryParam struct {
 
 func (x *JWTLocationQueryParam) Reset() {
 	*x = JWTLocationQueryParam{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[82]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6731,7 +6818,7 @@ func (x *JWTLocationQueryParam) String() string {
 func (*JWTLocationQueryParam) ProtoMessage() {}
 
 func (x *JWTLocationQueryParam) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[82]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6744,7 +6831,7 @@ func (x *JWTLocationQueryParam) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWTLocationQueryParam.ProtoReflect.Descriptor instead.
 func (*JWTLocationQueryParam) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{82}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *JWTLocationQueryParam) GetName() string {
@@ -6768,7 +6855,7 @@ type JWTLocationCookie struct {
 
 func (x *JWTLocationCookie) Reset() {
 	*x = JWTLocationCookie{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[83]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6780,7 +6867,7 @@ func (x *JWTLocationCookie) String() string {
 func (*JWTLocationCookie) ProtoMessage() {}
 
 func (x *JWTLocationCookie) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[83]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6793,7 +6880,7 @@ func (x *JWTLocationCookie) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWTLocationCookie.ProtoReflect.Descriptor instead.
 func (*JWTLocationCookie) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{83}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *JWTLocationCookie) GetName() string {
@@ -6818,7 +6905,7 @@ type JWTForwardingConfig struct {
 
 func (x *JWTForwardingConfig) Reset() {
 	*x = JWTForwardingConfig{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[84]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6830,7 +6917,7 @@ func (x *JWTForwardingConfig) String() string {
 func (*JWTForwardingConfig) ProtoMessage() {}
 
 func (x *JWTForwardingConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[84]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6843,7 +6930,7 @@ func (x *JWTForwardingConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWTForwardingConfig.ProtoReflect.Descriptor instead.
 func (*JWTForwardingConfig) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{84}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *JWTForwardingConfig) GetHeaderName() string {
@@ -6875,7 +6962,7 @@ type JWTCacheConfig struct {
 
 func (x *JWTCacheConfig) Reset() {
 	*x = JWTCacheConfig{}
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[85]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6887,7 +6974,7 @@ func (x *JWTCacheConfig) String() string {
 func (*JWTCacheConfig) ProtoMessage() {}
 
 func (x *JWTCacheConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[85]
+	mi := &file_private_pbconfigentry_config_entry_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6900,7 +6987,7 @@ func (x *JWTCacheConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JWTCacheConfig.ProtoReflect.Descriptor instead.
 func (*JWTCacheConfig) Descriptor() ([]byte, []int) {
-	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{85}
+	return file_private_pbconfigentry_config_entry_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *JWTCacheConfig) GetSize() int32 {
@@ -6914,7 +7001,8 @@ var File_private_pbconfigentry_config_entry_proto protoreflect.FileDescriptor
 
 const file_private_pbconfigentry_config_entry_proto_rawDesc = "" +
 	"\n" +
-	"(private/pbconfigentry/config_entry.proto\x12\x1dopenmiso.internal.configentry\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dprivate/pbcommon/common.proto\"\xfa\t\n" +
+	"(private/pbconfigentry/config_entry.proto\x12\x1dopenmiso.internal.configentry\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dprivate/pbcommon/common.proto\"\xe8\n" +
+	"\n" +
 	"\vConfigEntry\x127\n" +
 	"\x04Kind\x18\x01 \x01(\x0e2#.openmiso.internal.configentry.KindR\x04Kind\x12\x12\n" +
 	"\x04Name\x18\x02 \x01(\tR\x04Name\x12P\n" +
@@ -6936,7 +7024,8 @@ const file_private_pbconfigentry_config_entry_proto_rawDesc = "" +
 	"\tHTTPRoute\x18\r \x01(\v2(.openmiso.internal.configentry.HTTPRouteH\x00R\tHTTPRoute\x12`\n" +
 	"\x11InlineCertificate\x18\x0e \x01(\v20.openmiso.internal.configentry.InlineCertificateH\x00R\x11InlineCertificate\x12T\n" +
 	"\rSamenessGroup\x18\x0f \x01(\v2,.openmiso.internal.configentry.SamenessGroupH\x00R\rSamenessGroup\x12N\n" +
-	"\vJWTProvider\x18\x10 \x01(\v2*.openmiso.internal.configentry.JWTProviderH\x00R\vJWTProviderB\a\n" +
+	"\vJWTProvider\x18\x10 \x01(\v2*.openmiso.internal.configentry.JWTProviderH\x00R\vJWTProvider\x12l\n" +
+	"\x15FileSystemCertificate\x18\x11 \x01(\v24.openmiso.internal.configentry.FileSystemCertificateH\x00R\x15FileSystemCertificateB\a\n" +
 	"\x05Entry\"\x90\x04\n" +
 	"\n" +
 	"MeshConfig\x12e\n" +
@@ -7284,6 +7373,15 @@ const file_private_pbconfigentry_config_entry_proto_rawDesc = "" +
 	"PrivateKey\x1a7\n" +
 	"\tMetaEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe6\x01\n" +
+	"\x15FileSystemCertificate\x12R\n" +
+	"\x04Meta\x18\x01 \x03(\v2>.openmiso.internal.configentry.FileSystemCertificate.MetaEntryR\x04Meta\x12 \n" +
+	"\vCertificate\x18\x02 \x01(\tR\vCertificate\x12\x1e\n" +
+	"\n" +
+	"PrivateKey\x18\x03 \x01(\tR\n" +
+	"PrivateKey\x1a7\n" +
+	"\tMetaEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf9\x02\n" +
 	"\tHTTPRoute\x12F\n" +
 	"\x04Meta\x18\x01 \x03(\v22.openmiso.internal.configentry.HTTPRoute.MetaEntryR\x04Meta\x12J\n" +
@@ -7433,7 +7531,7 @@ const file_private_pbconfigentry_config_entry_proto_rawDesc = "" +
 	"HeaderName\x128\n" +
 	"\x17PadForwardPayloadHeader\x18\x02 \x01(\bR\x17PadForwardPayloadHeader\"$\n" +
 	"\x0eJWTCacheConfig\x12\x12\n" +
-	"\x04Size\x18\x01 \x01(\x05R\x04Size*\xa9\x02\n" +
+	"\x04Size\x18\x01 \x01(\x05R\x04Size*\xc8\x02\n" +
 	"\x04Kind\x12\x0f\n" +
 	"\vKindUnknown\x10\x00\x12\x12\n" +
 	"\x0eKindMeshConfig\x10\x01\x12\x17\n" +
@@ -7448,7 +7546,8 @@ const file_private_pbconfigentry_config_entry_proto_rawDesc = "" +
 	"\fKindTCPRoute\x10\n" +
 	"\x12\x15\n" +
 	"\x11KindSamenessGroup\x10\v\x12\x13\n" +
-	"\x0fKindJWTProvider\x10\f*&\n" +
+	"\x0fKindJWTProvider\x10\f\x12\x1d\n" +
+	"\x19KindFileSystemCertificate\x10\r*&\n" +
 	"\x0fIntentionAction\x12\b\n" +
 	"\x04Deny\x10\x00\x12\t\n" +
 	"\x05Allow\x10\x01*!\n" +
@@ -7511,7 +7610,7 @@ func file_private_pbconfigentry_config_entry_proto_rawDescGZIP() []byte {
 }
 
 var file_private_pbconfigentry_config_entry_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
-var file_private_pbconfigentry_config_entry_proto_msgTypes = make([]protoimpl.MessageInfo, 106)
+var file_private_pbconfigentry_config_entry_proto_msgTypes = make([]protoimpl.MessageInfo, 108)
 var file_private_pbconfigentry_config_entry_proto_goTypes = []any{
 	(Kind)(0),                                   // 0: openmiso.internal.configentry.Kind
 	(IntentionAction)(0),                        // 1: openmiso.internal.configentry.IntentionAction
@@ -7580,66 +7679,68 @@ var file_private_pbconfigentry_config_entry_proto_goTypes = []any{
 	(*BoundAPIGateway)(nil),                     // 64: openmiso.internal.configentry.BoundAPIGateway
 	(*BoundAPIGatewayListener)(nil),             // 65: openmiso.internal.configentry.BoundAPIGatewayListener
 	(*InlineCertificate)(nil),                   // 66: openmiso.internal.configentry.InlineCertificate
-	(*HTTPRoute)(nil),                           // 67: openmiso.internal.configentry.HTTPRoute
-	(*HTTPRouteRule)(nil),                       // 68: openmiso.internal.configentry.HTTPRouteRule
-	(*HTTPMatch)(nil),                           // 69: openmiso.internal.configentry.HTTPMatch
-	(*HTTPHeaderMatch)(nil),                     // 70: openmiso.internal.configentry.HTTPHeaderMatch
-	(*HTTPPathMatch)(nil),                       // 71: openmiso.internal.configentry.HTTPPathMatch
-	(*HTTPQueryMatch)(nil),                      // 72: openmiso.internal.configentry.HTTPQueryMatch
-	(*HTTPFilters)(nil),                         // 73: openmiso.internal.configentry.HTTPFilters
-	(*URLRewrite)(nil),                          // 74: openmiso.internal.configentry.URLRewrite
-	(*HTTPHeaderFilter)(nil),                    // 75: openmiso.internal.configentry.HTTPHeaderFilter
-	(*HTTPService)(nil),                         // 76: openmiso.internal.configentry.HTTPService
-	(*TCPRoute)(nil),                            // 77: openmiso.internal.configentry.TCPRoute
-	(*TCPService)(nil),                          // 78: openmiso.internal.configentry.TCPService
-	(*SamenessGroup)(nil),                       // 79: openmiso.internal.configentry.SamenessGroup
-	(*SamenessGroupMember)(nil),                 // 80: openmiso.internal.configentry.SamenessGroupMember
-	(*JWTProvider)(nil),                         // 81: openmiso.internal.configentry.JWTProvider
-	(*JSONWebKeySet)(nil),                       // 82: openmiso.internal.configentry.JSONWebKeySet
-	(*LocalJWKS)(nil),                           // 83: openmiso.internal.configentry.LocalJWKS
-	(*RemoteJWKS)(nil),                          // 84: openmiso.internal.configentry.RemoteJWKS
-	(*JWKSCluster)(nil),                         // 85: openmiso.internal.configentry.JWKSCluster
-	(*JWKSTLSCertificate)(nil),                  // 86: openmiso.internal.configentry.JWKSTLSCertificate
-	(*JWKSTLSCertProviderInstance)(nil),         // 87: openmiso.internal.configentry.JWKSTLSCertProviderInstance
-	(*JWKSTLSCertTrustedCA)(nil),                // 88: openmiso.internal.configentry.JWKSTLSCertTrustedCA
-	(*JWKSRetryPolicy)(nil),                     // 89: openmiso.internal.configentry.JWKSRetryPolicy
-	(*RetryPolicyBackOff)(nil),                  // 90: openmiso.internal.configentry.RetryPolicyBackOff
-	(*JWTLocation)(nil),                         // 91: openmiso.internal.configentry.JWTLocation
-	(*JWTLocationHeader)(nil),                   // 92: openmiso.internal.configentry.JWTLocationHeader
-	(*JWTLocationQueryParam)(nil),               // 93: openmiso.internal.configentry.JWTLocationQueryParam
-	(*JWTLocationCookie)(nil),                   // 94: openmiso.internal.configentry.JWTLocationCookie
-	(*JWTForwardingConfig)(nil),                 // 95: openmiso.internal.configentry.JWTForwardingConfig
-	(*JWTCacheConfig)(nil),                      // 96: openmiso.internal.configentry.JWTCacheConfig
-	nil,                                         // 97: openmiso.internal.configentry.MeshConfig.MetaEntry
-	nil,                                         // 98: openmiso.internal.configentry.ServiceResolver.SubsetsEntry
-	nil,                                         // 99: openmiso.internal.configentry.ServiceResolver.FailoverEntry
-	nil,                                         // 100: openmiso.internal.configentry.ServiceResolver.MetaEntry
-	nil,                                         // 101: openmiso.internal.configentry.IngressGateway.MetaEntry
-	nil,                                         // 102: openmiso.internal.configentry.IngressService.MetaEntry
-	nil,                                         // 103: openmiso.internal.configentry.HTTPHeaderModifiers.AddEntry
-	nil,                                         // 104: openmiso.internal.configentry.HTTPHeaderModifiers.SetEntry
-	nil,                                         // 105: openmiso.internal.configentry.ServiceIntentions.MetaEntry
-	nil,                                         // 106: openmiso.internal.configentry.SourceIntention.LegacyMetaEntry
-	nil,                                         // 107: openmiso.internal.configentry.ServiceDefaults.MetaEntry
-	nil,                                         // 108: openmiso.internal.configentry.APIGateway.MetaEntry
-	nil,                                         // 109: openmiso.internal.configentry.BoundAPIGateway.MetaEntry
-	nil,                                         // 110: openmiso.internal.configentry.InlineCertificate.MetaEntry
-	nil,                                         // 111: openmiso.internal.configentry.HTTPRoute.MetaEntry
-	nil,                                         // 112: openmiso.internal.configentry.HTTPHeaderFilter.AddEntry
-	nil,                                         // 113: openmiso.internal.configentry.HTTPHeaderFilter.SetEntry
-	nil,                                         // 114: openmiso.internal.configentry.TCPRoute.MetaEntry
-	nil,                                         // 115: openmiso.internal.configentry.SamenessGroup.MetaEntry
-	nil,                                         // 116: openmiso.internal.configentry.JWTProvider.MetaEntry
-	(*pbcommon.EnterpriseMeta)(nil),             // 117: openmiso.internal.common.EnterpriseMeta
-	(*pbcommon.RaftIndex)(nil),                  // 118: openmiso.internal.common.RaftIndex
-	(*durationpb.Duration)(nil),                 // 119: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),               // 120: google.protobuf.Timestamp
-	(*pbcommon.EnvoyExtension)(nil),             // 121: openmiso.internal.common.EnvoyExtension
+	(*FileSystemCertificate)(nil),               // 67: openmiso.internal.configentry.FileSystemCertificate
+	(*HTTPRoute)(nil),                           // 68: openmiso.internal.configentry.HTTPRoute
+	(*HTTPRouteRule)(nil),                       // 69: openmiso.internal.configentry.HTTPRouteRule
+	(*HTTPMatch)(nil),                           // 70: openmiso.internal.configentry.HTTPMatch
+	(*HTTPHeaderMatch)(nil),                     // 71: openmiso.internal.configentry.HTTPHeaderMatch
+	(*HTTPPathMatch)(nil),                       // 72: openmiso.internal.configentry.HTTPPathMatch
+	(*HTTPQueryMatch)(nil),                      // 73: openmiso.internal.configentry.HTTPQueryMatch
+	(*HTTPFilters)(nil),                         // 74: openmiso.internal.configentry.HTTPFilters
+	(*URLRewrite)(nil),                          // 75: openmiso.internal.configentry.URLRewrite
+	(*HTTPHeaderFilter)(nil),                    // 76: openmiso.internal.configentry.HTTPHeaderFilter
+	(*HTTPService)(nil),                         // 77: openmiso.internal.configentry.HTTPService
+	(*TCPRoute)(nil),                            // 78: openmiso.internal.configentry.TCPRoute
+	(*TCPService)(nil),                          // 79: openmiso.internal.configentry.TCPService
+	(*SamenessGroup)(nil),                       // 80: openmiso.internal.configentry.SamenessGroup
+	(*SamenessGroupMember)(nil),                 // 81: openmiso.internal.configentry.SamenessGroupMember
+	(*JWTProvider)(nil),                         // 82: openmiso.internal.configentry.JWTProvider
+	(*JSONWebKeySet)(nil),                       // 83: openmiso.internal.configentry.JSONWebKeySet
+	(*LocalJWKS)(nil),                           // 84: openmiso.internal.configentry.LocalJWKS
+	(*RemoteJWKS)(nil),                          // 85: openmiso.internal.configentry.RemoteJWKS
+	(*JWKSCluster)(nil),                         // 86: openmiso.internal.configentry.JWKSCluster
+	(*JWKSTLSCertificate)(nil),                  // 87: openmiso.internal.configentry.JWKSTLSCertificate
+	(*JWKSTLSCertProviderInstance)(nil),         // 88: openmiso.internal.configentry.JWKSTLSCertProviderInstance
+	(*JWKSTLSCertTrustedCA)(nil),                // 89: openmiso.internal.configentry.JWKSTLSCertTrustedCA
+	(*JWKSRetryPolicy)(nil),                     // 90: openmiso.internal.configentry.JWKSRetryPolicy
+	(*RetryPolicyBackOff)(nil),                  // 91: openmiso.internal.configentry.RetryPolicyBackOff
+	(*JWTLocation)(nil),                         // 92: openmiso.internal.configentry.JWTLocation
+	(*JWTLocationHeader)(nil),                   // 93: openmiso.internal.configentry.JWTLocationHeader
+	(*JWTLocationQueryParam)(nil),               // 94: openmiso.internal.configentry.JWTLocationQueryParam
+	(*JWTLocationCookie)(nil),                   // 95: openmiso.internal.configentry.JWTLocationCookie
+	(*JWTForwardingConfig)(nil),                 // 96: openmiso.internal.configentry.JWTForwardingConfig
+	(*JWTCacheConfig)(nil),                      // 97: openmiso.internal.configentry.JWTCacheConfig
+	nil,                                         // 98: openmiso.internal.configentry.MeshConfig.MetaEntry
+	nil,                                         // 99: openmiso.internal.configentry.ServiceResolver.SubsetsEntry
+	nil,                                         // 100: openmiso.internal.configentry.ServiceResolver.FailoverEntry
+	nil,                                         // 101: openmiso.internal.configentry.ServiceResolver.MetaEntry
+	nil,                                         // 102: openmiso.internal.configentry.IngressGateway.MetaEntry
+	nil,                                         // 103: openmiso.internal.configentry.IngressService.MetaEntry
+	nil,                                         // 104: openmiso.internal.configentry.HTTPHeaderModifiers.AddEntry
+	nil,                                         // 105: openmiso.internal.configentry.HTTPHeaderModifiers.SetEntry
+	nil,                                         // 106: openmiso.internal.configentry.ServiceIntentions.MetaEntry
+	nil,                                         // 107: openmiso.internal.configentry.SourceIntention.LegacyMetaEntry
+	nil,                                         // 108: openmiso.internal.configentry.ServiceDefaults.MetaEntry
+	nil,                                         // 109: openmiso.internal.configentry.APIGateway.MetaEntry
+	nil,                                         // 110: openmiso.internal.configentry.BoundAPIGateway.MetaEntry
+	nil,                                         // 111: openmiso.internal.configentry.InlineCertificate.MetaEntry
+	nil,                                         // 112: openmiso.internal.configentry.FileSystemCertificate.MetaEntry
+	nil,                                         // 113: openmiso.internal.configentry.HTTPRoute.MetaEntry
+	nil,                                         // 114: openmiso.internal.configentry.HTTPHeaderFilter.AddEntry
+	nil,                                         // 115: openmiso.internal.configentry.HTTPHeaderFilter.SetEntry
+	nil,                                         // 116: openmiso.internal.configentry.TCPRoute.MetaEntry
+	nil,                                         // 117: openmiso.internal.configentry.SamenessGroup.MetaEntry
+	nil,                                         // 118: openmiso.internal.configentry.JWTProvider.MetaEntry
+	(*pbcommon.EnterpriseMeta)(nil),             // 119: openmiso.internal.common.EnterpriseMeta
+	(*pbcommon.RaftIndex)(nil),                  // 120: openmiso.internal.common.RaftIndex
+	(*durationpb.Duration)(nil),                 // 121: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),               // 122: google.protobuf.Timestamp
+	(*pbcommon.EnvoyExtension)(nil),             // 123: openmiso.internal.common.EnvoyExtension
 }
 var file_private_pbconfigentry_config_entry_proto_depIdxs = []int32{
 	0,   // 0: openmiso.internal.configentry.ConfigEntry.Kind:type_name -> openmiso.internal.configentry.Kind
-	117, // 1: openmiso.internal.configentry.ConfigEntry.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
-	118, // 2: openmiso.internal.configentry.ConfigEntry.RaftIndex:type_name -> openmiso.internal.common.RaftIndex
+	119, // 1: openmiso.internal.configentry.ConfigEntry.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
+	120, // 2: openmiso.internal.configentry.ConfigEntry.RaftIndex:type_name -> openmiso.internal.common.RaftIndex
 	12,  // 3: openmiso.internal.configentry.ConfigEntry.MeshConfig:type_name -> openmiso.internal.configentry.MeshConfig
 	20,  // 4: openmiso.internal.configentry.ConfigEntry.ServiceResolver:type_name -> openmiso.internal.configentry.ServiceResolver
 	32,  // 5: openmiso.internal.configentry.ConfigEntry.IngressGateway:type_name -> openmiso.internal.configentry.IngressGateway
@@ -7647,157 +7748,159 @@ var file_private_pbconfigentry_config_entry_proto_depIdxs = []int32{
 	48,  // 7: openmiso.internal.configentry.ConfigEntry.ServiceDefaults:type_name -> openmiso.internal.configentry.ServiceDefaults
 	58,  // 8: openmiso.internal.configentry.ConfigEntry.APIGateway:type_name -> openmiso.internal.configentry.APIGateway
 	64,  // 9: openmiso.internal.configentry.ConfigEntry.BoundAPIGateway:type_name -> openmiso.internal.configentry.BoundAPIGateway
-	77,  // 10: openmiso.internal.configentry.ConfigEntry.TCPRoute:type_name -> openmiso.internal.configentry.TCPRoute
-	67,  // 11: openmiso.internal.configentry.ConfigEntry.HTTPRoute:type_name -> openmiso.internal.configentry.HTTPRoute
+	78,  // 10: openmiso.internal.configentry.ConfigEntry.TCPRoute:type_name -> openmiso.internal.configentry.TCPRoute
+	68,  // 11: openmiso.internal.configentry.ConfigEntry.HTTPRoute:type_name -> openmiso.internal.configentry.HTTPRoute
 	66,  // 12: openmiso.internal.configentry.ConfigEntry.InlineCertificate:type_name -> openmiso.internal.configentry.InlineCertificate
-	79,  // 13: openmiso.internal.configentry.ConfigEntry.SamenessGroup:type_name -> openmiso.internal.configentry.SamenessGroup
-	81,  // 14: openmiso.internal.configentry.ConfigEntry.JWTProvider:type_name -> openmiso.internal.configentry.JWTProvider
-	13,  // 15: openmiso.internal.configentry.MeshConfig.TransparentProxy:type_name -> openmiso.internal.configentry.TransparentProxyMeshConfig
-	14,  // 16: openmiso.internal.configentry.MeshConfig.TLS:type_name -> openmiso.internal.configentry.MeshTLSConfig
-	16,  // 17: openmiso.internal.configentry.MeshConfig.HTTP:type_name -> openmiso.internal.configentry.MeshHTTPConfig
-	97,  // 18: openmiso.internal.configentry.MeshConfig.Meta:type_name -> openmiso.internal.configentry.MeshConfig.MetaEntry
-	19,  // 19: openmiso.internal.configentry.MeshConfig.Peering:type_name -> openmiso.internal.configentry.PeeringMeshConfig
-	15,  // 20: openmiso.internal.configentry.MeshTLSConfig.Incoming:type_name -> openmiso.internal.configentry.MeshDirectionalTLSConfig
-	15,  // 21: openmiso.internal.configentry.MeshTLSConfig.Outgoing:type_name -> openmiso.internal.configentry.MeshDirectionalTLSConfig
-	17,  // 22: openmiso.internal.configentry.MeshHTTPConfig.Incoming:type_name -> openmiso.internal.configentry.MeshDirectionalHTTPConfig
-	18,  // 23: openmiso.internal.configentry.MeshDirectionalHTTPConfig.RequestNormalization:type_name -> openmiso.internal.configentry.RequestNormalizationMeshConfig
-	98,  // 24: openmiso.internal.configentry.ServiceResolver.Subsets:type_name -> openmiso.internal.configentry.ServiceResolver.SubsetsEntry
-	22,  // 25: openmiso.internal.configentry.ServiceResolver.Redirect:type_name -> openmiso.internal.configentry.ServiceResolverRedirect
-	99,  // 26: openmiso.internal.configentry.ServiceResolver.Failover:type_name -> openmiso.internal.configentry.ServiceResolver.FailoverEntry
-	119, // 27: openmiso.internal.configentry.ServiceResolver.ConnectTimeout:type_name -> google.protobuf.Duration
-	27,  // 28: openmiso.internal.configentry.ServiceResolver.LoadBalancer:type_name -> openmiso.internal.configentry.LoadBalancer
-	100, // 29: openmiso.internal.configentry.ServiceResolver.Meta:type_name -> openmiso.internal.configentry.ServiceResolver.MetaEntry
-	119, // 30: openmiso.internal.configentry.ServiceResolver.RequestTimeout:type_name -> google.protobuf.Duration
-	25,  // 31: openmiso.internal.configentry.ServiceResolver.PrioritizeByLocality:type_name -> openmiso.internal.configentry.ServiceResolverPrioritizeByLocality
-	26,  // 32: openmiso.internal.configentry.ServiceResolverFailover.Targets:type_name -> openmiso.internal.configentry.ServiceResolverFailoverTarget
-	24,  // 33: openmiso.internal.configentry.ServiceResolverFailover.Policy:type_name -> openmiso.internal.configentry.ServiceResolverFailoverPolicy
-	28,  // 34: openmiso.internal.configentry.LoadBalancer.RingHashConfig:type_name -> openmiso.internal.configentry.RingHashConfig
-	29,  // 35: openmiso.internal.configentry.LoadBalancer.LeastRequestConfig:type_name -> openmiso.internal.configentry.LeastRequestConfig
-	30,  // 36: openmiso.internal.configentry.LoadBalancer.HashPolicies:type_name -> openmiso.internal.configentry.HashPolicy
-	31,  // 37: openmiso.internal.configentry.HashPolicy.CookieConfig:type_name -> openmiso.internal.configentry.CookieConfig
-	119, // 38: openmiso.internal.configentry.CookieConfig.TTL:type_name -> google.protobuf.Duration
-	34,  // 39: openmiso.internal.configentry.IngressGateway.TLS:type_name -> openmiso.internal.configentry.GatewayTLSConfig
-	36,  // 40: openmiso.internal.configentry.IngressGateway.Listeners:type_name -> openmiso.internal.configentry.IngressListener
-	101, // 41: openmiso.internal.configentry.IngressGateway.Meta:type_name -> openmiso.internal.configentry.IngressGateway.MetaEntry
-	33,  // 42: openmiso.internal.configentry.IngressGateway.Defaults:type_name -> openmiso.internal.configentry.IngressServiceConfig
-	56,  // 43: openmiso.internal.configentry.IngressServiceConfig.PassiveHealthCheck:type_name -> openmiso.internal.configentry.PassiveHealthCheck
-	35,  // 44: openmiso.internal.configentry.GatewayTLSConfig.SDS:type_name -> openmiso.internal.configentry.GatewayTLSSDSConfig
-	37,  // 45: openmiso.internal.configentry.IngressListener.Services:type_name -> openmiso.internal.configentry.IngressService
-	34,  // 46: openmiso.internal.configentry.IngressListener.TLS:type_name -> openmiso.internal.configentry.GatewayTLSConfig
-	38,  // 47: openmiso.internal.configentry.IngressService.TLS:type_name -> openmiso.internal.configentry.GatewayServiceTLSConfig
-	39,  // 48: openmiso.internal.configentry.IngressService.RequestHeaders:type_name -> openmiso.internal.configentry.HTTPHeaderModifiers
-	39,  // 49: openmiso.internal.configentry.IngressService.ResponseHeaders:type_name -> openmiso.internal.configentry.HTTPHeaderModifiers
-	102, // 50: openmiso.internal.configentry.IngressService.Meta:type_name -> openmiso.internal.configentry.IngressService.MetaEntry
-	117, // 51: openmiso.internal.configentry.IngressService.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
-	56,  // 52: openmiso.internal.configentry.IngressService.PassiveHealthCheck:type_name -> openmiso.internal.configentry.PassiveHealthCheck
-	35,  // 53: openmiso.internal.configentry.GatewayServiceTLSConfig.SDS:type_name -> openmiso.internal.configentry.GatewayTLSSDSConfig
-	103, // 54: openmiso.internal.configentry.HTTPHeaderModifiers.Add:type_name -> openmiso.internal.configentry.HTTPHeaderModifiers.AddEntry
-	104, // 55: openmiso.internal.configentry.HTTPHeaderModifiers.Set:type_name -> openmiso.internal.configentry.HTTPHeaderModifiers.SetEntry
-	44,  // 56: openmiso.internal.configentry.ServiceIntentions.Sources:type_name -> openmiso.internal.configentry.SourceIntention
-	105, // 57: openmiso.internal.configentry.ServiceIntentions.Meta:type_name -> openmiso.internal.configentry.ServiceIntentions.MetaEntry
-	41,  // 58: openmiso.internal.configentry.ServiceIntentions.JWT:type_name -> openmiso.internal.configentry.IntentionJWTRequirement
-	42,  // 59: openmiso.internal.configentry.IntentionJWTRequirement.Providers:type_name -> openmiso.internal.configentry.IntentionJWTProvider
-	43,  // 60: openmiso.internal.configentry.IntentionJWTProvider.VerifyClaims:type_name -> openmiso.internal.configentry.IntentionJWTClaimVerification
-	1,   // 61: openmiso.internal.configentry.SourceIntention.Action:type_name -> openmiso.internal.configentry.IntentionAction
-	45,  // 62: openmiso.internal.configentry.SourceIntention.Permissions:type_name -> openmiso.internal.configentry.IntentionPermission
-	2,   // 63: openmiso.internal.configentry.SourceIntention.Type:type_name -> openmiso.internal.configentry.IntentionSourceType
-	106, // 64: openmiso.internal.configentry.SourceIntention.LegacyMeta:type_name -> openmiso.internal.configentry.SourceIntention.LegacyMetaEntry
-	120, // 65: openmiso.internal.configentry.SourceIntention.LegacyCreateTime:type_name -> google.protobuf.Timestamp
-	120, // 66: openmiso.internal.configentry.SourceIntention.LegacyUpdateTime:type_name -> google.protobuf.Timestamp
-	117, // 67: openmiso.internal.configentry.SourceIntention.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
-	1,   // 68: openmiso.internal.configentry.IntentionPermission.Action:type_name -> openmiso.internal.configentry.IntentionAction
-	46,  // 69: openmiso.internal.configentry.IntentionPermission.HTTP:type_name -> openmiso.internal.configentry.IntentionHTTPPermission
-	41,  // 70: openmiso.internal.configentry.IntentionPermission.JWT:type_name -> openmiso.internal.configentry.IntentionJWTRequirement
-	47,  // 71: openmiso.internal.configentry.IntentionHTTPPermission.Header:type_name -> openmiso.internal.configentry.IntentionHTTPHeaderPermission
-	3,   // 72: openmiso.internal.configentry.ServiceDefaults.Mode:type_name -> openmiso.internal.configentry.ProxyMode
-	49,  // 73: openmiso.internal.configentry.ServiceDefaults.TransparentProxy:type_name -> openmiso.internal.configentry.TransparentProxyConfig
-	50,  // 74: openmiso.internal.configentry.ServiceDefaults.MeshGateway:type_name -> openmiso.internal.configentry.MeshGatewayConfig
-	51,  // 75: openmiso.internal.configentry.ServiceDefaults.Expose:type_name -> openmiso.internal.configentry.ExposeConfig
-	53,  // 76: openmiso.internal.configentry.ServiceDefaults.UpstreamConfig:type_name -> openmiso.internal.configentry.UpstreamConfiguration
-	57,  // 77: openmiso.internal.configentry.ServiceDefaults.Destination:type_name -> openmiso.internal.configentry.DestinationConfig
-	107, // 78: openmiso.internal.configentry.ServiceDefaults.Meta:type_name -> openmiso.internal.configentry.ServiceDefaults.MetaEntry
-	121, // 79: openmiso.internal.configentry.ServiceDefaults.EnvoyExtensions:type_name -> openmiso.internal.common.EnvoyExtension
-	4,   // 80: openmiso.internal.configentry.ServiceDefaults.MutualTLSMode:type_name -> openmiso.internal.configentry.MutualTLSMode
-	5,   // 81: openmiso.internal.configentry.MeshGatewayConfig.Mode:type_name -> openmiso.internal.configentry.MeshGatewayMode
-	52,  // 82: openmiso.internal.configentry.ExposeConfig.Paths:type_name -> openmiso.internal.configentry.ExposePath
-	54,  // 83: openmiso.internal.configentry.UpstreamConfiguration.Overrides:type_name -> openmiso.internal.configentry.UpstreamConfig
-	54,  // 84: openmiso.internal.configentry.UpstreamConfiguration.Defaults:type_name -> openmiso.internal.configentry.UpstreamConfig
-	117, // 85: openmiso.internal.configentry.UpstreamConfig.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
-	55,  // 86: openmiso.internal.configentry.UpstreamConfig.Limits:type_name -> openmiso.internal.configentry.UpstreamLimits
-	56,  // 87: openmiso.internal.configentry.UpstreamConfig.PassiveHealthCheck:type_name -> openmiso.internal.configentry.PassiveHealthCheck
-	50,  // 88: openmiso.internal.configentry.UpstreamConfig.MeshGateway:type_name -> openmiso.internal.configentry.MeshGatewayConfig
-	119, // 89: openmiso.internal.configentry.PassiveHealthCheck.Interval:type_name -> google.protobuf.Duration
-	119, // 90: openmiso.internal.configentry.PassiveHealthCheck.BaseEjectionTime:type_name -> google.protobuf.Duration
-	108, // 91: openmiso.internal.configentry.APIGateway.Meta:type_name -> openmiso.internal.configentry.APIGateway.MetaEntry
-	61,  // 92: openmiso.internal.configentry.APIGateway.Listeners:type_name -> openmiso.internal.configentry.APIGatewayListener
-	59,  // 93: openmiso.internal.configentry.APIGateway.Status:type_name -> openmiso.internal.configentry.Status
-	60,  // 94: openmiso.internal.configentry.Status.Conditions:type_name -> openmiso.internal.configentry.Condition
-	63,  // 95: openmiso.internal.configentry.Condition.Resource:type_name -> openmiso.internal.configentry.ResourceReference
-	120, // 96: openmiso.internal.configentry.Condition.LastTransitionTime:type_name -> google.protobuf.Timestamp
-	6,   // 97: openmiso.internal.configentry.APIGatewayListener.Protocol:type_name -> openmiso.internal.configentry.APIGatewayListenerProtocol
-	62,  // 98: openmiso.internal.configentry.APIGatewayListener.TLS:type_name -> openmiso.internal.configentry.APIGatewayTLSConfiguration
-	63,  // 99: openmiso.internal.configentry.APIGatewayTLSConfiguration.Certificates:type_name -> openmiso.internal.configentry.ResourceReference
-	117, // 100: openmiso.internal.configentry.ResourceReference.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
-	109, // 101: openmiso.internal.configentry.BoundAPIGateway.Meta:type_name -> openmiso.internal.configentry.BoundAPIGateway.MetaEntry
-	65,  // 102: openmiso.internal.configentry.BoundAPIGateway.Listeners:type_name -> openmiso.internal.configentry.BoundAPIGatewayListener
-	63,  // 103: openmiso.internal.configentry.BoundAPIGatewayListener.Certificates:type_name -> openmiso.internal.configentry.ResourceReference
-	63,  // 104: openmiso.internal.configentry.BoundAPIGatewayListener.Routes:type_name -> openmiso.internal.configentry.ResourceReference
-	110, // 105: openmiso.internal.configentry.InlineCertificate.Meta:type_name -> openmiso.internal.configentry.InlineCertificate.MetaEntry
-	111, // 106: openmiso.internal.configentry.HTTPRoute.Meta:type_name -> openmiso.internal.configentry.HTTPRoute.MetaEntry
-	63,  // 107: openmiso.internal.configentry.HTTPRoute.Parents:type_name -> openmiso.internal.configentry.ResourceReference
-	68,  // 108: openmiso.internal.configentry.HTTPRoute.Rules:type_name -> openmiso.internal.configentry.HTTPRouteRule
-	59,  // 109: openmiso.internal.configentry.HTTPRoute.Status:type_name -> openmiso.internal.configentry.Status
-	73,  // 110: openmiso.internal.configentry.HTTPRouteRule.Filters:type_name -> openmiso.internal.configentry.HTTPFilters
-	69,  // 111: openmiso.internal.configentry.HTTPRouteRule.Matches:type_name -> openmiso.internal.configentry.HTTPMatch
-	76,  // 112: openmiso.internal.configentry.HTTPRouteRule.Services:type_name -> openmiso.internal.configentry.HTTPService
-	70,  // 113: openmiso.internal.configentry.HTTPMatch.Headers:type_name -> openmiso.internal.configentry.HTTPHeaderMatch
-	7,   // 114: openmiso.internal.configentry.HTTPMatch.Method:type_name -> openmiso.internal.configentry.HTTPMatchMethod
-	71,  // 115: openmiso.internal.configentry.HTTPMatch.Path:type_name -> openmiso.internal.configentry.HTTPPathMatch
-	72,  // 116: openmiso.internal.configentry.HTTPMatch.Query:type_name -> openmiso.internal.configentry.HTTPQueryMatch
-	8,   // 117: openmiso.internal.configentry.HTTPHeaderMatch.Match:type_name -> openmiso.internal.configentry.HTTPHeaderMatchType
-	9,   // 118: openmiso.internal.configentry.HTTPPathMatch.Match:type_name -> openmiso.internal.configentry.HTTPPathMatchType
-	10,  // 119: openmiso.internal.configentry.HTTPQueryMatch.Match:type_name -> openmiso.internal.configentry.HTTPQueryMatchType
-	75,  // 120: openmiso.internal.configentry.HTTPFilters.Headers:type_name -> openmiso.internal.configentry.HTTPHeaderFilter
-	74,  // 121: openmiso.internal.configentry.HTTPFilters.URLRewrite:type_name -> openmiso.internal.configentry.URLRewrite
-	112, // 122: openmiso.internal.configentry.HTTPHeaderFilter.Add:type_name -> openmiso.internal.configentry.HTTPHeaderFilter.AddEntry
-	113, // 123: openmiso.internal.configentry.HTTPHeaderFilter.Set:type_name -> openmiso.internal.configentry.HTTPHeaderFilter.SetEntry
-	73,  // 124: openmiso.internal.configentry.HTTPService.Filters:type_name -> openmiso.internal.configentry.HTTPFilters
-	117, // 125: openmiso.internal.configentry.HTTPService.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
-	114, // 126: openmiso.internal.configentry.TCPRoute.Meta:type_name -> openmiso.internal.configentry.TCPRoute.MetaEntry
-	63,  // 127: openmiso.internal.configentry.TCPRoute.Parents:type_name -> openmiso.internal.configentry.ResourceReference
-	78,  // 128: openmiso.internal.configentry.TCPRoute.Services:type_name -> openmiso.internal.configentry.TCPService
-	59,  // 129: openmiso.internal.configentry.TCPRoute.Status:type_name -> openmiso.internal.configentry.Status
-	117, // 130: openmiso.internal.configentry.TCPService.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
-	80,  // 131: openmiso.internal.configentry.SamenessGroup.Members:type_name -> openmiso.internal.configentry.SamenessGroupMember
-	115, // 132: openmiso.internal.configentry.SamenessGroup.Meta:type_name -> openmiso.internal.configentry.SamenessGroup.MetaEntry
-	117, // 133: openmiso.internal.configentry.SamenessGroup.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
-	82,  // 134: openmiso.internal.configentry.JWTProvider.JSONWebKeySet:type_name -> openmiso.internal.configentry.JSONWebKeySet
-	91,  // 135: openmiso.internal.configentry.JWTProvider.Locations:type_name -> openmiso.internal.configentry.JWTLocation
-	95,  // 136: openmiso.internal.configentry.JWTProvider.Forwarding:type_name -> openmiso.internal.configentry.JWTForwardingConfig
-	96,  // 137: openmiso.internal.configentry.JWTProvider.CacheConfig:type_name -> openmiso.internal.configentry.JWTCacheConfig
-	116, // 138: openmiso.internal.configentry.JWTProvider.Meta:type_name -> openmiso.internal.configentry.JWTProvider.MetaEntry
-	83,  // 139: openmiso.internal.configentry.JSONWebKeySet.Local:type_name -> openmiso.internal.configentry.LocalJWKS
-	84,  // 140: openmiso.internal.configentry.JSONWebKeySet.Remote:type_name -> openmiso.internal.configentry.RemoteJWKS
-	119, // 141: openmiso.internal.configentry.RemoteJWKS.CacheDuration:type_name -> google.protobuf.Duration
-	89,  // 142: openmiso.internal.configentry.RemoteJWKS.RetryPolicy:type_name -> openmiso.internal.configentry.JWKSRetryPolicy
-	85,  // 143: openmiso.internal.configentry.RemoteJWKS.JWKSCluster:type_name -> openmiso.internal.configentry.JWKSCluster
-	86,  // 144: openmiso.internal.configentry.JWKSCluster.TLSCertificates:type_name -> openmiso.internal.configentry.JWKSTLSCertificate
-	119, // 145: openmiso.internal.configentry.JWKSCluster.ConnectTimeout:type_name -> google.protobuf.Duration
-	87,  // 146: openmiso.internal.configentry.JWKSTLSCertificate.CaCertificateProviderInstance:type_name -> openmiso.internal.configentry.JWKSTLSCertProviderInstance
-	88,  // 147: openmiso.internal.configentry.JWKSTLSCertificate.TrustedCA:type_name -> openmiso.internal.configentry.JWKSTLSCertTrustedCA
-	90,  // 148: openmiso.internal.configentry.JWKSRetryPolicy.RetryPolicyBackOff:type_name -> openmiso.internal.configentry.RetryPolicyBackOff
-	119, // 149: openmiso.internal.configentry.RetryPolicyBackOff.BaseInterval:type_name -> google.protobuf.Duration
-	119, // 150: openmiso.internal.configentry.RetryPolicyBackOff.MaxInterval:type_name -> google.protobuf.Duration
-	92,  // 151: openmiso.internal.configentry.JWTLocation.Header:type_name -> openmiso.internal.configentry.JWTLocationHeader
-	93,  // 152: openmiso.internal.configentry.JWTLocation.QueryParam:type_name -> openmiso.internal.configentry.JWTLocationQueryParam
-	94,  // 153: openmiso.internal.configentry.JWTLocation.Cookie:type_name -> openmiso.internal.configentry.JWTLocationCookie
-	21,  // 154: openmiso.internal.configentry.ServiceResolver.SubsetsEntry.value:type_name -> openmiso.internal.configentry.ServiceResolverSubset
-	23,  // 155: openmiso.internal.configentry.ServiceResolver.FailoverEntry.value:type_name -> openmiso.internal.configentry.ServiceResolverFailover
-	156, // [156:156] is the sub-list for method output_type
-	156, // [156:156] is the sub-list for method input_type
-	156, // [156:156] is the sub-list for extension type_name
-	156, // [156:156] is the sub-list for extension extendee
-	0,   // [0:156] is the sub-list for field type_name
+	80,  // 13: openmiso.internal.configentry.ConfigEntry.SamenessGroup:type_name -> openmiso.internal.configentry.SamenessGroup
+	82,  // 14: openmiso.internal.configentry.ConfigEntry.JWTProvider:type_name -> openmiso.internal.configentry.JWTProvider
+	67,  // 15: openmiso.internal.configentry.ConfigEntry.FileSystemCertificate:type_name -> openmiso.internal.configentry.FileSystemCertificate
+	13,  // 16: openmiso.internal.configentry.MeshConfig.TransparentProxy:type_name -> openmiso.internal.configentry.TransparentProxyMeshConfig
+	14,  // 17: openmiso.internal.configentry.MeshConfig.TLS:type_name -> openmiso.internal.configentry.MeshTLSConfig
+	16,  // 18: openmiso.internal.configentry.MeshConfig.HTTP:type_name -> openmiso.internal.configentry.MeshHTTPConfig
+	98,  // 19: openmiso.internal.configentry.MeshConfig.Meta:type_name -> openmiso.internal.configentry.MeshConfig.MetaEntry
+	19,  // 20: openmiso.internal.configentry.MeshConfig.Peering:type_name -> openmiso.internal.configentry.PeeringMeshConfig
+	15,  // 21: openmiso.internal.configentry.MeshTLSConfig.Incoming:type_name -> openmiso.internal.configentry.MeshDirectionalTLSConfig
+	15,  // 22: openmiso.internal.configentry.MeshTLSConfig.Outgoing:type_name -> openmiso.internal.configentry.MeshDirectionalTLSConfig
+	17,  // 23: openmiso.internal.configentry.MeshHTTPConfig.Incoming:type_name -> openmiso.internal.configentry.MeshDirectionalHTTPConfig
+	18,  // 24: openmiso.internal.configentry.MeshDirectionalHTTPConfig.RequestNormalization:type_name -> openmiso.internal.configentry.RequestNormalizationMeshConfig
+	99,  // 25: openmiso.internal.configentry.ServiceResolver.Subsets:type_name -> openmiso.internal.configentry.ServiceResolver.SubsetsEntry
+	22,  // 26: openmiso.internal.configentry.ServiceResolver.Redirect:type_name -> openmiso.internal.configentry.ServiceResolverRedirect
+	100, // 27: openmiso.internal.configentry.ServiceResolver.Failover:type_name -> openmiso.internal.configentry.ServiceResolver.FailoverEntry
+	121, // 28: openmiso.internal.configentry.ServiceResolver.ConnectTimeout:type_name -> google.protobuf.Duration
+	27,  // 29: openmiso.internal.configentry.ServiceResolver.LoadBalancer:type_name -> openmiso.internal.configentry.LoadBalancer
+	101, // 30: openmiso.internal.configentry.ServiceResolver.Meta:type_name -> openmiso.internal.configentry.ServiceResolver.MetaEntry
+	121, // 31: openmiso.internal.configentry.ServiceResolver.RequestTimeout:type_name -> google.protobuf.Duration
+	25,  // 32: openmiso.internal.configentry.ServiceResolver.PrioritizeByLocality:type_name -> openmiso.internal.configentry.ServiceResolverPrioritizeByLocality
+	26,  // 33: openmiso.internal.configentry.ServiceResolverFailover.Targets:type_name -> openmiso.internal.configentry.ServiceResolverFailoverTarget
+	24,  // 34: openmiso.internal.configentry.ServiceResolverFailover.Policy:type_name -> openmiso.internal.configentry.ServiceResolverFailoverPolicy
+	28,  // 35: openmiso.internal.configentry.LoadBalancer.RingHashConfig:type_name -> openmiso.internal.configentry.RingHashConfig
+	29,  // 36: openmiso.internal.configentry.LoadBalancer.LeastRequestConfig:type_name -> openmiso.internal.configentry.LeastRequestConfig
+	30,  // 37: openmiso.internal.configentry.LoadBalancer.HashPolicies:type_name -> openmiso.internal.configentry.HashPolicy
+	31,  // 38: openmiso.internal.configentry.HashPolicy.CookieConfig:type_name -> openmiso.internal.configentry.CookieConfig
+	121, // 39: openmiso.internal.configentry.CookieConfig.TTL:type_name -> google.protobuf.Duration
+	34,  // 40: openmiso.internal.configentry.IngressGateway.TLS:type_name -> openmiso.internal.configentry.GatewayTLSConfig
+	36,  // 41: openmiso.internal.configentry.IngressGateway.Listeners:type_name -> openmiso.internal.configentry.IngressListener
+	102, // 42: openmiso.internal.configentry.IngressGateway.Meta:type_name -> openmiso.internal.configentry.IngressGateway.MetaEntry
+	33,  // 43: openmiso.internal.configentry.IngressGateway.Defaults:type_name -> openmiso.internal.configentry.IngressServiceConfig
+	56,  // 44: openmiso.internal.configentry.IngressServiceConfig.PassiveHealthCheck:type_name -> openmiso.internal.configentry.PassiveHealthCheck
+	35,  // 45: openmiso.internal.configentry.GatewayTLSConfig.SDS:type_name -> openmiso.internal.configentry.GatewayTLSSDSConfig
+	37,  // 46: openmiso.internal.configentry.IngressListener.Services:type_name -> openmiso.internal.configentry.IngressService
+	34,  // 47: openmiso.internal.configentry.IngressListener.TLS:type_name -> openmiso.internal.configentry.GatewayTLSConfig
+	38,  // 48: openmiso.internal.configentry.IngressService.TLS:type_name -> openmiso.internal.configentry.GatewayServiceTLSConfig
+	39,  // 49: openmiso.internal.configentry.IngressService.RequestHeaders:type_name -> openmiso.internal.configentry.HTTPHeaderModifiers
+	39,  // 50: openmiso.internal.configentry.IngressService.ResponseHeaders:type_name -> openmiso.internal.configentry.HTTPHeaderModifiers
+	103, // 51: openmiso.internal.configentry.IngressService.Meta:type_name -> openmiso.internal.configentry.IngressService.MetaEntry
+	119, // 52: openmiso.internal.configentry.IngressService.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
+	56,  // 53: openmiso.internal.configentry.IngressService.PassiveHealthCheck:type_name -> openmiso.internal.configentry.PassiveHealthCheck
+	35,  // 54: openmiso.internal.configentry.GatewayServiceTLSConfig.SDS:type_name -> openmiso.internal.configentry.GatewayTLSSDSConfig
+	104, // 55: openmiso.internal.configentry.HTTPHeaderModifiers.Add:type_name -> openmiso.internal.configentry.HTTPHeaderModifiers.AddEntry
+	105, // 56: openmiso.internal.configentry.HTTPHeaderModifiers.Set:type_name -> openmiso.internal.configentry.HTTPHeaderModifiers.SetEntry
+	44,  // 57: openmiso.internal.configentry.ServiceIntentions.Sources:type_name -> openmiso.internal.configentry.SourceIntention
+	106, // 58: openmiso.internal.configentry.ServiceIntentions.Meta:type_name -> openmiso.internal.configentry.ServiceIntentions.MetaEntry
+	41,  // 59: openmiso.internal.configentry.ServiceIntentions.JWT:type_name -> openmiso.internal.configentry.IntentionJWTRequirement
+	42,  // 60: openmiso.internal.configentry.IntentionJWTRequirement.Providers:type_name -> openmiso.internal.configentry.IntentionJWTProvider
+	43,  // 61: openmiso.internal.configentry.IntentionJWTProvider.VerifyClaims:type_name -> openmiso.internal.configentry.IntentionJWTClaimVerification
+	1,   // 62: openmiso.internal.configentry.SourceIntention.Action:type_name -> openmiso.internal.configentry.IntentionAction
+	45,  // 63: openmiso.internal.configentry.SourceIntention.Permissions:type_name -> openmiso.internal.configentry.IntentionPermission
+	2,   // 64: openmiso.internal.configentry.SourceIntention.Type:type_name -> openmiso.internal.configentry.IntentionSourceType
+	107, // 65: openmiso.internal.configentry.SourceIntention.LegacyMeta:type_name -> openmiso.internal.configentry.SourceIntention.LegacyMetaEntry
+	122, // 66: openmiso.internal.configentry.SourceIntention.LegacyCreateTime:type_name -> google.protobuf.Timestamp
+	122, // 67: openmiso.internal.configentry.SourceIntention.LegacyUpdateTime:type_name -> google.protobuf.Timestamp
+	119, // 68: openmiso.internal.configentry.SourceIntention.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
+	1,   // 69: openmiso.internal.configentry.IntentionPermission.Action:type_name -> openmiso.internal.configentry.IntentionAction
+	46,  // 70: openmiso.internal.configentry.IntentionPermission.HTTP:type_name -> openmiso.internal.configentry.IntentionHTTPPermission
+	41,  // 71: openmiso.internal.configentry.IntentionPermission.JWT:type_name -> openmiso.internal.configentry.IntentionJWTRequirement
+	47,  // 72: openmiso.internal.configentry.IntentionHTTPPermission.Header:type_name -> openmiso.internal.configentry.IntentionHTTPHeaderPermission
+	3,   // 73: openmiso.internal.configentry.ServiceDefaults.Mode:type_name -> openmiso.internal.configentry.ProxyMode
+	49,  // 74: openmiso.internal.configentry.ServiceDefaults.TransparentProxy:type_name -> openmiso.internal.configentry.TransparentProxyConfig
+	50,  // 75: openmiso.internal.configentry.ServiceDefaults.MeshGateway:type_name -> openmiso.internal.configentry.MeshGatewayConfig
+	51,  // 76: openmiso.internal.configentry.ServiceDefaults.Expose:type_name -> openmiso.internal.configentry.ExposeConfig
+	53,  // 77: openmiso.internal.configentry.ServiceDefaults.UpstreamConfig:type_name -> openmiso.internal.configentry.UpstreamConfiguration
+	57,  // 78: openmiso.internal.configentry.ServiceDefaults.Destination:type_name -> openmiso.internal.configentry.DestinationConfig
+	108, // 79: openmiso.internal.configentry.ServiceDefaults.Meta:type_name -> openmiso.internal.configentry.ServiceDefaults.MetaEntry
+	123, // 80: openmiso.internal.configentry.ServiceDefaults.EnvoyExtensions:type_name -> openmiso.internal.common.EnvoyExtension
+	4,   // 81: openmiso.internal.configentry.ServiceDefaults.MutualTLSMode:type_name -> openmiso.internal.configentry.MutualTLSMode
+	5,   // 82: openmiso.internal.configentry.MeshGatewayConfig.Mode:type_name -> openmiso.internal.configentry.MeshGatewayMode
+	52,  // 83: openmiso.internal.configentry.ExposeConfig.Paths:type_name -> openmiso.internal.configentry.ExposePath
+	54,  // 84: openmiso.internal.configentry.UpstreamConfiguration.Overrides:type_name -> openmiso.internal.configentry.UpstreamConfig
+	54,  // 85: openmiso.internal.configentry.UpstreamConfiguration.Defaults:type_name -> openmiso.internal.configentry.UpstreamConfig
+	119, // 86: openmiso.internal.configentry.UpstreamConfig.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
+	55,  // 87: openmiso.internal.configentry.UpstreamConfig.Limits:type_name -> openmiso.internal.configentry.UpstreamLimits
+	56,  // 88: openmiso.internal.configentry.UpstreamConfig.PassiveHealthCheck:type_name -> openmiso.internal.configentry.PassiveHealthCheck
+	50,  // 89: openmiso.internal.configentry.UpstreamConfig.MeshGateway:type_name -> openmiso.internal.configentry.MeshGatewayConfig
+	121, // 90: openmiso.internal.configentry.PassiveHealthCheck.Interval:type_name -> google.protobuf.Duration
+	121, // 91: openmiso.internal.configentry.PassiveHealthCheck.BaseEjectionTime:type_name -> google.protobuf.Duration
+	109, // 92: openmiso.internal.configentry.APIGateway.Meta:type_name -> openmiso.internal.configentry.APIGateway.MetaEntry
+	61,  // 93: openmiso.internal.configentry.APIGateway.Listeners:type_name -> openmiso.internal.configentry.APIGatewayListener
+	59,  // 94: openmiso.internal.configentry.APIGateway.Status:type_name -> openmiso.internal.configentry.Status
+	60,  // 95: openmiso.internal.configentry.Status.Conditions:type_name -> openmiso.internal.configentry.Condition
+	63,  // 96: openmiso.internal.configentry.Condition.Resource:type_name -> openmiso.internal.configentry.ResourceReference
+	122, // 97: openmiso.internal.configentry.Condition.LastTransitionTime:type_name -> google.protobuf.Timestamp
+	6,   // 98: openmiso.internal.configentry.APIGatewayListener.Protocol:type_name -> openmiso.internal.configentry.APIGatewayListenerProtocol
+	62,  // 99: openmiso.internal.configentry.APIGatewayListener.TLS:type_name -> openmiso.internal.configentry.APIGatewayTLSConfiguration
+	63,  // 100: openmiso.internal.configentry.APIGatewayTLSConfiguration.Certificates:type_name -> openmiso.internal.configentry.ResourceReference
+	119, // 101: openmiso.internal.configentry.ResourceReference.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
+	110, // 102: openmiso.internal.configentry.BoundAPIGateway.Meta:type_name -> openmiso.internal.configentry.BoundAPIGateway.MetaEntry
+	65,  // 103: openmiso.internal.configentry.BoundAPIGateway.Listeners:type_name -> openmiso.internal.configentry.BoundAPIGatewayListener
+	63,  // 104: openmiso.internal.configentry.BoundAPIGatewayListener.Certificates:type_name -> openmiso.internal.configentry.ResourceReference
+	63,  // 105: openmiso.internal.configentry.BoundAPIGatewayListener.Routes:type_name -> openmiso.internal.configentry.ResourceReference
+	111, // 106: openmiso.internal.configentry.InlineCertificate.Meta:type_name -> openmiso.internal.configentry.InlineCertificate.MetaEntry
+	112, // 107: openmiso.internal.configentry.FileSystemCertificate.Meta:type_name -> openmiso.internal.configentry.FileSystemCertificate.MetaEntry
+	113, // 108: openmiso.internal.configentry.HTTPRoute.Meta:type_name -> openmiso.internal.configentry.HTTPRoute.MetaEntry
+	63,  // 109: openmiso.internal.configentry.HTTPRoute.Parents:type_name -> openmiso.internal.configentry.ResourceReference
+	69,  // 110: openmiso.internal.configentry.HTTPRoute.Rules:type_name -> openmiso.internal.configentry.HTTPRouteRule
+	59,  // 111: openmiso.internal.configentry.HTTPRoute.Status:type_name -> openmiso.internal.configentry.Status
+	74,  // 112: openmiso.internal.configentry.HTTPRouteRule.Filters:type_name -> openmiso.internal.configentry.HTTPFilters
+	70,  // 113: openmiso.internal.configentry.HTTPRouteRule.Matches:type_name -> openmiso.internal.configentry.HTTPMatch
+	77,  // 114: openmiso.internal.configentry.HTTPRouteRule.Services:type_name -> openmiso.internal.configentry.HTTPService
+	71,  // 115: openmiso.internal.configentry.HTTPMatch.Headers:type_name -> openmiso.internal.configentry.HTTPHeaderMatch
+	7,   // 116: openmiso.internal.configentry.HTTPMatch.Method:type_name -> openmiso.internal.configentry.HTTPMatchMethod
+	72,  // 117: openmiso.internal.configentry.HTTPMatch.Path:type_name -> openmiso.internal.configentry.HTTPPathMatch
+	73,  // 118: openmiso.internal.configentry.HTTPMatch.Query:type_name -> openmiso.internal.configentry.HTTPQueryMatch
+	8,   // 119: openmiso.internal.configentry.HTTPHeaderMatch.Match:type_name -> openmiso.internal.configentry.HTTPHeaderMatchType
+	9,   // 120: openmiso.internal.configentry.HTTPPathMatch.Match:type_name -> openmiso.internal.configentry.HTTPPathMatchType
+	10,  // 121: openmiso.internal.configentry.HTTPQueryMatch.Match:type_name -> openmiso.internal.configentry.HTTPQueryMatchType
+	76,  // 122: openmiso.internal.configentry.HTTPFilters.Headers:type_name -> openmiso.internal.configentry.HTTPHeaderFilter
+	75,  // 123: openmiso.internal.configentry.HTTPFilters.URLRewrite:type_name -> openmiso.internal.configentry.URLRewrite
+	114, // 124: openmiso.internal.configentry.HTTPHeaderFilter.Add:type_name -> openmiso.internal.configentry.HTTPHeaderFilter.AddEntry
+	115, // 125: openmiso.internal.configentry.HTTPHeaderFilter.Set:type_name -> openmiso.internal.configentry.HTTPHeaderFilter.SetEntry
+	74,  // 126: openmiso.internal.configentry.HTTPService.Filters:type_name -> openmiso.internal.configentry.HTTPFilters
+	119, // 127: openmiso.internal.configentry.HTTPService.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
+	116, // 128: openmiso.internal.configentry.TCPRoute.Meta:type_name -> openmiso.internal.configentry.TCPRoute.MetaEntry
+	63,  // 129: openmiso.internal.configentry.TCPRoute.Parents:type_name -> openmiso.internal.configentry.ResourceReference
+	79,  // 130: openmiso.internal.configentry.TCPRoute.Services:type_name -> openmiso.internal.configentry.TCPService
+	59,  // 131: openmiso.internal.configentry.TCPRoute.Status:type_name -> openmiso.internal.configentry.Status
+	119, // 132: openmiso.internal.configentry.TCPService.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
+	81,  // 133: openmiso.internal.configentry.SamenessGroup.Members:type_name -> openmiso.internal.configentry.SamenessGroupMember
+	117, // 134: openmiso.internal.configentry.SamenessGroup.Meta:type_name -> openmiso.internal.configentry.SamenessGroup.MetaEntry
+	119, // 135: openmiso.internal.configentry.SamenessGroup.EnterpriseMeta:type_name -> openmiso.internal.common.EnterpriseMeta
+	83,  // 136: openmiso.internal.configentry.JWTProvider.JSONWebKeySet:type_name -> openmiso.internal.configentry.JSONWebKeySet
+	92,  // 137: openmiso.internal.configentry.JWTProvider.Locations:type_name -> openmiso.internal.configentry.JWTLocation
+	96,  // 138: openmiso.internal.configentry.JWTProvider.Forwarding:type_name -> openmiso.internal.configentry.JWTForwardingConfig
+	97,  // 139: openmiso.internal.configentry.JWTProvider.CacheConfig:type_name -> openmiso.internal.configentry.JWTCacheConfig
+	118, // 140: openmiso.internal.configentry.JWTProvider.Meta:type_name -> openmiso.internal.configentry.JWTProvider.MetaEntry
+	84,  // 141: openmiso.internal.configentry.JSONWebKeySet.Local:type_name -> openmiso.internal.configentry.LocalJWKS
+	85,  // 142: openmiso.internal.configentry.JSONWebKeySet.Remote:type_name -> openmiso.internal.configentry.RemoteJWKS
+	121, // 143: openmiso.internal.configentry.RemoteJWKS.CacheDuration:type_name -> google.protobuf.Duration
+	90,  // 144: openmiso.internal.configentry.RemoteJWKS.RetryPolicy:type_name -> openmiso.internal.configentry.JWKSRetryPolicy
+	86,  // 145: openmiso.internal.configentry.RemoteJWKS.JWKSCluster:type_name -> openmiso.internal.configentry.JWKSCluster
+	87,  // 146: openmiso.internal.configentry.JWKSCluster.TLSCertificates:type_name -> openmiso.internal.configentry.JWKSTLSCertificate
+	121, // 147: openmiso.internal.configentry.JWKSCluster.ConnectTimeout:type_name -> google.protobuf.Duration
+	88,  // 148: openmiso.internal.configentry.JWKSTLSCertificate.CaCertificateProviderInstance:type_name -> openmiso.internal.configentry.JWKSTLSCertProviderInstance
+	89,  // 149: openmiso.internal.configentry.JWKSTLSCertificate.TrustedCA:type_name -> openmiso.internal.configentry.JWKSTLSCertTrustedCA
+	91,  // 150: openmiso.internal.configentry.JWKSRetryPolicy.RetryPolicyBackOff:type_name -> openmiso.internal.configentry.RetryPolicyBackOff
+	121, // 151: openmiso.internal.configentry.RetryPolicyBackOff.BaseInterval:type_name -> google.protobuf.Duration
+	121, // 152: openmiso.internal.configentry.RetryPolicyBackOff.MaxInterval:type_name -> google.protobuf.Duration
+	93,  // 153: openmiso.internal.configentry.JWTLocation.Header:type_name -> openmiso.internal.configentry.JWTLocationHeader
+	94,  // 154: openmiso.internal.configentry.JWTLocation.QueryParam:type_name -> openmiso.internal.configentry.JWTLocationQueryParam
+	95,  // 155: openmiso.internal.configentry.JWTLocation.Cookie:type_name -> openmiso.internal.configentry.JWTLocationCookie
+	21,  // 156: openmiso.internal.configentry.ServiceResolver.SubsetsEntry.value:type_name -> openmiso.internal.configentry.ServiceResolverSubset
+	23,  // 157: openmiso.internal.configentry.ServiceResolver.FailoverEntry.value:type_name -> openmiso.internal.configentry.ServiceResolverFailover
+	158, // [158:158] is the sub-list for method output_type
+	158, // [158:158] is the sub-list for method input_type
+	158, // [158:158] is the sub-list for extension type_name
+	158, // [158:158] is the sub-list for extension extendee
+	0,   // [0:158] is the sub-list for field type_name
 }
 
 func init() { file_private_pbconfigentry_config_entry_proto_init() }
@@ -7818,6 +7921,7 @@ func file_private_pbconfigentry_config_entry_proto_init() {
 		(*ConfigEntry_InlineCertificate)(nil),
 		(*ConfigEntry_SamenessGroup)(nil),
 		(*ConfigEntry_JWTProvider)(nil),
+		(*ConfigEntry_FileSystemCertificate)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -7825,7 +7929,7 @@ func file_private_pbconfigentry_config_entry_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_private_pbconfigentry_config_entry_proto_rawDesc), len(file_private_pbconfigentry_config_entry_proto_rawDesc)),
 			NumEnums:      11,
-			NumMessages:   106,
+			NumMessages:   108,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

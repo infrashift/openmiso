@@ -67,6 +67,7 @@ func initAPIGatewayMaps(ag *configSnapshotAPIGateway) {
 	ag.HTTPRoutes = watch.NewMap[structs.ResourceReference, *structs.HTTPRouteConfigEntry]()
 	ag.TCPRoutes = watch.NewMap[structs.ResourceReference, *structs.TCPRouteConfigEntry]()
 	ag.Certificates = watch.NewMap[structs.ResourceReference, *structs.InlineCertificateConfigEntry]()
+	ag.FileCertificates = watch.NewMap[structs.ResourceReference, *structs.FileSystemCertificateConfigEntry]()
 
 	ag.Upstreams = make(listenerRouteUpstreams)
 	ag.UpstreamsSet = make(routeUpstreamSet)
@@ -96,7 +97,7 @@ func (h *handlerAPIGateway) subscribeToConfigEntry(ctx context.Context, kind, na
 // handleUpdate responds to changes in the api-gateway. It follows the
 // resources that attach to the gateway, and collects the data that xDS
 // needs. These resources are the bound-api-gateway, the http-routes, the
-// tcp-routes and the inline-certificates.
+// tcp-routes, the inline-certificates and the file-system-certificates.
 func (h *handlerAPIGateway) handleUpdate(ctx context.Context, u UpdateEvent, snap *ConfigSnapshot) error {
 	if u.Err != nil {
 		return fmt.Errorf("error filling agent cache: %w", u.Err)
@@ -110,6 +111,8 @@ func (h *handlerAPIGateway) handleUpdate(ctx context.Context, u UpdateEvent, sna
 		err = h.handleGatewayConfigUpdate(ctx, u, snap, u.CorrelationID)
 	case inlineCertificateConfigWatchID:
 		err = h.handleInlineCertConfigUpdate(ctx, u, snap)
+	case fileSystemCertificateConfigWatchID:
+		err = handleFileCertConfigUpdate(u, snap)
 	case routeConfigWatchID:
 		err = h.handleRouteConfigUpdate(ctx, u, snap)
 	default:
@@ -217,7 +220,7 @@ func (h *handlerAPIGateway) setBoundGatewayConfig(ctx context.Context, snap *Con
 	return nil
 }
 
-// watchListenerRefs watches each route and each inline-certificate that
+// watchListenerRefs watches each route and each certificate that
 // attaches to the listener. It adds each reference to seenRefs.
 func (h *handlerAPIGateway) watchListenerRefs(ctx context.Context, ag *configSnapshotAPIGateway, listener *structs.BoundAPIGatewayListener, seenRefs map[structs.ResourceReference]struct{}) error {
 	for _, ref := range listener.Routes {
@@ -240,8 +243,14 @@ func (h *handlerAPIGateway) watchListenerRefs(ctx context.Context, ag *configSna
 	for _, ref := range listener.Certificates {
 		seenRefs[ref] = struct{}{}
 		watchCtx, cancel := context.WithCancel(ctx)
-		ag.Certificates.InitWatch(ref, cancel)
-		if err := h.subscribeToConfigEntry(watchCtx, ref.Kind, ref.Name, ref.EnterpriseMeta, inlineCertificateConfigWatchID); err != nil {
+		watchID := inlineCertificateConfigWatchID
+		if ref.Kind == structs.FileSystemCertificate {
+			watchID = fileSystemCertificateConfigWatchID
+			ag.FileCertificates.InitWatch(ref, cancel)
+		} else {
+			ag.Certificates.InitWatch(ref, cancel)
+		}
+		if err := h.subscribeToConfigEntry(watchCtx, ref.Kind, ref.Name, ref.EnterpriseMeta, watchID); err != nil {
 			return err
 		}
 	}
@@ -273,6 +282,13 @@ func stopDetachedRefs(ag *configSnapshotAPIGateway, seenRefs map[structs.Resourc
 	ag.Certificates.ForEachKey(func(ref structs.ResourceReference) bool {
 		if _, ok := seenRefs[ref]; !ok {
 			ag.Certificates.CancelWatch(ref)
+		}
+		return true
+	})
+
+	ag.FileCertificates.ForEachKey(func(ref structs.ResourceReference) bool {
+		if _, ok := seenRefs[ref]; !ok {
+			ag.FileCertificates.CancelWatch(ref)
 		}
 		return true
 	})
@@ -323,6 +339,24 @@ func (h *handlerAPIGateway) handleInlineCertConfigUpdate(_ context.Context, u Up
 		EnterpriseMeta: *cfg.GetEnterpriseMeta(),
 	}
 	snap.APIGateway.Certificates.Set(ref, cfg)
+	return nil
+}
+
+// handleFileCertConfigUpdate stores the paths of a certificate in files.
+func handleFileCertConfigUpdate(u UpdateEvent, snap *ConfigSnapshot) error {
+	resp, ok := u.Result.(*structs.ConfigEntryResponse)
+	if !ok {
+		return fmt.Errorf("invalid type for response: %T", u.Result)
+	}
+	if resp.Entry == nil {
+		return nil
+	}
+	cfg, ok := resp.Entry.(*structs.FileSystemCertificateConfigEntry)
+	if !ok {
+		return fmt.Errorf("invalid type for config entry: %T", resp.Entry)
+	}
+	ref := structs.ResourceReference{Kind: cfg.GetKind(), Name: cfg.Name, EnterpriseMeta: cfg.EnterpriseMeta}
+	snap.APIGateway.FileCertificates.Set(ref, cfg)
 	return nil
 }
 

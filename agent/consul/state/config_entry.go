@@ -628,7 +628,7 @@ func validateProposedConfigEntryInGraph(
 		}
 	case structs.ServiceRouter, structs.ServiceSplitter, structs.ServiceResolver,
 		structs.SamenessGroup, structs.MeshConfig, structs.ExportedServices,
-		structs.APIGateway, structs.BoundAPIGateway, structs.InlineCertificate,
+		structs.APIGateway, structs.BoundAPIGateway, structs.InlineCertificate, structs.FileSystemCertificate,
 		structs.HTTPRoute, structs.TCPRoute, structs.RateLimitIPConfig:
 		// These kinds have no check of their own.
 	default:

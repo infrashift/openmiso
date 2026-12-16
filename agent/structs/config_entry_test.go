@@ -1745,6 +1745,7 @@ func TestDecodeConfigEntry(t *testing.T) {
 			snake: `
 				kind: "inline-certificate"
 				name: "foo"
+				private_key: "key"
 				meta: {
 					foo: "bar"
 					gir: "zim"
@@ -1753,18 +1754,41 @@ func TestDecodeConfigEntry(t *testing.T) {
 			camel: `
 				Kind: "inline-certificate"
 				Name: "foo"
+				PrivateKey: "key"
 				Meta: {
 					foo: "bar"
 					gir: "zim"
 				}
 			`,
 			expect: &InlineCertificateConfigEntry{
-				Kind: "inline-certificate",
-				Name: "foo",
+				Kind:       "inline-certificate",
+				Name:       "foo",
+				PrivateKey: "key",
 				Meta: map[string]string{
 					"foo": "bar",
 					"gir": "zim",
 				},
+			},
+		},
+		{
+			name: "file-system-certificate",
+			snake: `
+				kind: "file-system-certificate"
+				name: "foo"
+				certificate: "/certs/foo.crt"
+				private_key: "/certs/foo.key"
+			`,
+			camel: `
+				Kind: "file-system-certificate"
+				Name: "foo"
+				Certificate: "/certs/foo.crt"
+				PrivateKey: "/certs/foo.key"
+			`,
+			expect: &FileSystemCertificateConfigEntry{
+				Kind:        "file-system-certificate",
+				Name:        "foo",
+				Certificate: "/certs/foo.crt",
+				PrivateKey:  "/certs/foo.key",
 			},
 		},
 		{

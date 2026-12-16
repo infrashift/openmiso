@@ -105,7 +105,7 @@ func (s *Server) fetchConfigEntries(lastRemoteIndex uint64) (*structs.IndexedGen
 
 	req := structs.ConfigEntryListAllRequest{
 		Datacenter: s.config.PrimaryDatacenter,
-		Kinds:      structs.AllConfigEntryKinds,
+		Kinds:      structs.AllConfigEntryKinds(),
 		QueryOptions: structs.QueryOptions{
 			AllowStale:    true,
 			MinQueryIndex: lastRemoteIndex,

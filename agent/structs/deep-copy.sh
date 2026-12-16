@@ -33,6 +33,7 @@ deep-copy \
   -type IndexedCARoots \
   -type IngressListener \
   -type InlineCertificateConfigEntry \
+  -type FileSystemCertificateConfigEntry \
   -type Intention \
   -type IntentionPermission \
   -type LoadBalancer \

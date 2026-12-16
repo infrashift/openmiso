@@ -118,3 +118,43 @@ func TestHandleUpdate_APIGatewayDetachedRoute(t *testing.T) {
 	require.True(t, stopped, "the watch of the unused upstream must stop")
 	require.NotContains(t, snap.APIGateway.WatchedDiscoveryChains, uid)
 }
+
+// TestHandleUpdate_APIGatewayFileCertificate verifies that the snapshot gets the
+// paths of a certificate in files. The snapshot loses them when no listener uses
+// the certificate.
+func TestHandleUpdate_APIGatewayFileCertificate(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	h, entries, snap := newTestAPIGateway(t, ctx)
+
+	ref := structs.ResourceReference{Kind: structs.FileSystemCertificate, Name: "cert"}
+	_, bound := testGatewayEntries("a")
+	bound.Listeners[0].Certificates = []structs.ResourceReference{ref}
+	sendGatewayEntry(t, ctx, h, snap, boundGatewayConfigWatchID, bound)
+	require.Equal(t, 1, entries.watches[fileSystemCertificateConfigWatchID])
+	require.Zero(t, entries.watches[inlineCertificateConfigWatchID])
+
+	// The first event of an entry that does not exist has no entry.
+	sendGatewayEntry(t, ctx, h, snap, fileSystemCertificateConfigWatchID, nil)
+	_, ok := snap.APIGateway.FileCertificates.Get(ref)
+	require.False(t, ok)
+
+	entry := &structs.FileSystemCertificateConfigEntry{
+		Kind: structs.FileSystemCertificate, Name: "cert", Certificate: "/certs/a.crt", PrivateKey: "/certs/a.key",
+	}
+	sendGatewayEntry(t, ctx, h, snap, fileSystemCertificateConfigWatchID, entry)
+	got, ok := snap.APIGateway.FileCertificates.Get(ref)
+	require.True(t, ok)
+	require.Equal(t, entry, got)
+
+	err := h.handleUpdate(ctx, UpdateEvent{
+		CorrelationID: fileSystemCertificateConfigWatchID,
+		Result:        &structs.ConfigEntryResponse{Entry: &structs.InlineCertificateConfigEntry{}},
+	}, snap)
+	require.ErrorContains(t, err, "invalid type for config entry")
+
+	_, bound = testGatewayEntries("a")
+	sendGatewayEntry(t, ctx, h, snap, boundGatewayConfigWatchID, bound)
+	_, ok = snap.APIGateway.FileCertificates.Get(ref)
+	require.False(t, ok)
+}

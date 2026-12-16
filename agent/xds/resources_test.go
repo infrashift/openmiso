@@ -168,6 +168,7 @@ func TestAllResourcesFromSnapshot(t *testing.T) {
 	tests = append(tests, getTrafficControlPeeringGoldenTestCases(false)...)
 	tests = append(tests, getEnterpriseGoldenTestCases()...)
 	tests = append(tests, getAPIGatewayGoldenTestCases(t)...)
+	tests = append(tests, getFileCertificateGoldenTestCases()...)
 
 	latestEnvoyVersion := xdscommon.EnvoyVersions()[0]
 	for _, envoyVersion := range xdscommon.EnvoyVersions() {

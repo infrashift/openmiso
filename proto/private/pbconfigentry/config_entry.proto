@@ -23,6 +23,7 @@ enum Kind {
   KindTCPRoute = 10;
   KindSamenessGroup = 11;
   KindJWTProvider = 12;
+  KindFileSystemCertificate = 13;
 }
 
 message ConfigEntry {
@@ -45,6 +46,7 @@ message ConfigEntry {
     InlineCertificate InlineCertificate = 14;
     SamenessGroup SamenessGroup = 15;
     JWTProvider JWTProvider = 16;
+    FileSystemCertificate FileSystemCertificate = 17;
   }
 }
 
@@ -791,6 +793,20 @@ message BoundAPIGatewayListener {
 message InlineCertificate {
   map<string, string> Meta = 1;
   string Certificate = 2;
+  string PrivateKey = 3;
+}
+
+// mog annotation:
+//
+// target=github.com/infrashift/openmiso/agent/structs.FileSystemCertificateConfigEntry
+// output=config_entry.gen.go
+// name=Structs
+// ignore-fields=Kind,Name,RaftIndex,EnterpriseMeta
+message FileSystemCertificate {
+  map<string, string> Meta = 1;
+  // The path of the certificate file.
+  string Certificate = 2;
+  // The path of the private key file.
   string PrivateKey = 3;
 }
 

@@ -34,8 +34,11 @@ const (
 	APIGateway        string = "api-gateway"
 	TCPRoute          string = "tcp-route"
 	InlineCertificate string = "inline-certificate"
-	HTTPRoute         string = "http-route"
-	JWTProvider       string = "jwt-provider"
+	// FileSystemCertificate is the kind of a certificate in files on the host of
+	// an API gateway.
+	FileSystemCertificate string = "file-system-certificate"
+	HTTPRoute             string = "http-route"
+	JWTProvider           string = "jwt-provider"
 )
 
 // The names of the built-in Envoy extensions.
@@ -449,6 +452,8 @@ func makeConfigEntry(kind, name string) (ConfigEntry, error) {
 		return &TCPRouteConfigEntry{Kind: kind, Name: name}, nil
 	case InlineCertificate:
 		return &InlineCertificateConfigEntry{Kind: kind, Name: name}, nil
+	case FileSystemCertificate:
+		return &FileSystemCertificateConfigEntry{Kind: kind, Name: name}, nil
 	case HTTPRoute:
 		return &HTTPRouteConfigEntry{Kind: kind, Name: name}, nil
 	case RateLimitIPConfig:

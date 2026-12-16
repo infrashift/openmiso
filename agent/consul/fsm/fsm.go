@@ -324,6 +324,7 @@ func topicSnapshots() []topicSnapshot {
 		{state.EventTopicServiceDefaults, (*state.Store).ServiceDefaultsSnapshot, true},
 		{state.EventTopicAPIGateway, (*state.Store).APIGatewaySnapshot, true},
 		{state.EventTopicInlineCertificate, (*state.Store).InlineCertificateSnapshot, true},
+		{state.EventTopicFileSystemCertificate, (*state.Store).FileSystemCertificateSnapshot, true},
 		{state.EventTopicHTTPRoute, (*state.Store).HTTPRouteSnapshot, true},
 		{state.EventTopicTCPRoute, (*state.Store).TCPRouteSnapshot, true},
 		{state.EventTopicBoundAPIGateway, (*state.Store).BoundAPIGatewaySnapshot, true},

@@ -37,6 +37,8 @@ func configEntryKindToTopic(kind string) (stream.Topic, bool) {
 		return EventTopicHTTPRoute, true
 	case structs.InlineCertificate:
 		return EventTopicInlineCertificate, true
+	case structs.FileSystemCertificate:
+		return EventTopicFileSystemCertificate, true
 	case structs.BoundAPIGateway:
 		return EventTopicBoundAPIGateway, true
 	case structs.RateLimitIPConfig:
@@ -174,6 +176,12 @@ func (s *Store) HTTPRouteSnapshot(req stream.SubscribeRequest, buf stream.Snapsh
 // inline-certificate config entries.
 func (s *Store) InlineCertificateSnapshot(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
 	return s.configEntrySnapshot(structs.InlineCertificate, req, buf)
+}
+
+// FileSystemCertificateSnapshot is a stream.SnapshotFunc that returns a snapshot
+// of file-system-certificate config entries.
+func (s *Store) FileSystemCertificateSnapshot(req stream.SubscribeRequest, buf stream.SnapshotAppender) (uint64, error) {
+	return s.configEntrySnapshot(structs.FileSystemCertificate, req, buf)
 }
 
 // BoundAPIGatewaySnapshot is a stream.SnapshotFunc that returns a snapshot of
