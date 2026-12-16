@@ -40,6 +40,9 @@ change it.
 
 ### Added
 
+- The Go API client can ignore the `MISO_*` environment variables. Use
+  `api.NewConfig`, or set `DisableEnvironment` in `api.Config`. A program that
+  has its own configuration then gets no token from its environment.
 - Templated ACL policies. A token, a role or a binding rule can use a built-in
   policy template: `builtin/service`, `builtin/node`, `builtin/dns` or
   `builtin/nomad-server`. The field is `TemplatedPolicies`. A binding rule uses

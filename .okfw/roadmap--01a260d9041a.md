@@ -268,7 +268,8 @@ Done at `2654cc24`. The metrics are in [LOC and findings baseline](/metrics/loc-
      4. Make the defaults safe.
      5. Correct the lint findings.
      6. Use the fork in OpenRonin.
+   - Done: phases 1 to 5 (2026-12-16). Phase 6 started. OpenRonin uses the `api` and `sdk` modules through local `replace` lines. Its agent takes its settings only from its files. So the `api` module has `NewConfig` and `Config.DisableEnvironment`, which ignore the `MISO_*` variables.
 
 ## Links to other projects
 
-OpenRonin (the Nomad fork) uses the Consul API, the `X-Consul-Token` header and the `CONSUL_*` environment variables. After phase 3, OpenRonin cannot use OpenMiso without a change. The OpenRonin roadmap must add this change.
+OpenRonin (the Nomad fork) uses the Consul API, the `X-Consul-Token` header and the `CONSUL_*` environment variables. After phase 3, OpenRonin cannot use OpenMiso without a change. ADR-0040 of OpenRonin has this change, and it started on 2026-12-16.

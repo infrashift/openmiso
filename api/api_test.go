@@ -467,6 +467,36 @@ func testNodeServiceCheckRegistrations(t *testing.T, client *Client, datacenter 
 	}
 }
 
+// TestAPI_DisableEnvironment checks that the client of a program with its own
+// configuration does not get a value from the environment.
+func TestAPI_DisableEnvironment(t *testing.T) {
+	for _, name := range []string{
+		HTTPAddrEnvName, HTTPTokenEnvName, HTTPTokenFileEnvName, HTTPAuthEnvName, HTTPCAFile, HTTPCAPath,
+		HTTPClientCert, HTTPClientKey, HTTPTLSServerName, HTTPNamespaceEnvName, HTTPPartitionEnvName,
+	} {
+		t.Setenv(name, "host")
+	}
+	t.Setenv(HTTPSSLEnvName, "1")
+	t.Setenv(HTTPSSLVerifyEnvName, "0")
+
+	for name, config := range map[string]*Config{
+		"new config":   NewConfig(),
+		"empty config": {DisableEnvironment: true},
+	} {
+		client, err := NewClient(config)
+		require.NoError(t, err, name)
+		got := client.config
+		require.Equal(t, "127.0.0.1:8500", got.Address, name)
+		require.Equal(t, "http", got.Scheme, name)
+		require.Empty(t, got.Token, name)
+		require.Empty(t, got.TokenFile, name)
+		require.Empty(t, got.Namespace, name)
+		require.Empty(t, got.Partition, name)
+		require.Nil(t, got.HttpAuth, name)
+		require.Equal(t, TLSConfig{}, got.TLSConfig, name)
+	}
+}
+
 func TestAPI_DefaultConfig_env(t *testing.T) {
 	// Do not use t.Parallel. The test changes the environment, and the other
 	// tests get their default configuration from the environment.

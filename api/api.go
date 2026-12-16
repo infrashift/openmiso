@@ -395,6 +395,11 @@ type Config struct {
 	Partition string
 
 	TLSConfig TLSConfig
+
+	// DisableEnvironment makes NewClient ignore the MISO_* environment
+	// variables. Then an empty field keeps its built-in default value. A
+	// program that has its own configuration uses it. NewConfig sets it.
+	DisableEnvironment bool
 }
 
 // TLSConfig holds the TLS settings of the connections to the agent.
@@ -434,6 +439,18 @@ type TLSConfig struct {
 	InsecureSkipVerify bool
 }
 
+// NewConfig returns the built-in default configuration of the client. It does
+// not read the environment, and it sets DisableEnvironment. So NewClient also
+// does not read the environment. The client keeps idle connections in a pool.
+func NewConfig() *Config {
+	return &Config{
+		Address:            "127.0.0.1:8500",
+		Scheme:             schemeHTTP,
+		Transport:          cleanhttp.DefaultPooledTransport(),
+		DisableEnvironment: true,
+	}
+}
+
 // DefaultConfig returns the default configuration of the client. The client
 // keeps idle connections in a pool and uses them again. This is the correct
 // configuration for a client that lives for a long time. If you make many
@@ -462,11 +479,9 @@ func defaultConfig(logger *slog.Logger, transport *http.Transport) *Config {
 		logger = slog.Default().With("@module", "miso-api")
 	}
 
-	config := &Config{
-		Address:   "127.0.0.1:8500",
-		Scheme:    schemeHTTP,
-		Transport: transport,
-	}
+	config := NewConfig()
+	config.DisableEnvironment = false
+	config.Transport = transport
 
 	if addr := os.Getenv(HTTPAddrEnvName); addr != "" {
 		config.Address = addr
@@ -677,7 +692,10 @@ func (c *Client) SetHeaders(headers http.Header) {
 // NewClient returns a new client. The default configuration fills the fields
 // of config that have no value.
 func NewClient(config *Config) (*Client, error) {
-	defConfig := DefaultConfig()
+	defConfig := NewConfig()
+	if !config.DisableEnvironment {
+		defConfig = DefaultConfig()
+	}
 	applyConfigDefaults(config, defConfig)
 
 	if config.HttpClient == nil {
