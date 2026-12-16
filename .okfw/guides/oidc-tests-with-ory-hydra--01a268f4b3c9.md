@@ -59,8 +59,5 @@ refuses a code a second time.
 - `agent/consul`: `TestACLEndpoint_Login_jwt_Hydra`. A jwt auth method and a
   role binding rule on the `groups` claim. A member of the group gets the
   role. Other users and tokens for other clients get no token.
-
-## Later work
-
-Phase 7 adds the oidc auth method type (OIDC SSO). Its tests for
-`/v1/acl/oidc/auth-url` and `/v1/acl/oidc/callback` use the same helpers.
+  `TestACLEndpoint_OIDC_Hydra` does the login of the oidc type with the two
+  server endpoints and PKCE ([ADR-0029](/decisions/adr-0029-oidc-auth-method--01a27ca61007.md)).

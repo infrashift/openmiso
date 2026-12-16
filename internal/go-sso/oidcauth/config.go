@@ -101,6 +101,12 @@ type Config struct {
 	// Valid only if Type=oidc
 	OIDCACRValues []string
 
+	// OIDCClientUsePKCE sends a PKCE challenge (RFC 7636) with the request, so
+	// that only this client can use the code.
+	//
+	// Valid only if Type=oidc
+	OIDCClientUsePKCE bool
+
 	// Comma-separated list of allowed values for redirect_uri
 	//
 	// Valid only if Type=oidc
@@ -230,6 +236,8 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("'OIDCACRValues' must not be set for type %q", c.Type)
 		case len(c.AllowedRedirectURIs) != 0:
 			return fmt.Errorf("'AllowedRedirectURIs' must not be set for type %q", c.Type)
+		case c.OIDCClientUsePKCE:
+			return fmt.Errorf("'OIDCClientUsePKCE' must not be set for type %q", c.Type)
 		case c.VerboseOIDCLogging:
 			return fmt.Errorf("'VerboseOIDCLogging' must not be set for type %q", c.Type)
 		}

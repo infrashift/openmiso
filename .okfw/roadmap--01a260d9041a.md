@@ -240,9 +240,10 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
 3. Audit logging of each HTTP request as JSON. Done: [ADR-0026](/decisions/adr-0026-audit-log-of-the-http-api--01a27c456d2e.md).
 4. Server operations: read replicas (servers that do not vote). Done: [ADR-0027](/decisions/adr-0027-read-replicas--01a27c5ee2c4.md).
    - On hold: redundancy zones and automated upgrades. On 2026-12-14 the project owner put them on hold, because they add too much complexity. The owner can open them again when they become necessary.
-5. The snapshot agent: snapshots on a schedule, a maximum number of snapshots, and local storage. Done: [ADR-0028](/decisions/adr-0028-snapshot-agent--01a27c874338.md). Next: item 6, the OIDC auth method.
+5. The snapshot agent: snapshots on a schedule, a maximum number of snapshots, and local storage. Done: [ADR-0028](/decisions/adr-0028-snapshot-agent--01a27c874338.md).
    - On hold: S3-compatible storage. On 2026-12-15 the project owner put it on hold, until there is a need for it.
-6. The OIDC auth method for single sign-on. The tests use the Hydra helpers of [OIDC tests with Ory Hydra](/guides/oidc-tests-with-ory-hydra--01a268f4b3c9.md).
+6. The OIDC auth method for single sign-on. The tests use the Hydra helpers of [OIDC tests with Ory Hydra](/guides/oidc-tests-with-ory-hydra--01a268f4b3c9.md). Done: [ADR-0029](/decisions/adr-0029-oidc-auth-method--01a27ca61007.md). Next: item 7, the CUE admission policies.
+   - It includes PKCE (`OIDCClientUsePKCE`), which is newer than Consul 1.16.
 7. CUE admission policies. These replace Sentinel.
 8. Selected features of Consul 1.17 and later. Record each feature in this roadmap before the work starts.
 

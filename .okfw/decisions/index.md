@@ -32,4 +32,5 @@
 * [ADR-0026: Audit log of the HTTP API](adr-0026-audit-log-of-the-http-api--01a27c456d2e.md) - OpenMiso writes two JSON events without secrets for each HTTP request. The format comes from the public Consul documents.
 * [ADR-0027: Read replicas](adr-0027-read-replicas--01a27c5ee2c4.md) - A read replica is a server that gets the data of the cluster but never votes. Autopilot keeps it out of the quorum.
 * [ADR-0028: Snapshot agent](adr-0028-snapshot-agent--01a27c874338.md) - The command miso snapshot agent takes verified snapshots on a schedule and keeps them in a local directory.
+* [ADR-0029: OIDC auth method](adr-0029-oidc-auth-method--01a27ca61007.md) - A user logs in with a browser and an OIDC provider and gets an ACL token that expires.
 

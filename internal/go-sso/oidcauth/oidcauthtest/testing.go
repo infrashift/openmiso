@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
 	"gopkg.in/square/go-jose.v2"
 	"gopkg.in/square/go-jose.v2/jwt"
 
@@ -55,6 +56,7 @@ type Server struct {
 	customAudience    string
 	omitIDToken       bool
 	disableUserInfo   bool
+	codeChallenge     string
 }
 
 type TestingT interface {
@@ -74,6 +76,7 @@ func Start(t TestingT) *Server {
 		},
 		replySubject: "r3qXcK2bix9eFECzsU3Sbmh0K16fatW6@clients",
 		replyUserinfo: map[string]interface{}{
+			"sub":         "r3qXcK2bix9eFECzsU3Sbmh0K16fatW6@clients",
 			"color":       "red",
 			"temperature": "76",
 			"flavor":      "umami",
@@ -161,6 +164,13 @@ func (s *Server) DisableUserInfo() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.disableUserInfo = true
+}
+
+// SetUserInfoSubject sets the subject of the userinfo endpoint.
+func (s *Server) SetUserInfoSubject(subject string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.replyUserinfo["sub"] = subject
 }
 
 // Stop stops the running Server.
@@ -254,6 +264,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 
+		s.codeChallenge = qv.Get("code_challenge")
+		if s.codeChallenge != "" && qv.Get("code_challenge_method") != "S256" {
+			writeAuthErrorResponse(w, req, "invalid_request", "bad code_challenge_method")
+			return
+		}
+
 		redirectURI += "?state=" + url.QueryEscape(state) +
 			"&code=" + url.QueryEscape(s.expectedAuthCode)
 
@@ -292,6 +308,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		case req.FormValue("code") != s.expectedAuthCode:
 			_ = writeTokenErrorResponse(w, req, http.StatusUnauthorized, "invalid_grant", "unexpected auth code")
+			return
+		case s.codeChallenge != "" && s.codeChallenge != oauth2.S256ChallengeFromVerifier(req.FormValue("code_verifier")):
+			if err := writeTokenErrorResponse(w, req, http.StatusBadRequest, "invalid_grant", "bad code_verifier"); err != nil {
+				return
+			}
 			return
 		}
 

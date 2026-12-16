@@ -4,6 +4,8 @@
 package consul
 
 import (
+	"errors"
+
 	memdb "github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/acl"
@@ -27,7 +29,12 @@ func (a *ACL) roleUpsertValidateEnterprise(role *structs.ACLRole, existing *stru
 	return state.ACLRoleUpsertValidateEnterprise(role, existing)
 }
 
-func enterpriseAuthMethodValidation(method *structs.ACLAuthMethod, validator authmethod.Validator) error {
+// enterpriseAuthMethodValidation refuses an auth method of the type oidc without
+// MaxTokenTTL. The token of a person must expire (ADR-0029).
+func enterpriseAuthMethodValidation(method *structs.ACLAuthMethod, _ authmethod.Validator) error {
+	if method.Type == oidcMethodType && method.MaxTokenTTL == 0 {
+		return errors.New("Invalid Auth Method: MaxTokenTTL is required for the type oidc") //nolint:staticcheck // ST1005: the same form as the other errors of an auth method.
+	}
 	return nil
 }
 

@@ -40,6 +40,11 @@ change it.
 
 ### Added
 
+- The ACL auth method type `oidc`. A user logs in with a browser and an OpenID
+  Connect provider, and gets an ACL token that expires. `miso login
+  -type=oidc` does the login. The endpoints are `POST /v1/acl/oidc/auth-url`
+  and `POST /v1/acl/oidc/callback`. The login uses PKCE by default. The Go API
+  has the new field `OIDCAuthMethodConfig.OIDCClientUsePKCE` (ADR-0029).
 - `miso snapshot agent` takes a snapshot of the servers on a schedule, verifies
   it and stores it in a local directory. It keeps the newest snapshots and
   deletes the older ones. Two or more agents use a lock, so that only one of

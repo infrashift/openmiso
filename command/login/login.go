@@ -6,6 +6,7 @@
 package login
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -19,7 +20,7 @@ import (
 
 // New returns the `miso login` command.
 func New(ui cli.Ui) *cmd {
-	c := &cmd{UI: ui}
+	c := &cmd{UI: ui, openBrowser: startBrowser}
 	c.init()
 	return c
 }
@@ -41,6 +42,10 @@ type cmd struct {
 	meta            map[string]string
 
 	aws AWSLogin
+
+	// oidcListenAddr is the address that gets the answer of the OIDC provider.
+	oidcListenAddr string
+	openBrowser    func(ctx context.Context, target string) error // semscope: allow(NASA-P10-09) a test replaces the browser.
 }
 
 func (c *cmd) init() {
@@ -100,19 +105,8 @@ func (c *cmd) bearerTokenLogin() int {
 		return 1
 	}
 
-	// Make sure that the login request sends no ACL token.
-	if err := c.http.SetToken(""); err != nil {
-		c.UI.Error(fmt.Sprintf("Error clearing the ACL token: %s", err))
-		return 1
-	}
-	if err := c.http.SetTokenFile(""); err != nil {
-		c.UI.Error(fmt.Sprintf("Error clearing the ACL token file: %s", err))
-		return 1
-	}
-
-	client, err := c.http.APIClient()
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
+	client, ok := c.clientWithoutToken()
+	if !ok {
 		return 1
 	}
 
@@ -134,6 +128,25 @@ func (c *cmd) bearerTokenLogin() int {
 	}
 
 	return 0
+}
+
+// clientWithoutToken makes a client that sends no ACL token with the login. It
+// shows an error and returns false if it fails.
+func (c *cmd) clientWithoutToken() (*api.Client, bool) {
+	if err := c.http.SetToken(""); err != nil {
+		c.UI.Error(fmt.Sprintf("Error clearing the ACL token: %s", err))
+		return nil, false
+	}
+	if err := c.http.SetTokenFile(""); err != nil {
+		c.UI.Error(fmt.Sprintf("Error clearing the ACL token file: %s", err))
+		return nil, false
+	}
+	client, err := c.http.APIClient()
+	if err != nil {
+		c.UI.Error(fmt.Sprintf("Error connecting to OpenMiso agent: %s", err))
+		return nil, false
+	}
+	return client, true
 }
 
 // readBearerToken sets c.bearerToken from the AWS credentials or from the
@@ -200,17 +213,28 @@ Usage: miso login [options]
   requested auth method for a newly minted OpenMiso ACL token. The companion
   command 'miso logout' should be used to destroy any tokens created this way
   to avoid a resource leak.
+
+  Log in with a bearer token:
+
+      $ miso login -method=kube -bearer-token-file=token.jwt -token-sink-file=miso.token
+
+  Log in with a browser and an OIDC provider:
+
+      $ miso login -method=sso -type=oidc -token-sink-file=miso.token
 `
 
-// initEnterpriseFlags adds the Enterprise flags. It adds no flags.
-//
-// TODO(ADR-0013): this function is the seam for the Enterprise flags.
+// initEnterpriseFlags adds the flags of the OIDC login (ADR-0029).
 func (c *cmd) initEnterpriseFlags() {
+	c.flags.StringVar(&c.oidcListenAddr, "oidc-callback-listen-addr", "localhost:8550",
+		"The address that gets the answer of the provider for '-type=oidc'. The auth method "+
+			"must allow the redirect URI http://<address>/oidc/callback.")
 }
 
-// login logs in with the bearer token.
-//
-// TODO(ADR-0013): this function is the seam for the Enterprise login methods.
+// login logs in with the browser for the type oidc, and with the bearer token for
+// the other types.
 func (c *cmd) login() int {
+	if c.authMethodType == "oidc" {
+		return c.oidcLogin()
+	}
 	return c.bearerTokenLogin()
 }

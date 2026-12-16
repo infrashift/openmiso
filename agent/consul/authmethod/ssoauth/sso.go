@@ -14,13 +14,15 @@ import (
 )
 
 func init() {
-	authmethod.Register("jwt", func(logger *slog.Logger, method *structs.ACLAuthMethod) (authmethod.Validator, error) {
+	factory := func(logger *slog.Logger, method *structs.ACLAuthMethod) (authmethod.Validator, error) {
 		v, err := NewValidator(logger, method)
 		if err != nil {
 			return nil, err
 		}
 		return v, nil
-	})
+	}
+	authmethod.Register("jwt", factory)
+	authmethod.Register("oidc", factory)
 }
 
 // Validator is the wrapper around the go-sso library that also conforms to the
@@ -35,7 +37,7 @@ type Validator struct {
 
 var _ authmethod.Validator = (*Validator)(nil)
 
-// NewValidator returns a Validator for the JWT auth method.
+// NewValidator returns a Validator for the JWT or the OIDC auth method.
 func NewValidator(logger *slog.Logger, method *structs.ACLAuthMethod) (*Validator, error) {
 	if err := validateType(method.Type); err != nil {
 		return nil, err

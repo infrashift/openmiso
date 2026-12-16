@@ -60,6 +60,19 @@ type Validator interface {
 	Stop()
 }
 
+// BrowserValidator is a Validator for a login in a browser (ADR-0029).
+type BrowserValidator interface {
+	Validator
+
+	// AuthCodeURL starts a login and gives the URL for the browser. It keeps
+	// the payload until the callback.
+	AuthCodeURL(ctx context.Context, redirectURI string, payload any) (string, error)
+
+	// ValidateCallback completes the login of state. It gives the identity of
+	// the user and the payload.
+	ValidateCallback(ctx context.Context, state, code string) (*Identity, any, error)
+}
+
 type Identity struct {
 	// SelectableFields is the format of this Identity suitable for selection
 	// with a binding rule.

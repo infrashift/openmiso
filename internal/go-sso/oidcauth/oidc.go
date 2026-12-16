@@ -21,6 +21,9 @@ var (
 	oidcStateCleanupInterval = 1 * time.Minute
 )
 
+// maxOIDCStates is the maximum number of logins that started and did not end.
+const maxOIDCStates = 10000
+
 // GetAuthCodeURL is the first part of the OIDC authorization code workflow.
 // The statePayload field is stored in the Authenticator instance keyed by the
 // "state" key so it can be returned during a future call to
@@ -51,13 +54,20 @@ func (a *Authenticator) GetAuthCodeURL(ctx context.Context, redirectURI string, 
 		Scopes:       scopes,
 	}
 
-	stateID, nonce, err := a.createOIDCState(redirectURI, statePayload)
+	var verifier string
+	if a.config.OIDCClientUsePKCE {
+		verifier = oauth2.GenerateVerifier()
+	}
+	stateID, nonce, err := a.createOIDCState(redirectURI, verifier, statePayload)
 	if err != nil {
-		return "", fmt.Errorf("error generating OAuth state: %v", err)
+		return "", fmt.Errorf("error generating OAuth state: %w", err)
 	}
 
 	authCodeOpts := []oauth2.AuthCodeOption{
 		oidc.Nonce(nonce),
+	}
+	if verifier != "" {
+		authCodeOpts = append(authCodeOpts, oauth2.S256ChallengeOption(verifier))
 	}
 	if len(a.config.OIDCACRValues) > 0 {
 		authCodeOpts = append(authCodeOpts, oauth2.SetAuthURLParam("acr_values", strings.Join(a.config.OIDCACRValues, " ")))
@@ -104,7 +114,11 @@ func (a *Authenticator) ClaimsFromAuthCode(ctx context.Context, stateParam, code
 		Scopes:       []string{oidc.ScopeOpenID},
 	}
 
-	oauth2Token, err := oauth2Config.Exchange(oidcCtx, code)
+	var exchangeOpts []oauth2.AuthCodeOption
+	if state.verifier != "" {
+		exchangeOpts = append(exchangeOpts, oauth2.VerifierOption(state.verifier))
+	}
+	oauth2Token, err := oauth2Config.Exchange(oidcCtx, code, exchangeOpts...)
 	if err != nil {
 		return nil, nil, &ProviderLoginFailedError{
 			Err: fmt.Errorf("Error exchanging oidc code: %w", err),
@@ -142,6 +156,13 @@ func (a *Authenticator) ClaimsFromAuthCode(ctx context.Context, stateParam, code
 	// the existing claims data. A failure to fetch additional information from this
 	// endpoint will not invalidate the authorization flow.
 	if userinfo, err := a.provider.UserInfo(oidcCtx, oauth2.StaticTokenSource(oauth2Token)); err == nil {
+		// OpenID Connect Core 5.3.2: the subject of the two answers must be
+		// the same. If not, the claims can be those of another user.
+		if userinfo.Subject == "" || userinfo.Subject != allClaims["sub"] {
+			return nil, nil, &TokenVerificationFailedError{
+				Err: errors.New("the subject of the userinfo does not agree with the ID token"),
+			}
+		}
 		_ = userinfo.Claims(&allClaims)
 	} else {
 		if a.logger != nil {
@@ -248,6 +269,9 @@ func (a *Authenticator) verifyOIDCToken(ctx context.Context, rawToken string) (m
 // or expired. The state should only ever be retrieved once and is deleted as
 // part of this request.
 func (a *Authenticator) verifyOIDCState(stateID string) *oidcState {
+	// Two requests at the same time must not get the same state.
+	a.l.Lock()
+	defer a.l.Unlock()
 	defer a.oidcStates.Delete(stateID)
 
 	if stateRaw, ok := a.oidcStates.Get(stateID); ok {
@@ -260,19 +284,25 @@ func (a *Authenticator) verifyOIDCState(stateID string) *oidcState {
 // createOIDCState make an expiring state object, associated with a random state ID
 // that is passed throughout the OAuth process. A nonce is also included in the
 // auth process, and for simplicity will be identical in length/format as the state ID.
-func (a *Authenticator) createOIDCState(redirectURI string, payload interface{}) (string, string, error) {
+func (a *Authenticator) createOIDCState(redirectURI, verifier string, payload interface{}) (stateID, nonce string, err error) {
+	// A request for the URL needs no token, so the memory needs a limit.
+	if a.oidcStates.ItemCount() >= maxOIDCStates {
+		return "", "", errors.New("too many logins are not complete")
+	}
+
 	// Get enough bytes for 2 160-bit IDs (per rfc6749#section-10.10)
 	bytes, err := uuid.GenerateRandomBytes(2 * 20)
 	if err != nil {
 		return "", "", err
 	}
 
-	stateID := fmt.Sprintf("%x", bytes[:20])
-	nonce := fmt.Sprintf("%x", bytes[20:])
+	stateID = fmt.Sprintf("%x", bytes[:20])
+	nonce = fmt.Sprintf("%x", bytes[20:])
 
 	a.oidcStates.SetDefault(stateID, &oidcState{
 		nonce:       nonce,
 		redirectURI: redirectURI,
+		verifier:    verifier,
 		payload:     payload,
 	})
 
@@ -284,5 +314,6 @@ func (a *Authenticator) createOIDCState(redirectURI string, payload interface{})
 type oidcState struct {
 	nonce       string
 	redirectURI string
+	verifier    string // The PKCE verifier, or empty.
 	payload     interface{}
 }

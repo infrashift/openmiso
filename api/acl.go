@@ -470,6 +470,8 @@ type OIDCAuthMethodConfig struct {
 	OIDCACRValues       []string `json:",omitempty"`
 	AllowedRedirectURIs []string `json:",omitempty"`
 	VerboseOIDCLogging  bool     `json:",omitempty"`
+	// OIDCClientUsePKCE sends a PKCE challenge (RFC 7636). The default is true.
+	OIDCClientUsePKCE *bool `json:",omitempty"`
 	// The fields of the jwt type only.
 	JWKSURL              string        `json:",omitempty"`
 	JWKSCACert           string        `json:",omitempty"`
@@ -483,7 +485,7 @@ type OIDCAuthMethodConfig struct {
 // RenderToConfig returns the configuration as a map for the
 // ACLAuthMethod.Config field.
 func (c *OIDCAuthMethodConfig) RenderToConfig() map[string]interface{} {
-	return map[string]interface{}{
+	out := map[string]interface{}{
 		// The fields of the oidc type and the jwt type.
 		"JWTSupportedAlgs":    c.JWTSupportedAlgs,
 		"BoundAudiences":      c.BoundAudiences,
@@ -507,6 +509,10 @@ func (c *OIDCAuthMethodConfig) RenderToConfig() map[string]interface{} {
 		"NotBeforeLeeway":      c.NotBeforeLeeway,
 		"ClockSkewLeeway":      c.ClockSkewLeeway,
 	}
+	if c.OIDCClientUsePKCE != nil {
+		out["OIDCClientUsePKCE"] = *c.OIDCClientUsePKCE
+	}
+	return out
 }
 
 // ACLLoginParams are the parameters of Login.
