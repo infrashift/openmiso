@@ -31,26 +31,6 @@ export CI="${CI:-true}"
 umask 0022
 
 # Consul 1.16.3 CI ran a failed test again, up to 3 times, because some tests
-# depend on timing. This script runs it again up to 2 times. A test that
-# passes on a second run is flaky. The rerun report lists each flaky test. Add
-# each one to the bug register in the OKF wiki. A data race stops the reruns.
-gotestsum_cmd="${GOTESTSUM:-${TOOLS:-$root/.tools}/bin/gotestsum}"
-reports="bin/reports"
-mkdir -p "$reports"
-rerun_report="$reports/test-reruns-${*// /-}.txt"
-: > "$rerun_report"
-
+# depend on timing. run-tests.sh runs it again up to 2 times.
 echo "==> go test: groups $*"
-status=0
-"$gotestsum_cmd" --format=pkgname-and-test-fails \
-  --rerun-fails=2 --rerun-fails-abort-on-data-race \
-  --rerun-fails-report="$rerun_report" \
-  --junitfile="$reports/junit-${*// /-}.xml" \
-  --packages="${pkgs[*]}" -- \
-  -count=1 -timeout=30m -tags "${GO_TAGS:-}" || status=$?
-
-if [[ -s "$rerun_report" ]]; then
-  echo "NOTE  flaky tests passed on a rerun. See $rerun_report:" >&2
-  cat "$rerun_report" >&2
-fi
-exit "$status"
+scripts/run-tests.sh "${*// /-}" "${pkgs[@]}" -- -timeout=30m -tags "${GO_TAGS:-}"

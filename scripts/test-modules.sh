@@ -11,8 +11,6 @@ cd "$root"
 # shellcheck source=scripts/common.sh
 source "$root/scripts/common.sh"
 
-gotestsum_cmd="${GOTESTSUM:-${TOOLS:-$root/.tools}/bin/gotestsum}"
-
 # The api and sdk tests start "miso" from PATH. Put the binary of this tree
 # and the pinned test servers first, so that the tests never run a different
 # build.
@@ -28,26 +26,9 @@ if [[ ${#mods[@]} -eq 0 ]]; then
   done
 fi
 
-reports="$root/bin/reports"
-mkdir -p "$reports"
 status=0
 for mod in "${mods[@]}"; do
-  name="${mod//\//-}"
-  rerun_report="$reports/test-reruns-$name.txt"
-  : > "$rerun_report"
   echo "==> go test: module $mod"
-  (
-    cd "$mod"
-    "$gotestsum_cmd" --format=pkgname-and-test-fails \
-      --rerun-fails=2 --rerun-fails-abort-on-data-race \
-      --rerun-fails-report="$rerun_report" \
-      --junitfile="$reports/junit-$name.xml" \
-      --packages=./... -- \
-      -count=1 -timeout=30m
-  ) || status=$?
-  if [[ -s "$rerun_report" ]]; then
-    echo "NOTE  flaky tests passed on a rerun. See $rerun_report:" >&2
-    cat "$rerun_report" >&2
-  fi
+  (cd "$mod" && "$root/scripts/run-tests.sh" "${mod//\//-}" ./... -- -timeout=30m) || status=$?
 done
 exit "$status"
