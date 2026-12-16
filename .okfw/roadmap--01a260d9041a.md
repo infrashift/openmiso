@@ -256,7 +256,7 @@ Done at `2654cc24`. The metrics are in [LOC and findings baseline](/metrics/loc-
 
 ## After Phase 7: publish OpenMiso, then fork consul-template
 
-1. Publish OpenMiso. At the end of Phase 7, make the private repository `infrashift/openmiso` on GitHub and push the `openmiso` branch to it. Do not push to `origin`, because it is the HashiCorp repository. The project owner decided this on 2026-12-14. After one or two months of tests, the owner can make the repository public.
+1. Publish OpenMiso. At the end of Phase 7, make the private repository `infrashift/openmiso` on GitHub and push the `openmiso` branch to it. Do not push to `origin`, because it is the HashiCorp repository. The project owner decided this on 2026-12-14. After one or two months of tests, the owner can make the repository public. Done on 2026-12-16: the private repository has the branch `openmiso`. The remote `openmiso` of the local clone points to it. The branch has the full history of Consul up to 1.16.3, because the project owner chose to keep it.
 2. A consul-template fork. Fork the latest release of consul-template that has an open-source license. Then plan and do the changes that make it safer, as OpenMiso and OpenRonin do. On 2026-12-14, the `LICENSE` file of consul-template v0.43.1 (2026-10-21) was MPL-2.0. Examine the license again before the fork.
 
 ## Links to other projects
