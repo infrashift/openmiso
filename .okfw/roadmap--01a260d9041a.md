@@ -237,8 +237,8 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - Step 8, batch 8a: `TestPartitionIsolation` reads and writes each table with a token of another partition. It found ACL checks without the partition: a token of `default` could write and delete the nodes of `p1`. This batch corrects all of them. More tests check a partition delete after a change of the leader, an old snapshot and each `.ap` name form. Next: batch 8b, the partition and the namespace of a service in a health stream and a peering stream.
    - Step 8, batch 8b: a health stream and a peering stream keep the partition and the namespace of a service. The importer does not need the namespace of the peer. The end conditions of ADR-0025 are true (see its Result section). This completes item 2. Next: item 3, audit logging.
 2. Admin partitions.
-3. Audit logging of each HTTP request as JSON. Done: [ADR-0026](/decisions/adr-0026-audit-log-of-the-http-api--01a27c456d2e.md). Next: item 4, read replicas.
-4. Server operations: read replicas (servers that do not vote).
+3. Audit logging of each HTTP request as JSON. Done: [ADR-0026](/decisions/adr-0026-audit-log-of-the-http-api--01a27c456d2e.md).
+4. Server operations: read replicas (servers that do not vote). Done: [ADR-0027](/decisions/adr-0027-read-replicas--01a27c5ee2c4.md). Next: item 5, the snapshot agent.
    - On hold: redundancy zones and automated upgrades. On 2026-12-14 the project owner put them on hold, because they add too much complexity. The owner can open them again when they become necessary.
 5. The snapshot agent: snapshots on a schedule, a maximum number of snapshots, and local or S3-compatible storage.
 6. The OIDC auth method for single sign-on. The tests use the Hydra helpers of [OIDC tests with Ory Hydra](/guides/oidc-tests-with-ory-hydra--01a268f4b3c9.md).

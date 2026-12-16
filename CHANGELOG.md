@@ -40,6 +40,13 @@ change it.
 
 ### Added
 
+- Read replicas. A server with `read_replica: true` gets the data of the
+  cluster and answers reads, but it does not vote. Autopilot never makes it a
+  voter. If a voter restarts as a read replica, autopilot removes its vote
+  when the other healthy voters are a majority. `miso operator autopilot state` and
+  the endpoint `/v1/operator/autopilot/state` show the read replicas. An agent
+  does not start with `read_replica: true` if it is a client, is in dev mode,
+  or has `bootstrap: true` or `bootstrap_expect: 1` (ADR-0027).
 - The audit log of the HTTP API. The `audit` block of the configuration writes
   two JSON events for each request to a file, `/dev/stdout` or another
   device. An event has the accessor ID of the token, but no secret, no query

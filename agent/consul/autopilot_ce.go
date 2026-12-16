@@ -8,8 +8,9 @@ import (
 	"github.com/infrashift/openmiso/agent/metadata"
 )
 
+// autopilotPromoter gives the promoter that knows read replicas (ADR-0027).
 func (s *Server) autopilotPromoter() autopilot.Promoter {
-	return autopilot.DefaultPromoter()
+	return &replicaPromoter{}
 }
 
 func (_ *Server) autopilotServerExt(_ *metadata.Server) interface{} {

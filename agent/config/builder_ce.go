@@ -21,9 +21,6 @@ func validateEnterpriseConfigKeys(config *Config) []error {
 		result = append(result, enterpriseConfigKeyError{key: k})
 	}
 
-	if config.ReadReplica != nil {
-		add(`read_replica (or the deprecated non_voting_server)`)
-	}
 	if stringVal(config.SegmentName) != "" {
 		add("segment")
 	}
@@ -93,11 +90,32 @@ func (*builder) BuildEnterpriseRuntimeConfig(rt *RuntimeConfig, c *Config) error
 	return nil
 }
 
-// validateEnterpriseConfig refuses an audit log without ACLs, a partition name
-// that is not valid, and a partition other than default on a server.
+// checkReadReplica refuses a read replica that cannot operate. A read replica
+// cannot be the first server of a cluster, because it does not vote (ADR-0027).
+func checkReadReplica(rt *RuntimeConfig) error {
+	switch {
+	case !rt.ReadReplica:
+		return nil
+	case !rt.ServerMode:
+		return errors.New("read_replica: only a server can be a read replica")
+	case rt.DevMode:
+		return errors.New("read_replica: a server in dev mode cannot be a read replica")
+	case rt.Bootstrap:
+		return errors.New("read_replica: a read replica cannot bootstrap a cluster, so remove bootstrap or bootstrap_expect")
+	default:
+		return nil
+	}
+}
+
+// validateEnterpriseConfig refuses an audit log without ACLs and a read replica
+// that cannot operate. It also refuses a partition name that is not valid, and a
+// partition other than default on a server.
 func (*builder) validateEnterpriseConfig(rt *RuntimeConfig) error {
 	if len(rt.AuditSinks) > 0 && !rt.ACLsEnabled {
 		return errors.New("audit: the audit log needs acl.enabled, because it records the token of each request")
+	}
+	if err := checkReadReplica(rt); err != nil {
+		return err
 	}
 	partition := rt.Partition
 	if partition == "" {

@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/hashicorp/raft"
+	autopilot "github.com/hashicorp/raft-autopilot"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
 	"github.com/stretchr/testify/require"
@@ -93,4 +95,18 @@ func upsertTestService(rpc rpcFn, secret, datacenter, name, node, partition stri
 
 	var out struct{}
 	return rpc(context.Background(), "Catalog.Register", &req, &out)
+}
+
+// TestAutopilotStateToAPI_ReadReplicas checks the fields of the read replicas
+// (ADR-0027).
+func TestAutopilotStateToAPI_ReadReplicas(t *testing.T) {
+	servers := make(map[raft.ServerID]*autopilot.ServerState)
+	for id, nodeType := range map[raft.ServerID]autopilot.NodeType{"c": "read-replica", "a": autopilot.NodeVoter, "b": "read-replica"} {
+		servers[id] = &autopilot.ServerState{Server: autopilot.Server{ID: id, NodeType: nodeType}}
+	}
+	out := autopilotToAPIState(&autopilot.State{Servers: servers, Voters: []raft.ServerID{"a"}})
+	require.Equal(t, []string{"b", "c"}, out.ReadReplicas)
+	require.Equal(t, []string{"a"}, out.Voters)
+	require.False(t, out.Servers["a"].ReadReplica)
+	require.True(t, out.Servers["b"].ReadReplica)
 }

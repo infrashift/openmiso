@@ -138,10 +138,10 @@ func (s *Server) autopilotServerFromMetadata(srv *metadata.Server) (*autopilot.S
 	}
 
 	// raft-autopilot counts only a server of the voter type as a potential
-	// voter. Without the type, autopilot does not remove a failed voter. A
-	// read replica does not vote, so it has no type.
-	if !srv.ReadReplica {
-		server.NodeType = autopilot.NodeVoter
+	// voter. Without the type, autopilot does not remove a failed voter.
+	server.NodeType = autopilot.NodeVoter
+	if srv.ReadReplica {
+		server.NodeType = nodeReadReplica
 	}
 
 	switch srv.Status {

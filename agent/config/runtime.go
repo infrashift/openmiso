@@ -818,10 +818,11 @@ type RuntimeConfig struct {
 	// cue: node_meta: map[string]string
 	NodeMeta map[string]string
 
-	// ReadReplica is whether this server will act as a non-voting member
-	// of the cluster to help provide read scalability. (Enterprise-only)
+	// ReadReplica makes this server a member of the cluster that gets the data
+	// and answers reads, but does not vote (ADR-0027). The key
+	// non_voting_server is the old name of read_replica.
 	//
-	// cue: non_voting_server: (true|false)
+	// cue: read_replica: (true|false)
 	ReadReplica bool
 
 	// PeeringEnabled enables cluster peering. This setting only applies for servers.

@@ -116,8 +116,8 @@ type Config struct {
 	// RaftConfig is the configuration used for Raft in the local DC
 	RaftConfig *raft.Config
 
-	// (Enterprise-only) ReadReplica is used to prevent this server from being added
-	// as a voting member of the Raft cluster.
+	// ReadReplica tells the other servers not to give this server a vote in the
+	// Raft cluster (ADR-0027).
 	ReadReplica bool
 
 	// NotifyListen is called after the RPC listener has been configured.
