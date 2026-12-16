@@ -42,7 +42,7 @@ require (
 	github.com/hashicorp/cli v1.1.7
 	github.com/hashicorp/consul-awsauth v0.0.0-20261023123943-4bbe01cf7c08
 	github.com/hashicorp/consul-net-rpc v0.0.0-20260422052036-0160352460d6
-	github.com/hashicorp/go-bexpr v0.1.2
+	github.com/hashicorp/go-bexpr v0.1.17
 	github.com/hashicorp/go-cleanhttp v0.5.2
 	github.com/hashicorp/go-connlimit v0.3.1
 	github.com/hashicorp/go-discover v1.5.0
