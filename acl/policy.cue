@@ -11,6 +11,16 @@ package acl
 	policy?: string
 }
 
+// #KeyRule is a #Rule that can also have an admission policy (ADR-0030). The
+// constraint is CUE text for the fields key, value and flags of a write.
+#KeyRule: {
+	policy?: string
+	admission?: {
+		constraint!:  string
+		enforcement?: string
+	}
+}
+
 // #ServiceRule is a #Rule that can also set the access to the intentions.
 #ServiceRule: {
 	policy?:     string
@@ -22,8 +32,8 @@ package acl
 #NamespacePolicy: {
 	policy?:         string
 	acl?:            string
-	key?:            [string]: #Rule
-	key_prefix?:     [string]: #Rule
+	key?:            [string]: #KeyRule
+	key_prefix?:     [string]: #KeyRule
 	node?:           [string]: #Rule
 	node_prefix?:    [string]: #Rule
 	service?:        [string]: #ServiceRule
@@ -38,8 +48,8 @@ package acl
 // or operator rule.
 #PartitionPolicy: {
 	acl?:              string
-	key?:              [string]: #Rule
-	key_prefix?:       [string]: #Rule
+	key?:              [string]: #KeyRule
+	key_prefix?:       [string]: #KeyRule
 	node?:             [string]: #Rule
 	node_prefix?:      [string]: #Rule
 	service?:          [string]: #ServiceRule
@@ -58,8 +68,8 @@ package acl
 	acl?:            string
 	agent?:          [string]: #Rule
 	agent_prefix?:   [string]: #Rule
-	key?:            [string]: #Rule
-	key_prefix?:     [string]: #Rule
+	key?:            [string]: #KeyRule
+	key_prefix?:     [string]: #KeyRule
 	node?:           [string]: #Rule
 	node_prefix?:    [string]: #Rule
 	service?:        [string]: #ServiceRule

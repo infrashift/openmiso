@@ -50,7 +50,6 @@
     "logging/...",
     "proto/...",
     "proto-public/...",
-    "sentinel/...",
     "snapshot/...",
     "tlsutil/...",
     "types/...",

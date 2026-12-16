@@ -69,7 +69,7 @@ func (r *SessionRule) mergeName() string         { return r.Node }
 func (r *SessionRule) mergePolicy() string       { return r.Policy }
 
 // mergeRules keeps, for each name, the rule with the policy that has the
-// highest priority. When two rules have the same policy, the first stays.
+// highest priority. When two rules have the same policy, the last one stays.
 func mergeRules[R mergeableRule](dst map[string]R, rules []R) {
 	for _, r := range rules {
 		existing, found := dst[r.mergeName()]
@@ -111,8 +111,8 @@ func (p *policyRulesMergeContext) merge(policy *PolicyRules) {
 	mergeRules(p.agentPrefixRules, policy.AgentPrefixes)
 	mergeRules(p.eventRules, policy.Events)
 	mergeRules(p.eventPrefixRules, policy.EventPrefixes)
-	mergeRules(p.keyRules, policy.Keys)
-	mergeRules(p.keyPrefixRules, policy.KeyPrefixes)
+	mergeKeyRules(p.keyRules, policy.Keys)
+	mergeKeyRules(p.keyPrefixRules, policy.KeyPrefixes)
 	mergeRules(p.nodeRules, policy.Nodes)
 	mergeRules(p.nodePrefixRules, policy.NodePrefixes)
 	mergeRules(p.preparedQueryRules, policy.PreparedQueries)

@@ -15,6 +15,10 @@ type AuthorizerContext struct {
 	// Partition is the partition of the resource. An empty value is the
 	// partition default (ADR-0025).
 	Partition string
+
+	// KV is the write to the KV store that the admission policies of a key
+	// rule examine. It is nil for each other operation (ADR-0030).
+	KV *KVWrite
 }
 
 // PartitionOrEmpty gives the normal form of the partition, or "" for the

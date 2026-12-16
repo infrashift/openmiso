@@ -21,8 +21,24 @@ var policySchema string // semscope: allow(NASA-P10-06) go:embed needs a package
 
 // ruleBody holds the fields of one rule.
 type ruleBody struct {
-	Policy     string `json:"policy"`
-	Intentions string `json:"intentions"`
+	Policy     string         `json:"policy"`
+	Intentions string         `json:"intentions"`
+	Admission  *admissionBody `json:"admission"`
+}
+
+// admissionBody holds the fields of the admission policy of a key rule.
+type admissionBody struct {
+	Constraint  string `json:"constraint"`
+	Enforcement string `json:"enforcement"`
+}
+
+// keyRule gives the key rule of the name or prefix.
+func (r *ruleBody) keyRule(label string) *KeyRule {
+	rule := &KeyRule{Prefix: label, Policy: r.Policy}
+	if r.Admission != nil {
+		rule.Admissions = []*Admission{{Constraint: r.Admission.Constraint, Enforcement: r.Admission.Enforcement}}
+	}
+	return rule
 }
 
 // parseCUERules parses ACL rules in CUE or JSON. It checks the rules against
@@ -206,9 +222,9 @@ func addRule(p *Policy, list, label string, r ruleBody) {
 	case "agent_prefix":
 		p.AgentPrefixes = append(p.AgentPrefixes, &AgentRule{Node: label, Policy: r.Policy})
 	case "key":
-		p.Keys = append(p.Keys, &KeyRule{Prefix: label, Policy: r.Policy})
+		p.Keys = append(p.Keys, r.keyRule(label))
 	case "key_prefix":
-		p.KeyPrefixes = append(p.KeyPrefixes, &KeyRule{Prefix: label, Policy: r.Policy})
+		p.KeyPrefixes = append(p.KeyPrefixes, r.keyRule(label))
 	case "node":
 		p.Nodes = append(p.Nodes, &NodeRule{Name: label, Policy: r.Policy})
 	case "node_prefix":

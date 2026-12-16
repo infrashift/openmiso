@@ -37,12 +37,21 @@ func (m *EnterprisePolicyMeta) partitionOrEmpty() string {
 	return NormalizePartition(m.Partition)
 }
 
-// EnterpriseRule holds the enterprise part of a rule. OpenMiso keeps no data
-// in it.
-type EnterpriseRule struct{}
+// EnterpriseRule holds the enterprise part of a rule.
+type EnterpriseRule struct {
+	// Admissions are the admission policies of a key rule (ADR-0030). A rule
+	// in a text has at most one. A merged rule can have more.
+	Admissions []*Admission
+}
 
-// Check checks the enterprise part of a rule. It has no checks.
-func (r *EnterpriseRule) Check(string, *Config) error {
+// Check checks and compiles the admission policies of a rule with the access
+// level.
+func (r *EnterpriseRule) Check(access string, _ *Config) error {
+	for _, a := range r.Admissions {
+		if err := a.compile(access); err != nil {
+			return fmt.Errorf("admission: %w", err)
+		}
+	}
 	return nil
 }
 

@@ -10,7 +10,18 @@ func (authz *enterprisePolicyAuthorizer) init(*Config) {
 	// nothing to do
 }
 
-func (authz *enterprisePolicyAuthorizer) enforce(_ *EnterpriseRule, _ *AuthorizerContext) EnforcementDecision {
+// enforce checks the write to the KV store in the context against the admission
+// policies of the rule. Without a write in the context, it gives Default: the
+// question is then only whether the token has write access.
+func (authz *enterprisePolicyAuthorizer) enforce(rule *EnterpriseRule, ctx *AuthorizerContext) EnforcementDecision {
+	if ctx == nil || ctx.KV == nil {
+		return Default
+	}
+	for _, a := range rule.Admissions {
+		if !a.admit(ctx.KV) {
+			return Deny
+		}
+	}
 	return Default
 }
 

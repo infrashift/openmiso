@@ -54,7 +54,6 @@ const (
 	RPC                   string = "rpc"
 	Serf                  string = "serf"
 	Session               string = "session"
-	Sentinel              string = "sentinel"
 	Snapshot              string = "snapshot"
 	Partition             string = "partition"
 	Peering               string = "peering"

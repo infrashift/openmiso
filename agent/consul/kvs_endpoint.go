@@ -67,10 +67,7 @@ func kvsPreApply(logger *slog.Logger, srv *Server, authz resolver.Result, op api
 		}
 
 	default:
-		var authzContext acl.AuthorizerContext
-		dirEnt.FillAuthzContext(&authzContext)
-
-		if err := authz.ToAllowAuthorizer().KeyWriteAllowed(dirEnt.Key, &authzContext); err != nil {
+		if err := kvsCheckWrite(logger, authz, op, dirEnt); err != nil {
 			return false, err
 		}
 	}

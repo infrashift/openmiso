@@ -33,4 +33,5 @@
 * [ADR-0027: Read replicas](adr-0027-read-replicas--01a27c5ee2c4.md) - A read replica is a server that gets the data of the cluster but never votes. Autopilot keeps it out of the quorum.
 * [ADR-0028: Snapshot agent](adr-0028-snapshot-agent--01a27c874338.md) - The command miso snapshot agent takes verified snapshots on a schedule and keeps them in a local directory.
 * [ADR-0029: OIDC auth method](adr-0029-oidc-auth-method--01a27ca61007.md) - A user logs in with a browser and an OIDC provider and gets an ACL token that expires.
+* [ADR-0030: CUE admission policies](adr-0030-cue-admission-policies--01a27ccd5ecb.md) - A key rule can have a constraint in a small part of CUE that each KV write must agree with.
 

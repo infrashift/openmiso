@@ -40,6 +40,10 @@ change it.
 
 ### Added
 
+- CUE admission policies for the KV store. A `key` or `key_prefix` rule with
+  `write` can have an `admission` field with a constraint in CUE. The leader
+  refuses a write that does not agree with the constraint. With `enforcement:
+  "advisory"`, it only writes a warning to the log (ADR-0030).
 - The ACL auth method type `oidc`. A user logs in with a browser and an OpenID
   Connect provider, and gets an ACL token that expires. `miso login
   -type=oidc` does the login. The endpoints are `POST /v1/acl/oidc/auth-url`

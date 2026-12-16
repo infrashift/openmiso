@@ -18,6 +18,6 @@ Measured on commit `1123b47`.
 - 159 files have the build tag `!consulent`. One test file has the tag `consulent`.
 - `EnterpriseMeta` has 3,117 uses. It carries the namespace and the partition.
 - The CE code gives `default` for each namespace and each partition, and it ignores other values.
-- The `sentinel/` package has a stub for Sentinel policies.
+- The `sentinel/` package has a stub for Sentinel policies. [ADR-0030](/decisions/adr-0030-cue-admission-policies--01a27ccd5ecb.md) deletes it.
 
 Phase 2 collapses the split. Phase 7 writes the features in the seams. See [ADR-0013](/decisions/adr-0013-enterprise-features-in-the-ce-seams--01a260d9045f.md).

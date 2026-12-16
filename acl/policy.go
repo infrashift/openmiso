@@ -224,7 +224,7 @@ func validateKeyRule(kind string, kp *KeyRule, conf *Config) error {
 		return fmt.Errorf("invalid %s policy: %#v", kind, *kp)
 	}
 	if err := kp.Check(kp.Policy, conf); err != nil {
-		return fmt.Errorf("invalid %s enterprise policy: %#v, got error: %w", kind, *kp, err)
+		return fmt.Errorf("invalid %s rule %q: %w", kind, kp.Prefix, err)
 	}
 	return nil
 }
