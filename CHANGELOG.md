@@ -429,6 +429,7 @@ change it.
 
 ### Fixed
 
+- `/v1/agent/metrics` and `/v1/agent/metrics/stream` do not show a gauge that has no value now. Before, one such gauge gave the response 500. For example, this occurred on a server that was not the leader.
 - The metric `agent.tls.cert.expiry` of an agent without a TLS certificate is now `NaN` in Prometheus. Before, it was 0, as for a certificate that expired.
 - The HTTP API accepts the key `private_key` in the config entry `inline-certificate`. Before, it accepted only `PrivateKey`.
 - A refresh of a leaf certificate now stops with the agent. Before, its goroutine could continue for up to 10 minutes after the stop.

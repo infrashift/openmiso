@@ -206,7 +206,11 @@ func (s *HTTPHandlers) AgentMetrics(resp http.ResponseWriter, req *http.Request)
 		handler.ServeHTTP(resp, req)
 		return nil, nil
 	}
-	return s.agent.baseDeps.MetricsConfig.Handler.DisplayMetrics(resp, req)
+	summary, err := s.agent.baseDeps.MetricsConfig.Handler.DisplayMetrics(resp, req)
+	if err != nil {
+		return nil, err
+	}
+	return withoutEmptyGauges(summary), nil
 }
 
 func (s *HTTPHandlers) AgentMetricsStream(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
@@ -254,7 +258,7 @@ type metricsEncoder struct {
 }
 
 func (m metricsEncoder) Encode(summary interface{}) error {
-	if err := m.encoder.Encode(summary); err != nil {
+	if err := m.encoder.Encode(withoutEmptyGauges(summary)); err != nil {
 		m.logger.Error("failed to encode metrics summary", "error", err)
 		return err
 	}
