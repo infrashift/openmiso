@@ -258,6 +258,16 @@ Done at `2654cc24`. The metrics are in [LOC and findings baseline](/metrics/loc-
 
 1. Publish OpenMiso. At the end of Phase 7, make the private repository `infrashift/openmiso` on GitHub and push the `openmiso` branch to it. Do not push to `origin`, because it is the HashiCorp repository. The project owner decided this on 2026-12-14. After one or two months of tests, the owner can make the repository public. Done on 2026-12-16: the private repository has the branch `openmiso`. The remote `openmiso` of the local clone points to it. The branch has the full history of Consul up to 1.16.3, because the project owner chose to keep it.
 2. A consul-template fork. Fork the latest release of consul-template that has an open-source license. Then plan and do the changes that make it safer, as OpenMiso and OpenRonin do. On 2026-12-14, the `LICENSE` file of consul-template v0.43.1 (2026-10-21) was MPL-2.0. Examine the license again before the fork.
+   - Started on 2026-12-16. The local clone is in `../consul-template`, on the branch `fork`, at the commit `8e6aee44` of the tag `v0.43.1`. The license is MPL-2.0. Nothing is on GitHub, and the clone cannot push to the HashiCorp repository.
+   - Baseline: 18,664 Go lines and 28,889 test lines. golangci-lint with the OpenMiso configuration reports 1,144 issues. govulncheck reports 1 reachable vulnerability (GO-2026-7051). All tests pass with Go 1.27.5.
+   - A trial with the OpenMiso and OpenBao clients showed three places that need new code. They are the exported and imported services, the sameness groups and the Kubernetes login to Vault.
+   - The fork gets its own wiki in its first phase. This is the draft plan. The project owner must accept it:
+     1. Add the build, the gates, the wiki and the CI workflow. Remove the HashiCorp workflows and the Dependabot configuration.
+     2. Correct the reachable vulnerability and update the modules.
+     3. Change the name. Replace the API clients with the OpenMiso and OpenBao clients. Remove the parts that do not apply.
+     4. Make the defaults safe.
+     5. Correct the lint findings.
+     6. Use the fork in OpenRonin.
 
 ## Links to other projects
 
