@@ -113,9 +113,13 @@ func parseACLAuthMethodEnterpriseMeta(req *http.Request, meta *structs.ACLAuthMe
 	return nil
 }
 
-// enterpriseHandler is a noop for the enterprise implementation. we pass the original back
+// enterpriseHandler adds the audit log when the configuration has one
+// (ADR-0026).
 func (s *HTTPHandlers) enterpriseHandler(next http.Handler) http.Handler {
-	return next
+	if s.agent.auditLog == nil {
+		return next
+	}
+	return s.withAudit(next)
 }
 
 // parseEntMetaPartition sets the partition of meta from the request

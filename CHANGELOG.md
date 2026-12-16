@@ -40,6 +40,11 @@ change it.
 
 ### Added
 
+- The audit log of the HTTP API. The `audit` block of the configuration writes
+  two JSON events for each request to a file, `/dev/stdout` or another
+  device. An event has the accessor ID of the token, but no secret, no query
+  string and no body. The metric `miso.audit.write_failed` counts the events
+  that the agent could not write (ADR-0026).
 - The Go API has `Operator.RaftLeaderTransferToID`. It moves the Raft leadership to the server with a given ID.
 - `miso agent -version` prints the version and stops.
 - `miso agent --tag key=value` sets each field with a `@tag(key)` attribute in the configuration files. The attribute can give a type: `@tag(port,type=int)`. A tag that no file declares is an error.

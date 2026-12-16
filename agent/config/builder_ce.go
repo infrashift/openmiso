@@ -4,6 +4,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/infrashift/openmiso/acl"
@@ -54,8 +55,9 @@ func validateEnterpriseConfigKeys(config *Config) []error {
 		add("acl.tokens.managed_service_provider")
 		config.Secrets.ManagedServiceProvider = nil
 	}
-	if boolVal(config.Audit.Enabled) || len(config.Audit.Sinks) > 0 {
-		add("audit")
+	if config.Audit.RPCEnabled != nil {
+		add("audit.rpc_enabled")
+		config.Audit.RPCEnabled = nil
 	}
 	if config.LicensePath != nil {
 		add("license_path")
@@ -77,18 +79,26 @@ func (e enterpriseConfigKeyError) Error() string {
 	return fmt.Sprintf("%q is not supported yet and has no effect", e.key)
 }
 
-// BuildEnterpriseRuntimeConfig sets the partition of the agent (ADR-0025
-// step 6). The ACL resolver of the agent uses the partition for the tokens
-// of the agent.
+// BuildEnterpriseRuntimeConfig sets the audit log (ADR-0026) and the partition
+// of the agent (ADR-0025 step 6). The ACL resolver of the agent uses the
+// partition for the tokens of the agent.
 func (*builder) BuildEnterpriseRuntimeConfig(rt *RuntimeConfig, c *Config) error {
+	sinks, err := buildAuditSinks(&c.Audit)
+	if err != nil {
+		return err
+	}
+	rt.AuditSinks = sinks
 	rt.Partition = acl.NormalizePartition(stringVal(c.Partition))
 	rt.ACLResolverSettings.EnterpriseMeta = *structs.NodeEnterpriseMetaInPartition(rt.Partition)
 	return nil
 }
 
-// validateEnterpriseConfig refuses a partition name that is not valid, and a
-// partition other than default on a server.
+// validateEnterpriseConfig refuses an audit log without ACLs, a partition name
+// that is not valid, and a partition other than default on a server.
 func (*builder) validateEnterpriseConfig(rt *RuntimeConfig) error {
+	if len(rt.AuditSinks) > 0 && !rt.ACLsEnabled {
+		return errors.New("audit: the audit log needs acl.enabled, because it records the token of each request")
+	}
 	partition := rt.Partition
 	if partition == "" {
 		return nil

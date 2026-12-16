@@ -200,6 +200,7 @@
     "EnableRemoteScriptChecks": false,
     "EncryptKey": "hidden",
     "EnterpriseRuntimeConfig": {
+        "AuditSinks": [],
         "Partition": ""
     },
     "ExposeMaxPort": 0,

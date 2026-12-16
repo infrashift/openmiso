@@ -37,6 +37,7 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/acl/resolver"
 	"github.com/infrashift/openmiso/agent/ae"
+	"github.com/infrashift/openmiso/agent/audit"
 	"github.com/infrashift/openmiso/agent/cache"
 	cachetype "github.com/infrashift/openmiso/agent/cache-types"
 	"github.com/infrashift/openmiso/agent/checks"
@@ -351,6 +352,10 @@ type Agent struct {
 	// HTTPHandlers and pass them in removing the need to pull them back out
 	// again.
 	httpHandlers *HTTPHandlers
+
+	// auditLog records each HTTP request (ADR-0026). It is nil when the audit
+	// log is off.
+	auditLog *audit.Log
 
 	// wgServers is the wait group for all HTTP and DNS servers
 	// TODO: remove once dnsServers are handled by apiServers
@@ -1099,6 +1104,11 @@ func (a *Agent) startListeners(addrs []net.Addr) ([]net.Listener, error) {
 // This approach should ultimately be refactored to the point where we just
 // start the server and any error should trigger a proper shutdown of the agent.
 func (a *Agent) listenHTTP() ([]apiServer, error) {
+	// The handlers use the audit log, so open it first.
+	if err := a.openAuditLog(); err != nil {
+		return nil, err
+	}
+
 	var ln []net.Listener
 	var servers []apiServer
 
@@ -1675,17 +1685,7 @@ func (a *Agent) RPC(ctx context.Context, method string, args interface{}, reply 
 		}
 	}
 
-	// audit log only on consul clients
-	_, ok := a.delegate.(*consul.Client)
-	if ok {
-		a.writeAuditRPCEvent(method, "OperationStart")
-	}
-
 	a.endpointsLock.RUnlock()
-
-	defer func() {
-		a.writeAuditRPCEvent(method, "OperationComplete")
-	}()
 	return a.delegate.RPC(ctx, method, args, reply)
 }
 
@@ -1818,6 +1818,7 @@ func (a *Agent) ShutdownEndpoints() {
 	if err := a.apiServers.WaitForShutdown(); err != nil {
 		a.logger.Error(err.Error())
 	}
+	a.closeAuditLog()
 	a.logger.Info("Endpoints down")
 }
 

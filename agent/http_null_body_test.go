@@ -28,7 +28,7 @@ func TestHTTP_NullBody(t *testing.T) {
 			t.Logf("failed to stop the agent: %v", err)
 		}
 	})
-	testrpc.WaitForLeader(t, a.RPC, "dc1")
+	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
 
 	for _, tc := range []struct{ method, path, body string }{
 		{"POST", "/v1/query", `null`},
@@ -80,11 +80,12 @@ func TestHTTP_NullBody(t *testing.T) {
 	} {
 		t.Run(tc.method+" "+tc.path+" "+tc.body, func(t *testing.T) {
 			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, strings.NewReader(tc.body))
-			req.Header.Set("X-Consul-Token", TestDefaultInitialManagementToken)
+			req.Header.Set("X-Miso-Token", "root")
 			resp := httptest.NewRecorder()
 			require.NotPanics(t, func() { a.srv.h.ServeHTTP(resp, req) })
 			require.NotEqual(t, http.StatusNotFound, resp.Code, "the route must exist")
 			require.NotContains(t, resp.Body.String(), "panic")
+			require.NotEqual(t, http.StatusForbidden, resp.Code, "the token must give access")
 			if strings.Contains(tc.body, "[null]") {
 				require.GreaterOrEqual(t, resp.Code, http.StatusBadRequest, resp.Body.String())
 				require.Contains(t, resp.Body.String(), errNullValue.Error())

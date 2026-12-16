@@ -6,14 +6,21 @@ package config
 import (
 	"os"
 	"testing"
+	"time"
 
+	"github.com/infrashift/openmiso/agent/audit"
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 var testRuntimeConfigSanitizeExpectedFilename = "TestRuntimeConfig_Sanitize.golden"
 
-func entFullRuntimeConfig(rt *RuntimeConfig) {}
+func entFullRuntimeConfig(rt *RuntimeConfig) {
+	rt.AuditSinks = []audit.SinkConfig{{
+		Name: "n8Wq2xVd", Path: "Jx0pR7aT", Mode: 0o640,
+		RotateBytes: 25165824, RotateDuration: 24 * time.Hour, RotateMaxFiles: 15,
+	}}
+}
 
 var enterpriseReadReplicaWarnings = []string{enterpriseConfigKeyError{key: "read_replica (or the deprecated non_voting_server)"}.Error()}
 
@@ -26,7 +33,7 @@ var enterpriseConfigKeyWarnings = []string{
 	enterpriseConfigKeyError{key: "dns_config.prefer_namespace"}.Error(),
 	enterpriseConfigKeyError{key: "acl.msp_disable_bootstrap"}.Error(),
 	enterpriseConfigKeyError{key: "acl.tokens.managed_service_provider"}.Error(),
-	enterpriseConfigKeyError{key: "audit"}.Error(),
+	enterpriseConfigKeyError{key: "audit.rpc_enabled"}.Error(),
 	enterpriseConfigKeyError{key: "reporting.license.enabled"}.Error(),
 }
 

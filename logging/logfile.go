@@ -49,6 +49,13 @@ type LogFile struct {
 	// files. A negative value keeps no rotated file.
 	maxFiles int
 
+	// mode is the exact mode of each file. Zero uses logFileMode and the
+	// umask.
+	mode os.FileMode
+
+	// closed is true after Close. Then a write does not open the file again.
+	closed bool
+
 	// mu serializes the writes and the rotations.
 	mu sync.Mutex
 }
@@ -67,9 +74,19 @@ func (l *LogFile) fileNamePattern() string {
 // writes append to it and do not delete old log data.
 func (l *LogFile) openNew() error {
 	path := filepath.Join(l.logPath, l.fileName)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, logFileMode) //nolint:gosec // G302, G304: the operator sets the path, and the group can read the log file.
+	mode := logFileMode
+	if l.mode != 0 {
+		mode = l.mode
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, mode) //nolint:gosec // G302, G304: the operator sets the path, and the group can read the log file.
 	if err != nil {
 		return err
+	}
+
+	if l.mode != 0 {
+		if chmodErr := f.Chmod(l.mode); chmodErr != nil {
+			return errors.Join(chmodErr, f.Close())
+		}
 	}
 
 	stat, err := f.Stat()
@@ -151,6 +168,9 @@ func removeFiles(files []string) error {
 func (l *LogFile) Write(b []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.closed {
+		return 0, os.ErrClosed
+	}
 	if l.file == nil {
 		if err := l.openNew(); err != nil {
 			return 0, err

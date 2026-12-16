@@ -5,8 +5,10 @@ package config
 import (
 	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
+	"github.com/infrashift/openmiso/agent/audit"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/types"
+	"log/slog"
 	"net"
 	"time"
 )
@@ -130,6 +132,10 @@ func (o *RuntimeConfig) DeepCopy() *RuntimeConfig {
 			copy(cp.BindAddr.IP, o.BindAddr.IP)
 		}
 	}
+	if o.Cache.Logger != nil {
+		cp.Cache.Logger = new(slog.Logger)
+		*cp.Cache.Logger = *o.Cache.Logger
+	}
 	if o.Checks != nil {
 		cp.Checks = make([]*structs.CheckDefinition, len(o.Checks))
 		copy(cp.Checks, o.Checks)
@@ -209,6 +215,16 @@ func (o *RuntimeConfig) DeepCopy() *RuntimeConfig {
 		cp.AutoConfig.Authorizer.AuthMethod.Config = make(map[string]interface{}, len(o.AutoConfig.Authorizer.AuthMethod.Config))
 		for k5, v5 := range o.AutoConfig.Authorizer.AuthMethod.Config {
 			cp.AutoConfig.Authorizer.AuthMethod.Config[k5] = v5
+		}
+	}
+	if o.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules != nil {
+		cp.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules = make([]*structs.ACLAuthMethodNamespaceRule, len(o.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules))
+		copy(cp.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules, o.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules)
+		for i6 := range o.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules {
+			if o.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules[i6] != nil {
+				cp.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules[i6] = new(structs.ACLAuthMethodNamespaceRule)
+				*cp.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules[i6] = *o.AutoConfig.Authorizer.AuthMethod.ACLAuthMethodEnterpriseFields.NamespaceRules[i6]
+			}
 		}
 	}
 	if o.AutoConfig.Authorizer.ClaimAssertions != nil {
@@ -411,6 +427,10 @@ func (o *RuntimeConfig) DeepCopy() *RuntimeConfig {
 				}
 			}
 		}
+	}
+	if o.EnterpriseRuntimeConfig.AuditSinks != nil {
+		cp.EnterpriseRuntimeConfig.AuditSinks = make([]audit.SinkConfig, len(o.EnterpriseRuntimeConfig.AuditSinks))
+		copy(cp.EnterpriseRuntimeConfig.AuditSinks, o.EnterpriseRuntimeConfig.AuditSinks)
 	}
 	return &cp
 }

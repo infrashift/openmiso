@@ -28,5 +28,6 @@
 * [ADR-0022: go-msgpack v2 replaces the codec of consul-net-rpc](adr-0022-go-msgpack-v2-replaces-the-codec-of-consul-net-rpc--01a2655dc6e1.md) - The go-msgpack v2 codec and the internal msgpackrpc package replace the codec of consul-net-rpc, to fix CVE-2026-87106.
 * [ADR-0023: The api module keeps the exported names of Consul](adr-0023-the-api-module-keeps-the-exported-names-of-consul--01a272cb4d8b.md) - A user of the Consul client changes only the import path.
 * [ADR-0024: Namespaces in the default partition](adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md) - OpenMiso adds namespaces from the public Consul documents, in the default partition only, in eight steps.
-* [ADR-0025: Admin partitions](adr-0025-admin-partitions--01a278b018b1.md) - OpenMiso adds admin partitions from the public Consul documents, in eight steps, with the gossip step as an open question.
+* [ADR-0025: Admin partitions](adr-0025-admin-partitions--01a278b018b1.md) - OpenMiso adds admin partitions from the public Consul documents, in eight steps, with a LAN gossip pool for each partition.
+* [ADR-0026: Audit log of the HTTP API](adr-0026-audit-log-of-the-http-api--01a27c456d2e.md) - OpenMiso writes two JSON events without secrets for each HTTP request. The format comes from the public Consul documents.
 

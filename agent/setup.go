@@ -448,6 +448,7 @@ func getPrometheusDefs(cfg *config.RuntimeConfig, isServer bool) ([]prometheus.G
 	}
 
 	var counters = [][]prometheus.CounterDefinition{
+		auditCounters(),
 		CatalogCounters,
 		cache.Counters,
 		DNSCounters(),

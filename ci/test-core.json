@@ -16,6 +16,7 @@
   "quick": [
     "acl/...",
     "agent/ae/...",
+    "agent/audit/...",
     "agent/auto-config/...",
     "agent/blockingquery/...",
     "agent/cache/...",

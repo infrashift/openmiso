@@ -37,7 +37,20 @@ addresses: {
 advertise_addr:              "17.99.29.16"
 advertise_addr_wan:          "78.63.37.19"
 advertise_reconnect_timeout: "0s"
-audit: enabled: true
+audit: {
+	enabled:     true
+	rpc_enabled: true
+	sink: "n8Wq2xVd": {
+		type:               "file"
+		format:             "json"
+		path:               "Jx0pR7aT"
+		delivery_guarantee: "best-effort"
+		mode:               "0640"
+		rotate_bytes:       25165824
+		rotate_duration:    "24h"
+		rotate_max_files:   15
+	}
+}
 auto_config: {
 	enabled:          false
 	intro_token_file: "gFvAXwI8"
