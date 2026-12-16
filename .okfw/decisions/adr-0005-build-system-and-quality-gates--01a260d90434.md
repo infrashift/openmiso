@@ -38,6 +38,7 @@ OpenMiso uses the infrashift toolchain: zmake, semscope, lexiscope, whac, okfw a
 - `ci/test-core.json` puts each package of the main module in a test group. `zmake missing` fails when a package is in no group. `zmake test-modules` runs the tests of the other modules.
 - gotestsum runs the tests. It runs a failed test again, up to 2 times. The file `bin/reports/test-reruns-<group>.txt` lists each test that passed only on a rerun. Add each one to the [Bug register](/bugs/bug-register--01a260d90487.md).
 - One CI workflow (`.github/workflows/ci.yml`) runs `scripts/run.sh ci`.
+- Dependabot is off since 2026-12-16. Each of its pull requests started the full CI workflow. The project owner plans a different solution for the dependency updates.
 
 ### Test groups of a batch (2026-12-15)
 
