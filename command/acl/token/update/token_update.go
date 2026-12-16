@@ -41,6 +41,7 @@ type cmd struct {
 	appendRoleNames     []string
 	serviceIdents       []string
 	nodeIdents          []string
+	templated           acl.TemplatedPolicyFlags
 	appendNodeIdents    []string
 	appendServiceIdents []string
 	description         string
@@ -91,6 +92,8 @@ func (c *cmd) init() {
 	c.flags.Var((*flags.AppendSliceValue)(&c.appendNodeIdents), "append-node-identity", "Name of a "+
 		"node identity to use for this token. This token retains existing node identities. May be "+
 		"specified multiple times. Format is NODENAME:DATACENTER")
+	c.templated.AddFlags(c.flags, "token")
+	c.templated.AddAppendFlag(c.flags, "token")
 	c.flags.StringVar(
 		&c.format,
 		"format",
@@ -104,7 +107,11 @@ func (c *cmd) init() {
 	flags.Merge(c.flags, c.http.MultiTenancyFlags())
 	c.help = flags.Usage(help, c.flags)
 
-	// Deprecations
+	c.initDeprecated()
+}
+
+// initDeprecated adds the deprecated flags. The help does not show them.
+func (c *cmd) initDeprecated() {
 	c.flags.StringVar(&c.tokenID, "id", "", "DEPRECATED. Use -accessor-id instead.")
 	c.flags.BoolVar(&c.mergePolicies, "merge-policies", false, "DEPRECATED. "+
 		"Use -append-policy-id or -append-policy-name instead.")
@@ -192,6 +199,11 @@ func (c *cmd) applyChanges(client *api.Client, t *api.ACLToken) bool {
 	if !ok {
 		return false
 	}
+	templatedPolicies, err := c.templated.Apply(t.TemplatedPolicies)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return false
+	}
 
 	if !c.applyPolicies(client, t) || !c.applyRoles(client, t) {
 		return false
@@ -199,6 +211,7 @@ func (c *cmd) applyChanges(client *api.Client, t *api.ACLToken) bool {
 
 	c.applyServiceIdents(t, parsedServiceIdents)
 	c.applyNodeIdents(t, parsedNodeIdents)
+	t.TemplatedPolicies = templatedPolicies
 	return true
 }
 

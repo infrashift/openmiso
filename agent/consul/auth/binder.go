@@ -43,6 +43,7 @@ type Bindings struct {
 	Roles             []structs.ACLTokenRoleLink
 	ServiceIdentities []*structs.ACLServiceIdentity
 	NodeIdentities    []*structs.ACLNodeIdentity
+	TemplatedPolicies structs.ACLTemplatedPolicies
 	EnterpriseMeta    acl.EnterpriseMeta
 }
 
@@ -55,6 +56,7 @@ func (b *Bindings) None() bool {
 
 	return len(b.ServiceIdentities) == 0 &&
 		len(b.NodeIdentities) == 0 &&
+		len(b.TemplatedPolicies) == 0 &&
 		len(b.Roles) == 0
 }
 
@@ -89,6 +91,15 @@ func (b *Binder) Bind(authMethod *structs.ACLAuthMethod, verifiedIdentity *authm
 	// Compute role, service identity, or node identity names by interpolating
 	// the identity's projected variables into the rule BindName templates.
 	for _, rule := range matchingRules {
+		if rule.BindType == structs.BindingRuleBindTypeTemplatedPolicy {
+			templated, err := computeTemplatedPolicy(rule.BindName, rule.BindVars, verifiedIdentity.ProjectedVars)
+			if err != nil {
+				return nil, fmt.Errorf("cannot compute the templated policy for bind target: %w", err)
+			}
+			bindings.TemplatedPolicies = append(bindings.TemplatedPolicies, templated)
+			continue
+		}
+
 		bindName, valid, err := computeBindName(rule.BindType, rule.BindName, verifiedIdentity.ProjectedVars)
 		switch {
 		case err != nil:
@@ -143,6 +154,35 @@ func IsValidBindName(bindType, bindName string, availableVariables []string) (bo
 		return false, err
 	}
 	return valid, nil
+}
+
+// CheckBindVars returns an error if a binding rule cannot give the templated
+// policy. The check uses an example value for each available variable.
+func CheckBindVars(templateName string, vars *structs.ACLTemplatedPolicyVariables, availableVariables []string) error {
+	examples := make(map[string]string, len(availableVariables))
+	for _, v := range availableVariables {
+		examples[v] = "fake"
+	}
+	_, err := computeTemplatedPolicy(templateName, vars, examples)
+	return err
+}
+
+// computeTemplatedPolicy puts the projected variables into the variables of the
+// template. It does not put them into the name of the template. If it did, the
+// identity could select a template with more rules.
+func computeTemplatedPolicy(templateName string, vars *structs.ACLTemplatedPolicyVariables, projectedVars map[string]string) (*structs.ACLTemplatedPolicy, error) {
+	policy := &structs.ACLTemplatedPolicy{TemplateName: templateName, TemplateVariables: vars.Clone()}
+	if policy.TemplateVariables != nil {
+		name, err := template.InterpolateHIL(policy.TemplateVariables.Name, projectedVars, true)
+		if err != nil {
+			return nil, err
+		}
+		policy.TemplateVariables.Name = name
+	}
+	if _, err := policy.SyntheticPolicy(nil); err != nil {
+		return nil, err
+	}
+	return policy, nil
 }
 
 // computeBindName processes the HIL for the provided bind type+name using the

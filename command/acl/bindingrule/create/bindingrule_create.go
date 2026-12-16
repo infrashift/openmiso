@@ -11,6 +11,7 @@ import (
 
 	"github.com/hashicorp/cli"
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/acl"
 	"github.com/infrashift/openmiso/command/acl/bindingrule"
 	"github.com/infrashift/openmiso/command/flags"
 )
@@ -33,6 +34,7 @@ type cmd struct {
 	selector       string
 	bindType       string
 	bindName       string
+	bindVars       []string
 
 	showMeta bool
 	format   string
@@ -73,7 +75,7 @@ func (c *cmd) init() {
 		&c.bindType,
 		"bind-type",
 		string(api.BindingRuleBindTypeService),
-		"Type of binding to perform (\"service\" or \"role\").",
+		"Type of binding to perform (\"service\", \"node\", \"role\" or \"templated-policy\").",
 	)
 	c.flags.StringVar(
 		&c.bindName,
@@ -82,6 +84,9 @@ func (c *cmd) init() {
 		"Name to bind on match. Can use ${var} interpolation. "+
 			"This flag is required.",
 	)
+	c.flags.Var((*flags.AppendSliceValue)(&c.bindVars), "bind-vars", "Variable of the "+
+		"templated policy. Only for the bind type \"templated-policy\". Format is "+
+		"VARIABLE:VALUE. The value can use ${var} interpolation.")
 	c.flags.StringVar(
 		&c.format,
 		"format",
@@ -101,18 +106,13 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
-	switch {
-	case c.authMethodName == "":
-		c.UI.Error("Missing required '-method' flag")
-		c.UI.Error(c.Help())
+	if !c.checkFlags() {
 		return 1
-	case c.bindType == "":
-		c.UI.Error("Missing required '-bind-type' flag")
-		c.UI.Error(c.Help())
-		return 1
-	case c.bindName == "":
-		c.UI.Error("Missing required '-bind-name' flag")
-		c.UI.Error(c.Help())
+	}
+
+	bindVars, err := acl.ExtractTemplateVariables(c.bindVars)
+	if err != nil {
+		c.UI.Error(err.Error())
 		return 1
 	}
 
@@ -121,6 +121,7 @@ func (c *cmd) Run(args []string) int {
 		AuthMethod:  c.authMethodName,
 		BindType:    api.BindingRuleBindType(c.bindType),
 		BindName:    c.bindName,
+		BindVars:    bindVars,
 		Selector:    c.selector,
 	}
 
@@ -152,6 +153,25 @@ func (c *cmd) Run(args []string) int {
 	}
 
 	return 0
+}
+
+// checkFlags shows an error and returns false if the user did not set a
+// required flag.
+func (c *cmd) checkFlags() bool {
+	var missing string
+	switch {
+	case c.authMethodName == "":
+		missing = "-method"
+	case c.bindType == "":
+		missing = "-bind-type"
+	case c.bindName == "":
+		missing = "-bind-name"
+	default:
+		return true
+	}
+	c.UI.Error("Missing required '" + missing + "' flag")
+	c.UI.Error(c.Help())
+	return false
 }
 
 func (c *cmd) Synopsis() string {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/infrashift/openmiso/api"
+	"github.com/infrashift/openmiso/command/acl"
 )
 
 // The names of the output formats.
@@ -100,6 +101,7 @@ func (f *prettyFormatter) writeRoleBody(buffer *bytes.Buffer, role *api.ACLRole,
 	writePolicies(buffer, role.Policies, indent)
 	writeServiceIdentities(buffer, role.ServiceIdentities, indent)
 	writeNodeIdentities(buffer, role.NodeIdentities, indent)
+	writeTemplatedPolicies(buffer, role.TemplatedPolicies, indent)
 }
 
 func writePolicies(buffer *bytes.Buffer, policies []*api.ACLRolePolicyLink, indent string) {
@@ -133,6 +135,16 @@ func writeNodeIdentities(buffer *bytes.Buffer, idents []*api.ACLNodeIdentity, in
 	fmt.Fprintf(buffer, "%sNode Identities:\n", indent)
 	for _, nodeid := range idents {
 		fmt.Fprintf(buffer, "%s   %s (Datacenter: %s)\n", indent, nodeid.NodeName, nodeid.Datacenter)
+	}
+}
+
+func writeTemplatedPolicies(buffer *bytes.Buffer, policies []*api.ACLTemplatedPolicy, indent string) {
+	if len(policies) == 0 {
+		return
+	}
+	fmt.Fprintf(buffer, "%sTemplated Policies:\n", indent)
+	for _, templated := range policies {
+		fmt.Fprintf(buffer, "%s   %s\n", indent, acl.TemplatedPolicyText(templated))
 	}
 }
 

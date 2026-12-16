@@ -36,6 +36,7 @@ type cmd struct {
 	policyNames   []string
 	serviceIdents []string
 	nodeIdents    []string
+	templated     acl.TemplatedPolicyFlags
 
 	showMeta bool
 	format   string
@@ -57,6 +58,7 @@ func (c *cmd) init() {
 	c.flags.Var((*flags.AppendSliceValue)(&c.nodeIdents), "node-identity", "Name of a "+
 		"node identity to use for this role. May be specified multiple times. Format is "+
 		"NODENAME:DATACENTER")
+	c.templated.AddFlags(c.flags, "role")
 	c.flags.StringVar(
 		&c.format,
 		"format",
@@ -108,8 +110,9 @@ func (c *cmd) checkFlags() bool {
 		return false
 	}
 
-	if len(c.policyNames) == 0 && len(c.policyIDs) == 0 && len(c.serviceIdents) == 0 && len(c.nodeIdents) == 0 {
-		c.UI.Error("Cannot create a role without specifying -policy-name, -policy-id, -service-identity, or -node-identity at least once")
+	if len(c.policyNames) == 0 && len(c.policyIDs) == 0 && len(c.serviceIdents) == 0 &&
+		len(c.nodeIdents) == 0 && len(c.templated.Policies) == 0 {
+		c.UI.Error("Cannot create a role without specifying -policy-name, -policy-id, -service-identity, -node-identity, or -templated-policy at least once")
 		return false
 	}
 	return true
@@ -119,8 +122,9 @@ func (c *cmd) checkFlags() bool {
 // shows an error and returns false.
 func (c *cmd) buildRole(client *api.Client) (*api.ACLRole, bool) {
 	newRole := &api.ACLRole{
-		Name:        c.name,
-		Description: c.description,
+		Name:              c.name,
+		Description:       c.description,
+		TemplatedPolicies: c.templated.Policies,
 	}
 
 	for _, policyName := range c.policyNames {

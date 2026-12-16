@@ -309,6 +309,12 @@ func (w *TokenWriter) write(token, existing *structs.ACLToken, fromLogin bool) (
 	}
 	token.NodeIdentities = nodeIdentities
 
+	templatedPolicies, err := token.TemplatedPolicies.Normalize(&token.EnterpriseMeta)
+	if err != nil {
+		return nil, fmt.Errorf("Invalid Token: %w", err) //nolint:staticcheck // ST1005: the same text as the other errors of this file.
+	}
+	token.TemplatedPolicies = templatedPolicies
+
 	if err := w.enterpriseValidation(token, existing); err != nil {
 		return nil, err
 	}

@@ -40,6 +40,7 @@ type cmd struct {
 	roleNames     []string
 	serviceIdents []string
 	nodeIdents    []string
+	templated     acl.TemplatedPolicyFlags
 	expirationTTL time.Duration
 	local         bool
 	showMeta      bool
@@ -70,6 +71,7 @@ func (c *cmd) init() {
 	c.flags.Var((*flags.AppendSliceValue)(&c.nodeIdents), "node-identity", "Name of a "+
 		"node identity to use for this token. May be specified multiple times. Format is "+
 		"NODENAME:DATACENTER")
+	c.templated.AddFlags(c.flags, "token")
 	c.flags.DurationVar(&c.expirationTTL, "expires-ttl", 0, "Duration of time this "+
 		"token should be valid for")
 	c.flags.StringVar(
@@ -93,8 +95,8 @@ func (c *cmd) Run(args []string) int {
 
 	if len(c.policyNames) == 0 && len(c.policyIDs) == 0 &&
 		len(c.roleNames) == 0 && len(c.roleIDs) == 0 &&
-		len(c.serviceIdents) == 0 && len(c.nodeIdents) == 0 {
-		c.UI.Error("Cannot create a token without specifying -policy-name, -policy-id, -role-name, -role-id, -service-identity, or -node-identity at least once")
+		len(c.serviceIdents) == 0 && len(c.nodeIdents) == 0 && len(c.templated.Policies) == 0 {
+		c.UI.Error("Cannot create a token without specifying -policy-name, -policy-id, -role-name, -role-id, -service-identity, -node-identity, or -templated-policy at least once")
 		return 1
 	}
 
@@ -144,6 +146,7 @@ func (c *cmd) newToken(client *api.Client) (*api.ACLToken, bool) {
 		return nil, false
 	}
 	newToken.NodeIdentities = parsedNodeIdents
+	newToken.TemplatedPolicies = c.templated.Policies
 
 	if !c.addPolicies(client, newToken) || !c.addRoles(client, newToken) {
 		return nil, false

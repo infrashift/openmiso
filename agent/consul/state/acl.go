@@ -320,8 +320,9 @@ func fixupRolePolicyLinks(tx ReadTxn, original *structs.ACLRole) (*structs.ACLRo
 }
 
 // checkIdentities gives an error for a service identity without a name and
-// for a node identity without a name or a datacenter.
-func checkIdentities(owner string, services structs.ACLServiceIdentities, nodes structs.ACLNodeIdentities) error {
+// for a node identity without a name or a datacenter. It also gives an error for
+// a templated policy without the name of the template.
+func checkIdentities(owner string, services structs.ACLServiceIdentities, nodes structs.ACLNodeIdentities, templated structs.ACLTemplatedPolicies) error {
 	for _, svcid := range services {
 		if svcid.ServiceName == "" {
 			return fmt.Errorf("encountered a %s with an empty service identity name in the state store", owner)
@@ -333,6 +334,11 @@ func checkIdentities(owner string, services structs.ACLServiceIdentities, nodes 
 		}
 		if nodeid.Datacenter == "" {
 			return fmt.Errorf("encountered a %s with an empty node identity datacenter in the state store", owner)
+		}
+	}
+	for _, t := range templated {
+		if t == nil || t.TemplateName == "" {
+			return fmt.Errorf("encountered a %s with a templated policy without a template name in the state store", owner)
 		}
 	}
 	return nil
@@ -409,11 +415,11 @@ func aclTokenSetTxn(tx WriteTxn, idx uint64, token *structs.ACLToken, opts ACLTo
 	if methodErr := checkTokenAuthMethod(tx, token, opts); methodErr != nil {
 		return methodErr
 	}
-	if idErr := checkIdentities("token", token.ServiceIdentities, token.NodeIdentities); idErr != nil {
+	if idErr := checkIdentities("token", token.ServiceIdentities, token.NodeIdentities, token.TemplatedPolicies); idErr != nil {
 		return idErr
 	}
 	if opts.ProhibitUnprivileged && numValidLinks == 0 &&
-		len(token.ServiceIdentities) == 0 && len(token.NodeIdentities) == 0 {
+		len(token.ServiceIdentities) == 0 && len(token.NodeIdentities) == 0 && len(token.TemplatedPolicies) == 0 {
 		return ErrTokenHasNoPrivileges
 	}
 	if indexErr := setTokenIndexes(token, original, idx); indexErr != nil {
@@ -1061,7 +1067,7 @@ func aclRoleSetTxn(tx WriteTxn, idx uint64, role *structs.ACLRole, allowMissing 
 	if _, linkErr := resolveLinks(tx, role.Policies, linkPolicy, "role", allowMissing, &role.EnterpriseMeta); linkErr != nil {
 		return linkErr
 	}
-	if idErr := checkIdentities("role", role.ServiceIdentities, role.NodeIdentities); idErr != nil {
+	if idErr := checkIdentities("role", role.ServiceIdentities, role.NodeIdentities, role.TemplatedPolicies); idErr != nil {
 		return idErr
 	}
 	if entErr := aclRoleUpsertValidateEnterprise(tx, role, existing); entErr != nil {

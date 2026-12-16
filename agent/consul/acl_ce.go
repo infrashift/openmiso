@@ -195,6 +195,11 @@ func (d *namespaceDefaultsIdentity) ServiceIdentityList() []*structs.ACLServiceI
 	return nil
 }
 
+// TemplatedPolicyList gives no templated policies.
+func (d *namespaceDefaultsIdentity) TemplatedPolicyList() []*structs.ACLTemplatedPolicy {
+	return nil
+}
+
 // NodeIdentityList gives no node identities.
 func (d *namespaceDefaultsIdentity) NodeIdentityList() []*structs.ACLNodeIdentity {
 	return nil

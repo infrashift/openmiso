@@ -40,6 +40,14 @@ change it.
 
 ### Added
 
+- Templated ACL policies. A token, a role or a binding rule can use a built-in
+  policy template: `builtin/service`, `builtin/node`, `builtin/dns` or
+  `builtin/nomad-server`. The field is `TemplatedPolicies`. A binding rule uses
+  `BindType: "templated-policy"` and `BindVars`. The endpoints are
+  `GET /v1/acl/templated-policies`, `GET /v1/acl/templated-policy/name/:name`
+  and `POST /v1/acl/templated-policy/preview/:name`. The CLI has `miso acl
+  templated-policy` and the flags `-templated-policy`, `-var` and `-bind-vars`.
+  Upgrade all servers before you use the field (ADR-0032).
 - The config entry `file-system-certificate`. It gives an API gateway the paths
   of a certificate and its private key, so the key is not in the state store.
   Envoy uses a new certificate without a restart after a move of the new files

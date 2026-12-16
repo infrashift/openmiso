@@ -98,6 +98,11 @@ func (id *missingIdentity) ServiceIdentityList() []*structs.ACLServiceIdentity {
 	return nil
 }
 
+// TemplatedPolicyList gives no templated policies.
+func (id *missingIdentity) TemplatedPolicyList() []*structs.ACLTemplatedPolicy {
+	return nil
+}
+
 func (id *missingIdentity) NodeIdentityList() []*structs.ACLNodeIdentity {
 	return nil
 }
@@ -592,9 +597,11 @@ func (r *ACLResolver) resolvePoliciesForIdentity(identity structs.ACLIdentity) (
 		roleIDs           = identity.RoleIDs()
 		serviceIdentities = structs.ACLServiceIdentities(identity.ServiceIdentityList())
 		nodeIdentities    = structs.ACLNodeIdentities(identity.NodeIdentityList())
+		templatedPolicies = structs.ACLTemplatedPolicies(identity.TemplatedPolicyList())
 	)
 
-	if len(policyIDs) == 0 && len(serviceIdentities) == 0 && len(roleIDs) == 0 && len(nodeIdentities) == 0 {
+	if len(policyIDs) == 0 && len(serviceIdentities) == 0 && len(roleIDs) == 0 &&
+		len(nodeIdentities) == 0 && len(templatedPolicies) == 0 {
 		// In this case the default policy will be all that is in effect.
 		return nil, nil
 	}
@@ -612,6 +619,7 @@ func (r *ACLResolver) resolvePoliciesForIdentity(identity structs.ACLIdentity) (
 		}
 		serviceIdentities = append(serviceIdentities, role.ServiceIdentities...)
 		nodeIdentities = append(nodeIdentities, role.NodeIdentityList()...)
+		templatedPolicies = append(templatedPolicies, role.TemplatedPolicies...)
 	}
 
 	// Now deduplicate any policies or service identities that occur more than once.
@@ -622,6 +630,7 @@ func (r *ACLResolver) resolvePoliciesForIdentity(identity structs.ACLIdentity) (
 	// Generate synthetic policies for all service identities in effect.
 	syntheticPolicies := r.synthesizePoliciesForServiceIdentities(serviceIdentities, identity.EnterpriseMetadata())
 	syntheticPolicies = append(syntheticPolicies, r.synthesizePoliciesForNodeIdentities(nodeIdentities, identity.EnterpriseMetadata())...)
+	syntheticPolicies = append(syntheticPolicies, r.synthesizeTemplatedPolicies(templatedPolicies.Deduplicate(), identity)...)
 
 	// For the new ACLs policy replication is mandatory for correct operation on servers. Therefore
 	// we only attempt to resolve policies locally
@@ -650,6 +659,22 @@ func (r *ACLResolver) synthesizePoliciesForServiceIdentities(serviceIdentities [
 	}
 
 	return syntheticPolicies
+}
+
+// synthesizeTemplatedPolicies makes the policies of the templates. A newer server
+// can know more templates. So this skips a template that it cannot use, and the
+// token does not get its rules.
+func (r *ACLResolver) synthesizeTemplatedPolicies(templated structs.ACLTemplatedPolicies, identity structs.ACLIdentity) []*structs.ACLPolicy {
+	policies := make([]*structs.ACLPolicy, 0, len(templated))
+	for _, t := range templated {
+		policy, err := t.SyntheticPolicy(identity.EnterpriseMetadata())
+		if err != nil {
+			r.logger.Warn("ACL token has a templated policy that this agent cannot use", "accessor_id", identity.ID(), "error", err)
+			continue
+		}
+		policies = append(policies, policy)
+	}
+	return policies
 }
 
 func (r *ACLResolver) synthesizePoliciesForNodeIdentities(nodeIdentities []*structs.ACLNodeIdentity, entMeta *acl.EnterpriseMeta) []*structs.ACLPolicy {

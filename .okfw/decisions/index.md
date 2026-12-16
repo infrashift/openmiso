@@ -35,4 +35,5 @@
 * [ADR-0029: OIDC auth method](adr-0029-oidc-auth-method--01a27ca61007.md) - A user logs in with a browser and an OIDC provider and gets an ACL token that expires.
 * [ADR-0030: CUE admission policies](adr-0030-cue-admission-policies--01a27ccd5ecb.md) - A key rule can have a constraint in a small part of CUE that each KV write must agree with.
 * [ADR-0031: File system certificates for API gateways](adr-0031-file-system-certificates-for-api-gateways--01a27d0e6be1.md) - An API gateway reads its certificate and its private key from files, and Envoy gets only the paths.
+* [ADR-0032: Templated ACL policies](adr-0032-templated-acl-policies--01a27d3b5997.md) - A token, a role or a binding rule can use a built-in policy template, and a variable cannot add a rule.
 

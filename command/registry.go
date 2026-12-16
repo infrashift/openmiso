@@ -37,6 +37,10 @@ import (
 	aclrlist "github.com/infrashift/openmiso/command/acl/role/list"
 	aclrread "github.com/infrashift/openmiso/command/acl/role/read"
 	aclrupdate "github.com/infrashift/openmiso/command/acl/role/update"
+	acltp "github.com/infrashift/openmiso/command/acl/templatedpolicy"
+	acltplist "github.com/infrashift/openmiso/command/acl/templatedpolicy/list"
+	acltppreview "github.com/infrashift/openmiso/command/acl/templatedpolicy/preview"
+	acltpread "github.com/infrashift/openmiso/command/acl/templatedpolicy/read"
 	acltoken "github.com/infrashift/openmiso/command/acl/token"
 	acltclone "github.com/infrashift/openmiso/command/acl/token/clone"
 	acltcreate "github.com/infrashift/openmiso/command/acl/token/create"
@@ -172,6 +176,10 @@ func aclEntries() []entry {
 		{"acl policy read", func(ui cli.UI) (cli.Command, error) { return aclpread.New(ui), nil }},
 		{"acl policy update", func(ui cli.UI) (cli.Command, error) { return aclpupdate.New(ui), nil }},
 		{"acl policy delete", func(ui cli.UI) (cli.Command, error) { return aclpdelete.New(ui), nil }},
+		{"acl templated-policy", func(cli.UI) (cli.Command, error) { return acltp.New(), nil }},
+		{"acl templated-policy list", func(ui cli.UI) (cli.Command, error) { return acltplist.New(ui), nil }},
+		{"acl templated-policy read", func(ui cli.UI) (cli.Command, error) { return acltpread.New(ui), nil }},
+		{"acl templated-policy preview", func(ui cli.UI) (cli.Command, error) { return acltppreview.New(ui), nil }},
 		{"acl set-agent-token", func(ui cli.UI) (cli.Command, error) { return aclagent.New(ui), nil }},
 		{"acl token", func(cli.UI) (cli.Command, error) { return acltoken.New(), nil }},
 		{"acl token create", func(ui cli.UI) (cli.Command, error) { return acltcreate.New(ui), nil }},

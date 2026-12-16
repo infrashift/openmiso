@@ -92,6 +92,9 @@ func (f *prettyFormatter) writeBindingRuleBody(buffer *bytes.Buffer, rule *api.A
 	fmt.Fprintf(buffer, "%sDescription:  %s\n", indent, rule.Description)
 	fmt.Fprintf(buffer, "%sBindType:     %s\n", indent, rule.BindType)
 	fmt.Fprintf(buffer, "%sBindName:     %s\n", indent, rule.BindName)
+	if rule.BindVars != nil {
+		fmt.Fprintf(buffer, "%sBindVars:     Name: %s\n", indent, rule.BindVars.Name)
+	}
 	fmt.Fprintf(buffer, "%sSelector:     %s\n", indent, rule.Selector)
 	if f.showMeta {
 		fmt.Fprintf(buffer, "%sCreate Index: %d\n", indent, rule.CreateIndex)

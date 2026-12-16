@@ -346,6 +346,35 @@ func (a *ACL) TokenRead(args *structs.ACLTokenGetRequest, reply *structs.ACLToke
 		})
 }
 
+// checkBindTarget returns an error if the BindName or the BindVars of rule are not
+// correct for its BindType. varNames has the variables of the auth method.
+func checkBindTarget(rule *structs.ACLBindingRule, varNames []string) error {
+	if rule.BindType == structs.BindingRuleBindTypeTemplatedPolicy {
+		return auth.CheckBindVars(rule.BindName, rule.BindVars, varNames)
+	}
+	if rule.BindVars != nil {
+		return fmt.Errorf("BindVars is only for the BindType %q", structs.BindingRuleBindTypeTemplatedPolicy)
+	}
+	valid, err := auth.IsValidBindName(rule.BindType, rule.BindName, varNames)
+	if err != nil {
+		return fmt.Errorf("invalid BindName: %w", err)
+	}
+	if !valid {
+		return errors.New("invalid BindName")
+	}
+	return nil
+}
+
+// addTemplatedPolicies adds the policies of the templates to policies. It skips a
+// template that this server does not know, as the resolver does.
+func addTemplatedPolicies(policies map[string]*structs.ACLPolicy, templated structs.ACLTemplatedPolicies, entMeta *acl.EnterpriseMeta) {
+	for _, t := range templated {
+		if policy, err := t.SyntheticPolicy(entMeta); err == nil {
+			policies[policy.ID] = policy
+		}
+	}
+}
+
 func (a *ACL) lookupExpandedTokenInfo(ws memdb.WatchSet, state *state.Store, token *structs.ACLToken) (structs.ExpandedTokenInfo, error) {
 	policyIDs := make(map[string]struct{})
 	roleIDs := make(map[string]struct{})
@@ -368,6 +397,7 @@ func (a *ACL) lookupExpandedTokenInfo(ws memdb.WatchSet, state *state.Store, tok
 		policy := identity.SyntheticPolicy(&token.EnterpriseMeta)
 		identityPolicies[policy.ID] = policy
 	}
+	addTemplatedPolicies(identityPolicies, token.TemplatedPolicies, &token.EnterpriseMeta)
 
 	// Get any namespace default roles/policies to look up
 	nsPolicies, nsRoles, err := getTokenNamespaceDefaults(ws, state, &token.EnterpriseMeta)
@@ -405,6 +435,7 @@ func (a *ACL) lookupExpandedTokenInfo(ws memdb.WatchSet, state *state.Store, tok
 			policy := identity.SyntheticPolicy(&role.EnterpriseMeta)
 			identityPolicies[policy.ID] = policy
 		}
+		addTemplatedPolicies(identityPolicies, role.TemplatedPolicies, &role.EnterpriseMeta)
 
 		tokenInfo.ExpandedRoles = append(tokenInfo.ExpandedRoles, role)
 	}
@@ -486,6 +517,7 @@ func (a *ACL) TokenClone(args *structs.ACLTokenSetRequest, reply *structs.ACLTok
 		Roles:             token.Roles,
 		ServiceIdentities: token.ServiceIdentities,
 		NodeIdentities:    token.NodeIdentities,
+		TemplatedPolicies: token.TemplatedPolicies,
 		Local:             token.Local,
 		Description:       token.Description,
 		ExpirationTime:    token.ExpirationTime,
@@ -1364,6 +1396,12 @@ func (a *ACL) RoleSet(args *structs.ACLRoleSetRequest, reply *structs.ACLRole) e
 	}
 	role.NodeIdentities = role.NodeIdentities.Deduplicate()
 
+	templatedPolicies, err := role.TemplatedPolicies.Normalize(&role.EnterpriseMeta)
+	if err != nil {
+		return fmt.Errorf("Invalid Role: %w", err) //nolint:staticcheck // ST1005: the same text as the other errors of this file.
+	}
+	role.TemplatedPolicies = templatedPolicies
+
 	// calculate the hash for this role
 	role.SetHash(true)
 
@@ -1681,14 +1719,13 @@ func (a *ACL) BindingRuleSet(args *structs.ACLBindingRuleSetRequest, reply *stru
 	case structs.BindingRuleBindTypeService:
 	case structs.BindingRuleBindTypeNode:
 	case structs.BindingRuleBindTypeRole:
+	case structs.BindingRuleBindTypeTemplatedPolicy:
 	default:
 		return fmt.Errorf("Invalid Binding Rule: unknown BindType %q", rule.BindType)
 	}
 
-	if valid, err := auth.IsValidBindName(rule.BindType, rule.BindName, blankID.ProjectedVarNames()); err != nil {
-		return fmt.Errorf("Invalid Binding Rule: invalid BindName: %v", err)
-	} else if !valid {
-		return fmt.Errorf("Invalid Binding Rule: invalid BindName")
+	if err = checkBindTarget(rule, blankID.ProjectedVarNames()); err != nil {
+		return fmt.Errorf("Invalid Binding Rule: %w", err) //nolint:staticcheck // ST1005: the same text as the other errors of this file.
 	}
 
 	req := &structs.ACLBindingRuleBatchSetRequest{

@@ -114,6 +114,7 @@ type ACLIdentity interface {
 	RoleIDs() []string
 	ServiceIdentityList() []*ACLServiceIdentity
 	NodeIdentityList() []*ACLNodeIdentity
+	TemplatedPolicyList() []*ACLTemplatedPolicy
 	IsExpired(asOf time.Time) bool
 	IsLocal() bool
 	EnterpriseMetadata() *acl.EnterpriseMeta
@@ -302,6 +303,9 @@ type ACLToken struct {
 	// The node identities that this token should be allowed to manage.
 	NodeIdentities ACLNodeIdentities `json:",omitempty"`
 
+	// TemplatedPolicies give the token the rules of built-in templates.
+	TemplatedPolicies ACLTemplatedPolicies `json:",omitempty"`
+
 	// Whether this token is DC local. This means that it will not be synced
 	// to the ACL datacenter and replicated to others.
 	Local bool
@@ -382,6 +386,7 @@ func (t *ACLToken) Clone() *ACLToken {
 	t2.Roles = nil
 	t2.ServiceIdentities = nil
 	t2.NodeIdentities = nil
+	t2.TemplatedPolicies = t.TemplatedPolicies.Clone()
 
 	if len(t.Policies) > 0 {
 		t2.Policies = make([]ACLTokenPolicyLink, len(t.Policies))
@@ -451,6 +456,11 @@ func (t *ACLToken) ServiceIdentityList() []*ACLServiceIdentity {
 	return out
 }
 
+// TemplatedPolicyList returns a copy of the templated policies of the token.
+func (t *ACLToken) TemplatedPolicyList() []*ACLTemplatedPolicy {
+	return t.TemplatedPolicies.Clone()
+}
+
 func (t *ACLToken) IsExpired(asOf time.Time) bool {
 	if asOf.IsZero() || !t.HasExpirationTime() {
 		return false
@@ -511,6 +521,10 @@ func (t *ACLToken) SetHash(force bool) []byte {
 			nodeID.AddToHash(hash)
 		}
 
+		for _, templated := range t.TemplatedPolicies {
+			templated.AddToHash(hash)
+		}
+
 		t.EnterpriseMeta.AddToHash(hash, false)
 
 		// Finalize the hash
@@ -537,6 +551,9 @@ func (t *ACLToken) EstimateSize() int {
 	for _, nodeID := range t.NodeIdentities {
 		size += nodeID.EstimateSize()
 	}
+	for _, templated := range t.TemplatedPolicies {
+		size += templated.EstimateSize()
+	}
 	return size + t.EnterpriseMeta.EstimateSize()
 }
 
@@ -551,6 +568,7 @@ type ACLTokenListStub struct {
 	Roles             []ACLTokenRoleLink   `json:",omitempty"`
 	ServiceIdentities ACLServiceIdentities `json:",omitempty"`
 	NodeIdentities    ACLNodeIdentities    `json:",omitempty"`
+	TemplatedPolicies ACLTemplatedPolicies `json:",omitempty"`
 	Local             bool
 	AuthMethod        string     `json:",omitempty"`
 	ExpirationTime    *time.Time `json:",omitempty"`
@@ -573,6 +591,7 @@ func (token *ACLToken) Stub() *ACLTokenListStub {
 		Roles:                       token.Roles,
 		ServiceIdentities:           token.ServiceIdentities,
 		NodeIdentities:              token.NodeIdentities,
+		TemplatedPolicies:           token.TemplatedPolicies,
 		Local:                       token.Local,
 		AuthMethod:                  token.AuthMethod,
 		ExpirationTime:              token.ExpirationTime,
@@ -869,6 +888,9 @@ type ACLRole struct {
 	// List of nodes to generate synthetic policies for.
 	NodeIdentities ACLNodeIdentities `json:",omitempty"`
 
+	// TemplatedPolicies give the role the rules of built-in templates.
+	TemplatedPolicies ACLTemplatedPolicies `json:",omitempty"`
+
 	// Hash of the contents of the role
 	// This does not take into account the ID (which is immutable)
 	// nor the raft metadata.
@@ -908,6 +930,7 @@ func (r *ACLRole) Clone() *ACLRole {
 	r2.Policies = nil
 	r2.ServiceIdentities = nil
 	r2.NodeIdentities = nil
+	r2.TemplatedPolicies = r.TemplatedPolicies.Clone()
 
 	if len(r.Policies) > 0 {
 		r2.Policies = make([]ACLRolePolicyLink, len(r.Policies))
@@ -956,6 +979,9 @@ func (r *ACLRole) SetHash(force bool) []byte {
 		for _, nodeID := range r.NodeIdentities {
 			nodeID.AddToHash(hash)
 		}
+		for _, templated := range r.TemplatedPolicies {
+			templated.AddToHash(hash)
+		}
 
 		r.EnterpriseMeta.AddToHash(hash, false)
 
@@ -982,6 +1008,9 @@ func (r *ACLRole) EstimateSize() int {
 	}
 	for _, nodeID := range r.NodeIdentities {
 		size += nodeID.EstimateSize()
+	}
+	for _, templated := range r.TemplatedPolicies {
+		size += templated.EstimateSize()
 	}
 
 	return size + r.EnterpriseMeta.EstimateSize()
@@ -1031,6 +1060,11 @@ const (
 	//   }
 	// }
 	BindingRuleBindTypeNode = "node"
+
+	// BindingRuleBindTypeTemplatedPolicy gives the token a templated policy. The
+	// BindName is the name of the template, and it cannot have variables of the
+	// identity. The BindVars can have them.
+	BindingRuleBindTypeTemplatedPolicy = "templated-policy"
 )
 
 type ACLBindingRule struct {
@@ -1052,12 +1086,18 @@ type ACLBindingRule struct {
 	//
 	//  - BindingRuleBindTypeService = "service"
 	//  - BindingRuleBindTypeRole    = "role"
+	//  - BindingRuleBindTypeNode    = "node"
+	//  - BindingRuleBindTypeTemplatedPolicy = "templated-policy"
 	BindType string
 
 	// BindName is the target of the binding. Can be lightly templated using
 	// HIL ${foo} syntax from available field names. How it is used depends
 	// upon the BindType.
 	BindName string
+
+	// BindVars has the variables of the template for the BindType
+	// "templated-policy". A value can use the HIL ${foo} syntax.
+	BindVars *ACLTemplatedPolicyVariables `json:",omitempty"`
 
 	// Embedded Enterprise ACL metadata
 	acl.EnterpriseMeta `mapstructure:",squash"`
@@ -1068,6 +1108,7 @@ type ACLBindingRule struct {
 
 func (r *ACLBindingRule) Clone() *ACLBindingRule {
 	r2 := *r
+	r2.BindVars = r.BindVars.Clone()
 	return &r2
 }
 
@@ -1840,6 +1881,11 @@ func (id *AgentRecoveryTokenIdentity) ServiceIdentityList() []*ACLServiceIdentit
 	return nil
 }
 
+// TemplatedPolicyList returns no templated policies.
+func (id *AgentRecoveryTokenIdentity) TemplatedPolicyList() []*ACLTemplatedPolicy {
+	return nil
+}
+
 func (id *AgentRecoveryTokenIdentity) NodeIdentityList() []*ACLNodeIdentity {
 	return nil
 }
@@ -1885,6 +1931,11 @@ func (i *ACLServerIdentity) RoleIDs() []string {
 }
 
 func (i *ACLServerIdentity) ServiceIdentityList() []*ACLServiceIdentity {
+	return nil
+}
+
+// TemplatedPolicyList returns no templated policies.
+func (i *ACLServerIdentity) TemplatedPolicyList() []*ACLTemplatedPolicy {
 	return nil
 }
 

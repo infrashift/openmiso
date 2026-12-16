@@ -36,6 +36,7 @@ type cmd struct {
 	selector    string
 	bindType    string
 	bindName    string
+	bindVars    []string
 
 	noMerge  bool
 	showMeta bool
@@ -105,7 +106,7 @@ func (c *cmd) initRuleFlags() {
 		&c.bindType,
 		"bind-type",
 		string(api.BindingRuleBindTypeService),
-		"Type of binding to perform (\"service\" or \"role\").",
+		"Type of binding to perform (\"service\", \"node\", \"role\" or \"templated-policy\").",
 	)
 	c.flags.StringVar(
 		&c.bindName,
@@ -114,6 +115,9 @@ func (c *cmd) initRuleFlags() {
 		"Name to bind on match. Can use ${var} interpolation. "+
 			"This flag is required.",
 	)
+	c.flags.Var((*flags.AppendSliceValue)(&c.bindVars), "bind-vars", "Variable of the "+
+		"templated policy. Only for the bind type \"templated-policy\". Format is "+
+		"VARIABLE:VALUE. The value can use ${var} interpolation.")
 }
 
 func (c *cmd) Run(args []string) int {
@@ -139,14 +143,22 @@ func (c *cmd) Run(args []string) int {
 		return 1
 	}
 
+	bindVars, err := acl.ExtractTemplateVariables(c.bindVars)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return 1
+	}
+
 	var rule *api.ACLBindingRule
 	if c.noMerge {
 		if !c.checkReplaceFlags() {
 			return 1
 		}
 		rule = c.replaceRule(currentRule)
+		rule.BindVars = bindVars
 	} else {
 		rule = c.mergeRule(currentRule)
+		mergeBindVars(rule, bindVars, isFlagSet(c.flags, "bind-name"))
 	}
 
 	updated, _, err := client.ACL().BindingRuleUpdate(rule, nil)
@@ -227,6 +239,14 @@ func (c *cmd) mergeRule(rule *api.ACLBindingRule) *api.ACLBindingRule {
 		rule.Selector = c.selector // An empty selector is valid.
 	}
 	return rule
+}
+
+// mergeBindVars puts the variables of the flags into rule. The current variables
+// stay only while the rule keeps its template.
+func mergeBindVars(rule *api.ACLBindingRule, bindVars *api.ACLTemplatedPolicyVariables, newName bool) {
+	if bindVars != nil || newName || rule.BindType != api.BindingRuleBindTypeTemplatedPolicy {
+		rule.BindVars = bindVars
+	}
 }
 
 // printRule shows the binding rule in the output format. It returns the exit

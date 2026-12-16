@@ -11,6 +11,7 @@ import (
 	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/api"
+	aclcmd "github.com/infrashift/openmiso/command/acl"
 )
 
 const (
@@ -92,6 +93,7 @@ func (f *prettyFormatter) formatTokenListEntry(entry *api.ACLTokenListEntry) str
 		Roles:               entry.Roles,
 		ServiceIdentities:   entry.ServiceIdentities,
 		NodeIdentities:      entry.NodeIdentities,
+		TemplatedPolicies:   entry.TemplatedPolicies,
 		Local:               entry.Local,
 		AuthMethod:          entry.AuthMethod,
 		ExpirationTime:      entry.ExpirationTime,
@@ -159,6 +161,12 @@ func writeTokenLinks(b *strings.Builder, token *api.ACLToken) {
 		b.WriteString("Node Identities:\n")
 		for _, nodeid := range token.NodeIdentities {
 			fmt.Fprintf(b, "   %s (Datacenter: %s)\n", nodeid.NodeName, nodeid.Datacenter)
+		}
+	}
+	if len(token.TemplatedPolicies) > 0 {
+		b.WriteString("Templated Policies:\n")
+		for _, templated := range token.TemplatedPolicies {
+			fmt.Fprintf(b, "   %s\n", aclcmd.TemplatedPolicyText(templated))
 		}
 	}
 }
@@ -249,6 +257,7 @@ func (w *expandedWriter) writeTokenLayer() {
 			w.writeNodeIdentity(nodeIdentity, indent1)
 		}
 	}
+	w.writeTemplatedPolicies(token.TemplatedPolicies, "", indent1)
 	if len(token.Roles) > 0 {
 		w.b.WriteString("Roles:\n")
 		for _, roleLink := range token.Roles {
@@ -321,6 +330,28 @@ func (w *expandedWriter) writeNodeIdentity(nodeIdentity *api.ACLNodeIdentity, in
 	w.writeSyntheticPolicy(identity.SyntheticPolicy(&w.entMeta), indent)
 }
 
+// writeTemplatedPolicies writes the templated policies and their synthetic
+// policies. It does not write rules for a template that this program does not know.
+func (w *expandedWriter) writeTemplatedPolicies(list []*api.ACLTemplatedPolicy, titleIndent, indent string) {
+	if len(list) == 0 {
+		return
+	}
+	w.b.WriteString(titleIndent + "Templated Policies:\n")
+	for _, t := range list {
+		fmt.Fprintf(&w.b, "%sName: %s\n", indent, aclcmd.TemplatedPolicyText(t))
+		templated := structs.ACLTemplatedPolicy{TemplateName: t.TemplateName}
+		if t.TemplateVariables != nil {
+			templated.TemplateVariables = &structs.ACLTemplatedPolicyVariables{Name: t.TemplateVariables.Name}
+		}
+		policy, err := templated.SyntheticPolicy(&w.entMeta)
+		if err != nil {
+			fmt.Fprintf(&w.b, "%sError: %v\n\n", indent+indent1, err)
+			continue
+		}
+		w.writeSyntheticPolicy(policy, indent)
+	}
+}
+
 // writeSyntheticPolicy writes the description and the rules of the policy
 // of an identity.
 func (w *expandedWriter) writeSyntheticPolicy(policy *structs.ACLPolicy, indent string) {
@@ -354,6 +385,7 @@ func (w *expandedWriter) writeRole(role *api.ACLRole, indent string) {
 			w.writeNodeIdentity(nodeIdentity, indent+indent2)
 		}
 	}
+	w.writeTemplatedPolicies(role.TemplatedPolicies, indent+indent1, indent+indent2)
 }
 
 func newJSONFormatter(showMeta bool) Formatter {

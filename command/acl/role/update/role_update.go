@@ -37,6 +37,7 @@ type cmd struct {
 	policyNames   []string
 	serviceIdents []string
 	nodeIdents    []string
+	templated     acl.TemplatedPolicyFlags
 
 	noMerge  bool
 	showMeta bool
@@ -62,6 +63,7 @@ func (c *cmd) init() {
 	c.flags.Var((*flags.AppendSliceValue)(&c.nodeIdents), "node-identity", "Name of a "+
 		"node identity to use for this role. May be specified multiple times. Format is "+
 		"NODENAME:DATACENTER")
+	c.templated.AddFlags(c.flags, "role")
 	c.flags.BoolVar(&c.noMerge, "no-merge", false, "Do not merge the current role "+
 		"information with what is provided to the command. Instead overwrite all fields "+
 		"with the exception of the role ID which is immutable.")
@@ -163,6 +165,7 @@ func (c *cmd) replaceRole(
 		Description:       c.description,
 		ServiceIdentities: serviceIdents,
 		NodeIdentities:    nodeIdents,
+		TemplatedPolicies: c.templated.Policies,
 	}
 
 	for _, policyName := range c.policyNames {
@@ -215,6 +218,8 @@ func (c *cmd) mergeRole(
 
 	r.ServiceIdentities = mergeServiceIdentities(r.ServiceIdentities, serviceIdents)
 	r.NodeIdentities = mergeNodeIdentities(r.NodeIdentities, nodeIdents)
+	// The server removes the duplicates.
+	r.TemplatedPolicies = append(r.TemplatedPolicies, c.templated.Policies...)
 	return r, true
 }
 
