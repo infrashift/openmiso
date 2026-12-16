@@ -671,6 +671,7 @@ change it.
 
 ### Security
 
+- The HTTP API closes a connection when the client does not send all the request headers in 10 seconds. For HTTPS, the limit is `limits.https_handshake_timeout`. Before, there was no limit, so a slow client could hold its connections.
 - A request without its body does not stop a server. Before, a `POST` to
   `/v1/query` with the body `null` stopped the server that a client agent
   used, and the request did not need a token. A server now gives an error

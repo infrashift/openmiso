@@ -1136,22 +1136,9 @@ func (a *Agent) listenHTTP() ([]apiServer, error) {
 			}
 			a.configReloaders = append(a.configReloaders, srv.ReloadConfig)
 			a.httpHandlers = srv
-			httpServer := &http.Server{
-				Addr:           l.Addr().String(),
-				TLSConfig:      tlscfg,
-				Handler:        srv.handler(),
-				MaxHeaderBytes: a.config.HTTPMaxHeaderBytes,
-			}
-
-			// Load the connlimit helper into the server
-			connLimitFn := a.httpConnLimiter.HTTPConnStateFuncWithDefault429Handler(10 * time.Millisecond)
-
-			if proto == "https" {
-				if err := setupHTTPS(httpServer, connLimitFn, a.config.HTTPSHandshakeTimeout); err != nil {
-					return err
-				}
-			} else {
-				httpServer.ConnState = connLimitFn
+			httpServer, err := a.newHTTPServer(proto, l.Addr().String(), srv.handler(), tlscfg)
+			if err != nil {
+				return err
 			}
 
 			servers = append(servers, newAPIServerHTTP(proto, l, httpServer))
@@ -1168,6 +1155,35 @@ func (a *Agent) listenHTTP() ([]apiServer, error) {
 		return nil, err
 	}
 	return servers, nil
+}
+
+// httpReadHeaderTimeout is the time limit to read the headers of an HTTP request. Without
+// a limit, a slow client can hold its connections. The limit does not apply to the
+// body, to a query that waits for a change or to an idle connection.
+const httpReadHeaderTimeout = 10 * time.Second
+
+// newHTTPServer makes the server of one HTTP or HTTPS listener. The server limits
+// the connections of each client.
+func (a *Agent) newHTTPServer(proto, addr string, handler http.Handler, tlscfg *tls.Config) (*http.Server, error) {
+	httpServer := &http.Server{
+		Addr:              addr,
+		TLSConfig:         tlscfg,
+		Handler:           handler,
+		MaxHeaderBytes:    a.config.HTTPMaxHeaderBytes,
+		ReadHeaderTimeout: httpReadHeaderTimeout,
+	}
+	connLimitFn := a.httpConnLimiter.HTTPConnStateFuncWithDefault429Handler(10 * time.Millisecond)
+	if proto != "https" {
+		httpServer.ConnState = connLimitFn
+		return httpServer, nil
+	}
+	// net/http also uses this limit for the TLS handshake. So the configured limit
+	// for the handshake must replace the default.
+	httpServer.ReadHeaderTimeout = a.config.HTTPSHandshakeTimeout
+	if err := setupHTTPS(httpServer, connLimitFn, a.config.HTTPSHandshakeTimeout); err != nil {
+		return nil, err
+	}
+	return httpServer, nil
 }
 
 func closeListeners(lns []net.Listener) {

@@ -23,6 +23,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/infrashift/openmiso/acl"
+	"github.com/infrashift/openmiso/agent/consul/state"
 	"github.com/infrashift/openmiso/agent/metadata"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/agent/structs/aclfilter"
@@ -1115,15 +1116,9 @@ func (s *Server) handleFailedMember(member serf.Member, nodeEntMeta *acl.Enterpr
 	}
 
 	if node.Address == member.Addr.String() {
-		// Check if the serfCheck is in the critical state
-		_, checks, err := state.NodeChecks(nil, member.Name, nodeEntMeta, structs.DefaultPeerKeyword)
-		if err != nil {
-			return err
-		}
-		for _, check := range checks {
-			if check.CheckID == structs.SerfCheckID && check.Status == api.HealthCritical {
-				return nil
-			}
+		critical, checkErr := serfCheckIsCritical(state, member.Name, nodeEntMeta)
+		if checkErr != nil || critical {
+			return checkErr
 		}
 	}
 	s.logger.Info("member failed, marking health critical",
@@ -1154,6 +1149,20 @@ func (s *Server) handleFailedMember(member serf.Member, nodeEntMeta *acl.Enterpr
 	}
 	_, err = s.raftApply(structs.RegisterRequestType, &req)
 	return err
+}
+
+// serfCheckIsCritical reports whether the Serf check of the node is critical now.
+func serfCheckIsCritical(store *state.Store, node string, entMeta *acl.EnterpriseMeta) (bool, error) {
+	_, checks, err := store.NodeChecks(nil, node, entMeta, structs.DefaultPeerKeyword)
+	if err != nil {
+		return false, err
+	}
+	for _, check := range checks {
+		if check.CheckID == structs.SerfCheckID && check.Status == api.HealthCritical {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // handleLeftMember is used to handle members that gracefully

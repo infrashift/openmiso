@@ -243,17 +243,7 @@ func (s *Intention) computeApplyChangesLegacyUpdate(
 		args.Intention.SourceType = structs.IntentionSourceConsul
 	}
 
-	if err := refuseLegacyPartition(args.Intention); err != nil {
-		return nil, err
-	}
-	if err := s.validateEnterpriseIntention(args.Intention); err != nil {
-		return nil, err
-	}
-
-	// Validate. We do not validate on delete since it is valid to only
-	// send an ID in that case.
-	//nolint:staticcheck
-	if err := args.Intention.Validate(); err != nil {
+	if err := s.checkLegacyUpdate(args.Intention); err != nil {
 		return nil, err
 	}
 
@@ -269,6 +259,18 @@ func (s *Intention) computeApplyChangesLegacyUpdate(
 	mut.Value.LegacyUpdateTime = timePointer(now)
 
 	return mut, nil
+}
+
+// checkLegacyUpdate returns an error if the new content of a legacy intention is
+// not correct.
+func (s *Intention) checkLegacyUpdate(ixn *structs.Intention) error {
+	if err := refuseLegacyPartition(ixn); err != nil {
+		return err
+	}
+	if err := s.validateEnterpriseIntention(ixn); err != nil {
+		return err
+	}
+	return ixn.Validate() //nolint:staticcheck // SA1019: a legacy intention has only this check.
 }
 
 func (s *Intention) computeApplyChangesUpsert(
