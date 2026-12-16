@@ -261,7 +261,7 @@ Done at `2654cc24`. The metrics are in [LOC and findings baseline](/metrics/loc-
    - Started on 2026-12-16. The local clone is in `../consul-template`, on the branch `fork`, at the commit `8e6aee44` of the tag `v0.43.1`. The license is MPL-2.0. Nothing is on GitHub, and the clone cannot push to the HashiCorp repository.
    - Baseline: 18,664 Go lines and 28,889 test lines. golangci-lint with the OpenMiso configuration reports 1,144 issues. govulncheck reports 1 reachable vulnerability (GO-2026-7051). All tests pass with Go 1.27.5.
    - A trial with the OpenMiso and OpenBao clients showed three places that need new code. They are the exported and imported services, the sameness groups and the Kubernetes login to Vault.
-   - The fork gets its own wiki in its first phase. This is the draft plan. The project owner must accept it:
+   - The project owner accepted the plan on 2026-12-16. The name is OpenMiso Template. The roadmap of the fork is in `../consul-template/.okfw/`, and it replaces this list. The phases are:
      1. Add the build, the gates, the wiki and the CI workflow. Remove the HashiCorp workflows and the Dependabot configuration.
      2. Correct the reachable vulnerability and update the modules.
      3. Change the name. Replace the API clients with the OpenMiso and OpenBao clients. Remove the parts that do not apply.
