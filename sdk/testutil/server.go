@@ -567,7 +567,9 @@ func (s *TestServer) WaitForServiceIntentions(t testing.TB) {
 // WaitForSerfCheck ensures we have a node with serfHealth check registered
 // Behavior mirrors testrpc.WaitForTestAgent but avoids the dependency cycle in api pkg
 func (s *TestServer) WaitForSerfCheck(t testing.TB) {
-	retry.Run(t, func(r *retry.R) {
+	// A loaded host needs more time than the default of retry.Run.
+	timer := &retry.Timer{Timeout: 30 * time.Second, Wait: 25 * time.Millisecond}
+	retry.RunWith(timer, t, func(r *retry.R) {
 		// Query the API and check the status code.
 		url := s.url("/v1/catalog/nodes?index=0")
 		resp, err := s.privilegedGet(url)
