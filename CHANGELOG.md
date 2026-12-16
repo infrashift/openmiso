@@ -406,6 +406,7 @@ change it.
 
 ### Fixed
 
+- A refresh of a leaf certificate now stops with the agent. Before, its goroutine could continue for up to 10 minutes after the stop.
 - When `telemetry.retry_failed_connection` retries the metrics sinks, the agent stop now stops the retries. Before, the retry loop tried again with no wait. It used the CPU and wrote two log lines for each try until the process stopped.
 - The error line for a peering that the server cannot mark as terminated gives the error with the key `error`. Before, the line showed the raw `%w` text.
 - The debug line for a management token that the server cannot read gives the error with the key `error`. Before, the line showed the raw `%w` text.

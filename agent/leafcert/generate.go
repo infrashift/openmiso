@@ -126,10 +126,15 @@ func (m *Manager) attemptLeafRefresh(
 	}()
 
 	// Current cert is valid so just wait until it expires or we time out.
+	// semscope: allow(NASA-P10-02) the loop ends at the timeout, or when the manager stops.
 	for {
 		select {
 		case <-timeoutTimer.C:
 			// We timed out the request with same cert.
+			return nil, state, nil
+
+		case <-m.ctx.Done():
+			// The manager stopped. Keep the same cert, as for a timeout.
 			return nil, state, nil
 
 		case <-expiresTimer.C:
