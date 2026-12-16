@@ -31,7 +31,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | 5b | The agent reads its settings only from CUE files. See [ADR-0008](/decisions/adr-0008-agent-flags-only-for-start-and-diagnosis--01a260d90444.md) | Done |
 | 6 | NASA Power of 10 and strict lint, one package at a time. See [Rule map](/guides/nasa-power-of-10-rule-map-for-go--01a260d90494.md) | Done |
 | 6b | `log/slog` replaces go-hclog, one package at a time, in the package order of phase 6. An adapter keeps the hclog API for `raft`, `raft-autopilot` and `raft-wal`. See [ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) | Done |
-| 7 | Clean-room features. See the next section | Open |
+| 7 | Clean-room features. See the section of Phase 7 | Done |
 
 ## Work that moved to a later phase
 
@@ -249,8 +249,10 @@ Phase 6 makes one package at a time fully clean. A clean package is in `.lint-cl
    - The selection of 2026-12-15 has three small features. They operate without Kubernetes, and the public documents describe them. The project owner can change the selection.
    - 8a: metrics for the leaf certificates (the expiry date and the result of each renewal). The metrics for the CA and the agent certificate are in the tree already. Done: `agent/leafcert/metrics.go`. The names and the labels come from the [public telemetry page](https://developer.hashicorp.com/consul/docs/reference/agent/telemetry). The metric `cert_renewal_failure` has no `reason` label, because a label that changes leaves an old series. The block `telemetry.certificate` is not in this step. Next: 8b.
    - 8b: the config entry `file-system-certificate`. An API gateway reads its certificate and its private key from local files, so the private key is not in the Raft store. Done: [ADR-0031](/decisions/adr-0031-file-system-certificates-for-api-gateways--01a27d0e6be1.md). Envoy gets the paths in secrets on the xDS stream. Before, the index of the xDS stream dropped each secret. Next: 8c.
-   - 8c: templated ACL policies. A token, a role or a binding rule can use a built-in policy template. Done: [ADR-0032](/decisions/adr-0032-templated-acl-policies--01a27d3b5997.md). The HTTP API has three read endpoints, and the CLI has `miso acl templated-policy`. This completes step 8. Next: the end of Phase 7 (the metrics page).
+   - 8c: templated ACL policies. A token, a role or a binding rule can use a built-in policy template. Done: [ADR-0032](/decisions/adr-0032-templated-acl-policies--01a27d3b5997.md). The HTTP API has three read endpoints, and the CLI has `miso acl templated-policy`. This completes step 8.
    - Not selected: IPv6, services with more than one port, sameness groups, routes that use the locality, the limits for each service, and faults for tests. These are large. Ask the project owner before one of them starts.
+
+Done at `2654cc24`. The metrics are in [LOC and findings baseline](/metrics/loc-and-findings-baseline--01a260d9049a.md). The project owner put three parts on hold. They are the redundancy zones, the automated upgrades and the S3-compatible storage for snapshots. Next: the section after this one. Ask the project owner before you make the repository or push the branch.
 
 ## After Phase 7: publish OpenMiso, then fork consul-template
 

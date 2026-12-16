@@ -38,6 +38,7 @@ Measure at the end of each phase. Add one row to each table.
 | End of Phase 5b | `e6f94e8` | 246,279 | 325,443 | 34,729 | 112,318 | 19 | 3,343 |
 | End of Phase 6 | `f411267` | 246,142 | 323,378 | 34,725 | 113,329 | 16 | 3,341 |
 | End of Phase 6b | `b026370` | 247,889 | 324,028 | 34,692 | 113,324 | 16 | 3,348 |
+| End of Phase 7 | `2654cc24` | 261,492 | 335,547 | 34,860 | 115,280 | 16 | 3,524 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 
@@ -75,25 +76,40 @@ Phase 6 cleaned `acl`, `agent/consul/state`, `agent/consul/fsm`, `tlsutil`, `age
 
 Phase 6b moved the code from go-hclog to `log/slog`. Handwritten Go went up by 1,747 lines and the tests by 650 lines. The largest parts are the slog handler, the hclog adapter and the bridges of `logging`. The handler of `log-drop` and the test handler of `sdk/testutil` add lines too. The lint ratchet also counted each long function that a batch touched, so about 20 long functions became helper functions with doc comments. Only `logging` imports go-hclog.
 
+Phase 7 added the clean-room features. Handwritten Go went up by 13,603 lines and the tests by 11,519 lines. The largest parts are the namespaces and the admin partitions. They have the authorizers of `acl`, the delete routines, the replication and the gossip pool of each partition. These features are smaller:
+
+- the audit log
+- the read replicas
+- the snapshot agent
+- the OIDC auth method
+- the CUE admission policies
+- the metrics for the leaf certificates
+- the file system certificates
+- the templated ACL policies
+
+The 176 new tracked files are mostly new Go files, because each feature keeps its code apart from the files of HashiCorp.
+
 Phase 0 added the gate tools (`tools/ratchet`, `tools/missing`, `lib/assert`: +763 lines of handwritten Go). It removed the old `docs/`, `.changelog/` and the HashiCorp workflows (1,019 files).
 
 ## semscope findings (nasa-p10 and the `.semscope` overlay)
 
 Run on commit `1123b47`, with Go 1.27.5.
 
-| Rule | Severity | Start | End of Phase 6 (`f411267`) | End of Phase 6b (`b026370`) |
-|---|---|---|---|---|
-| 01 no goto or recursion | error | 111 | 64 | 62 |
-| 02 bounded loops | error | 183 | 136 | 120 |
-| 03 no dynamic allocation | warning | 3,095 | 2,819 | 2,855 |
-| 04 short functions | error | 541 | 269 | 254 |
-| 05 assertion density | error | 2 assertions in 12,975 functions | 1 finding | 1 finding |
-| 06 smallest scope | error | 1,029 | 542 | 540 |
-| 07 checked returns | error | 140 | 83 | 82 |
-| 09 pointer indirection | error | 595 | 390 | 375 |
-| 10 zero warnings | error | 26 | 34 | 33 |
+| Rule | Severity | Start | End of Phase 6 (`f411267`) | End of Phase 6b (`b026370`) | End of Phase 7 (`2654cc24`) |
+|---|---|---|---|---|---|
+| 01 no goto or recursion | error | 111 | 64 | 62 | 62 |
+| 02 bounded loops | error | 183 | 136 | 120 | 116 |
+| 03 no dynamic allocation | warning | 3,095 | 2,819 | 2,855 | 3,007 |
+| 04 short functions | error | 541 | 269 | 254 | 254 |
+| 05 assertion density | error | 2 assertions in 12,975 functions | 1 finding | 1 finding | 1 finding |
+| 06 smallest scope | error | 1,029 | 542 | 540 | 535 |
+| 07 checked returns | error | 140 | 83 | 82 | 80 |
+| 09 pointer indirection | error | 595 | 390 | 375 | 374 |
+| 10 zero warnings | error | 26 | 34 | 33 | 32 |
 
 In Phase 6b, the split functions and the allow comments with a reason took away findings of rules 02, 04 and 09. Rule 03 went up by 36, because the new handlers make slices and strings. The findings at the end of Phase 6 are in the packages that Phase 6 did not clean. The gates scan the clean paths with no error. Rule 10 finds 23 `unsafe` imports, most of them in the generated protobuf code. It also finds 11 `nolint` directives with no reason, outside the clean paths.
+
+In Phase 7, no error rule went up. Rule 03 is a warning and went up by 152, because the new code makes slices and maps. Three functions grew to more than 60 lines, and the ratchet did not find them. It examines only changed lines, and the finding is on the first line of the function. So compare the count of rule 04 at the end of each phase.
 
 ## govulncheck (reachable vulnerabilities)
 
@@ -108,6 +124,7 @@ In Phase 6b, the split functions and the allow comments with a reason took away 
 | End of Phase 5b (`e6f94e8`) | 0 | 0 | 0 | — | — | — |
 | End of Phase 6 (`f411267`) | 0 | 0 | 0 | — | — | — |
 | End of Phase 6b (`b026370`) | 0 | 0 | 0 | — | — | — |
+| End of Phase 7 (`2654cc24`) | 0 | 0 | 0 | — | — | — |
 
 The 8 modules of the main module are `coredns/coredns` (14), `golang.org/x/net` (9), `google.golang.org/grpc` (4), `go.opentelemetry.io/otel/sdk` (2), `go-retryablehttp`, `golang.org/x/crypto`, `golang.org/x/text` and `google.golang.org/protobuf` (1 each).
 
@@ -124,6 +141,7 @@ Phase 3 moves `envoyextensions`, `troubleshoot` and `proto-public` into the main
 | End of Phase 5b | 1,092 | 19 | 1,073 |
 | End of Phase 6 | 1,028 | 19 | 1,009 |
 | End of Phase 6b | 1,028 | 19 | 1,009 |
+| End of Phase 7 | 1,027 | 19 | 1,008 |
 
 Most findings are test keys, test tokens and example values in the docs and the website.
 
