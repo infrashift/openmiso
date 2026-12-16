@@ -877,6 +877,8 @@ func (a *Agent) Start(ctx context.Context) error {
 	if a.tlsConfigurator.Cert() != nil {
 		m := tlsCertExpirationMonitor(a.tlsConfigurator, a.logger)
 		go m.Monitor(&lib.StopChannelContext{StopCh: a.shutdownCh})
+	} else {
+		clearTLSCertExpiry()
 	}
 
 	// start a go routine to reload config based on file watcher events

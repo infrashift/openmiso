@@ -217,6 +217,7 @@ func (d *BaseDeps) setupCachesAndPools(cfg *config.RuntimeConfig) {
 		CertSigner:  leafcert.NewNetRPCCertSigner(d.NetRPC),
 		RootsReader: leafcert.NewCachedRootsReader(d.Cache, cfg.Datacenter),
 		Config: leafcert.Config{
+			Datacenter:                       cfg.Datacenter,
 			TestOverrideCAChangeInitialDelay: cfg.ConnectTestCALeafRootChangeSpread,
 		},
 	})
@@ -449,6 +450,7 @@ func getPrometheusDefs(cfg *config.RuntimeConfig, isServer bool) ([]prometheus.G
 
 	var counters = [][]prometheus.CounterDefinition{
 		auditCounters(),
+		leafcert.Counters(),
 		CatalogCounters,
 		cache.Counters,
 		DNSCounters(),

@@ -40,6 +40,10 @@ change it.
 
 ### Added
 
+- Metrics for the leaf certificates of an agent: `leaf-certs.cert_expiry`,
+  `leaf-certs.cert_renewal_failure`,
+  `leaf-certs.consecutive_rate_limit_errors`, `leaf-certs.renewal_success`,
+  `leaf-certs.renewal_failed` and `leaf-certs.renewal_failed.rate_limited`.
 - CUE admission policies for the KV store. A `key` or `key_prefix` rule with
   `write` can have an `admission` field with a constraint in CUE. The leader
   refuses a write that does not agree with the constraint. With `enforcement:
@@ -420,6 +424,7 @@ change it.
 
 ### Fixed
 
+- The metric `agent.tls.cert.expiry` of an agent without a TLS certificate is now `NaN` in Prometheus. Before, it was 0, as for a certificate that expired.
 - A refresh of a leaf certificate now stops with the agent. Before, its goroutine could continue for up to 10 minutes after the stop.
 - When `telemetry.retry_failed_connection` retries the metrics sinks, the agent stop now stops the retries. Before, the retry loop tried again with no wait. It used the CPU and wrote two log lines for each try until the process stopped.
 - The error line for a peering that the server cannot mark as terminated gives the error with the key `error`. Before, the line showed the raw `%w` text.

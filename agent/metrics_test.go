@@ -615,3 +615,25 @@ func TestHTTPHandlers_AgentMetrics_LogVerifier_Prometheus(t *testing.T) {
 	})
 
 }
+
+// TestHTTPHandlers_AgentMetrics_TLSCertExpiry_NoTLS checks that an agent without
+// a TLS certificate does not give the expiry value 0. An alert uses that value
+// as a certificate that expired.
+func TestHTTPHandlers_AgentMetrics_TLSCertExpiry_NoTLS(t *testing.T) {
+	skipIfShortTesting(t)
+	// This test cannot use t.Parallel(), because it uses the global metrics.
+	a := StartTestAgent(t, TestAgent{CUE: `
+		telemetry: {
+			prometheus_retention_time: "5s"
+			disable_hostname: true
+			metrics_prefix: "no_tls"
+		}
+	`})
+	defer func() { require.NoError(t, a.Shutdown()) }()
+
+	response := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/agent/metrics?format=prometheus", http.NoBody)
+	_, err := a.srv.AgentMetrics(response, req)
+	require.NoError(t, err)
+	require.Contains(t, response.Body.String(), "\nno_tls_agent_tls_cert_expiry NaN\n")
+}

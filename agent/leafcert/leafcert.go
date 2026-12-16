@@ -36,6 +36,9 @@ const (
 )
 
 type Config struct {
+	// Datacenter is the datacenter of the agent. The metrics use it.
+	Datacenter string
+
 	// LastGetTTL is the time that the certs returned by this type remain in
 	// the cache after the last get operation. If a cert isn't accessed within
 	// this duration, the certs is purged and background refreshing will cease.
@@ -141,6 +144,7 @@ func NewManager(deps Deps) *Manager {
 
 	// Start the expiry watcher
 	go m.runExpiryLoop()
+	go m.runMetricsLoop()
 
 	return m
 }
@@ -203,7 +207,7 @@ func (m *Manager) getCertData(key string) *certData {
 
 		m.certs[key] = cd
 
-		metrics.SetGauge([]string{"leaf-certs", "entries_count"}, float32(len(m.certs)))
+		metrics.SetGauge(metricKey("entries_count"), float32(len(m.certs)))
 	}
 	return cd
 }
@@ -487,6 +491,7 @@ func (m *Manager) testGet(req *ConnectCALeafRequest) (uint64, *structs.IssuedCer
 func (m *Manager) refreshLeafAndUpdate(req *ConnectCALeafRequest, cd *certData) {
 	existing, state := cd.GetValueAndState()
 	newCert, updatedState, err := m.attemptLeafRefresh(req, existing, state)
+	countRenewal(newCert, state, updatedState, err)
 	cd.Update(newCert, updatedState, err)
 }
 
@@ -525,6 +530,7 @@ func (m *Manager) Prepopulate(
 // runExpiryLoop is a blocking function that watches the expiration
 // heap and invalidates cert entries that have expired.
 func (m *Manager) runExpiryLoop() {
+	// semscope: allow(NASA-P10-02) the loop ends when the manager stops.
 	for {
 		m.lock.RLock()
 		timer := m.certsExpiryHeap.Next()
@@ -548,8 +554,8 @@ func (m *Manager) runExpiryLoop() {
 			m.certsExpiryHeap.Remove(entry.Index())
 
 			// Set some metrics
-			metrics.IncrCounter([]string{"leaf-certs", "evict_expired"}, 1)
-			metrics.SetGauge([]string{"leaf-certs", "entries_count"}, float32(len(m.certs)))
+			metrics.IncrCounter(metricKey("evict_expired"), 1)
+			metrics.SetGauge(metricKey("entries_count"), float32(len(m.certs)))
 
 			m.lock.Unlock()
 		}

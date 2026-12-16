@@ -7,8 +7,10 @@ import (
 	"crypto/x509"
 	"fmt"
 	"log/slog"
+	"math"
 	"time"
 
+	"github.com/hashicorp/go-metrics"
 	"github.com/hashicorp/go-metrics/prometheus"
 
 	"github.com/infrashift/openmiso/agent/consul"
@@ -45,4 +47,11 @@ func tlsCertExpirationMonitor(c *tlsutil.Configurator, logger *slog.Logger) cons
 			return lifetime, time.Until(cert.NotAfter), nil
 		},
 	}
+}
+
+// clearTLSCertExpiry sets the expiry metric to NaN for an agent that has no TLS
+// certificate. If not, Prometheus gives the value 0, as for a certificate that
+// expired.
+func clearTLSCertExpiry() {
+	metrics.SetGauge(metricsKeyAgentTLSCertExpiry, float32(math.NaN()))
 }
