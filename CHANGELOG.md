@@ -40,6 +40,11 @@ change it.
 
 ### Added
 
+- `miso snapshot agent` takes a snapshot of the servers on a schedule, verifies
+  it and stores it in a local directory. It keeps the newest snapshots and
+  deletes the older ones. Two or more agents use a lock, so that only one of
+  them takes snapshots. With the interval `0`, the command takes one snapshot
+  and stops (ADR-0028).
 - Read replicas. A server with `read_replica: true` gets the data of the
   cluster and answers reads, but it does not vote. Autopilot never makes it a
   voter. If a voter restarts as a read replica, autopilot removes its vote

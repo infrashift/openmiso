@@ -127,6 +127,7 @@ import (
 	svcsexport "github.com/infrashift/openmiso/command/services/export"
 	svcsregister "github.com/infrashift/openmiso/command/services/register"
 	"github.com/infrashift/openmiso/command/snapshot"
+	snapagent "github.com/infrashift/openmiso/command/snapshot/agent"
 	snapinspect "github.com/infrashift/openmiso/command/snapshot/inspect"
 	snaprestore "github.com/infrashift/openmiso/command/snapshot/restore"
 	snapsave "github.com/infrashift/openmiso/command/snapshot/save"
@@ -300,6 +301,7 @@ func reloadToWatchEntries() []entry {
 		{"services deregister", func(ui cli.UI) (cli.Command, error) { return svcsderegister.New(ui), nil }},
 		{"services export", func(ui cli.UI) (cli.Command, error) { return svcsexport.New(ui), nil }},
 		{"snapshot", func(cli.UI) (cli.Command, error) { return snapshot.New(), nil }},
+		{"snapshot agent", func(ui cli.UI) (cli.Command, error) { return snapagent.New(ui, MakeShutdownCh()), nil }},
 		{"snapshot inspect", func(ui cli.UI) (cli.Command, error) { return snapinspect.New(ui), nil }},
 		{"snapshot restore", func(ui cli.UI) (cli.Command, error) { return snaprestore.New(ui), nil }},
 		{"snapshot save", func(ui cli.UI) (cli.Command, error) { return snapsave.New(ui), nil }},

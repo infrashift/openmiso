@@ -6,17 +6,13 @@
 package save
 
 import (
-	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/hashicorp/cli"
-	"github.com/rboyer/safeio"
 
 	"github.com/infrashift/openmiso/api"
 	"github.com/infrashift/openmiso/command/flags"
@@ -184,58 +180,13 @@ func (c *cmd) save(client *api.Client, file string) int {
 		_ = snap.Close() //nolint:errcheck // the command verifies the data that it read. semscope: allow(NASA-P10-07) the command verifies the data that it read.
 	}()
 
-	// Write the data to the unverified file first. The safeio package syncs
-	// the file to the disk before it gives the file its name.
-	unverifiedFile := file + ".unverified"
-	if _, err := safeio.WriteToFile(snap, unverifiedFile, 0o600); err != nil {
-		c.UI.Error(fmt.Sprintf("Error writing unverified snapshot file: %s", err))
-		return 1
-	}
-	defer c.removeUnverified(unverifiedFile)
-
-	if !c.verify(unverifiedFile) {
-		return 1
-	}
-
-	// Give the verified file its name. The safeio package syncs the
-	// directory after the rename.
-	if err := safeio.Rename(unverifiedFile, file); err != nil {
-		c.UI.Error(fmt.Sprintf("Error renaming %q to %q: %v", unverifiedFile, file, err))
+	if err := snapshot.WriteFile(snap, file); err != nil {
+		c.UI.Error(fmt.Sprintf("Error %s", err))
 		return 1
 	}
 
 	c.UI.Info(fmt.Sprintf("Saved and verified snapshot to index %d", qm.LastIndex))
 	return 0
-}
-
-// removeUnverified removes the unverified file. After a good rename, the file
-// does not exist, and the function does nothing. It shows an error when a
-// file with bad data stays on the disk.
-func (c *cmd) removeUnverified(unverifiedFile string) {
-	err := os.Remove(unverifiedFile)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		c.UI.Error(fmt.Sprintf("Error removing unverified snapshot file: %s", err))
-	}
-}
-
-// verify reads the file back and verifies the snapshot in it. It shows an
-// error and returns false when the snapshot is not good.
-func (c *cmd) verify(unverifiedFile string) bool {
-	f, err := os.Open(unverifiedFile) //nolint:gosec // G304: the operator gives the path of the snapshot file.
-	if err != nil {
-		c.UI.Error(fmt.Sprintf("Error opening snapshot file for verify: %s", err))
-		return false
-	}
-	if _, err := snapshot.Verify(f); err != nil {
-		_ = f.Close() //nolint:errcheck // the verify error is the important error. semscope: allow(NASA-P10-07) the verify error is the important error.
-		c.UI.Error(fmt.Sprintf("Error verifying snapshot file: %s", err))
-		return false
-	}
-	if err := f.Close(); err != nil {
-		c.UI.Error(fmt.Sprintf("Error closing snapshot file after verify: %s", err))
-		return false
-	}
-	return true
 }
 
 // Synopsis returns the one-line description of the command.

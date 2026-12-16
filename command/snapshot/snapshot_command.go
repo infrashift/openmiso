@@ -59,6 +59,10 @@ Usage: miso snapshot <subcommand> [options] [args]
 
       $ miso snapshot inspect backup.snap
 
+  Run an agent that takes a snapshot on a schedule:
+
+      $ miso snapshot agent -config snapshot.cue
+
   Run a daemon process that locally saves a snapshot every hour (available only in
   OpenMiso Enterprise) :
 
