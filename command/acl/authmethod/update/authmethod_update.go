@@ -44,6 +44,8 @@ type cmd struct {
 	k8sCACert            string
 	k8sServiceAccountJWT string
 
+	namespaceRules authmethod.NamespaceRuleFlags
+
 	noMerge  bool
 	showMeta bool
 	format   string
@@ -68,7 +70,7 @@ func (c *cmd) init() {
 		fmt.Sprintf("Output format {%s}", strings.Join(authmethod.GetSupportedFormats(), "|")),
 	)
 
-	c.initEnterpriseFlags()
+	c.namespaceRules.Init(c.flags)
 
 	c.http = &flags.HTTPFlags{}
 	flags.Merge(c.flags, c.http.ClientFlags())
@@ -159,13 +161,17 @@ func (c *cmd) initK8sFlags() {
 	)
 }
 
-// initEnterpriseFlags adds the enterprise flags. It adds no flags.
-// TODO(ADR-0013): Phase 7 adds the enterprise flags.
-func (c *cmd) initEnterpriseFlags() {}
-
-// enterprisePopulateAuthMethod sets the enterprise fields of the auth method.
-// It sets no fields. TODO(ADR-0013): Phase 7 adds the enterprise fields.
-func (c *cmd) enterprisePopulateAuthMethod(_ *api.ACLAuthMethod) error {
+// setNamespaceRules puts the namespace rules of the flags in the auth method,
+// in place of its rules. If no flag has a value, the rules do not change.
+func (c *cmd) setNamespaceRules(method *api.ACLAuthMethod) error {
+	if !c.namespaceRules.IsSet() {
+		return nil
+	}
+	rules, err := c.namespaceRules.Rules()
+	if err != nil {
+		return err
+	}
+	method.NamespaceRules = rules
 	return nil
 }
 
@@ -255,7 +261,7 @@ func (c *cmd) replaceAuthMethod(current *api.ACLAuthMethod) (method *api.ACLAuth
 		method.MaxTokenTTL = c.maxTokenTTL
 	}
 
-	if err := c.enterprisePopulateAuthMethod(method); err != nil {
+	if err := c.setNamespaceRules(method); err != nil {
 		c.UI.Error(err.Error())
 		return nil, false
 	}
@@ -293,7 +299,7 @@ func (c *cmd) mergeAuthMethod(current *api.ACLAuthMethod) (method *api.ACLAuthMe
 	if c.tokenLocality != "" {
 		method.TokenLocality = c.tokenLocality
 	}
-	if err := c.enterprisePopulateAuthMethod(method); err != nil {
+	if err := c.setNamespaceRules(method); err != nil {
 		c.UI.Error(err.Error())
 		return nil, false
 	}
@@ -415,5 +421,12 @@ Usage: miso acl auth-method update -name NAME [options]
                             -kubernetes-host "https://new-apiserver.example.com:8443" \
                             -kubernetes-ca-cert @/path/to/new-kube.ca.crt \
                             -kubernetes-service-account-jwt "NEW_JWT_CONTENTS"
+
+  Replace the namespace rules of the auth method. The flags give the full
+  list of rules. Without the flags, the rules do not change:
+
+    $ miso acl auth-method update -name "workloads" \
+                            -namespace-rule-selector 'value.team == "a"' \
+                            -namespace-rule-bind-namespace 'team-a'
 `
 )

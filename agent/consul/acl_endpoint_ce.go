@@ -5,7 +5,9 @@ package consul
 
 import (
 	"errors"
+	"fmt"
 
+	"github.com/hashicorp/go-bexpr"
 	memdb "github.com/hashicorp/go-memdb"
 
 	"github.com/infrashift/openmiso/acl"
@@ -31,9 +33,32 @@ func (a *ACL) roleUpsertValidateEnterprise(role *structs.ACLRole, existing *stru
 
 // enterpriseAuthMethodValidation refuses an auth method of the type oidc without
 // MaxTokenTTL. The token of a person must expire (ADR-0029).
-func enterpriseAuthMethodValidation(method *structs.ACLAuthMethod, _ authmethod.Validator) error {
+func enterpriseAuthMethodValidation(method *structs.ACLAuthMethod, validator authmethod.Validator) error {
 	if method.Type == oidcMethodType && method.MaxTokenTTL == 0 {
 		return errors.New("Invalid Auth Method: MaxTokenTTL is required for the type oidc") //nolint:staticcheck // ST1005: the same form as the other errors of an auth method.
+	}
+	return validateNamespaceRules(method.NamespaceRules, validator)
+}
+
+// validateNamespaceRules refuses a namespace rule without a bind namespace, or
+// with a selector that does not compile for the identity of the auth method.
+// Without this check, such a rule does not match a login, and no error
+// tells the operator.
+func validateNamespaceRules(rules []*structs.ACLAuthMethodNamespaceRule, validator authmethod.Validator) error {
+	if len(rules) == 0 {
+		return nil
+	}
+	fields := validator.NewIdentity().SelectableFields
+	for i, rule := range rules {
+		if rule == nil || rule.BindNamespace == "" {
+			return fmt.Errorf("Invalid Auth Method: namespace rule %d has no BindNamespace", i+1) //nolint:staticcheck // ST1005: the same form as the other errors of an auth method.
+		}
+		if rule.Selector == "" {
+			continue
+		}
+		if _, err := bexpr.CreateEvaluatorForType(rule.Selector, nil, fields); err != nil {
+			return fmt.Errorf("Invalid Auth Method: the Selector of namespace rule %d is not correct: %w", i+1, err) //nolint:staticcheck // ST1005: the same form as the other errors of an auth method.
+		}
 	}
 	return nil
 }

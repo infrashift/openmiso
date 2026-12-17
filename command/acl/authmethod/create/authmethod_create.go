@@ -44,6 +44,8 @@ type cmd struct {
 	k8sCACert            string
 	k8sServiceAccountJWT string
 
+	namespaceRules authmethod.NamespaceRuleFlags
+
 	showMeta bool
 	format   string
 
@@ -70,7 +72,7 @@ func (c *cmd) init() {
 			"given to indicate that the config is available on stdin",
 	)
 
-	c.initEnterpriseFlags()
+	c.namespaceRules.Init(c.flags)
 
 	c.http = &flags.HTTPFlags{}
 	flags.Merge(c.flags, c.http.ClientFlags())
@@ -154,13 +156,14 @@ func (c *cmd) initK8sFlags() {
 	)
 }
 
-// initEnterpriseFlags adds the enterprise flags. It adds no flags.
-// TODO(ADR-0013): Phase 7 adds the enterprise flags.
-func (c *cmd) initEnterpriseFlags() {}
-
-// enterprisePopulateAuthMethod sets the enterprise fields of the auth method.
-// It sets no fields. TODO(ADR-0013): Phase 7 adds the enterprise fields.
-func (c *cmd) enterprisePopulateAuthMethod(_ *api.ACLAuthMethod) error {
+// setNamespaceRules sets the namespace rules of the auth method from the
+// flags.
+func (c *cmd) setNamespaceRules(method *api.ACLAuthMethod) error {
+	rules, err := c.namespaceRules.Rules()
+	if err != nil {
+		return err
+	}
+	method.NamespaceRules = rules
 	return nil
 }
 
@@ -214,7 +217,7 @@ func (c *cmd) newAuthMethod() (method *api.ACLAuthMethod, ok bool) {
 		method.MaxTokenTTL = c.maxTokenTTL
 	}
 
-	if err := c.enterprisePopulateAuthMethod(method); err != nil {
+	if err := c.setNamespaceRules(method); err != nil {
 		c.UI.Error(err.Error())
 		return nil, false
 	}
@@ -329,4 +332,15 @@ Usage: miso acl auth-method create -name NAME -type TYPE [options]
                             -kubernetes-host "https://apiserver.example.com:8443" \
                             -kubernetes-ca-cert @/path/to/kube.ca.crt \
                             -kubernetes-service-account-jwt "JWT_CONTENTS"
+
+  Put the tokens of a jwt auth method in the namespace of a claim, and the
+  other tokens in the namespace "apps":
+
+    $ miso acl auth-method create -type "jwt" \
+                            -name "workloads" \
+                            -config @/path/to/jwt-config.json \
+                            -namespace-rule-selector 'value.namespace != ""' \
+                            -namespace-rule-bind-namespace '${value.namespace}' \
+                            -namespace-rule-selector '' \
+                            -namespace-rule-bind-namespace 'apps'
 `

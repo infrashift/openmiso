@@ -667,3 +667,61 @@ func getTestName(t *testing.T) string {
 	require.NoError(t, err)
 	return "test-" + id
 }
+
+func TestAuthMethodCreateCommand_namespaceRules(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	a := agent.NewTestAgent(t, `
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+		}
+	`)
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
+	testrpc.WaitForTestAgent(t, a.RPC, "dc1", testrpc.WithToken("root"))
+	client := a.Client()
+	base := []string{"-http-addr=" + a.HTTPAddr(), "-token=root", "-type=testing"}
+
+	t.Run("create with two rules", func(t *testing.T) {
+		name := getTestName(t)
+		ui := cli.NewMockUi()
+		code := New(ui).Run(append(base, "-name="+name,
+			"-namespace-rule-selector", `serviceaccount.namespace == "team-a"`,
+			"-namespace-rule-bind-namespace", "team-a",
+			"-namespace-rule-bind-namespace", "${serviceaccount.namespace}",
+			"-namespace-rule-selector", "",
+		))
+		require.Equal(t, 0, code, ui.ErrorWriter.String())
+		require.Contains(t, ui.OutputWriter.String(), "NamespaceRules:")
+
+		method, _, err := client.ACL().AuthMethodRead(name, &api.QueryOptions{Token: "root"})
+		require.NoError(t, err)
+		require.Equal(t, []*api.ACLAuthMethodNamespaceRule{
+			{Selector: `serviceaccount.namespace == "team-a"`, BindNamespace: "team-a"},
+			{BindNamespace: "${serviceaccount.namespace}"},
+		}, method.NamespaceRules)
+	})
+
+	t.Run("flags that do not make pairs", func(t *testing.T) {
+		ui := cli.NewMockUi()
+		code := New(ui).Run(append(base, "-name="+getTestName(t),
+			"-namespace-rule-selector", `serviceaccount.name == "web"`,
+		))
+		require.Equal(t, 1, code)
+		require.Contains(t, ui.ErrorWriter.String(), "use each flag one time for each rule")
+	})
+
+	t.Run("the server refuses a selector that is not correct", func(t *testing.T) {
+		ui := cli.NewMockUi()
+		code := New(ui).Run(append(base, "-name="+getTestName(t),
+			"-namespace-rule-selector", `nosuchfield == "x"`,
+			"-namespace-rule-bind-namespace", "team-a",
+		))
+		require.Equal(t, 1, code)
+		require.Contains(t, ui.ErrorWriter.String(), "the Selector of namespace rule 1 is not correct")
+	})
+}

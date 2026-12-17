@@ -997,3 +997,61 @@ func getTestName(t *testing.T) string {
 	require.NoError(t, err)
 	return "test-" + id
 }
+
+func TestAuthMethodUpdateCommand_namespaceRules(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	a := agent.NewTestAgent(t, `
+		primary_datacenter: "dc1"
+		acl: {
+			enabled: true
+			tokens: initial_management_file: "`+testutil.SecretFile(t, "root")+`"
+		}
+	`)
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
+	testrpc.WaitForLeader(t, a.RPC, "dc1")
+	client := a.Client()
+	write := &api.WriteOptions{Token: "root"}
+	read := &api.QueryOptions{Token: "root"}
+
+	name := getTestName(t)
+	first := []*api.ACLAuthMethodNamespaceRule{{BindNamespace: "team-a"}}
+	_, _, err := client.ACL().AuthMethodCreate(&api.ACLAuthMethod{
+		Name: name, Type: "testing", NamespaceRules: first,
+	}, write)
+	require.NoError(t, err)
+	base := []string{"-http-addr=" + a.HTTPAddr(), "-token=root", "-name=" + name}
+
+	t.Run("an update without the flags keeps the rules", func(t *testing.T) {
+		ui := cli.NewMockUi()
+		require.Equal(t, 0, New(ui).Run(append(base, "-description=changed")), ui.ErrorWriter.String())
+		method, _, err := client.ACL().AuthMethodRead(name, read)
+		require.NoError(t, err)
+		require.Equal(t, "changed", method.Description)
+		require.Equal(t, first, method.NamespaceRules)
+	})
+
+	t.Run("the flags replace the rules", func(t *testing.T) {
+		ui := cli.NewMockUi()
+		require.Equal(t, 0, New(ui).Run(append(base,
+			"-namespace-rule-selector", `serviceaccount.name == "web"`,
+			"-namespace-rule-bind-namespace", "team-b",
+		)), ui.ErrorWriter.String())
+		method, _, err := client.ACL().AuthMethodRead(name, read)
+		require.NoError(t, err)
+		require.Equal(t, []*api.ACLAuthMethodNamespaceRule{
+			{Selector: `serviceaccount.name == "web"`, BindNamespace: "team-b"},
+		}, method.NamespaceRules)
+	})
+
+	t.Run("no-merge without the flags removes the rules", func(t *testing.T) {
+		ui := cli.NewMockUi()
+		require.Equal(t, 0, New(ui).Run(append(base, "-no-merge")), ui.ErrorWriter.String())
+		method, _, err := client.ACL().AuthMethodRead(name, read)
+		require.NoError(t, err)
+		require.Empty(t, method.NamespaceRules)
+	})
+}

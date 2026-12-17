@@ -40,6 +40,10 @@ change it.
 
 ### Added
 
+- `miso acl auth-method create` and `update` set the namespace rules of an
+  auth method with the flags `-namespace-rule-selector` and
+  `-namespace-rule-bind-namespace`. Give the two flags one time for each rule,
+  in the same order. In `update`, the flags replace all the rules.
 - The Go API client can ignore the `MISO_*` environment variables. Use
   `api.NewConfig`, or set `DisableEnvironment` in `api.Config`. A program that
   has its own configuration then gets no token from its environment.
@@ -440,6 +444,9 @@ change it.
 
 ### Fixed
 
+- The server refuses a namespace rule of an auth method without a
+  `BindNamespace`, or with a `Selector` that does not compile. Before, the
+  server accepted the rule, and the rule did not match a login.
 - A `jwt` auth method with a `JWKSURL` or `JWTValidationPubKeys` now obeys `JWTSupportedAlgs`. Before, it ignored the list and accepted each algorithm that the key can verify. If a login now fails with `is not in JWTSupportedAlgs`, add the algorithm of the tokens to the list.
 - `JWTSupportedAlgs` of the `jwt` and `oidc` auth methods accepts `EdDSA`. The workload identity tokens of OpenRonin use this algorithm.
 - A login works when a namespace rule of the auth method puts the token in another namespace. Before, the login failed with `no such auth method with Name`.

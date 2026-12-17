@@ -73,6 +73,62 @@ func TestACLEndpoint_LoginNamespaceRule(t *testing.T) {
 	require.Nil(t, gone)
 }
 
+// TestACLEndpoint_AuthMethodSetNamespaceRules verifies the checks of the
+// namespace rules. The server refuses a rule without a bind namespace. It also
+// refuses a selector that does not compile.
+func TestACLEndpoint_AuthMethodSetNamespaceRules(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	_, srv, codec := testACLServerWithConfig(t, nil, false)
+	t.Cleanup(func() { require.NoError(t, codec.Close()) })
+	testrpc.WaitForLeader(t, srv.RPC, "dc1")
+	root := TestDefaultInitialManagementToken
+
+	cases := []struct {
+		name    string
+		rules   []*structs.ACLAuthMethodNamespaceRule
+		wantErr string
+	}{
+		{
+			name: "correct rules",
+			rules: []*structs.ACLAuthMethodNamespaceRule{
+				{Selector: `serviceaccount.namespace == "team-a"`, BindNamespace: "team-a"},
+				{BindNamespace: "${serviceaccount.namespace}"},
+			},
+		},
+		{
+			name:    "no bind namespace",
+			rules:   []*structs.ACLAuthMethodNamespaceRule{{Selector: `serviceaccount.name == "web"`}},
+			wantErr: "namespace rule 1 has no BindNamespace",
+		},
+		{
+			name:    "nil rule",
+			rules:   []*structs.ACLAuthMethodNamespaceRule{{BindNamespace: "team-a"}, nil},
+			wantErr: "namespace rule 2 has no BindNamespace",
+		},
+		{
+			name:    "selector with an unknown field",
+			rules:   []*structs.ACLAuthMethodNamespaceRule{{Selector: `nosuchfield == "x"`, BindNamespace: "team-a"}},
+			wantErr: "the Selector of namespace rule 1 is not correct",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := upsertTestCustomizedAuthMethod(codec, root, "dc1", func(m *structs.ACLAuthMethod) {
+				m.NamespaceRules = tc.rules
+			})
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}
+
 // TestACLEndpoint_LoginMethodInNamespace logs in with an auth method in
 // team-a. An update without the namespace of the auth method keeps it, so a
 // delete of the auth method also deletes the token.
