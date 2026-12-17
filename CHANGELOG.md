@@ -440,6 +440,8 @@ change it.
 
 ### Fixed
 
+- A `jwt` auth method with a `JWKSURL` or `JWTValidationPubKeys` now obeys `JWTSupportedAlgs`. Before, it ignored the list and accepted each algorithm that the key can verify. If a login now fails with `is not in JWTSupportedAlgs`, add the algorithm of the tokens to the list.
+- `JWTSupportedAlgs` of the `jwt` and `oidc` auth methods accepts `EdDSA`. The workload identity tokens of OpenRonin use this algorithm.
 - `/v1/agent/metrics` and `/v1/agent/metrics/stream` do not show a gauge that has no value now. Before, one such gauge gave the response 500. For example, this occurred on a server that was not the leader.
 - The metric `agent.tls.cert.expiry` of an agent without a TLS certificate is now `NaN` in Prometheus. Before, it was 0, as for a certificate that expired.
 - The HTTP API accepts the key `private_key` in the config entry `inline-certificate`. Before, it accepted only `PrivateKey`.

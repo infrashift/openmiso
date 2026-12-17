@@ -42,8 +42,10 @@ type Config struct {
 	// common for type=oidc and type=jwt
 	// -------
 
-	// JWTSupportedAlgs is a list of supported signing algorithms. Defaults to
-	// RS256.
+	// JWTSupportedAlgs is a list of supported signing algorithms. With OIDC
+	// Discovery, the default is the list of the provider, or RS256. With
+	// JWKSURL or JWTValidationPubKeys, an empty list accepts each algorithm
+	// that the key can verify.
 	JWTSupportedAlgs []string
 
 	// Comma-separated list of 'aud' claims that are valid for login; any match
@@ -300,7 +302,8 @@ func (c *Config) Validate() error {
 		switch a {
 		case oidc.RS256, oidc.RS384, oidc.RS512,
 			oidc.ES256, oidc.ES384, oidc.ES512,
-			oidc.PS256, oidc.PS384, oidc.PS512:
+			oidc.PS256, oidc.PS384, oidc.PS512,
+			oidc.EdDSA:
 		default:
 			return fmt.Errorf("Invalid supported algorithm: %s", a)
 		}

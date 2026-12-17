@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"gopkg.in/square/go-jose.v2/jwt"
@@ -73,7 +74,9 @@ func (a *Authenticator) verifyVanillaJWT(ctx context.Context, loginToken string)
 		allClaims = map[string]interface{}{}
 		claims    = jwt.Claims{}
 	)
-	// TODO(sso): handle JWTSupportedAlgs
+	if err := checkSupportedAlg(a.config.JWTSupportedAlgs, loginToken); err != nil {
+		return nil, err
+	}
 	switch a.config.authType() {
 	case authJWKS:
 		// Verify signature (and only signature... other elements are checked later)
@@ -175,6 +178,28 @@ func (a *Authenticator) verifyVanillaJWT(ctx context.Context, loginToken string)
 	}
 
 	return allClaims, nil
+}
+
+// checkSupportedAlg tells if the signature algorithm of the token is one of
+// the supported algorithms. An empty list accepts each algorithm that the key
+// can verify.
+func checkSupportedAlg(supported []string, loginToken string) error {
+	if len(supported) == 0 {
+		return nil
+	}
+	parsed, err := jwt.ParseSigned(loginToken)
+	if err != nil {
+		return fmt.Errorf("error parsing token: %w", err)
+	}
+	if len(parsed.Headers) == 0 {
+		return errors.New("error verifying token: the token has no signature")
+	}
+	for _, header := range parsed.Headers {
+		if !slices.Contains(supported, header.Algorithm) {
+			return fmt.Errorf("error verifying token: the algorithm %q is not in JWTSupportedAlgs", header.Algorithm)
+		}
+	}
+	return nil
 }
 
 // parsePublicKeyPEM is used to parse RSA, ECDSA, and Ed25519 public keys from PEMs
