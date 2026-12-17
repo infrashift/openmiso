@@ -199,6 +199,13 @@ func (w *TokenWriter) Update(token *structs.ACLToken) (*structs.ACLToken, error)
 		return nil, fmt.Errorf("Cannot change AuthMethod of %s", token.AccessorID)
 	}
 
+	// An empty value is also the normal form of the namespace default.
+	if token.AuthMethodNamespace == "" {
+		token.AuthMethodNamespace = match.AuthMethodNamespace
+	} else if acl.NormalizeNamespace(token.AuthMethodNamespace) != match.AuthMethodNamespace {
+		return nil, fmt.Errorf("cannot change AuthMethodNamespace of %s", token.AccessorID)
+	}
+
 	if token.ExpirationTTL != 0 {
 		return nil, fmt.Errorf("Cannot change expiration time of %s", token.AccessorID)
 	}

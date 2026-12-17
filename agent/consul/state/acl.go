@@ -459,15 +459,15 @@ func resolveTokenLinks(tx ReadTxn, token *structs.ACLToken, allowMissing bool) (
 	return numValidPolicies + numValidRoles, nil
 }
 
-// checkTokenAuthMethod checks that the auth method of the token exists. A
+// checkTokenAuthMethod checks that the auth method of the token exists. The
+// auth method can be in another namespace than the token (ADR-0024). A
 // replicated token has no check, because auth methods are local.
 func checkTokenAuthMethod(tx ReadTxn, token *structs.ACLToken, opts ACLTokenSetOptions) error {
 	if token.AuthMethod == "" || opts.FromReplication {
 		return nil
 	}
-	methodMeta := token.ToEnterpriseMeta()
-	methodMeta.Merge(&token.EnterpriseMeta)
-	method, err := getAuthMethodWithTxn(tx, nil, token.AuthMethod, methodMeta)
+	// ToEnterpriseMeta gives the namespace of the auth method, not of the token.
+	method, err := getAuthMethodWithTxn(tx, nil, token.AuthMethod, token.ToEnterpriseMeta())
 	if err != nil {
 		return err
 	}
