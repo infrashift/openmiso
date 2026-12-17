@@ -32,6 +32,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | 6 | NASA Power of 10 and strict lint, one package at a time. See [Rule map](/guides/nasa-power-of-10-rule-map-for-go--01a260d90494.md) | Done |
 | 6b | `log/slog` replaces go-hclog, one package at a time, in the package order of phase 6. An adapter keeps the hclog API for `raft`, `raft-autopilot` and `raft-wal`. See [ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) | Done |
 | 7 | Clean-room features. See the section of Phase 7 | Done |
+| 8 | Remove the dormant autopilot settings: the redundancy zones and the automated upgrades. The core part of autopilot stays. See [ADR-0033](/decisions/adr-0033-remove-the-dormant-autopilot-settings--01a2860223f0.md) | Planned |
 
 ## Work that moved to a later phase
 
@@ -48,7 +49,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 - Done in Phase 4: the standard `log/syslog` package replaces go-syslog ([ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md)).
 - Done in Phase 4: OpenMiso supports Envoy 1.37 to 1.40. Two tests give the generated configuration to a real Envoy. See [Envoy version matrix](/architecture/envoy-version-matrix--01a2686e64bf.md).
 - Done in Phase 4: the Envoy integration tests run with Podman (`zmake test-envoy-integ`). The cold-start crash of the API gateway Envoy in the [bug register](/bugs/bug-register--01a260d90487.md) does not occur with Envoy 1.37 or 1.40.
-- Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it. The automated upgrades of autopilot are on hold (Phase 7, item 4).
+- Phase 2 keeps the `autopilot.upgrade_version_tag` setting, because the CE seam reads it. Phase 8 removes it and the other dormant autopilot settings. OpenMiso does not do redundancy zones or automated upgrades ([ADR-0033](/decisions/adr-0033-remove-the-dormant-autopilot-settings--01a2860223f0.md)).
 
 ## Phase 5: steps
 
