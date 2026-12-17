@@ -40,10 +40,16 @@ func writePatch(changed changes, cleanFile string, out *strings.Builder) error {
 	return writeFileDiffs(changed, strings.TrimSpace(string(root)), out)
 }
 
-// filesUnder lists the tracked and untracked files under the path p.
+// filesUnder lists the tracked and untracked files under the path p. It
+// leaves out a tracked file that the work tree deleted, because such a file
+// has no lines to examine.
 func filesUnder(p string) ([]string, error) {
 	assert.That(p != "", "the path must be set")
 	tracked, err := gitOutput("ls-files", "--full-name", "--", ":/"+p)
+	if err != nil {
+		return nil, err
+	}
+	deleted, err := gitOutput("ls-files", "--deleted", "--full-name", "--", ":/"+p)
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +57,18 @@ func filesUnder(p string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	files := strings.Fields(string(tracked) + "\n" + string(untracked))
-	assert.That(files != nil || len(tracked)+len(untracked) == 0, "each listed file must give a name")
+	gone := make(map[string]bool)
+	for _, f := range strings.Fields(string(deleted)) {
+		gone[f] = true
+	}
+	all := strings.Fields(string(tracked) + "\n" + string(untracked))
+	files := make([]string, 0, len(all))
+	for _, f := range all {
+		if !gone[f] {
+			files = append(files, f)
+		}
+	}
+	assert.That(len(files)+len(gone) >= len(all), "only deleted files are left out")
 	return files, nil
 }
 

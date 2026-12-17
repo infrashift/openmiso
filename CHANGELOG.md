@@ -444,6 +444,10 @@ change it.
 
 ### Fixed
 
+- `Lock.Unlock` and `Semaphore.Release` of the Go API destroy the session that
+  the lock or the semaphore made. So `miso lock` does not leave its session
+  until the TTL ends. Before, a goroutine destroyed the session later, and a
+  program that exited at once stopped the goroutine first.
 - `Agent.NodeName` of the Go API is safe when two goroutines call it at the
   same time. Before, the cached name was a data race.
 - `Agent.Monitor` of the Go API and `miso monitor` accept a log line of up to

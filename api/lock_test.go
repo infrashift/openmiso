@@ -580,3 +580,35 @@ func TestAPI_LockOneShot(t *testing.T) {
 		t.Fatalf("should be leader")
 	}
 }
+
+// TestAPI_ReleaseDestroysOwnSession verifies that Unlock and Release destroy
+// the session that the lock or the semaphore made. Before, the renewal
+// goroutine destroyed it later, so a program that exited at once left the
+// session until its TTL ended.
+func TestAPI_ReleaseDestroysOwnSession(t *testing.T) {
+	t.Parallel()
+	c, _ := makeClientWithoutConnect(t)
+	session := c.Session()
+
+	lock, err := c.LockKey("test/own-session-lock")
+	require.NoError(t, err)
+	_, err = lock.Lock(nil)
+	require.NoError(t, err)
+	lockID := lock.lockSession
+	require.NotEmpty(t, lockID)
+	require.NoError(t, lock.Unlock())
+	entry, _, err := session.Info(lockID, nil)
+	require.NoError(t, err)
+	require.Nil(t, entry, "the lock session must not exist after Unlock")
+
+	sema, err := c.SemaphorePrefix("test/own-session-sema", 1)
+	require.NoError(t, err)
+	_, err = sema.Acquire(nil)
+	require.NoError(t, err)
+	semaID := sema.lockSession
+	require.NotEmpty(t, semaID)
+	require.NoError(t, sema.Release())
+	entry, _, err = session.Info(semaID, nil)
+	require.NoError(t, err)
+	require.Nil(t, entry, "the semaphore session must not exist after Release")
+}

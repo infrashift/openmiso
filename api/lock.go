@@ -297,7 +297,9 @@ func (l *Lock) Unlock() error {
 	}
 
 	// Get the lock entry, and clear the lock session.
-	lockEnt := l.lockEntry(l.lockSession)
+	lockSession := l.lockSession
+	ownSession := l.sessionRenew != nil
+	lockEnt := l.lockEntry(lockSession)
 	l.lockSession = ""
 
 	kv := l.c.KV()
@@ -306,6 +308,20 @@ func (l *Lock) Unlock() error {
 	_, _, err := kv.Release(lockEnt, &w)
 	if err != nil {
 		return fmt.Errorf("failed to release lock: %w", err)
+	}
+	if ownSession {
+		return destroyOwnSession(l.c, lockSession, &w)
+	}
+	return nil
+}
+
+// destroyOwnSession destroys the session that a lock or a semaphore made. The
+// renewal goroutine also destroys it, but later. A program that exits after
+// the release can stop that goroutine first. Then the session stays until its
+// TTL ends.
+func destroyOwnSession(c *Client, id string, w *WriteOptions) error {
+	if _, err := c.Session().Destroy(id, w); err != nil {
+		return fmt.Errorf("failed to destroy the session %s: %w", id, err)
 	}
 	return nil
 }

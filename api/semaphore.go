@@ -310,6 +310,7 @@ func (s *Semaphore) Release() error {
 
 	// Get and clear the lock session.
 	lockSession := s.lockSession
+	ownSession := s.sessionRenew != nil
 	s.lockSession = ""
 
 	kv := s.c.KV()
@@ -322,6 +323,9 @@ func (s *Semaphore) Release() error {
 	contenderKey := path.Join(s.opts.Prefix, lockSession)
 	if _, err := kv.Delete(contenderKey, &wOpts); err != nil {
 		return err
+	}
+	if ownSession {
+		return destroyOwnSession(s.c, lockSession, &wOpts)
 	}
 	return nil
 }

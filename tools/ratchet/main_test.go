@@ -171,3 +171,43 @@ func TestCollectChangesFromSubdirectory(t *testing.T) {
 		}
 	}
 }
+
+// TestFilesUnderSkipsDeletedFiles verifies that filesUnder leaves out a
+// tracked file that the work tree deleted, also when git did not stage the
+// deletion. Before, the ratchet stopped when it counted the lines of the file.
+func TestFilesUnderSkipsDeletedFiles(t *testing.T) {
+	root := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		// The arguments are constants of this test. No shell starts.
+		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...) //nolint:gosec // G204: see the comment above.
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	run("init", "-q")
+	clean := filepath.Join(root, "clean")
+	if err := os.MkdirAll(clean, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"keep.go", "gone.go"} {
+		if err := os.WriteFile(filepath.Join(clean, name), []byte("package clean\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("add", ".")
+	run("commit", "-q", "-m", "base")
+	if err := os.Remove(filepath.Join(clean, "gone.go")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+
+	got, err := filesUnder("clean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "clean/keep.go" {
+		t.Fatalf("filesUnder gave %v, want [clean/keep.go]", got)
+	}
+}
