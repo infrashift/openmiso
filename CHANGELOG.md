@@ -379,6 +379,9 @@ change it.
 
 ### Removed
 
+- The agent no longer accepts the autopilot settings `redundancy_zone_tag`, `upgrade_version_tag` and `disable_upgrade_migration`. Only Consul Enterprise used them. Now a configuration with one of them gives the error `invalid config key` (ADR-0033).
+- `miso operator autopilot set-config` no longer has the flags `-redundancy-zone-tag`, `-upgrade-version-tag` and `-disable-upgrade-migration`. `get-config` no longer shows these settings.
+- The autopilot API no longer has the fields `RedundancyZoneTag`, `UpgradeVersionTag` and `DisableUpgradeMigration`. A `PUT` of `/v1/operator/autopilot/configuration` with one of them gets the status 400. The autopilot state no longer has `RedundancyZones`, `Upgrade`, or the `RedundancyZone` and `UpgradeVersion` of each server. These fields were always empty.
 - The server no longer has the `Internal.ServiceTopology` RPC endpoint or the `mesh-topology` table of the state store. Only the removed web UI used them.
 
 - The legacy intention table and the code that moved its intentions to service-intentions config entries. The server keeps intentions only in service-intentions config entries. A snapshot with legacy intentions does not restore, and servers no longer send the `ft_si` serf tag (ADR-0002).

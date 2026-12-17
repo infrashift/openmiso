@@ -3269,13 +3269,10 @@ func TestLoad_FullConfig(t *testing.T) {
 		AdvertiseAddrWAN:                 ipAddr("78.63.37.19"),
 		AdvertiseReconnectTimeout:        0 * time.Second,
 		AutopilotCleanupDeadServers:      true,
-		AutopilotDisableUpgradeMigration: true,
 		AutopilotLastContactThreshold:    12705 * time.Second,
 		AutopilotMaxTrailingLogs:         17849,
 		AutopilotMinQuorum:               3,
-		AutopilotRedundancyZoneTag:       "3IsufDJf",
 		AutopilotServerStabilizationTime: 23057 * time.Second,
-		AutopilotUpgradeVersionTag:       "W9pDwFAL",
 		BindAddr:                         ipAddr("16.99.34.17"),
 		BootstrapExpect:                  53,
 		Cache: cache.Options{

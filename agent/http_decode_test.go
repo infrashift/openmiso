@@ -2000,9 +2000,6 @@ func TestDecodeIntentionCreate(t *testing.T) {
 // LastContactThreshold	*api.ReadableDuration
 // MaxTrailingLogs	uint64
 // ServerStabilizationTime	*api.ReadableDuration
-// RedundancyZoneTag	string
-// DisableUpgradeMigration	bool
-// UpgradeVersionTag	string
 // CreateIndex	uint64
 // ModifyIndex	uint64
 func TestDecodeOperatorAutopilotConfiguration(t *testing.T) {

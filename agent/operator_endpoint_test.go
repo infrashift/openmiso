@@ -436,9 +436,6 @@ func TestOperator_AutopilotSetConfiguration(t *testing.T) {
 		MaxTrailingLogs:         250,
 		MinQuorum:               0,
 		ServerStabilizationTime: 10 * time.Second,
-		RedundancyZoneTag:       "",
-		DisableUpgradeMigration: false,
-		UpgradeVersionTag:       "",
 	}
 
 	req, _ := http.NewRequest("PUT", "/v1/operator/autopilot/configuration", body)
@@ -463,6 +460,32 @@ func TestOperator_AutopilotSetConfiguration(t *testing.T) {
 	expected.CreateIndex = reply.CreateIndex
 	expected.ModifyIndex = reply.ModifyIndex
 	require.Equal(t, expected, reply)
+}
+
+// TestOperator_AutopilotSetConfigurationRemovedFields checks that the
+// endpoint refuses each autopilot setting that ADR-0033 removed.
+func TestOperator_AutopilotSetConfigurationRemovedFields(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+
+	t.Parallel()
+	a := NewTestAgent(t, "")
+	t.Cleanup(func() { require.NoError(t, a.Shutdown()) })
+
+	for _, field := range []string{
+		`"RedundancyZoneTag": "zone"`,
+		`"UpgradeVersionTag": "build"`,
+		`"DisableUpgradeMigration": true`,
+	} {
+		body := bytes.NewBufferString("{" + field + "}")
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/operator/autopilot/configuration", body)
+		_, err := a.srv.OperatorAutopilotConfiguration(httptest.NewRecorder(), req)
+		var httpErr HTTPError
+		require.ErrorAs(t, err, &httpErr, field)
+		require.Equal(t, http.StatusBadRequest, httpErr.StatusCode, field)
+		require.Contains(t, httpErr.Reason, "unknown field", field)
+	}
 }
 
 func TestOperator_AutopilotCASConfiguration(t *testing.T) {

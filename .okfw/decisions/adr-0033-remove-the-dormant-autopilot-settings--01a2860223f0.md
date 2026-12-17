@@ -14,7 +14,7 @@ description: "Remove the redundancy zone and automated upgrade settings of autop
 
 # ADR-0033: Remove the dormant autopilot settings
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-17
 
 ## Context
@@ -33,7 +33,7 @@ description: "Remove the redundancy zone and automated upgrade settings of autop
 - **Remove the fields from the API**: `RedundancyZoneTag`, `UpgradeVersionTag` and `DisableUpgradeMigration` of `api.AutopilotConfiguration`. Also remove `RedundancyZones`, `Upgrade`, the zone and upgrade types, and the two fields of `api.AutopilotServer`.
 - **Remove the flags** `-redundancy-zone-tag`, `-upgrade-version-tag` and `-disable-upgrade-migration` of `miso operator autopilot set-config`. `get-config` and `state` do not show the removed fields.
 - **An old configuration fails.** The agent refuses a configuration file with a removed key, and the error gives the key. Today the agent only writes a warning.
-- **An old request fails.** The endpoint `PUT /v1/operator/autopilot/configuration` refuses a body with an unknown field, and the error gives the field. Other endpoints do not change.
+- **An old request fails.** The endpoint `PUT /v1/operator/autopilot/configuration` refuses a body with an unknown field, and the error gives the field. `decodeBody` already refuses unknown fields, so a test shows this, and the endpoint code does not change.
 - **Old data stays readable.** A raft entry or a snapshot can hold the removed fields. The decoder ignores them, and a test shows this.
 - Close Phase 7, item 4 of the roadmap: OpenMiso does not do redundancy zones or automated upgrades.
 
@@ -47,7 +47,7 @@ description: "Remove the redundancy zone and automated upgrade settings of autop
 ## Plan
 
 1. Agent configuration: `config.go`, `builder.go`, `builder_ce.go`, `runtime.go`, `agent.go`, `full-config.cue` and the tests. A test shows that each removed key gives an error.
-2. State and endpoint: `structs.AutopilotConfig`, `operator_endpoint.go` and `operator_endpoint_ce.go`. The configuration endpoint refuses an unknown field. A test restores a snapshot and applies a raft entry that hold the removed fields.
+2. State and endpoint: `structs.AutopilotConfig` and `operator_endpoint.go`. A test shows that the configuration endpoint refuses a removed field. A test restores a snapshot and applies a raft entry that hold the removed fields.
 3. API and command: `api/operator_autopilot.go`, the `set`, `get` and `state` commands, and their tests.
 4. The `CHANGELOG.md` lines, the roadmap, the metrics (`zmake loc`) and the results of this ADR. Run `zmake verify` and the `agent`, `consul` and `command` test groups.
 
@@ -58,3 +58,12 @@ description: "Remove the redundancy zone and automated upgrade settings of autop
 - `miso operator autopilot set-config -upgrade-version-tag x` fails with an unknown flag.
 - A `PUT` of the configuration with `"UpgradeVersionTag": "x"` gets the status 400.
 - `TestAutopilot_*` and the read replica tests pass.
+
+## Results
+
+- Done on 2026-12-17 in Phase 8. The three settings, their flags, the API fields and the zone and upgrade types of the autopilot state are gone.
+- `TestLoad_RemovedAutopilotKeys` shows that each removed key gives `invalid config key`.
+- `TestOperator_AutopilotSetConfigurationRemovedFields` shows that the endpoint refuses each removed field with the status 400.
+- `TestFSM_AutopilotEntryWithRemovedFields` and `TestFSM_AutopilotSnapshotWithRemovedFields` show that an old raft entry and an old snapshot record still load.
+- The `enterprise` case of the `state` command test is now the `read-replica` case. It has no zones and no upgrade.
+- The load test scripts in `test/load` still write the removed settings. These scripts start a Consul binary with a JSON configuration, so they do not work with OpenMiso before this change.

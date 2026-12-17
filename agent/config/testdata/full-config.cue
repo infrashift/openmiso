@@ -72,13 +72,10 @@ auto_config: {
 }
 autopilot: {
 	cleanup_dead_servers:      true
-	disable_upgrade_migration: true
 	last_contact_threshold:    "12705s"
 	max_trailing_logs:         17849
 	min_quorum:                3
-	redundancy_zone_tag:       "3IsufDJf"
 	server_stabilization_time: "23057s"
-	upgrade_version_tag:       "W9pDwFAL"
 }
 bind_addr:        "16.99.34.17"
 bootstrap_expect: 53

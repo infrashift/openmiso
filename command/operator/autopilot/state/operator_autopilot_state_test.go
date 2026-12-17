@@ -108,7 +108,7 @@ func TestStateCommand_JSON(t *testing.T) {
 func TestStateCommand_Formatter(t *testing.T) {
 	cases := []string{
 		"ce",
-		"enterprise",
+		"read-replica",
 	}
 
 	for _, name := range cases {

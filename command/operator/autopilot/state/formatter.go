@@ -76,19 +76,6 @@ func writeSorted(buffer *bytes.Buffer, outputs []mapOutput) {
 	}
 }
 
-func formatZone(zoneName string, zone *api.AutopilotZone) string {
-	var buffer bytes.Buffer
-
-	fmt.Fprintf(&buffer, "   %s:\n", zoneName)
-	fmt.Fprintf(&buffer, "      Failure Tolerance: %d\n", zone.FailureTolerance)
-	buffer.WriteString("      Voters:\n")
-	outputStringSlice(&buffer, "         ", zone.Voters)
-	buffer.WriteString("      Servers:\n")
-	outputStringSlice(&buffer, "         ", zone.Servers)
-
-	return buffer.String()
-}
-
 func formatServer(srv *api.AutopilotServer) string {
 	var buffer bytes.Buffer
 
@@ -103,12 +90,6 @@ func formatServer(srv *api.AutopilotServer) string {
 	fmt.Fprintf(&buffer, "      Last Contact:    %s\n", srv.LastContact.String())
 	fmt.Fprintf(&buffer, "      Last Term:       %d\n", srv.LastTerm)
 	fmt.Fprintf(&buffer, "      Last Index:      %d\n", srv.LastIndex)
-	if srv.RedundancyZone != "" {
-		fmt.Fprintf(&buffer, "      Redundancy Zone: %s\n", srv.RedundancyZone)
-	}
-	if srv.UpgradeVersion != "" {
-		fmt.Fprintf(&buffer, "      Upgrade Version: %s\n", srv.UpgradeVersion)
-	}
 	if srv.ReadReplica {
 		fmt.Fprintf(&buffer, "      Read Replica:    %t\n", srv.ReadReplica)
 	}
@@ -140,52 +121,9 @@ func (f *prettyFormatter) FormatState(state *api.AutopilotState) (string, error)
 		outputStringSlice(&buffer, "   ", state.ReadReplicas)
 	}
 
-	writeZones(&buffer, state.RedundancyZones)
-	if state.Upgrade != nil {
-		writeUpgrade(&buffer, state.Upgrade)
-	}
 	writeServers(&buffer, state.Servers)
 
 	return buffer.String(), nil
-}
-
-// writeZones writes the redundancy zones to buffer, sorted by name. It
-// writes nothing if there are no zones.
-func writeZones(buffer *bytes.Buffer, zones map[string]api.AutopilotZone) {
-	if len(zones) == 0 {
-		return
-	}
-
-	buffer.WriteString("Redundancy Zones:\n")
-	outputs := make([]mapOutput, 0, len(zones))
-	for zoneName := range zones {
-		zone := zones[zoneName]
-		outputs = append(outputs, mapOutput{key: zoneName, value: formatZone(zoneName, &zone)})
-	}
-	writeSorted(buffer, outputs)
-}
-
-// writeOptionalList writes the title and the values to buffer. It writes
-// nothing if values is empty.
-func writeOptionalList(buffer *bytes.Buffer, title string, values []string) {
-	if len(values) == 0 {
-		return
-	}
-	buffer.WriteString(title)
-	outputStringSlice(buffer, "      ", values)
-}
-
-// writeUpgrade writes the status of the upgrade to buffer.
-func writeUpgrade(buffer *bytes.Buffer, u *api.AutopilotUpgrade) {
-	buffer.WriteString("Upgrade:\n")
-	fmt.Fprintf(buffer, "   Status:         %s\n", u.Status)
-	fmt.Fprintf(buffer, "   Target Version: %s\n", u.TargetVersion)
-	writeOptionalList(buffer, "   Target Version Voters:\n", u.TargetVersionVoters)
-	writeOptionalList(buffer, "   Target Version Non-Voters:\n", u.TargetVersionNonVoters)
-	writeOptionalList(buffer, "   Target Version ReadReplicas:\n", u.TargetVersionReadReplicas)
-	writeOptionalList(buffer, "   Other Version Voters:\n", u.OtherVersionVoters)
-	writeOptionalList(buffer, "   Other Version Non-Voters:\n", u.OtherVersionNonVoters)
-	writeOptionalList(buffer, "   Other Version ReadReplicas:\n", u.OtherVersionReadReplicas)
 }
 
 // writeServers writes the servers to buffer, sorted by ID.

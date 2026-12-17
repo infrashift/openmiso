@@ -1523,9 +1523,6 @@ func applyAutopilotConfig(cfg *consul.Config, runtimeCfg *config.RuntimeConfig) 
 	cfg.AutopilotConfig.MaxTrailingLogs = uint64(runtimeCfg.AutopilotMaxTrailingLogs)
 	cfg.AutopilotConfig.MinQuorum = runtimeCfg.AutopilotMinQuorum
 	cfg.AutopilotConfig.ServerStabilizationTime = runtimeCfg.AutopilotServerStabilizationTime
-	cfg.AutopilotConfig.RedundancyZoneTag = runtimeCfg.AutopilotRedundancyZoneTag
-	cfg.AutopilotConfig.DisableUpgradeMigration = runtimeCfg.AutopilotDisableUpgradeMigration
-	cfg.AutopilotConfig.UpgradeVersionTag = runtimeCfg.AutopilotUpgradeVersionTag
 }
 
 // applyRPCConfig copies the RPC address, limit and timeout settings.

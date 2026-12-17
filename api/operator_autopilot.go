@@ -35,21 +35,6 @@ type AutopilotConfiguration struct {
 	// only to Raft protocol version 3 or higher.
 	ServerStabilizationTime *ReadableDuration
 
-	// RedundancyZoneTag is the node tag that puts the servers into
-	// redundancy zones. If it is empty, the redundancy zones are off. Only
-	// Consul Enterprise uses it.
-	RedundancyZoneTag string
-
-	// DisableUpgradeMigration stops the automatic upgrades of Autopilot. An
-	// automatic upgrade waits for enough servers of the new version, and then
-	// it promotes them to voters. Only Consul Enterprise uses it.
-	DisableUpgradeMigration bool
-
-	// UpgradeVersionTag is the node tag that gives the version for the
-	// automatic upgrades. If it is empty, Autopilot uses the Consul version.
-	// Only Consul Enterprise uses it.
-	UpgradeVersionTag string
-
 	// CreateIndex is the index of the create of this configuration. Do not
 	// change it.
 	CreateIndex uint64
@@ -70,9 +55,6 @@ func NewAutopilotConfiguration() AutopilotConfiguration {
 		MaxTrailingLogs:         250,
 		MinQuorum:               0,
 		ServerStabilizationTime: NewReadableDuration(10 * time.Second),
-		RedundancyZoneTag:       "",
-		DisableUpgradeMigration: false,
-		UpgradeVersionTag:       "",
 	}
 
 	return cfg
@@ -139,32 +121,28 @@ type AutopilotState struct {
 	FailureTolerance           int
 	OptimisticFailureTolerance int
 
-	Servers         map[string]AutopilotServer
-	Leader          string
-	Voters          []string
-	ReadReplicas    []string                 `json:",omitempty"`
-	RedundancyZones map[string]AutopilotZone `json:",omitempty"`
-	Upgrade         *AutopilotUpgrade        `json:",omitempty"`
+	Servers      map[string]AutopilotServer
+	Leader       string
+	Voters       []string
+	ReadReplicas []string `json:",omitempty"`
 }
 
 // AutopilotServer is the Autopilot state of a server.
 type AutopilotServer struct {
-	ID             string
-	Name           string
-	Address        string
-	NodeStatus     string
-	Version        string
-	LastContact    *ReadableDuration
-	LastTerm       uint64
-	LastIndex      uint64
-	Healthy        bool
-	StableSince    time.Time
-	RedundancyZone string `json:",omitempty"`
-	UpgradeVersion string `json:",omitempty"`
-	ReadReplica    bool
-	Status         AutopilotServerStatus
-	Meta           map[string]string
-	NodeType       AutopilotServerType
+	ID          string
+	Name        string
+	Address     string
+	NodeStatus  string
+	Version     string
+	LastContact *ReadableDuration
+	LastTerm    uint64
+	LastIndex   uint64
+	Healthy     bool
+	StableSince time.Time
+	ReadReplica bool
+	Status      AutopilotServerStatus
+	Meta        map[string]string
+	NodeType    AutopilotServerType
 }
 
 // AutopilotServerStatus is the Raft status of a server.
@@ -184,78 +162,8 @@ type AutopilotServerType string
 
 // The types of a server.
 const (
-	AutopilotTypeVoter          AutopilotServerType = "voter"
-	AutopilotTypeReadReplica    AutopilotServerType = "read-replica"
-	AutopilotTypeZoneVoter      AutopilotServerType = "zone-voter"
-	AutopilotTypeZoneExtraVoter AutopilotServerType = "zone-extra-voter"
-	AutopilotTypeZoneStandby    AutopilotServerType = "zone-standby"
-)
-
-// AutopilotZone is the state of a redundancy zone.
-type AutopilotZone struct {
-	Servers          []string
-	Voters           []string
-	FailureTolerance int
-}
-
-// AutopilotZoneUpgradeVersions are the servers of a redundancy zone, by
-// version.
-type AutopilotZoneUpgradeVersions struct {
-	TargetVersionVoters    []string `json:",omitempty"`
-	TargetVersionNonVoters []string `json:",omitempty"`
-	OtherVersionVoters     []string `json:",omitempty"`
-	OtherVersionNonVoters  []string `json:",omitempty"`
-}
-
-// AutopilotUpgrade is the state of an automatic upgrade.
-type AutopilotUpgrade struct {
-	Status                    AutopilotUpgradeStatus
-	TargetVersion             string                                  `json:",omitempty"`
-	TargetVersionVoters       []string                                `json:",omitempty"`
-	TargetVersionNonVoters    []string                                `json:",omitempty"`
-	TargetVersionReadReplicas []string                                `json:",omitempty"`
-	OtherVersionVoters        []string                                `json:",omitempty"`
-	OtherVersionNonVoters     []string                                `json:",omitempty"`
-	OtherVersionReadReplicas  []string                                `json:",omitempty"`
-	RedundancyZones           map[string]AutopilotZoneUpgradeVersions `json:",omitempty"`
-}
-
-// AutopilotUpgradeStatus is the status of an automatic upgrade.
-type AutopilotUpgradeStatus string
-
-const (
-	// AutopilotUpgradeIdle is the status when no upgrade is in progress.
-	AutopilotUpgradeIdle AutopilotUpgradeStatus = "idle"
-
-	// AutopilotUpgradeAwaitNewVoters is the status when the cluster needs
-	// more servers of the target version before the promotions start.
-	AutopilotUpgradeAwaitNewVoters AutopilotUpgradeStatus = "await-new-voters"
-
-	// AutopilotUpgradePromoting is the status when Autopilot promotes the
-	// servers of the target version.
-	AutopilotUpgradePromoting AutopilotUpgradeStatus = "promoting"
-
-	// AutopilotUpgradeDemoting is the status when Autopilot demotes the
-	// servers of a different version.
-	AutopilotUpgradeDemoting AutopilotUpgradeStatus = "demoting"
-
-	// AutopilotUpgradeLeaderTransfer is the status when Autopilot moves the
-	// leadership from a server of an old version to a server of the target
-	// version.
-	AutopilotUpgradeLeaderTransfer AutopilotUpgradeStatus = "leader-transfer"
-
-	// AutopilotUpgradeAwaitNewServers is the status after Autopilot moved the
-	// leadership and demoted the servers of the other versions. The cluster
-	// needs more servers of the target version to replace them.
-	AutopilotUpgradeAwaitNewServers AutopilotUpgradeStatus = "await-new-servers"
-
-	// AutopilotUpgradeAwaitServerRemoval is the status when Autopilot waits
-	// until the operator removes the servers of the other versions.
-	AutopilotUpgradeAwaitServerRemoval AutopilotUpgradeStatus = "await-server-removal"
-
-	// AutopilotUpgradeDisabled is the status when the Autopilot
-	// configuration turns off the automatic upgrades.
-	AutopilotUpgradeDisabled AutopilotUpgradeStatus = "disabled"
+	AutopilotTypeVoter       AutopilotServerType = "voter"
+	AutopilotTypeReadReplica AutopilotServerType = "read-replica"
 )
 
 // ReadableDuration is a duration that the JSON encoder writes as a duration

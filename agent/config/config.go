@@ -439,13 +439,6 @@ type Autopilot struct {
 	MaxTrailingLogs         *int    `mapstructure:"max_trailing_logs"`
 	MinQuorum               *uint   `mapstructure:"min_quorum"`
 	ServerStabilizationTime *string `mapstructure:"server_stabilization_time"`
-
-	// Enterprise Only
-	DisableUpgradeMigration *bool `mapstructure:"disable_upgrade_migration"`
-	// Enterprise Only
-	RedundancyZoneTag *string `mapstructure:"redundancy_zone_tag"`
-	// Enterprise Only
-	UpgradeVersionTag *string `mapstructure:"upgrade_version_tag"`
 }
 
 // ServiceWeights defines the registration of weights used in DNS for a Service

@@ -1088,13 +1088,10 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 
 		// Autopilot
 		AutopilotCleanupDeadServers:      boolVal(c.Autopilot.CleanupDeadServers),
-		AutopilotDisableUpgradeMigration: boolVal(c.Autopilot.DisableUpgradeMigration),
 		AutopilotLastContactThreshold:    b.durationVal("autopilot.last_contact_threshold", c.Autopilot.LastContactThreshold),
 		AutopilotMaxTrailingLogs:         intVal(c.Autopilot.MaxTrailingLogs),
 		AutopilotMinQuorum:               uintVal(c.Autopilot.MinQuorum),
-		AutopilotRedundancyZoneTag:       stringVal(c.Autopilot.RedundancyZoneTag),
 		AutopilotServerStabilizationTime: b.durationVal("autopilot.server_stabilization_time", c.Autopilot.ServerStabilizationTime),
-		AutopilotUpgradeVersionTag:       stringVal(c.Autopilot.UpgradeVersionTag),
 
 		// DNS
 		DNSAddrs:              dnsAddrs,
