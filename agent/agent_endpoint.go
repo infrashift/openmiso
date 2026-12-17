@@ -77,12 +77,12 @@ func (s *HTTPHandlers) AgentSelf(resp http.ResponseWriter, req *http.Request) (i
 	// Authorize using the agent's own enterprise meta, not the token.
 	var authzContext acl.AuthorizerContext
 	s.agent.AgentEnterpriseMeta().FillAuthzContext(&authzContext)
-	if err := authz.ToAllowAuthorizer().AgentReadAllowed(s.agent.config.NodeName, &authzContext); err != nil {
-		return nil, err
+	if denyErr := authz.ToAllowAuthorizer().AgentReadAllowed(s.agent.config().NodeName, &authzContext); denyErr != nil {
+		return nil, denyErr
 	}
 
 	var cs lib.CoordinateSet
-	if !s.agent.config.DisableCoordinates {
+	if !s.agent.config().DisableCoordinates {
 		var err error
 		if cs, err = s.agent.GetLANCoordinate(); err != nil {
 			return nil, err
@@ -93,7 +93,7 @@ func (s *HTTPHandlers) AgentSelf(resp http.ResponseWriter, req *http.Request) (i
 	if s.agent.xdsServer != nil {
 		// A server opens the gRPC TLS port also when it has no certificate
 		// for gRPC. A proxy cannot use that port, so do not report it.
-		tlsPort := s.agent.config.GRPCTLSPort
+		tlsPort := s.agent.config().GRPCTLSPort
 		if s.agent.tlsConfigurator == nil || !s.agent.tlsConfigurator.GRPCServerUseTLS() {
 			tlsPort = 0
 		}
@@ -104,13 +104,13 @@ func (s *HTTPHandlers) AgentSelf(resp http.ResponseWriter, req *http.Request) (i
 			// Prefer the TLS port. See comment on the XDSSelf struct for details.
 			Port: tlsPort,
 			Ports: GRPCPorts{
-				Plaintext: s.agent.config.GRPCPort,
+				Plaintext: s.agent.config().GRPCPort,
 				TLS:       tlsPort,
 			},
 		}
 		// Fallback to standard port if TLS is not enabled.
 		if tlsPort <= 0 {
-			xds.Port = s.agent.config.GRPCPort
+			xds.Port = s.agent.config().GRPCPort
 		}
 	}
 
@@ -125,22 +125,22 @@ func (s *HTTPHandlers) AgentSelf(resp http.ResponseWriter, req *http.Request) (i
 		Version           string
 		BuildDate         string
 	}{
-		Datacenter:        s.agent.config.Datacenter,
-		PrimaryDatacenter: s.agent.config.PrimaryDatacenter,
-		NodeName:          s.agent.config.NodeName,
-		NodeID:            string(s.agent.config.NodeID),
-		Partition:         s.agent.config.PartitionOrEmpty(),
-		Revision:          s.agent.config.Revision,
-		Server:            s.agent.config.ServerMode,
+		Datacenter:        s.agent.config().Datacenter,
+		PrimaryDatacenter: s.agent.config().PrimaryDatacenter,
+		NodeName:          s.agent.config().NodeName,
+		NodeID:            string(s.agent.config().NodeID),
+		Partition:         s.agent.config().PartitionOrEmpty(),
+		Revision:          s.agent.config().Revision,
+		Server:            s.agent.config().ServerMode,
 		// We expect the ent version to be part of the reported version string, and that's now part of the metadata, not the actual version.
-		Version:   s.agent.config.VersionWithMetadata(),
-		BuildDate: s.agent.config.BuildDate.Format(time.RFC3339),
+		Version:   s.agent.config().VersionWithMetadata(),
+		BuildDate: s.agent.config().BuildDate.Format(time.RFC3339),
 	}
 
 	return Self{
 		Config:      config,
-		DebugConfig: s.agent.config.Sanitized(),
-		Coord:       cs[s.agent.config.SegmentName],
+		DebugConfig: s.agent.config().Sanitized(),
+		Coord:       cs[s.agent.config().SegmentName],
 		Member:      s.agent.AgentLocalMember(),
 		Stats:       s.agent.Stats(),
 		Meta:        s.agent.State.Metadata(),
@@ -186,11 +186,11 @@ func (s *HTTPHandlers) AgentMetrics(resp http.ResponseWriter, req *http.Request)
 	// Authorize using the agent's own enterprise meta, not the token.
 	var authzContext acl.AuthorizerContext
 	s.agent.AgentEnterpriseMeta().FillAuthzContext(&authzContext)
-	if err := authz.ToAllowAuthorizer().AgentReadAllowed(s.agent.config.NodeName, &authzContext); err != nil {
-		return nil, err
+	if denyErr := authz.ToAllowAuthorizer().AgentReadAllowed(s.agent.config().NodeName, &authzContext); denyErr != nil {
+		return nil, denyErr
 	}
 	if enablePrometheusOutput(req) {
-		if s.agent.config.Telemetry.PrometheusOpts.Expiration < 1 {
+		if s.agent.config().Telemetry.PrometheusOpts.Expiration < 1 {
 			return nil, CodeWithPayloadError{
 				StatusCode:  http.StatusUnsupportedMediaType,
 				Reason:      "Prometheus is not enabled since its retention time is not positive",
@@ -225,8 +225,8 @@ func (s *HTTPHandlers) AgentMetricsStream(resp http.ResponseWriter, req *http.Re
 	// Authorize using the agent's own enterprise meta, not the token.
 	var authzContext acl.AuthorizerContext
 	s.agent.AgentEnterpriseMeta().FillAuthzContext(&authzContext)
-	if err := authz.ToAllowAuthorizer().AgentReadAllowed(s.agent.config.NodeName, &authzContext); err != nil {
-		return nil, err
+	if denyErr := authz.ToAllowAuthorizer().AgentReadAllowed(s.agent.config().NodeName, &authzContext); denyErr != nil {
+		return nil, denyErr
 	}
 
 	flusher, ok := resp.(http.Flusher)
@@ -278,8 +278,8 @@ func (s *HTTPHandlers) AgentReload(resp http.ResponseWriter, req *http.Request) 
 	// Authorize using the agent's own enterprise meta, not the token.
 	var authzContext acl.AuthorizerContext
 	s.agent.AgentEnterpriseMeta().FillAuthzContext(&authzContext)
-	if err := authz.ToAllowAuthorizer().AgentWriteAllowed(s.agent.config.NodeName, &authzContext); err != nil {
-		return nil, err
+	if denyErr := authz.ToAllowAuthorizer().AgentWriteAllowed(s.agent.config().NodeName, &authzContext); denyErr != nil {
+		return nil, denyErr
 	}
 
 	return nil, s.agent.ReloadConfig()
@@ -376,7 +376,7 @@ func (s *HTTPHandlers) AgentServices(resp http.ResponseWriter, req *http.Request
 	agentSvcs := make(map[string]*api.AgentService)
 
 	for id, svc := range services {
-		agentService := buildAgentService(svc, s.agent.config.Datacenter)
+		agentService := buildAgentService(svc, s.agent.config().Datacenter)
 		agentSvcs[id.ID] = &agentService
 	}
 
@@ -456,7 +456,7 @@ func (s *HTTPHandlers) AgentService(resp http.ResponseWriter, req *http.Request)
 		return nil, nil
 	}
 
-	dc := s.agent.config.Datacenter
+	dc := s.agent.config().Datacenter
 
 	resultHash, service, err := s.agent.LocalBlockingQuery(false, hash, queryOpts.MaxQueryTime,
 		func(ws memdb.WatchSet) (string, interface{}, error) {
@@ -675,8 +675,8 @@ func (s *HTTPHandlers) AgentJoin(resp http.ResponseWriter, req *http.Request) (i
 	var authzContext acl.AuthorizerContext
 	s.agent.AgentEnterpriseMeta().FillAuthzContext(&authzContext)
 
-	if err := authz.ToAllowAuthorizer().AgentWriteAllowed(s.agent.config.NodeName, &authzContext); err != nil {
-		return nil, err
+	if denyErr := authz.ToAllowAuthorizer().AgentWriteAllowed(s.agent.config().NodeName, &authzContext); denyErr != nil {
+		return nil, denyErr
 	}
 
 	// Get the request partition and default to that of the agent.
@@ -695,7 +695,7 @@ func (s *HTTPHandlers) AgentJoin(resp http.ResponseWriter, req *http.Request) (i
 	addr := strings.TrimPrefix(req.URL.Path, "/v1/agent/join/")
 
 	if wan {
-		if s.agent.config.ConnectMeshGatewayWANFederationEnabled {
+		if s.agent.config().ConnectMeshGatewayWANFederationEnabled {
 			return nil, fmt.Errorf("WAN join is disabled when wan federation via mesh gateways is enabled")
 		}
 		_, err = s.agent.JoinWAN([]string{addr})
@@ -717,8 +717,8 @@ func (s *HTTPHandlers) AgentLeave(resp http.ResponseWriter, req *http.Request) (
 	// Authorize using the agent's own enterprise meta, not the token.
 	var authzContext acl.AuthorizerContext
 	s.agent.AgentEnterpriseMeta().FillAuthzContext(&authzContext)
-	if err := authz.ToAllowAuthorizer().AgentWriteAllowed(s.agent.config.NodeName, &authzContext); err != nil {
-		return nil, err
+	if denyErr := authz.ToAllowAuthorizer().AgentWriteAllowed(s.agent.config().NodeName, &authzContext); denyErr != nil {
+		return nil, denyErr
 	}
 
 	if err := s.agent.Leave(); err != nil {
@@ -802,7 +802,7 @@ func (s *HTTPHandlers) AgentRegisterCheck(resp http.ResponseWriter, req *http.Re
 	}
 
 	// Construct the health check.
-	health := args.HealthCheck(s.agent.config.NodeName)
+	health := args.HealthCheck(s.agent.config().NodeName)
 
 	// Verify the check type.
 	chkType := args.CheckType()
@@ -841,7 +841,7 @@ func (s *HTTPHandlers) AgentRegisterCheck(resp http.ResponseWriter, req *http.Re
 func (s *HTTPHandlers) AgentDeregisterCheck(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
 	id := strings.TrimPrefix(req.URL.Path, "/v1/agent/check/deregister/")
 
-	entMeta := acl.NewEnterpriseMetaWithPartition(s.agent.config.PartitionOrDefault(), "")
+	entMeta := acl.NewEnterpriseMetaWithPartition(s.agent.config().PartitionOrDefault(), "")
 	checkID := structs.NewCheckID(types.CheckID(id), &entMeta)
 
 	// Get the provided token, if any, and vet against any ACL policies.
@@ -933,7 +933,7 @@ func (s *HTTPHandlers) AgentCheckUpdate(resp http.ResponseWriter, req *http.Requ
 }
 
 func (s *HTTPHandlers) agentCheckUpdate(resp http.ResponseWriter, req *http.Request, checkID types.CheckID, status string, output string) (interface{}, error) {
-	entMeta := acl.NewEnterpriseMetaWithPartition(s.agent.config.PartitionOrDefault(), "")
+	entMeta := acl.NewEnterpriseMetaWithPartition(s.agent.config().PartitionOrDefault(), "")
 	cid := structs.NewCheckID(checkID, &entMeta)
 
 	// Get the provided token, if any, and vet against any ACL policies.
@@ -1037,7 +1037,7 @@ func (s *HTTPHandlers) AgentHealthServiceByID(resp http.ResponseWriter, req *htt
 
 	sid := structs.NewServiceID(serviceID, &entMeta)
 
-	dc := s.agent.config.Datacenter
+	dc := s.agent.config().Datacenter
 
 	if service := s.agent.State.Service(sid); service != nil {
 		if err := authz.ToAllowAuthorizer().ServiceReadAllowed(service.Service, &authzContext); err != nil {
@@ -1098,7 +1098,7 @@ func (s *HTTPHandlers) AgentHealthServiceByName(resp http.ResponseWriter, req *h
 		return nil, nil
 	}
 
-	dc := s.agent.config.Datacenter
+	dc := s.agent.config().Datacenter
 
 	code := http.StatusNotFound
 	status := fmt.Sprintf("ServiceName %s Not Found", serviceName)
@@ -1277,7 +1277,7 @@ func (s *HTTPHandlers) AgentRegisterService(resp http.ResponseWriter, req *http.
 
 func (s *HTTPHandlers) AgentDeregisterService(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
 	serviceID := strings.TrimPrefix(req.URL.Path, "/v1/agent/service/deregister/")
-	entMeta := acl.NewEnterpriseMetaWithPartition(s.agent.config.PartitionOrDefault(), "")
+	entMeta := acl.NewEnterpriseMetaWithPartition(s.agent.config().PartitionOrDefault(), "")
 	sid := structs.NewServiceID(serviceID, &entMeta)
 
 	// Get the provided token, if any, and vet against any ACL policies.
@@ -1314,7 +1314,7 @@ func (s *HTTPHandlers) AgentDeregisterService(resp http.ResponseWriter, req *htt
 func (s *HTTPHandlers) AgentServiceMaintenance(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
 	// Ensure we have a service ID
 	serviceID := strings.TrimPrefix(req.URL.Path, "/v1/agent/service/maintenance/")
-	entMeta := acl.NewEnterpriseMetaWithPartition(s.agent.config.PartitionOrDefault(), "")
+	entMeta := acl.NewEnterpriseMetaWithPartition(s.agent.config().PartitionOrDefault(), "")
 	sid := structs.NewServiceID(serviceID, &entMeta)
 
 	if sid.ID == "" {
@@ -1394,7 +1394,7 @@ func (s *HTTPHandlers) AgentNodeMaintenance(resp http.ResponseWriter, req *http.
 
 	var authzContext acl.AuthorizerContext
 	s.agent.AgentEnterpriseMeta().FillAuthzContext(&authzContext)
-	if err := authz.ToAllowAuthorizer().NodeWriteAllowed(s.agent.config.NodeName, &authzContext); err != nil {
+	if err := authz.ToAllowAuthorizer().NodeWriteAllowed(s.agent.config().NodeName, &authzContext); err != nil {
 		return nil, err
 	}
 
@@ -1419,8 +1419,8 @@ func (s *HTTPHandlers) AgentMonitor(resp http.ResponseWriter, req *http.Request)
 	// Authorize using the agent's own enterprise meta, not the token.
 	var authzContext acl.AuthorizerContext
 	s.agent.AgentEnterpriseMeta().FillAuthzContext(&authzContext)
-	if err := authz.ToAllowAuthorizer().AgentReadAllowed(s.agent.config.NodeName, &authzContext); err != nil {
-		return nil, err
+	if denyErr := authz.ToAllowAuthorizer().AgentReadAllowed(s.agent.config().NodeName, &authzContext); denyErr != nil {
+		return nil, denyErr
 	}
 
 	// Get the provided loglevel.
@@ -1506,8 +1506,8 @@ func (s *HTTPHandlers) AgentToken(resp http.ResponseWriter, req *http.Request) (
 	// Authorize using the agent's own enterprise meta, not the token.
 	var authzContext acl.AuthorizerContext
 	s.agent.AgentEnterpriseMeta().FillAuthzContext(&authzContext)
-	if err := authz.ToAllowAuthorizer().AgentWriteAllowed(s.agent.config.NodeName, &authzContext); err != nil {
-		return nil, err
+	if denyErr := authz.ToAllowAuthorizer().AgentWriteAllowed(s.agent.config().NodeName, &authzContext); denyErr != nil {
+		return nil, denyErr
 	}
 
 	// The body is just the token, but it's in a JSON object so we can add

@@ -328,9 +328,10 @@ func (s *handlerConnectProxy) handleUpdate(ctx context.Context, u UpdateEvent, s
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
-		if len(resp.Bundles) > 0 {
-			snap.ConnectProxy.InboundPeerTrustBundles = resp.Bundles
-		}
+		// An empty list means that no live peering gets the service. An error
+		// comes in u.Err, not as an empty list. So keep the empty list, and
+		// the proxy stops to trust the CA of a deleted peer.
+		snap.ConnectProxy.InboundPeerTrustBundles = resp.Bundles
 		snap.ConnectProxy.InboundPeerTrustBundlesSet = true
 	case intentionsWatchID:
 		resp, ok := u.Result.(structs.SimplifiedIntentions)

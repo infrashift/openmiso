@@ -347,7 +347,7 @@ func TestAgent_HTTPMaxHeaderBytes(t *testing.T) {
 			srvs, err := a.listenHTTP()
 			require.NoError(t, err)
 
-			require.Equal(t, tt.maxHeaderBytes, a.config.HTTPMaxHeaderBytes)
+			require.Equal(t, tt.maxHeaderBytes, a.config().HTTPMaxHeaderBytes)
 
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			t.Cleanup(cancel)
@@ -2725,7 +2725,7 @@ func TestAgent_PersistCheck(t *testing.T) {
 	defer a.Shutdown()
 
 	check := &structs.HealthCheck{
-		Node:    a.config.NodeName,
+		Node:    a.config().NodeName,
 		CheckID: "mem",
 		Name:    "memory check",
 		Status:  api.HealthPassing,
@@ -3691,7 +3691,7 @@ func TestAgent_checkStateSnapshot_backcompat(t *testing.T) {
 	}
 
 	// Mutate the path to look like the old md5 checksum
-	dir := filepath.Join(a.config.DataDir, checksDir)
+	dir := filepath.Join(a.config().DataDir, checksDir)
 	new_path := filepath.Join(dir, check1.CompoundCheckID().StringHashSHA256())
 	old_path := filepath.Join(dir, check1.CompoundCheckID().StringHashMD5())
 	if err := os.Rename(new_path, old_path); err != nil {
@@ -3935,7 +3935,7 @@ func TestAgent_reloadWatches(t *testing.T) {
 	defer a.Shutdown()
 
 	// Normal watch with http addr set, should succeed
-	newConf := *a.config
+	newConf := *a.config()
 	newConf.Watches = []map[string]interface{}{
 		{
 			"type": "key",
@@ -4000,7 +4000,7 @@ func TestAgent_reloadWatchesHTTPS(t *testing.T) {
 	defer a.Shutdown()
 
 	// Normal watch with http addr set, should succeed
-	newConf := *a.config
+	newConf := *a.config()
 	newConf.Watches = []map[string]interface{}{
 		{
 			"type": "key",
@@ -6393,7 +6393,7 @@ func TestAgent_checkServerLastSeen(t *testing.T) {
 
 	// Test that a server with a 7d old last seen timestamp is treated as an error.
 	t.Run("TestIsLastSeenStaleErr", func(t *testing.T) {
-		agent.config.ServerRejoinAgeMax = time.Hour
+		agent.config().ServerRejoinAgeMax = time.Hour
 
 		readFn := func(filename string) (*consul.ServerMetadata, error) {
 			return &consul.ServerMetadata{
@@ -6408,7 +6408,7 @@ func TestAgent_checkServerLastSeen(t *testing.T) {
 
 	// Test that a server with a 6h old last seen timestamp is not treated as an error.
 	t.Run("TestNoErr", func(t *testing.T) {
-		agent.config.ServerRejoinAgeMax = 24 * 7 * time.Hour
+		agent.config().ServerRejoinAgeMax = 24 * 7 * time.Hour
 
 		readFn := func(filename string) (*consul.ServerMetadata, error) {
 			return &consul.ServerMetadata{

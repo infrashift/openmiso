@@ -16,6 +16,7 @@ import (
 	testinf "github.com/infrashift/openmiso/lib/testinf"
 	"github.com/stretchr/testify/require"
 
+	"github.com/infrashift/openmiso/agent/configentry"
 	"github.com/infrashift/openmiso/agent/proxycfg"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/envoyextensions/xdscommon"
@@ -491,9 +492,22 @@ func TestListenersFromSnapshot(t *testing.T) {
 			// In Consul 1.16.3, this case changed a copy of each upstream, so the
 			// changes had no effect. The golden file has the default upstreams.
 			// The bug register has a row: no test covers the upstream defaults.
+			// The config entry code merges the central upstream defaults
+			// into the upstream. The chain of db has only defaults, so the
+			// protocol of the upstream config sets the listener filter.
 			name: "connect-proxy-upstream-defaults",
 			create: func(t testinf.T) *proxycfg.ConfigSnapshot {
-				return proxycfg.TestConfigSnapshot(t, nil, nil)
+				return proxycfg.TestConfigSnapshot(t, func(ns *structs.NodeService) {
+					defaults := &structs.ServiceConfigResponse{
+						UpstreamConfigs: structs.OpaqueUpstreamConfigs{{
+							Upstream: structs.PeeredServiceName{ServiceName: structs.NewServiceName("db", nil)},
+							Config:   map[string]interface{}{"protocol": "http"},
+						}},
+					}
+					merged, err := configentry.MergeServiceConfig(defaults, ns)
+					require.NoError(t, err)
+					*ns = *merged
+				}, nil)
 			},
 		},
 		{

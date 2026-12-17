@@ -143,51 +143,15 @@ func sidecarServiceFromNodeService(ns *structs.NodeService, token string) (*stru
 // sidecarPortFromServiceIDLocked is used to allocate a unique port for a sidecar proxy.
 // This is called immediately before registration to avoid value collisions. This function assumes the state lock is already held.
 func (a *Agent) sidecarPortFromServiceIDLocked(sidecarCompoundServiceID structs.ServiceID) (int, error) {
-	sidecarPort := 0
+	// Read the configuration one time, so that a reload does not change the
+	// range during the search.
+	cfg := a.config()
+	minPort, maxPort := cfg.ConnectSidecarMinPort, cfg.ConnectSidecarMaxPort
 
 	// Allocate port if needed (min and max inclusive).
-	rangeLen := a.config.ConnectSidecarMaxPort - a.config.ConnectSidecarMinPort + 1
-	if sidecarPort < 1 && a.config.ConnectSidecarMinPort > 0 && rangeLen > 0 {
-		// This did pick at random which was simpler but consul reload would assign
-		// new ports to all the sidecars since it unloads all state and
-		// re-populates. It also made this more difficult to test (have to pin the
-		// range to one etc.). Instead we assign sequentially, but rather than N^2
-		// lookups, just iterated services once and find the set of used ports in
-		// allocation range. We could maintain this state permanently in agent but
-		// it doesn't seem to be necessary - even with thousands of services this is
-		// not expensive to compute.
-		usedPorts := make(map[int]struct{})
-		for _, otherNS := range a.State.AllServices() {
-			// Check if other port is in auto-assign range
-			if otherNS.Port >= a.config.ConnectSidecarMinPort &&
-				otherNS.Port <= a.config.ConnectSidecarMaxPort {
-				if otherNS.CompoundServiceID() == sidecarCompoundServiceID {
-					// This sidecar is already registered with an auto-port and is just
-					// being updated so pick the same port as before rather than allocate
-					// a new one.
-					sidecarPort = otherNS.Port
-					break
-				}
-				usedPorts[otherNS.Port] = struct{}{}
-			}
-			// Note that the proxy might already be registered with a port that was
-			// not in the auto range or the auto range has moved. In either case we
-			// want to allocate a new one so it's no different from ignoring that it
-			// already exists as we do now.
-		}
-
-		// Check we still need to assign a port and didn't find we already had one
-		// allocated.
-		if sidecarPort < 1 {
-			// Iterate until we find lowest unused port
-			for p := a.config.ConnectSidecarMinPort; p <= a.config.ConnectSidecarMaxPort; p++ {
-				_, used := usedPorts[p]
-				if !used {
-					sidecarPort = p
-					break
-				}
-			}
-		}
+	sidecarPort := 0
+	if minPort > 0 && maxPort-minPort+1 > 0 {
+		sidecarPort = a.findSidecarPort(sidecarCompoundServiceID, minPort, maxPort)
 	}
 	// If no ports left (or auto ports disabled) fail
 	if sidecarPort < 1 {
@@ -195,16 +159,49 @@ func (a *Agent) sidecarPortFromServiceIDLocked(sidecarCompoundServiceID structs.
 		// `-1`. In this case don't show the actual values since we don't know what
 		// was actually in config (zero or negative) and it might be confusing, we
 		// just know they explicitly disabled auto assignment.
-		if a.config.ConnectSidecarMinPort < 1 || a.config.ConnectSidecarMaxPort < 1 {
+		if minPort < 1 || maxPort < 1 {
 			return 0, fmt.Errorf("no port provided for sidecar_service " +
 				"and auto-assignment disabled in config")
 		}
 		return 0, fmt.Errorf("no port provided for sidecar_service and none "+
-			"left in the configured range [%d, %d]", a.config.ConnectSidecarMinPort,
-			a.config.ConnectSidecarMaxPort)
+			"left in the configured range [%d, %d]", minPort, maxPort)
 	}
 
 	return sidecarPort, nil
+}
+
+// findSidecarPort gives the port of the sidecar in the range [minPort,
+// maxPort]. A sidecar that already has a port in the range keeps it. Else the
+// result is the lowest unused port, or 0 when the range has no free port.
+//
+// A random port is not used, because a reload removes all state and adds it
+// again. Then each sidecar gets a new port, and a test must fix the range. So
+// the function gives the ports in sequence. It reads the services one time and
+// finds the used ports in the range. The cost is low, also for thousands of
+// services, so the agent does not keep this state.
+func (a *Agent) findSidecarPort(sidecarCompoundServiceID structs.ServiceID, minPort, maxPort int) int {
+	usedPorts := make(map[int]struct{})
+	for _, otherNS := range a.State.AllServices() {
+		// The proxy can have a port outside the range, for example after a
+		// change of the range. Then the proxy gets a new port.
+		if otherNS.Port < minPort || otherNS.Port > maxPort {
+			continue
+		}
+		if otherNS.CompoundServiceID() == sidecarCompoundServiceID {
+			// The sidecar has an automatic port from an earlier registration.
+			// An update keeps that port.
+			return otherNS.Port
+		}
+		usedPorts[otherNS.Port] = struct{}{}
+	}
+
+	// Iterate until we find lowest unused port
+	for p := minPort; p <= maxPort; p++ {
+		if _, used := usedPorts[p]; !used {
+			return p
+		}
+	}
+	return 0
 }
 
 func sidecarDefaultChecks(sidecarID string, sidecarAddress string, proxyServiceAddress string, port int) []*structs.CheckType {

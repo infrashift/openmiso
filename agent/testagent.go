@@ -425,16 +425,18 @@ func (a *TestAgent) Client() *api.Client {
 // DNSDisableCompression disables compression for all started DNS servers.
 func (a *TestAgent) DNSDisableCompression(b bool) {
 	for _, srv := range a.dnsServers {
-		a.config.DNSDisableCompression = b
-		srv.ReloadConfig(a.config)
+		a.config().DNSDisableCompression = b
+		if err := srv.ReloadConfig(a.config()); err != nil {
+			a.logger.Warn("failed to reload the DNS server configuration", "error", err)
+		}
 	}
 }
 
 // FIXME: this should t.Fatal on error, not panic.
 // TODO: rename to newConsulConfig
-// TODO: remove TestAgent receiver, accept a.Agent.config as an arg
+// TODO: remove TestAgent receiver, accept a.Agent.config() as an arg
 func (a *TestAgent) consulConfig() *consul.Config {
-	c, err := newConsulConfig(a.Agent.config, a.Agent.logger)
+	c, err := newConsulConfig(a.config(), a.logger)
 	if err != nil {
 		panic(err)
 	}

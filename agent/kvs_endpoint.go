@@ -208,18 +208,18 @@ func (s *HTTPHandlers) KVSPut(resp http.ResponseWriter, req *http.Request, args 
 	}
 
 	// Check the content-length
-	if req.ContentLength > int64(s.agent.config.KVMaxValueSize) {
+	if req.ContentLength > sizeLimit(s.agent.config().KVMaxValueSize) {
 		return nil, HTTPError{
 			StatusCode: http.StatusRequestEntityTooLarge,
 			Reason: fmt.Sprintf("Request body(%d bytes) too large, max size: %d bytes. See %s.",
-				req.ContentLength, s.agent.config.KVMaxValueSize, "https://www.consul.io/docs/agent/config/config-files#kv_max_value_size"),
+				req.ContentLength, s.agent.config().KVMaxValueSize, "https://www.consul.io/docs/agent/config/config-files#kv_max_value_size"),
 		}
 	}
 
 	// Copy the value. A chunked request has no Content-Length, so read one
 	// byte more than the limit to find a value that is too large
 	// (CVE-2025-11374).
-	maxValue := clampToInt64(s.agent.config.KVMaxValueSize)
+	maxValue := clampToInt64(s.agent.config().KVMaxValueSize)
 	readLimit := maxValue
 	if readLimit < math.MaxInt64 {
 		readLimit++

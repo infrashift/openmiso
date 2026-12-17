@@ -152,8 +152,13 @@ func (s *handlerTerminatingGateway) handleServiceUpdate(u UpdateEvent, snap *Con
 		if !ok {
 			return fmt.Errorf("invalid type for response: %T", u.Result)
 		}
-		if len(resp.Bundles) > 0 {
-			tg.InboundPeerTrustBundles[serviceNameFromID(u.CorrelationID, peerTrustBundleIDPrefix)] = resp.Bundles
+		// The same rule as for a connect proxy: an empty list removes the old
+		// bundles of the service.
+		sn := serviceNameFromID(u.CorrelationID, peerTrustBundleIDPrefix)
+		if len(resp.Bundles) == 0 {
+			delete(tg.InboundPeerTrustBundles, sn)
+		} else {
+			tg.InboundPeerTrustBundles[sn] = resp.Bundles
 		}
 	default:
 		// Ignore the other watches.

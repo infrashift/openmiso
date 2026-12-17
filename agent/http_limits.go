@@ -30,10 +30,10 @@ const defaultContentType = "text/plain; charset=utf-8"
 // txn_max_req_len. So each valid KV request and each valid txn request fits.
 func (s *HTTPHandlers) requestBodyLimit() int64 {
 	limit := minRequestBodyLimit
-	if kv := clampToInt64(s.agent.config.KVMaxValueSize); kv > limit {
+	if kv := clampToInt64(s.agent.config().KVMaxValueSize); kv > limit {
 		limit = kv
 	}
-	if txn := clampToInt64(s.agent.config.TxnMaxReqLen); txn > limit {
+	if txn := clampToInt64(s.agent.config().TxnMaxReqLen); txn > limit {
 		limit = txn
 	}
 	assert.That(limit >= minRequestBodyLimit, "the body limit must not be below the minimum")

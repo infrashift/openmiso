@@ -416,10 +416,10 @@ func TestHandleRemoteExecFailed(t *testing.T) {
 
 func makeRexecSession(t *testing.T, a *Agent, token string) string {
 	args := structs.SessionRequest{
-		Datacenter: a.config.Datacenter,
+		Datacenter: a.config().Datacenter,
 		Op:         structs.SessionCreate,
 		Session: structs.Session{
-			Node:      a.config.NodeName,
+			Node:      a.config().NodeName,
 			LockDelay: 15 * time.Second,
 		},
 		WriteRequest: structs.WriteRequest{
@@ -435,7 +435,7 @@ func makeRexecSession(t *testing.T, a *Agent, token string) string {
 
 func destroySession(t *testing.T, a *Agent, session string, token string) {
 	args := structs.SessionRequest{
-		Datacenter: a.config.Datacenter,
+		Datacenter: a.config().Datacenter,
 		Op:         structs.SessionDestroy,
 		Session: structs.Session{
 			ID: session,
@@ -452,7 +452,7 @@ func destroySession(t *testing.T, a *Agent, session string, token string) {
 
 func setKV(a *Agent, key string, val []byte, token string) error {
 	write := structs.KVSRequest{
-		Datacenter: a.config.Datacenter,
+		Datacenter: a.config().Datacenter,
 		Op:         api.KVSet,
 		DirEnt: structs.DirEntry{
 			Key:   key,
@@ -471,7 +471,7 @@ func setKV(a *Agent, key string, val []byte, token string) error {
 
 func getKV(a *Agent, key string, token string) (*structs.DirEntry, error) {
 	req := structs.KeyRequest{
-		Datacenter: a.config.Datacenter,
+		Datacenter: a.config().Datacenter,
 		Key:        key,
 		QueryOptions: structs.QueryOptions{
 			Token: token,

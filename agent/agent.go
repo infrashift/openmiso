@@ -221,8 +221,10 @@ type Agent struct {
 	// TODO: remove fields that are already in BaseDeps
 	baseDeps BaseDeps
 
-	// config is the agent configuration.
-	config *config.RuntimeConfig
+	// configPtr holds the agent configuration. A reload puts a new
+	// configuration in place while other goroutines read it, so read it only
+	// with config().
+	configPtr atomic.Pointer[config.RuntimeConfig]
 
 	// Used for writing our logs
 	logger *slog.Logger
@@ -471,11 +473,11 @@ func New(bd BaseDeps) (*Agent, error) {
 		tokens:          bd.Tokens,
 		logger:          bd.Logger,
 		tlsConfigurator: bd.TLSConfigurator,
-		config:          bd.RuntimeConfig,
 		cache:           bd.Cache,
 		leafCertManager: bd.LeafCertManager,
 		routineManager:  routine.NewManager(bd.Logger),
 	}
+	a.configPtr.Store(bd.RuntimeConfig)
 
 	// TODO: create rpcClientHealth in BaseDeps once NetRPC is available without Agent
 	conn, err := bd.GRPCConnPool.ClientConn(bd.RuntimeConfig.Datacenter)
@@ -493,8 +495,8 @@ func New(bd BaseDeps) (*Agent, error) {
 				Conn:   conn,
 				Logger: logging.Named(bd.Logger, "rpcclient.health"),
 			},
-			UseStreamingBackend: a.config.UseStreamingBackend,
-			QueryOptionDefaults: config.ApplyDefaultQueryOptions(a.config),
+			UseStreamingBackend: a.config().UseStreamingBackend,
+			QueryOptionDefaults: config.ApplyDefaultQueryOptions(a.config()),
 		},
 	}
 
@@ -512,7 +514,7 @@ func New(bd BaseDeps) (*Agent, error) {
 				Conn:   conn,
 				Logger: logging.Named(bd.Logger, "rpcclient.configentry"),
 			},
-			QueryOptionDefaults: config.ApplyDefaultQueryOptions(a.config),
+			QueryOptionDefaults: config.ApplyDefaultQueryOptions(a.config()),
 		},
 	}
 
@@ -563,7 +565,7 @@ func New(bd BaseDeps) (*Agent, error) {
 func (a *Agent) GetConfig() *config.RuntimeConfig {
 	a.stateLock.Lock()
 	defer a.stateLock.Unlock()
-	return a.config
+	return a.config()
 }
 
 // LocalConfig takes a config.RuntimeConfig and maps the fields to a local.Config
@@ -585,6 +587,13 @@ func LocalConfig(cfg *config.RuntimeConfig) *local.Config {
 	return &lc
 }
 
+// config gives the agent configuration. A reload can put a new configuration
+// in place at each time. A caller that reads more than one field for one
+// decision must keep the result in a variable.
+func (a *Agent) config() *config.RuntimeConfig {
+	return a.configPtr.Load()
+}
+
 // Start verifies its configuration and runs an agent's various subprocesses.
 func (a *Agent) Start(ctx context.Context) error {
 	a.stateLock.Lock()
@@ -600,13 +609,13 @@ func (a *Agent) Start(ctx context.Context) error {
 	// Copy over the existing node id. This cannot be
 	// changed while running, but this prevents
 	// breaking some existing behavior.
-	c.NodeID = a.config.NodeID
+	c.NodeID = a.config().NodeID
 	// Overwrite the configuration.
-	a.config = c
+	a.configPtr.Store(c)
 
 	a.enableDebug.Store(c.EnableDebug)
 
-	if tlsErr := a.tlsConfigurator.Update(&a.config.TLS); tlsErr != nil {
+	if tlsErr := a.tlsConfigurator.Update(&a.config().TLS); tlsErr != nil {
 		return fmt.Errorf("Failed to load TLS configurations after applying auto-config settings: %w", tlsErr)
 	}
 
@@ -621,14 +630,14 @@ func (a *Agent) Start(ctx context.Context) error {
 	// regular and on-demand state synchronizations (anti-entropy).
 	a.sync = ae.NewStateSyncer(a.State, c.AEInterval, a.shutdownCh, a.logger)
 
-	err = validateFIPSConfig(a.config)
+	err = validateFIPSConfig(a.config())
 	if err != nil {
 		// Log warning, rather than force breaking
 		a.logger.Warn("FIPS 140-2 Compliance", "issue", err)
 	}
 
 	// create the config for the rpc server/client
-	consulCfg, err := newConsulConfig(a.config, a.logger)
+	consulCfg, err := newConsulConfig(a.config(), a.logger)
 	if err != nil {
 		return err
 	}
@@ -683,10 +692,10 @@ func (a *Agent) Start(ctx context.Context) error {
 			a.tlsConfigurator,
 			incomingRPCLimiter,
 			keepalive.ServerParameters{
-				Time:    a.config.GRPCKeepaliveInterval,
-				Timeout: a.config.GRPCKeepaliveTimeout,
+				Time:    a.config().GRPCKeepaliveInterval,
+				Timeout: a.config().GRPCKeepaliveTimeout,
 			},
-			grpc.ConnectionTimeout(a.config.GRPCHandshakeTimeout),
+			grpc.ConnectionTimeout(a.config().GRPCHandshakeTimeout),
 		)
 
 		server, err := consul.NewServer(consulCfg, a.baseDeps.Deps, a.externalGRPCServer, incomingRPCLimiter, serverLogger)
@@ -696,12 +705,12 @@ func (a *Agent) Start(ctx context.Context) error {
 		incomingRPCLimiter.Register(server)
 		a.delegate = server
 
-		if a.config.PeeringEnabled && a.config.ConnectEnabled {
+		if a.config().PeeringEnabled && a.config().ConnectEnabled {
 			d := servercert.Deps{
 				Logger: logging.Named(a.logger, "server.cert-manager"),
 				Config: servercert.Config{
-					Datacenter:  a.config.Datacenter,
-					ACLsEnabled: a.config.ACLsEnabled,
+					Datacenter:  a.config().Datacenter,
+					ACLsEnabled: a.config().ACLsEnabled,
 				},
 				LeafCertManager: a.leafCertManager,
 				GetStore:        func() servercert.Store { return server.FSM().State() },
@@ -719,10 +728,10 @@ func (a *Agent) Start(ctx context.Context) error {
 			a.tlsConfigurator,
 			rpcRate.NullRequestLimitsHandler(),
 			keepalive.ServerParameters{
-				Time:    a.config.GRPCKeepaliveInterval,
-				Timeout: a.config.GRPCKeepaliveTimeout,
+				Time:    a.config().GRPCKeepaliveInterval,
+				Timeout: a.config().GRPCKeepaliveTimeout,
 			},
-			grpc.ConnectionTimeout(a.config.GRPCHandshakeTimeout),
+			grpc.ConnectionTimeout(a.config().GRPCHandshakeTimeout),
 		)
 
 		client, err := consul.NewClient(consulCfg, a.baseDeps.Deps)
@@ -762,13 +771,13 @@ func (a *Agent) Start(ctx context.Context) error {
 	}
 
 	var intentionDefaultAllow bool
-	switch a.config.ACLResolverSettings.ACLDefaultPolicy {
+	switch a.config().ACLResolverSettings.ACLDefaultPolicy {
 	case "allow":
 		intentionDefaultAllow = true
 	case "deny":
 		intentionDefaultAllow = false
 	default:
-		return fmt.Errorf("unexpected ACL default policy value of %q", a.config.ACLResolverSettings.ACLDefaultPolicy)
+		return fmt.Errorf("unexpected ACL default policy value of %q", a.config().ACLResolverSettings.ACLDefaultPolicy)
 	}
 
 	go a.baseDeps.ViewStore.Run(&lib.StopChannelContext{StopCh: a.shutdownCh})
@@ -778,18 +787,18 @@ func (a *Agent) Start(ctx context.Context) error {
 		DataSources: a.proxyDataSources(),
 		Logger:      logging.Named(a.logger, logging.ProxyConfig),
 		Source: &structs.QuerySource{
-			Datacenter:    a.config.Datacenter,
-			Segment:       a.config.SegmentName,
-			Node:          a.config.NodeName,
-			NodePartition: a.config.PartitionOrEmpty(),
+			Datacenter:    a.config().Datacenter,
+			Segment:       a.config().SegmentName,
+			Node:          a.config().NodeName,
+			NodePartition: a.config().PartitionOrEmpty(),
 		},
 		DNSConfig: proxycfg.DNSConfig{
-			Domain:    a.config.DNSDomain,
-			AltDomain: a.config.DNSAltDomain,
+			Domain:    a.config().DNSDomain,
+			AltDomain: a.config().DNSAltDomain,
 		},
 		TLSConfigurator:       a.tlsConfigurator,
 		IntentionDefaultAllow: intentionDefaultAllow,
-		UpdateRateLimit:       a.config.XDSUpdateRateLimit,
+		UpdateRateLimit:       a.config().XDSUpdateRateLimit,
 	})
 	if err != nil {
 		return err
@@ -802,8 +811,8 @@ func (a *Agent) Start(ctx context.Context) error {
 			State:           a.State,
 			Logger:          logging.Named(logging.Named(a.logger, logging.ProxyConfig), "agent-state"),
 			Tokens:          a.baseDeps.Tokens,
-			NodeName:        a.config.NodeName,
-			ResyncFrequency: a.config.LocalProxyConfigResyncInterval,
+			NodeName:        a.config().NodeName,
+			ResyncFrequency: a.config().LocalProxyConfigResyncInterval,
 		},
 	)
 
@@ -837,10 +846,10 @@ func (a *Agent) Start(ctx context.Context) error {
 
 	// Configure the http connection limiter.
 	a.httpConnLimiter.SetConfig(connlimit.Config{
-		MaxConnsPerClientIP: a.config.HTTPMaxConnsPerClient,
+		MaxConnsPerClientIP: a.config().HTTPMaxConnsPerClient,
 	})
 	a.grpcConnLimiter.SetConfig(connlimit.Config{
-		MaxConnsPerClientIP: a.config.GRPCMaxConnsPerClient,
+		MaxConnsPerClientIP: a.config().GRPCMaxConnsPerClient,
 	})
 
 	// Create listeners and unstarted servers; see comment on listenHTTP why
@@ -863,14 +872,15 @@ func (a *Agent) Start(ctx context.Context) error {
 	// Start a goroutine to terminate excess xDS sessions.
 	go a.baseDeps.XDSStreamLimiter.Run(&lib.StopChannelContext{StopCh: a.shutdownCh})
 
-	// register watches
-	if err := a.reloadWatches(a.config); err != nil {
+	// register watches. The watches run until the agent stops, not until the
+	// context of Start ends, and a reload starts them again without a context.
+	if err := a.reloadWatches(a.config()); err != nil { //nolint:contextcheck // the watches outlive the context of Start.
 		return err
 	}
 
 	// start retry join
 	go a.retryJoinLAN()
-	if a.config.ServerMode {
+	if a.config().ServerMode {
 		go a.retryJoinWAN()
 	}
 
@@ -913,7 +923,7 @@ func (a *Agent) Failed() <-chan struct{} {
 }
 
 func (a *Agent) listenAndServeGRPC() error {
-	if len(a.config.GRPCAddrs) < 1 && len(a.config.GRPCTLSAddrs) < 1 {
+	if len(a.config().GRPCAddrs) < 1 && len(a.config().GRPCTLSAddrs) < 1 {
 		return nil
 	}
 	// TODO(agentless): rather than asserting the concrete type of delegate, we
@@ -921,7 +931,7 @@ func (a *Agent) listenAndServeGRPC() error {
 	var cfg xds.ProxyConfigSource = localproxycfg.NewConfigSource(a.proxyConfig)
 	if server, ok := a.delegate.(*consul.Server); ok {
 		catalogCfg := catalogproxycfg.NewConfigSource(&catalogproxycfg.Config{
-			NodeName:          a.config.NodeName,
+			NodeName:          a.config().NodeName,
 			LocalState:        a.State,
 			LocalConfigSource: cfg,
 			Manager:           a.proxyConfig,
@@ -936,7 +946,7 @@ func (a *Agent) listenAndServeGRPC() error {
 		cfg = catalogCfg
 	}
 	a.xdsServer = xds.NewServer(
-		a.config.NodeName,
+		a.config().NodeName,
 		logging.Named(a.logger, logging.Envoy),
 		cfg,
 		func(id string) (acl.Authorizer, error) {
@@ -981,15 +991,15 @@ func (a *Agent) listenAndServeGRPC() error {
 	}
 
 	// Only allow grpc to spawn with a plain-text listener.
-	if a.config.GRPCPort > 0 {
-		if err := start("grpc", a.config.GRPCAddrs, middleware.ProtocolPlaintext); err != nil {
+	if a.config().GRPCPort > 0 {
+		if err := start("grpc", a.config().GRPCAddrs, middleware.ProtocolPlaintext); err != nil {
 			closeListeners(listeners)
 			return err
 		}
 	}
 	// Only allow grpc_tls to spawn with a TLS listener.
-	if a.config.GRPCTLSPort > 0 {
-		if err := start("grpc_tls", a.config.GRPCTLSAddrs, middleware.ProtocolTLS); err != nil {
+	if a.config().GRPCTLSPort > 0 {
+		if err := start("grpc_tls", a.config().GRPCTLSAddrs, middleware.ProtocolTLS); err != nil {
 			closeListeners(listeners)
 			return err
 		}
@@ -998,9 +1008,9 @@ func (a *Agent) listenAndServeGRPC() error {
 }
 
 func (a *Agent) listenAndServeDNS() error {
-	notif := make(chan net.Addr, len(a.config.DNSAddrs))
-	errCh := make(chan error, len(a.config.DNSAddrs))
-	for _, addr := range a.config.DNSAddrs {
+	notif := make(chan net.Addr, len(a.config().DNSAddrs))
+	errCh := make(chan error, len(a.config().DNSAddrs))
+	for _, addr := range a.config().DNSAddrs {
 		// create server
 		s, err := NewDNSServer(a)
 		if err != nil {
@@ -1023,7 +1033,7 @@ func (a *Agent) listenAndServeDNS() error {
 	grpcDNS.NewServer(grpcDNS.Config{
 		Logger:      logging.Named(a.logger, "grpc-api.dns"),
 		DNSServeMux: s.mux,
-		LocalAddr:   grpcDNS.LocalAddr{IP: net.IPv4(127, 0, 0, 1), Port: a.config.GRPCPort},
+		LocalAddr:   grpcDNS.LocalAddr{IP: net.IPv4(127, 0, 0, 1), Port: a.config().GRPCPort},
 	}).Register(a.externalGRPCServer)
 
 	a.dnsServers = append(a.dnsServers, s)
@@ -1031,7 +1041,7 @@ func (a *Agent) listenAndServeDNS() error {
 	// wait for servers to be up
 	timeout := time.After(time.Second)
 	var merr *multierror.Error
-	for range a.config.DNSAddrs {
+	for range a.config().DNSAddrs {
 		select {
 		case addr := <-notif:
 			a.logger.Info("Started DNS server",
@@ -1132,7 +1142,7 @@ func (a *Agent) listenHTTP() ([]apiServer, error) {
 
 			srv := &HTTPHandlers{
 				agent:    a,
-				denylist: NewDenylist(a.config.HTTPBlockEndpoints),
+				denylist: NewDenylist(a.config().HTTPBlockEndpoints),
 			}
 			a.configReloaders = append(a.configReloaders, srv.ReloadConfig)
 			a.httpHandlers = srv
@@ -1146,11 +1156,11 @@ func (a *Agent) listenHTTP() ([]apiServer, error) {
 		return nil
 	}
 
-	if err := start("http", a.config.HTTPAddrs); err != nil {
+	if err := start("http", a.config().HTTPAddrs); err != nil {
 		closeListeners(ln)
 		return nil, err
 	}
-	if err := start("https", a.config.HTTPSAddrs); err != nil {
+	if err := start("https", a.config().HTTPSAddrs); err != nil {
 		closeListeners(ln)
 		return nil, err
 	}
@@ -1169,7 +1179,7 @@ func (a *Agent) newHTTPServer(proto, addr string, handler http.Handler, tlscfg *
 		Addr:              addr,
 		TLSConfig:         tlscfg,
 		Handler:           handler,
-		MaxHeaderBytes:    a.config.HTTPMaxHeaderBytes,
+		MaxHeaderBytes:    a.config().HTTPMaxHeaderBytes,
 		ReadHeaderTimeout: httpReadHeaderTimeout,
 	}
 	connLimitFn := a.httpConnLimiter.HTTPConnStateFuncWithDefault429Handler(10 * time.Millisecond)
@@ -1179,8 +1189,8 @@ func (a *Agent) newHTTPServer(proto, addr string, handler http.Handler, tlscfg *
 	}
 	// net/http also uses this limit for the TLS handshake. So the configured limit
 	// for the handshake must replace the default.
-	httpServer.ReadHeaderTimeout = a.config.HTTPSHandshakeTimeout
-	if err := setupHTTPS(httpServer, connLimitFn, a.config.HTTPSHandshakeTimeout); err != nil {
+	httpServer.ReadHeaderTimeout = a.config().HTTPSHandshakeTimeout
+	if err := setupHTTPS(httpServer, connLimitFn, a.config().HTTPSHandshakeTimeout); err != nil {
 		return nil, err
 	}
 	return httpServer, nil
@@ -1246,7 +1256,7 @@ func (a *Agent) listenSocket(path string) (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	user, group, mode := a.config.UnixSocketUser, a.config.UnixSocketGroup, a.config.UnixSocketMode
+	user, group, mode := a.config().UnixSocketUser, a.config().UnixSocketGroup, a.config().UnixSocketMode
 	if err := setFilePermissions(path, user, group, mode); err != nil {
 		return nil, fmt.Errorf("Failed setting up socket: %s", err)
 	}
@@ -1305,7 +1315,7 @@ func (a *Agent) reloadWatches(cfg *config.RuntimeConfig) error {
 
 	// Fire off a goroutine for each new watch plan.
 	for _, wp := range watchPlans {
-		config, err := a.config.APIConfig(true)
+		apiCfg, err := a.config().APIConfig(true)
 		if err != nil {
 			a.logger.Error("Failed to run watch", "error", err)
 			continue
@@ -1323,12 +1333,12 @@ func (a *Agent) reloadWatches(cfg *config.RuntimeConfig) error {
 			}
 			wp.Logger = logging.Named(a.logger, "watch")
 
-			addr := config.Address
-			if config.Scheme == "https" {
+			addr := apiCfg.Address
+			if apiCfg.Scheme == "https" {
 				addr = "https://" + addr
 			}
 
-			if err := wp.RunWithConfig(addr, config); err != nil {
+			if err := wp.RunWithConfig(addr, apiCfg); err != nil {
 				a.logger.Error("Failed to run watch", "error", err)
 			}
 		}(wp)
@@ -2048,10 +2058,11 @@ func (a *Agent) GetLANCoordinate() (lib.CoordinateSet, error) {
 // to the server. Closing the agent's shutdownChannel will cause this to exit.
 func (a *Agent) sendCoordinate() {
 OUTER:
+	// semscope: allow(NASA-P10-02) the loop runs until the agent stops
 	for {
-		rate := a.config.SyncCoordinateRateTarget
-		min := a.config.SyncCoordinateIntervalMin
-		intv := lib.RateScaledInterval(rate, min, len(a.LANMembersInAgentPartition()))
+		rate := a.config().SyncCoordinateRateTarget
+		minIntv := a.config().SyncCoordinateIntervalMin
+		intv := lib.RateScaledInterval(rate, minIntv, len(a.LANMembersInAgentPartition()))
 		intv = intv + lib.RandomStagger(intv)
 
 		select {
@@ -2076,8 +2087,8 @@ OUTER:
 			for segment, coord := range cs {
 				agentToken := a.tokens.AgentToken()
 				req := structs.CoordinateUpdateRequest{
-					Datacenter:     a.config.Datacenter,
-					Node:           a.config.NodeName,
+					Datacenter:     a.config().Datacenter,
+					Node:           a.config().NodeName,
 					Segment:        segment,
 					Coord:          coord,
 					EnterpriseMeta: *a.AgentEnterpriseMeta(),
@@ -2168,9 +2179,10 @@ func (a *Agent) emitVersionMetric() {
 }
 
 func (a *Agent) reapServices() {
+	// semscope: allow(NASA-P10-02) the loop runs until the agent stops
 	for {
 		select {
-		case <-time.After(a.config.CheckReapInterval):
+		case <-time.After(a.config().CheckReapInterval):
 			a.reapServicesInternal()
 
 		case <-a.shutdownCh:
@@ -2194,7 +2206,7 @@ type persistedService struct {
 }
 
 func (a *Agent) makeServiceFilePath(svcID structs.ServiceID) string {
-	return filepath.Join(a.config.DataDir, servicesDir, svcID.StringHashSHA256())
+	return filepath.Join(a.config().DataDir, servicesDir, svcID.StringHashSHA256())
 }
 
 // persistService saves a service definition to a JSON file in the data dir
@@ -2228,7 +2240,7 @@ func (a *Agent) purgeService(serviceID structs.ServiceID) error {
 // persistCheck saves a check definition to the local agent's state directory
 func (a *Agent) persistCheck(check *structs.HealthCheck, chkType *structs.CheckType, source configSource) error {
 	cid := check.CompoundCheckID()
-	checkPath := filepath.Join(a.config.DataDir, checksDir, cid.StringHashSHA256())
+	checkPath := filepath.Join(a.config().DataDir, checksDir, cid.StringHashSHA256())
 
 	// Create the persisted check
 	wrapped := persistedCheck{
@@ -2248,7 +2260,7 @@ func (a *Agent) persistCheck(check *structs.HealthCheck, chkType *structs.CheckT
 
 // purgeCheck removes a persisted check definition file from the data dir
 func (a *Agent) purgeCheck(checkID structs.CheckID) error {
-	checkPath := filepath.Join(a.config.DataDir, checksDir, checkID.StringHashSHA256())
+	checkPath := filepath.Join(a.config().DataDir, checksDir, checkID.StringHashSHA256())
 	if _, err := os.Stat(checkPath); err == nil {
 		return os.Remove(checkPath)
 	}
@@ -2265,7 +2277,7 @@ type persistedServiceConfig struct {
 }
 
 func (a *Agent) makeServiceConfigFilePath(serviceID structs.ServiceID) string {
-	return filepath.Join(a.config.DataDir, serviceConfigDir, serviceID.StringHashSHA256())
+	return filepath.Join(a.config().DataDir, serviceConfigDir, serviceID.StringHashSHA256())
 }
 
 func (a *Agent) persistServiceConfig(serviceID structs.ServiceID, defaults *structs.ServiceConfigResponse) error {
@@ -2281,7 +2293,7 @@ func (a *Agent) persistServiceConfig(serviceID structs.ServiceID, defaults *stru
 		return err
 	}
 
-	dir := filepath.Join(a.config.DataDir, serviceConfigDir)
+	dir := filepath.Join(a.config().DataDir, serviceConfigDir)
 	configPath := a.makeServiceConfigFilePath(serviceID)
 
 	// Create the config dir if it doesn't exist
@@ -2303,7 +2315,7 @@ func (a *Agent) purgeServiceConfig(serviceID structs.ServiceID) error {
 func (a *Agent) readPersistedServiceConfigs() (map[structs.ServiceID]*structs.ServiceConfigResponse, error) {
 	out := make(map[structs.ServiceID]*structs.ServiceConfigResponse)
 
-	configDir := filepath.Join(a.config.DataDir, serviceConfigDir)
+	configDir := filepath.Join(a.config().DataDir, serviceConfigDir)
 	files, err := os.ReadDir(configDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -2416,7 +2428,7 @@ func (a *Agent) addServiceLocked(req addServiceLockedRequest) error {
 		return err
 	}
 
-	if a.config.EnableCentralServiceConfig && (req.Service.IsSidecarProxy() || req.Service.IsGateway()) {
+	if a.config().EnableCentralServiceConfig && (req.Service.IsSidecarProxy() || req.Service.IsGateway()) {
 		return a.serviceManager.AddService(req)
 	}
 
@@ -2541,7 +2553,7 @@ func (a *Agent) addServiceInternal(req addServiceInternalRequest) error {
 		}
 
 		check := &structs.HealthCheck{
-			Node:           a.config.NodeName,
+			Node:           a.config().NodeName,
 			CheckID:        types.CheckID(checkID),
 			Name:           name,
 			Interval:       intervalStr,
@@ -2600,7 +2612,7 @@ func (a *Agent) addServiceInternal(req addServiceInternalRequest) error {
 			return err
 		}
 
-		if persist && a.config.DataDir != "" {
+		if persist && a.config().DataDir != "" {
 			if err := a.persistCheck(checks[i], req.chkTypes[i], source); err != nil {
 				a.cleanupRegistration(cleanupServices, cleanupChecks)
 				return err
@@ -2624,7 +2636,7 @@ func (a *Agent) addServiceInternal(req addServiceInternalRequest) error {
 		a.resetExposedChecks(psid)
 	}
 
-	if req.persistServiceConfig && a.config.DataDir != "" {
+	if req.persistServiceConfig && a.config().DataDir != "" {
 		var err error
 		if req.persistServiceDefaults != nil {
 			err = a.persistServiceConfig(service.CompoundServiceID(), req.persistServiceDefaults)
@@ -2639,7 +2651,7 @@ func (a *Agent) addServiceInternal(req addServiceInternalRequest) error {
 	}
 
 	// Persist the service to a file
-	if persist && a.config.DataDir != "" {
+	if persist && a.config().DataDir != "" {
 		if req.persistService == nil {
 			req.persistService = service
 		}
@@ -2810,7 +2822,7 @@ func (a *Agent) removeServiceLocked(serviceID structs.ServiceID, persist bool) e
 	}
 
 	// Shut down the config watch in the service manager if enabled.
-	if a.config.EnableCentralServiceConfig {
+	if a.config().EnableCentralServiceConfig {
 		a.serviceManager.RemoveService(serviceID)
 	}
 
@@ -2928,7 +2940,7 @@ func (a *Agent) addCheckLocked(check *structs.HealthCheck, chkType *structs.Chec
 	}
 
 	// Persist the check
-	if persist && a.config.DataDir != "" {
+	if persist && a.config().DataDir != "" {
 		return a.persistCheck(check, chkType, source)
 	}
 
@@ -2946,11 +2958,11 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 		}
 
 		if chkType.IsScript() {
-			if source == ConfigSourceLocal && !a.config.EnableLocalScriptChecks {
+			if source == ConfigSourceLocal && !a.config().EnableLocalScriptChecks {
 				return fmt.Errorf("Scripts are disabled on this agent; to enable, configure 'enable_script_checks' or 'enable_local_script_checks' to true")
 			}
 
-			if source == ConfigSourceRemote && !a.config.EnableRemoteScriptChecks {
+			if source == ConfigSourceRemote && !a.config().EnableRemoteScriptChecks {
 				return fmt.Errorf("Scripts are disabled on this agent from remote calls; to enable, configure 'enable_script_checks' to true")
 			}
 		}
@@ -2964,7 +2976,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 
 	// Check if already registered
 	if chkType != nil {
-		maxOutputSize := a.config.CheckOutputMaxSize
+		maxOutputSize := a.config().CheckOutputMaxSize
 		if maxOutputSize == 0 {
 			maxOutputSize = checks.DefaultBufSize
 		}
@@ -3310,7 +3322,7 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 			}
 
 			var rpcReq structs.NodeSpecificRequest
-			rpcReq.Datacenter = a.config.Datacenter
+			rpcReq.Datacenter = a.config().Datacenter
 			rpcReq.EnterpriseMeta = *a.AgentEnterpriseMeta()
 
 			// The token to set is really important. The behavior below follows
@@ -3351,11 +3363,11 @@ func (a *Agent) addCheck(check *structs.HealthCheck, chkType *structs.CheckType,
 
 		if chkType.DeregisterCriticalServiceAfter > 0 {
 			timeout := chkType.DeregisterCriticalServiceAfter
-			if timeout < a.config.CheckDeregisterIntervalMin {
-				timeout = a.config.CheckDeregisterIntervalMin
+			if timeout < a.config().CheckDeregisterIntervalMin {
+				timeout = a.config().CheckDeregisterIntervalMin
 				a.logger.Warn("check has deregister interval below minimum",
 					"check", cid.String(),
-					"minimum_interval", a.config.CheckDeregisterIntervalMin,
+					"minimum_interval", a.config().CheckDeregisterIntervalMin,
 				)
 			}
 			a.checkReapAfter[cid] = timeout
@@ -3441,7 +3453,7 @@ func (a *Agent) ServiceHTTPBasedChecks(serviceID structs.ServiceID) []structs.Ch
 
 // AdvertiseAddrLAN returns the AdvertiseAddrLAN config value
 func (a *Agent) AdvertiseAddrLAN() string {
-	return a.config.AdvertiseAddrLAN.String()
+	return a.config().AdvertiseAddrLAN.String()
 }
 
 func (a *Agent) cancelCheckMonitors(checkID structs.CheckID) {
@@ -3500,7 +3512,7 @@ func (a *Agent) updateTTLCheck(checkID structs.CheckID, status, output string) e
 	outputTruncated := check.SetStatus(status, output)
 
 	// We don't write any files in dev mode so bail here.
-	if a.config.DataDir == "" {
+	if a.config().DataDir == "" {
 		return nil
 	}
 
@@ -3533,7 +3545,7 @@ func (a *Agent) persistCheckState(check *checks.CheckTTL, status, output string)
 	}
 
 	// Create the state dir if it doesn't exist
-	dir := filepath.Join(a.config.DataDir, checkStateDir)
+	dir := filepath.Join(a.config().DataDir, checkStateDir)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("failed creating check state dir %q: %s", dir, err)
 	}
@@ -3559,29 +3571,29 @@ func (a *Agent) persistCheckState(check *checks.CheckTTL, status, output string)
 func (a *Agent) loadCheckState(check *structs.HealthCheck) error {
 	cid := check.CompoundCheckID()
 	// Try to read the persisted state for this check
-	file := filepath.Join(a.config.DataDir, checkStateDir, cid.StringHashSHA256())
-	buf, err := os.ReadFile(file)
+	statePath := filepath.Join(a.config().DataDir, checkStateDir, cid.StringHashSHA256())
+	buf, err := os.ReadFile(statePath) //nolint:gosec // G304: the agent makes the path from its data directory and a hash.
 	if err != nil {
 		if os.IsNotExist(err) {
 			// try the md5 based name. This can be removed once we no longer support upgrades from versions that use MD5 hashing
-			oldFile := filepath.Join(a.config.DataDir, checkStateDir, cid.StringHashMD5())
+			oldFile := filepath.Join(a.config().DataDir, checkStateDir, cid.StringHashMD5())
 			buf, err = os.ReadFile(oldFile)
 			if err != nil {
 				if os.IsNotExist(err) {
 					return nil
 				} else {
-					return fmt.Errorf("failed reading check state %q: %w", file, err)
+					return fmt.Errorf("failed reading check state %q: %w", statePath, err)
 				}
 			}
-			if err := os.Rename(oldFile, file); err != nil {
+			if renameErr := os.Rename(oldFile, statePath); renameErr != nil {
 				a.logger.Error("Failed renaming check state",
 					"file", oldFile,
-					"targetFile", file,
-					"error", err,
+					"targetFile", statePath,
+					"error", renameErr,
 				)
 			}
 		} else {
-			return fmt.Errorf("failed reading file %q: %w", file, err)
+			return fmt.Errorf("failed reading file %q: %w", statePath, err)
 		}
 	}
 
@@ -3606,8 +3618,8 @@ func (a *Agent) loadCheckState(check *structs.HealthCheck) error {
 
 // purgeCheckState is used to purge the state of a check from the data dir
 func (a *Agent) purgeCheckState(checkID structs.CheckID) error {
-	file := filepath.Join(a.config.DataDir, checkStateDir, checkID.StringHashSHA256())
-	err := os.Remove(file)
+	statePath := filepath.Join(a.config().DataDir, checkStateDir, checkID.StringHashSHA256())
+	err := os.Remove(statePath) //nolint:gosec // G703: the agent makes the path from its data directory and a hash.
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -3625,15 +3637,15 @@ func (a *Agent) Stats() map[string]map[string]string {
 		stats["agent"][k] = v
 	}
 
-	revision := a.config.Revision
+	revision := a.config().Revision
 	if len(revision) > 8 {
 		revision = revision[:8]
 	}
 	stats["build"] = map[string]string{
 		"revision":         revision,
-		"version":          a.config.Version,
-		"version_metadata": a.config.VersionMetadata,
-		"prerelease":       a.config.VersionPrerelease,
+		"version":          a.config().Version,
+		"version_metadata": a.config().VersionMetadata,
+		"prerelease":       a.config().VersionPrerelease,
 	}
 
 	for outerKey, outerValue := range a.enterpriseStats() {
@@ -3652,7 +3664,7 @@ func (a *Agent) Stats() map[string]map[string]string {
 // storePid is used to write out our PID to a file if necessary
 func (a *Agent) storePid() error {
 	// Quit fast if no pidfile
-	pidPath := a.config.PidFile
+	pidPath := a.config().PidFile
 	if pidPath == "" {
 		return nil
 	}
@@ -3676,7 +3688,7 @@ func (a *Agent) storePid() error {
 // deletePid is used to delete our PID on exit
 func (a *Agent) deletePid() error {
 	// Quit fast if no pidfile
-	pidPath := a.config.PidFile
+	pidPath := a.config().PidFile
 	if pidPath == "" {
 		return nil
 	}
@@ -3771,7 +3783,7 @@ func (a *Agent) loadServices(conf *config.RuntimeConfig, snap map[structs.CheckI
 	}
 
 	// Load any persisted services
-	svcDir := filepath.Join(a.config.DataDir, servicesDir)
+	svcDir := filepath.Join(a.config().DataDir, servicesDir)
 	files, err := os.ReadDir(svcDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -3939,7 +3951,7 @@ func (a *Agent) loadChecks(conf *config.RuntimeConfig, snap map[structs.CheckID]
 	}
 
 	// Load any persisted checks
-	checkDir := filepath.Join(a.config.DataDir, checksDir)
+	checkDir := filepath.Join(a.config().DataDir, checksDir)
 	files, err := os.ReadDir(checkDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -3972,7 +3984,7 @@ func (a *Agent) loadChecks(conf *config.RuntimeConfig, snap map[structs.CheckID]
 		checkID := p.Check.CompoundCheckID()
 
 		// Rename files that used the old md5 hash to the new sha256 name; only needed when upgrading from 1.10 and before.
-		newPath := filepath.Join(a.config.DataDir, checksDir, checkID.StringHashSHA256())
+		newPath := filepath.Join(a.config().DataDir, checksDir, checkID.StringHashSHA256())
 		if file != newPath {
 			if err := os.Rename(file, newPath); err != nil {
 				a.logger.Error("Failed renaming check file",
@@ -4108,7 +4120,7 @@ func (a *Agent) EnableServiceMaintenance(serviceID structs.ServiceID, reason, to
 
 	// Create and register the critical health check
 	check := &structs.HealthCheck{
-		Node:           a.config.NodeName,
+		Node:           a.config().NodeName,
 		CheckID:        checkID.ID,
 		Name:           "Service Maintenance Mode",
 		Notes:          reason,
@@ -4159,7 +4171,7 @@ func (a *Agent) EnableNodeMaintenance(reason, token string) {
 
 	// Create and register the node maintenance check
 	check := &structs.HealthCheck{
-		Node:    a.config.NodeName,
+		Node:    a.config().NodeName,
 		CheckID: structs.NodeMaint,
 		Name:    "Node Maintenance Mode",
 		Notes:   reason,
@@ -4199,7 +4211,7 @@ func (a *Agent) reloadConfig(autoReload bool) error {
 	// copy over the existing node id, this cannot be
 	// changed while running anyways but this prevents
 	// breaking some existing behavior.
-	newCfg.NodeID = a.config.NodeID
+	newCfg.NodeID = a.config().NodeID
 
 	// if auto reload is enabled, make sure we have the right certs file watched.
 	if autoReload {
@@ -4207,9 +4219,9 @@ func (a *Agent) reloadConfig(autoReload bool) error {
 			oldCfg tlsutil.ProtocolConfig
 			newCfg tlsutil.ProtocolConfig
 		}{
-			{a.config.TLS.InternalRPC, newCfg.TLS.InternalRPC},
-			{a.config.TLS.GRPC, newCfg.TLS.GRPC},
-			{a.config.TLS.HTTPS, newCfg.TLS.HTTPS},
+			{a.config().TLS.InternalRPC, newCfg.TLS.InternalRPC},
+			{a.config().TLS.GRPC, newCfg.TLS.GRPC},
+			{a.config().TLS.HTTPS, newCfg.TLS.HTTPS},
 		} {
 			if f.oldCfg.KeyFile != f.newCfg.KeyFile {
 				a.configFileWatcher.Replace(f.oldCfg.KeyFile, f.newCfg.KeyFile)
@@ -4228,10 +4240,10 @@ func (a *Agent) reloadConfig(autoReload bool) error {
 				a.logger.Warn("Changes to your configuration were detected that for security reasons cannot be automatically applied by 'auto_reload_config'. Manually reload your configuration (e.g. with 'miso reload') to apply these changes.", "StaticRuntimeConfig", f.oldCfg, "StaticRuntimeConfig From file", f.newCfg)
 			}
 		}
-		if !reflect.DeepEqual(newCfg.StaticRuntimeConfig, a.config.StaticRuntimeConfig) {
-			a.logger.Warn("Changes to your configuration were detected that for security reasons cannot be automatically applied by 'auto_reload_config'. Manually reload your configuration (e.g. with 'miso reload') to apply these changes.", "StaticRuntimeConfig", a.config.StaticRuntimeConfig, "StaticRuntimeConfig From file", newCfg.StaticRuntimeConfig)
+		if !reflect.DeepEqual(newCfg.StaticRuntimeConfig, a.config().StaticRuntimeConfig) {
+			a.logger.Warn("Changes to your configuration were detected that for security reasons cannot be automatically applied by 'auto_reload_config'. Manually reload your configuration (e.g. with 'miso reload') to apply these changes.", "StaticRuntimeConfig", a.config().StaticRuntimeConfig, "StaticRuntimeConfig From file", newCfg.StaticRuntimeConfig)
 			// reset not reloadable fields
-			newCfg.StaticRuntimeConfig = a.config.StaticRuntimeConfig
+			newCfg.StaticRuntimeConfig = a.config().StaticRuntimeConfig
 		}
 	}
 
@@ -4260,7 +4272,7 @@ func (a *Agent) reloadConfigInternal(newCfg *config.RuntimeConfig) error {
 		logging.SetLevel(a.logger, logging.SlogLevel(logging.LevelFromString(newCfg.Logging.LogLevel)))
 	} else {
 		a.logger.Warn("Invalid log level in new configuration", "level", newCfg.Logging.LogLevel)
-		newCfg.Logging.LogLevel = a.config.Logging.LogLevel
+		newCfg.Logging.LogLevel = a.config().Logging.LogLevel
 	}
 
 	// Bulk update the services and checks
@@ -4373,10 +4385,10 @@ func (a *Agent) reloadConfigInternal(newCfg *config.RuntimeConfig) error {
 	a.proxyConfig.SetUpdateRateLimit(newCfg.XDSUpdateRateLimit)
 
 	a.enableDebug.Store(newCfg.EnableDebug)
-	a.config.EnableDebug = newCfg.EnableDebug
 
-	// update Agent config with new config
-	a.config = newCfg.DeepCopy()
+	// Put a copy of the new configuration in place. Do not change the old
+	// configuration, because other goroutines can read it now.
+	a.configPtr.Store(newCfg.DeepCopy())
 
 	return nil
 }
@@ -4587,8 +4599,8 @@ func (a *Agent) listenerPortLocked(svcID structs.ServiceID, checkID structs.Chec
 	}
 
 	var port int
-	for i := 0; i < a.config.ExposeMaxPort-a.config.ExposeMinPort; i++ {
-		port = a.config.ExposeMinPort + i
+	for i := 0; i < a.config().ExposeMaxPort-a.config().ExposeMinPort; i++ {
+		port = a.config().ExposeMinPort + i
 		if !allocated[port] {
 			a.exposedPorts[key] = port
 			break
@@ -4630,7 +4642,7 @@ func (a *Agent) proxyDataSources() proxycfg.DataSources {
 
 	if server, ok := a.delegate.(*consul.Server); ok {
 		deps := proxycfgglue.ServerDataSourceDeps{
-			Datacenter:     a.config.Datacenter,
+			Datacenter:     a.config().Datacenter,
 			EventPublisher: a.baseDeps.EventPublisher,
 			ViewStore:      a.baseDeps.ViewStore,
 			Logger:         logging.Named(a.logger, "proxycfg.server-data-sources"),
@@ -4648,7 +4660,7 @@ func (a *Agent) proxyDataSources() proxycfg.DataSources {
 		// for more details.
 		// sources.Health = proxycfgglue.ServerHealth(deps, proxycfgglue.ClientHealth(a.rpcClientHealth))
 		sources.Health = proxycfgglue.ServerHealthBlocking(deps, proxycfgglue.ClientHealth(a.rpcClientHealth))
-		sources.HTTPChecks = proxycfgglue.ServerHTTPChecks(deps, a.config.NodeName, proxycfgglue.CacheHTTPChecks(a.cache), a.State)
+		sources.HTTPChecks = proxycfgglue.ServerHTTPChecks(deps, a.config().NodeName, proxycfgglue.CacheHTTPChecks(a.cache), a.State)
 		sources.Intentions = proxycfgglue.ServerIntentions(deps)
 		sources.IntentionUpstreams = proxycfgglue.ServerIntentionUpstreams(deps)
 		sources.IntentionUpstreamsDestination = proxycfgglue.ServerIntentionUpstreamsDestination(deps)
@@ -4668,19 +4680,20 @@ func (a *Agent) proxyDataSources() proxycfg.DataSources {
 // persistServerMetadata periodically writes a server's metadata to a file
 // in the configured data directory.
 func (a *Agent) persistServerMetadata() {
-	file := filepath.Join(a.config.DataDir, consul.ServerMetadataFile)
+	metaPath := filepath.Join(a.config().DataDir, consul.ServerMetadataFile)
 
 	// Create a timer with no initial tick to allow metadata to be written immediately.
 	t := time.NewTimer(0)
 	defer t.Stop()
 
+	// semscope: allow(NASA-P10-02) the loop runs until the agent stops
 	for {
 		select {
 		case <-t.C:
 			// Reset the timer to the larger periodic interval.
 			t.Reset(1 * time.Hour)
 
-			f, err := consul.OpenServerMetadata(file)
+			f, err := consul.OpenServerMetadata(metaPath)
 			if err != nil {
 				a.logger.Error("failed to open existing server metadata", "error", err)
 				continue
@@ -4709,7 +4722,7 @@ func (a *Agent) persistServerMetadata() {
 // Example: if the server recorded a last seen timestamp of now-7d, and we configure a max age
 // of 3d, then we should prevent the server from rejoining.
 func (a *Agent) checkServerLastSeen(readFn consul.ServerMetadataReadFunc) error {
-	filename := filepath.Join(a.config.DataDir, consul.ServerMetadataFile)
+	filename := filepath.Join(a.config().DataDir, consul.ServerMetadataFile)
 
 	// Read server metadata file.
 	md, err := readFn(filename)
@@ -4721,7 +4734,7 @@ func (a *Agent) checkServerLastSeen(readFn consul.ServerMetadataReadFunc) error 
 		return fmt.Errorf("error reading server metadata: %w", err)
 	}
 
-	maxAge := a.config.ServerRejoinAgeMax
+	maxAge := a.config().ServerRejoinAgeMax
 	if md.IsLastSeenStale(maxAge) {
 		return fmt.Errorf("refusing to rejoin cluster because server has been offline for more than the configured server_rejoin_age_max (%s) - consider wiping your data dir", maxAge)
 	}

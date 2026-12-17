@@ -6,6 +6,7 @@ package agent
 import (
 	"encoding/base64"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -54,6 +55,15 @@ func decodeValue(rawKV interface{}) error {
 	return nil
 }
 
+// sizeLimit gives a size limit of the configuration as an int64, which the
+// HTTP code uses. A limit above math.MaxInt64 becomes math.MaxInt64.
+func sizeLimit(limit uint64) int64 {
+	if limit > math.MaxInt64 {
+		return math.MaxInt64
+	}
+	return int64(limit)
+}
+
 // isWrite returns true if the given operation alters the state store.
 func isWrite(op api.KVOp) bool {
 	switch op {
@@ -80,8 +90,9 @@ func (s *HTTPHandlers) convertOps(resp http.ResponseWriter, req *http.Request) (
 	// the TxnMaxReqLen limit is above the raft's suggested threshold, large
 	// transactions are automatically set to attempt a chunking apply.
 	// Performance may degrade and warning messages may appear.
-	maxTxnLen := int64(s.agent.config.TxnMaxReqLen)
-	kvMaxValueSize := int64(s.agent.config.KVMaxValueSize)
+	cfg := s.agent.config()
+	maxTxnLen := sizeLimit(cfg.TxnMaxReqLen)
+	kvMaxValueSize := sizeLimit(cfg.KVMaxValueSize)
 
 	// For backward compatibility, KVMaxValueSize is used as the max txn request
 	// length if it is configured greater than TxnMaxReqLen or its default
@@ -142,7 +153,7 @@ func (s *HTTPHandlers) convertOps(resp http.ResponseWriter, req *http.Request) (
 			if int64(size) > kvMaxValueSize {
 				return nil, 0, HTTPError{
 					StatusCode: http.StatusRequestEntityTooLarge,
-					Reason:     fmt.Sprintf("Value for key %q is too large (%d > %d bytes)", in.KV.Key, size, s.agent.config.KVMaxValueSize),
+					Reason:     fmt.Sprintf("Value for key %q is too large (%d > %d bytes)", in.KV.Key, size, s.agent.config().KVMaxValueSize),
 				}
 			}
 
@@ -178,7 +189,7 @@ func (s *HTTPHandlers) convertOps(resp http.ResponseWriter, req *http.Request) (
 
 			// Setup the default DC if not provided
 			if in.Node.Node.Datacenter == "" {
-				in.Node.Node.Datacenter = s.agent.config.Datacenter
+				in.Node.Node.Datacenter = s.agent.config().Datacenter
 			}
 
 			node := in.Node.Node

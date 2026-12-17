@@ -45,7 +45,7 @@ func (s *HTTPHandlers) PartitionCRUD(resp http.ResponseWriter, req *http.Request
 
 // partitionRead gives the partition name, or the status 404.
 func (s *HTTPHandlers) partitionRead(resp http.ResponseWriter, req *http.Request, name string) (interface{}, error) {
-	args := structs.PartitionReadRequest{Datacenter: s.agent.config.Datacenter, Name: name}
+	args := structs.PartitionReadRequest{Datacenter: s.agent.config().Datacenter, Name: name}
 	if done := s.parse(resp, req, &args.Datacenter, &args.QueryOptions); done {
 		return nil, nil
 	}
@@ -66,7 +66,7 @@ func (s *HTTPHandlers) partitionRead(resp http.ResponseWriter, req *http.Request
 // partitionWrite adds or changes a partition. pathName is "" for a create.
 // Else the name in the body must be empty or the same as pathName.
 func (s *HTTPHandlers) partitionWrite(_ http.ResponseWriter, req *http.Request, pathName string) (interface{}, error) {
-	args := structs.PartitionApplyRequest{Datacenter: s.agent.config.Datacenter, Op: structs.PartitionOpUpsert}
+	args := structs.PartitionApplyRequest{Datacenter: s.agent.config().Datacenter, Op: structs.PartitionOpUpsert}
 	s.parseDC(req, &args.Datacenter)
 	s.parseToken(req, &args.Token)
 	if err := decodeBody(req.Body, &args.Partition); err != nil {
@@ -94,7 +94,7 @@ func (s *HTTPHandlers) partitionWrite(_ http.ResponseWriter, req *http.Request, 
 // deletes its data and the partition.
 func (s *HTTPHandlers) partitionDelete(req *http.Request, name string) (interface{}, error) {
 	args := structs.PartitionApplyRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		Op:         structs.PartitionOpDelete,
 		Partition:  structs.Partition{Name: name},
 	}
@@ -110,7 +110,7 @@ func (s *HTTPHandlers) partitionDelete(req *http.Request, name string) (interfac
 // PartitionList is the handler of GET /v1/partitions. It gives the
 // partitions that the token can read.
 func (s *HTTPHandlers) PartitionList(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
-	args := structs.DCSpecificRequest{Datacenter: s.agent.config.Datacenter}
+	args := structs.DCSpecificRequest{Datacenter: s.agent.config().Datacenter}
 	if done := s.parse(resp, req, &args.Datacenter, &args.QueryOptions); done {
 		return nil, nil
 	}

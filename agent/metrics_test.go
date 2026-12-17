@@ -250,7 +250,7 @@ func TestHTTPHandlers_AgentMetrics_LeaderShipMetrics(t *testing.T) {
 		a := StartTestAgent(t, TestAgent{CUE: hcl})
 		defer a.Shutdown()
 
-		retryWithBackoff := func(expectedStr string) error {
+		retryWithBackoff := func(expectedStr ...string) error {
 			waiter := &retry.Waiter{
 				MaxWait: 1 * time.Minute,
 			}
@@ -263,15 +263,19 @@ func TestHTTPHandlers_AgentMetrics_LeaderShipMetrics(t *testing.T) {
 				recordPromMetrics(t, a, respRec)
 
 				out := respRec.Body.String()
-				if strings.Contains(out, expectedStr) {
-					return nil
+				for _, want := range expectedStr {
+					if strings.Contains(out, want) {
+						return nil
+					}
 				}
 				waiter.Wait(ctx)
 			}
 		}
-		// agent hasn't become a leader
-		err := retryWithBackoff("isLeader 0")
-		require.NoError(t, err, "non-leader server should have isLeader 0")
+		// The agent publishes the gauge. The server can become the leader
+		// before the first read, so the first value can be 0 or 1. Before,
+		// the test waited for 0 and failed when the election came first.
+		err := retryWithBackoff("isLeader 0", "isLeader 1")
+		require.NoError(t, err, "the server must publish the isLeader gauge")
 
 		testrpc.WaitForLeader(t, a.RPC, "dc1")
 

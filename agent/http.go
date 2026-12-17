@@ -252,7 +252,7 @@ func (s *HTTPHandlers) handler() http.Handler {
 	// characters, unless disabled explicitly to deal with old keys that fail this
 	// check.
 	h := cleanhttp.PrintablePathCheckHandler(mux, nil)
-	if s.agent.config.DisableHTTPUnprintableCharFilter {
+	if s.agent.config().DisableHTTPUnprintableCharFilter {
 		h = mux
 	}
 
@@ -281,7 +281,7 @@ func withRemoteAddrHandler(next http.Handler) http.Handler {
 
 // nodeName returns the node name of the agent
 func (s *HTTPHandlers) nodeName() string {
-	return s.agent.config.NodeName
+	return s.agent.config().NodeName
 }
 
 // aclEndpointRE is used to find old ACL endpoints that take tokens in the URL
@@ -311,9 +311,9 @@ var (
 func (s *HTTPHandlers) wrap(handler endpoint, methods []string) http.HandlerFunc {
 	httpLogger := logging.Named(s.agent.logger, logging.HTTP)
 	return func(resp http.ResponseWriter, req *http.Request) {
-		setHeaders(resp, s.agent.config.HTTPResponseHeaders)
-		setTranslateAddr(resp, s.agent.config.TranslateWANAddrs)
-		setACLDefaultPolicy(resp, s.agent.config.ACLResolverSettings.ACLDefaultPolicy)
+		setHeaders(resp, s.agent.config().HTTPResponseHeaders)
+		setTranslateAddr(resp, s.agent.config().TranslateWANAddrs)
+		setACLDefaultPolicy(resp, s.agent.config().ACLResolverSettings.ACLDefaultPolicy)
 
 		// Obfuscate any tokens from appearing in the logs
 		formVals, err := url.ParseQuery(req.URL.RawQuery)
@@ -583,7 +583,7 @@ func (s *HTTPHandlers) marshalJSON(req *http.Request, obj interface{}) ([]byte, 
 func (s *HTTPHandlers) Index(resp http.ResponseWriter, req *http.Request) {
 	// Send special headers too since this endpoint isn't wrapped with something
 	// that sends them.
-	setHeaders(resp, s.agent.config.HTTPResponseHeaders)
+	setHeaders(resp, s.agent.config().HTTPResponseHeaders)
 
 	// Check if this is a non-index path
 	if req.URL.Path != "/" {
@@ -885,7 +885,7 @@ func (s *HTTPHandlers) parseConsistency(resp http.ResponseWriter, req *http.Requ
 		// default to "stale" through use of the discovery_max_stale agent config option.
 		defaults = false
 	}
-	if _, ok := query["cached"]; ok && s.agent.config.HTTPUseCache {
+	if _, ok := query["cached"]; ok && s.agent.config().HTTPUseCache {
 		b.SetUseCache(true)
 		defaults = false
 	}
@@ -906,8 +906,8 @@ func (s *HTTPHandlers) parseConsistency(resp http.ResponseWriter, req *http.Requ
 	if defaults {
 		path := req.URL.Path
 		if strings.HasPrefix(path, "/v1/catalog") || strings.HasPrefix(path, "/v1/health") {
-			if s.agent.config.DiscoveryMaxStale.Nanoseconds() > 0 {
-				b.SetMaxStaleDuration(s.agent.config.DiscoveryMaxStale)
+			if s.agent.config().DiscoveryMaxStale.Nanoseconds() > 0 {
+				b.SetMaxStaleDuration(s.agent.config().DiscoveryMaxStale)
 				b.SetAllowStale(true)
 			}
 		}
@@ -941,7 +941,7 @@ func (s *HTTPHandlers) parseDC(req *http.Request, dc *string) {
 	} else if other = req.URL.Query().Get("dc"); other != "" {
 		*dc = other
 	} else if *dc == "" {
-		*dc = s.agent.config.Datacenter
+		*dc = s.agent.config().Datacenter
 	}
 }
 
@@ -1047,11 +1047,11 @@ func (s *HTTPHandlers) parseSource(req *http.Request, source *structs.QuerySourc
 	source.Ip = sourceAddrFromRequest(req)
 	if node := req.URL.Query().Get("near"); node != "" {
 		if node == "_agent" {
-			source.Node = s.agent.config.NodeName
+			source.Node = s.agent.config().NodeName
 		} else {
 			source.Node = node
 		}
-		source.NodePartition = s.agent.config.PartitionOrEmpty()
+		source.NodePartition = s.agent.config().PartitionOrEmpty()
 	}
 }
 
@@ -1107,7 +1107,7 @@ func (s *HTTPHandlers) checkWriteAccess(req *http.Request) error {
 		return nil
 	}
 
-	allowed := s.agent.config.AllowWriteHTTPFrom
+	allowed := s.agent.config().AllowWriteHTTPFrom
 	if len(allowed) == 0 {
 		return nil
 	}

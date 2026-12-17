@@ -86,7 +86,7 @@ func (a *Agent) ConnectAuthorize(token string,
 
 	// Get the intentions for this target service.
 	args := &structs.IntentionQueryRequest{
-		Datacenter: a.config.Datacenter,
+		Datacenter: a.config().Datacenter,
 		Match: &structs.IntentionQueryMatch{
 			Type: structs.IntentionMatchDestination,
 			Entries: []structs.IntentionMatchEntry{

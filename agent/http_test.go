@@ -1266,7 +1266,7 @@ func TestParseConsistencyAndMaxStale(t *testing.T) {
 	defer a.Shutdown()
 
 	// Default => Consistent
-	a.config.DiscoveryMaxStale = time.Duration(0)
+	a.config().DiscoveryMaxStale = time.Duration(0)
 	ensureConsistency(t, a, "/v1/catalog/nodes", 0, false)
 	// Stale, without MaxStale
 	ensureConsistency(t, a, "/v1/catalog/nodes?stale", -1, false)
@@ -1275,15 +1275,15 @@ func TestParseConsistencyAndMaxStale(t *testing.T) {
 	ensureConsistency(t, a, "/v1/catalog/nodes?stale&max_stale=3s", 3*time.Second, false)
 
 	// stale by defaul on discovery
-	a.config.DiscoveryMaxStale = 7 * time.Second
-	ensureConsistency(t, a, "/v1/catalog/nodes", a.config.DiscoveryMaxStale, false)
+	a.config().DiscoveryMaxStale = 7 * time.Second
+	ensureConsistency(t, a, "/v1/catalog/nodes", a.config().DiscoveryMaxStale, false)
 	// Not in KV
 	ensureConsistency(t, a, "/v1/kv/my/path", 0, false)
 
 	// DiscoveryConsistencyLevel should apply
-	ensureConsistency(t, a, "/v1/health/service/one", a.config.DiscoveryMaxStale, false)
-	ensureConsistency(t, a, "/v1/catalog/service/one", a.config.DiscoveryMaxStale, false)
-	ensureConsistency(t, a, "/v1/catalog/services", a.config.DiscoveryMaxStale, false)
+	ensureConsistency(t, a, "/v1/health/service/one", a.config().DiscoveryMaxStale, false)
+	ensureConsistency(t, a, "/v1/catalog/service/one", a.config().DiscoveryMaxStale, false)
+	ensureConsistency(t, a, "/v1/catalog/services", a.config().DiscoveryMaxStale, false)
 
 	// Query path should be taken into account
 	ensureConsistency(t, a, "/v1/catalog/services?consistent", 0, true)
@@ -1524,7 +1524,7 @@ func TestAllowedNets(t *testing.T) {
 		defer a.Shutdown()
 		testrpc.WaitForTestAgent(t, a.RPC, "dc1")
 
-		a.config.AllowWriteHTTPFrom = nets
+		a.config().AllowWriteHTTPFrom = nets
 
 		err := a.srv.checkWriteAccess(&http.Request{
 			Method:     http.MethodPost,
@@ -1718,7 +1718,7 @@ func TestRPC_HTTPSMaxConnsPerClient(t *testing.T) {
 			assertConn(conn3, false)
 
 			// Reload config with higher limit
-			newCfg := *a.config
+			newCfg := *a.config()
 			newCfg.HTTPMaxConnsPerClient = 10
 			require.NoError(t, a.reloadConfigInternal(&newCfg))
 

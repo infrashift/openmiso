@@ -111,6 +111,41 @@ func (s *HTTPHandlers) validateEnterpriseIntention(ixn *structs.Intention) error
 	return nil
 }
 
+// intentionMatchRPC reads the intention matches with an RPC. When the stale
+// answer is older than the limit of the request, it asks one more time for a
+// consistent answer.
+func (s *HTTPHandlers) intentionMatchRPC(req *http.Request, args *structs.IntentionQueryRequest, out *structs.IndexedIntentionMatches) error {
+	// The second request is consistent, so it never asks again.
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := s.agent.RPC(req.Context(), "Intention.Match", args, out); err != nil {
+			return err
+		}
+		if !args.AllowStale || args.MaxStaleDuration <= 0 || args.MaxStaleDuration >= out.LastContact {
+			return nil
+		}
+		args.AllowStale = false
+		args.MaxStaleDuration = 0
+	}
+	return nil
+}
+
+// intentionMatchFromCache reads the intention matches from the agent cache,
+// and sets the cache headers of the response.
+func (s *HTTPHandlers) intentionMatchFromCache(resp http.ResponseWriter, req *http.Request, args *structs.IntentionQueryRequest) (*structs.IndexedIntentionMatches, error) {
+	raw, m, err := s.agent.cache.Get(req.Context(), cachetype.IntentionMatchName, args)
+	if err != nil {
+		return nil, err
+	}
+	setCacheMeta(resp, &m)
+
+	reply, ok := raw.(*structs.IndexedIntentionMatches)
+	if !ok {
+		// The cache gives only this type. The check prevents a panic.
+		return nil, fmt.Errorf("internal error: response type not correct")
+	}
+	return reply, nil
+}
+
 // GET /v1/connect/intentions/match
 func (s *HTTPHandlers) IntentionMatch(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
 	// Prepare args
@@ -164,29 +199,14 @@ func (s *HTTPHandlers) IntentionMatch(resp http.ResponseWriter, req *http.Reques
 	var out structs.IndexedIntentionMatches
 	defer setMeta(resp, &out.QueryMeta)
 
-	if s.agent.config.HTTPUseCache && args.QueryOptions.UseCache {
-		raw, m, err := s.agent.cache.Get(req.Context(), cachetype.IntentionMatchName, args)
+	if s.agent.config().HTTPUseCache && args.UseCache {
+		reply, err := s.intentionMatchFromCache(resp, req, args)
 		if err != nil {
 			return nil, err
 		}
-		defer setCacheMeta(resp, &m)
-
-		reply, ok := raw.(*structs.IndexedIntentionMatches)
-		if !ok {
-			// This should never happen, but we want to protect against panics
-			return nil, fmt.Errorf("internal error: response type not correct")
-		}
 		out = *reply
-	} else {
-	RETRY_ONCE:
-		if err := s.agent.RPC(req.Context(), "Intention.Match", args, &out); err != nil {
-			return nil, err
-		}
-		if args.QueryOptions.AllowStale && args.MaxStaleDuration > 0 && args.MaxStaleDuration < out.LastContact {
-			args.AllowStale = false
-			args.MaxStaleDuration = 0
-			goto RETRY_ONCE
-		}
+	} else if err := s.intentionMatchRPC(req, args, &out); err != nil {
+		return nil, err
 	}
 	out.ConsistencyLevel = args.QueryOptions.ConsistencyLevel()
 

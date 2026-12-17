@@ -109,7 +109,7 @@ func (a *Agent) vetCheckRegisterWithAuthorizer(authz acl.Authorizer, check *stru
 		}
 	} else {
 		// N.B. Should this authzContext be derived from a.AgentEnterpriseMeta()
-		if err := authz.ToAllowAuthorizer().NodeWriteAllowed(a.config.NodeName, &authzContext); err != nil {
+		if err := authz.ToAllowAuthorizer().NodeWriteAllowed(a.config().NodeName, &authzContext); err != nil {
 			return err
 		}
 	}
@@ -123,7 +123,7 @@ func (a *Agent) vetCheckRegisterWithAuthorizer(authz acl.Authorizer, check *stru
 			}
 		} else {
 			// N.B. Should this authzContext be derived from a.AgentEnterpriseMeta()
-			if err := authz.ToAllowAuthorizer().NodeWriteAllowed(a.config.NodeName, &authzContext); err != nil {
+			if err := authz.ToAllowAuthorizer().NodeWriteAllowed(a.config().NodeName, &authzContext); err != nil {
 				return err
 			}
 		}
@@ -143,7 +143,7 @@ func (a *Agent) vetCheckUpdateWithAuthorizer(authz acl.Authorizer, checkID struc
 				return err
 			}
 		} else {
-			if err := authz.ToAllowAuthorizer().NodeWriteAllowed(a.config.NodeName, &authzContext); err != nil {
+			if err := authz.ToAllowAuthorizer().NodeWriteAllowed(a.config().NodeName, &authzContext); err != nil {
 				return err
 			}
 		}
@@ -207,7 +207,7 @@ func (a *Agent) filterChecksWithAuthorizer(authz acl.Authorizer, checks map[type
 				continue
 			}
 		} else {
-			if authz.NodeRead(a.config.NodeName, &authzContext) == acl.Allow {
+			if authz.NodeRead(a.config().NodeName, &authzContext) == acl.Allow {
 				continue
 			}
 		}

@@ -20,7 +20,8 @@ import (
 // without complete headers, and that a slow handler gets no limit.
 func TestAgent_HTTPReadHeaderTimeout(t *testing.T) {
 	t.Parallel()
-	a := &Agent{config: &config.RuntimeConfig{}, httpConnLimiter: connlimit.Limiter{}}
+	a := &Agent{httpConnLimiter: connlimit.Limiter{}}
+	a.configPtr.Store(&config.RuntimeConfig{})
 	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		<-time.After(1500 * time.Millisecond)
 		w.WriteHeader(http.StatusNoContent)
@@ -29,7 +30,7 @@ func TestAgent_HTTPReadHeaderTimeout(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, httpReadHeaderTimeout, server.ReadHeaderTimeout)
 
-	a.config.HTTPSHandshakeTimeout = 20 * time.Second
+	a.config().HTTPSHandshakeTimeout = 20 * time.Second
 	secure, err := a.newHTTPServer("https", "", handler, &tls.Config{MinVersion: tls.VersionTLS12})
 	require.NoError(t, err)
 	require.Equal(t, 20*time.Second, secure.ReadHeaderTimeout)

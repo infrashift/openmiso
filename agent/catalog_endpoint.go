@@ -145,7 +145,7 @@ func (s *HTTPHandlers) CatalogRegister(resp http.ResponseWriter, req *http.Reque
 
 	// Setup the default DC if not provided
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 	s.parseToken(req, &args.Token)
 
@@ -175,7 +175,7 @@ func (s *HTTPHandlers) CatalogDeregister(resp http.ResponseWriter, req *http.Req
 
 	// Setup the default DC if not provided
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 	s.parseToken(req, &args.Token)
 
@@ -589,7 +589,7 @@ func (s *HTTPHandlers) AssignManualServiceVIPs(resp http.ResponseWriter, req *ht
 
 	// Setup the default DC if not provided
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 	s.parseToken(req, &args.Token)
 

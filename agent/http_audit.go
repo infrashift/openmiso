@@ -31,10 +31,10 @@ const auditTokenNotFound = "the agent cannot find the token"
 // openAuditLog opens the audit log of the configuration (ADR-0026). The agent
 // does not start when it cannot open a sink.
 func (a *Agent) openAuditLog() error {
-	if len(a.config.AuditSinks) == 0 {
+	if len(a.config().AuditSinks) == 0 {
 		return nil
 	}
-	l, err := audit.Open(a.config.AuditSinks)
+	l, err := audit.Open(a.config().AuditSinks)
 	if err != nil {
 		return fmt.Errorf("failed to open the audit log: %w", err)
 	}

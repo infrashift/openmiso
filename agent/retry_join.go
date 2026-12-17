@@ -20,9 +20,9 @@ func (a *Agent) retryJoinLAN() {
 	r := &retryJoiner{
 		variant:     retryJoinSerfVariant,
 		cluster:     "LAN",
-		addrs:       a.config.RetryJoinLAN,
-		maxAttempts: a.config.RetryJoinMaxAttemptsLAN,
-		interval:    a.config.RetryJoinIntervalLAN,
+		addrs:       a.config().RetryJoinLAN,
+		maxAttempts: a.config().RetryJoinMaxAttemptsLAN,
+		interval:    a.config().RetryJoinIntervalLAN,
 		join: func(addrs []string) (int, error) {
 			// NOTE: For partitioned servers you are only capable of using retry join
 			// to join nodes in the default partition.
@@ -36,15 +36,15 @@ func (a *Agent) retryJoinLAN() {
 }
 
 func (a *Agent) retryJoinWAN() {
-	if !a.config.ServerMode {
+	if !a.config().ServerMode {
 		a.logger.Warn("(WAN) couldn't join: Err: Must be a server to join WAN cluster")
 		return
 	}
 
-	isPrimary := a.config.PrimaryDatacenter == a.config.Datacenter
+	isPrimary := a.config().PrimaryDatacenter == a.config().Datacenter
 
 	var joinAddrs []string
-	if a.config.ConnectMeshGatewayWANFederationEnabled {
+	if a.config().ConnectMeshGatewayWANFederationEnabled {
 		// When wanfed is activated each datacenter 100% relies upon flood-join
 		// to replicate the LAN members in a dc into the WAN pool. We
 		// completely hijack whatever the user configured to correctly
@@ -69,18 +69,18 @@ func (a *Agent) retryJoinWAN() {
 		// TEST-NET-1 block as described in https://tools.ietf.org/html/rfc5735#section-3
 		const placeholderIPAddress = "192.0.2.2"
 		joinAddrs = []string{
-			fmt.Sprintf("*.%s/%s", a.config.PrimaryDatacenter, placeholderIPAddress),
+			fmt.Sprintf("*.%s/%s", a.config().PrimaryDatacenter, placeholderIPAddress),
 		}
 	} else {
-		joinAddrs = a.config.RetryJoinWAN
+		joinAddrs = a.config().RetryJoinWAN
 	}
 
 	r := &retryJoiner{
 		variant:     retryJoinSerfVariant,
 		cluster:     "WAN",
 		addrs:       joinAddrs,
-		maxAttempts: a.config.RetryJoinMaxAttemptsWAN,
-		interval:    a.config.RetryJoinIntervalWAN,
+		maxAttempts: a.config().RetryJoinMaxAttemptsWAN,
+		interval:    a.config().RetryJoinIntervalWAN,
 		join:        a.JoinWAN,
 		logger:      a.logger.With("cluster", "WAN"),
 	}
@@ -93,9 +93,9 @@ func (a *Agent) refreshPrimaryGatewayFallbackAddresses() {
 	r := &retryJoiner{
 		variant:     retryJoinMeshGatewayVariant,
 		cluster:     "primary",
-		addrs:       a.config.PrimaryGateways,
+		addrs:       a.config().PrimaryGateways,
 		maxAttempts: 0,
-		interval:    a.config.PrimaryGatewaysInterval,
+		interval:    a.config().PrimaryGatewaysInterval,
 		join: func(addrs []string) (int, error) {
 			if err := a.RefreshPrimaryGatewayFallbackAddresses(addrs); err != nil {
 				return 0, err

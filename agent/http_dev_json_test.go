@@ -19,7 +19,9 @@ import (
 func TestHTTPHandlers_MarshalJSON_DevMode(t *testing.T) {
 	t.Parallel()
 
-	s := &HTTPHandlers{agent: &Agent{config: &config.RuntimeConfig{DevMode: true}}}
+	a := &Agent{}
+	a.configPtr.Store(&config.RuntimeConfig{DevMode: true})
+	s := &HTTPHandlers{agent: a}
 	obj := map[string]int{"a": 1}
 
 	buf, err := s.marshalJSON(httptest.NewRequestWithContext(context.Background(), "GET", "/v1/agent/self", http.NoBody), obj)

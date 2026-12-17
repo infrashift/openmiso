@@ -46,7 +46,7 @@ func (s *HTTPHandlers) FederationStateList(resp http.ResponseWriter, req *http.R
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.IndexedFederationStates
@@ -71,7 +71,7 @@ func (s *HTTPHandlers) FederationStateListMeshGateways(resp http.ResponseWriter,
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.DatacenterIndexedCheckServiceNodes

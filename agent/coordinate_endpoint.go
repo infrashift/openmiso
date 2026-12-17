@@ -15,7 +15,7 @@ import (
 // checkCoordinateDisabled will return an unauthorized error if coordinates are
 // disabled. Otherwise, a nil error will be returned.
 func (s *HTTPHandlers) checkCoordinateDisabled() error {
-	if !s.agent.config.DisableCoordinates {
+	if !s.agent.config().DisableCoordinates {
 		return nil
 	}
 	return HTTPError{StatusCode: http.StatusUnauthorized, Reason: "Coordinate support disabled"}

@@ -16,7 +16,7 @@ func (s *HTTPHandlers) ACLOIDCAuthURL(_ http.ResponseWriter, req *http.Request) 
 		return nil, aclDisabled
 	}
 	args := &structs.ACLOIDCAuthURLRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		Params:     &structs.ACLOIDCAuthURLParams{},
 	}
 	s.parseDC(req, &args.Datacenter)
@@ -43,7 +43,7 @@ func (s *HTTPHandlers) ACLOIDCCallback(_ http.ResponseWriter, req *http.Request)
 		return nil, aclDisabled
 	}
 	args := &structs.ACLOIDCCallbackRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		Params:     &structs.ACLOIDCCallbackParams{},
 	}
 	s.parseDC(req, &args.Datacenter)

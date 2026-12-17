@@ -3050,13 +3050,13 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 
 	cases := map[string]testCase{
 		"node-addr-from-dc1": {
-			dnsAddr:         a1.config.DNSAddrs[0].String(),
+			dnsAddr:         a1.config().DNSAddrs[0].String(),
 			expectedPort:    8080,
 			expectedAddress: "127.0.0.1",
 			expectedARRName: "foo.node.dc2.miso.",
 		},
 		"node-wan-from-dc1": {
-			dnsAddr: a1.config.DNSAddrs[0].String(),
+			dnsAddr: a1.config().DNSAddrs[0].String(),
 			nodeTaggedAddresses: map[string]string{
 				"wan": "127.0.0.2",
 			},
@@ -3065,7 +3065,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			expectedARRName: "7f000002.addr.dc2.miso.",
 		},
 		"service-addr-from-dc1": {
-			dnsAddr: a1.config.DNSAddrs[0].String(),
+			dnsAddr: a1.config().DNSAddrs[0].String(),
 			nodeTaggedAddresses: map[string]string{
 				"wan": "127.0.0.2",
 			},
@@ -3075,7 +3075,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			expectedARRName: "0a000101.addr.dc2.miso.",
 		},
 		"service-wan-from-dc1": {
-			dnsAddr: a1.config.DNSAddrs[0].String(),
+			dnsAddr: a1.config().DNSAddrs[0].String(),
 			nodeTaggedAddresses: map[string]string{
 				"wan": "127.0.0.2",
 			},
@@ -3091,13 +3091,13 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			expectedARRName: "c6120001.addr.dc2.miso.",
 		},
 		"node-addr-from-dc2": {
-			dnsAddr:         a2.config.DNSAddrs[0].String(),
+			dnsAddr:         a2.config().DNSAddrs[0].String(),
 			expectedPort:    8080,
 			expectedAddress: "127.0.0.1",
 			expectedARRName: "foo.node.dc2.miso.",
 		},
 		"node-wan-from-dc2": {
-			dnsAddr: a2.config.DNSAddrs[0].String(),
+			dnsAddr: a2.config().DNSAddrs[0].String(),
 			nodeTaggedAddresses: map[string]string{
 				"wan": "127.0.0.2",
 			},
@@ -3106,7 +3106,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			expectedARRName: "foo.node.dc2.miso.",
 		},
 		"service-addr-from-dc2": {
-			dnsAddr: a2.config.DNSAddrs[0].String(),
+			dnsAddr: a2.config().DNSAddrs[0].String(),
 			nodeTaggedAddresses: map[string]string{
 				"wan": "127.0.0.2",
 			},
@@ -3116,7 +3116,7 @@ func TestDNS_ServiceLookup_WanTranslation(t *testing.T) {
 			expectedARRName: "0a000101.addr.dc2.miso.",
 		},
 		"service-wan-from-dc2": {
-			dnsAddr: a2.config.DNSAddrs[0].String(),
+			dnsAddr: a2.config().DNSAddrs[0].String(),
 			nodeTaggedAddresses: map[string]string{
 				"wan": "127.0.0.2",
 			},
@@ -3319,7 +3319,7 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 				m.SetQuestion(question, dns.TypeA)
 
 				c := new(dns.Client)
-				addr := a.config.DNSAddrs[0].String()
+				addr := a.config().DNSAddrs[0].String()
 				in, _, err := c.Exchange(m, addr)
 				require.NoError(t, err)
 
@@ -3337,7 +3337,7 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 				m.SetQuestion(question, dns.TypeAAAA)
 
 				c = new(dns.Client)
-				addr = a.config.DNSAddrs[0].String()
+				addr = a.config().DNSAddrs[0].String()
 				in, _, err = c.Exchange(m, addr)
 				require.NoError(t, err)
 
@@ -3357,7 +3357,7 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 			m.SetQuestion("foo.node.miso.", dns.TypeA)
 
 			c := new(dns.Client)
-			addr := a.config.DNSAddrs[0].String()
+			addr := a.config().DNSAddrs[0].String()
 			in, _, err := c.Exchange(m, addr)
 			require.NoError(t, err)
 
@@ -3375,7 +3375,7 @@ func TestDNS_Lookup_TaggedIPAddresses(t *testing.T) {
 			m.SetQuestion("foo.node.miso.", dns.TypeAAAA)
 
 			c = new(dns.Client)
-			addr = a.config.DNSAddrs[0].String()
+			addr = a.config().DNSAddrs[0].String()
 			in, _, err = c.Exchange(m, addr)
 			require.NoError(t, err)
 
@@ -6025,7 +6025,7 @@ func TestDNS_PreparedQuery_Failover(t *testing.T) {
 	m.SetQuestion("my-query.query.miso.", dns.TypeSRV)
 
 	c := new(dns.Client)
-	clAddr := a1.config.DNSAddrs[0]
+	clAddr := a1.config().DNSAddrs[0]
 	in, _, err := c.Exchange(m, clAddr.String())
 	if err != nil {
 		t.Fatalf("err: %v", err)

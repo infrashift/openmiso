@@ -626,10 +626,10 @@ func TestOperator_AutopilotState(t *testing.T) {
 		state, ok := obj.(*api.AutopilotState)
 		require.True(r, ok)
 
-		srv, ok := state.Servers[string(a.config.NodeID)]
+		srv, ok := state.Servers[string(a.config().NodeID)]
 		require.True(r, ok)
 		require.True(r, srv.Healthy)
-		require.Equal(r, a.config.NodeName, srv.Name)
+		require.Equal(r, a.config().NodeName, srv.Name)
 
 	})
 }

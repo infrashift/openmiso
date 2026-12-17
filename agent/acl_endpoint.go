@@ -22,13 +22,25 @@ type aclBootstrapResponse struct {
 
 var aclDisabled = HTTPError{StatusCode: http.StatusUnauthorized, Reason: "ACL support disabled"}
 
+// authorizeLocally resolves the token of the request in this datacenter and
+// gives the authorization response of each request.
+func (s *HTTPHandlers) authorizeLocally(request *structs.RemoteACLAuthorizationRequest) ([]structs.ACLAuthorizationResponse, error) {
+	authz, err := s.agent.delegate.ResolveTokenAndDefaultMeta(request.Token, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	responses, err := structs.CreateACLAuthorizationResponses(authz, request.Requests)
+	if err != nil {
+		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: err.Error()}
+	}
+	return responses, nil
+}
+
 // checkACLDisabled will return a standard response if ACLs are disabled. This
 // returns true if they are disabled and we should not continue.
 func (s *HTTPHandlers) checkACLDisabled() bool {
-	if s.agent.config.ACLsEnabled {
-		return false
-	}
-	return true
+	return !s.agent.config().ACLsEnabled
 }
 
 // ACLBootstrap is used to perform a one-time ACL bootstrap operation on
@@ -39,7 +51,7 @@ func (s *HTTPHandlers) ACLBootstrap(resp http.ResponseWriter, req *http.Request)
 	}
 
 	args := structs.ACLInitialTokenBootstrapRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 	}
 
 	// Handle optional request body
@@ -98,7 +110,7 @@ func (s *HTTPHandlers) ACLPolicyList(resp http.ResponseWriter, req *http.Request
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.ACLPolicyListResponse
@@ -152,7 +164,7 @@ func (s *HTTPHandlers) ACLPolicyRead(resp http.ResponseWriter, req *http.Request
 	}
 
 	args := structs.ACLPolicyGetRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		PolicyID:   policyID,
 		PolicyName: policyName,
 	}
@@ -165,7 +177,7 @@ func (s *HTTPHandlers) ACLPolicyRead(resp http.ResponseWriter, req *http.Request
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.ACLPolicyResponse
@@ -216,7 +228,7 @@ func (s *HTTPHandlers) ACLPolicyWrite(resp http.ResponseWriter, req *http.Reques
 
 func (s *HTTPHandlers) aclPolicyWriteInternal(_resp http.ResponseWriter, req *http.Request, policyID string, create bool) (interface{}, error) {
 	args := structs.ACLPolicySetRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 	}
 	s.parseToken(req, &args.Token)
 	if err := s.parseEntMeta(req, &args.Policy.EnterpriseMeta); err != nil {
@@ -249,7 +261,7 @@ func (s *HTTPHandlers) aclPolicyWriteInternal(_resp http.ResponseWriter, req *ht
 
 func (s *HTTPHandlers) ACLPolicyDelete(resp http.ResponseWriter, req *http.Request, policyID string) (interface{}, error) {
 	args := structs.ACLPolicyDeleteRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		PolicyID:   policyID,
 	}
 	s.parseToken(req, &args.Token)
@@ -287,7 +299,7 @@ func (s *HTTPHandlers) ACLTokenList(resp http.ResponseWriter, req *http.Request)
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	args.Policy = req.URL.Query().Get("policy")
@@ -357,7 +369,7 @@ func (s *HTTPHandlers) ACLTokenSelf(resp http.ResponseWriter, req *http.Request)
 	args.TokenID = args.Token
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.ACLTokenResponse
@@ -386,7 +398,7 @@ func (s *HTTPHandlers) ACLTokenCreate(resp http.ResponseWriter, req *http.Reques
 
 func (s *HTTPHandlers) ACLTokenGet(resp http.ResponseWriter, req *http.Request, tokenAccessorID string) (interface{}, error) {
 	args := structs.ACLTokenGetRequest{
-		Datacenter:  s.agent.config.Datacenter,
+		Datacenter:  s.agent.config().Datacenter,
 		TokenID:     tokenAccessorID,
 		TokenIDType: structs.ACLTokenAccessor,
 	}
@@ -403,7 +415,7 @@ func (s *HTTPHandlers) ACLTokenGet(resp http.ResponseWriter, req *http.Request, 
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.ACLTokenResponse
@@ -436,7 +448,7 @@ func (s *HTTPHandlers) ACLTokenSet(_ http.ResponseWriter, req *http.Request, tok
 
 func (s *HTTPHandlers) aclTokenSetInternal(req *http.Request, tokenAccessorID string, create bool) (interface{}, error) {
 	args := structs.ACLTokenSetRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		Create:     create,
 	}
 	s.parseToken(req, &args.Token)
@@ -470,7 +482,7 @@ func (s *HTTPHandlers) aclTokenSetInternal(req *http.Request, tokenAccessorID st
 
 func (s *HTTPHandlers) ACLTokenDelete(resp http.ResponseWriter, req *http.Request, tokenAccessorID string) (interface{}, error) {
 	args := structs.ACLTokenDeleteRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		TokenID:    tokenAccessorID,
 	}
 	s.parseToken(req, &args.Token)
@@ -495,7 +507,7 @@ func (s *HTTPHandlers) ACLTokenClone(resp http.ResponseWriter, req *http.Request
 	}
 
 	args := structs.ACLTokenSetRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		Create:     true,
 	}
 
@@ -532,7 +544,7 @@ func (s *HTTPHandlers) ACLRoleList(resp http.ResponseWriter, req *http.Request) 
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	args.Policy = req.URL.Query().Get("policy")
@@ -599,7 +611,7 @@ func (s *HTTPHandlers) ACLRoleReadByID(resp http.ResponseWriter, req *http.Reque
 
 func (s *HTTPHandlers) ACLRoleRead(resp http.ResponseWriter, req *http.Request, roleID, roleName string) (interface{}, error) {
 	args := structs.ACLRoleGetRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		RoleID:     roleID,
 		RoleName:   roleName,
 	}
@@ -611,7 +623,7 @@ func (s *HTTPHandlers) ACLRoleRead(resp http.ResponseWriter, req *http.Request, 
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.ACLRoleResponse
@@ -641,7 +653,7 @@ func (s *HTTPHandlers) ACLRoleCreate(resp http.ResponseWriter, req *http.Request
 
 func (s *HTTPHandlers) ACLRoleWrite(resp http.ResponseWriter, req *http.Request, roleID string) (interface{}, error) {
 	args := structs.ACLRoleSetRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 	}
 	s.parseToken(req, &args.Token)
 	if err := s.parseEntMeta(req, &args.Role.EnterpriseMeta); err != nil {
@@ -668,7 +680,7 @@ func (s *HTTPHandlers) ACLRoleWrite(resp http.ResponseWriter, req *http.Request,
 
 func (s *HTTPHandlers) ACLRoleDelete(resp http.ResponseWriter, req *http.Request, roleID string) (interface{}, error) {
 	args := structs.ACLRoleDeleteRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		RoleID:     roleID,
 	}
 	s.parseToken(req, &args.Token)
@@ -703,7 +715,7 @@ func (s *HTTPHandlers) ACLBindingRuleList(resp http.ResponseWriter, req *http.Re
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	args.AuthMethod = req.URL.Query().Get("authmethod")
@@ -753,7 +765,7 @@ func (s *HTTPHandlers) ACLBindingRuleCRUD(resp http.ResponseWriter, req *http.Re
 
 func (s *HTTPHandlers) ACLBindingRuleRead(resp http.ResponseWriter, req *http.Request, bindingRuleID string) (interface{}, error) {
 	args := structs.ACLBindingRuleGetRequest{
-		Datacenter:    s.agent.config.Datacenter,
+		Datacenter:    s.agent.config().Datacenter,
 		BindingRuleID: bindingRuleID,
 	}
 	if done := s.parse(resp, req, &args.Datacenter, &args.QueryOptions); done {
@@ -765,7 +777,7 @@ func (s *HTTPHandlers) ACLBindingRuleRead(resp http.ResponseWriter, req *http.Re
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.ACLBindingRuleResponse
@@ -855,7 +867,7 @@ func (s *HTTPHandlers) ACLAuthMethodList(resp http.ResponseWriter, req *http.Req
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.ACLAuthMethodListResponse
@@ -903,7 +915,7 @@ func (s *HTTPHandlers) ACLAuthMethodCRUD(resp http.ResponseWriter, req *http.Req
 
 func (s *HTTPHandlers) ACLAuthMethodRead(resp http.ResponseWriter, req *http.Request, methodName string) (interface{}, error) {
 	args := structs.ACLAuthMethodGetRequest{
-		Datacenter:     s.agent.config.Datacenter,
+		Datacenter:     s.agent.config().Datacenter,
 		AuthMethodName: methodName,
 	}
 	if done := s.parse(resp, req, &args.Datacenter, &args.QueryOptions); done {
@@ -914,7 +926,7 @@ func (s *HTTPHandlers) ACLAuthMethodRead(resp http.ResponseWriter, req *http.Req
 	}
 
 	if args.Datacenter == "" {
-		args.Datacenter = s.agent.config.Datacenter
+		args.Datacenter = s.agent.config().Datacenter
 	}
 
 	var out structs.ACLAuthMethodResponse
@@ -1000,7 +1012,7 @@ func (s *HTTPHandlers) ACLLogin(resp http.ResponseWriter, req *http.Request) (in
 	}
 
 	args := &structs.ACLLoginRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		Auth:       &structs.ACLLoginParams{},
 	}
 	s.parseDC(req, &args.Datacenter)
@@ -1026,7 +1038,7 @@ func (s *HTTPHandlers) ACLLogout(resp http.ResponseWriter, req *http.Request) (i
 	}
 
 	args := structs.ACLLogoutRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 	}
 	s.parseDC(req, &args.Datacenter)
 	s.parseToken(req, &args.Token)
@@ -1085,7 +1097,7 @@ func (s *HTTPHandlers) ACLAuthorize(resp http.ResponseWriter, req *http.Request)
 	}
 
 	request := structs.RemoteACLAuthorizationRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		QueryOptions: structs.QueryOptions{
 			AllowStale:        true,
 			RequireConsistent: false,
@@ -1108,21 +1120,16 @@ func (s *HTTPHandlers) ACLAuthorize(resp http.ResponseWriter, req *http.Request)
 		return make([]structs.ACLAuthorizationResponse, 0), nil
 	}
 
-	if request.Datacenter != "" && request.Datacenter != s.agent.config.Datacenter {
+	if request.Datacenter != "" && request.Datacenter != s.agent.config().Datacenter {
 		// when we are targeting a datacenter other than our own then we must issue an RPC
 		// to perform the resolution as it may involve a local token
 		if err := s.agent.RPC(req.Context(), "ACL.Authorize", &request, &responses); err != nil {
 			return nil, err
 		}
 	} else {
-		authz, err := s.agent.delegate.ResolveTokenAndDefaultMeta(request.Token, nil, nil)
-		if err != nil {
+		var err error
+		if responses, err = s.authorizeLocally(&request); err != nil {
 			return nil, err
-		}
-
-		responses, err = structs.CreateACLAuthorizationResponses(authz, request.Requests)
-		if err != nil {
-			return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: err.Error()}
 		}
 	}
 

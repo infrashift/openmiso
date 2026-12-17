@@ -1501,11 +1501,11 @@ func TestAgent_Self(t *testing.T) {
 
 			cs, err := a.GetLANCoordinate()
 			require.NoError(t, err)
-			require.Equal(t, cs[a.config.SegmentName], val.Coord)
+			require.Equal(t, cs[a.config().SegmentName], val.Coord)
 
 			delete(val.Meta, structs.MetaSegmentKey)    // Added later, not in config.
 			delete(val.Meta, structs.MetaConsulVersion) // Added later, not in config.
-			require.Equal(t, a.config.NodeMeta, val.Meta)
+			require.Equal(t, a.config().NodeMeta, val.Meta)
 
 			if tc.expectXDS {
 				require.NotNil(t, val.XDS, "xds component missing when gRPC is enabled")
@@ -1611,9 +1611,9 @@ func TestHTTPHandlers_AgentMetricsStream_ACLDeny(t *testing.T) {
 		baseDeps: bd,
 		delegate: d,
 		tokens:   bd.Tokens,
-		config:   &config.RuntimeConfig{NodeName: "the-node"},
 		logger:   logging.NewStderr(),
 	}
+	agent.configPtr.Store(&config.RuntimeConfig{NodeName: "the-node"})
 	h := HTTPHandlers{agent: agent, denylist: NewDenylist(nil)}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1640,9 +1640,9 @@ func TestHTTPHandlers_AgentMetricsStream(t *testing.T) {
 		baseDeps: bd,
 		delegate: d,
 		tokens:   bd.Tokens,
-		config:   &config.RuntimeConfig{NodeName: "the-node"},
 		logger:   logging.NewStderr(),
 	}
+	agent.configPtr.Store(&config.RuntimeConfig{NodeName: "the-node"})
 	h := HTTPHandlers{agent: agent, denylist: NewDenylist(nil)}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
@@ -2835,7 +2835,7 @@ func TestAgent_RegisterCheck_ACLDeny(t *testing.T) {
 	// create a policy that has write on the node name of the agent
 	policyReq = &structs.ACLPolicy{
 		Name:  "write-node",
-		Rules: fmt.Sprintf(`node: %q: policy: "write"`, a.config.NodeName),
+		Rules: fmt.Sprintf(`node: %q: policy: "write"`, a.config().NodeName),
 	}
 
 	req, _ = http.NewRequest("PUT", "/v1/acl/policy", jsonReader(policyReq))

@@ -24,7 +24,7 @@ const (
 // depending on how the agent and the other node are configured. The dc
 // parameter is the dc the datacenter this node is from.
 func (a *Agent) TranslateServicePort(dc string, port int, taggedAddresses map[string]structs.ServiceAddress) int {
-	if a.config.TranslateWANAddrs && (a.config.Datacenter != dc) {
+	if a.config().TranslateWANAddrs && (a.config().Datacenter != dc) {
 		if wanAddr, ok := taggedAddresses[structs.TaggedAddressWAN]; ok && wanAddr.Port != 0 {
 			return wanAddr.Port
 		}
@@ -40,7 +40,7 @@ func (a *Agent) TranslateServiceAddress(dc string, addr string, taggedAddresses 
 	v4 := taggedAddresses[structs.TaggedAddressLANIPv4].Address
 	v6 := taggedAddresses[structs.TaggedAddressLANIPv6].Address
 
-	shouldUseWan := a.config.TranslateWANAddrs && (a.config.Datacenter != dc)
+	shouldUseWan := a.config().TranslateWANAddrs && (a.config().Datacenter != dc)
 	if shouldUseWan {
 		if v, ok := taggedAddresses[structs.TaggedAddressWAN]; ok {
 			def = v.Address
@@ -64,7 +64,7 @@ func (a *Agent) TranslateAddress(dc string, addr string, taggedAddresses map[str
 	v4 := taggedAddresses[structs.TaggedAddressLANIPv4]
 	v6 := taggedAddresses[structs.TaggedAddressLANIPv6]
 
-	shouldUseWan := a.config.TranslateWANAddrs && (a.config.Datacenter != dc)
+	shouldUseWan := a.config().TranslateWANAddrs && (a.config().Datacenter != dc)
 	if shouldUseWan {
 		if v, ok := taggedAddresses[structs.TaggedAddressWAN]; ok {
 			def = v
@@ -118,7 +118,7 @@ func (a *Agent) TranslateAddresses(dc string, subj interface{}, accept Translate
 	// done. This also happens to skip looking at any of the incoming
 	// structure for the common case of not needing to translate, so it will
 	// skip a lot of work if no translation needs to be done.
-	if !a.config.TranslateWANAddrs || (a.config.Datacenter == dc) {
+	if !a.config().TranslateWANAddrs || (a.config().Datacenter == dc) {
 		return
 	}
 

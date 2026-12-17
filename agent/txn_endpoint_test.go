@@ -602,7 +602,7 @@ func TestTxnEndpoint_UpdateCheck(t *testing.T) {
 		}
 	}
 ]
-`, a.config.NodeName, a.config.NodeName, a.config.NodeName)))
+`, a.config().NodeName, a.config().NodeName, a.config().NodeName)))
 	req, _ := http.NewRequest("PUT", "/v1/txn", buf)
 	resp := httptest.NewRecorder()
 	obj, err := a.srv.Txn(resp, req)
@@ -621,7 +621,7 @@ func TestTxnEndpoint_UpdateCheck(t *testing.T) {
 		Results: structs.TxnResults{
 			&structs.TxnResult{
 				Check: &structs.HealthCheck{
-					Node:    a.config.NodeName,
+					Node:    a.config().NodeName,
 					CheckID: "nodecheck",
 					Name:    "Node http check",
 					Status:  api.HealthCritical,
@@ -642,7 +642,7 @@ func TestTxnEndpoint_UpdateCheck(t *testing.T) {
 			},
 			&structs.TxnResult{
 				Check: &structs.HealthCheck{
-					Node:    a.config.NodeName,
+					Node:    a.config().NodeName,
 					CheckID: "nodecheck",
 					Name:    "Node http check",
 					Status:  api.HealthPassing,
@@ -664,7 +664,7 @@ func TestTxnEndpoint_UpdateCheck(t *testing.T) {
 			},
 			&structs.TxnResult{
 				Check: &structs.HealthCheck{
-					Node:        a.config.NodeName,
+					Node:        a.config().NodeName,
 					CheckID:     "nodecheck",
 					Name:        "Node http check",
 					Status:      api.HealthPassing,
@@ -738,7 +738,7 @@ func TestTxnEndpoint_NodeService(t *testing.T) {
 		}
 	}
 ]
-`, a.config.NodeName, a.config.NodeName)))
+`, a.config().NodeName, a.config().NodeName)))
 	req, _ := http.NewRequest("PUT", "/v1/txn", buf)
 	resp := httptest.NewRecorder()
 	obj, err := a.srv.Txn(resp, req)

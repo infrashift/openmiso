@@ -25,7 +25,7 @@ func (s *HTTPHandlers) SessionCreate(resp http.ResponseWriter, req *http.Request
 	args := structs.SessionRequest{
 		Op: structs.SessionCreate,
 		Session: structs.Session{
-			Node:       s.agent.config.NodeName,
+			Node:       s.agent.config().NodeName,
 			NodeChecks: []string{string(structs.SerfCheckID)},
 			Checks:     []types.CheckID{structs.SerfCheckID},
 			LockDelay:  15 * time.Second,
@@ -49,7 +49,7 @@ func (s *HTTPHandlers) SessionCreate(resp http.ResponseWriter, req *http.Request
 
 	fixupEmptySessionChecks(&args.Session)
 
-	if (s.agent.config.Datacenter != args.Datacenter) && (!s.agent.config.ServerMode) {
+	if (s.agent.config().Datacenter != args.Datacenter) && (!s.agent.config().ServerMode) {
 		return nil, fmt.Errorf("cross datacenter lock must be created at server agent")
 	}
 

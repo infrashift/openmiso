@@ -214,8 +214,8 @@ type DNSServer struct {
 // NewDNSServer returns a DNS server for the agent a.
 func NewDNSServer(a *Agent) (*DNSServer, error) {
 	// Make sure domains are FQDN, make them case insensitive for ServeMux
-	domain := dns.Fqdn(strings.ToLower(a.config.DNSDomain))
-	altDomain := dns.Fqdn(strings.ToLower(a.config.DNSAltDomain))
+	domain := dns.Fqdn(strings.ToLower(a.config().DNSDomain))
+	altDomain := dns.Fqdn(strings.ToLower(a.config().DNSAltDomain))
 	srv := &DNSServer{
 		agent:                 a,
 		domain:                domain,
@@ -225,7 +225,7 @@ func NewDNSServer(a *Agent) (*DNSServer, error) {
 		defaultEnterpriseMeta: *a.AgentEnterpriseMeta(),
 		mux:                   dns.NewServeMux(),
 	}
-	cfg, err := GetDNSConfig(a.config)
+	cfg, err := GetDNSConfig(a.config())
 	if err != nil {
 		return nil, err
 	}
@@ -469,7 +469,7 @@ func (d *DNSServer) handlePtr(resp dns.ResponseWriter, req *dns.Msg) {
 	q := req.Question[0]
 	defer func(s time.Time) {
 		metrics.MeasureSinceWithLabels([]string{metricDNS, metricPtrQuery}, s,
-			[]metrics.Label{{Name: metricLabelNode, Value: d.agent.config.NodeName}})
+			[]metrics.Label{{Name: metricLabelNode, Value: d.agent.config().NodeName}})
 		d.logger.Debug("request served from client",
 			"question", q,
 			"latency", time.Since(s).String(),
@@ -518,7 +518,7 @@ func (d *DNSServer) handlePtr(resp dns.ResponseWriter, req *dns.Msg) {
 // nil.
 func (d *DNSServer) nodePTR(cfg *dnsConfig, name, qName string) []dns.RR {
 	args := structs.DCSpecificRequest{
-		Datacenter: d.agent.config.Datacenter,
+		Datacenter: d.agent.config().Datacenter,
 		QueryOptions: structs.QueryOptions{
 			Token:      d.agent.tokens.UserToken(),
 			AllowStale: cfg.AllowStale,
@@ -555,7 +555,7 @@ func (d *DNSServer) nodePTR(cfg *dnsConfig, name, qName string) []dns.RR {
 func (d *DNSServer) servicePTR(cfg *dnsConfig, name, qName string) []dns.RR {
 	serviceAddress := addressFromReverse(qName)
 	args := structs.ServiceSpecificRequest{
-		Datacenter: d.agent.config.Datacenter,
+		Datacenter: d.agent.config().Datacenter,
 		QueryOptions: structs.QueryOptions{
 			Token:      d.agent.tokens.UserToken(),
 			AllowStale: cfg.AllowStale,
@@ -584,7 +584,7 @@ func (d *DNSServer) handleQuery(resp dns.ResponseWriter, req *dns.Msg) {
 	q := req.Question[0]
 	defer func(s time.Time) {
 		metrics.MeasureSinceWithLabels([]string{metricDNS, metricDomainQuery}, s,
-			[]metrics.Label{{Name: metricLabelNode, Value: d.agent.config.NodeName}})
+			[]metrics.Label{{Name: metricLabelNode, Value: d.agent.config().NodeName}})
 		d.logger.Debug("request served from client",
 			"name", q.Name,
 			"type", dns.Type(q.Qtype),
@@ -702,7 +702,7 @@ func (d *DNSServer) addSOA(cfg *dnsConfig, msg *dns.Msg, questionName string) {
 
 func (d *DNSServer) nameservers(questionName string, cfg *dnsConfig, cn cnameScope) (ns, extra []dns.RR) {
 	out, err := d.lookupServiceNodes(cfg, &serviceLookup{
-		Datacenter: d.agent.config.Datacenter,
+		Datacenter: d.agent.config().Datacenter,
 		Service:    structs.ConsulServiceName,
 		Connect:    false,
 		Ingress:    false,
@@ -918,7 +918,7 @@ func (d *DNSServer) dispatchService(cfg *dnsConfig, q *dnsQuery, req, resp *dns.
 		d.logger.Debug("labels", "querySuffixes", q.suffixes)
 
 		lookup := serviceLookup{
-			Datacenter:     locality.effectiveDatacenter(d.agent.config.Datacenter),
+			Datacenter:     locality.effectiveDatacenter(d.agent.config().Datacenter),
 			PeerName:       locality.peer,
 			Service:        service,
 			Tag:            tag,
@@ -975,7 +975,7 @@ func (d *DNSServer) dispatchGatewayService(cfg *dnsConfig, q *dnsQuery, req, res
 	}
 
 	lookup := serviceLookup{
-		Datacenter:     locality.effectiveDatacenter(d.agent.config.Datacenter),
+		Datacenter:     locality.effectiveDatacenter(d.agent.config().Datacenter),
 		Service:        q.parts[len(q.parts)-1],
 		Connect:        q.kind == queryKindConnect,
 		Ingress:        q.kind == queryKindIngress,
@@ -1041,7 +1041,7 @@ func (d *DNSServer) dispatchNode(cfg *dnsConfig, q *dnsQuery, req, resp *dns.Msg
 	}
 
 	lookup := nodeLookup{
-		Datacenter: locality.effectiveDatacenter(d.agent.config.Datacenter),
+		Datacenter: locality.effectiveDatacenter(d.agent.config().Datacenter),
 		PeerName:   locality.peer,
 		// The node name can have a ".", so join all the parts.
 		Node:           strings.Join(q.parts, "."),
@@ -1058,7 +1058,7 @@ func (d *DNSServer) dispatchNode(cfg *dnsConfig, q *dnsQuery, req, resp *dns.Msg
 // dispatchPreparedQuery answers a prepared query. The response is correct only
 // for the subnet of the client.
 func (d *DNSServer) dispatchPreparedQuery(cfg *dnsConfig, q *dnsQuery, remoteAddr net.Addr, req, resp *dns.Msg, cn cnameScope) error {
-	datacenter := d.agent.config.Datacenter
+	datacenter := d.agent.config().Datacenter
 	if !d.parseDatacenter(q.suffixes, &datacenter) {
 		return d.invalidName(q.name)
 	}
@@ -1631,10 +1631,10 @@ func (d *DNSServer) preparedQueryArgs(cfg *dnsConfig, datacenter, query string, 
 		// always has the data of the local agent, and the server can sort
 		// the results by the distance from the agent.
 		Agent: structs.QuerySource{
-			Datacenter:    d.agent.config.Datacenter,
-			Segment:       d.agent.config.SegmentName,
-			Node:          d.agent.config.NodeName,
-			NodePartition: d.agent.config.PartitionOrEmpty(),
+			Datacenter:    d.agent.config().Datacenter,
+			Segment:       d.agent.config().SegmentName,
+			Node:          d.agent.config().NodeName,
+			NodePartition: d.agent.config().PartitionOrEmpty(),
 		},
 	}
 

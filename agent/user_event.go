@@ -160,7 +160,7 @@ func (a *Agent) shouldProcessUserEvent(msg *UserEvent) bool {
 			)
 			return false
 		}
-		if !re.MatchString(a.config.NodeName) {
+		if !re.MatchString(a.config().NodeName) {
 			return false
 		}
 	}
@@ -228,7 +228,7 @@ func (a *Agent) ingestUserEvent(msg *UserEvent) {
 	// Special handling for internal events
 	switch msg.Name {
 	case remoteExecName:
-		if a.config.DisableRemoteExec {
+		if a.config().DisableRemoteExec {
 			a.logger.Info("ignoring remote exec event, disabled.",
 				"event_name", msg.Name,
 				"event_id", msg.ID,

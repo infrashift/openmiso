@@ -444,6 +444,17 @@ change it.
 
 ### Fixed
 
+- An API gateway stops to serve its listeners and routes after an operator
+  deletes its `api-gateway` and `bound-api-gateway` config entries. Before,
+  it kept the deleted configuration until the proxy state restarted.
+- A configuration reload of the agent does not race with the goroutines that
+  read the configuration.
+- A catalog deregister request without node write gives a permission error
+  also for a service ID or a check ID that does not exist. Before, the error
+  `Unknown service ID` told the token which IDs exist.
+- A connect proxy and a terminating gateway remove the trust bundles of a peer
+  when the last peering of the service goes away. Before, they kept the CA of
+  the deleted peer until the proxy state restarted.
 - `Lock.Unlock` and `Semaphore.Release` of the Go API destroy the session that
   the lock or the semaphore made. So `miso lock` does not leave its session
   until the TTL ends. Before, a goroutine destroyed the session later, and a

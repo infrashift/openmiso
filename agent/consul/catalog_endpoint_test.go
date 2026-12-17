@@ -698,7 +698,8 @@ func TestCatalog_Deregister_ACLDeny(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 
-	// Try a few error cases.
+	// A token without node write gets the same error for an ID that does not
+	// exist, so it cannot learn which IDs exist.
 	err = msgpackrpc.CallWithCodec(codec, "Catalog.Deregister",
 		&structs.DeregisterRequest{
 			Datacenter: "dc1",
@@ -707,7 +708,7 @@ func TestCatalog_Deregister_ACLDeny(t *testing.T) {
 			WriteRequest: structs.WriteRequest{
 				Token: id,
 			}}, &out)
-	if err == nil || !strings.Contains(err.Error(), "Unknown service") {
+	if !acl.IsErrPermissionDenied(err) {
 		t.Fatalf("err: %v", err)
 	}
 	err = msgpackrpc.CallWithCodec(codec, "Catalog.Deregister",
@@ -718,7 +719,7 @@ func TestCatalog_Deregister_ACLDeny(t *testing.T) {
 			WriteRequest: structs.WriteRequest{
 				Token: id,
 			}}, &out)
-	if err == nil || !strings.Contains(err.Error(), "Unknown check") {
+	if !acl.IsErrPermissionDenied(err) {
 		t.Fatalf("err: %v", err)
 	}
 }
@@ -4065,6 +4066,24 @@ func TestVetDeregisterWithACL(t *testing.T) {
 			Perms:    servicePerms,
 			Expected: false,
 			Name:     "rights on service for node check",
+		},
+		{
+			DeregisterRequest: structs.DeregisterRequest{
+				Node:      "node",
+				ServiceID: "unknown-service-id",
+			},
+			Perms:    servicePerms,
+			Expected: false,
+			Name:     "unknown service ID without rights on node",
+		},
+		{
+			DeregisterRequest: structs.DeregisterRequest{
+				Node:    "node",
+				CheckID: "unknown-check",
+			},
+			Perms:    servicePerms,
+			Expected: false,
+			Name:     "unknown check ID without rights on node",
 		},
 	} {
 		t.Run(args.Name, func(t *testing.T) {

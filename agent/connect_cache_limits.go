@@ -30,7 +30,7 @@ func (a *Agent) fetchCARoots(ctx context.Context, args *structs.DCSpecificReques
 	assert.That(args.Datacenter != "", "the datacenter must be set")
 	args.Token = ""
 
-	if !a.config.HTTPUseCache || args.Datacenter != a.config.Datacenter {
+	if !a.config().HTTPUseCache || args.Datacenter != a.config().Datacenter {
 		var reply structs.IndexedCARoots
 		if err := a.RPC(ctx, "ConnectCA.Roots", args, &reply); err != nil {
 			return nil, cache.ResultMeta{}, err
@@ -67,7 +67,7 @@ func (a *Agent) fetchIntentionMatch(
 
 	target := structs.NewServiceName(req.Target, &req.EnterpriseMeta)
 	local := len(a.State.ServicesByName(target)) > 0
-	if !a.config.HTTPUseCache || !local {
+	if !a.config().HTTPUseCache || !local {
 		var reply structs.IndexedIntentionMatches
 		if err := a.RPC(ctx, "Intention.Match", args, &reply); err != nil {
 			return nil, nil, err

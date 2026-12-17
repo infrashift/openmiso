@@ -67,7 +67,7 @@ func (a *Agent) enterpriseStats() map[string]map[string]string {
 
 // AgentEnterpriseMeta gives the partition of the agent (ADR-0025 step 6).
 func (a *Agent) AgentEnterpriseMeta() *acl.EnterpriseMeta {
-	return structs.NodeEnterpriseMetaInPartition(a.config.PartitionOrEmpty())
+	return structs.NodeEnterpriseMetaInPartition(a.config().PartitionOrEmpty())
 }
 
 func (a *Agent) registerEntCache() {}

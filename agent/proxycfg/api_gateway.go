@@ -145,16 +145,13 @@ func (h *handlerAPIGateway) handleGatewayConfigUpdate(ctx context.Context, u Upd
 		return fmt.Errorf("invalid type for response: %T", u.Result)
 	}
 	if resp.Entry == nil {
-		// An empty response tells that the watch is ready. The handler
-		// marks the entry as loaded now, so that a minimal xDS snapshot can
-		// configure the gateway before the entry exists.
-		switch correlationID {
-		case apiGatewayConfigWatchID:
-			snap.APIGateway.GatewayConfigLoaded = true
-		case boundGatewayConfigWatchID:
-			snap.APIGateway.BoundGatewayConfigLoaded = true
-		}
-		return nil
+		// An empty response tells that the watch is ready, or that an
+		// operator deleted the entry. The handler marks the entry as loaded,
+		// so that a minimal xDS snapshot can configure the gateway before the
+		// entry exists. After a delete, it removes the listeners and the
+		// routes, so that the gateway does not serve the deleted
+		// configuration.
+		return h.clearGatewayConfig(ctx, snap, correlationID)
 	}
 
 	switch gwConf := resp.Entry.(type) {
@@ -170,6 +167,36 @@ func (h *handlerAPIGateway) handleGatewayConfigUpdate(ctx context.Context, u Upd
 		return fmt.Errorf("invalid type for config entry: %T", resp.Entry)
 	}
 	return h.watchIngressLeafCert(ctx, snap)
+}
+
+// clearGatewayConfig handles an empty response of a gateway config entry
+// watch. Before the first entry, it only marks the entry as loaded. After a
+// delete, it puts an entry without listeners in place of the old entry. The
+// entry is not nil, because the xDS code reads it.
+func (h *handlerAPIGateway) clearGatewayConfig(ctx context.Context, snap *ConfigSnapshot, correlationID string) error {
+	ag := &snap.APIGateway
+	switch correlationID {
+	case apiGatewayConfigWatchID:
+		ag.GatewayConfigLoaded = true
+		if ag.GatewayConfig != nil {
+			ag.GatewayConfig = &structs.APIGatewayConfigEntry{
+				Kind:           structs.APIGateway,
+				Name:           h.service,
+				EnterpriseMeta: h.proxyID.EnterpriseMeta,
+			}
+			ag.Listeners = make(map[string]structs.APIGatewayListener)
+		}
+	case boundGatewayConfigWatchID:
+		ag.BoundGatewayConfigLoaded = true
+		if ag.BoundGatewayConfig != nil {
+			return h.setBoundGatewayConfig(ctx, snap, &structs.BoundAPIGatewayConfigEntry{
+				Kind:           structs.BoundAPIGateway,
+				Name:           h.service,
+				EnterpriseMeta: h.proxyID.EnterpriseMeta,
+			})
+		}
+	}
+	return nil
 }
 
 // setGatewayConfig stores the api-gateway config entry and its listeners.

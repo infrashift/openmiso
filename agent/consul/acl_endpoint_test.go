@@ -1660,6 +1660,10 @@ func TestACLEndpoint_TokenDelete(t *testing.T) {
 	})
 
 	t.Run("deletes a token that is past its expiration time", func(t *testing.T) {
+		// Stop the reaper of the leader. Otherwise it can delete the expired
+		// token before the read, and the read then says "does not exist".
+		s1.stopACLTokenReaping()
+
 		// create a token that will expire
 		expiringToken, err := upsertTestToken(codec, TestDefaultInitialManagementToken, "dc1", func(token *structs.ACLToken) {
 			token.ExpirationTTL = 11 * time.Millisecond

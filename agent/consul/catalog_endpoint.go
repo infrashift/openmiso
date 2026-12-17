@@ -484,7 +484,9 @@ func vetDeregisterWithACL(
 	// ignore them from an ACL perspective.
 	if subj.ServiceID != "" {
 		if ns == nil {
-			return fmt.Errorf("Unknown service ID '%s'", subj.ServiceID)
+			// The token has no node write. Do not tell it that the service
+			// does not exist, because then it can test which IDs exist.
+			return nodeWriteErr
 		}
 
 		ns.FillAuthzContext(&authzContext)
@@ -494,7 +496,8 @@ func vetDeregisterWithACL(
 		}
 	} else if subj.CheckID != "" {
 		if nc == nil {
-			return fmt.Errorf("Unknown check ID '%s'", subj.CheckID)
+			// The same reason as for an unknown service ID.
+			return nodeWriteErr
 		}
 
 		nc.FillAuthzContext(&authzContext)

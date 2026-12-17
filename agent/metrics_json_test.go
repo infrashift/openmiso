@@ -37,13 +37,14 @@ func TestHTTPHandlers_AgentMetrics_NaN(t *testing.T) {
 			deps := BaseDeps{}
 			deps.Tokens = new(token.Store)
 			deps.MetricsConfig = &lib.MetricsConfig{Handler: sink}
-			h := HTTPHandlers{denylist: NewDenylist(nil), agent: &Agent{
+			agent := &Agent{
 				baseDeps: deps,
 				delegate: fakeResolveTokenDelegate{authorizer: acl.ManageAll()},
 				tokens:   deps.Tokens,
-				config:   &config.RuntimeConfig{NodeName: "the-node"},
 				logger:   logging.NewStderr(),
-			}}
+			}
+			agent.configPtr.Store(&config.RuntimeConfig{NodeName: "the-node"})
+			h := HTTPHandlers{denylist: NewDenylist(nil), agent: agent}
 
 			ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 			defer cancel()

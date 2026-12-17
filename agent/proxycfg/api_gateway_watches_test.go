@@ -158,3 +158,39 @@ func TestHandleUpdate_APIGatewayFileCertificate(t *testing.T) {
 	_, ok = snap.APIGateway.FileCertificates.Get(ref)
 	require.False(t, ok)
 }
+
+// TestHandleUpdate_APIGatewayDeletedEntries verifies that the gateway stops to
+// serve its listeners and its routes after an operator deletes the
+// api-gateway and the bound-api-gateway config entries. Before, the snapshot
+// kept the old entries. The entry of the gateway must not be nil after the
+// delete, because the xDS code reads it.
+func TestHandleUpdate_APIGatewayDeletedEntries(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	h, _, snap := newTestAPIGateway(t, ctx)
+
+	// Before the first entry, an empty response only marks the entry as
+	// loaded.
+	sendGatewayEntry(t, ctx, h, snap, apiGatewayConfigWatchID, nil)
+	sendGatewayEntry(t, ctx, h, snap, boundGatewayConfigWatchID, nil)
+	require.Nil(t, snap.APIGateway.GatewayConfig)
+	require.True(t, snap.APIGateway.GatewayConfigLoaded)
+	require.True(t, snap.APIGateway.BoundGatewayConfigLoaded)
+
+	route := structs.ResourceReference{Kind: structs.HTTPRoute, Name: "route"}
+	gw, bound := testGatewayEntries("a")
+	bound.Listeners[0].Routes = []structs.ResourceReference{route}
+	sendGatewayEntry(t, ctx, h, snap, apiGatewayConfigWatchID, gw)
+	sendGatewayEntry(t, ctx, h, snap, boundGatewayConfigWatchID, bound)
+	require.Len(t, snap.APIGateway.Listeners, 1)
+	require.Len(t, snap.APIGateway.BoundListeners, 1)
+	require.True(t, snap.APIGateway.HTTPRoutes.IsWatched(route))
+
+	sendGatewayEntry(t, ctx, h, snap, apiGatewayConfigWatchID, nil)
+	sendGatewayEntry(t, ctx, h, snap, boundGatewayConfigWatchID, nil)
+	require.NotNil(t, snap.APIGateway.GatewayConfig)
+	require.Equal(t, "gw", snap.APIGateway.GatewayConfig.Name)
+	require.Empty(t, snap.APIGateway.Listeners)
+	require.Empty(t, snap.APIGateway.BoundListeners)
+	require.False(t, snap.APIGateway.HTTPRoutes.IsWatched(route))
+}

@@ -247,7 +247,7 @@ WAIT:
 // Returns if execution should continue
 func (a *Agent) remoteExecGetSpec(event *remoteExecEvent, spec *remoteExecSpec) bool {
 	get := structs.KeyRequest{
-		Datacenter: a.config.Datacenter,
+		Datacenter: a.config().Datacenter,
 		Key:        path.Join(event.Prefix, event.Session, remoteExecFileName),
 		QueryOptions: structs.QueryOptions{
 			AllowStale: true, // Stale read for scale! Retry on failure.
@@ -310,9 +310,9 @@ func (a *Agent) remoteExecWriteExitCode(event *remoteExecEvent, exitCode *int) b
 
 // remoteExecWriteKey is used to write an output key for a remote exec job
 func (a *Agent) remoteExecWriteKey(event *remoteExecEvent, suffix string, val []byte) error {
-	key := path.Join(event.Prefix, event.Session, a.config.NodeName, suffix)
+	key := path.Join(event.Prefix, event.Session, a.config().NodeName, suffix)
 	write := structs.KVSRequest{
-		Datacenter: a.config.Datacenter,
+		Datacenter: a.config().Datacenter,
 		Op:         api.KVLock,
 		DirEnt: structs.DirEntry{
 			Key:     key,

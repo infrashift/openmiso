@@ -45,7 +45,7 @@ func (s *HTTPHandlers) NamespaceCRUD(resp http.ResponseWriter, req *http.Request
 
 // namespaceRead gives the namespace name, or the status 404.
 func (s *HTTPHandlers) namespaceRead(resp http.ResponseWriter, req *http.Request, name string) (interface{}, error) {
-	args := structs.NamespaceSpecificRequest{Datacenter: s.agent.config.Datacenter, Name: name}
+	args := structs.NamespaceSpecificRequest{Datacenter: s.agent.config().Datacenter, Name: name}
 	if done := s.parse(resp, req, &args.Datacenter, &args.QueryOptions); done {
 		return nil, nil
 	}
@@ -66,7 +66,7 @@ func (s *HTTPHandlers) namespaceRead(resp http.ResponseWriter, req *http.Request
 // namespaceWrite adds or changes a namespace. pathName is "" for a create.
 // Else the name in the body must be empty or the same as pathName.
 func (s *HTTPHandlers) namespaceWrite(_ http.ResponseWriter, req *http.Request, pathName string) (interface{}, error) {
-	args := structs.NamespaceApplyRequest{Datacenter: s.agent.config.Datacenter, Op: structs.NamespaceOpUpsert}
+	args := structs.NamespaceApplyRequest{Datacenter: s.agent.config().Datacenter, Op: structs.NamespaceOpUpsert}
 	s.parseDC(req, &args.Datacenter)
 	s.parseToken(req, &args.Token)
 	if err := decodeBody(req.Body, &args.Namespace); err != nil {
@@ -94,7 +94,7 @@ func (s *HTTPHandlers) namespaceWrite(_ http.ResponseWriter, req *http.Request, 
 // deletes its data and the namespace.
 func (s *HTTPHandlers) namespaceDelete(req *http.Request, name string) (interface{}, error) {
 	args := structs.NamespaceApplyRequest{
-		Datacenter: s.agent.config.Datacenter,
+		Datacenter: s.agent.config().Datacenter,
 		Op:         structs.NamespaceOpDelete,
 		Namespace:  structs.Namespace{Name: name},
 	}
@@ -110,7 +110,7 @@ func (s *HTTPHandlers) namespaceDelete(req *http.Request, name string) (interfac
 // NamespaceList is the handler of GET /v1/namespaces. It gives the
 // namespaces that the token can read.
 func (s *HTTPHandlers) NamespaceList(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
-	args := structs.DCSpecificRequest{Datacenter: s.agent.config.Datacenter}
+	args := structs.DCSpecificRequest{Datacenter: s.agent.config().Datacenter}
 	if done := s.parse(resp, req, &args.Datacenter, &args.QueryOptions); done {
 		return nil, nil
 	}
