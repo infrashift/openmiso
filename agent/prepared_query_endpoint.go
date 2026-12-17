@@ -311,22 +311,33 @@ func (s *HTTPHandlers) PreparedQuerySpecific(resp http.ResponseWriter, req *http
 		return s.preparedQuerySpecificOptions(resp, req), nil
 	}
 
-	path := req.URL.Path
-	id := strings.TrimPrefix(path, "/v1/query/")
+	// Read the escaped path, so that a "/" in a query name (sent as %2F) does
+	// not look like the start of "/execute" or "/explain".
+	path := req.URL.EscapedPath()
+	id, err := unescapeSegment(strings.TrimPrefix(path, "/v1/query/"))
+	if err != nil {
+		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: err.Error()}
+	}
 
 	switch {
 	case strings.HasSuffix(path, "/execute"):
 		if req.Method != "GET" {
 			return nil, MethodNotAllowedError{req.Method, []string{"GET"}}
 		}
-		id = strings.TrimSuffix(id, "/execute")
+		id, err = unescapeSegment(strings.TrimSuffix(strings.TrimPrefix(path, "/v1/query/"), "/execute"))
+		if err != nil {
+			return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: err.Error()}
+		}
 		return s.preparedQueryExecute(id, resp, req)
 
 	case strings.HasSuffix(path, "/explain"):
 		if req.Method != "GET" {
 			return nil, MethodNotAllowedError{req.Method, []string{"GET"}}
 		}
-		id = strings.TrimSuffix(id, "/explain")
+		id, err = unescapeSegment(strings.TrimSuffix(strings.TrimPrefix(path, "/v1/query/"), "/explain"))
+		if err != nil {
+			return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: err.Error()}
+		}
 		return s.preparedQueryExplain(id, resp, req)
 
 	default:

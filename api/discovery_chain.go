@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -33,7 +34,7 @@ func (d *DiscoveryChain) Get(name string, opts *DiscoveryChainOptions, q *QueryO
 		method = http.MethodPost
 	}
 
-	r := d.c.newRequest(method, "/v1/discovery-chain/"+name)
+	r := d.c.newRequest(method, "/v1/discovery-chain/"+url.PathEscape(name))
 	r.setQueryOptions(q)
 	if opts != nil && opts.EvaluateInDatacenter != "" {
 		r.params.Set("compile-dc", opts.EvaluateInDatacenter)

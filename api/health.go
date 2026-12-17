@@ -149,7 +149,8 @@ func (d *HealthCheckDefinition) UnmarshalJSON(data []byte) error {
 
 // setCheckDuration sets dur and old from raw, the decoded JSON value of a
 // time.Duration field. If raw is nil, dur gets the value of old. A raw value
-// that is not a text or a number does not change dur.
+// that is not a text or a number is an error. Before, the function ignored it
+// and set old to 0, so the function lost a valid old value in the same JSON.
 func setCheckDuration(raw interface{}, dur *time.Duration, old *ReadableDuration) error {
 	switch v := raw.(type) {
 	case nil:
@@ -163,6 +164,8 @@ func setCheckDuration(raw interface{}, dur *time.Duration, old *ReadableDuration
 		*dur = parsed
 	case float64:
 		*dur = time.Duration(v)
+	default:
+		return fmt.Errorf("a duration must be a text or a number, not %T", raw)
 	}
 	*old = ReadableDuration(*dur)
 	return nil

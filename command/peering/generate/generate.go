@@ -90,7 +90,13 @@ func (c *cmd) Run(args []string) int {
 
 	var addresses []string = nil
 	if c.externalAddresses != "" {
-		addresses = strings.Split(c.externalAddresses, ",")
+		// Remove the spaces around each address, so that "a:8502, b:8502"
+		// also works.
+		for _, addr := range strings.Split(c.externalAddresses, ",") {
+			if addr = strings.TrimSpace(addr); addr != "" {
+				addresses = append(addresses, addr)
+			}
+		}
 	}
 	req := api.PeeringGenerateTokenRequest{
 		PeerName:                c.name,

@@ -244,3 +244,46 @@ service_prefix: "": policy: "read"`
 	require.NoError(t, err)
 	require.Empty(t, services, "the rules of the namespace default do not apply in team-a")
 }
+
+// TestHTTP_RequestForDefaultNamespace checks a request for the namespace
+// default with a token of another namespace. The request must not use the
+// namespace of the token. Batch 7f of ADR-0025 keeps the name default in the
+// request, and this test shows it for the namespace.
+func TestHTTP_RequestForDefaultNamespace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+	a := NewTestAgent(t, TestACLConfig(t))
+	t.Cleanup(func() {
+		if err := a.Shutdown(); err != nil {
+			t.Logf("failed to stop the agent: %v", err)
+		}
+	})
+	testrpc.WaitForLeader(t, a.RPC, "dc1")
+	client := testPartitionClient(t, a)
+	_, _, err := client.Namespaces().Create(&api.Namespace{Name: "team-a"}, nil)
+	require.NoError(t, err)
+	inTeamA := &api.WriteOptions{Namespace: "team-a"}
+	policy, _, err := client.ACL().PolicyCreate(&api.ACLPolicy{Name: "kv", Namespace: "team-a", Rules: `key_prefix: "": policy: "write"`}, inTeamA)
+	require.NoError(t, err)
+	token, _, err := client.ACL().TokenCreate(&api.ACLToken{Namespace: "team-a", Policies: []*api.ACLLink{{ID: policy.ID}}}, inTeamA)
+	require.NoError(t, err)
+
+	for ns, value := range map[string]string{"team-a": "in team-a", "default": "in default"} {
+		_, err = client.KV().Put(&api.KVPair{Key: "k", Value: []byte(value)}, &api.WriteOptions{Namespace: ns})
+		require.NoError(t, err)
+	}
+	pair, _, err := client.KV().Get("k", &api.QueryOptions{Token: token.SecretID})
+	require.NoError(t, err)
+	require.Equal(t, "in team-a", string(pair.Value))
+	for _, name := range []string{"default", "Default"} {
+		_, _, err = client.KV().Get("k", &api.QueryOptions{Token: token.SecretID, Namespace: name})
+		require.ErrorContains(t, err, "Permission denied", name)
+		_, err = client.KV().DeleteTree("", &api.WriteOptions{Token: token.SecretID, Namespace: name})
+		require.ErrorContains(t, err, "Permission denied", name)
+	}
+	pair, _, err = client.KV().Get("k", &api.QueryOptions{Namespace: "team-a"})
+	require.NoError(t, err)
+	require.NotNil(t, pair, "the delete in default does not change team-a")
+}

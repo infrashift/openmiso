@@ -111,6 +111,13 @@ func (s *handlerIngressGateway) handleGatewayConfig(ctx context.Context, u Updat
 	// watch exists, and it does not wait for a config entry that is not there.
 	snap.IngressGateway.GatewayConfigLoaded = true
 
+	// An empty response comes before the first entry, or after an operator
+	// deletes the entry. Then remove the settings of the old entry, so that
+	// the gateway does not keep them.
+	ig := &snap.IngressGateway
+	ig.TLSConfig = structs.GatewayTLSConfig{}
+	ig.Defaults = structs.IngressServiceConfig{}
+	ig.Listeners = make(map[IngressListenerKey]structs.IngressListener)
 	if resp.Entry == nil {
 		return nil
 	}
@@ -119,16 +126,17 @@ func (s *handlerIngressGateway) handleGatewayConfig(ctx context.Context, u Updat
 		return fmt.Errorf("invalid type for config entry: %T", resp.Entry)
 	}
 
-	snap.IngressGateway.TLSConfig = gatewayConf.TLS
+	ig.TLSConfig = gatewayConf.TLS
 	if gatewayConf.Defaults != nil {
-		snap.IngressGateway.Defaults = *gatewayConf.Defaults
+		ig.Defaults = *gatewayConf.Defaults
 	}
 
 	// Keep the config of each listener from the config entry. Then the
-	// "upstreams" types do not have to carry the listener config.
+	// "upstreams" types do not have to carry the listener config. The map is
+	// new, so a removed listener goes out of it.
 	for _, l := range gatewayConf.Listeners {
 		key := IngressListenerKeyFromListener(l)
-		snap.IngressGateway.Listeners[key] = l
+		ig.Listeners[key] = l
 	}
 
 	return s.watchIngressLeafCert(ctx, snap)

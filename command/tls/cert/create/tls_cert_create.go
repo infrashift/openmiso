@@ -189,9 +189,10 @@ func (c *cmd) profile() (certProfile, bool) {
 		p.extKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth}
 		p.prefix = fmt.Sprintf("%s-client-%s", c.dc, c.domain)
 	case c.cli:
-		// A CLI certificate does not keep the additional DNS names.
+		// A CLI certificate keeps the additional DNS names, as it keeps the
+		// additional IP addresses.
 		p.name = fmt.Sprintf("cli.%s.%s", c.dc, c.domain)
-		p.dnsNames = []string{p.name, "localhost"}
+		p.dnsNames = append(p.dnsNames, p.name, "localhost")
 		p.prefix = fmt.Sprintf("%s-cli-%s", c.dc, c.domain)
 	default:
 		c.UI.Error("Neither client, cli nor server - should not happen")

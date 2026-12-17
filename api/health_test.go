@@ -4,8 +4,10 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/infrashift/openmiso/sdk/testutil"
 	"github.com/infrashift/openmiso/sdk/testutil/retry"
@@ -660,4 +662,22 @@ func TestAPI_HealthState_Filter(t *testing.T) {
 	checks, _, err = health.State(HealthWarning, &QueryOptions{Filter: "Node == baz"})
 	require.NoError(t, err)
 	require.Len(t, checks, 1)
+}
+
+// TestHealthCheckDefinition_UnmarshalJSON verifies the duration fields of a
+// check definition. A value that is not a text or a number is an error. Before,
+// the decoder ignored it and lost the old field of the pair.
+func TestHealthCheckDefinition_UnmarshalJSON(t *testing.T) {
+	var d HealthCheckDefinition
+	require.NoError(t, json.Unmarshal([]byte(`{"IntervalDuration": "10s", "TimeoutDuration": 2000000000}`), &d))
+	require.Equal(t, 10*time.Second, d.IntervalDuration)
+	require.Equal(t, ReadableDuration(10*time.Second), d.Interval)
+	require.Equal(t, 2*time.Second, d.TimeoutDuration)
+
+	d = HealthCheckDefinition{}
+	require.NoError(t, json.Unmarshal([]byte(`{"Interval": "5s"}`), &d))
+	require.Equal(t, 5*time.Second, d.IntervalDuration)
+
+	err := json.Unmarshal([]byte(`{"Interval": "5s", "IntervalDuration": true}`), &d)
+	require.ErrorContains(t, err, "a duration must be a text or a number")
 }

@@ -1387,3 +1387,19 @@ func TestDefaultConfigWithLogger_BadBool(t *testing.T) {
 		t.Fatalf("expected the warning in the log, got %q", buf.String())
 	}
 }
+
+// TestRequestURL verifies that the endpoints with an escaped name send the
+// escaped path, and that the other endpoints do not change.
+func TestRequestURL(t *testing.T) {
+	u := requestURL("http", "127.0.0.1:8500", "", "/v1/query/"+url.PathEscape("a/b")+"/execute")
+	require.Equal(t, "/v1/query/a/b/execute", u.Path)
+	require.Equal(t, "/v1/query/a%2Fb/execute", u.EscapedPath())
+
+	u = requestURL("http", "127.0.0.1:8500", "/prefix", "/v1/discovery-chain/"+url.PathEscape("web"))
+	require.Equal(t, "/prefix/v1/discovery-chain/web", u.EscapedPath())
+
+	// A KV key with "%" is not an escape. The server gets the key as it is.
+	u = requestURL("http", "127.0.0.1:8500", "", "/v1/kv/a%2Fb")
+	require.Equal(t, "/v1/kv/a%2Fb", u.Path)
+	require.Equal(t, "/v1/kv/a%252Fb", u.EscapedPath())
+}

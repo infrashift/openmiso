@@ -536,7 +536,10 @@ func parseIntentionStringComponent(input string, entMeta *acl.EnterpriseMeta, al
 // IntentionSpecific handles the endpoint for /v1/connect/intentions/:id.
 // Deprecated: use IntentionExact.
 func (s *HTTPHandlers) IntentionSpecific(resp http.ResponseWriter, req *http.Request) (interface{}, error) {
-	id := strings.TrimPrefix(req.URL.Path, "/v1/connect/intentions/")
+	id, err := pathSegment(req, "/v1/connect/intentions/")
+	if err != nil {
+		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: err.Error()}
+	}
 
 	switch req.Method {
 	case "GET":

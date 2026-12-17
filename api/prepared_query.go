@@ -3,7 +3,10 @@
 
 package api
 
-import "net/http"
+import (
+	"net/http"
+	"net/url"
+)
 
 // QueryFailoverOptions tells how the query fails over when the local
 // datacenter has no healthy nodes.
@@ -200,7 +203,7 @@ func (c *PreparedQuery) Create(query *PreparedQueryDefinition, q *WriteOptions) 
 
 // Update updates a prepared query that exists.
 func (c *PreparedQuery) Update(query *PreparedQueryDefinition, q *WriteOptions) (*WriteMeta, error) {
-	return c.c.write("/v1/query/"+query.ID, query, nil, q)
+	return c.c.write("/v1/query/"+url.PathEscape(query.ID), query, nil, q)
 }
 
 // List returns all the prepared queries. It always needs a management token.
@@ -210,16 +213,16 @@ func (c *PreparedQuery) List(q *QueryOptions) ([]*PreparedQueryDefinition, *Quer
 
 // Get returns the prepared query with the ID queryID.
 func (c *PreparedQuery) Get(queryID string, q *QueryOptions) ([]*PreparedQueryDefinition, *QueryMeta, error) {
-	return queryValue[[]*PreparedQueryDefinition](q.Context(), c.c, "/v1/query/"+queryID, nil, q)
+	return queryValue[[]*PreparedQueryDefinition](q.Context(), c.c, "/v1/query/"+url.PathEscape(queryID), nil, q)
 }
 
 // Delete deletes the prepared query with the ID queryID.
 func (c *PreparedQuery) Delete(queryID string, q *WriteOptions) (*WriteMeta, error) {
-	return c.c.send(q.Context(), http.MethodDelete, "/v1/query/"+queryID, nil, nil, q)
+	return c.c.send(q.Context(), http.MethodDelete, "/v1/query/"+url.PathEscape(queryID), nil, nil, q)
 }
 
 // Execute runs a prepared query. queryIDOrName is the ID or the name of the
 // query.
 func (c *PreparedQuery) Execute(queryIDOrName string, q *QueryOptions) (*PreparedQueryExecuteResponse, *QueryMeta, error) {
-	return queryValue[*PreparedQueryExecuteResponse](q.Context(), c.c, "/v1/query/"+queryIDOrName+"/execute", nil, q)
+	return queryValue[*PreparedQueryExecuteResponse](q.Context(), c.c, "/v1/query/"+url.PathEscape(queryIDOrName)+"/execute", nil, q)
 }

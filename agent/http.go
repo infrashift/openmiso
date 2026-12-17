@@ -808,6 +808,22 @@ func parseWait(resp http.ResponseWriter, req *http.Request, b QueryOptionsCompat
 	return false
 }
 
+// pathSegment gives the part of the escaped request path after prefix, with
+// the escapes removed. So a client can send a "/" in a name or an ID as %2F.
+// A client that sends a plain "/" gets the same result as before.
+func pathSegment(req *http.Request, prefix string) (string, error) {
+	return unescapeSegment(strings.TrimPrefix(req.URL.EscapedPath(), prefix))
+}
+
+// unescapeSegment removes the escapes of one part of an escaped path.
+func unescapeSegment(escaped string) (string, error) {
+	seg, err := url.PathUnescape(escaped)
+	if err != nil {
+		return "", fmt.Errorf("invalid escape in the path: %w", err)
+	}
+	return seg, nil
+}
+
 // parseCacheControl parses the CacheControl HTTP header value. So far we only
 // support maxage directive.
 func parseCacheControl(resp http.ResponseWriter, req *http.Request, b QueryOptionsCompat) bool {

@@ -91,7 +91,7 @@ func TestGenerateCommand(t *testing.T) {
 		args := []string{
 			"-http-addr=" + a.HTTPAddr(),
 			"-name=bar",
-			"-server-external-addresses=1.2.3.4,5.6.7.8",
+			"-server-external-addresses=1.2.3.4, 5.6.7.8",
 			"-meta=env=production",
 			"-meta=region=us-east-1",
 		}
@@ -103,8 +103,9 @@ func TestGenerateCommand(t *testing.T) {
 		require.Contains(t, string(token), "\"ServerName\":\"server.dc1.peering.11111111-2222-3333-4444-555555555555.miso\"")
 
 		// ServerExternalAddresses
-		require.Contains(t, string(token), "1.2.3.4")
-		require.Contains(t, string(token), "5.6.7.8")
+		// The command removes the space after the comma.
+		require.Contains(t, string(token), `"1.2.3.4"`)
+		require.Contains(t, string(token), `"5.6.7.8"`)
 
 		// Meta
 		peering, _, err := client.Peerings().Read(context.Background(), "bar", &api.QueryOptions{})

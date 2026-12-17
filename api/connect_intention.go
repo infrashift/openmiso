@@ -6,6 +6,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -223,7 +224,7 @@ func (h *Connect) IntentionGetExact(source, destination string, q *QueryOptions)
 //
 // Deprecated: use IntentionGetExact instead
 func (h *Connect) IntentionGet(id string, q *QueryOptions) (*Intention, *QueryMeta, error) {
-	return queryOptionalPointer[Intention](q.Context(), h.c, "/v1/connect/intentions/"+id, q)
+	return queryOptionalPointer[Intention](q.Context(), h.c, "/v1/connect/intentions/"+url.PathEscape(id), q)
 }
 
 // IntentionDeleteExact deletes one intention. It finds the intention by its
@@ -236,7 +237,7 @@ func (h *Connect) IntentionDeleteExact(source, destination string, q *WriteOptio
 //
 // Deprecated: use IntentionDeleteExact instead
 func (h *Connect) IntentionDelete(id string, q *WriteOptions) (*WriteMeta, error) {
-	return h.c.send(q.Context(), http.MethodDelete, "/v1/connect/intentions/"+id, nil, nil, q)
+	return h.c.send(q.Context(), http.MethodDelete, "/v1/connect/intentions/"+url.PathEscape(id), nil, nil, q)
 }
 
 // sendExact sends a request with the method method and the body in to the
@@ -353,5 +354,5 @@ func (h *Connect) IntentionCreate(ixn *Intention, q *WriteOptions) (string, *Wri
 //
 // Deprecated: use IntentionUpsert instead
 func (h *Connect) IntentionUpdate(ixn *Intention, q *WriteOptions) (*WriteMeta, error) {
-	return h.c.write("/v1/connect/intentions/"+ixn.ID, ixn, nil, q)
+	return h.c.write("/v1/connect/intentions/"+url.PathEscape(ixn.ID), ixn, nil, q)
 }

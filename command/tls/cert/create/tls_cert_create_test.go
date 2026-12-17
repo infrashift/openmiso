@@ -213,13 +213,15 @@ func TestTlsCertCreateCommand_fileCreate(t *testing.T) {
 			nil,
 		},
 		{
+			// A CLI certificate keeps the additional DNS names.
 			"cli1",
 			"cli",
-			[]string{"-cli"},
+			[]string{"-cli", "-additional-dnsname", "cli.example.com"},
 			"dc1-cli-miso-1.pem",
 			"dc1-cli-miso-1-key.pem",
 			"cli.dc1.miso",
 			[]string{
+				"cli.example.com",
 				"cli.dc1.miso",
 				"localhost",
 			},

@@ -122,14 +122,11 @@ func caTemplate(opts *CAOpts, sn *big.Int, id []byte) x509.Certificate {
 	template := x509.Certificate{
 		SerialNumber: sn,
 		URIs:         uris,
+		// The CA does not come from HashiCorp. So the subject has only the
+		// project name and the common name, and no address.
 		Subject: pkix.Name{
-			Country:       []string{"US"},
-			PostalCode:    []string{"94105"},
-			Province:      []string{"CA"},
-			Locality:      []string{"San Francisco"},
-			StreetAddress: []string{"101 Second Street"},
-			Organization:  []string{"HashiCorp Inc."},
-			CommonName:    name,
+			Organization: []string{"OpenMiso"},
+			CommonName:   name,
 		},
 		BasicConstraintsValid: true,
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,

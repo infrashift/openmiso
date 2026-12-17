@@ -1080,6 +1080,30 @@ func (r *request) toHTTP() (*http.Request, error) {
 }
 
 // newRequest returns a new request with the defaults of the client.
+// hasEscapedPath tells if the callers of the endpoint escape the name or the
+// ID in the path with url.PathEscape. For these endpoints the request sends
+// the escaped path, so a "/" in a name does not change the endpoint.
+func hasEscapedPath(path string) bool {
+	return strings.HasPrefix(path, "/v1/connect/intentions/") ||
+		strings.HasPrefix(path, "/v1/query/") ||
+		strings.HasPrefix(path, "/v1/discovery-chain/")
+}
+
+// requestURL makes the URL of a request. For the endpoints of
+// hasEscapedPath, the caller escapes path, and the URL keeps it as RawPath.
+// For the other endpoints, path has no escapes.
+func requestURL(scheme, host, prefix, path string) *url.URL {
+	u := &url.URL{Scheme: scheme, Host: host, Path: prefix + path}
+	if !hasEscapedPath(path) {
+		return u
+	}
+	if plain, err := url.PathUnescape(path); err == nil {
+		u.Path = prefix + plain
+		u.RawPath = prefix + path
+	}
+	return u
+}
+
 func (c *Client) newRequest(method, path string) *request {
 	header := c.Headers()
 	if header == nil {
@@ -1088,11 +1112,7 @@ func (c *Client) newRequest(method, path string) *request {
 	r := &request{
 		config: &c.config,
 		method: method,
-		url: &url.URL{
-			Scheme: c.config.Scheme,
-			Host:   c.config.Address,
-			Path:   c.config.PathPrefix + path,
-		},
+		url:    requestURL(c.config.Scheme, c.config.Address, c.config.PathPrefix, path),
 		params: make(map[string][]string),
 		header: header,
 	}

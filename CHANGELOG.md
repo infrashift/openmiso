@@ -444,6 +444,18 @@ change it.
 
 ### Fixed
 
+- The subject of a new CA from `miso tls ca create` names `OpenMiso` as its
+  `O` field, and has no street address. Before, the subject named HashiCorp.
+- A health check definition with a duration that is not a text or a number
+  gives an error. Before, the decoder ignored it and lost the other value.
+- The Go API escapes the ID or the name in the paths of intentions, prepared
+  queries and discovery chains. The server reads the escaped path. So a `/` in
+  a name does not select another endpoint.
+- `miso tls cert create -cli` keeps the `-additional-dnsname` values.
+  `miso peering generate-token` removes the spaces around each address of
+  `-server-external-addresses`.
+- An ingress gateway removes a listener that an operator removes from its
+  config entry, and removes its TLS settings after a delete of the entry.
 - An API gateway stops to serve its listeners and routes after an operator
   deletes its `api-gateway` and `bound-api-gateway` config entries. Before,
   it kept the deleted configuration until the proxy state restarted.

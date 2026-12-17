@@ -85,6 +85,13 @@ func TestGenerateCA(t *testing.T) {
 
 		cert, err := parseCert(ca)
 		require.Nil(t, err)
+		// The subject has the project name and no address.
+		require.Equal(t, []string{"OpenMiso"}, cert.Subject.Organization)
+		require.Empty(t, cert.Subject.Country)
+		require.Empty(t, cert.Subject.Province)
+		require.Empty(t, cert.Subject.Locality)
+		require.Empty(t, cert.Subject.StreetAddress)
+		require.Empty(t, cert.Subject.PostalCode)
 		require.True(t, strings.HasPrefix(cert.Subject.CommonName, "OpenMiso Agent CA"))
 		require.Equal(t, true, cert.IsCA)
 		require.Equal(t, true, cert.BasicConstraintsValid)

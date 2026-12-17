@@ -1200,3 +1200,44 @@ func TestPreparedQuery_Integration(t *testing.T) {
 		}
 	}
 }
+
+// TestPreparedQuery_EscapedSlash verifies that a "/" in a query ID, sent as
+// %2F, stays in the ID. Before, the handler read the decoded path, so the ID
+// "x/execute" selected the execute endpoint.
+func TestPreparedQuery_EscapedSlash(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+
+	t.Parallel()
+	a := NewTestAgent(t, "")
+	t.Cleanup(func() {
+		if err := a.Shutdown(); err != nil {
+			t.Logf("failed to stop the agent: %v", err)
+		}
+	})
+
+	var gotID string
+	m := MockPreparedQuery{
+		applyFn: func(args *structs.PreparedQueryRequest, reply *string) error {
+			gotID = args.Query.ID
+			*reply = "don't care"
+			return nil
+		},
+	}
+	require.NoError(t, a.registerEndpoint("PreparedQuery", &m))
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/query/x%2Fexecute", bytes.NewBufferString(`{"Name": "q"}`))
+	require.NoError(t, err)
+	resp := httptest.NewRecorder()
+	_, err = a.srv.PreparedQuerySpecific(resp, req)
+	require.NoError(t, err)
+	require.Equal(t, "x/execute", gotID)
+
+	// A plain "/" selects the execute endpoint, as before, for the clients that
+	// do not escape.
+	req, err = http.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/query/x/execute", bytes.NewBufferString(`{"Name": "q"}`))
+	require.NoError(t, err)
+	_, err = a.srv.PreparedQuerySpecific(httptest.NewRecorder(), req)
+	require.ErrorAs(t, err, &MethodNotAllowedError{})
+}
