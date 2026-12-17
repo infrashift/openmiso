@@ -444,6 +444,14 @@ change it.
 
 ### Fixed
 
+- `Agent.NodeName` of the Go API is safe when two goroutines call it at the
+  same time. Before, the cached name was a data race.
+- `Agent.Monitor` of the Go API and `miso monitor` accept a log line of up to
+  16 MiB. Before, a line longer than 64 KiB stopped the stream without an
+  error.
+- The help of `miso acl token update` does not show the deprecated
+  `-merge-policies` flag, and the help of `miso acl role read` does not show a
+  ROLE argument.
 - The server refuses a namespace rule of an auth method without a
   `BindNamespace`, or with a `Selector` that does not compile. Before, the
   server accepted the rule, and the rule did not match a login.

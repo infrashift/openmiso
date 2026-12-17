@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1488,6 +1489,56 @@ func TestAPI_AgentNodeName_Missing(t *testing.T) {
 
 	_, err = c.Agent().NodeName()
 	require.Error(t, err)
+}
+
+// TestAPI_AgentNodeName_Concurrent calls NodeName from more than one
+// goroutine on one Agent. The race detector finds a race on the cached name.
+func TestAPI_AgentNodeName_Concurrent(t *testing.T) {
+	t.Parallel()
+	handler := func(w http.ResponseWriter, _ *http.Request) {
+		_, err := w.Write([]byte(`{"Config":{"NodeName":"node-1"}}`))
+		assert.NoError(t, err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(handler))
+	t.Cleanup(srv.Close)
+
+	c, err := NewClient(&Config{Address: srv.Listener.Addr().String()})
+	require.NoError(t, err)
+	agent := c.Agent()
+
+	const callers = 8
+	names := make(chan string, callers)
+	for range callers {
+		go func() {
+			name, err := agent.NodeName()
+			assert.NoError(t, err)
+			names <- name
+		}()
+	}
+	for range callers {
+		require.Equal(t, "node-1", <-names)
+	}
+}
+
+// TestAPI_AgentMonitor_LongLine verifies that a log line longer than 64 KiB
+// does not stop the log stream.
+func TestAPI_AgentMonitor_LongLine(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("x", 200*1024)
+	resp := &http.Response{Body: io.NopCloser(strings.NewReader(long + "\nnext\n"))}
+	logCh := make(chan string, 4)
+	stopCh := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		streamLogs(resp, logCh, stopCh, func() {})
+		close(done)
+	}()
+
+	require.Equal(t, long, <-logCh)
+	require.Equal(t, "next", <-logCh)
+	require.Equal(t, "", <-logCh)
+	close(stopCh)
+	<-done
 }
 
 func TestAPI_ServiceMaintenanceOpts(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 )
 
 // ServiceKind is the kind of a service that the agent registers.
@@ -451,6 +452,10 @@ type Upstream struct {
 type Agent struct {
 	c *Client
 
+	// nameLock guards nodeName. Two goroutines can call NodeName at the same
+	// time.
+	nameLock sync.Mutex
+
 	// nodeName is the cached node name of the agent.
 	nodeName string
 }
@@ -564,8 +569,11 @@ func (a *Agent) Reload() error {
 
 // NodeName returns the node name of the agent.
 func (a *Agent) NodeName() (string, error) {
-	if a.nodeName != "" {
-		return a.nodeName, nil
+	a.nameLock.Lock()
+	cached := a.nodeName
+	a.nameLock.Unlock()
+	if cached != "" {
+		return cached, nil
 	}
 	info, err := a.Self()
 	if err != nil {
@@ -575,7 +583,9 @@ func (a *Agent) NodeName() (string, error) {
 	if !ok {
 		return "", errors.New("the agent response has no NodeName string in Config")
 	}
+	a.nameLock.Lock()
 	a.nodeName = name
+	a.nameLock.Unlock()
 	return name, nil
 }
 
@@ -1287,6 +1297,10 @@ func cancelOnStop(ctx context.Context, cancel context.CancelFunc, stopCh <-chan 
 	}
 }
 
+// maxMonitorLine is the maximum length of one line of the log stream of
+// Monitor.
+const maxMonitorLine = 16 << 20
+
 // streamLogs sends each line of the body of resp to logCh until stopCh
 // closes. After the end of the stream, it sends empty strings. At the end, it
 // closes logCh, calls cancel and closes the body.
@@ -1295,6 +1309,9 @@ func streamLogs(resp *http.Response, logCh chan<- string, stopCh <-chan struct{}
 	defer cancel()
 	defer close(logCh)
 	scanner := bufio.NewScanner(resp.Body)
+	// The default limit of a scanner is 64 KiB. A longer line stops the scan,
+	// and the caller then sees the end of the stream.
+	scanner.Buffer(make([]byte, 0, bufio.MaxScanTokenSize), maxMonitorLine)
 	// semscope: allow(NASA-P10-02) the loop runs until stopCh closes.
 	for {
 		select {

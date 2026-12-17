@@ -463,9 +463,13 @@ Usage: miso acl token update [options]
     This command will update a token. Some parts such as marking the token local
     cannot be changed.
 
-    Update a token description and take the policies from the existing token:
+    Update the description of a token. The token keeps its policies:
 
-        $ miso acl token update -accessor-id abcd -description "replication" -merge-policies
+        $ miso acl token update -accessor-id abcd -description "replication"
+
+    Add a policy to the policies of the token:
+
+        $ miso acl token update -accessor-id abcd -append-policy-name "token-replication"
 
     Update all editable fields of the token:
 
