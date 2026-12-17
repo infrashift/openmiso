@@ -113,6 +113,7 @@ sources:
 - The server refuses a request for a namespace that does not exist with `namespace not found`. A read can use a namespace with a delete request. The state store refuses a write into it.
 - A client agent reads the namespace defaults from the servers with the token of the request. It keeps at most 128 namespaces for the role TTL (OpenMiso decision).
 - The policies `global-management` and `global-read-only` get a `namespace_prefix ""` block. The block gives write or read access to the keys, services, intentions, sessions and ACL data of each namespace. It has no node rules, because the nodes are not in a namespace (OpenMiso decision).
+- A health result has a node and a service. So the authorizer reads the node with the block of the namespace first. Then it uses the top-level node rules of a token in `default`. A node rule in the block has priority. The token also needs read access to the service in its namespace. A token outside `default` does not change (OpenMiso decision).
 - Each type with a namespace puts it in the ACL context. Some 1.16.3 types had an empty `FillAuthzContext` method: `DirEntry`, `TxnServiceOp`, `TxnCheckOp` and the intention types. Batch 4c found that a `default` token could then write keys in each namespace. Batch 4c fixed this before the endpoints accepted other namespaces (OpenMiso decision).
 
 ### Endpoints and CLI

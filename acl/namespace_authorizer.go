@@ -29,7 +29,8 @@ type namespaceBlockAuthorizer struct {
 // (ADR-0024). For a resource, it uses the exact namespace block, the block of
 // the longest namespace prefix and then the top-level rules. The top-level
 // rules apply only in the namespace of the token. The global rules apply only
-// to a token in the namespace default.
+// to a token in the namespace default. The nodes are not in a namespace, so
+// its top-level node rules give read access to a node in each namespace.
 type namespacedAuthorizer struct {
 	// home is the namespace of the token. "" is the namespace default.
 	home string
@@ -81,6 +82,20 @@ func newNamespacedAuthorizer(merged *Policy, home string, conf *Config) (*namesp
 // namespace of the token. An object of a peer also uses it, because the
 // namespace of a peer is not a local namespace.
 func (a *namespacedAuthorizer) chain(ctx *AuthorizerContext) (out [maxNamespaceChain]Authorizer, n int) {
+	return a.chainWith(ctx, false)
+}
+
+// nodeReadChain gives the authorizers for a read of a node. The nodes are not
+// in a namespace. So a token in the namespace default uses its top-level
+// rules after the blocks of the namespace. A health result has a node and a
+// service, so it also needs read access to the service in its namespace.
+func (a *namespacedAuthorizer) nodeReadChain(ctx *AuthorizerContext) (out [maxNamespaceChain]Authorizer, n int) {
+	return a.chainWith(ctx, a.home == "")
+}
+
+// chainWith gives the chain of the context. When top is true, the chain
+// always ends with the top-level rules.
+func (a *namespacedAuthorizer) chainWith(ctx *AuthorizerContext, top bool) (out [maxNamespaceChain]Authorizer, n int) {
 	ns := ctx.NamespaceOrEmpty()
 	if ns == WildcardName || ctx.PeerOrEmpty() != "" {
 		ns = a.home
@@ -97,7 +112,7 @@ func (a *namespacedAuthorizer) chain(ctx *AuthorizerContext) (out [maxNamespaceC
 			break
 		}
 	}
-	if ns == a.home {
+	if ns == a.home || top {
 		out[n] = a.homeAuthz
 		n++
 	}
@@ -198,9 +213,10 @@ func (a *namespacedAuthorizer) IntentionDefaultAllow(ctx *AuthorizerContext) Enf
 	return Default
 }
 
-// NodeReadAll uses the rules of the namespace of the context.
+// NodeReadAll uses the rules of the namespace of the context, and then
+// the top-level rules of a token in the namespace default.
 func (a *namespacedAuthorizer) NodeReadAll(ctx *AuthorizerContext) EnforcementDecision {
-	chain, n := a.chain(ctx)
+	chain, n := a.nodeReadChain(ctx)
 	for i := range n {
 		if d := chain[i].NodeReadAll(ctx); d != Default {
 			return d
@@ -297,9 +313,10 @@ func (a *namespacedAuthorizer) KeyWritePrefix(name string, ctx *AuthorizerContex
 	return Default
 }
 
-// NodeRead uses the rules of the namespace of the context.
+// NodeRead uses the rules of the namespace of the context, and then
+// the top-level rules of a token in the namespace default.
 func (a *namespacedAuthorizer) NodeRead(name string, ctx *AuthorizerContext) EnforcementDecision {
-	chain, n := a.chain(ctx)
+	chain, n := a.nodeReadChain(ctx)
 	for i := range n {
 		if d := chain[i].NodeRead(name, ctx); d != Default {
 			return d

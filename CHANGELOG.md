@@ -443,6 +443,7 @@ change it.
 - A `jwt` auth method with a `JWKSURL` or `JWTValidationPubKeys` now obeys `JWTSupportedAlgs`. Before, it ignored the list and accepted each algorithm that the key can verify. If a login now fails with `is not in JWTSupportedAlgs`, add the algorithm of the tokens to the list.
 - `JWTSupportedAlgs` of the `jwt` and `oidc` auth methods accepts `EdDSA`. The workload identity tokens of OpenRonin use this algorithm.
 - A login works when a namespace rule of the auth method puts the token in another namespace. Before, the login failed with `no such auth method with Name`.
+- A health query for a service in a namespace other than `default` now gives the instances to a token with the policy `global-management` or `global-read-only`. Before, the result was empty, and the proxy of a service that such a token registered had no endpoints. The top-level `node` rules of a token in `default` now give read access to the nodes in each namespace. The token also needs read access to the service.
 - An update of a login token keeps the namespace of its auth method. Before, a delete of an auth method in another namespace than `default` did not delete a token that had an update.
 - `/v1/agent/metrics` and `/v1/agent/metrics/stream` do not show a gauge that has no value now. Before, one such gauge gave the response 500. For example, this occurred on a server that was not the leader.
 - The metric `agent.tls.cert.expiry` of an agent without a TLS certificate is now `NaN` in Prometheus. Before, it was 0, as for a certificate that expired.

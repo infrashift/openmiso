@@ -169,3 +169,31 @@ namespace_prefix: "ops-": policy: "read"`)
 	require.NoError(t, NamespaceWriteAllowed(ManageAll(), "", "any"), "operator write gives each namespace")
 	require.NoError(t, NamespaceReadAllowed(AllowAll().ToAllowAuthorizer(), "", "any"))
 }
+
+// TestNamespacedAuthorizer_NodeRead reads a node for a service in a
+// namespace. The nodes are not in a namespace, so the top-level node rules of
+// a token in default apply after the blocks.
+func TestNamespacedAuthorizer_NodeRead(t *testing.T) {
+	teamA := &AuthorizerContext{Namespace: "team-a"}
+	for name, tc := range map[string]struct {
+		rules, home string
+		read, write EnforcementDecision
+	}{
+		"top-level rule":       {`node_prefix: "": policy: "write"`, "", Allow, Default},
+		"top-level deny":       {`node_prefix: "": policy: "deny"`, "", Deny, Default},
+		"no node rule":         {`namespace: "team-a": service_prefix: "": policy: "read"`, "", Default, Default},
+		"rule of the block":    {`namespace: "team-a": node_prefix: "": policy: "read"`, "", Allow, Deny},
+		"deny of the block":    {"node_prefix: \"\": policy: \"read\"\nnamespace: \"team-a\": node_prefix: \"\": policy: \"deny\"", "", Deny, Deny},
+		"token in a namespace": {`node_prefix: "": policy: "read"`, "team-b", Default, Default},
+	} {
+		t.Run(name, func(t *testing.T) {
+			policy, err := NewPolicyFromSource(tc.rules, nil, nil)
+			require.NoError(t, err)
+			authz, err := newNamespacedAuthorizer(policy, tc.home, nil)
+			require.NoError(t, err)
+			require.Equal(t, tc.read, authz.NodeRead("n", teamA))
+			require.Equal(t, tc.read, authz.NodeReadAll(teamA))
+			require.Equal(t, tc.write, authz.NodeWrite("n", teamA))
+		})
+	}
+}
