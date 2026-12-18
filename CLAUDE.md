@@ -3,7 +3,7 @@
 OpenMiso is a hard fork of Consul 1.16.3 (commit `1123b47`, MPL-2.0). The
 command is `miso`. The fork never merges back. The OKF wiki in `.okfw/` holds
 the decisions, the roadmap, the CVE register, the bug register and the
-metrics. Read `.okfw/index.md` first. The sibling fork OpenRonin (`../nomad`)
+metrics. Read `.okfw/index.md` first. The sibling fork OpenRonin (`../openronin`)
 uses the same gates and the same wiki layout.
 
 ## Rules
