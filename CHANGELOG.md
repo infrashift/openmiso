@@ -38,6 +38,8 @@ change it.
 
 ## [Unreleased]
 
+## [0.1.1+202612.2] - 2026-12-19
+
 ### Added
 
 - The `dns` agent token. The DNS server reads the catalog with this token.
@@ -832,5 +834,6 @@ change it.
   applies to service registrations, catalog and transaction writes, and
   `service-defaults`. The key match ignores the letter case, `_` and `-`.
 
-[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.1.1...HEAD
+[0.1.1+202612.2]: https://github.com/infrashift/openmiso/compare/v0.1.0...v0.1.1
 [0.1.0+202612.1]: https://github.com/infrashift/openmiso/compare/1123b47...v0.1.0

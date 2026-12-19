@@ -39,6 +39,7 @@ Measure at the end of each phase. Add one row to each table.
 | End of Phase 6 | `f411267` | 246,142 | 323,378 | 34,725 | 113,329 | 16 | 3,341 |
 | End of Phase 6b | `b026370` | 247,889 | 324,028 | 34,692 | 113,324 | 16 | 3,348 |
 | End of Phase 7 | `2654cc24` | 261,492 | 335,547 | 34,860 | 115,280 | 16 | 3,524 |
+| End of Phase 9 | `6110d2ad` | 261,734 | 336,906 | 34,860 | 115,374 | 16 | 3,542 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 

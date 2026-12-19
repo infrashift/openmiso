@@ -41,8 +41,8 @@ Each release has one `tar.gz` archive for `linux/amd64` and one for
 correct, then extract the `miso` binary:
 
 ```sh
-sha256sum -c --ignore-missing miso_0.1.0+202612.1_SHA256SUMS
-tar -xzf miso_0.1.0+202612.1_linux_amd64.tar.gz miso
+sha256sum -c --ignore-missing miso_0.1.1+202612.2_SHA256SUMS
+tar -xzf miso_0.1.1+202612.2_linux_amd64.tar.gz miso
 ./miso version
 ```
 
