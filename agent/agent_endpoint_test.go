@@ -6250,6 +6250,8 @@ func TestAgent_Token(t *testing.T) {
 		replSource          token.TokenSource
 		registration        string
 		registrationSource  token.TokenSource
+		dns                 string
+		dnsSource           token.TokenSource
 	}
 
 	resetTokens := func(init tokens) {
@@ -6258,6 +6260,7 @@ func TestAgent_Token(t *testing.T) {
 		a.tokens.UpdateAgentRecoveryToken(init.agentRecovery, init.agentRecoverySource)
 		a.tokens.UpdateReplicationToken(init.repl, init.replSource)
 		a.tokens.UpdateConfigFileRegistrationToken(init.registration, init.registrationSource)
+		a.tokens.UpdateDNSToken(init.dns, init.dnsSource)
 	}
 
 	body := func(token string) io.Reader {
@@ -6385,6 +6388,26 @@ func TestAgent_Token(t *testing.T) {
 			init:   tokens{registration: "G"},
 			raw:    tokens{registrationSource: token.TokenSourceAPI},
 		},
+		{
+			name:      "set dns",
+			method:    "PUT",
+			url:       "dns",
+			body:      body("D"),
+			code:      http.StatusOK,
+			init:      tokens{user: "U"},
+			raw:       tokens{user: "U", dns: "D", dnsSource: token.TokenSourceAPI},
+			effective: tokens{user: "U", agent: "U", dns: "D"},
+		},
+		{
+			name:      "clear dns",
+			method:    "PUT",
+			url:       "dns",
+			body:      body(""),
+			code:      http.StatusOK,
+			init:      tokens{user: "U", dns: "D"},
+			raw:       tokens{user: "U", dnsSource: token.TokenSourceAPI},
+			effective: tokens{user: "U", agent: "U", dns: "U"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -6405,6 +6428,11 @@ func TestAgent_Token(t *testing.T) {
 			require.Equal(t, tt.effective.agentRecovery, a.tokens.AgentRecoveryToken())
 			require.Equal(t, tt.effective.repl, a.tokens.ReplicationToken())
 			require.Equal(t, tt.effective.registration, a.tokens.ConfigFileRegistrationToken())
+			wantDNS := tt.effective.dns
+			if wantDNS == "" {
+				wantDNS = tt.effective.user
+			}
+			require.Equal(t, wantDNS, a.tokens.DNSToken())
 
 			tok, src := a.tokens.UserTokenAndSource()
 			require.Equal(t, tt.raw.user, tok)
@@ -6425,6 +6453,10 @@ func TestAgent_Token(t *testing.T) {
 			tok, src = a.tokens.ConfigFileRegistrationTokenAndSource()
 			require.Equal(t, tt.raw.registration, tok)
 			require.Equal(t, tt.raw.registrationSource, src)
+
+			tok, src = a.tokens.DNSTokenAndSource()
+			require.Equal(t, tt.raw.dns, tok)
+			require.Equal(t, tt.raw.dnsSource, src)
 		})
 	}
 
@@ -6439,6 +6471,17 @@ func TestAgent_Token(t *testing.T) {
 
 		require.Equal(t, http.StatusForbidden, resp.Code)
 		require.Equal(t, "", a.tokens.UserToken())
+	})
+
+	t.Run("permission denied for dns", func(t *testing.T) {
+		resetTokens(tokens{})
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/agent/token/dns", body("X"))
+		require.NoError(t, err)
+		resp := httptest.NewRecorder()
+		a.srv.h.ServeHTTP(resp, req)
+
+		require.Equal(t, http.StatusForbidden, resp.Code)
+		require.Equal(t, "", a.tokens.DNSToken())
 	})
 }
 

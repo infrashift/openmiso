@@ -37,4 +37,5 @@
 * [ADR-0031: File system certificates for API gateways](adr-0031-file-system-certificates-for-api-gateways--01a27d0e6be1.md) - An API gateway reads its certificate and its private key from files, and Envoy gets only the paths.
 * [ADR-0032: Templated ACL policies](adr-0032-templated-acl-policies--01a27d3b5997.md) - A token, a role or a binding rule can use a built-in policy template, and a variable cannot add a rule.
 * [ADR-0033: Remove the dormant autopilot settings](adr-0033-remove-the-dormant-autopilot-settings--01a2860223f0.md) - Remove the redundancy zone and automated upgrade settings of autopilot; keep the core part.
+* [ADR-0034: A separate ACL token for DNS](adr-0034-a-separate-acl-token-for-dns--01a28f05cc2b.md) - The DNS server reads with its own token, so DNS works with default deny.
 

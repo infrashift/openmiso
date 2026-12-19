@@ -503,7 +503,8 @@ func secretKey(k string) bool {
 	switch k {
 	case "encrypt", "auto_config.intro_token", "telemetry.circonus_api_token",
 		"acl.tokens.initial_management", "acl.tokens.replication", "acl.tokens.agent_recovery",
-		"acl.tokens.default", "acl.tokens.agent", "acl.tokens.config_file_service_registration":
+		"acl.tokens.default", "acl.tokens.agent", "acl.tokens.config_file_service_registration",
+		"acl.tokens.dns":
 		return true
 	}
 	if strings.HasPrefix(k, "acl.tokens.managed_service_provider") {
@@ -1084,6 +1085,7 @@ func (b *builder) build() (rt RuntimeConfig, err error) {
 			ACLAgentRecoveryToken:          b.secretOr("acl.tokens.agent_recovery_file", c.ACL.Tokens.AgentRecoveryFile, c.Secrets.AgentRecoveryToken),
 			ACLReplicationToken:            b.secretOr("acl.tokens.replication_file", c.ACL.Tokens.ReplicationFile, c.Secrets.ReplicationToken),
 			ACLConfigFileRegistrationToken: b.secretVal("acl.tokens.config_file_service_registration_file", c.ACL.Tokens.ConfigFileRegistrationFile),
+			ACLDNSToken:                    b.secretVal("acl.tokens.dns_file", c.ACL.Tokens.DNSFile),
 		},
 
 		// Autopilot

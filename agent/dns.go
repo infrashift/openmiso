@@ -520,7 +520,7 @@ func (d *DNSServer) nodePTR(cfg *dnsConfig, name, qName string) []dns.RR {
 	args := structs.DCSpecificRequest{
 		Datacenter: d.agent.config().Datacenter,
 		QueryOptions: structs.QueryOptions{
-			Token:      d.agent.tokens.UserToken(),
+			Token:      d.agent.tokens.DNSToken(),
 			AllowStale: cfg.AllowStale,
 		},
 	}
@@ -557,7 +557,7 @@ func (d *DNSServer) servicePTR(cfg *dnsConfig, name, qName string) []dns.RR {
 	args := structs.ServiceSpecificRequest{
 		Datacenter: d.agent.config().Datacenter,
 		QueryOptions: structs.QueryOptions{
-			Token:      d.agent.tokens.UserToken(),
+			Token:      d.agent.tokens.DNSToken(),
 			AllowStale: cfg.AllowStale,
 		},
 		ServiceAddress: serviceAddress,
@@ -1000,7 +1000,7 @@ func (d *DNSServer) dispatchVirtual(cfg *dnsConfig, q *dnsQuery, resp *dns.Msg) 
 		ServiceName:    q.parts[len(q.parts)-1],
 		EnterpriseMeta: locality.WithNames(),
 		QueryOptions: structs.QueryOptions{
-			Token: d.agent.tokens.UserToken(),
+			Token: d.agent.tokens.DNSToken(),
 		},
 	}
 	if args.PeerName == "" {
@@ -1178,7 +1178,7 @@ func (d *DNSServer) nodeLookup(cfg *dnsConfig, lookup *nodeLookup, req, resp *dn
 		PeerName:   lookup.PeerName,
 		Node:       lookup.Node,
 		QueryOptions: structs.QueryOptions{
-			Token:      d.agent.tokens.UserToken(),
+			Token:      d.agent.tokens.DNSToken(),
 			AllowStale: cfg.AllowStale,
 		},
 		EnterpriseMeta: lookup.EnterpriseMeta,
@@ -1524,7 +1524,7 @@ func (d *DNSServer) lookupServiceNodes(cfg *dnsConfig, lookup *serviceLookup) (s
 		ServiceTags: serviceTags,
 		TagFilter:   lookup.Tag != "",
 		QueryOptions: structs.QueryOptions{
-			Token:            d.agent.tokens.UserToken(),
+			Token:            d.agent.tokens.DNSToken(),
 			AllowStale:       cfg.AllowStale,
 			MaxAge:           cfg.CacheMaxAge,
 			UseCache:         cfg.UseCache,
@@ -1622,7 +1622,7 @@ func (d *DNSServer) preparedQueryArgs(cfg *dnsConfig, datacenter, query string, 
 		Datacenter:    datacenter,
 		QueryIDOrName: query,
 		QueryOptions: structs.QueryOptions{
-			Token:      d.agent.tokens.UserToken(),
+			Token:      d.agent.tokens.DNSToken(),
 			AllowStale: cfg.AllowStale,
 			MaxAge:     cfg.CacheMaxAge,
 		},

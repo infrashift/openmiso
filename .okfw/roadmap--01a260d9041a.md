@@ -33,6 +33,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | 6b | `log/slog` replaces go-hclog, one package at a time, in the package order of phase 6. An adapter keeps the hclog API for `raft`, `raft-autopilot` and `raft-wal`. See [ADR-0021](/decisions/adr-0021-log-slog-replaces-go-hclog--01a26310cdf8.md) | Done |
 | 7 | Clean-room features. See the section of Phase 7 | Done |
 | 8 | Remove the dormant autopilot settings: the redundancy zones and the automated upgrades. The core part of autopilot stays. See [ADR-0033](/decisions/adr-0033-remove-the-dormant-autopilot-settings--01a2860223f0.md) | Done |
+| 9 | A separate ACL token for DNS: `acl.tokens.dns_file`, `PUT /v1/agent/token/dns` and `miso acl set-agent-token dns`. With default deny, DNS works and the anonymous token stays without rules. See [ADR-0034](/decisions/adr-0034-a-separate-acl-token-for-dns--01a28f05cc2b.md) | Done |
 | Release | The first release, v0.1.0 (`0.1.0+202612.1`, 2026-12-19): the tags `v0.1.0` and `202612.1`, the `tar.gz` archives for `linux/amd64` and `linux/arm64` and the GitHub release. See [Release procedure](/guides/release-procedure--01a28bb9db5b.md) | Done |
 
 ## Work that moved to a later phase

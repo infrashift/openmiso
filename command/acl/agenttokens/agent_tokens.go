@@ -65,6 +65,8 @@ func (c *cmd) Run(args []string) int {
 		_, err = client.Agent().UpdateReplicationACLToken(token, nil)
 	case "config_file_service_registration":
 		_, err = client.Agent().UpdateConfigFileRegistrationToken(token, nil)
+	case "dns":
+		_, err = client.Agent().UpdateDNSToken(token, nil)
 	default:
 		c.UI.Error("Unknown token type")
 		return 1
@@ -87,7 +89,7 @@ func (c *cmd) dataFromArgs(args []string) (tokenType, token string, ok bool) {
 		c.UI.Error("Error! Missing TYPE and TOKEN arguments")
 	case 1:
 		switch args[0] {
-		case "default", "agent", "recovery", "replication", "config_file_service_registration":
+		case "default", "agent", "recovery", "replication", "config_file_service_registration", "dns":
 			c.UI.Error("Error! Missing TOKEN argument")
 		default:
 			c.UI.Error("Error! Missing TYPE argument")
@@ -127,7 +129,8 @@ Usage: miso acl set-agent-token [options] TYPE TOKEN
     default                           The default token is the token that the agent will use for
                                       both internal agent operations and operations initiated by
                                       the HTTP and DNS interfaces when no specific token is provided.
-                                      If not set the agent will use the anonymous token.
+                                      If not set the agent will use the anonymous token. When the dns
+                                      token is set, the DNS interface uses the dns token.
 
     agent                             The token that the agent will use for internal agent operations.
                                       If not given then the default token is used for these operations.
@@ -145,6 +148,10 @@ Usage: miso acl set-agent-token [options] TYPE TOKEN
                                       being registered. If not set, the default token is used.
                                       If a service or check definition contains a 'token'
                                       field, then that token is used instead.
+
+    dns                               The token that the DNS interface uses to read the catalog.
+                                      Give it the builtin/dns templated policy. If not set, the
+                                      DNS interface uses the default token.
 
   Example:
 

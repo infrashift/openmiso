@@ -850,6 +850,7 @@ type Tokens struct {
 	DefaultFile                *string `mapstructure:"default_file"`
 	AgentFile                  *string `mapstructure:"agent_file"`
 	ConfigFileRegistrationFile *string `mapstructure:"config_file_service_registration_file"`
+	DNSFile                    *string `mapstructure:"dns_file"`
 
 	// Enterprise Only
 	ManagedServiceProvider []ServiceProviderToken `mapstructure:"managed_service_provider"`

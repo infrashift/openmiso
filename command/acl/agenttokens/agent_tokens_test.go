@@ -117,6 +117,20 @@ func TestAgentTokensCommand(t *testing.T) {
 		assert.Equal(t, code, 0)
 		assert.Empty(t, ui.ErrorWriter.String())
 	}
+
+	// dns token
+	{
+		args := []string{
+			"-http-addr=" + a.HTTPAddr(),
+			"dns",
+			token.SecretID,
+		}
+
+		code := cmd.Run(args)
+		assert.Equal(t, code, 0)
+		assert.Empty(t, ui.ErrorWriter.String())
+		assert.Contains(t, ui.OutputWriter.String(), `ACL token "dns" set successfully`)
+	}
 }
 
 func TestAgentTokensCommand_args(t *testing.T) {
@@ -129,6 +143,7 @@ func TestAgentTokensCommand_args(t *testing.T) {
 		"no arguments":     {nil, "Error! Missing TYPE and TOKEN arguments"},
 		"type only":        {[]string{"agent"}, "Error! Missing TOKEN argument"},
 		"config type only": {[]string{"config_file_service_registration"}, "Error! Missing TOKEN argument"},
+		"dns type only":    {[]string{"dns"}, "Error! Missing TOKEN argument"},
 		"token only":       {[]string{"c4d0f8df-3aba-4ab6-a7a0-35b760dc29a1"}, "Error! Missing TYPE argument"},
 		"too many":         {[]string{"agent", "a", "b"}, "Error! Too many arguments: expected 2 got 3"},
 	}

@@ -1380,6 +1380,13 @@ func (a *Agent) UpdateConfigFileRegistrationToken(token string, q *WriteOptions)
 	return a.updateToken("config_file_service_registration", token, q)
 }
 
+// UpdateDNSToken sets the `dns` token of the agent. The DNS server uses this
+// token. When it is empty, the DNS server uses the `default` token. Refer to
+// updateToken.
+func (a *Agent) UpdateDNSToken(token string, q *WriteOptions) (*WriteMeta, error) {
+	return a.updateToken("dns", token, q)
+}
+
 // updateToken sets one of the ACL tokens of an agent that runs. The agent can
 // keep the tokens only in memory. In that case, set the tokens again after a
 // restart of the agent.

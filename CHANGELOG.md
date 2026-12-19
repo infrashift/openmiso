@@ -38,6 +38,17 @@ change it.
 
 ## [Unreleased]
 
+### Added
+
+- The `dns` agent token. The DNS server reads the catalog with this token.
+  When the agent has no `dns` token, the DNS server uses the `default` token,
+  as before. So DNS can work with `default_policy = "deny"`, and the
+  anonymous token, which each HTTP request without a token uses, needs no
+  rules. Give the token the `builtin/dns` templated policy. Set it with the
+  configuration key `acl.tokens.dns_file`, with `PUT /v1/agent/token/dns`,
+  with `api.Agent.UpdateDNSToken` or with `miso acl set-agent-token dns`
+  (ADR-0034).
+
 ## [0.1.0+202612.1] - 2026-12-19
 
 ### Added

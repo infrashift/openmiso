@@ -24,6 +24,7 @@ const (
 	TokenKindUser
 	TokenKindReplication
 	TokenKindConfigFileRegistration
+	TokenKindDNS
 )
 
 type watcher struct {
@@ -84,6 +85,13 @@ type Store struct {
 
 	// configFileRegistrationTokenSource indicates where this token originated from
 	configFileRegistrationTokenSource TokenSource
+
+	// dnsToken is the token of the DNS server for its reads. When it is empty,
+	// the DNS server uses userToken (ADR-0034).
+	dnsToken string
+
+	// dnsTokenSource indicates where this token originated from
+	dnsTokenSource TokenSource
 
 	watchers     map[int]watcher
 	watcherIndex int
@@ -204,6 +212,12 @@ func (t *Store) UpdateConfigFileRegistrationToken(token string, source TokenSour
 		&t.configFileRegistrationTokenSource, TokenKindConfigFileRegistration)
 }
 
+// UpdateDNSToken replaces the current DNS token in the store. It returns
+// true if the token or its source changes.
+func (t *Store) UpdateDNSToken(token string, source TokenSource) bool {
+	return t.updateToken(token, source, &t.dnsToken, &t.dnsTokenSource, TokenKindDNS)
+}
+
 func (t *Store) updateToken(token string, source TokenSource, dstToken *string, dstSource *TokenSource, kind TokenKind) bool {
 	t.l.Lock()
 	changed := *dstToken != token || *dstSource != source
@@ -261,6 +275,18 @@ func (t *Store) ConfigFileRegistrationToken() string {
 	return t.configFileRegistrationToken
 }
 
+// DNSToken returns the token for the reads of the DNS server. It is the DNS
+// token. When the DNS token is empty, it is the user token (ADR-0034).
+func (t *Store) DNSToken() string {
+	t.l.RLock()
+	defer t.l.RUnlock()
+
+	if t.dnsToken != "" {
+		return t.dnsToken
+	}
+	return t.userToken
+}
+
 // UserToken returns the best token to use for user operations.
 func (t *Store) UserTokenAndSource() (string, TokenSource) {
 	t.l.RLock()
@@ -297,6 +323,15 @@ func (t *Store) ConfigFileRegistrationTokenAndSource() (string, TokenSource) {
 	defer t.l.RUnlock()
 
 	return t.configFileRegistrationToken, t.configFileRegistrationTokenSource
+}
+
+// DNSTokenAndSource returns the DNS token and its source. It does not use
+// the user token when the DNS token is empty.
+func (t *Store) DNSTokenAndSource() (string, TokenSource) {
+	t.l.RLock()
+	defer t.l.RUnlock()
+
+	return t.dnsToken, t.dnsTokenSource
 }
 
 // IsAgentRecoveryToken checks to see if a given token is the agent recovery token.

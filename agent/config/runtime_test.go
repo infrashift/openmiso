@@ -3247,6 +3247,7 @@ func TestLoad_FullConfig(t *testing.T) {
 			ACLAgentToken:         "bed2377c",
 			ACLAgentRecoveryToken: "1dba6aba",
 			ACLReplicationToken:   "5795983a",
+			ACLDNSToken:           "7c5d1a2e",
 		},
 
 		ACLsEnabled:       true,

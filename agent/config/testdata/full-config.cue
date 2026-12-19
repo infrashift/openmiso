@@ -18,6 +18,7 @@ acl: {
 		replication_file:   "testdata/secrets/5795983a"
 		agent_file:         "testdata/secrets/bed2377c"
 		default_file:       "testdata/secrets/418fdff1"
+		dns_file:           "testdata/secrets/7c5d1a2e"
 		managed_service_provider: [{
 			accessor_id:    "first"
 			secret_id_file: "testdata/secrets/msp-first"
