@@ -38,6 +38,8 @@ change it.
 
 ## [Unreleased]
 
+## [0.1.0+202612.1] - 2026-12-19
+
 ### Added
 
 - `miso acl auth-method create` and `update` set the namespace rules of an
@@ -819,4 +821,5 @@ change it.
   applies to service registrations, catalog and transaction writes, and
   `service-defaults`. The key match ignores the letter case, `_` and `-`.
 
-[Unreleased]: https://github.com/infrashift/openmiso/compare/1123b47...HEAD
+[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.1.0...HEAD
+[0.1.0+202612.1]: https://github.com/infrashift/openmiso/compare/1123b47...v0.1.0

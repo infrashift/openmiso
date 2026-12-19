@@ -7,4 +7,5 @@
 * [2026-12-13 Sunday](2026-12-13-sunday--01a26f6cc584.md)
 * [2026-12-14 Monday](2026-12-14-monday--01a27326b2a1.md)
 * [2026-12-15 Tuesday](2026-12-15-tuesday--01a276ffb800.md)
+* [2026-12-18 Friday](2026-12-18-friday--01a28bb9fd3f.md)
 
