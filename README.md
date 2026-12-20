@@ -11,6 +11,14 @@ does not merge changes back from Consul, and it does not use code from a
 later Consul release or from Consul Enterprise. HashiCorp does not support
 or endorse OpenMiso.
 
+> [!WARNING]
+> **OpenMiso is an experimental project.**
+>
+> Do not use OpenMiso on an important system. Each release can change the
+> API, the configuration and the data formats. A release can be incompatible
+> with the release before it. There is no support and no guarantee. Use
+> OpenMiso only to test and to learn. You accept all the risk.
+
 ## Features
 
 - **Service discovery**: services register with an agent. Other services
