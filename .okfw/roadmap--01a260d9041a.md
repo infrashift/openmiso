@@ -37,6 +37,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | Release | The first release, v0.1.0 (`0.1.0+202612.1`, 2026-12-19): the tags `v0.1.0` and `202612.1`, the `tar.gz` archives for `linux/amd64` and `linux/arm64` and the GitHub release. See [Release procedure](/guides/release-procedure--01a28bb9db5b.md) | Done |
 | Release | v0.1.1 (`0.1.1+202612.2`, 2026-12-19): the `dns` agent token of Phase 9. The tags `v0.1.1` and `202612.2`, the archives and the GitHub release | Done |
 | Maintenance | CUE decodes directly into the agent configuration, with strict keys ([ADR-0035](/decisions/adr-0035-cue-decodes-directly-into-the-agent-configuration--01a29988bf70.md), 2026-12-21) | Done |
+| Release | v0.2.0 (`0.2.0+202612.3`, 2026-12-21): the strict keys of the agent configuration (ADR-0035). The tags `v0.2.0` and `202612.3`, the archives and the GitHub release | Done |
 
 ## Work that moved to a later phase
 

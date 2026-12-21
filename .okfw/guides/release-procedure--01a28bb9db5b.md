@@ -26,7 +26,7 @@ This guide gives the steps to make an OpenMiso release. The rules are in [ADR-00
 2. Update this wiki: the [roadmap](/roadmap--01a260d9041a.md) and the daily note.
 3. Run `zmake verify`. Repeat the change and the gates until all the gates pass.
 4. Commit the change with the message `Release vSEMVER (CALVER)`.
-5. Put two annotated tags on the release commit: `git tag -a vSEMVER` and `git tag -a CALVER`. To sign the tags, use `-s`. The SSH signing key must be in the SSH agent, because the key has a passphrase. The tags of v0.1.0 have no signature.
+5. Put two annotated tags on the release commit: `git tag -a vSEMVER` and `git tag -a CALVER`. To sign the tags, use `-s`. The SSH signing key must be in the SSH agent, because the key has a passphrase. The tags of v0.1.0 have no signature. The clone can hold a Consul tag with the same name, for example `v0.2.0`, from the `origin` remote. Make sure that the `openmiso` remote does not have the tag. Then replace the local tag with `-f`.
 6. Run `zmake dist`. The build reads the CalVer tag on `HEAD`. Do the step two times and compare the `SHA256SUMS` files. The two files must be the same (the archives are reproducible).
 7. Extract the `linux/amd64` binary and run `miso version`. It must show `SEMVER+CALVER` and the commit of the release, with no `-dirty` suffix.
 8. Push the branch and the two tags to the `openmiso` remote only: `git push openmiso openmiso vSEMVER CALVER`. Never push to `origin`, because it is the HashiCorp repository.

@@ -38,6 +38,12 @@ change it.
 
 ## [Unreleased]
 
+## [0.2.0+202612.3] - 2026-12-21
+
+This release refuses some agent configuration files that v0.1.1 accepts.
+Before you replace the binary on a host, run the new binary with
+`miso agent -config PATH -validate-only`. It shows each key to correct.
+
 ### Changed
 
 - The keys of the agent configuration are strict. A key in the
@@ -861,6 +867,7 @@ change it.
   applies to service registrations, catalog and transaction writes, and
   `service-defaults`. The key match ignores the letter case, `_` and `-`.
 
-[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.2.0...HEAD
+[0.2.0+202612.3]: https://github.com/infrashift/openmiso/compare/v0.1.1...v0.2.0
 [0.1.1+202612.2]: https://github.com/infrashift/openmiso/compare/v0.1.0...v0.1.1
 [0.1.0+202612.1]: https://github.com/infrashift/openmiso/compare/1123b47...v0.1.0
