@@ -2114,3 +2114,59 @@ func TestMemberIsConsulServer(t *testing.T) {
 		})
 	}
 }
+
+// TestAPI_AgentRegisterWithToken checks that the token of the options, and not
+// the token of the client, authorizes a registration.
+func TestAPI_AgentRegisterWithToken(t *testing.T) {
+	t.Parallel()
+	c, s := makeACLClient(t)
+	s.WaitForSerfCheck(t)
+
+	token, _, err := c.ACL().TokenCreate(&ACLToken{
+		ServiceIdentities: []*ACLServiceIdentity{{ServiceName: "web"}},
+	}, nil)
+	require.NoError(t, err)
+
+	// A client without a token, so that only the options give a token.
+	conf := c.config
+	conf.Token = ""
+	anon, err := NewClient(&conf)
+	require.NoError(t, err)
+	agent := anon.Agent()
+
+	web := &AgentServiceRegistration{Name: "web", ID: "web", Port: 8080}
+	other := &AgentServiceRegistration{Name: "db", ID: "db", Port: 5432}
+	check := &AgentCheckRegistration{
+		ID:                "web-ttl",
+		Name:              "web ttl",
+		ServiceID:         "web",
+		AgentServiceCheck: AgentServiceCheck{TTL: "15s"},
+	}
+
+	// Without a token, the agent refuses each request.
+	requireForbidden(t, agent.ServiceRegisterOpts(web, ServiceRegisterOpts{}))
+
+	// The service identity token can write the service "web" only.
+	require.NoError(t, agent.ServiceRegisterOpts(web, ServiceRegisterOpts{Token: token.SecretID}))
+	requireForbidden(t, agent.ServiceRegisterOpts(other, ServiceRegisterOpts{Token: token.SecretID}))
+
+	// The same rules apply to a check of the service.
+	requireForbidden(t, agent.CheckRegister(check))
+	require.NoError(t, agent.CheckRegisterOpts(check, &WriteOptions{Token: token.SecretID}))
+
+	services, err := c.Agent().Services()
+	require.NoError(t, err)
+	require.Contains(t, services, "web")
+	require.NotContains(t, services, "db")
+	checks, err := c.Agent().Checks()
+	require.NoError(t, err)
+	require.Contains(t, checks, "web-ttl")
+}
+
+// requireForbidden checks that err is a response with the status 403.
+func requireForbidden(t *testing.T, err error) {
+	t.Helper()
+	var status StatusError
+	require.ErrorAs(t, err, &status)
+	require.Equal(t, http.StatusForbidden, status.Code)
+}

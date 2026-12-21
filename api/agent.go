@@ -302,6 +302,11 @@ type ServiceRegisterOpts struct {
 	// checks again, and you do not deregister the old checks manually.
 	ReplaceExistingChecks bool
 
+	// Token is the ACL token of the registration. The agent keeps it with
+	// the service, and uses it to sync the service to the catalog. An empty
+	// value means the token of the client.
+	Token string
+
 	// ctx is an optional context for the HTTP request. Use WithContext to set
 	// it.
 	ctx context.Context
@@ -841,6 +846,9 @@ func (a *Agent) serviceRegister(service *AgentServiceRegistration, opts ServiceR
 	if opts.ReplaceExistingChecks {
 		r.params.Set("replace-existing-checks", "true")
 	}
+	if opts.Token != "" {
+		r.header.Set("X-Miso-Token", opts.Token)
+	}
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {
 		return err
@@ -983,7 +991,15 @@ func (a *Agent) UpdateTTLOpts(checkID, output, status string, q *QueryOptions) e
 
 // CheckRegister registers a new check on the local agent.
 func (a *Agent) CheckRegister(check *AgentCheckRegistration) error {
+	return a.CheckRegisterOpts(check, nil)
+}
+
+// CheckRegisterOpts registers a new check on the local agent. It uses the
+// write options q. The agent keeps the token of q with the check, and uses it
+// to sync the check to the catalog.
+func (a *Agent) CheckRegisterOpts(check *AgentCheckRegistration, q *WriteOptions) error {
 	r := a.c.newRequest(http.MethodPut, "/v1/agent/check/register")
+	r.setWriteOptions(q)
 	r.obj = check
 	_, resp, err := a.c.doRequest(r)
 	if err != nil {

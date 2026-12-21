@@ -38,6 +38,14 @@ change it.
 
 ## [Unreleased]
 
+### Added
+
+- The API module can send a token with each registration:
+  `ServiceRegisterOpts.Token` and `Agent.CheckRegisterOpts`. The agent keeps
+  the token with the service or the check, and uses it for the sync to the
+  catalog. OpenRonin uses this to register each service with its own
+  workload identity token.
+
 ## [0.2.0+202612.3] - 2026-12-21
 
 This release refuses some agent configuration files that v0.1.1 accepts.
