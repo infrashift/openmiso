@@ -85,13 +85,12 @@ func structFields(item conflictItem) []conflictItem {
 	out := make([]conflictItem, 0, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		tag := f.Tag.Get("mapstructure")
-		if !f.IsExported() || tag == "-" {
+		name := f.Tag.Get("json")
+		if !f.IsExported() || name == "-" {
 			continue
 		}
-		name, opts, hasOpts := strings.Cut(tag, ",")
 		path := item.path
-		if !hasOpts || opts != "squash" {
+		if !f.Anonymous {
 			path = joinPath(item.path, name, f.Name)
 		}
 		out = append(out, conflictItem{path: path, a: item.a.Field(i), b: item.b.Field(i)})
@@ -118,7 +117,7 @@ func mapEntries(item conflictItem) []conflictItem {
 }
 
 // joinPath adds a key to a path. It uses the field name when the field has
-// no mapstructure name.
+// no json name.
 func joinPath(path, name, field string) string {
 	if name == "" {
 		name = strings.ToLower(field)

@@ -53,6 +53,7 @@ description: "Agent flags control only the start of the process. All other setti
 
 ## Consequences
 
-- Phase 5b removes the flag bindings, `merge.go`, the source order of `builder.go` and the `consul validate` command.
+- Phase 5b removes the flag bindings, the source order of the user files in `builder.go` and the `consul validate` command.
+- Changed on 2026-12-21: this ADR first said that Phase 5b also removes `merge.go`. The file stays. It merges only the defaults, the auto-config values and the values that a user cannot set ([ADR-0035](/decisions/adr-0035-cue-decodes-directly-into-the-agent-configuration--01a29988bf70.md)).
 - Phase 5b comes after phase 5. So no code applies flags on top of CUE.
 - Scripts and systemd units that use the removed flags must move the values into a CUE file or into a tag.

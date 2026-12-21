@@ -11,7 +11,7 @@ import (
 // EnterpriseMeta is the namespace of a service definition or of a check
 // definition (ADR-0024).
 type EnterpriseMeta struct {
-	Namespace *string `mapstructure:"namespace"`
+	Namespace *string `json:"namespace"`
 }
 
 // ToStructs gives the namespace in its normal form. An empty namespace is

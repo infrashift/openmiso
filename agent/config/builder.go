@@ -355,19 +355,16 @@ func autoConfigConflicts(auto, user *Config) error {
 // mergeLayer merges each source of a layer into c.
 func (b *builder) mergeLayer(c *Config, layer []Source) error {
 	for _, s := range layer {
-		c2, ok, err := b.parseSource(s, true)
+		c2, err := b.parseSource(s)
 		if err != nil {
 			return err
 		}
-		if ok {
-			*c = Merge(*c, c2)
-		}
+		*c = Merge(*c, c2)
 	}
 	return nil
 }
 
-// unifyUserSources checks each user source alone, so an error names its
-// file. Then it unifies the user sources and returns the result.
+// unifyUserSources unifies the user sources and returns the result.
 func (b *builder) unifyUserSources() (Config, error) {
 	files := make([]FileSource, 0, len(b.Sources))
 	for _, s := range b.Sources {
@@ -375,14 +372,11 @@ func (b *builder) unifyUserSources() (Config, error) {
 		if !ok {
 			return Config{}, fmt.Errorf("config: source %v is not CUE or JSON text", s.Source())
 		}
-		if _, _, err := b.parseSource(checkSource{File: f, Tags: b.opts.Tags}, true); err != nil {
-			return Config{}, err
-		}
 		files = append(files, f)
 	}
 	u := UnifiedSource{Name: "the unified configuration", Sources: files, Tags: b.opts.Tags}
-	c, ok, err := b.parseSource(u, false)
-	if err != nil || !ok {
+	c, err := b.parseSource(u)
+	if err != nil {
 		return Config{}, err
 	}
 	if b.opts.UnifiedText {
@@ -393,41 +387,20 @@ func (b *builder) unifyUserSources() (Config, error) {
 	return c, nil
 }
 
-// parseSource parses the source s and checks its keys. It returns false when
-// s has no data. With warn, it keeps the warnings of s.
-func (b *builder) parseSource(s Source, warn bool) (Config, bool, error) {
-	c2, md, err := s.Parse()
+// parseSource parses the source s and keeps its warnings. It returns an empty
+// Config when s has no data.
+func (b *builder) parseSource(s Source) (Config, error) {
+	c, err := s.Parse()
 	switch {
 	case errors.Is(err, ErrNoData):
-		return Config{}, false, nil
+		return Config{}, nil
 	case err != nil:
-		return Config{}, false, fmt.Errorf("failed to parse %v: %w", s.Source(), err)
+		return Config{}, fmt.Errorf("failed to parse %v: %w", s.Source(), err)
 	}
-
-	var unusedErr error
-	for _, k := range md.Unused {
-		switch {
-		case k == "acl_enforce_version_8":
-			b.warnIf(warn, "config key %q is deprecated and should be removed", k)
-		case strings.HasPrefix(k, "audit.sink[") && strings.HasSuffix(k, "].name"):
-			b.warnIf(warn, "config key audit.sink[].name is deprecated and should be removed")
-		case secretKey(k):
-			unusedErr = multierror.Append(unusedErr, fmt.Errorf("invalid config key %s: a secret comes only from a file, use %s_file", k, k))
-		default:
-			unusedErr = multierror.Append(unusedErr, fmt.Errorf("invalid config key %s", k))
-		}
+	for _, err := range validateEnterpriseConfigKeys(&c) {
+		b.warn("%s", err)
 	}
-	if unusedErr != nil {
-		return Config{}, false, fmt.Errorf("failed to parse %v: %w", s.Source(), unusedErr)
-	}
-
-	if warn {
-		for _, err := range validateEnterpriseConfigKeys(&c2) {
-			b.warn("%s", err)
-		}
-		b.Warnings = append(b.Warnings, md.Warnings...)
-	}
-	return c2, true, nil
+	return c, nil
 }
 
 // mapKey returns the ID and the name of an item of the services or checks
@@ -497,23 +470,6 @@ func logLevel(opts *LoadOpts) string {
 // maxSecretFileSize is the largest size of a secret file in bytes.
 const maxSecretFileSize = 64 * 1024
 
-// secretKey tells if k is a key that held a secret before ADR-0008. The
-// configuration now gives the path of a file in the key k + "_file".
-func secretKey(k string) bool {
-	switch k {
-	case "encrypt", "auto_config.intro_token", "telemetry.circonus_api_token",
-		"acl.tokens.initial_management", "acl.tokens.replication", "acl.tokens.agent_recovery",
-		"acl.tokens.default", "acl.tokens.agent", "acl.tokens.config_file_service_registration",
-		"acl.tokens.dns":
-		return true
-	}
-	if strings.HasPrefix(k, "acl.tokens.managed_service_provider") {
-		return strings.HasSuffix(k, ".secret_id")
-	}
-	// The decoder names a map item services[<key>] or checks[<key>].
-	return strings.HasSuffix(k, ".token") && (strings.HasPrefix(k, "services[") || strings.HasPrefix(k, "checks["))
-}
-
 // secretVal reads the secret in the file at path. key is the configuration
 // key of the path, for the error text. An empty path gives an empty secret.
 func (b *builder) secretVal(key string, path *string) string {
@@ -558,12 +514,6 @@ func readSecretFile(path string) (string, error) {
 		return "", fmt.Errorf("the file %q is empty", path)
 	}
 	return secret, nil
-}
-
-func (b *builder) warnIf(warn bool, msg string, args ...interface{}) {
-	if warn {
-		b.warn(msg, args...)
-	}
 }
 
 // newSourceFromFile creates a Source from the contents of the file at path.

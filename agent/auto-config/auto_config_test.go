@@ -178,7 +178,7 @@ func TestReadConfig(t *testing.T) {
 		acConfig: Config{
 			Loader: func(source config.Source) (config.LoadResult, error) {
 				r := config.LoadResult{}
-				cfg, _, err := source.Parse()
+				cfg, err := source.Parse()
 				if err != nil {
 					return r, err
 				}

@@ -797,12 +797,9 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		},
 	})
 	run(t, testCase{
-		desc: "acl_enforce_version_8 is deprecated",
-		cue:  []string{`acl_enforce_version_8: true`},
-		expected: func(rt *RuntimeConfig) {
-			rt.DataDir = dataDir
-		},
-		expectedWarnings: []string{`config key "acl_enforce_version_8" is deprecated and should be removed`},
+		desc:        "non_voting_server is not a key",
+		cue:         []string{`non_voting_server: true`},
+		expectedErr: "src-0.cue:1:1: invalid config key non_voting_server",
 	})
 
 	run(t, testCase{
@@ -1195,7 +1192,7 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		cue: []string{`
 			services: web: {
 				port: 1234
-				connect: sidecar_service: ID: "random-sidecar-id"
+				connect: sidecar_service: id: "random-sidecar-id"
 			}
 		`},
 		expectedErr: "sidecar_service can't specify an ID",
@@ -1460,12 +1457,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 	run(t, testCase{
 		desc:        "a secret in the configuration",
 		cue:         []string{`acl: tokens: agent: "abc"`},
-		expectedErr: "invalid config key acl.tokens.agent: a secret comes only from a file, use acl.tokens.agent_file",
+		expectedErr: "invalid config key acl.tokens.agent: the value comes only from a file, use acl.tokens.agent_file",
 	})
 	run(t, testCase{
 		desc:        "a service token in the configuration",
 		cue:         []string{`services: web: token: "abc"`},
-		expectedErr: "invalid config key services[web].token: a secret comes only from a file, use services[web].token_file",
+		expectedErr: "invalid config key services[web].token: the value comes only from a file, use services[web].token_file",
 	})
 	run(t, testCase{
 		desc: "a secret file with white space",
@@ -1612,7 +1609,17 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 		expectedErr: "verify_server_hostname is only valid in the tls.internal_rpc stanza",
 	})
 	run(t, testCase{
-		desc: "translated keys",
+		desc: "keys with the names of the API",
+		cue: []string{`
+			services: a: check: {
+				DockerContainerID: "z"
+				Interval:          "2s"
+			}
+		`},
+		expectedErr: "invalid config key services[a].check.DockerContainerID: use services[a].check.docker_container_id",
+	})
+	run(t, testCase{
+		desc: "a service with a check",
 		cue: []string{
 			`
 				services: a: {
@@ -1623,12 +1630,12 @@ func TestLoad_IntegrationWithFlags(t *testing.T) {
 						port:    443
 					}
 					check: {
-						id:                             "x"
-						name:                           "y"
-						DockerContainerID:              "z"
-						DeregisterCriticalServiceAfter: "10s"
-						ScriptArgs:                     ["a", "b"]
-						Interval:                       "2s"
+						id:                                "x"
+						name:                              "y"
+						docker_container_id:               "z"
+						deregister_critical_service_after: "10s"
+						args: ["a", "b"]
+						interval: "2s"
 					}
 				}
 			`,

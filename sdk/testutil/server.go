@@ -100,7 +100,7 @@ type TestServerConfig struct {
 	RetryJoin    []string               `json:"retry_join,omitempty"`
 	DataDir      string                 `json:"data_dir,omitempty"`
 	Datacenter   string                 `json:"datacenter,omitempty"`
-	Segments     []TestNetworkSegment   `json:"segments"`
+	Segments     []TestNetworkSegment   `json:"segments,omitempty"`
 	// LogLevel is the -log-level flag of the agent. The agent configuration
 	// has no log_level key.
 	LogLevel           string                 `json:"-"`

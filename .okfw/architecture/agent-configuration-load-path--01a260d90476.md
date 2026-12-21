@@ -43,3 +43,5 @@ Phase 5b replaced steps 1 to 4 ([ADR-0008](/decisions/adr-0008-agent-flags-only-
    3. Tail: the values that a user cannot set, the version source and the overrides.
 4. `services` and `checks` are maps with the ID as the key. The builder sorts them by key.
 5. The log level comes only from `-log-level`. It is INFO, or DEBUG with `-dev`.
+6. CUE decodes each layer directly into `config.Config`. An unknown key or a `null` value is an error ([ADR-0035](/decisions/adr-0035-cue-decodes-directly-into-the-agent-configuration--01a29988bf70.md)).
+7. `merge.go` merges the three layers. It does not merge the user files.

@@ -4,13 +4,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
-	"github.com/go-viper/mapstructure/v2"
-
 	"github.com/infrashift/openmiso/internal/cueconfig"
-	"github.com/infrashift/openmiso/lib/decode"
 )
 
 // The formats of a FileSource. CUE also reads JSON, so both formats use the
@@ -25,7 +23,7 @@ type Source interface {
 	// Source returns an identifier for the Source that can be used in error message
 	Source() string
 	// Parse a configuration and return the result.
-	Parse() (Config, Metadata, error)
+	Parse() (Config, error)
 }
 
 // ErrNoData indicates to Builder.Build that the source contained no data, and
@@ -45,20 +43,8 @@ func (f FileSource) Source() string {
 }
 
 // Parse a config file in CUE or JSON format.
-func (f FileSource) Parse() (Config, Metadata, error) {
-	m := Metadata{}
-	if f.Name == "" || f.Data == "" {
-		return Config{}, m, ErrNoData
-	}
-
-	if f.Format != FormatCUE && f.Format != FormatJSON {
-		return Config{}, m, fmt.Errorf("invalid format: %s", f.Format)
-	}
-	raw, err := cueconfig.DecodeMap(f.Name, f.Data)
-	if err != nil {
-		return Config{}, m, err
-	}
-	return decodeConfig(raw)
+func (f FileSource) Parse() (Config, error) {
+	return UnifiedSource{Name: f.Name, Sources: []FileSource{f}}.Parse()
 }
 
 // UnifiedSource implements Source. It unifies the CUE or JSON text of each
@@ -77,23 +63,31 @@ func (u UnifiedSource) Source() string {
 	return u.Name
 }
 
-// Parse unifies the sources and decodes the result.
-func (u UnifiedSource) Parse() (Config, Metadata, error) {
+// Parse unifies the sources. Then CUE decodes the result directly into a
+// Config (ADR-0035). An error gives the file and the position of the value.
+func (u UnifiedSource) Parse() (Config, error) {
 	texts, err := u.texts()
-	if err != nil || len(texts) == 0 {
-		return Config{}, Metadata{}, err
-	}
-	raw, err := cueconfig.UnifyMap(u.Name, texts, u.Tags)
 	if err != nil {
-		return Config{}, Metadata{}, err
+		return Config{}, err
 	}
-	return decodeConfig(raw)
+	v, err := cueconfig.Unify(u.Name, texts, u.Tags)
+	if err != nil {
+		return Config{}, err
+	}
+	var c Config
+	if err := cueconfig.Decode(u.Name, v, &c); err != nil {
+		return Config{}, err
+	}
+	return c, nil
 }
 
 // Text returns the unified sources as CUE text.
 func (u UnifiedSource) Text() (string, error) {
 	texts, err := u.texts()
-	if err != nil || len(texts) == 0 {
+	if errors.Is(err, ErrNoData) {
+		return "", nil
+	}
+	if err != nil {
 		return "", err
 	}
 	return cueconfig.UnifyText(u.Name, texts, u.Tags)
@@ -107,6 +101,9 @@ func (u UnifiedSource) texts() ([]cueconfig.Text, error) {
 		if f.Data == "" {
 			continue
 		}
+		if f.Format != FormatCUE && f.Format != FormatJSON {
+			return nil, fmt.Errorf("%s: invalid format: %s", f.Name, f.Format)
+		}
 		texts = append(texts, cueconfig.Text{Name: f.Name, Data: f.Data})
 	}
 	switch {
@@ -119,68 +116,6 @@ func (u UnifiedSource) texts() ([]cueconfig.Text, error) {
 	}
 }
 
-// checkSource implements Source. It checks one user source before the
-// builder unifies it with the other user sources. It applies the tags, and it
-// leaves out each value that is not concrete, because another source can set
-// that value.
-type checkSource struct {
-	File FileSource
-	Tags []string
-}
-
-func (c checkSource) Source() string {
-	return c.File.Name
-}
-
-// Parse decodes the concrete values of the source.
-func (c checkSource) Parse() (Config, Metadata, error) {
-	if c.File.Name == "" || c.File.Data == "" {
-		return Config{}, Metadata{}, ErrNoData
-	}
-	if c.File.Format != FormatCUE && c.File.Format != FormatJSON {
-		return Config{}, Metadata{}, fmt.Errorf("invalid format: %s", c.File.Format)
-	}
-	raw, err := cueconfig.PartialMap(c.File.Name, c.File.Data, c.Tags)
-	if err != nil {
-		return Config{}, Metadata{}, err
-	}
-	return decodeConfig(raw)
-}
-
-// decodeConfig decodes the map raw of a CUE or JSON text into a Config.
-func decodeConfig(raw map[string]interface{}) (Config, Metadata, error) {
-	m := Metadata{}
-	var md mapstructure.Metadata
-	var target decodeTarget
-	d, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
-		DecodeHook: mapstructure.ComposeDecodeHookFunc(
-			decode.HookTranslateKeys,
-		),
-		Metadata: &md,
-		Result:   &target,
-	})
-	if err != nil {
-		return Config{}, m, err
-	}
-	if err := d.Decode(raw); err != nil {
-		return Config{}, m, err
-	}
-
-	m.Unused = md.Unused
-	m.Keys = md.Keys
-	return target.Config, m, nil
-}
-
-// Metadata created by Source.Parse
-type Metadata struct {
-	// Keys used in the config file.
-	Keys []string
-	// Unused keys that did not match any struct fields.
-	Unused []string
-	// Warnings caused by deprecated fields
-	Warnings []string
-}
-
 // LiteralSource implements Source and returns an existing Config struct.
 type LiteralSource struct {
 	Name   string
@@ -191,24 +126,25 @@ func (l LiteralSource) Source() string {
 	return l.Name
 }
 
-func (l LiteralSource) Parse() (Config, Metadata, error) {
-	return l.Config, Metadata{}, nil
-}
-
-type decodeTarget struct {
-	Config `mapstructure:",squash"`
+// Parse returns the Config of the source.
+func (l LiteralSource) Parse() (Config, error) { //nolint:gocritic // hugeParam: the callers use LiteralSource as a value.
+	return l.Config, nil
 }
 
 // Cache configuration for the agent/cache.
 type Cache struct {
 	// EntryFetchMaxBurst max burst size of RateLimit for a single cache entry
-	EntryFetchMaxBurst *int `mapstructure:"entry_fetch_max_burst"`
+	EntryFetchMaxBurst *int `json:"entry_fetch_max_burst"`
 	// EntryFetchRate represents the max calls/sec for a single cache entry
-	EntryFetchRate *float64 `mapstructure:"entry_fetch_rate"`
+	EntryFetchRate *float64 `json:"entry_fetch_rate"`
 }
 
 // Config defines the format of a configuration file in CUE or JSON
 // format.
+//
+// CUE decodes a file directly into this struct (ADR-0035). The json tag of a
+// field is its key. A file must use the key with the same case, and a key that
+// no field has is an error. The agent does not write this struct as JSON.
 //
 // It must contain only pointer values, slices and maps to support
 // standardized merging of multiple Config structs into one.
@@ -219,303 +155,303 @@ type Cache struct {
 type Config struct {
 	// Secrets holds the secrets that the agent gets from auto-config. No
 	// configuration file can set them (ADR-0008).
-	Secrets Secrets `mapstructure:"-" json:"-"`
+	Secrets Secrets `json:"-"`
 
-	ACL                              ACL                          `mapstructure:"acl" json:"-"`
-	Addresses                        Addresses                    `mapstructure:"addresses" json:"-"`
-	AdvertiseAddrLAN                 *string                      `mapstructure:"advertise_addr" json:"advertise_addr,omitempty"`
-	AdvertiseAddrLANIPv4             *string                      `mapstructure:"advertise_addr_ipv4" json:"advertise_addr_ipv4,omitempty"`
-	AdvertiseAddrLANIPv6             *string                      `mapstructure:"advertise_addr_ipv6" json:"advertise_addr_ipv6,omitempty"`
-	AdvertiseAddrWAN                 *string                      `mapstructure:"advertise_addr_wan" json:"advertise_addr_wan,omitempty"`
-	AdvertiseAddrWANIPv4             *string                      `mapstructure:"advertise_addr_wan_ipv4" json:"advertise_addr_wan_ipv4,omitempty"`
-	AdvertiseAddrWANIPv6             *string                      `mapstructure:"advertise_addr_wan_ipv6" json:"advertise_addr_wan_ipv6,omitempty"`
-	AdvertiseReconnectTimeout        *string                      `mapstructure:"advertise_reconnect_timeout" json:"-"`
-	AutoConfig                       AutoConfigRaw                `mapstructure:"auto_config" json:"-"`
-	Autopilot                        Autopilot                    `mapstructure:"autopilot" json:"-"`
-	BindAddr                         *string                      `mapstructure:"bind_addr" json:"bind_addr,omitempty"`
-	Bootstrap                        *bool                        `mapstructure:"bootstrap" json:"bootstrap,omitempty"`
-	BootstrapExpect                  *int                         `mapstructure:"bootstrap_expect" json:"bootstrap_expect,omitempty"`
-	Cache                            Cache                        `mapstructure:"cache" json:"-"`
-	CheckOutputMaxSize               *int                         `mapstructure:"check_output_max_size" json:"check_output_max_size,omitempty"`
-	CheckUpdateInterval              *string                      `mapstructure:"check_update_interval" json:"check_update_interval,omitempty"`
-	Checks                           map[string]CheckDefinition   `mapstructure:"checks" json:"-"`
-	ClientAddr                       *string                      `mapstructure:"client_addr" json:"client_addr,omitempty"`
-	ConfigEntries                    ConfigEntries                `mapstructure:"config_entries" json:"-"`
-	AutoEncrypt                      AutoEncrypt                  `mapstructure:"auto_encrypt" json:"auto_encrypt,omitempty"`
-	Connect                          Connect                      `mapstructure:"connect" json:"connect,omitempty"`
-	DNS                              DNS                          `mapstructure:"dns_config" json:"-"`
-	DNSDomain                        *string                      `mapstructure:"domain" json:"domain,omitempty"`
-	DNSAltDomain                     *string                      `mapstructure:"alt_domain" json:"alt_domain,omitempty"`
-	DNSRecursors                     []string                     `mapstructure:"recursors" json:"recursors,omitempty"`
-	DataDir                          *string                      `mapstructure:"data_dir" json:"data_dir,omitempty"`
-	Datacenter                       *string                      `mapstructure:"datacenter" json:"datacenter,omitempty"`
-	DefaultQueryTime                 *string                      `mapstructure:"default_query_time" json:"default_query_time,omitempty"`
-	DisableCoordinates               *bool                        `mapstructure:"disable_coordinates" json:"disable_coordinates,omitempty"`
-	DisableHostNodeID                *bool                        `mapstructure:"disable_host_node_id" json:"disable_host_node_id,omitempty"`
-	DisableHTTPUnprintableCharFilter *bool                        `mapstructure:"disable_http_unprintable_char_filter" json:"disable_http_unprintable_char_filter,omitempty"`
-	DisableKeyringFile               *bool                        `mapstructure:"disable_keyring_file" json:"disable_keyring_file,omitempty"`
-	DisableRemoteExec                *bool                        `mapstructure:"disable_remote_exec" json:"disable_remote_exec,omitempty"`
-	DiscardCheckOutput               *bool                        `mapstructure:"discard_check_output" json:"discard_check_output,omitempty"`
-	DiscoveryMaxStale                *string                      `mapstructure:"discovery_max_stale" json:"discovery_max_stale,omitempty"`
-	EnableAgentTLSForChecks          *bool                        `mapstructure:"enable_agent_tls_for_checks" json:"enable_agent_tls_for_checks,omitempty"`
-	EnableCentralServiceConfig       *bool                        `mapstructure:"enable_central_service_config" json:"enable_central_service_config,omitempty"`
-	EnableDebug                      *bool                        `mapstructure:"enable_debug" json:"enable_debug,omitempty"`
-	EnableScriptChecks               *bool                        `mapstructure:"enable_script_checks" json:"enable_script_checks,omitempty"`
-	EnableLocalScriptChecks          *bool                        `mapstructure:"enable_local_script_checks" json:"enable_local_script_checks,omitempty"`
-	EnableSyslog                     *bool                        `mapstructure:"enable_syslog" json:"enable_syslog,omitempty"`
-	EncryptKeyFile                   *string                      `mapstructure:"encrypt_file" json:"encrypt_file,omitempty"`
-	EncryptVerifyIncoming            *bool                        `mapstructure:"encrypt_verify_incoming" json:"encrypt_verify_incoming,omitempty"`
-	EncryptVerifyOutgoing            *bool                        `mapstructure:"encrypt_verify_outgoing" json:"encrypt_verify_outgoing,omitempty"`
-	GossipLAN                        GossipLANConfig              `mapstructure:"gossip_lan" json:"-"`
-	GossipWAN                        GossipWANConfig              `mapstructure:"gossip_wan" json:"-"`
-	HTTPConfig                       HTTPConfig                   `mapstructure:"http_config" json:"-"`
-	LeaveOnTerm                      *bool                        `mapstructure:"leave_on_terminate" json:"leave_on_terminate,omitempty"`
-	LicensePath                      *string                      `mapstructure:"license_path" json:"license_path,omitempty"`
-	Limits                           Limits                       `mapstructure:"limits" json:"-"`
-	Locality                         *Locality                    `mapstructure:"locality" json:"-"`
-	LogJSON                          *bool                        `mapstructure:"log_json" json:"log_json,omitempty"`
-	LogFile                          *string                      `mapstructure:"log_file" json:"log_file,omitempty"`
-	LogRotateDuration                *string                      `mapstructure:"log_rotate_duration" json:"log_rotate_duration,omitempty"`
-	LogRotateBytes                   *int                         `mapstructure:"log_rotate_bytes" json:"log_rotate_bytes,omitempty"`
-	LogRotateMaxFiles                *int                         `mapstructure:"log_rotate_max_files" json:"log_rotate_max_files,omitempty"`
-	MaxQueryTime                     *string                      `mapstructure:"max_query_time" json:"max_query_time,omitempty"`
-	NodeID                           *string                      `mapstructure:"node_id" json:"node_id,omitempty"`
-	NodeMeta                         map[string]string            `mapstructure:"node_meta" json:"node_meta,omitempty"`
-	NodeName                         *string                      `mapstructure:"node_name" json:"node_name,omitempty"`
-	Peering                          Peering                      `mapstructure:"peering" json:"-"`
-	Performance                      Performance                  `mapstructure:"performance" json:"-"`
-	PidFile                          *string                      `mapstructure:"pid_file" json:"pid_file,omitempty"`
-	Ports                            Ports                        `mapstructure:"ports" json:"ports,omitempty"`
-	PrimaryDatacenter                *string                      `mapstructure:"primary_datacenter" json:"primary_datacenter,omitempty"`
-	PrimaryGateways                  []string                     `mapstructure:"primary_gateways" json:"primary_gateways,omitempty"`
-	PrimaryGatewaysInterval          *string                      `mapstructure:"primary_gateways_interval" json:"primary_gateways_interval,omitempty"`
-	RPCProtocol                      *int                         `mapstructure:"protocol" json:"protocol,omitempty"`
-	RaftProtocol                     *int                         `mapstructure:"raft_protocol" json:"raft_protocol,omitempty"`
-	RaftSnapshotThreshold            *int                         `mapstructure:"raft_snapshot_threshold" json:"raft_snapshot_threshold,omitempty"`
-	RaftSnapshotInterval             *string                      `mapstructure:"raft_snapshot_interval" json:"raft_snapshot_interval,omitempty"`
-	RaftTrailingLogs                 *int                         `mapstructure:"raft_trailing_logs" json:"raft_trailing_logs,omitempty"`
-	ReconnectTimeoutLAN              *string                      `mapstructure:"reconnect_timeout" json:"reconnect_timeout,omitempty"`
-	ReconnectTimeoutWAN              *string                      `mapstructure:"reconnect_timeout_wan" json:"reconnect_timeout_wan,omitempty"`
-	RejoinAfterLeave                 *bool                        `mapstructure:"rejoin_after_leave" json:"rejoin_after_leave,omitempty"`
-	AutoReloadConfig                 *bool                        `mapstructure:"auto_reload_config" json:"auto_reload_config,omitempty"`
-	RetryJoinIntervalLAN             *string                      `mapstructure:"retry_interval" json:"retry_interval,omitempty"`
-	RetryJoinIntervalWAN             *string                      `mapstructure:"retry_interval_wan" json:"retry_interval_wan,omitempty"`
-	RetryJoinLAN                     []string                     `mapstructure:"retry_join" json:"retry_join,omitempty"`
-	RetryJoinMaxAttemptsLAN          *int                         `mapstructure:"retry_max" json:"retry_max,omitempty"`
-	RetryJoinMaxAttemptsWAN          *int                         `mapstructure:"retry_max_wan" json:"retry_max_wan,omitempty"`
-	RetryJoinWAN                     []string                     `mapstructure:"retry_join_wan" json:"retry_join_wan,omitempty"`
-	SerfAllowedCIDRsLAN              []string                     `mapstructure:"serf_lan_allowed_cidrs" json:"serf_lan_allowed_cidrs,omitempty"`
-	SerfAllowedCIDRsWAN              []string                     `mapstructure:"serf_wan_allowed_cidrs" json:"serf_wan_allowed_cidrs,omitempty"`
-	SerfBindAddrLAN                  *string                      `mapstructure:"serf_lan" json:"serf_lan,omitempty"`
-	SerfBindAddrWAN                  *string                      `mapstructure:"serf_wan" json:"serf_wan,omitempty"`
-	ServerMode                       *bool                        `mapstructure:"server" json:"server,omitempty"`
-	ServerName                       *string                      `mapstructure:"server_name" json:"server_name,omitempty"`
-	ServerRejoinAgeMax               *string                      `mapstructure:"server_rejoin_age_max" json:"server_rejoin_age_max,omitempty"`
-	Services                         map[string]ServiceDefinition `mapstructure:"services" json:"-"`
-	SessionTTLMin                    *string                      `mapstructure:"session_ttl_min" json:"session_ttl_min,omitempty"`
-	SkipLeaveOnInt                   *bool                        `mapstructure:"skip_leave_on_interrupt" json:"skip_leave_on_interrupt,omitempty"`
-	SyslogFacility                   *string                      `mapstructure:"syslog_facility" json:"syslog_facility,omitempty"`
-	TLS                              TLS                          `mapstructure:"tls" json:"tls,omitempty"`
-	TaggedAddresses                  map[string]string            `mapstructure:"tagged_addresses" json:"tagged_addresses,omitempty"`
-	Telemetry                        Telemetry                    `mapstructure:"telemetry" json:"telemetry,omitempty"`
-	TranslateWANAddrs                *bool                        `mapstructure:"translate_wan_addrs" json:"translate_wan_addrs,omitempty"`
-	XDS                              XDS                          `mapstructure:"xds" json:"-"`
+	ACL                              ACL                          `json:"acl"`
+	Addresses                        Addresses                    `json:"addresses"`
+	AdvertiseAddrLAN                 *string                      `json:"advertise_addr"`
+	AdvertiseAddrLANIPv4             *string                      `json:"advertise_addr_ipv4"`
+	AdvertiseAddrLANIPv6             *string                      `json:"advertise_addr_ipv6"`
+	AdvertiseAddrWAN                 *string                      `json:"advertise_addr_wan"`
+	AdvertiseAddrWANIPv4             *string                      `json:"advertise_addr_wan_ipv4"`
+	AdvertiseAddrWANIPv6             *string                      `json:"advertise_addr_wan_ipv6"`
+	AdvertiseReconnectTimeout        *string                      `json:"advertise_reconnect_timeout"`
+	AutoConfig                       AutoConfigRaw                `json:"auto_config"`
+	Autopilot                        Autopilot                    `json:"autopilot"`
+	BindAddr                         *string                      `json:"bind_addr"`
+	Bootstrap                        *bool                        `json:"bootstrap"`
+	BootstrapExpect                  *int                         `json:"bootstrap_expect"`
+	Cache                            Cache                        `json:"cache"`
+	CheckOutputMaxSize               *int                         `json:"check_output_max_size"`
+	CheckUpdateInterval              *string                      `json:"check_update_interval"`
+	Checks                           map[string]CheckDefinition   `json:"checks"`
+	ClientAddr                       *string                      `json:"client_addr"`
+	ConfigEntries                    ConfigEntries                `json:"config_entries"`
+	AutoEncrypt                      AutoEncrypt                  `json:"auto_encrypt"`
+	Connect                          Connect                      `json:"connect"`
+	DNS                              DNS                          `json:"dns_config"`
+	DNSDomain                        *string                      `json:"domain"`
+	DNSAltDomain                     *string                      `json:"alt_domain"`
+	DNSRecursors                     []string                     `json:"recursors"`
+	DataDir                          *string                      `json:"data_dir"`
+	Datacenter                       *string                      `json:"datacenter"`
+	DefaultQueryTime                 *string                      `json:"default_query_time"`
+	DisableCoordinates               *bool                        `json:"disable_coordinates"`
+	DisableHostNodeID                *bool                        `json:"disable_host_node_id"`
+	DisableHTTPUnprintableCharFilter *bool                        `json:"disable_http_unprintable_char_filter"`
+	DisableKeyringFile               *bool                        `json:"disable_keyring_file"`
+	DisableRemoteExec                *bool                        `json:"disable_remote_exec"`
+	DiscardCheckOutput               *bool                        `json:"discard_check_output"`
+	DiscoveryMaxStale                *string                      `json:"discovery_max_stale"`
+	EnableAgentTLSForChecks          *bool                        `json:"enable_agent_tls_for_checks"`
+	EnableCentralServiceConfig       *bool                        `json:"enable_central_service_config"`
+	EnableDebug                      *bool                        `json:"enable_debug"`
+	EnableScriptChecks               *bool                        `json:"enable_script_checks"`
+	EnableLocalScriptChecks          *bool                        `json:"enable_local_script_checks"`
+	EnableSyslog                     *bool                        `json:"enable_syslog"`
+	EncryptKeyFile                   *string                      `json:"encrypt_file"`
+	EncryptVerifyIncoming            *bool                        `json:"encrypt_verify_incoming"`
+	EncryptVerifyOutgoing            *bool                        `json:"encrypt_verify_outgoing"`
+	GossipLAN                        GossipLANConfig              `json:"gossip_lan"`
+	GossipWAN                        GossipWANConfig              `json:"gossip_wan"`
+	HTTPConfig                       HTTPConfig                   `json:"http_config"`
+	LeaveOnTerm                      *bool                        `json:"leave_on_terminate"`
+	LicensePath                      *string                      `json:"license_path"`
+	Limits                           Limits                       `json:"limits"`
+	Locality                         *Locality                    `json:"locality"`
+	LogJSON                          *bool                        `json:"log_json"`
+	LogFile                          *string                      `json:"log_file"`
+	LogRotateDuration                *string                      `json:"log_rotate_duration"`
+	LogRotateBytes                   *int                         `json:"log_rotate_bytes"`
+	LogRotateMaxFiles                *int                         `json:"log_rotate_max_files"`
+	MaxQueryTime                     *string                      `json:"max_query_time"`
+	NodeID                           *string                      `json:"node_id"`
+	NodeMeta                         map[string]string            `json:"node_meta"`
+	NodeName                         *string                      `json:"node_name"`
+	Peering                          Peering                      `json:"peering"`
+	Performance                      Performance                  `json:"performance"`
+	PidFile                          *string                      `json:"pid_file"`
+	Ports                            Ports                        `json:"ports"`
+	PrimaryDatacenter                *string                      `json:"primary_datacenter"`
+	PrimaryGateways                  []string                     `json:"primary_gateways"`
+	PrimaryGatewaysInterval          *string                      `json:"primary_gateways_interval"`
+	RPCProtocol                      *int                         `json:"protocol"`
+	RaftProtocol                     *int                         `json:"raft_protocol"`
+	RaftSnapshotThreshold            *int                         `json:"raft_snapshot_threshold"`
+	RaftSnapshotInterval             *string                      `json:"raft_snapshot_interval"`
+	RaftTrailingLogs                 *int                         `json:"raft_trailing_logs"`
+	ReconnectTimeoutLAN              *string                      `json:"reconnect_timeout"`
+	ReconnectTimeoutWAN              *string                      `json:"reconnect_timeout_wan"`
+	RejoinAfterLeave                 *bool                        `json:"rejoin_after_leave"`
+	AutoReloadConfig                 *bool                        `json:"auto_reload_config"`
+	RetryJoinIntervalLAN             *string                      `json:"retry_interval"`
+	RetryJoinIntervalWAN             *string                      `json:"retry_interval_wan"`
+	RetryJoinLAN                     []string                     `json:"retry_join"`
+	RetryJoinMaxAttemptsLAN          *int                         `json:"retry_max"`
+	RetryJoinMaxAttemptsWAN          *int                         `json:"retry_max_wan"`
+	RetryJoinWAN                     []string                     `json:"retry_join_wan"`
+	SerfAllowedCIDRsLAN              []string                     `json:"serf_lan_allowed_cidrs"`
+	SerfAllowedCIDRsWAN              []string                     `json:"serf_wan_allowed_cidrs"`
+	SerfBindAddrLAN                  *string                      `json:"serf_lan"`
+	SerfBindAddrWAN                  *string                      `json:"serf_wan"`
+	ServerMode                       *bool                        `json:"server"`
+	ServerName                       *string                      `json:"server_name"`
+	ServerRejoinAgeMax               *string                      `json:"server_rejoin_age_max"`
+	Services                         map[string]ServiceDefinition `json:"services"`
+	SessionTTLMin                    *string                      `json:"session_ttl_min"`
+	SkipLeaveOnInt                   *bool                        `json:"skip_leave_on_interrupt"`
+	SyslogFacility                   *string                      `json:"syslog_facility"`
+	TLS                              TLS                          `json:"tls"`
+	TaggedAddresses                  map[string]string            `json:"tagged_addresses"`
+	Telemetry                        Telemetry                    `json:"telemetry"`
+	TranslateWANAddrs                *bool                        `json:"translate_wan_addrs"`
+	XDS                              XDS                          `json:"xds"`
 
-	UnixSocket UnixSocket               `mapstructure:"unix_sockets" json:"-"`
-	Watches    []map[string]interface{} `mapstructure:"watches" json:"-"`
+	UnixSocket UnixSocket               `json:"unix_sockets"`
+	Watches    []map[string]interface{} `json:"watches"`
 
-	RPC RPC `mapstructure:"rpc" json:"-"`
+	RPC RPC `json:"rpc"`
 
-	RaftLogStore RaftLogStoreRaw `mapstructure:"raft_logstore" json:"raft_logstore,omitempty"`
+	RaftLogStore RaftLogStoreRaw `json:"raft_logstore"`
 
 	// UseStreamingBackend instead of blocking queries for service health and
 	// any other endpoints which support streaming.
-	UseStreamingBackend *bool `mapstructure:"use_streaming_backend" json:"-"`
+	UseStreamingBackend *bool `json:"use_streaming_backend"`
 
 	// This isn't used by Consul but we've documented a feature where users
 	// can deploy their snapshot agent configs alongside their Consul configs
 	// so we have a placeholder here so it can be parsed but this doesn't
 	// manifest itself in any way inside the runtime config.
-	SnapshotAgent map[string]interface{} `mapstructure:"snapshot_agent" json:"-"`
+	SnapshotAgent map[string]interface{} `json:"snapshot_agent"`
 
 	// non-user configurable values
-	AEInterval                 *string    `mapstructure:"ae_interval" json:"-"`
-	CheckDeregisterIntervalMin *string    `mapstructure:"check_deregister_interval_min" json:"-"`
-	CheckReapInterval          *string    `mapstructure:"check_reap_interval" json:"-"`
-	Consul                     Consul     `mapstructure:"consul" json:"-"`
-	Revision                   *string    `mapstructure:"revision" json:"-"`
-	SegmentLimit               *int       `mapstructure:"segment_limit" json:"-"`
-	SegmentNameLimit           *int       `mapstructure:"segment_name_limit" json:"-"`
-	SyncCoordinateIntervalMin  *string    `mapstructure:"sync_coordinate_interval_min" json:"-"`
-	SyncCoordinateRateTarget   *float64   `mapstructure:"sync_coordinate_rate_target" json:"-"`
-	Version                    *string    `mapstructure:"version" json:"-"`
-	VersionPrerelease          *string    `mapstructure:"version_prerelease" json:"-"`
-	VersionMetadata            *string    `mapstructure:"version_metadata" json:"-"`
-	BuildDate                  *time.Time `mapstructure:"build_date" json:"-"`
+	AEInterval                 *string    `json:"ae_interval"`
+	CheckDeregisterIntervalMin *string    `json:"check_deregister_interval_min"`
+	CheckReapInterval          *string    `json:"check_reap_interval"`
+	Consul                     Consul     `json:"consul"`
+	Revision                   *string    `json:"revision"`
+	SegmentLimit               *int       `json:"segment_limit"`
+	SegmentNameLimit           *int       `json:"segment_name_limit"`
+	SyncCoordinateIntervalMin  *string    `json:"sync_coordinate_interval_min"`
+	SyncCoordinateRateTarget   *float64   `json:"sync_coordinate_rate_target"`
+	Version                    *string    `json:"version"`
+	VersionPrerelease          *string    `json:"version_prerelease"`
+	VersionMetadata            *string    `json:"version_metadata"`
+	BuildDate                  *time.Time `json:"build_date"`
 
 	// Enterprise Only
-	Audit Audit `mapstructure:"audit" json:"-"`
+	Audit Audit `json:"audit"`
 	// Enterprise Only
-	ReadReplica *bool `mapstructure:"read_replica" alias:"non_voting_server" json:"-"`
+	ReadReplica *bool `json:"read_replica"`
 	// Enterprise Only
-	SegmentName *string `mapstructure:"segment" json:"-"`
+	SegmentName *string `json:"segment"`
 	// Enterprise Only
-	Segments []Segment `mapstructure:"segments" json:"-"`
+	Segments []Segment `json:"segments"`
 	// Enterprise Only
-	Partition *string `mapstructure:"partition" json:"-"`
+	Partition *string `json:"partition"`
 
 	// Enterprise Only - not user configurable
-	LicensePollBaseTime   *string `mapstructure:"license_poll_base_time" json:"-"`
-	LicensePollMaxTime    *string `mapstructure:"license_poll_max_time" json:"-"`
-	LicenseUpdateBaseTime *string `mapstructure:"license_update_base_time" json:"-"`
-	LicenseUpdateMaxTime  *string `mapstructure:"license_update_max_time" json:"-"`
+	LicensePollBaseTime   *string `json:"license_poll_base_time"`
+	LicensePollMaxTime    *string `json:"license_poll_max_time"`
+	LicenseUpdateBaseTime *string `json:"license_update_base_time"`
+	LicenseUpdateMaxTime  *string `json:"license_update_max_time"`
 
 	// license reporting
-	Reporting Reporting `mapstructure:"reporting" json:"-"`
+	Reporting Reporting `json:"reporting"`
 }
 
 type GossipLANConfig struct {
-	GossipNodes    *int    `mapstructure:"gossip_nodes"`
-	GossipInterval *string `mapstructure:"gossip_interval"`
-	ProbeInterval  *string `mapstructure:"probe_interval"`
-	ProbeTimeout   *string `mapstructure:"probe_timeout"`
-	SuspicionMult  *int    `mapstructure:"suspicion_mult"`
-	RetransmitMult *int    `mapstructure:"retransmit_mult"`
+	GossipNodes    *int    `json:"gossip_nodes"`
+	GossipInterval *string `json:"gossip_interval"`
+	ProbeInterval  *string `json:"probe_interval"`
+	ProbeTimeout   *string `json:"probe_timeout"`
+	SuspicionMult  *int    `json:"suspicion_mult"`
+	RetransmitMult *int    `json:"retransmit_mult"`
 }
 
 type GossipWANConfig struct {
-	GossipNodes    *int    `mapstructure:"gossip_nodes"`
-	GossipInterval *string `mapstructure:"gossip_interval"`
-	ProbeInterval  *string `mapstructure:"probe_interval"`
-	ProbeTimeout   *string `mapstructure:"probe_timeout"`
-	SuspicionMult  *int    `mapstructure:"suspicion_mult"`
-	RetransmitMult *int    `mapstructure:"retransmit_mult"`
+	GossipNodes    *int    `json:"gossip_nodes"`
+	GossipInterval *string `json:"gossip_interval"`
+	ProbeInterval  *string `json:"probe_interval"`
+	ProbeTimeout   *string `json:"probe_timeout"`
+	SuspicionMult  *int    `json:"suspicion_mult"`
+	RetransmitMult *int    `json:"retransmit_mult"`
 }
 
 // Locality identifies where a given entity is running.
 type Locality struct {
 	// Region is region the zone belongs to.
-	Region *string `mapstructure:"region"`
+	Region *string `json:"region"`
 
 	// Zone is the zone the entity is running in.
-	Zone *string `mapstructure:"zone"`
+	Zone *string `json:"zone"`
 }
 
 type Consul struct {
 	Coordinate struct {
-		UpdateBatchSize  *int    `mapstructure:"update_batch_size"`
-		UpdateMaxBatches *int    `mapstructure:"update_max_batches"`
-		UpdatePeriod     *string `mapstructure:"update_period"`
-	} `mapstructure:"coordinate"`
+		UpdateBatchSize  *int    `json:"update_batch_size"`
+		UpdateMaxBatches *int    `json:"update_max_batches"`
+		UpdatePeriod     *string `json:"update_period"`
+	} `json:"coordinate"`
 
 	Raft struct {
-		ElectionTimeout    *string `mapstructure:"election_timeout"`
-		HeartbeatTimeout   *string `mapstructure:"heartbeat_timeout"`
-		LeaderLeaseTimeout *string `mapstructure:"leader_lease_timeout"`
-	} `mapstructure:"raft"`
+		ElectionTimeout    *string `json:"election_timeout"`
+		HeartbeatTimeout   *string `json:"heartbeat_timeout"`
+		LeaderLeaseTimeout *string `json:"leader_lease_timeout"`
+	} `json:"raft"`
 
 	Server struct {
-		HealthInterval *string `mapstructure:"health_interval"`
-	} `mapstructure:"server"`
+		HealthInterval *string `json:"health_interval"`
+	} `json:"server"`
 }
 
 type Addresses struct {
-	DNS     *string `mapstructure:"dns"`
-	HTTP    *string `mapstructure:"http"`
-	HTTPS   *string `mapstructure:"https"`
-	GRPC    *string `mapstructure:"grpc"`
-	GRPCTLS *string `mapstructure:"grpc_tls"`
+	DNS     *string `json:"dns"`
+	HTTP    *string `json:"http"`
+	HTTPS   *string `json:"https"`
+	GRPC    *string `json:"grpc"`
+	GRPCTLS *string `json:"grpc_tls"`
 }
 
 type AdvertiseAddrsConfig struct {
-	RPC     *string `mapstructure:"rpc"`
-	SerfLAN *string `mapstructure:"serf_lan"`
-	SerfWAN *string `mapstructure:"serf_wan"`
+	RPC     *string `json:"rpc"`
+	SerfLAN *string `json:"serf_lan"`
+	SerfWAN *string `json:"serf_wan"`
 }
 
 type Autopilot struct {
-	CleanupDeadServers      *bool   `mapstructure:"cleanup_dead_servers"`
-	LastContactThreshold    *string `mapstructure:"last_contact_threshold"`
-	MaxTrailingLogs         *int    `mapstructure:"max_trailing_logs"`
-	MinQuorum               *uint   `mapstructure:"min_quorum"`
-	ServerStabilizationTime *string `mapstructure:"server_stabilization_time"`
+	CleanupDeadServers      *bool   `json:"cleanup_dead_servers"`
+	LastContactThreshold    *string `json:"last_contact_threshold"`
+	MaxTrailingLogs         *int    `json:"max_trailing_logs"`
+	MinQuorum               *uint   `json:"min_quorum"`
+	ServerStabilizationTime *string `json:"server_stabilization_time"`
 }
 
 // ServiceWeights defines the registration of weights used in DNS for a Service
 type ServiceWeights struct {
-	Passing *int `mapstructure:"passing"`
-	Warning *int `mapstructure:"warning"`
+	Passing *int `json:"passing"`
+	Warning *int `json:"warning"`
 }
 
 type ServiceAddress struct {
-	Address *string `mapstructure:"address"`
-	Port    *int    `mapstructure:"port"`
+	Address *string `json:"address"`
+	Port    *int    `json:"port"`
 }
 
 type ServiceDefinition struct {
-	Kind              *string                   `mapstructure:"kind"`
-	ID                *string                   `mapstructure:"id"`
-	Name              *string                   `mapstructure:"name"`
-	Tags              []string                  `mapstructure:"tags"`
-	Address           *string                   `mapstructure:"address"`
-	TaggedAddresses   map[string]ServiceAddress `mapstructure:"tagged_addresses"`
-	Meta              map[string]string         `mapstructure:"meta"`
-	Port              *int                      `mapstructure:"port"`
-	SocketPath        *string                   `mapstructure:"socket_path"`
-	Check             *CheckDefinition          `mapstructure:"check"`
-	Checks            []CheckDefinition         `mapstructure:"checks"`
-	TokenFile         *string                   `mapstructure:"token_file"`
-	Weights           *ServiceWeights           `mapstructure:"weights"`
-	EnableTagOverride *bool                     `mapstructure:"enable_tag_override"`
-	Proxy             *ServiceProxy             `mapstructure:"proxy"`
-	Connect           *ServiceConnect           `mapstructure:"connect"`
+	Kind              *string                   `json:"kind"`
+	ID                *string                   `json:"id"`
+	Name              *string                   `json:"name"`
+	Tags              []string                  `json:"tags"`
+	Address           *string                   `json:"address"`
+	TaggedAddresses   map[string]ServiceAddress `json:"tagged_addresses"`
+	Meta              map[string]string         `json:"meta"`
+	Port              *int                      `json:"port"`
+	SocketPath        *string                   `json:"socket_path"`
+	Check             *CheckDefinition          `json:"check"`
+	Checks            []CheckDefinition         `json:"checks"`
+	TokenFile         *string                   `json:"token_file"`
+	Weights           *ServiceWeights           `json:"weights"`
+	EnableTagOverride *bool                     `json:"enable_tag_override"`
+	Proxy             *ServiceProxy             `json:"proxy"`
+	Connect           *ServiceConnect           `json:"connect"`
 
-	EnterpriseMeta `mapstructure:",squash"`
+	EnterpriseMeta
 }
 
 type CheckDefinition struct {
-	ID                             *string             `mapstructure:"id"`
-	Name                           *string             `mapstructure:"name"`
-	Notes                          *string             `mapstructure:"notes"`
-	ServiceID                      *string             `mapstructure:"service_id" alias:"serviceid"`
-	TokenFile                      *string             `mapstructure:"token_file"`
-	Status                         *string             `mapstructure:"status"`
-	ScriptArgs                     []string            `mapstructure:"args" alias:"scriptargs"`
-	HTTP                           *string             `mapstructure:"http"`
-	Header                         map[string][]string `mapstructure:"header"`
-	Method                         *string             `mapstructure:"method"`
-	Body                           *string             `mapstructure:"body"`
-	DisableRedirects               *bool               `mapstructure:"disable_redirects"`
-	OutputMaxSize                  *int                `mapstructure:"output_max_size"`
-	TCP                            *string             `mapstructure:"tcp"`
-	TCPUseTLS                      *bool               `mapstructure:"tcp_use_tls"`
-	UDP                            *string             `mapstructure:"udp"`
-	Interval                       *string             `mapstructure:"interval"`
-	DockerContainerID              *string             `mapstructure:"docker_container_id" alias:"dockercontainerid"`
-	Shell                          *string             `mapstructure:"shell"`
-	GRPC                           *string             `mapstructure:"grpc"`
-	GRPCUseTLS                     *bool               `mapstructure:"grpc_use_tls"`
-	TLSServerName                  *string             `mapstructure:"tls_server_name"`
-	TLSSkipVerify                  *bool               `mapstructure:"tls_skip_verify" alias:"tlsskipverify"`
-	AliasNode                      *string             `mapstructure:"alias_node"`
-	AliasService                   *string             `mapstructure:"alias_service"`
-	Timeout                        *string             `mapstructure:"timeout"`
-	TTL                            *string             `mapstructure:"ttl"`
-	H2PING                         *string             `mapstructure:"h2ping"`
-	H2PingUseTLS                   *bool               `mapstructure:"h2ping_use_tls"`
-	OSService                      *string             `mapstructure:"os_service"`
-	SuccessBeforePassing           *int                `mapstructure:"success_before_passing"`
-	FailuresBeforeWarning          *int                `mapstructure:"failures_before_warning"`
-	FailuresBeforeCritical         *int                `mapstructure:"failures_before_critical"`
-	DeregisterCriticalServiceAfter *string             `mapstructure:"deregister_critical_service_after" alias:"deregistercriticalserviceafter"`
+	ID                             *string             `json:"id"`
+	Name                           *string             `json:"name"`
+	Notes                          *string             `json:"notes"`
+	ServiceID                      *string             `json:"service_id"`
+	TokenFile                      *string             `json:"token_file"`
+	Status                         *string             `json:"status"`
+	ScriptArgs                     []string            `json:"args"`
+	HTTP                           *string             `json:"http"`
+	Header                         map[string][]string `json:"header"`
+	Method                         *string             `json:"method"`
+	Body                           *string             `json:"body"`
+	DisableRedirects               *bool               `json:"disable_redirects"`
+	OutputMaxSize                  *int                `json:"output_max_size"`
+	TCP                            *string             `json:"tcp"`
+	TCPUseTLS                      *bool               `json:"tcp_use_tls"`
+	UDP                            *string             `json:"udp"`
+	Interval                       *string             `json:"interval"`
+	DockerContainerID              *string             `json:"docker_container_id"`
+	Shell                          *string             `json:"shell"`
+	GRPC                           *string             `json:"grpc"`
+	GRPCUseTLS                     *bool               `json:"grpc_use_tls"`
+	TLSServerName                  *string             `json:"tls_server_name"`
+	TLSSkipVerify                  *bool               `json:"tls_skip_verify"`
+	AliasNode                      *string             `json:"alias_node"`
+	AliasService                   *string             `json:"alias_service"`
+	Timeout                        *string             `json:"timeout"`
+	TTL                            *string             `json:"ttl"`
+	H2PING                         *string             `json:"h2ping"`
+	H2PingUseTLS                   *bool               `json:"h2ping_use_tls"`
+	OSService                      *string             `json:"os_service"`
+	SuccessBeforePassing           *int                `json:"success_before_passing"`
+	FailuresBeforeWarning          *int                `json:"failures_before_warning"`
+	FailuresBeforeCritical         *int                `json:"failures_before_critical"`
+	DeregisterCriticalServiceAfter *string             `json:"deregister_critical_service_after"`
 
-	EnterpriseMeta `mapstructure:",squash"`
+	EnterpriseMeta
 }
 
 // ServiceConnect is the connect block within a service registration
 type ServiceConnect struct {
 	// Native is true when this service can natively understand Connect.
-	Native *bool `mapstructure:"native"`
+	Native *bool `json:"native"`
 
 	// SidecarService is a nested Service Definition to register at the same time.
 	// It's purely a convenience mechanism to allow specifying a sidecar service
@@ -524,7 +460,7 @@ type ServiceConnect struct {
 	// boilerplate needed to register a sidecar service separately, but the end
 	// result is identical to just making a second service registration via any
 	// other means.
-	SidecarService *ServiceDefinition `mapstructure:"sidecar_service"`
+	SidecarService *ServiceDefinition `json:"sidecar_service"`
 }
 
 // ServiceProxy is the additional config needed for a Kind = connect-proxy
@@ -532,7 +468,7 @@ type ServiceConnect struct {
 type ServiceProxy struct {
 	// DestinationServiceName is required and is the name of the service to accept
 	// traffic for.
-	DestinationServiceName *string `mapstructure:"destination_service_name"`
+	DestinationServiceName *string `json:"destination_service_name"`
 
 	// DestinationServiceID is optional and should only be specified for
 	// "side-car" style proxies where the proxy is in front of just a single
@@ -540,43 +476,43 @@ type ServiceProxy struct {
 	// being represented which must be registered to the same agent. It's valid to
 	// provide a service ID that does not yet exist to avoid timing issues when
 	// bootstrapping a service with a proxy.
-	DestinationServiceID *string `mapstructure:"destination_service_id"`
+	DestinationServiceID *string `json:"destination_service_id"`
 
 	// LocalServiceAddress is the address of the local service instance. It is
 	// optional and should only be specified for "side-car" style proxies. It will
 	// default to 127.0.0.1 if the proxy is a "side-car" (DestinationServiceID is
 	// set) but otherwise will be ignored.
-	LocalServiceAddress *string `mapstructure:"local_service_address"`
+	LocalServiceAddress *string `json:"local_service_address"`
 
 	// LocalServicePort is the port of the local service instance. It is optional
 	// and should only be specified for "side-car" style proxies. It will default
 	// to the registered port for the instance if the proxy is a "side-car"
 	// (DestinationServiceID is set) but otherwise will be ignored.
-	LocalServicePort *int `mapstructure:"local_service_port"`
+	LocalServicePort *int `json:"local_service_port"`
 
 	// LocalServiceSocketPath is the socket of the local service instance. It is optional
 	// and should only be specified for "side-car" style proxies.
-	LocalServiceSocketPath string `mapstructure:"local_service_socket_path"`
+	LocalServiceSocketPath string `json:"local_service_socket_path"`
 
 	// TransparentProxy configuration.
-	TransparentProxy *TransparentProxyConfig `mapstructure:"transparent_proxy"`
+	TransparentProxy *TransparentProxyConfig `json:"transparent_proxy"`
 
 	// Mode represents how the proxy's inbound and upstream listeners are dialed.
-	Mode *string `mapstructure:"mode"`
+	Mode *string `json:"mode"`
 
 	// Config is the arbitrary configuration data provided with the proxy
 	// registration.
-	Config map[string]interface{} `mapstructure:"config"`
+	Config map[string]interface{} `json:"config"`
 
 	// Upstreams describes any upstream dependencies the proxy instance should
 	// setup.
-	Upstreams []Upstream `mapstructure:"upstreams"`
+	Upstreams []Upstream `json:"upstreams"`
 
 	// Mesh Gateway Configuration
-	MeshGateway *MeshGatewayConfig `mapstructure:"mesh_gateway"`
+	MeshGateway *MeshGatewayConfig `json:"mesh_gateway"`
 
 	// Expose defines whether checks or paths are exposed through the proxy
-	Expose *ExposeConfig `mapstructure:"expose"`
+	Expose *ExposeConfig `json:"expose"`
 }
 
 // Upstream represents a single upstream dependency for a service or proxy. It
@@ -591,54 +527,54 @@ type Upstream struct {
 	// DestinationType would be better as an int constant but even with custom
 	// JSON marshallers it causes havoc with all the mapstructure mangling we do
 	// on service definitions in various places.
-	DestinationType      *string `mapstructure:"destination_type"`
-	DestinationNamespace *string `mapstructure:"destination_namespace"`
-	DestinationPartition *string `mapstructure:"destination_partition"`
-	DestinationPeer      *string `mapstructure:"destination_peer"`
-	DestinationName      *string `mapstructure:"destination_name"`
+	DestinationType      *string `json:"destination_type"`
+	DestinationNamespace *string `json:"destination_namespace"`
+	DestinationPartition *string `json:"destination_partition"`
+	DestinationPeer      *string `json:"destination_peer"`
+	DestinationName      *string `json:"destination_name"`
 
 	// Datacenter that the service discovery request should be run against. Note
 	// for prepared queries, the actual results might be from a different
 	// datacenter.
-	Datacenter *string `mapstructure:"datacenter"`
+	Datacenter *string `json:"datacenter"`
 
 	// It would be worth thinking about a separate structure for these four items,
 	// unifying under address as something like "unix:/tmp/foo", "tcp:localhost:80" could make sense
 	// LocalBindAddress is the ip address a side-car proxy should listen on for
 	// traffic destined for this upstream service. Default if empty and local bind socket
 	// is not present is 127.0.0.1.
-	LocalBindAddress *string `mapstructure:"local_bind_address"`
+	LocalBindAddress *string `json:"local_bind_address"`
 
 	// LocalBindPort is the ip address a side-car proxy should listen on for traffic
 	// destined for this upstream service. Required.
-	LocalBindPort *int `mapstructure:"local_bind_port"`
+	LocalBindPort *int `json:"local_bind_port"`
 
 	// These are exclusive with LocalBindAddress/LocalBindPort. These are created under our control.
-	LocalBindSocketPath *string `mapstructure:"local_bind_socket_path"`
-	LocalBindSocketMode *string `mapstructure:"local_bind_socket_mode"`
+	LocalBindSocketPath *string `json:"local_bind_socket_path"`
+	LocalBindSocketMode *string `json:"local_bind_socket_mode"`
 
 	// Config is an opaque config that is specific to the proxy process being run.
 	// It can be used to pass arbitrary configuration for this specific upstream
 	// to the proxy.
-	Config map[string]interface{} `mapstructure:"config"`
+	Config map[string]interface{} `json:"config"`
 
 	// Mesh Gateway Configuration
-	MeshGateway *MeshGatewayConfig `mapstructure:"mesh_gateway"`
+	MeshGateway *MeshGatewayConfig `json:"mesh_gateway"`
 }
 
 type MeshGatewayConfig struct {
 	// Mesh Gateway Mode
-	Mode *string `mapstructure:"mode"`
+	Mode *string `json:"mode"`
 }
 
 type TransparentProxyConfig struct {
 	// The port of the listener where outbound application traffic is being redirected to.
-	OutboundListenerPort *int `mapstructure:"outbound_listener_port"`
+	OutboundListenerPort *int `json:"outbound_listener_port"`
 
 	// DialedDirectly indicates whether transparent proxies can dial this proxy instance directly.
 	// The discovery chain is not considered when dialing a service instance directly.
 	// This setting is useful when addressing stateful services, such as a database cluster with a leader node.
-	DialedDirectly *bool `mapstructure:"dialed_directly"`
+	DialedDirectly *bool `json:"dialed_directly"`
 }
 
 // ExposeConfig describes HTTP paths to expose through Envoy outside of Connect.
@@ -646,220 +582,220 @@ type TransparentProxyConfig struct {
 type ExposeConfig struct {
 	// Checks defines whether paths associated with Consul checks will be exposed.
 	// This flag triggers exposing all HTTP and GRPC check paths registered for the service.
-	Checks *bool `mapstructure:"checks"`
+	Checks *bool `json:"checks"`
 
 	// Port defines the port of the proxy's listener for exposed paths.
-	Port *int `mapstructure:"port"`
+	Port *int `json:"port"`
 
 	// Paths is the list of paths exposed through the proxy.
-	Paths []ExposePath `mapstructure:"paths"`
+	Paths []ExposePath `json:"paths"`
 }
 
 type ExposePath struct {
 	// ListenerPort defines the port of the proxy's listener for exposed paths.
-	ListenerPort *int `mapstructure:"listener_port"`
+	ListenerPort *int `json:"listener_port"`
 
 	// Path is the path to expose through the proxy, ie. "/metrics."
-	Path *string `mapstructure:"path"`
+	Path *string `json:"path"`
 
 	// Protocol describes the upstream's service protocol.
-	Protocol *string `mapstructure:"protocol"`
+	Protocol *string `json:"protocol"`
 
 	// LocalPathPort is the port that the service is listening on for the given path.
-	LocalPathPort *int `mapstructure:"local_path_port"`
+	LocalPathPort *int `json:"local_path_port"`
 }
 
 // AutoEncrypt is the agent-global auto_encrypt configuration.
 type AutoEncrypt struct {
 	// TLS enables receiving certificates for clients from servers
-	TLS *bool `mapstructure:"tls" json:"tls,omitempty"`
+	TLS *bool `json:"tls"`
 
 	// Additional DNS SAN entries that clients request for their certificates.
-	DNSSAN []string `mapstructure:"dns_san" json:"dns_san,omitempty"`
+	DNSSAN []string `json:"dns_san"`
 
 	// Additional IP SAN entries that clients request for their certificates.
-	IPSAN []string `mapstructure:"ip_san" json:"ip_san,omitempty"`
+	IPSAN []string `json:"ip_san"`
 
 	// AllowTLS enables the RPC endpoint on the server to answer
 	// AutoEncrypt.Sign requests.
-	AllowTLS *bool `mapstructure:"allow_tls" json:"allow_tls,omitempty"`
+	AllowTLS *bool `json:"allow_tls"`
 }
 
 // Connect is the agent-global connect configuration.
 type Connect struct {
 	// Enabled opts the agent into connect. It should be set on all clients and
 	// servers in a cluster for correct connect operation.
-	Enabled                         *bool                  `mapstructure:"enabled" json:"enabled,omitempty"`
-	CAProvider                      *string                `mapstructure:"ca_provider" json:"ca_provider,omitempty"`
-	CAConfig                        map[string]interface{} `mapstructure:"ca_config" json:"ca_config,omitempty"`
-	MeshGatewayWANFederationEnabled *bool                  `mapstructure:"enable_mesh_gateway_wan_federation" json:"enable_mesh_gateway_wan_federation,omitempty"`
-	CAAuthFileDirs                  []string               `mapstructure:"ca_auth_file_dirs" json:"ca_auth_file_dirs,omitempty"`
+	Enabled                         *bool                  `json:"enabled"`
+	CAProvider                      *string                `json:"ca_provider"`
+	CAConfig                        map[string]interface{} `json:"ca_config"`
+	MeshGatewayWANFederationEnabled *bool                  `json:"enable_mesh_gateway_wan_federation"`
+	CAAuthFileDirs                  []string               `json:"ca_auth_file_dirs"`
 
 	// TestCALeafRootChangeSpread controls how long after a CA roots change before new leaf certs will be generated.
 	// This is only tuned in tests, generally set to 1ns to make tests deterministic with when to expect updated leaf
 	// certs by. This configuration is not exposed to users (not documented, and agent/config/default.go will override it)
-	TestCALeafRootChangeSpread *string `mapstructure:"test_ca_leaf_root_change_spread" json:"test_ca_leaf_root_change_spread,omitempty"`
+	TestCALeafRootChangeSpread *string `json:"test_ca_leaf_root_change_spread"`
 }
 
 // SOA is the configuration of SOA for DNS
 type SOA struct {
-	Refresh *uint32 `mapstructure:"refresh"`
-	Retry   *uint32 `mapstructure:"retry"`
-	Expire  *uint32 `mapstructure:"expire"`
-	Minttl  *uint32 `mapstructure:"min_ttl"`
+	Refresh *uint32 `json:"refresh"`
+	Retry   *uint32 `json:"retry"`
+	Expire  *uint32 `json:"expire"`
+	Minttl  *uint32 `json:"min_ttl"`
 }
 
 type DNS struct {
-	AllowStale         *bool             `mapstructure:"allow_stale"`
-	ARecordLimit       *int              `mapstructure:"a_record_limit"`
-	DisableCompression *bool             `mapstructure:"disable_compression"`
-	EnableTruncate     *bool             `mapstructure:"enable_truncate"`
-	MaxStale           *string           `mapstructure:"max_stale"`
-	NodeTTL            *string           `mapstructure:"node_ttl"`
-	OnlyPassing        *bool             `mapstructure:"only_passing"`
-	RecursorStrategy   *string           `mapstructure:"recursor_strategy"`
-	RecursorTimeout    *string           `mapstructure:"recursor_timeout"`
-	ServiceTTL         map[string]string `mapstructure:"service_ttl"`
-	UDPAnswerLimit     *int              `mapstructure:"udp_answer_limit"`
-	NodeMetaTXT        *bool             `mapstructure:"enable_additional_node_meta_txt"`
-	SOA                *SOA              `mapstructure:"soa"`
-	UseCache           *bool             `mapstructure:"use_cache"`
-	CacheMaxAge        *string           `mapstructure:"cache_max_age"`
+	AllowStale         *bool             `json:"allow_stale"`
+	ARecordLimit       *int              `json:"a_record_limit"`
+	DisableCompression *bool             `json:"disable_compression"`
+	EnableTruncate     *bool             `json:"enable_truncate"`
+	MaxStale           *string           `json:"max_stale"`
+	NodeTTL            *string           `json:"node_ttl"`
+	OnlyPassing        *bool             `json:"only_passing"`
+	RecursorStrategy   *string           `json:"recursor_strategy"`
+	RecursorTimeout    *string           `json:"recursor_timeout"`
+	ServiceTTL         map[string]string `json:"service_ttl"`
+	UDPAnswerLimit     *int              `json:"udp_answer_limit"`
+	NodeMetaTXT        *bool             `json:"enable_additional_node_meta_txt"`
+	SOA                *SOA              `json:"soa"`
+	UseCache           *bool             `json:"use_cache"`
+	CacheMaxAge        *string           `json:"cache_max_age"`
 
 	// Enterprise Only
-	PreferNamespace *bool `mapstructure:"prefer_namespace"`
+	PreferNamespace *bool `json:"prefer_namespace"`
 }
 
 type HTTPConfig struct {
-	BlockEndpoints     []string          `mapstructure:"block_endpoints"`
-	AllowWriteHTTPFrom []string          `mapstructure:"allow_write_http_from"`
-	ResponseHeaders    map[string]string `mapstructure:"response_headers"`
-	UseCache           *bool             `mapstructure:"use_cache"`
-	MaxHeaderBytes     *int              `mapstructure:"max_header_bytes"`
+	BlockEndpoints     []string          `json:"block_endpoints"`
+	AllowWriteHTTPFrom []string          `json:"allow_write_http_from"`
+	ResponseHeaders    map[string]string `json:"response_headers"`
+	UseCache           *bool             `json:"use_cache"`
+	MaxHeaderBytes     *int              `json:"max_header_bytes"`
 }
 
 type Performance struct {
-	LeaveDrainTime        *string `mapstructure:"leave_drain_time"`
-	RaftMultiplier        *int    `mapstructure:"raft_multiplier"` // todo(fs): validate as uint
-	RPCHoldTimeout        *string `mapstructure:"rpc_hold_timeout"`
-	GRPCKeepaliveInterval *string `mapstructure:"grpc_keepalive_interval"`
-	GRPCKeepaliveTimeout  *string `mapstructure:"grpc_keepalive_timeout"`
+	LeaveDrainTime        *string `json:"leave_drain_time"`
+	RaftMultiplier        *int    `json:"raft_multiplier"` // The builder checks the range.
+	RPCHoldTimeout        *string `json:"rpc_hold_timeout"`
+	GRPCKeepaliveInterval *string `json:"grpc_keepalive_interval"`
+	GRPCKeepaliveTimeout  *string `json:"grpc_keepalive_timeout"`
 }
 
 type Telemetry struct {
-	CirconusAPIApp                     *string  `mapstructure:"circonus_api_app" json:"circonus_api_app,omitempty"`
-	CirconusAPITokenFile               *string  `mapstructure:"circonus_api_token_file" json:"circonus_api_token_file,omitempty"`
-	CirconusAPIURL                     *string  `mapstructure:"circonus_api_url" json:"circonus_api_url,omitempty"`
-	CirconusBrokerID                   *string  `mapstructure:"circonus_broker_id" json:"circonus_broker_id,omitempty"`
-	CirconusBrokerSelectTag            *string  `mapstructure:"circonus_broker_select_tag" json:"circonus_broker_select_tag,omitempty"`
-	CirconusCheckDisplayName           *string  `mapstructure:"circonus_check_display_name" json:"circonus_check_display_name,omitempty"`
-	CirconusCheckForceMetricActivation *string  `mapstructure:"circonus_check_force_metric_activation" json:"circonus_check_force_metric_activation,omitempty"`
-	CirconusCheckID                    *string  `mapstructure:"circonus_check_id" json:"circonus_check_id,omitempty"`
-	CirconusCheckInstanceID            *string  `mapstructure:"circonus_check_instance_id" json:"circonus_check_instance_id,omitempty"`
-	CirconusCheckSearchTag             *string  `mapstructure:"circonus_check_search_tag" json:"circonus_check_search_tag,omitempty"`
-	CirconusCheckTags                  *string  `mapstructure:"circonus_check_tags" json:"circonus_check_tags,omitempty"`
-	CirconusSubmissionInterval         *string  `mapstructure:"circonus_submission_interval" json:"circonus_submission_interval,omitempty"`
-	CirconusSubmissionURL              *string  `mapstructure:"circonus_submission_url" json:"circonus_submission_url,omitempty"`
-	DisableHostname                    *bool    `mapstructure:"disable_hostname" json:"disable_hostname,omitempty"`
-	EnableHostMetrics                  *bool    `mapstructure:"enable_host_metrics" json:"enable_host_metrics,omitempty"`
-	DogstatsdAddr                      *string  `mapstructure:"dogstatsd_addr" json:"dogstatsd_addr,omitempty"`
-	DogstatsdTags                      []string `mapstructure:"dogstatsd_tags" json:"dogstatsd_tags,omitempty"`
-	RetryFailedConfiguration           *bool    `mapstructure:"retry_failed_connection" json:"retry_failed_connection,omitempty"`
-	FilterDefault                      *bool    `mapstructure:"filter_default" json:"filter_default,omitempty"`
-	PrefixFilter                       []string `mapstructure:"prefix_filter" json:"prefix_filter,omitempty"`
-	MetricsPrefix                      *string  `mapstructure:"metrics_prefix" json:"metrics_prefix,omitempty"`
-	PrometheusRetentionTime            *string  `mapstructure:"prometheus_retention_time" json:"prometheus_retention_time,omitempty"`
-	StatsdAddr                         *string  `mapstructure:"statsd_address" json:"statsd_address,omitempty"`
-	StatsiteAddr                       *string  `mapstructure:"statsite_address" json:"statsite_address,omitempty"`
+	CirconusAPIApp                     *string  `json:"circonus_api_app"`
+	CirconusAPITokenFile               *string  `json:"circonus_api_token_file"`
+	CirconusAPIURL                     *string  `json:"circonus_api_url"`
+	CirconusBrokerID                   *string  `json:"circonus_broker_id"`
+	CirconusBrokerSelectTag            *string  `json:"circonus_broker_select_tag"`
+	CirconusCheckDisplayName           *string  `json:"circonus_check_display_name"`
+	CirconusCheckForceMetricActivation *string  `json:"circonus_check_force_metric_activation"`
+	CirconusCheckID                    *string  `json:"circonus_check_id"`
+	CirconusCheckInstanceID            *string  `json:"circonus_check_instance_id"`
+	CirconusCheckSearchTag             *string  `json:"circonus_check_search_tag"`
+	CirconusCheckTags                  *string  `json:"circonus_check_tags"`
+	CirconusSubmissionInterval         *string  `json:"circonus_submission_interval"`
+	CirconusSubmissionURL              *string  `json:"circonus_submission_url"`
+	DisableHostname                    *bool    `json:"disable_hostname"`
+	EnableHostMetrics                  *bool    `json:"enable_host_metrics"`
+	DogstatsdAddr                      *string  `json:"dogstatsd_addr"`
+	DogstatsdTags                      []string `json:"dogstatsd_tags"`
+	RetryFailedConfiguration           *bool    `json:"retry_failed_connection"`
+	FilterDefault                      *bool    `json:"filter_default"`
+	PrefixFilter                       []string `json:"prefix_filter"`
+	MetricsPrefix                      *string  `json:"metrics_prefix"`
+	PrometheusRetentionTime            *string  `json:"prometheus_retention_time"`
+	StatsdAddr                         *string  `json:"statsd_address"`
+	StatsiteAddr                       *string  `json:"statsite_address"`
 }
 
 type Ports struct {
-	DNS            *int `mapstructure:"dns" json:"dns,omitempty"`
-	HTTP           *int `mapstructure:"http" json:"http,omitempty"`
-	HTTPS          *int `mapstructure:"https" json:"https,omitempty"`
-	SerfLAN        *int `mapstructure:"serf_lan" json:"serf_lan,omitempty"`
-	SerfWAN        *int `mapstructure:"serf_wan" json:"serf_wan,omitempty"`
-	Server         *int `mapstructure:"server" json:"server,omitempty"`
-	GRPC           *int `mapstructure:"grpc" json:"grpc,omitempty"`
-	GRPCTLS        *int `mapstructure:"grpc_tls" json:"grpc_tls,omitempty"`
-	ProxyMinPort   *int `mapstructure:"proxy_min_port" json:"proxy_min_port,omitempty"`
-	ProxyMaxPort   *int `mapstructure:"proxy_max_port" json:"proxy_max_port,omitempty"`
-	SidecarMinPort *int `mapstructure:"sidecar_min_port" json:"sidecar_min_port,omitempty"`
-	SidecarMaxPort *int `mapstructure:"sidecar_max_port" json:"sidecar_max_port,omitempty"`
-	ExposeMinPort  *int `mapstructure:"expose_min_port" json:"expose_min_port,omitempty" `
-	ExposeMaxPort  *int `mapstructure:"expose_max_port" json:"expose_max_port,omitempty"`
+	DNS            *int `json:"dns"`
+	HTTP           *int `json:"http"`
+	HTTPS          *int `json:"https"`
+	SerfLAN        *int `json:"serf_lan"`
+	SerfWAN        *int `json:"serf_wan"`
+	Server         *int `json:"server"`
+	GRPC           *int `json:"grpc"`
+	GRPCTLS        *int `json:"grpc_tls"`
+	ProxyMinPort   *int `json:"proxy_min_port"`
+	ProxyMaxPort   *int `json:"proxy_max_port"`
+	SidecarMinPort *int `json:"sidecar_min_port"`
+	SidecarMaxPort *int `json:"sidecar_max_port"`
+	ExposeMinPort  *int `json:"expose_min_port"`
+	ExposeMaxPort  *int `json:"expose_max_port"`
 }
 
 type UnixSocket struct {
-	Group *string `mapstructure:"group"`
-	Mode  *string `mapstructure:"mode"`
-	User  *string `mapstructure:"user"`
+	Group *string `json:"group"`
+	Mode  *string `json:"mode"`
+	User  *string `json:"user"`
 }
 
 type RequestLimits struct {
-	Mode      *string  `mapstructure:"mode"`
-	ReadRate  *float64 `mapstructure:"read_rate"`
-	WriteRate *float64 `mapstructure:"write_rate"`
+	Mode      *string  `json:"mode"`
+	ReadRate  *float64 `json:"read_rate"`
+	WriteRate *float64 `json:"write_rate"`
 }
 
 type Limits struct {
-	HTTPMaxConnsPerClient *int          `mapstructure:"http_max_conns_per_client"`
-	HTTPSHandshakeTimeout *string       `mapstructure:"https_handshake_timeout"`
-	GRPCMaxConnsPerClient *int          `mapstructure:"grpc_max_conns_per_client"`
-	GRPCHandshakeTimeout  *string       `mapstructure:"grpc_handshake_timeout"`
-	RequestLimits         RequestLimits `mapstructure:"request_limits"`
-	RPCClientTimeout      *string       `mapstructure:"rpc_client_timeout"`
-	RPCHandshakeTimeout   *string       `mapstructure:"rpc_handshake_timeout"`
-	RPCMaxBurst           *int          `mapstructure:"rpc_max_burst"`
-	RPCMaxConnsPerClient  *int          `mapstructure:"rpc_max_conns_per_client"`
-	RPCRate               *float64      `mapstructure:"rpc_rate"`
-	KVMaxValueSize        *uint64       `mapstructure:"kv_max_value_size"`
-	TxnMaxReqLen          *uint64       `mapstructure:"txn_max_req_len"`
+	HTTPMaxConnsPerClient *int          `json:"http_max_conns_per_client"`
+	HTTPSHandshakeTimeout *string       `json:"https_handshake_timeout"`
+	GRPCMaxConnsPerClient *int          `json:"grpc_max_conns_per_client"`
+	GRPCHandshakeTimeout  *string       `json:"grpc_handshake_timeout"`
+	RequestLimits         RequestLimits `json:"request_limits"`
+	RPCClientTimeout      *string       `json:"rpc_client_timeout"`
+	RPCHandshakeTimeout   *string       `json:"rpc_handshake_timeout"`
+	RPCMaxBurst           *int          `json:"rpc_max_burst"`
+	RPCMaxConnsPerClient  *int          `json:"rpc_max_conns_per_client"`
+	RPCRate               *float64      `json:"rpc_rate"`
+	KVMaxValueSize        *uint64       `json:"kv_max_value_size"`
+	TxnMaxReqLen          *uint64       `json:"txn_max_req_len"`
 }
 
 type Segment struct {
-	Advertise   *string `mapstructure:"advertise"`
-	Bind        *string `mapstructure:"bind"`
-	Name        *string `mapstructure:"name"`
-	Port        *int    `mapstructure:"port"`
-	RPCListener *bool   `mapstructure:"rpc_listener"`
+	Advertise   *string `json:"advertise"`
+	Bind        *string `json:"bind"`
+	Name        *string `json:"name"`
+	Port        *int    `json:"port"`
+	RPCListener *bool   `json:"rpc_listener"`
 }
 
 type ACL struct {
-	Enabled                *bool   `mapstructure:"enabled"`
-	TokenReplication       *bool   `mapstructure:"enable_token_replication"`
-	PolicyTTL              *string `mapstructure:"policy_ttl"`
-	RoleTTL                *string `mapstructure:"role_ttl"`
-	TokenTTL               *string `mapstructure:"token_ttl"`
-	DownPolicy             *string `mapstructure:"down_policy"`
-	DefaultPolicy          *string `mapstructure:"default_policy"`
-	EnableKeyListPolicy    *bool   `mapstructure:"enable_key_list_policy"`
-	Tokens                 Tokens  `mapstructure:"tokens"`
-	EnableTokenPersistence *bool   `mapstructure:"enable_token_persistence"`
+	Enabled                *bool   `json:"enabled"`
+	TokenReplication       *bool   `json:"enable_token_replication"`
+	PolicyTTL              *string `json:"policy_ttl"`
+	RoleTTL                *string `json:"role_ttl"`
+	TokenTTL               *string `json:"token_ttl"`
+	DownPolicy             *string `json:"down_policy"`
+	DefaultPolicy          *string `json:"default_policy"`
+	EnableKeyListPolicy    *bool   `json:"enable_key_list_policy"`
+	Tokens                 Tokens  `json:"tokens"`
+	EnableTokenPersistence *bool   `json:"enable_token_persistence"`
 
 	// Enterprise Only
-	MSPDisableBootstrap *bool `mapstructure:"msp_disable_bootstrap"`
+	MSPDisableBootstrap *bool `json:"msp_disable_bootstrap"`
 }
 
 // Tokens holds the paths of the files with the ACL tokens of the agent. A
 // secret comes only from a file (ADR-0008).
 type Tokens struct {
-	InitialManagementFile      *string `mapstructure:"initial_management_file"`
-	ReplicationFile            *string `mapstructure:"replication_file"`
-	AgentRecoveryFile          *string `mapstructure:"agent_recovery_file"`
-	DefaultFile                *string `mapstructure:"default_file"`
-	AgentFile                  *string `mapstructure:"agent_file"`
-	ConfigFileRegistrationFile *string `mapstructure:"config_file_service_registration_file"`
-	DNSFile                    *string `mapstructure:"dns_file"`
+	InitialManagementFile      *string `json:"initial_management_file"`
+	ReplicationFile            *string `json:"replication_file"`
+	AgentRecoveryFile          *string `json:"agent_recovery_file"`
+	DefaultFile                *string `json:"default_file"`
+	AgentFile                  *string `json:"agent_file"`
+	ConfigFileRegistrationFile *string `json:"config_file_service_registration_file"`
+	DNSFile                    *string `json:"dns_file"`
 
 	// Enterprise Only
-	ManagedServiceProvider []ServiceProviderToken `mapstructure:"managed_service_provider"`
+	ManagedServiceProvider []ServiceProviderToken `json:"managed_service_provider"`
 }
 
 // ServiceProviderToken groups an accessor and secret for a service provider token. Enterprise Only
 type ServiceProviderToken struct {
-	AccessorID   *string `mapstructure:"accessor_id"`
-	SecretIDFile *string `mapstructure:"secret_id_file"`
+	AccessorID   *string `json:"accessor_id"`
+	SecretIDFile *string `json:"secret_id_file"`
 }
 
 // Secrets holds the secrets that the servers send to a client agent with
@@ -887,126 +823,126 @@ type ConfigEntries struct {
 	// already. The type is map not structs.ConfigEntry for decoding reasons - we
 	// need to figure out the right concrete type before we can decode it
 	// unabiguously.
-	Bootstrap []map[string]interface{} `mapstructure:"bootstrap"`
+	Bootstrap []map[string]interface{} `json:"bootstrap"`
 }
 
 // Audit allows us to enable and define destinations for auditing
 type Audit struct {
-	Enabled    *bool                `mapstructure:"enabled"`
-	Sinks      map[string]AuditSink `mapstructure:"sink"`
-	RPCEnabled *bool                `mapstructure:"rpc_enabled"`
+	Enabled    *bool                `json:"enabled"`
+	Sinks      map[string]AuditSink `json:"sink"`
+	RPCEnabled *bool                `json:"rpc_enabled"`
 }
 
 // AuditSink can be provided multiple times to define pipelines for auditing
 type AuditSink struct {
-	Type              *string `mapstructure:"type"`
-	Format            *string `mapstructure:"format"`
-	Path              *string `mapstructure:"path"`
-	DeliveryGuarantee *string `mapstructure:"delivery_guarantee"`
-	Mode              *string `mapstructure:"mode"`
-	RotateBytes       *int    `mapstructure:"rotate_bytes"`
-	RotateDuration    *string `mapstructure:"rotate_duration"`
-	RotateMaxFiles    *int    `mapstructure:"rotate_max_files"`
+	Type              *string `json:"type"`
+	Format            *string `json:"format"`
+	Path              *string `json:"path"`
+	DeliveryGuarantee *string `json:"delivery_guarantee"`
+	Mode              *string `json:"mode"`
+	RotateBytes       *int    `json:"rotate_bytes"`
+	RotateDuration    *string `json:"rotate_duration"`
+	RotateMaxFiles    *int    `json:"rotate_max_files"`
 }
 
 type AutoConfigRaw struct {
-	Enabled         *bool                      `mapstructure:"enabled"`
-	IntroTokenFile  *string                    `mapstructure:"intro_token_file"`
-	ServerAddresses []string                   `mapstructure:"server_addresses"`
-	DNSSANs         []string                   `mapstructure:"dns_sans"`
-	IPSANs          []string                   `mapstructure:"ip_sans"`
-	Authorization   AutoConfigAuthorizationRaw `mapstructure:"authorization"`
+	Enabled         *bool                      `json:"enabled"`
+	IntroTokenFile  *string                    `json:"intro_token_file"`
+	ServerAddresses []string                   `json:"server_addresses"`
+	DNSSANs         []string                   `json:"dns_sans"`
+	IPSANs          []string                   `json:"ip_sans"`
+	Authorization   AutoConfigAuthorizationRaw `json:"authorization"`
 }
 
 type AutoConfigAuthorizationRaw struct {
-	Enabled *bool                   `mapstructure:"enabled"`
-	Static  AutoConfigAuthorizerRaw `mapstructure:"static"`
+	Enabled *bool                   `json:"enabled"`
+	Static  AutoConfigAuthorizerRaw `json:"static"`
 }
 
 type AutoConfigAuthorizerRaw struct {
-	ClaimAssertions []string `mapstructure:"claim_assertions"`
-	AllowReuse      *bool    `mapstructure:"allow_reuse"`
+	ClaimAssertions []string `json:"claim_assertions"`
+	AllowReuse      *bool    `json:"allow_reuse"`
 
 	// Fields to be shared with the JWT Auth Method
-	JWTSupportedAlgs     []string          `mapstructure:"jwt_supported_algs"`
-	BoundAudiences       []string          `mapstructure:"bound_audiences"`
-	ClaimMappings        map[string]string `mapstructure:"claim_mappings"`
-	ListClaimMappings    map[string]string `mapstructure:"list_claim_mappings"`
-	OIDCDiscoveryURL     *string           `mapstructure:"oidc_discovery_url"`
-	OIDCDiscoveryCACert  *string           `mapstructure:"oidc_discovery_ca_cert"`
-	JWKSURL              *string           `mapstructure:"jwks_url"`
-	JWKSCACert           *string           `mapstructure:"jwks_ca_cert"`
-	JWTValidationPubKeys []string          `mapstructure:"jwt_validation_pub_keys"`
-	BoundIssuer          *string           `mapstructure:"bound_issuer"`
-	ExpirationLeeway     *string           `mapstructure:"expiration_leeway"`
-	NotBeforeLeeway      *string           `mapstructure:"not_before_leeway"`
-	ClockSkewLeeway      *string           `mapstructure:"clock_skew_leeway"`
+	JWTSupportedAlgs     []string          `json:"jwt_supported_algs"`
+	BoundAudiences       []string          `json:"bound_audiences"`
+	ClaimMappings        map[string]string `json:"claim_mappings"`
+	ListClaimMappings    map[string]string `json:"list_claim_mappings"`
+	OIDCDiscoveryURL     *string           `json:"oidc_discovery_url"`
+	OIDCDiscoveryCACert  *string           `json:"oidc_discovery_ca_cert"`
+	JWKSURL              *string           `json:"jwks_url"`
+	JWKSCACert           *string           `json:"jwks_ca_cert"`
+	JWTValidationPubKeys []string          `json:"jwt_validation_pub_keys"`
+	BoundIssuer          *string           `json:"bound_issuer"`
+	ExpirationLeeway     *string           `json:"expiration_leeway"`
+	NotBeforeLeeway      *string           `json:"not_before_leeway"`
+	ClockSkewLeeway      *string           `json:"clock_skew_leeway"`
 }
 
 type RPC struct {
-	EnableStreaming *bool `mapstructure:"enable_streaming"`
+	EnableStreaming *bool `json:"enable_streaming"`
 }
 
 type TLSProtocolConfig struct {
-	CAFile               *string `mapstructure:"ca_file" json:"ca_file,omitempty"`
-	CAPath               *string `mapstructure:"ca_path" json:"ca_path,omitempty"`
-	CertFile             *string `mapstructure:"cert_file" json:"cert_file,omitempty"`
-	KeyFile              *string `mapstructure:"key_file" json:"key_file,omitempty"`
-	TLSMinVersion        *string `mapstructure:"tls_min_version" json:"tls_min_version,omitempty"`
-	TLSCipherSuites      *string `mapstructure:"tls_cipher_suites" json:"tls_cipher_suites,omitempty"`
-	VerifyIncoming       *bool   `mapstructure:"verify_incoming" json:"verify_incoming,omitempty"`
-	VerifyOutgoing       *bool   `mapstructure:"verify_outgoing" json:"verify_outgoing,omitempty"`
-	VerifyServerHostname *bool   `mapstructure:"verify_server_hostname" json:"verify_server_hostname,omitempty"`
-	UseAutoCert          *bool   `mapstructure:"use_auto_cert" json:"use_auto_cert,omitempty"`
+	CAFile               *string `json:"ca_file"`
+	CAPath               *string `json:"ca_path"`
+	CertFile             *string `json:"cert_file"`
+	KeyFile              *string `json:"key_file"`
+	TLSMinVersion        *string `json:"tls_min_version"`
+	TLSCipherSuites      *string `json:"tls_cipher_suites"`
+	VerifyIncoming       *bool   `json:"verify_incoming"`
+	VerifyOutgoing       *bool   `json:"verify_outgoing"`
+	VerifyServerHostname *bool   `json:"verify_server_hostname"`
+	UseAutoCert          *bool   `json:"use_auto_cert"`
 }
 
 type TLS struct {
-	Defaults    TLSProtocolConfig `mapstructure:"defaults" json:"defaults,omitempty"`
-	InternalRPC TLSProtocolConfig `mapstructure:"internal_rpc" json:"internal_rpc,omitempty"`
-	HTTPS       TLSProtocolConfig `mapstructure:"https" json:"https,omitempty"`
-	GRPC        TLSProtocolConfig `mapstructure:"grpc" json:"grpc,omitempty"`
+	Defaults    TLSProtocolConfig `json:"defaults"`
+	InternalRPC TLSProtocolConfig `json:"internal_rpc"`
+	HTTPS       TLSProtocolConfig `json:"https"`
+	GRPC        TLSProtocolConfig `json:"grpc"`
 }
 
 type Peering struct {
-	Enabled *bool `mapstructure:"enabled" json:"enabled,omitempty"`
+	Enabled *bool `json:"enabled"`
 
 	// TestAllowPeerRegistrations controls whether CatalogRegister endpoints allow registrations for objects with `PeerName`
 	// This always gets overridden in NonUserSource()
-	TestAllowPeerRegistrations *bool `mapstructure:"test_allow_peer_registrations" json:"test_allow_peer_registrations,omitempty"`
+	TestAllowPeerRegistrations *bool `json:"test_allow_peer_registrations"`
 }
 
 type XDS struct {
-	UpdateMaxPerSecond *float64 `mapstructure:"update_max_per_second"`
+	UpdateMaxPerSecond *float64 `json:"update_max_per_second"`
 }
 
 type RaftLogStoreRaw struct {
-	Backend         *string `mapstructure:"backend" json:"backend,omitempty"`
-	DisableLogCache *bool   `mapstructure:"disable_log_cache" json:"disable_log_cache,omitempty"`
+	Backend         *string `json:"backend"`
+	DisableLogCache *bool   `json:"disable_log_cache"`
 
-	Verification RaftLogStoreVerificationRaw `mapstructure:"verification" json:"verification,omitempty"`
+	Verification RaftLogStoreVerificationRaw `json:"verification"`
 
-	BoltDBConfig RaftBoltDBConfigRaw `mapstructure:"boltdb" json:"boltdb,omitempty"`
+	BoltDBConfig RaftBoltDBConfigRaw `json:"boltdb"`
 
-	WALConfig RaftWALConfigRaw `mapstructure:"wal" json:"wal,omitempty"`
+	WALConfig RaftWALConfigRaw `json:"wal"`
 }
 
 type RaftLogStoreVerificationRaw struct {
-	Enabled  *bool   `mapstructure:"enabled" json:"enabled,omitempty"`
-	Interval *string `mapstructure:"interval" json:"interval,omitempty"`
+	Enabled  *bool   `json:"enabled"`
+	Interval *string `json:"interval"`
 }
 
 type RaftBoltDBConfigRaw struct {
-	NoFreelistSync *bool `mapstructure:"no_freelist_sync" json:"no_freelist_sync,omitempty"`
+	NoFreelistSync *bool `json:"no_freelist_sync"`
 }
 
 type RaftWALConfigRaw struct {
-	SegmentSizeMB *int `mapstructure:"segment_size_mb" json:"segment_size_mb,omitempty"`
+	SegmentSizeMB *int `json:"segment_size_mb"`
 }
 
 type License struct {
-	Enabled *bool `mapstructure:"enabled"`
+	Enabled *bool `json:"enabled"`
 }
 
 type Reporting struct {
-	License License `mapstructure:"license"`
+	License License `json:"license"`
 }

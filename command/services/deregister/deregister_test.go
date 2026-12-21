@@ -83,7 +83,7 @@ func TestCommand_File_id(t *testing.T) {
 	ui := cli.NewMockUi()
 	c := New(ui)
 
-	contents := `{ "services": { "web": { "Name": "foo" } } }`
+	contents := `{ "services": { "web": { "name": "foo" } } }`
 	f := testFile(t, "json", contents)
 
 	args := []string{

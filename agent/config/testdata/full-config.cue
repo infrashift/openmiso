@@ -294,7 +294,7 @@ node_meta: {
 	A7ynFMJB:   "0Nx6RGab"
 }
 node_name:         "otlLxGaI"
-non_voting_server: true
+read_replica: true
 partition:         ""
 peering: enabled: true
 performance: {

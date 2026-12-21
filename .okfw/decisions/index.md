@@ -38,4 +38,5 @@
 * [ADR-0032: Templated ACL policies](adr-0032-templated-acl-policies--01a27d3b5997.md) - A token, a role or a binding rule can use a built-in policy template, and a variable cannot add a rule.
 * [ADR-0033: Remove the dormant autopilot settings](adr-0033-remove-the-dormant-autopilot-settings--01a2860223f0.md) - Remove the redundancy zone and automated upgrade settings of autopilot; keep the core part.
 * [ADR-0034: A separate ACL token for DNS](adr-0034-a-separate-acl-token-for-dns--01a28f05cc2b.md) - The DNS server reads with its own token, so DNS works with default deny.
+* [ADR-0035: CUE decodes directly into the agent configuration](adr-0035-cue-decodes-directly-into-the-agent-configuration--01a29988bf70.md) - CUE fills the agent Config struct directly, with strict key names and no map or mapstructure step.
 

@@ -34,7 +34,7 @@ sources:
 
 ### Behavior from the public documents
 
-- `read_replica: true` makes a server a read replica. `non_voting_server` is a deprecated name of the same setting.
+- `read_replica: true` makes a server a read replica. The old name `non_voting_server` is an error since [ADR-0035](/decisions/adr-0035-cue-decodes-directly-into-the-agent-configuration--01a29988bf70.md).
 - A read replica does not vote, and autopilot never promotes it.
 - The autopilot state has the list `ReadReplicas`. A server in it has `ReadReplica: true` and the `NodeType` `read-replica`.
 

@@ -42,20 +42,49 @@ func parseTags(tags []string) (map[string]string, error) {
 // The types are string (the default), int, number and bool.
 func applyTags(f *ast.File, values map[string]string, used map[string]bool) error {
 	var err error
+	moved := map[ast.Node]ast.Node{}
 	ast.Walk(f, func(n ast.Node) bool {
 		field, ok := n.(*ast.Field)
 		if !ok || err != nil {
 			return err == nil
 		}
 		for _, a := range field.Attrs {
+			old := field.Value
 			if e := applyTag(field, a, values, used); e != nil {
 				err = e
 				return false
 			}
+			if field.Value != old {
+				moved[old] = field.Value
+			}
 		}
 		return true
 	}, nil)
+	if err == nil && len(moved) > 0 {
+		relink(f, moved)
+	}
 	return err
+}
+
+// relink changes each reference to a value in moved to the new value. The
+// parser links a reference to the value of the field that it names. A tag
+// gives the field a new value, so the old links do not resolve.
+func relink(f *ast.File, moved map[ast.Node]ast.Node) {
+	ast.Walk(f, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		// A field with two tags moves two times, so follow the chain.
+		for i := 0; i <= len(moved); i++ {
+			v, found := moved[id.Node]
+			if !found {
+				break
+			}
+			id.Node = v
+		}
+		return true
+	}, nil)
 }
 
 // applyTag applies the attribute a of field, when a is a @tag attribute.

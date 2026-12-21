@@ -15,7 +15,7 @@ func TestLoad_ReadReplica(t *testing.T) {
 		return Load(LoadOpts{DevMode: &devMode, CUE: []string{source}})
 	}
 	for _, settings := range []string{
-		"server: true, read_replica: true", "server: true, non_voting_server: true", "server: true, bootstrap_expect: 3, read_replica: true",
+		"server: true, read_replica: true", "server: true, bootstrap_expect: 3, read_replica: true",
 	} {
 		result, err := load(false, settings)
 		require.NoError(t, err, settings)

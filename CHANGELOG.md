@@ -38,6 +38,33 @@ change it.
 
 ## [Unreleased]
 
+### Changed
+
+- The keys of the agent configuration are strict. A key in the
+  wrong case (`Name` for `name`) or an API name (`DockerContainerID` for
+  `docker_container_id`, `ScriptArgs` for `args`) is an error. The error gives
+  the file, the line and, when it can, the correct key. This also applies to
+  the files of `miso services register` and `miso services deregister`
+  (ADR-0035).
+- A `null` value for a key of the agent configuration is an
+  error. Remove the key to use the default. A Go program that writes a nil
+  list as JSON gives `null`: use the `omitempty` option. `sdk/testutil` now
+  does this for `segments`. A number such as `1.5` for an
+  integer key is also an error. Before, the agent used `1` (ADR-0035).
+- An error in the agent configuration gives the position in the file, and the
+  agent reports all the unknown keys at the same time (ADR-0035).
+
+### Removed
+
+- The key `non_voting_server` of the agent configuration. Use
+  `read_replica`. The keys `acl_enforce_version_8` and `audit.sink[].name`,
+  which had no effect, are now errors (ADR-0035).
+
+### Fixed
+
+- A `-tag` value for a field that another field refers to no longer stops the
+  agent with the error `reference not found`.
+
 ## [0.1.1+202612.2] - 2026-12-19
 
 ### Added

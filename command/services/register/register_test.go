@@ -173,7 +173,7 @@ func TestCommand_FileWithUnnamedCheck(t *testing.T) {
 	ui := cli.NewMockUi()
 	c := New(ui)
 
-	contents := `{ "services": { "web": { "Check": { "TTL": "10s" } } } }`
+	contents := `{ "services": { "web": { "check": { "ttl": "10s" } } } }`
 	f := testFile(t, "json", contents)
 
 	args := []string{

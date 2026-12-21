@@ -797,8 +797,7 @@ type RuntimeConfig struct {
 	NodeMeta map[string]string
 
 	// ReadReplica makes this server a member of the cluster that gets the data
-	// and answers reads, but does not vote (ADR-0027). The key
-	// non_voting_server is the old name of read_replica.
+	// and answers reads, but does not vote (ADR-0027).
 	//
 	// cue: read_replica: (true|false)
 	ReadReplica bool
