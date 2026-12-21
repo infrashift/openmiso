@@ -46,6 +46,13 @@ change it.
   catalog. OpenRonin uses this to register each service with its own
   workload identity token.
 
+### Fixed
+
+- A token can have no value for a mapped claim. A binding rule of a `jwt` or
+  `oidc` auth method now sees an empty value for such a claim. Before, the
+  selector `value.x == ""` did not match such a token. The selector
+  `value.x != ""` matched it.
+
 ## [0.2.0+202612.3] - 2026-12-21
 
 This release refuses some agent configuration files that v0.1.1 accepts.

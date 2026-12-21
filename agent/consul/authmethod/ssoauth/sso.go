@@ -11,6 +11,7 @@ import (
 	"github.com/infrashift/openmiso/agent/consul/authmethod"
 	"github.com/infrashift/openmiso/agent/structs"
 	"github.com/infrashift/openmiso/internal/go-sso/oidcauth"
+	"github.com/infrashift/openmiso/lib/assert"
 )
 
 func init() {
@@ -82,13 +83,18 @@ func (v *Validator) ValidateLogin(ctx context.Context, loginToken string) (*auth
 }
 
 func (v *Validator) identityFromClaims(c *oidcauth.Claims) *authmethod.Identity {
+	// Keep the empty values of NewIdentity for the mapped claims that the
+	// token does not have. Then a selector such as `value.x == ""` matches
+	// a token without the claim x.
 	id := v.NewIdentity()
-	id.SelectableFields = &fieldDetails{
-		Values: c.Values,
-		Lists:  c.Lists,
-	}
+	fd, ok := id.SelectableFields.(*fieldDetails)
+	assert.That(ok, "NewIdentity returns *fieldDetails")
 	for k, val := range c.Values {
+		fd.Values[k] = val
 		id.ProjectedVars["value."+k] = val
+	}
+	for k, list := range c.Lists {
+		fd.Lists[k] = list
 	}
 	id.EnterpriseMeta = v.ssoEntMetaFromClaims(c)
 	return id

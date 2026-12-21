@@ -91,6 +91,7 @@ func TestJWT_ValidateLogin(t *testing.T) {
 			"ClaimMappings": map[string]string{
 				"first_name":   "name",
 				"/org/primary": "primary_org",
+				"team":         "team",
 			},
 			"ListClaimMappings": map[string]string{
 				"https://consul.test/groups": "groups",
@@ -177,10 +178,14 @@ func TestJWT_ValidateLogin(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 
+				// The token has no claim "team". Its value is empty.
 				authmethod.RequireIdentityMatch(t, id, map[string]string{
 					"value.name":        "jeff2",
 					"value.primary_org": "engineering",
+					"value.team":        "",
 				},
+					`value.team == ""`,
+					`not (value.team != "")`,
 					"value.name == jeff2",
 					"value.name != jeff",
 					"value.primary_org == engineering",
