@@ -62,3 +62,16 @@ description: "CUE fills the agent Config struct directly, with strict key names 
 - Each agent file of the Envoy cases loads with the strict keys.
 - The tests: `TestDecode` and `TestDecode_Errors` in `internal/cueconfig`, and `TestLoad_FullConfig` and `TestLoad_IntegrationWithFlags` in `agent/config`.
 - The work also found a bug: a `-tag` value for a field that another field refers to gave the error `reference not found`. OpenRonin already corrected its copy of the code. `TestUnify_TagReference` covers it ([bug register](/bugs/bug-register--01a260d90487.md)).
+
+### Test on the openhashistack lab, 2026-12-21
+
+A test on three virtual machines (Rocky Linux 10) used one server and two clients. The machines are in the lab `openhashistack` of the `libvirt-qemu-kvm` project. The configuration came from the `miso.cue.j2` template of the `infrashift.openhashistack` Ansible collection. The cluster started with v0.1.1. Then the build of commit `561da16884` replaced it with the same files and the same data.
+
+- The two versions accept the configuration of the collection with no change.
+- The full configuration of each agent (`DebugConfig` of `/v1/agent/self`) changes only in the build date, the revision and the version metadata.
+- The KV data, the namespace, the config entries, the intentions, the ACL tokens, the CA root and the DNS answers stay.
+- A reload with a bad key gives an error with the position. The agent continues with the configuration that it had.
+- v0.1.1 starts with the keys `Log_File`, `segments: null` and `non_voting_server`. The new build refuses the three keys in one error.
+- v0.1.1 stops with a `-tag` value for a field that another field refers to. The new build starts.
+
+The test did not use the OpenBao CA provider in a running agent, because the lab had no OpenBao. It only validated those keys. No data went through the sidecar proxies. The Envoy cases of `test/integration` did not run.
