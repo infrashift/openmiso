@@ -1055,6 +1055,36 @@ func (s *HTTPHandlers) ACLLogout(resp http.ResponseWriter, req *http.Request) (i
 	return true, nil
 }
 
+// ACLRefresh gives the login token in the request a new expiration time
+// (ADR-0036). The body has the auth method and a new bearer token.
+func (s *HTTPHandlers) ACLRefresh(_ http.ResponseWriter, req *http.Request) (interface{}, error) {
+	if s.checkACLDisabled() {
+		return nil, aclDisabled
+	}
+
+	args := &structs.ACLTokenRefreshRequest{
+		Datacenter: s.agent.config().Datacenter,
+		Auth:       &structs.ACLLoginParams{},
+	}
+	s.parseDC(req, &args.Datacenter)
+	s.parseToken(req, &args.Token)
+	if err := s.parseEntMeta(req, &args.Auth.EnterpriseMeta); err != nil {
+		return nil, err
+	}
+	if args.Token == "" {
+		return nil, HTTPError{StatusCode: http.StatusUnauthorized, Reason: "Supplied token does not exist"}
+	}
+	if err := s.rewordUnknownEnterpriseFieldError(decodeBody(req.Body, &args.Auth)); err != nil {
+		return nil, HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Failed to decode request body: %v", err)}
+	}
+
+	var out structs.ACLToken
+	if err := s.agent.RPC(req.Context(), "ACL.Refresh", args, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // A hack to fix up the config types inside of the map[string]interface{}
 // so that they get formatted correctly during json.Marshal. Without this,
 // string values that get converted to []uint8 end up getting output back

@@ -25,6 +25,7 @@ var rpcRateLimitSpecs = map[string]rate.OperationSpec{
 	"ACL.Logout":            {Type: rate.OperationTypeWrite, Category: rate.OperationCategoryACL},
 	"ACL.OIDCAuthURL":       {Type: rate.OperationTypeWrite, Category: rate.OperationCategoryACL},
 	"ACL.OIDCCallback":      {Type: rate.OperationTypeWrite, Category: rate.OperationCategoryACL},
+	"ACL.Refresh":           {Type: rate.OperationTypeWrite, Category: rate.OperationCategoryACL},
 	"ACL.PolicyBatchRead":   {Type: rate.OperationTypeRead, Category: rate.OperationCategoryACL},
 	"ACL.PolicyDelete":      {Type: rate.OperationTypeWrite, Category: rate.OperationCategoryACL},
 	"ACL.PolicyList":        {Type: rate.OperationTypeRead, Category: rate.OperationCategoryACL},

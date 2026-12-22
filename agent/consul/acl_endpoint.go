@@ -34,6 +34,9 @@ const (
 	aclBootstrapReset = "acl-bootstrap-reset"
 )
 
+// ACLEndpointSummaries are the metric definitions of the ACL endpoint.
+//
+// semscope: allow(NASA-P10-06) a read-only table of metric definitions.
 var ACLEndpointSummaries = []prometheus.SummaryDefinition{
 	{
 		Name: []string{"acl", "token", "clone"},
@@ -98,6 +101,10 @@ var ACLEndpointSummaries = []prometheus.SummaryDefinition{
 	{
 		Name: []string{"acl", "logout"},
 		Help: "",
+	},
+	{
+		Name: []string{"acl", "refresh"},
+		Help: "Measures the time it takes to give a login token a new expiration time.",
 	},
 }
 
@@ -2177,6 +2184,54 @@ func (a *ACL) Logout(args *structs.ACLLogoutRequest, reply *bool) error {
 	}
 
 	*reply = true
+	return nil
+}
+
+// Refresh gives the login token in args.Token a new expiration time
+// (ADR-0036). The auth method must check the bearer token again, and its
+// binding rules must give the same grants as the token has. The token keeps
+// its secret, so a process that holds it does not need a new token.
+func (a *ACL) Refresh(args *structs.ACLTokenRefreshRequest, reply *structs.ACLToken) error {
+	if err := a.aclPreCheck(); err != nil {
+		return err
+	}
+	if !a.srv.LocalTokensEnabled() {
+		return errAuthMethodsRequireTokenReplication
+	}
+	if args.Auth == nil {
+		return errors.New("invalid refresh request: missing auth parameters")
+	}
+	if args.Token == "" {
+		return fmt.Errorf("no valid token ID provided: %w", acl.ErrNotFound)
+	}
+	if err := a.srv.validateEnterpriseRequest(&args.Auth.EnterpriseMeta, true); err != nil {
+		return err
+	}
+	if done, err := a.srv.ForwardRPC("ACL.Refresh", args, reply); done {
+		return err
+	}
+
+	defer metrics.MeasureSince([]string{"acl", "refresh"}, time.Now())
+
+	authMethod, validator, err := a.srv.loadAuthMethod(args.Auth.AuthMethod, &args.Auth.EnterpriseMeta)
+	if err != nil {
+		return err
+	}
+	verifiedIdentity, err := validator.ValidateLogin(context.Background(), args.Auth.BearerToken)
+	if err != nil {
+		return err
+	}
+
+	token, err := a.srv.aclLogin().RefreshToken(args.Token, verifiedIdentity, authMethod)
+	switch {
+	case errors.Is(err, auth.ErrCannotWriteGlobalToken):
+		// Only the primary datacenter writes a global token.
+		args.Datacenter = a.srv.config.PrimaryDatacenter
+		return a.srv.forwardDC("ACL.Refresh", a.srv.config.PrimaryDatacenter, args, reply)
+	case err != nil:
+		return err
+	}
+	*reply = *token
 	return nil
 }
 

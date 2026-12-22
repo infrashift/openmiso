@@ -899,6 +899,14 @@ func (a *ACL) Logout(q *WriteOptions) (*WriteMeta, error) {
 	return a.c.send(q.Context(), http.MethodPost, "/v1/acl/logout", nil, nil, q)
 }
 
+// Refresh gives the login token of q a new expiration time. The auth method
+// must check the bearer token of auth again, and its binding rules must give
+// the same grants as the token has. The token keeps its secret. ExpirationTTL
+// of the reply is the time from the refresh to the new expiration time.
+func (a *ACL) Refresh(auth *ACLLoginParams, q *WriteOptions) (*ACLToken, *WriteMeta, error) {
+	return sendPointer[ACLToken](q.Context(), a.c, http.MethodPost, "/v1/acl/refresh", auth, q)
+}
+
 // OIDCAuthURL returns an authorization URL that starts an OIDC login.
 func (a *ACL) OIDCAuthURL(auth *ACLOIDCAuthURLParams, q *WriteOptions) (string, *WriteMeta, error) {
 	if auth.AuthMethod == "" {

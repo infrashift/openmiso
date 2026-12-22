@@ -1800,6 +1800,20 @@ func (r *ACLLoginRequest) RequestDatacenter() string {
 	return r.Datacenter
 }
 
+// ACLTokenRefreshRequest asks for a new expiration time of the login token in
+// WriteRequest.Token (ADR-0036). Auth has the auth method that made the token
+// and a new bearer token of the same identity.
+type ACLTokenRefreshRequest struct {
+	Auth       *ACLLoginParams
+	Datacenter string // The datacenter to perform the request within
+	WriteRequest
+}
+
+// RequestDatacenter gives the datacenter of the request.
+func (r *ACLTokenRefreshRequest) RequestDatacenter() string {
+	return r.Datacenter
+}
+
 type ACLLogoutRequest struct {
 	Datacenter string // The datacenter to perform the request within
 	WriteRequest

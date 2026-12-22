@@ -39,6 +39,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | Maintenance | CUE decodes directly into the agent configuration, with strict keys ([ADR-0035](/decisions/adr-0035-cue-decodes-directly-into-the-agent-configuration--01a29988bf70.md), 2026-12-21) | Done |
 | Release | v0.2.0 (`0.2.0+202612.3`, 2026-12-21): the strict keys of the agent configuration (ADR-0035). The tags `v0.2.0` and `202612.3`, the archives and the GitHub release | Done |
 | Maintenance | The API module sends a token with a registration: `ServiceRegisterOpts.Token` and `Agent.CheckRegisterOpts` (2026-12-21). OpenRonin Phase 15 registers each service with its own workload identity token (OpenRonin ADR-0050). `TestAPI_AgentRegisterWithToken` checks it with a real agent | Done |
+| Maintenance | `POST /v1/acl/refresh` and `ACL().Refresh` give a login token a new expiration time with a new bearer token of the same identity. The token keeps its secret. OpenRonin uses it, so a Connect sidecar does not restart for a new token. See [ADR-0036](/decisions/adr-0036-refresh-of-a-login-token--01a29b46afc2.md) | Done |
 
 ## Work that moved to a later phase
 

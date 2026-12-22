@@ -45,6 +45,12 @@ change it.
   the token with the service or the check, and uses it for the sync to the
   catalog. OpenRonin uses this to register each service with its own
   workload identity token.
+- `POST /v1/acl/refresh` and `ACL().Refresh` give a login token a new
+  expiration time: now plus the `MaxTokenTTL` of its auth method. The request
+  has the token and a new bearer token of the same identity. The auth method
+  checks the bearer token again, and the binding rules must give the same
+  grants as the token has. The token keeps its secret. So a client does not
+  need a new token, and a short `MaxTokenTTL` is possible (ADR-0036).
 
 ### Fixed
 
