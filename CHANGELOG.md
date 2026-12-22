@@ -38,6 +38,8 @@ change it.
 
 ## [Unreleased]
 
+## [0.4.0+202612.5] - 2026-12-22
+
 ### Added
 
 - A token can write an `ingress-gateway` or a `terminating-gateway` entry
@@ -904,7 +906,8 @@ Before you replace the binary on a host, run the new binary with
   applies to service registrations, catalog and transaction writes, and
   `service-defaults`. The key match ignores the letter case, `_` and `-`.
 
-[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.4.0...HEAD
+[0.4.0+202612.5]: https://github.com/infrashift/openmiso/compare/v0.3.0...v0.4.0
 [0.3.0+202612.4]: https://github.com/infrashift/openmiso/compare/v0.2.0...v0.3.0
 [0.2.0+202612.3]: https://github.com/infrashift/openmiso/compare/v0.1.1...v0.2.0
 [0.1.1+202612.2]: https://github.com/infrashift/openmiso/compare/v0.1.0...v0.1.1
