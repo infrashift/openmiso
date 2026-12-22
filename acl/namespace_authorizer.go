@@ -30,7 +30,7 @@ type namespaceBlockAuthorizer struct {
 // the longest namespace prefix and then the top-level rules. The top-level
 // rules apply only in the namespace of the token. The global rules apply only
 // to a token in the namespace default. The nodes are not in a namespace, so
-// its top-level node rules give read access to a node in each namespace.
+// its top-level node rules give access to a node in each namespace.
 type namespacedAuthorizer struct {
 	// home is the namespace of the token. "" is the namespace default.
 	home string
@@ -85,11 +85,13 @@ func (a *namespacedAuthorizer) chain(ctx *AuthorizerContext) (out [maxNamespaceC
 	return a.chainWith(ctx, false)
 }
 
-// nodeReadChain gives the authorizers for a read of a node. The nodes are not
-// in a namespace. So a token in the namespace default uses its top-level
-// rules after the blocks of the namespace. A health result has a node and a
-// service, so it also needs read access to the service in its namespace.
-func (a *namespacedAuthorizer) nodeReadChain(ctx *AuthorizerContext) (out [maxNamespaceChain]Authorizer, n int) {
+// nodeChain gives the authorizers for a read or a write of a node. The nodes
+// are not in a namespace. So a token in the namespace default uses its
+// top-level rules after the blocks of the namespace. A health result has a
+// node and a service, so it also needs read access to the service in its
+// namespace. A deregistration of a service in a namespace needs write access
+// to the node, or to the service.
+func (a *namespacedAuthorizer) nodeChain(ctx *AuthorizerContext) (out [maxNamespaceChain]Authorizer, n int) {
 	return a.chainWith(ctx, a.home == "")
 }
 
@@ -160,13 +162,15 @@ func (a *namespacedAuthorizer) blockPolicy(name string) (policy string, found bo
 	return "", false
 }
 
-// NodeWrite gives the decision to write the node. A token in a namespace
-// other than default gets Default.
+// NodeWrite gives the decision to write the node. It uses the rules of the
+// namespace of the context, and then the top-level rules, as NodeRead does.
+// So the node identity of an agent can deregister a service of its node in
+// each namespace. A token in a namespace other than default gets Default.
 func (a *namespacedAuthorizer) NodeWrite(name string, ctx *AuthorizerContext) EnforcementDecision {
 	if a.home != "" {
 		return Default
 	}
-	chain, n := a.chain(ctx)
+	chain, n := a.nodeChain(ctx)
 	for i := range n {
 		if d := chain[i].NodeWrite(name, ctx); d != Default {
 			return d
@@ -216,7 +220,7 @@ func (a *namespacedAuthorizer) IntentionDefaultAllow(ctx *AuthorizerContext) Enf
 // NodeReadAll uses the rules of the namespace of the context, and then
 // the top-level rules of a token in the namespace default.
 func (a *namespacedAuthorizer) NodeReadAll(ctx *AuthorizerContext) EnforcementDecision {
-	chain, n := a.nodeReadChain(ctx)
+	chain, n := a.nodeChain(ctx)
 	for i := range n {
 		if d := chain[i].NodeReadAll(ctx); d != Default {
 			return d
@@ -316,7 +320,7 @@ func (a *namespacedAuthorizer) KeyWritePrefix(name string, ctx *AuthorizerContex
 // NodeRead uses the rules of the namespace of the context, and then
 // the top-level rules of a token in the namespace default.
 func (a *namespacedAuthorizer) NodeRead(name string, ctx *AuthorizerContext) EnforcementDecision {
-	chain, n := a.nodeReadChain(ctx)
+	chain, n := a.nodeChain(ctx)
 	for i := range n {
 		if d := chain[i].NodeRead(name, ctx); d != Default {
 			return d

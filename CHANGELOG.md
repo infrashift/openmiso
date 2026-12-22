@@ -38,6 +38,13 @@ change it.
 
 ## [Unreleased]
 
+### Fixed
+
+- An agent can deregister a service of its node in a namespace other than
+  `default` with its node identity (ADR-0024). Before, the top-level node
+  rules did not give node write access outside `default`. So a service
+  stayed in the catalog after the token of the service was gone.
+
 ## [0.4.0+202612.5] - 2026-12-22
 
 ### Added

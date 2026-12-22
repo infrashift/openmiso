@@ -79,3 +79,48 @@ func TestCatalogRegister_StoredObjects(t *testing.T) {
 		require.ErrorContains(t, err, acl.ErrPermissionDenied.Error(), "a team-a token cannot write a check of team-b")
 	})
 }
+
+// TestCatalogDeregister_NodeIdentityInNamespace checks that the node identity
+// of an agent can deregister a service of its node in a namespace. The agent
+// uses its own token when the token of the service is gone. Before the fix,
+// the top-level node rule did not apply outside default, and the service
+// stayed in the catalog.
+func TestCatalogDeregister_NodeIdentityInNamespace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+	f := newIsolationFixture(t)
+	teamA := structs.NewEnterpriseMetaInDefaultPartition("team-a")
+	var ignored struct{}
+	for _, id := range []string{"web", "api"} {
+		reg := &structs.RegisterRequest{
+			Datacenter: "dc1", Node: "node1", Address: "198.18.0.1",
+			Service: &structs.NodeService{ID: id, Service: id, EnterpriseMeta: teamA},
+		}
+		reg.Token = f.root
+		require.NoError(t, f.call("Catalog.Register", reg, &ignored))
+	}
+	nodeToken := func(node string) string {
+		token, err := upsertTestToken(f.codec, f.root, "dc1", func(token *structs.ACLToken) {
+			token.NodeIdentities = []*structs.ACLNodeIdentity{{NodeName: node, Datacenter: "dc1"}}
+		})
+		require.NoError(t, err)
+		return token.SecretID
+	}
+	deregister := func(token, serviceID string) error {
+		req := &structs.DeregisterRequest{Datacenter: "dc1", Node: "node1", ServiceID: serviceID, EnterpriseMeta: teamA}
+		req.Token = token
+		return f.call("Catalog.Deregister", req, &ignored)
+	}
+
+	err := deregister(nodeToken("node2"), "api")
+	require.ErrorContains(t, err, acl.ErrPermissionDenied.Error(), "the identity of another node cannot deregister the service")
+	require.NoError(t, deregister(nodeToken("node1"), "web"))
+
+	_, services, err := f.srv.fsm.State().NodeServices(nil, "node1", &teamA, "")
+	require.NoError(t, err)
+	require.NotNil(t, services)
+	require.NotContains(t, services.Services, "web")
+	require.Contains(t, services.Services, "api")
+}

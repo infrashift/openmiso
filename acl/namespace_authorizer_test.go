@@ -170,17 +170,18 @@ namespace_prefix: "ops-": policy: "read"`)
 	require.NoError(t, NamespaceReadAllowed(AllowAll().ToAllowAuthorizer(), "", "any"))
 }
 
-// TestNamespacedAuthorizer_NodeRead reads a node for a service in a
-// namespace. The nodes are not in a namespace, so the top-level node rules of
-// a token in default apply after the blocks.
+// TestNamespacedAuthorizer_NodeRead reads and writes a node for a service in
+// a namespace. The nodes are not in a namespace. So the top-level node rules
+// of a token in default apply after the blocks, for a read and for a write.
 func TestNamespacedAuthorizer_NodeRead(t *testing.T) {
 	teamA := &AuthorizerContext{Namespace: "team-a"}
 	for name, tc := range map[string]struct {
 		rules, home string
 		read, write EnforcementDecision
 	}{
-		"top-level rule":       {`node_prefix: "": policy: "write"`, "", Allow, Default},
-		"top-level deny":       {`node_prefix: "": policy: "deny"`, "", Deny, Default},
+		"top-level rule":       {`node_prefix: "": policy: "write"`, "", Allow, Allow},
+		"top-level read":       {`node_prefix: "": policy: "read"`, "", Allow, Deny},
+		"top-level deny":       {`node_prefix: "": policy: "deny"`, "", Deny, Deny},
 		"no node rule":         {`namespace: "team-a": service_prefix: "": policy: "read"`, "", Default, Default},
 		"rule of the block":    {`namespace: "team-a": node_prefix: "": policy: "read"`, "", Allow, Deny},
 		"deny of the block":    {"node_prefix: \"\": policy: \"read\"\nnamespace: \"team-a\": node_prefix: \"\": policy: \"deny\"", "", Deny, Deny},
