@@ -42,6 +42,7 @@ Measure at the end of each phase. Add one row to each table.
 | End of Phase 9 | `6110d2ad` | 261,734 | 336,906 | 34,860 | 115,374 | 16 | 3,542 |
 | v0.2.0 | `361b5dff` | 261,828 | 337,050 | 34,860 | 115,548 | 16 | 3,548 |
 | v0.3.0 | `27508d42` | 262,095 | 337,482 | 34,860 | 115,637 | 16 | 3,553 |
+| Gateway entries with service rights (ADR-0037) | the ADR-0037 commit | 262,134 | 337,706 | 34,860 | 115,742 | 16 | 3,556 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 

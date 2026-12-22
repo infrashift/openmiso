@@ -434,10 +434,31 @@ func (e *IngressGatewayConfigEntry) CanRead(authz acl.Authorizer) error {
 	return authz.ToAllowAuthorizer().ServiceReadAllowed(e.Name, &authzContext)
 }
 
+// CanWrite allows the write with mesh:write. It also allows it with
+// service:write on the gateway and service:read on each service of the
+// listeners (ADR-0037). A wildcard service needs mesh:write.
 func (e *IngressGatewayConfigEntry) CanWrite(authz acl.Authorizer) error {
 	var authzContext acl.AuthorizerContext
 	e.FillAuthzContext(&authzContext)
-	return authz.ToAllowAuthorizer().MeshWriteAllowed(&authzContext)
+	allow := authz.ToAllowAuthorizer()
+	meshErr := allow.MeshWriteAllowed(&authzContext)
+	if meshErr == nil || allow.ServiceWriteAllowed(e.Name, &authzContext) != nil {
+		return meshErr
+	}
+	for _, listener := range e.Listeners {
+		for i := range listener.Services {
+			svc := &listener.Services[i]
+			if svc.Name == WildcardSpecifier {
+				return meshErr
+			}
+			var svcContext acl.AuthorizerContext
+			svc.FillAuthzContext(&svcContext)
+			if err := allow.ServiceReadAllowed(svc.Name, &svcContext); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (e *IngressGatewayConfigEntry) GetRaftIndex() *RaftIndex {
@@ -576,10 +597,29 @@ func (e *TerminatingGatewayConfigEntry) CanRead(authz acl.Authorizer) error {
 	return authz.ToAllowAuthorizer().ServiceReadAllowed(e.Name, &authzContext)
 }
 
+// CanWrite allows the write with mesh:write. It also allows it with
+// service:write on the gateway and on each linked service (ADR-0037). The
+// gateway gets the certificates of each linked service, so a link needs the
+// same right as the service itself. A wildcard service needs mesh:write.
 func (e *TerminatingGatewayConfigEntry) CanWrite(authz acl.Authorizer) error {
 	var authzContext acl.AuthorizerContext
 	e.FillAuthzContext(&authzContext)
-	return authz.ToAllowAuthorizer().MeshWriteAllowed(&authzContext)
+	allow := authz.ToAllowAuthorizer()
+	meshErr := allow.MeshWriteAllowed(&authzContext)
+	if meshErr == nil || allow.ServiceWriteAllowed(e.Name, &authzContext) != nil {
+		return meshErr
+	}
+	for _, svc := range e.Services {
+		if svc.Name == WildcardSpecifier {
+			return meshErr
+		}
+		var svcContext acl.AuthorizerContext
+		svc.FillAuthzContext(&svcContext)
+		if err := allow.ServiceWriteAllowed(svc.Name, &svcContext); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (e *TerminatingGatewayConfigEntry) GetRaftIndex() *RaftIndex {

@@ -41,6 +41,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | Maintenance | The API module sends a token with a registration: `ServiceRegisterOpts.Token` and `Agent.CheckRegisterOpts` (2026-12-21). OpenRonin Phase 15 registers each service with its own workload identity token (OpenRonin ADR-0050). `TestAPI_AgentRegisterWithToken` checks it with a real agent | Done |
 | Maintenance | `POST /v1/acl/refresh` and `ACL().Refresh` give a login token a new expiration time with a new bearer token of the same identity. The token keeps its secret. OpenRonin uses it, so a Connect sidecar does not restart for a new token. See [ADR-0036](/decisions/adr-0036-refresh-of-a-login-token--01a29b46afc2.md) | Done |
 | Release | v0.3.0 (`0.3.0+202612.4`, 2026-12-22): the token of a registration and the refresh of a login token (ADR-0036). The tags `v0.3.0` and `202612.4`, the archives and the GitHub release | Done |
+| Maintenance | A gateway entry needs `mesh:write`, or `service:write` on the gateway and on its linked services ([ADR-0037](/decisions/adr-0037-gateway-entries-with-service-rights--01a29e996c5b.md)). OpenRonin gateway tokens then need no `mesh:write` (OpenRonin ADR-0052) | Done |
 
 ## Work that moved to a later phase
 

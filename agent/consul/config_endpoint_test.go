@@ -2736,3 +2736,73 @@ func uintPointer(v uint32) *uint32 {
 func durationPointer(d time.Duration) *time.Duration {
 	return &d
 }
+
+// TestConfigEntry_Apply_GatewayServiceWrite writes a terminating gateway
+// entry with a token in the namespace team-a (ADR-0037). The token has no
+// mesh:write. It has service:write on the gateway and on the linked service.
+// OpenMiso refuses a link to a service with only service:read.
+func TestConfigEntry_Apply_GatewayServiceWrite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	dir1, s1 := testServerWithConfig(t, func(c *Config) {
+		c.PrimaryDatacenter = "dc1"
+		c.ACLsEnabled = true
+		c.ACLInitialManagementToken = "root"
+		c.ACLResolverSettings.ACLDefaultPolicy = "deny"
+	})
+	t.Cleanup(func() {
+		require.NoError(t, s1.Shutdown())
+		require.NoError(t, os.RemoveAll(dir1))
+	})
+	testrpc.WaitForTestAgent(t, s1.RPC, "dc1", testrpc.WithToken("root"))
+	codec := rpcClient(t, s1)
+	t.Cleanup(func() { require.NoError(t, codec.Close()) })
+
+	_, err := testNamespaceApply(codec, "root", structs.NamespaceOpUpsert, &structs.Namespace{Name: "team-a"})
+	require.NoError(t, err)
+	meta := acl.NewEnterpriseMetaWithPartition("", "team-a")
+	token, err := upsertTestTokenWithPolicyRulesInEntMeta(codec, "root", "dc1", `
+		service: egress: policy: "write"
+		service: llm: policy: "write"
+		service: db: policy: "read"
+	`, &meta)
+	require.NoError(t, err)
+
+	apply := func(linked ...string) error {
+		entry := &structs.TerminatingGatewayConfigEntry{
+			Kind: structs.TerminatingGateway, Name: "egress", EnterpriseMeta: meta,
+		}
+		for _, name := range linked {
+			entry.Services = append(entry.Services, structs.LinkedService{Name: name})
+		}
+		args := structs.ConfigEntryRequest{
+			Datacenter:   "dc1",
+			Entry:        entry,
+			WriteRequest: structs.WriteRequest{Token: token.SecretID},
+		}
+		var out bool
+		return msgpackrpc.CallWithCodec(codec, "ConfigEntry.Apply", &args, &out)
+	}
+
+	require.NoError(t, apply("llm"))
+	_, got, err := s1.fsm.State().ConfigEntry(nil, structs.TerminatingGateway, "egress", &meta)
+	require.NoError(t, err)
+	gateway, ok := got.(*structs.TerminatingGatewayConfigEntry)
+	require.True(t, ok)
+	require.Len(t, gateway.Services, 1)
+
+	err = apply("llm", "db")
+	require.True(t, acl.IsErrPermissionDenied(err), "err: %v", err)
+	require.ErrorContains(t, err, `lacks permission 'service:write' on "db"`)
+
+	// The entry is in the namespace of the token only. OpenMiso gives an
+	// entry without a namespace, or with "default", the namespace of the
+	// token, so the token cannot write in the namespace default.
+	_, inDefault, err := s1.fsm.State().ConfigEntry(nil, structs.TerminatingGateway, "egress",
+		structs.DefaultEnterpriseMetaInDefaultPartition())
+	require.NoError(t, err)
+	require.Nil(t, inDefault)
+}

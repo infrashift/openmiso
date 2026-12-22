@@ -38,6 +38,20 @@ change it.
 
 ## [Unreleased]
 
+### Added
+
+- A token can write an `ingress-gateway` or a `terminating-gateway` entry
+  without `mesh:write` (ADR-0037). A `terminating-gateway` entry then needs
+  `service:write` on the gateway and on each linked service. An
+  `ingress-gateway` entry needs `service:write` on the gateway and
+  `service:read` on each service of its listeners. A wildcard service still
+  needs `mesh:write`. The rights work in each namespace.
+
+### Changed
+
+- A `mesh` or an `operator` rule with `read` or `deny` no longer stops a write
+  of a gateway entry with the service rights above (ADR-0037).
+
 ## [0.3.0+202612.4] - 2026-12-22
 
 ### Added

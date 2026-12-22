@@ -313,7 +313,7 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 					name:       "service write and operator deny",
 					authorizer: newServiceAndOperatorACL(t, "write", "deny"),
 					canRead:    true,
-					canWrite:   false,
+					canWrite:   true, // service:write on the gateway (ADR-0037)
 				},
 
 				{
@@ -332,7 +332,7 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 					name:       "service write and mesh deny",
 					authorizer: newServiceAndMeshACL(t, "write", "deny"),
 					canRead:    true,
-					canWrite:   false,
+					canWrite:   true, // service:write on the gateway (ADR-0037)
 				},
 
 				{
@@ -351,7 +351,7 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 					name:       "service write and operator read",
 					authorizer: newServiceAndOperatorACL(t, "write", "read"),
 					canRead:    true,
-					canWrite:   false,
+					canWrite:   true, // service:write on the gateway (ADR-0037)
 				},
 
 				{
@@ -389,7 +389,7 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 					name:       "service write and mesh read",
 					authorizer: newServiceAndMeshACL(t, "write", "read"),
 					canRead:    true,
-					canWrite:   false,
+					canWrite:   true, // service:write on the gateway (ADR-0037)
 				},
 
 				{
@@ -1078,7 +1078,7 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 					name:       "service write and operator deny",
 					authorizer: newServiceAndOperatorACL(t, "write", "deny"),
 					canRead:    true,
-					canWrite:   false,
+					canWrite:   true, // service:write on the gateway (ADR-0037)
 				},
 
 				{
@@ -1097,7 +1097,7 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 					name:       "service write and mesh deny",
 					authorizer: newServiceAndMeshACL(t, "write", "deny"),
 					canRead:    true,
-					canWrite:   false,
+					canWrite:   true, // service:write on the gateway (ADR-0037)
 				},
 
 				{
@@ -1116,7 +1116,7 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 					name:       "service write and operator read",
 					authorizer: newServiceAndOperatorACL(t, "write", "read"),
 					canRead:    true,
-					canWrite:   false,
+					canWrite:   true, // service:write on the gateway (ADR-0037)
 				},
 
 				{
@@ -1154,7 +1154,7 @@ func TestConfigEntries_ListRelatedServices_AndACLs(t *testing.T) {
 					name:       "service write and mesh read",
 					authorizer: newServiceAndMeshACL(t, "write", "read"),
 					canRead:    true,
-					canWrite:   false,
+					canWrite:   true, // service:write on the gateway (ADR-0037)
 				},
 
 				{

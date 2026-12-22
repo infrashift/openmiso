@@ -40,4 +40,5 @@
 * [ADR-0034: A separate ACL token for DNS](adr-0034-a-separate-acl-token-for-dns--01a28f05cc2b.md) - The DNS server reads with its own token, so DNS works with default deny.
 * [ADR-0035: CUE decodes directly into the agent configuration](adr-0035-cue-decodes-directly-into-the-agent-configuration--01a29988bf70.md) - CUE fills the agent Config struct directly, with strict key names and no map or mapstructure step.
 * [ADR-0036: Refresh of a login token](adr-0036-refresh-of-a-login-token--01a29b46afc2.md) - A new bearer token of the same identity refreshes a login token, and the token keeps its secret.
+* [ADR-0037: Gateway entries with service rights](adr-0037-gateway-entries-with-service-rights--01a29e996c5b.md) - A gateway entry needs mesh:write, or service:write on the gateway and its linked services.
 
