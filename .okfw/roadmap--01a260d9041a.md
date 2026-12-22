@@ -44,6 +44,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | Maintenance | A gateway entry needs `mesh:write`, or `service:write` on the gateway and on its linked services ([ADR-0037](/decisions/adr-0037-gateway-entries-with-service-rights--01a29e996c5b.md)). OpenRonin gateway tokens then need no `mesh:write` (OpenRonin ADR-0052) | Done |
 | Release | v0.4.0 (`0.4.0+202612.5`, 2026-12-22): gateway entries with service rights (ADR-0037). The tags `v0.4.0` and `202612.5`, the archives and the GitHub release | Done |
 | Maintenance | The top-level node rules of a token in `default` give node write access in each namespace, as they give read access ([ADR-0024](/decisions/adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md)). An agent can then deregister a service in a namespace with its node identity (finding J5 of the OpenRonin Ansible collection) | Done |
+| Release | v0.4.1 (`0.4.1+202612.6`, 2026-12-22): node write access in each namespace for the top-level node rules (ADR-0024, finding J5). The tags `v0.4.1` and `202612.6`, the archives and the GitHub release | Done |
 
 ## Work that moved to a later phase
 
