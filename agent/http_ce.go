@@ -180,9 +180,14 @@ func (s *HTTPHandlers) agentGossipEnterpriseMeta(req *http.Request) (*acl.Enterp
 	return &meta, nil
 }
 
-// isPartitionNotFound tells if err is a request for a partition that does not
-// exist. That is a client error (ADR-0025). The text of the error crosses the
-// RPC layer, but its type does not.
-func isPartitionNotFound(err error) bool {
-	return errors.Is(err, acl.ErrPartitionNotFound) || strings.Contains(err.Error(), acl.ErrPartitionNotFound.Error())
+// isTenancyNotFound tells if err is a request for a partition or a namespace
+// that does not exist. That is a client error (ADR-0024, ADR-0025). The text of
+// the error crosses the RPC layer, but its type does not.
+func isTenancyNotFound(err error) bool {
+	for _, target := range [...]error{acl.ErrPartitionNotFound, acl.ErrNamespaceNotFound} {
+		if errors.Is(err, target) || strings.Contains(err.Error(), target.Error()) {
+			return true
+		}
+	}
+	return false
 }

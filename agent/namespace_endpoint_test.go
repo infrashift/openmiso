@@ -92,6 +92,45 @@ func TestNamespaceHTTP(t *testing.T) {
 
 // TestNamespaceHTTP_AllFields writes and reads each field of a namespace
 // through the HTTP API (ADR-0024 end conditions).
+// TestHTTP_NamespaceNotFound checks that a request in a namespace that does not
+// exist is a client error and not a server error (ADR-0024).
+func TestHTTP_NamespaceNotFound(t *testing.T) {
+	if testing.Short() {
+		t.Skip("too slow for testing.Short")
+	}
+	t.Parallel()
+
+	a := NewTestAgent(t, TestACLConfig(t))
+	testrpc.WaitForLeader(t, a.RPC, "dc1")
+	serve := func(method, path string, body interface{}) *httptest.ResponseRecorder {
+		resp := httptest.NewRecorder()
+		a.srv.h.ServeHTTP(resp, namespaceRequest(t, method, path, body))
+		return resp
+	}
+
+	for _, tc := range [...]struct {
+		method, path string
+		body         interface{}
+	}{
+		{method: http.MethodGet, path: "/v1/acl/role/name/r?ns=missing"},
+		{method: http.MethodGet, path: "/v1/acl/policies?ns=missing"},
+		{method: http.MethodGet, path: "/v1/kv/k?ns=missing"},
+		{method: http.MethodPut, path: "/v1/kv/k?ns=missing", body: "value"},
+		{method: http.MethodGet, path: "/v1/health/service/web?ns=missing"},
+		{method: http.MethodPut, path: "/v1/agent/service/register?ns=missing", body: map[string]interface{}{"Name": "web"}},
+	} {
+		resp := serve(tc.method, tc.path, tc.body)
+		require.Equal(t, http.StatusBadRequest, resp.Code, "%s %s: %s", tc.method, tc.path, resp.Body.String())
+		require.Contains(t, resp.Body.String(), `namespace not found: "missing"`)
+	}
+
+	// A read of the namespace itself, and of a role that does not exist in a namespace that
+	// exists, stay 404.
+	for _, path := range [...]string{"/v1/namespace/missing", "/v1/acl/role/name/r"} {
+		require.Equal(t, http.StatusNotFound, serve(http.MethodGet, path, nil).Code, path)
+	}
+}
+
 func TestNamespaceHTTP_AllFields(t *testing.T) {
 	if testing.Short() {
 		t.Skip("too slow for testing.Short")

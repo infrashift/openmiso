@@ -46,6 +46,7 @@ Measure at the end of each phase. Add one row to each table.
 | Node write in each namespace (ADR-0024, finding J5) | the J5 commit | 262,139 | 337,757 | 34,860 | 115,759 | 16 | 3,556 |
 | Envoy drain strategy (ADR-0038, finding J4) | the ADR-0038 commit | 262,161 | 337,782 | 34,860 | 115,833 | 16 | 3,557 |
 | Consul names for three response headers (ADR-0039, finding J10) | the ADR-0039 commit | 262,167 | 337,805 | 34,860 | 115,930 | 16 | 3,559 |
+| Status 400 for a missing namespace (ADR-0024, finding J8) | the J8 commit | 262,172 | 337,844 | 34,860 | 115,947 | 16 | 3,559 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 

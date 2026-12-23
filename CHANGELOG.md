@@ -38,6 +38,12 @@ change it.
 
 ## [Unreleased]
 
+### Fixed
+
+- A request in a namespace that does not exist gets a 400 response, not a 500
+  response (ADR-0024). The error text `namespace not found` does not change.
+  `GET /v1/namespace/<name>` still gives 404.
+
 ## [0.4.3+202612.8] - 2026-12-23
 
 ### Fixed
