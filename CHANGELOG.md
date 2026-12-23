@@ -38,6 +38,8 @@ change it.
 
 ## [Unreleased]
 
+## [0.4.2+202612.7] - 2026-12-23
+
 ### Fixed
 
 - `miso connect envoy` starts Envoy with `--drain-strategy immediate`
@@ -924,7 +926,8 @@ Before you replace the binary on a host, run the new binary with
   applies to service registrations, catalog and transaction writes, and
   `service-defaults`. The key match ignores the letter case, `_` and `-`.
 
-[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.4.2...HEAD
+[0.4.2+202612.7]: https://github.com/infrashift/openmiso/compare/v0.4.1...v0.4.2
 [0.4.1+202612.6]: https://github.com/infrashift/openmiso/compare/v0.4.0...v0.4.1
 [0.4.0+202612.5]: https://github.com/infrashift/openmiso/compare/v0.3.0...v0.4.0
 [0.3.0+202612.4]: https://github.com/infrashift/openmiso/compare/v0.2.0...v0.3.0

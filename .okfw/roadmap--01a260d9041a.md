@@ -46,6 +46,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | Maintenance | The top-level node rules of a token in `default` give node write access in each namespace, as they give read access ([ADR-0024](/decisions/adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md)). An agent can then deregister a service in a namespace with its node identity (finding J5 of the OpenRonin Ansible collection) | Done |
 | Release | v0.4.1 (`0.4.1+202612.6`, 2026-12-22): node write access in each namespace for the top-level node rules (ADR-0024, finding J5). The tags `v0.4.1` and `202612.6`, the archives and the GitHub release | Done |
 | Maintenance | `miso connect envoy` starts Envoy with `--drain-strategy immediate`, so a new intention also applies to an open HTTP connection ([ADR-0038](/decisions/adr-0038-envoy-drains-a-changed-listener-immediately--01a2a08f6503.md), OpenRonin finding J4) | Done |
+| Release | v0.4.2 (`0.4.2+202612.7`, 2026-12-23): `miso connect envoy` starts Envoy with an immediate drain (ADR-0038). The tags `v0.4.2` and `202612.7`, the archives and the GitHub release | Done |
 
 ## Work that moved to a later phase
 
