@@ -50,6 +50,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | Maintenance | The HTTP API also sends the index, the leader and the last contact with their Consul names, so Prometheus discovers the services ([ADR-0039](/decisions/adr-0039-consul-names-for-three-response-headers--01a2a49b799c.md), OpenRonin finding J10) | Done |
 | Release | v0.4.3 (`0.4.3+202612.8`, 2026-12-23): three response headers also with their Consul names (ADR-0039, finding J10). The tags `v0.4.3` and `202612.8`, the archives and the GitHub release | Done |
 | Maintenance | A request in a namespace that does not exist gets the status 400, not 500 ([ADR-0024](/decisions/adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md), OpenRonin finding J8) | Done |
+| Release | v0.4.4 (`0.4.4+202612.9`, 2026-12-23): the status 400 for a namespace that does not exist (ADR-0024, finding J8). The tags `v0.4.4` and `202612.9`, the archives and the GitHub release | Done |
 
 ## Work that moved to a later phase
 
