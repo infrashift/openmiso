@@ -46,6 +46,20 @@ func hasHotRestartOption(argSets ...[]string) bool {
 	return false
 }
 
+// hasDrainStrategy returns true when one of the arguments sets the drain
+// strategy of Envoy.
+func hasDrainStrategy(argSets ...[]string) bool {
+	const opt = "--drain-strategy"
+	for _, args := range argSets {
+		for _, arg := range args {
+			if arg == opt || strings.HasPrefix(arg, opt+"=") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // execArgs returns the command and the arguments that run a subcommand of
 // this binary. By default the command is os.Executable, and the arguments do
 // not change. The tests replace it with a function that uses 'go run'.
@@ -137,6 +151,14 @@ func execEnvoy(binary string, prefixArgs, suffixArgs []string, bootstrapJSON []b
 	envoyArgs = append(envoyArgs, "--config-path", pipeFile)
 	if disableHotRestart {
 		envoyArgs = append(envoyArgs, "--disable-hot-restart")
+		// After an intention changes, an open HTTP connection must not keep
+		// its old RBAC filter (ADR-0038). Since Envoy 1.40.0, the default
+		// "gradual" keeps it for a random time of up to 10 minutes. Envoy does
+		// not accept the option two times, so the value of the user has
+		// priority. A hot restart needs the gradual drain.
+		if !hasDrainStrategy(prefixArgs, suffixArgs) {
+			envoyArgs = append(envoyArgs, "--drain-strategy", "immediate")
+		}
 	}
 	envoyArgs = append(envoyArgs, suffixArgs...)
 

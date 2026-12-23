@@ -38,6 +38,15 @@ change it.
 
 ## [Unreleased]
 
+### Fixed
+
+- `miso connect envoy` starts Envoy with `--drain-strategy immediate`
+  (ADR-0038). So a new intention takes effect immediately on an open HTTP
+  connection. With Envoy 1.40, a caller without access could keep its access
+  for up to 10 minutes. The command does not add the option when you give
+  `--drain-strategy` or a hot restart option. If you start Envoy with the
+  output of `miso connect envoy -bootstrap`, add the option yourself.
+
 ## [0.4.1+202612.6] - 2026-12-22
 
 ### Fixed

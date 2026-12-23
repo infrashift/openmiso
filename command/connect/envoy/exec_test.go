@@ -37,7 +37,32 @@ func TestExecEnvoy(t *testing.T) {
 				"--config-path",
 				"{{ got.ConfigPath }}",
 				"--disable-hot-restart",
+				"--drain-strategy",
+				"immediate",
 				"--fake-envoy-arg",
+			},
+		},
+		{
+			Name: "drain-strategy",
+			Args: []string{"--drain-strategy", "gradual"},
+			WantArgs: []string{
+				"--config-path",
+				"{{ got.ConfigPath }}",
+				"--disable-hot-restart",
+				"--fake-envoy-arg",
+				"--drain-strategy",
+				"gradual",
+			},
+		},
+		{
+			Name: "drain-strategy-equals",
+			Args: []string{"--drain-strategy=gradual"},
+			WantArgs: []string{
+				"--config-path",
+				"{{ got.ConfigPath }}",
+				"--disable-hot-restart",
+				"--fake-envoy-arg",
+				"--drain-strategy=gradual",
 			},
 		},
 		{

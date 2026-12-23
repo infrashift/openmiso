@@ -30,6 +30,15 @@ description: "The Envoy versions that OpenMiso supports, and how the tests check
 - Consul 1.16.3 supported Envoy 1.23 to 1.26. All of these versions are out
   of support at Envoy. OpenMiso has no feature gates for old Envoy versions.
 
+## Changes of behavior between versions
+
+- Envoy 1.40.0 uses the option `--drain-strategy` also for a change of a
+  filter chain. The default `gradual` keeps an open HTTP connection on the old
+  RBAC filter for up to 10 minutes. `miso connect envoy` gives the value
+  `immediate`, which is the behavior of Envoy 1.39 ([ADR-0038](/decisions/adr-0038-envoy-drains-a-changed-listener-immediately--01a2a08f6503.md)).
+- The integration tests use `--drain-time-s 1`, so they do not show this
+  difference.
+
 ## Checks against the real Envoy
 
 Two tests give the generated configuration to `envoy --mode validate`. They

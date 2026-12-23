@@ -44,6 +44,7 @@ Measure at the end of each phase. Add one row to each table.
 | v0.3.0 | `27508d42` | 262,095 | 337,482 | 34,860 | 115,637 | 16 | 3,553 |
 | Gateway entries with service rights (ADR-0037) | the ADR-0037 commit | 262,134 | 337,706 | 34,860 | 115,742 | 16 | 3,556 |
 | Node write in each namespace (ADR-0024, finding J5) | the J5 commit | 262,139 | 337,757 | 34,860 | 115,759 | 16 | 3,556 |
+| Envoy drain strategy (ADR-0038, finding J4) | the ADR-0038 commit | 262,161 | 337,782 | 34,860 | 115,833 | 16 | 3,557 |
 
 "Other text" includes the web UI source (`ui/`) and the website (`website/`).
 
