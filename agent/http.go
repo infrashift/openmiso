@@ -687,7 +687,9 @@ func setTranslateAddr(resp http.ResponseWriter, active bool) {
 	}
 }
 
-// setIndex is used to set the index response header
+// setIndex sets the index response header. Each of setIndex, setKnownLeader
+// and setLastContact also sends its header with the name that Consul uses. The
+// Consul discovery of Prometheus reads these names (ADR-0039).
 func setIndex(resp http.ResponseWriter, index uint64) {
 	// Do not return an X-Miso-Index of 0. A client that waits for a change
 	// sends ?index=0 again, and that query does not wait, so the client
@@ -697,7 +699,9 @@ func setIndex(resp http.ResponseWriter, index uint64) {
 	if index == 0 {
 		index = 1
 	}
-	resp.Header().Set("X-Miso-Index", strconv.FormatUint(index, 10))
+	value := strconv.FormatUint(index, 10)
+	resp.Header().Set("X-Miso-Index", value)
+	resp.Header().Set("X-Consul-Index", value)
 }
 
 // setKnownLeader is used to set the known leader header
@@ -707,6 +711,7 @@ func setKnownLeader(resp http.ResponseWriter, known bool) {
 		s = "false"
 	}
 	resp.Header().Set("X-Miso-KnownLeader", s)
+	resp.Header().Set("X-Consul-KnownLeader", s)
 }
 
 func setConsistency(resp http.ResponseWriter, consistency string) {
@@ -726,8 +731,9 @@ func setLastContact(resp http.ResponseWriter, last time.Duration) {
 	if last < 0 {
 		last = 0
 	}
-	lastMsec := uint64(last / time.Millisecond)
-	resp.Header().Set("X-Miso-LastContact", strconv.FormatUint(lastMsec, 10))
+	lastMsec := strconv.FormatUint(uint64(last/time.Millisecond), 10)
+	resp.Header().Set("X-Miso-LastContact", lastMsec)
+	resp.Header().Set("X-Consul-LastContact", lastMsec)
 }
 
 // setMeta is used to set the query response meta data

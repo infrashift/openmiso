@@ -38,6 +38,16 @@ change it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Consul discovery of Prometheus (`consul_sd_configs`) finds the services
+  of OpenMiso (ADR-0039). The HTTP API now sends three response headers also
+  with their Consul names: `X-Consul-Index`, `X-Consul-KnownLeader` and
+  `X-Consul-LastContact`. Before, Prometheus found no target and showed no
+  error. Give the ACL token in the `authorization` block of Prometheus. The
+  `token` field does not operate, because OpenMiso does not accept
+  `X-Consul-Token`.
+
 ## [0.4.2+202612.7] - 2026-12-23
 
 ### Fixed

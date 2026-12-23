@@ -42,3 +42,5 @@
 * [ADR-0036: Refresh of a login token](adr-0036-refresh-of-a-login-token--01a29b46afc2.md) - A new bearer token of the same identity refreshes a login token, and the token keeps its secret.
 * [ADR-0037: Gateway entries with service rights](adr-0037-gateway-entries-with-service-rights--01a29e996c5b.md) - A gateway entry needs mesh:write, or service:write on the gateway and its linked services.
 * [ADR-0038: Envoy drains a changed listener immediately](adr-0038-envoy-drains-a-changed-listener-immediately--01a2a08f6503.md) - miso connect envoy uses --drain-strategy immediate, so a new intention applies to an open HTTP connection.
+* [ADR-0039: Consul names for three response headers](adr-0039-consul-names-for-three-response-headers--01a2a49b799c.md) - OpenMiso also sends the index, leader and last contact headers with their Consul names, for Prometheus.
+

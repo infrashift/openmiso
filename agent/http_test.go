@@ -404,12 +404,35 @@ func TestSetMeta(t *testing.T) {
 		"X-Miso-KnownLeader":              "true",
 		"X-Miso-LastContact":              "123",
 		"X-Miso-Results-Filtered-By-ACLs": "true",
+		// The Consul discovery of Prometheus reads these names (ADR-0039).
+		"X-Consul-Index":       "1000",
+		"X-Consul-KnownLeader": "true",
+		"X-Consul-LastContact": "123",
+		// Only the three names above have an alias.
+		"X-Consul-Results-Filtered-By-ACLs": "",
 	}
 	for header, expectedValue := range testCases {
 		if v := resp.Header().Get(header); v != expectedValue {
 			t.Fatalf("expected %q for header %s got %q", expectedValue, header, v)
 		}
 	}
+}
+
+// TestParseTokenFromHeaders_ConsulName checks that a request header with a
+// Consul name gives no token (ADR-0039).
+func TestParseTokenFromHeaders_ConsulName(t *testing.T) {
+	t.Parallel()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/catalog/services", http.NoBody)
+	req.Header.Set("X-Consul-Token", "consul-name")
+
+	var token string
+	srv := &HTTPHandlers{}
+	require.False(t, srv.parseTokenFromHeaders(req, &token))
+	require.Empty(t, token)
+
+	req.Header.Set("Authorization", "Bearer bearer-token")
+	require.True(t, srv.parseTokenFromHeaders(req, &token))
+	require.Equal(t, "bearer-token", token)
 }
 
 func TestHTTPAPI_BlockEndpoints(t *testing.T) {
