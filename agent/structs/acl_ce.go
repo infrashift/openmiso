@@ -147,6 +147,13 @@ func (m *ACLAuthMethodEnterpriseMeta) ToEnterpriseMeta() *acl.EnterpriseMeta {
 	return &entMeta
 }
 
+// AuthMethodMeta gives the partition and the namespace of the auth method of
+// the token. An auth method makes tokens only in its partition (ADR-0025).
+func (t *ACLToken) AuthMethodMeta() *acl.EnterpriseMeta {
+	entMeta := acl.NewEnterpriseMetaWithPartition(t.PartitionOrEmpty(), t.AuthMethodNamespace)
+	return &entMeta
+}
+
 func aclServiceIdentityRules(svc string, _ *acl.EnterpriseMeta) string {
 	return fmt.Sprintf(aclPolicyTemplateServiceIdentity, svc, svc+"-sidecar-proxy")
 }

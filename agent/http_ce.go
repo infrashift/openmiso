@@ -98,7 +98,8 @@ func (s *HTTPHandlers) rewordUnknownEnterpriseFieldError(err error) error {
 }
 
 // parseACLAuthMethodEnterpriseMeta sets the namespace of the auth method
-// from the query parameter "authmethod-ns".
+// from the query parameter "authmethod-ns". The name "default" stays, because
+// an empty value selects the auth methods of each namespace (ADR-0024).
 func parseACLAuthMethodEnterpriseMeta(req *http.Request, meta *structs.ACLAuthMethodEnterpriseMeta) error {
 	methodNS := strings.ToLower(req.URL.Query().Get("authmethod-ns"))
 	if methodNS == "" {
@@ -108,7 +109,7 @@ func parseACLAuthMethodEnterpriseMeta(req *http.Request, meta *structs.ACLAuthMe
 		return HTTPError{StatusCode: http.StatusBadRequest, Reason: fmt.Sprintf("Invalid query parameter \"authmethod-ns\": %v", err)}
 	}
 	if meta != nil {
-		meta.AuthMethodNamespace = acl.NormalizeNamespace(methodNS)
+		meta.AuthMethodNamespace = methodNS
 	}
 	return nil
 }

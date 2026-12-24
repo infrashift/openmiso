@@ -710,12 +710,7 @@ func (a *ACL) TokenList(args *structs.ACLTokenListRequest, reply *structs.ACLTok
 
 	var methodMeta *acl.EnterpriseMeta
 	if args.AuthMethod != "" {
-		methodMeta = args.ACLAuthMethodEnterpriseMeta.ToEnterpriseMeta()
-		// attempt to merge in the overall meta, wildcards will not be merged
-		methodMeta.MergeNoWildcard(&args.EnterpriseMeta)
-		// in the event that the meta above didn't merge due to being a wildcard
-		// we ensure that proper token based meta inference occurs
-		methodMeta.Merge(&requestMeta)
+		methodMeta = tokenListMethodMeta(args)
 	}
 
 	return a.srv.blockingQuery(&args.QueryOptions, &reply.QueryMeta,

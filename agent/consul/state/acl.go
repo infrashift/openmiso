@@ -466,8 +466,7 @@ func checkTokenAuthMethod(tx ReadTxn, token *structs.ACLToken, opts ACLTokenSetO
 	if token.AuthMethod == "" || opts.FromReplication {
 		return nil
 	}
-	// ToEnterpriseMeta gives the namespace of the auth method, not of the token.
-	method, err := getAuthMethodWithTxn(tx, nil, token.AuthMethod, token.ToEnterpriseMeta())
+	method, err := getAuthMethodWithTxn(tx, nil, token.AuthMethod, token.AuthMethodMeta())
 	if err != nil {
 		return err
 	}

@@ -126,14 +126,26 @@ func aclTokenListByRole(tx ReadTxn, role string, entMeta *acl.EnterpriseMeta) (m
 }
 
 // aclTokenListByAuthMethod gives the tokens in the namespace of entMeta of
-// the auth method in the namespace of methodMeta.
+// the auth method in the namespace of methodMeta. A wildcard namespace in
+// methodMeta gives the tokens of each auth method with the name.
 func aclTokenListByAuthMethod(tx ReadTxn, authMethod string, methodMeta, entMeta *acl.EnterpriseMeta) (memdb.ResultIterator, error) {
 	if methodMeta == nil {
 		methodMeta = structs.DefaultEnterpriseMetaInDefaultPartition()
 	}
 	q := AuthMethodQuery{Value: authMethod, AuthMethodEntMeta: *methodMeta}
-	iter, err := tx.Get(tableACLTokens, indexAuthMethod, q)
-	return aclListInNamespace(iter, err, entMeta)
+	// The key ends with the namespace. A wildcard gives a shorter key, so the
+	// lookup uses the key as a prefix.
+	iter, err := tx.Get(tableACLTokens, indexAuthMethod+"_prefix", q)
+	if err != nil {
+		return nil, err
+	}
+	// With a wildcard partition, the key has no namespace.
+	if methodNS := methodMeta.NamespaceOrDefault(); methodMeta.PartitionOrDefault() == acl.WildcardPartitionName && methodNS != acl.WildcardName {
+		iter = memdb.NewFilterIterator(iter, func(raw interface{}) bool {
+			return !acl.EqualNamespaces(asType[*structs.ACLToken](raw).AuthMethodNamespace, methodNS)
+		})
+	}
+	return aclListInNamespace(iter, nil, entMeta)
 }
 
 // aclTokenListByServiceName gives the tokens in the namespace of entMeta
@@ -348,6 +360,7 @@ func indexAuthMethodFromACLToken(t *structs.ACLToken) ([]byte, error) {
 
 	var b indexBuilder
 	b.String(strings.ToLower(t.AuthMethod))
-	addTenancy(&b, t.ACLAuthMethodEnterpriseMeta.ToEnterpriseMeta().PartitionOrDefault(), t.ACLAuthMethodEnterpriseMeta.ToEnterpriseMeta().NamespaceOrDefault())
+	methodMeta := t.AuthMethodMeta()
+	addTenancy(&b, methodMeta.PartitionOrDefault(), methodMeta.NamespaceOrDefault())
 	return b.Bytes(), nil
 }

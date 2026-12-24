@@ -13,4 +13,5 @@
 * [2026-12-21 Monday](2026-12-21-monday--01a29988f0a5.md)
 * [2026-12-22 Tuesday](2026-12-22-tuesday--01a29b0c3c00.md)
 * [2026-12-23 Wednesday](2026-12-23-wednesday--01a2a0329800.md)
+* [2026-12-24 Thursday](2026-12-24-thursday--01a2a558f400.md)
 

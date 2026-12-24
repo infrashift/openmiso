@@ -81,9 +81,7 @@ func (w *TokenWriter) loginTokenOf(secretID string, authMethod *structs.ACLAuthM
 	case match == nil || match.IsExpired(time.Now()):
 		return nil, fmt.Errorf("cannot find the token to refresh: %w", acl.ErrNotFound)
 	}
-	var methodMeta structs.ACLAuthMethodEnterpriseMeta
-	methodMeta.FillWithEnterpriseMeta(&authMethod.EnterpriseMeta)
-	if match.AuthMethod != authMethod.Name || match.AuthMethodNamespace != methodMeta.AuthMethodNamespace {
+	if match.AuthMethod != authMethod.Name || !match.AuthMethodMeta().IsSame(&authMethod.EnterpriseMeta) {
 		return nil, acl.PermissionDeniedError{Cause: fmt.Sprintf("the auth method %q did not make the token", authMethod.Name)}
 	}
 	return match, nil

@@ -46,6 +46,16 @@ func TestBindEnterpriseMeta_NamespaceRules(t *testing.T) {
 	got, err = bindEnterpriseMeta(method, identity("payments", "x"))
 	require.NoError(t, err)
 	require.Equal(t, "team-a", got.NamespaceOrEmpty())
+
+	// The token stays in the partition of the auth method, with a namespace
+	// rule and without one.
+	method.EnterpriseMeta = acl.EnterpriseMeta{Partition: "p1"}
+	for team, ns := range map[string]string{"payments": "pay", "": ""} {
+		got, err = bindEnterpriseMeta(method, identity(team, "x"))
+		require.NoError(t, err)
+		require.Equal(t, "p1", got.PartitionOrEmpty())
+		require.Equal(t, ns, got.NamespaceOrEmpty())
+	}
 }
 
 func TestStore_AuthMethodNamespaceRulesOnlyInDefault(t *testing.T) {

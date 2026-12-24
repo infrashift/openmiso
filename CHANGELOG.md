@@ -38,6 +38,22 @@ change it.
 
 ## [Unreleased]
 
+### Security
+
+- An auth method makes tokens only in its partition (ADR-0025). Before, a login
+  with an auth method in another partition put the token in the `default`
+  partition, with the roles of `default`. This occurred when `default` had an
+  auth method with the same name. So an operator with `acl:write` in one
+  partition could get access to `default`. A cluster that has only the `default`
+  partition does not have this fault.
+
+### Fixed
+
+- `GET /v1/acl/tokens?authmethod=<name>` gives the tokens in a namespace other
+  than `default` when the auth method is in `default` (ADR-0024). Before, the
+  list was empty, also with `authmethod-ns=default`. Without `authmethod-ns`, the
+  list now has the tokens of the auth methods with that name in each namespace.
+
 ## [0.4.4+202612.9] - 2026-12-23
 
 ### Fixed

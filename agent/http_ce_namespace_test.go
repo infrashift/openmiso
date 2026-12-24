@@ -72,6 +72,8 @@ func TestParseACLAuthMethodEnterpriseMeta_Namespace(t *testing.T) {
 	var meta structs.ACLAuthMethodEnterpriseMeta
 	require.NoError(t, parseACLAuthMethodEnterpriseMeta(namespaceTestRequest(t, "/v1/acl/login?authmethod-ns=Team-A", ""), &meta))
 	require.Equal(t, "team-a", meta.AuthMethodNamespace)
+	require.NoError(t, parseACLAuthMethodEnterpriseMeta(namespaceTestRequest(t, "/v1/acl/tokens?authmethod-ns=Default", "team-a"), &meta))
+	require.Equal(t, "default", meta.AuthMethodNamespace, "the name stays, because an empty value selects each namespace")
 	require.ErrorContains(t, parseACLAuthMethodEnterpriseMeta(namespaceTestRequest(t, "/v1/acl/login?authmethod-ns=a_b", ""), &meta), "invalid namespace name")
 }
 

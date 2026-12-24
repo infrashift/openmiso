@@ -99,6 +99,17 @@ func indexFromAuthMethodQuery(q AuthMethodQuery) ([]byte, error) { //nolint:gocr
 	return b.Bytes(), nil
 }
 
+// prefixIndexFromAuthMethodQuery gives the prefix key of an auth method. A
+// wildcard namespace gives a key for the auth methods with the name in each
+// namespace of the partition.
+func prefixIndexFromAuthMethodQuery(arg any) ([]byte, error) {
+	q, ok := arg.(AuthMethodQuery)
+	if !ok {
+		return nil, fmt.Errorf("unexpected type %T for AuthMethodQuery prefix index", arg)
+	}
+	return indexFromAuthMethodQuery(q)
+}
+
 // indexFromNamespacedQuery gives the key of a query in a table in a
 // namespace: the value in lowercase and the namespace (ADR-0024).
 func indexFromNamespacedQuery(q Query) ([]byte, error) {

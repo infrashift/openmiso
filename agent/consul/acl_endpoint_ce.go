@@ -31,6 +31,18 @@ func (a *ACL) roleUpsertValidateEnterprise(role *structs.ACLRole, existing *stru
 	return state.ACLRoleUpsertValidateEnterprise(role, existing)
 }
 
+// tokenListMethodMeta gives the partition and the namespace of the auth method
+// for the filter of a token list. An auth method in default can make tokens in
+// each namespace. So a request without the namespace of the auth method gets
+// the tokens of the auth methods with the name in each namespace (ADR-0024).
+func tokenListMethodMeta(args *structs.ACLTokenListRequest) *acl.EnterpriseMeta {
+	entMeta := &acl.EnterpriseMeta{Partition: args.PartitionOrDefault(), Namespace: args.AuthMethodNamespace}
+	if entMeta.Namespace == "" {
+		entMeta.Namespace = acl.WildcardName
+	}
+	return entMeta
+}
+
 // enterpriseAuthMethodValidation refuses an auth method of the type oidc without
 // MaxTokenTTL. The token of a person must expire (ADR-0029).
 func enterpriseAuthMethodValidation(method *structs.ACLAuthMethod, validator authmethod.Validator) error {

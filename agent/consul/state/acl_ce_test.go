@@ -4,6 +4,7 @@
 package state
 
 import (
+	"github.com/infrashift/openmiso/acl"
 	"github.com/infrashift/openmiso/agent/structs"
 )
 
@@ -38,6 +39,8 @@ func testIndexerTableACLPolicies() map[string]indexerTestCase {
 }
 
 func testIndexerTableACLTokens() map[string]indexerTestCase {
+	eachNamespace := AuthMethodQuery{Value: "test-Auth-Method"}
+	eachNamespace.AuthMethodEntMeta.Namespace = acl.WildcardName
 	policyID1 := "123e4567-e89a-12d7-a456-426614174001"
 	policyID2 := "123e4567-e89a-12d7-a456-426614174002"
 	roleID1 := "123e4567-e89a-12d7-a457-426614174001"
@@ -93,6 +96,16 @@ func testIndexerTableACLTokens() map[string]indexerTestCase {
 			write: indexValue{
 				source:   obj,
 				expected: []byte("test-auth-method\x00default\x00default\x00"),
+			},
+			prefix: []indexValue{
+				{
+					source:   AuthMethodQuery{Value: "test-Auth-Method"},
+					expected: []byte("test-auth-method\x00default\x00default\x00"),
+				},
+				{
+					source:   eachNamespace,
+					expected: []byte("test-auth-method\x00default\x00"),
+				},
 			},
 		},
 	}

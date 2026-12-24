@@ -89,9 +89,10 @@ func tokenLinkIndexes() map[string]*memdb.IndexSchema {
 			Name:         indexAuthMethod,
 			AllowMissing: true,
 			Unique:       false,
-			Indexer: indexerSingle[AuthMethodQuery, *structs.ACLToken]{
-				readIndex:  indexFromAuthMethodQuery,
-				writeIndex: indexAuthMethodFromACLToken,
+			Indexer: indexerSingleWithPrefix[AuthMethodQuery, *structs.ACLToken, any]{
+				readIndex:   indexFromAuthMethodQuery,
+				writeIndex:  indexAuthMethodFromACLToken,
+				prefixIndex: prefixIndexFromAuthMethodQuery,
 			},
 		},
 	}
