@@ -51,6 +51,7 @@ Do the work of each phase in a loop: change, lint, verify. Repeat the loop until
 | Release | v0.4.3 (`0.4.3+202612.8`, 2026-12-23): three response headers also with their Consul names (ADR-0039, finding J10). The tags `v0.4.3` and `202612.8`, the archives and the GitHub release | Done |
 | Maintenance | A request in a namespace that does not exist gets the status 400, not 500 ([ADR-0024](/decisions/adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md), OpenRonin finding J8) | Done |
 | Maintenance | The `authmethod` filter of the token list works in each namespace ([ADR-0024](/decisions/adr-0024-namespaces-in-the-default-partition--01a2759af2a1.md), OpenRonin finding J16). An auth method makes tokens only in its partition ([ADR-0025](/decisions/adr-0025-admin-partitions--01a278b018b1.md)) | Done |
+| Release | v0.4.5 (`0.4.5+202612.10`, 2026-12-24): the `authmethod` filter in each namespace (ADR-0024, finding J16), and a login that stays in its partition (ADR-0025). The tags `v0.4.5` and `202612.10`, the archives and the GitHub release | Done |
 | Release | v0.4.4 (`0.4.4+202612.9`, 2026-12-23): the status 400 for a namespace that does not exist (ADR-0024, finding J8). The tags `v0.4.4` and `202612.9`, the archives and the GitHub release | Done |
 
 ## Work that moved to a later phase

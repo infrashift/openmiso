@@ -38,6 +38,8 @@ change it.
 
 ## [Unreleased]
 
+## [0.4.5+202612.10] - 2026-12-24
+
 ### Security
 
 - An auth method makes tokens only in its partition (ADR-0025). Before, a login
@@ -962,7 +964,8 @@ Before you replace the binary on a host, run the new binary with
   applies to service registrations, catalog and transaction writes, and
   `service-defaults`. The key match ignores the letter case, `_` and `-`.
 
-[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.4.4...HEAD
+[Unreleased]: https://github.com/infrashift/openmiso/compare/v0.4.5...HEAD
+[0.4.5+202612.10]: https://github.com/infrashift/openmiso/compare/v0.4.4...v0.4.5
 [0.4.4+202612.9]: https://github.com/infrashift/openmiso/compare/v0.4.3...v0.4.4
 [0.4.3+202612.8]: https://github.com/infrashift/openmiso/compare/v0.4.2...v0.4.3
 [0.4.2+202612.7]: https://github.com/infrashift/openmiso/compare/v0.4.1...v0.4.2
